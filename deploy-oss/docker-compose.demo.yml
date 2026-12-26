@@ -1,0 +1,111 @@
+# 60-Second Test-Drive — AVATEAM Community Edition (Demo Mode)
+#
+# Starts a local, self-contained evaluation instance with realistic synthetic
+# demo data (teams, tasks, deals, contracts, email, calendar, mock AI assistant).
+# Zero external accounts, API keys, or cloud dependencies required.
+#
+# Usage:
+#   docker compose -f deploy-oss/docker-compose.demo.yml up -d --build
+#   Open http://127.0.0.1:8080  (login: admin / demo-admin-password)
+#
+# Tear down completely:
+#   docker compose -f deploy-oss/docker-compose.demo.yml down -v
+
+name: avateam-demo
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: avateam
+      POSTGRES_PASSWORD: demo-db-password-local-only
+      POSTGRES_DB: avateam
+      POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=icu --icu-locale=ru-RU
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U avateam -d avateam"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: api
+      args:
+        AVATEAM_EDITION: community
+    restart: "no"
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://avateam:demo-db-password-local-only@postgres:5432/avateam
+      APP_DATABASE_URL: postgres://avateam_app:demo-app-password-local-only@postgres:5432/avateam
+      APP_DB_PASSWORD: demo-app-password-local-only
+      ADMIN_PASSWORD: demo-admin-password
+      SEED_DEMO: "1"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    command:
+      - sh
+      - -ec
+      - |
+        node packages/db/wait.mjs
+        node packages/db/migrate.mjs
+        node packages/db/rotate-app-password.mjs
+        node packages/db/seed.mjs
+        node packages/db/seed-teams.mjs
+        node packages/db/seed-demo.mjs
+
+  api:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: api
+      args:
+        AVATEAM_EDITION: community
+    environment:
+      NODE_ENV: production
+      AVATEAM_EDITION: community
+      AVATEAM_PROCESS_ROLE: combined
+      API_PORT: "4000"
+      DATABASE_URL: postgres://avateam:demo-db-password-local-only@postgres:5432/avateam
+      APP_DATABASE_URL: postgres://avateam_app:demo-app-password-local-only@postgres:5432/avateam
+      APP_ENCRYPTION_KEY: demo-local-only-encryption-key-not-for-production
+      INBOUND_WEBHOOK_SECRET: demo-inbound-webhook-secret-local-only
+      CORS_ORIGIN: http://127.0.0.1:${APP_PORT:-8080}
+      WEB_URL: http://127.0.0.1:${APP_PORT:-8080}
+      APP_PUBLIC_URL: http://127.0.0.1:${APP_PORT:-8080}
+      AI_PROVIDER: mock
+      FILES_DIR: /data/files
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 10s
+      timeout: 5s
+      start_period: 15s
+      retries: 5
+
+  web:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: web
+      args:
+        AVATEAM_EDITION: community
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "127.0.0.1:${APP_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 10s
+      timeout: 5s
+      start_period: 10s
+      retries: 3

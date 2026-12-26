@@ -1,0 +1,22 @@
+services:
+  db:
+    image: postgres:16
+    container_name: avateam-pg
+    environment:
+      POSTGRES_USER: avateam
+      POSTGRES_PASSWORD: avateam
+      POSTGRES_DB: avateam
+      # Debian glibc + ICU ru-RU guarantees UTF-8 Cyrillic lower()/ILIKE and proper sorting.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale-provider=icu --icu-locale=ru-RU"
+    ports:
+      - "127.0.0.1:5544:5432"
+    volumes:
+      - avateam_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U avateam -d avateam"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  avateam_pgdata:

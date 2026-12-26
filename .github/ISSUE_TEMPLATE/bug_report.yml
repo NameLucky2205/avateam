@@ -1,0 +1,80 @@
+name: Bug Report
+description: Report a reproducible bug in AVATEAM Community Edition
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! Please search existing issues first.
+        For security vulnerabilities, **do not** open a public issue — use **GitHub Security Advisories** (see `SECURITY.md`).
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: Affected Area
+      options:
+        - Core & Metamodel
+        - Tasks & Projects
+        - CRM & Counterparties
+        - Mail & Channels
+        - Helpdesk
+        - Dev Suite & Wiki
+        - Calendar & Timezones
+        - Reports & Overview
+        - AI Assistant & MCP Server
+        - UI-Kit & Design System
+        - Self-Hosting / Docker
+        - Other
+    validations:
+      required: true
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Clear summary of what went wrong.
+    validations:
+      required: true
+
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to Reproduce
+      description: Minimal step-by-step instructions to trigger the issue.
+      placeholder: |
+        1. Go to ...
+        2. Click on ...
+        3. Observe error ...
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+      description: What should happen instead?
+    validations:
+      required: true
+
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: |
+        - AVATEAM version / commit SHA:
+        - Deployment mode: Docker Compose / bare-metal / local dev
+        - Node.js version:
+        - PostgreSQL version & encoding:
+        - Browser & OS:
+    validations:
+      required: true
+
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Screenshots
+      description: Relevant API logs, browser console errors, or screenshots (please redact any secrets or personal data).
+      render: shell
+    validations:
+      required: false

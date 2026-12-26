@@ -1,0 +1,87 @@
+<script setup lang="ts">
+// Расшифровка строки или ячейки «Денег · 1С» до платежа: дата, документ, с кем,
+// счёт, статья, сумма. Читает /api/finance/money/details при каждом новом запросе.
+import { onMounted, watch } from 'vue';
+import { useFinanceLoad } from './use-finance-load';
+import { api, type MoneyDetails, type MoneyDetailsQuery } from '../api';
+import { Button } from '@/components/ui/button';
+import { Sheet, SheetClose, SheetContent, SheetTitle } from '@/components/ui/sheet';
+import { AlertTriangle, Loader2, X } from '@/components/icons';
+
+const props = defineProps<{ query: MoneyDetailsQuery; title: string; subtitle: string }>();
+const emit = defineEmits<{ close: [] }>();
+
+const { report: details, loading, error, load } = useFinanceLoad<MoneyDetails>(
+  () => api.finance.moneyDetails(props.query),
+  'Не удалось загрузить платежи',
+  () => emit('close'),
+);
+watch(() => props.query, () => { void load(); }, { deep: true });
+onMounted(() => { void load(); });
+
+const nf = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = (v: number) => nf.format(v);
+const dateLabel = (iso: string) => {
+  const d = new Date(`${iso}T12:00:00`);
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+};
+</script>
+
+<template>
+  <Sheet :open="true" @update:open="(open) => { if (!open) emit('close'); }">
+    <SheetContent
+      side="right"
+      :show-close="false"
+      :description="subtitle || title"
+      class="flex h-full w-full max-w-3xl flex-col gap-0 bg-surface-card p-0 sm:max-w-3xl"
+    >
+      <header class="flex items-start gap-3 border-b border-border px-4 py-3">
+        <div class="min-w-0 flex-1">
+          <SheetTitle class="truncate text-base font-semibold leading-snug tracking-normal" :title="title">{{ title }}</SheetTitle>
+          <p class="text-xs text-muted-foreground">{{ subtitle }}</p>
+        </div>
+        <SheetClose as-child>
+          <Button type="button" variant="ghost" size="icon-sm" aria-label="Закрыть"><X class="size-4" /></Button>
+        </SheetClose>
+      </header>
+
+      <div v-if="loading" class="grid flex-1 place-items-center text-muted-foreground"><Loader2 class="size-6 animate-spin" /></div>
+      <div v-else-if="error" class="m-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
+        <AlertTriangle class="mt-0.5 size-4 shrink-0" /> {{ typeof error === 'string' ? error : error.message }}
+      </div>
+      <template v-else-if="details">
+        <div v-if="details.error" class="mx-4 mt-3 flex items-start gap-2 rounded-lg border border-[var(--tone-warning-border)] bg-[var(--tone-warning-bg)] px-3 py-2 text-xs text-[var(--tone-warning-fg)]">
+          <AlertTriangle class="mt-0.5 size-3.5 shrink-0" /> {{ details.error }}
+        </div>
+        <p class="px-4 py-2 text-sm">
+          Платежей: <b class="tabular-nums">{{ details.count }}</b> на <b class="tabular-nums">{{ money(details.total) }} ₽</b>
+          <span v-if="details.truncated" class="text-muted-foreground"> · показаны последние {{ details.payments.length }}</span>
+        </p>
+        <div tabindex="0" role="region" aria-label="Список платежей" class="min-h-0 flex-1 overflow-auto">
+          <p v-if="details.payments.length === 0" class="px-4 py-8 text-center text-sm text-muted-foreground">Платежей не найдено.</p>
+          <table v-else class="w-full border-collapse text-sm tabular-nums">
+            <thead class="sticky top-0 z-[var(--z-sticky-head,20)] bg-surface-card">
+              <tr class="border-b border-border text-xs text-muted-foreground">
+                <th class="px-4 py-1.5 text-left font-medium">Дата</th>
+                <th class="px-2 py-1.5 text-left font-medium">С кем</th>
+                <th class="px-2 py-1.5 text-left font-medium">Документ · счёт</th>
+                <th class="px-4 py-1.5 text-right font-medium">Сумма</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="(p, i) in details.payments" :key="i" class="border-b border-border/60 align-top">
+                <td class="whitespace-nowrap px-4 py-1.5">{{ dateLabel(p.date) }}</td>
+                <td class="px-2 py-1.5">
+                  {{ p.party }}<span v-if="p.partyKind && p.partyKind !== 'Контрагент'" class="ml-1 text-xs text-muted-foreground">· {{ p.partyKind }}</span>
+                  <div class="text-xs text-muted-foreground">{{ p.item }}</div>
+                </td>
+                <td class="px-2 py-1.5 text-xs text-muted-foreground">{{ p.document }}<div class="max-w-[220px] truncate" :title="p.account">{{ p.account }}</div></td>
+                <td class="whitespace-nowrap px-4 py-1.5 text-right font-medium">{{ money(p.amount) }}</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </template>
+    </SheetContent>
+  </Sheet>
+</template>

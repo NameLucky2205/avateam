@@ -1,0 +1,232 @@
+import { ref } from 'vue';
+import { api } from './api';
+import { browserTimeZone } from './browser-timezone';
+import { rememberUserAvatar, resetUserAvatars } from './profile/user-avatar-state';
+import type { AvatarProfile } from './profile/user-avatar-state';
+import type { OwnProfile } from './profile/user-profile-api';
+import { setEditionContext, resetEditionContext } from './edition';
+import type { AvatarDisplaySize, EditionContext } from '@avateam/shared';
+
+// Хранилище сессии на клиенте: токен в localStorage + реактивное состояние.
+// Компромисс Ф0: Bearer-токен в localStorage (просто при отдельном API-origin).
+// XSS-устойчивее были бы httpOnly-cookie — отметка для будущего ужесточения.
+
+const TOKEN_KEY = 'avateam.token';
+const USER_KEY = 'avateam.user';
+
+export type Role = 'owner' | 'admin' | 'member';
+
+export interface AuthUser {
+  id: number;
+  login: string;
+  name: string;
+  role: Role;
+  /**
+   * Разделы, открытые пользователю; null — все. Сервер закрывает их сам
+   * (403 на маршрутах раздела) — здесь это нужно, чтобы не показывать пункт
+   * меню, за которым человека всё равно ждёт отказ.
+   */
+  sections?: string[] | null;
+  /** Только свежее решение сервера при входе или чтении /auth/me. */
+  canFinance?: boolean;
+  /** Активная редакция и доступные модули (приходит с сервера в /auth/me). */
+  edition?: EditionContext;
+  /** Назначенная настраиваемая роль прав доступа (null — базовые права). */
+  permissionRoleId?: number | null;
+  permissionRoleKey?: string | null;
+  permissionRoleName?: string | null;
+  /**
+   * Домен виртуальных ящиков записей. null — приём почты на записи не настроен,
+   * и адрес в карточке не показывается: раньше там стоял домен по умолчанию из
+   * кода, письма на который никуда не доходили.
+   */
+  inboxDomain?: string | null;
+  /** Сотрудник компании; false — внешняя учётка (клиент с кабинетом). */
+  isStaff?: boolean;
+  avatarUrl?: string | null;
+  avatarVersion?: number;
+  avatarDisplaySize?: AvatarDisplaySize;
+}
+
+function withoutFinance(user: AuthUser): AuthUser {
+  const copy = { ...user };
+  delete copy.canFinance;
+  delete copy.edition;
+  return copy;
+}
+
+function saveUser(user: AuthUser): void {
+  localStorage.setItem(USER_KEY, JSON.stringify(withoutFinance(user)));
+}
+
+function readUser(): AuthUser | null {
+  try {
+    const raw = localStorage.getItem(USER_KEY);
+    const user = raw ? (JSON.parse(raw) as AuthUser) : null;
+    // В старых версиях решение сервера сохранялось вместе с профилем.
+    return user ? withoutFinance(user) : null;
+  } catch {
+    return null;
+  }
+}
+
+export const token = ref<string | null>(localStorage.getItem(TOKEN_KEY));
+export const currentUser = ref<AuthUser | null>(readUser());
+let profileRevision = 0;
+
+function rememberOwnAvatar(user: AuthUser): void {
+  rememberUserAvatar({ userId: user.id, avatarUrl: user.avatarUrl ?? null, avatarVersion: user.avatarVersion ?? 0 });
+}
+if (currentUser.value) rememberOwnAvatar(currentUser.value);
+
+/** Фото меняется отдельно от полей карточки и сразу обновляет меню пользователя. */
+export function applyAvatarChange(profile: AvatarProfile): void {
+  rememberUserAvatar(profile);
+  const user = currentUser.value;
+  if (!user || user.id !== profile.userId || (user.avatarVersion ?? 0) > profile.avatarVersion) return;
+  currentUser.value = { ...user, avatarUrl: profile.avatarUrl, avatarVersion: profile.avatarVersion };
+  saveUser(currentUser.value);
+}
+
+/** Ответ сохранения относится к той сессии, из которой отправили форму. */
+export function applyOwnProfileChange(profile: OwnProfile, sessionToken: string): boolean {
+  const user = currentUser.value;
+  if (!user || user.id !== profile.id || token.value !== sessionToken) return false;
+  profileRevision++;
+  // Имя, фото и личный размер аватаров не затрагивают роль и доступы.
+  currentUser.value = {
+    ...user,
+    name: [profile.name, profile.surname].map((part) => part.trim()).filter(Boolean).join(' '),
+    avatarDisplaySize: profile.avatarDisplaySize,
+  };
+  applyAvatarChange({ userId: profile.id, avatarUrl: profile.avatarUrl, avatarVersion: profile.avatarVersion });
+  saveUser(currentUser.value);
+  return true;
+}
+
+/**
+ * Заголовки сессии для fetch (пустой объект, если не залогинен): авторизация и
+ * пояс браузера. По поясу сервер считает «сегодня» и даты без времени, когда у
+ * человека нет личного пояса, а организация на умолчании UTC, — как интерфейс
+ * (жучки №204, №206, №210: срок «завтра 08:59», сроки ассистента на день раньше,
+ * CSV по UTC).
+ */
+export function authHeader(): Record<string, string> {
+  if (!token.value) return {};
+  const zone = browserTimeZone();
+  return { Authorization: `Bearer ${token.value}`, ...(zone ? { 'X-Time-Zone': zone } : {}) };
+}
+
+function setSession(t: string, user: AuthUser): void {
+  profileRevision++;
+  resetUserAvatars();
+  token.value = t;
+  currentUser.value = user;
+  localStorage.setItem(TOKEN_KEY, t);
+  saveUser(user);
+  rememberOwnAvatar(user);
+  if (user.edition) setEditionContext(user.edition);
+}
+
+/** Сбросить локальную сессию (logout/401). Не ходит на сервер. */
+export function clearAuth(): void {
+  profileRevision++;
+  resetUserAvatars();
+  resetEditionContext();
+  token.value = null;
+  currentUser.value = null;
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USER_KEY);
+}
+
+/** Войти: { token, user }. Бросает Error с текстом сервера при неудаче. */
+export async function login(loginName: string, password: string, code?: string): Promise<boolean> {
+  const res = await fetch('/api/auth/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ login: loginName, password, ...(code ? { code } : {}) })
+  });
+  if (!res.ok) {
+    const body = (await res.json().catch(() => ({}))) as { error?: string };
+    throw new Error(body.error ?? `HTTP ${res.status}`);
+  }
+  const data = (await res.json()) as { requiresTwoFactor?: boolean; token: string; user: AuthUser };
+  if (data.requiresTwoFactor) return false;
+  if (!data.token || !data.user) throw new Error('Не удалось подтвердить вход');
+  setSession(data.token, data.user);
+  if (data.user.canFinance === undefined) void refreshMe();
+  return true;
+}
+
+/** Подать заявку на регистрацию. Открытый signup закрыт: доступ выдаёт
+ *  администратор, одобряя заявку. Сессии здесь НЕ возникает — только «принято». */
+export async function submitSignupRequest(input: {
+  login: string;
+  password: string;
+  name: string;
+  surname?: string;
+  email?: string;
+  comment?: string;
+}): Promise<void> {
+  await api.signupRequest(input);
+}
+
+/**
+ * Перечитать текущего пользователя с сервера. Нужно на старте приложения:
+ * состав разделов мог поменяться, пока вкладка была закрыта, а сохранённая
+ * копия в localStorage об этом не знает.
+ * Ошибку глотаем: работать с прежней копией лучше, чем не пустить в приложение.
+ */
+export async function refreshMe(): Promise<void> {
+  if (!token.value) return;
+  const requestedToken = token.value;
+  const requestedProfileRevision = profileRevision;
+  try {
+    const res = await fetch('/api/auth/me', { headers: authHeader(), cache: 'no-store' });
+    if (!res.ok) throw new Error('Не удалось подтвердить доступ');
+    let user = (await res.json()) as AuthUser;
+    if (token.value !== requestedToken) return;
+    const current = currentUser.value;
+    // Перечитка, начатая до сохранения формы, не возвращает прежнее имя.
+    if (current?.id === user.id && requestedProfileRevision !== profileRevision) {
+      user = { ...user, name: current.name, avatarDisplaySize: current.avatarDisplaySize };
+    }
+    if (current?.id === user.id && (current.avatarVersion ?? 0) > (user.avatarVersion ?? 0)) {
+      user = { ...user, avatarUrl: current.avatarUrl, avatarVersion: current.avatarVersion };
+    }
+    currentUser.value = user;
+    saveUser(user);
+    rememberOwnAvatar(user);
+    if (user.edition) setEditionContext(user.edition);
+  } catch {
+    if (token.value === requestedToken && currentUser.value?.canFinance) {
+      currentUser.value = withoutFinance(currentUser.value);
+    }
+  }
+}
+
+/** Выйти: завершить сессию на сервере (best-effort) и очистить локально. */
+export async function logout(): Promise<void> {
+  try {
+    await fetch('/api/auth/logout', { method: 'POST', headers: authHeader() });
+  } catch {
+    /* всё равно очищаем локально */
+  }
+  clearAuth();
+}
+
+/**
+ * Открыт ли раздел текущему пользователю.
+ *
+ * Панели «Обзора» спрашивают об этом ДО запроса. Раньше они звали чужой раздел,
+ * получали 403 и красиво объясняли неудачу — но 403 успевал попасть в консоль,
+ * а запрос уходил впустую. Закрытый раздел — не ошибка, а известный заранее факт.
+ *
+ * Пустой список разделов у пользователя означает «открыты все»: так заведено в
+ * учётках, которым разделы никто не ограничивал.
+ */
+export function sectionOpen(key: string): boolean {
+  if (key === 'finance' && (!token.value || currentUser.value?.canFinance !== true)) return false;
+  const allowed = currentUser.value?.sections;
+  return !Array.isArray(allowed) || allowed.includes(key);
+}

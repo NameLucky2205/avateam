@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security Vulnerability Disclosure
+    url: https://github.com/NameLucky2205/avateam/security/advisories/new
+    about: Privately report a security vulnerability (never post publicly).
+  - name: Discussions & Community Q&A
+    url: https://github.com/NameLucky2205/avateam/discussions
+    about: Ask questions, share workflows, or propose architectural ideas.
+  - name: Self-Hosting & Documentation
+    url: https://github.com/NameLucky2205/avateam/blob/main/SELF_HOSTING.md
+    about: Production Docker Compose, TLS, backups, and environment setup.

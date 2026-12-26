@@ -1,0 +1,15 @@
+AVATEAM (Team ERP) — Community Edition
+Copyright 2026 ООО «АВАТЕК» (AVATEK LLC)
+
+This product includes software developed by ООО «АВАТЕК» (AVATEK LLC).
+
+Community Edition (this repository) is licensed under the Apache License,
+Version 2.0 (see LICENSE).
+
+Optional Enterprise Edition modules (`ee/`), when distributed separately, are
+governed by a proprietary commercial license agreement with ООО «АВАТЕК»
+(AVATEK LLC) and are not covered by the Apache License, Version 2.0.
+
+The names "AVATEAM", "Team ERP", and the V5-B Peak + Orbit logo are trademarks
+of ООО «АВАТЕК» (AVATEK LLC). Use of these marks is subject to TRADEMARKS.md
+and Section 6 of the Apache License, Version 2.0.

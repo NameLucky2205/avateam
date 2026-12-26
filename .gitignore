@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+dist-ee-tmp/
+build/
+coverage/
+*.tsbuildinfo
+
+# Environment & secrets
+.env
+.env.*
+!.env.example
+*.lic
+*.pem
+!apps/api/src/channels/bots/certs/*.pem
+
+# Local runtime & uploads
+var/
+*.log
+
+# Editor / OS / tooling caches
+.DS_Store
+.idea/
+.vscode/
+.mcp.json
+.codebase-memory/
+graft/
+playwright-report/
+test-results/

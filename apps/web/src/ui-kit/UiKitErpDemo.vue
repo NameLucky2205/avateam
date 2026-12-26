@@ -1,0 +1,252 @@
+<script setup lang="ts">
+import { computed, ref } from 'vue';
+import { Archive, ChevronDown, Plus, Search, Tag, Trash2 } from '@/components/icons';
+import { Badge } from '@/components/ui/badge';
+import { Banner } from '@/components/ui/banner';
+import { Button } from '@/components/ui/button';
+import { ButtonGroup } from '@/components/ui/button-group';
+import { Checkbox } from '@/components/ui/checkbox';
+import {
+  DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Input } from '@/components/ui/input';
+import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { Toolbar, ToolbarGroup, ToolbarSeparator } from '@/components/ui/toolbar';
+import { toast } from '@/components/ui/sonner';
+
+type DemoStatus = 'all' | 'active' | 'overdue';
+
+interface DemoRow {
+  readonly id: string;
+  readonly code: string;
+  readonly title: string;
+  readonly owner: string;
+  readonly amount: string;
+  readonly status: 'active' | 'overdue' | 'done';
+  readonly statusLabel: string;
+  readonly badge: 'soft-info' | 'soft-danger' | 'soft-success';
+}
+
+const DEMO_ROWS: readonly DemoRow[] = [
+  {
+    id: 'r1',
+    code: 'ДОГ-418',
+    title: 'Поставка лицензий Team ERP для филиалов',
+    owner: 'А. Смирнова',
+    amount: '1 420 000 ₽',
+    status: 'active',
+    statusLabel: 'В работе',
+    badge: 'soft-info',
+  },
+  {
+    id: 'r2',
+    code: 'СЧ-902',
+    title: 'Оплата хостинга и резервных каналов связи',
+    owner: 'Д. Ковалёв',
+    amount: '185 400 ₽',
+    status: 'overdue',
+    statusLabel: 'Просрочено',
+    badge: 'soft-danger',
+  },
+  {
+    id: 'r3',
+    code: 'АКТ-271',
+    title: 'Закрытие этапа внедрения документооборота',
+    owner: 'Е. Волкова',
+    amount: '640 000 ₽',
+    status: 'done',
+    statusLabel: 'Подписан',
+    badge: 'soft-success',
+  },
+  {
+    id: 'r4',
+    code: 'ДОГ-425',
+    title: 'Сопровождение корпоративной почты и интеграций',
+    owner: 'А. Смирнова',
+    amount: '310 000 ₽',
+    status: 'overdue',
+    statusLabel: 'Просрочено',
+    badge: 'soft-danger',
+  },
+];
+
+const STATUS_OPTIONS: readonly SegmentedOption<DemoStatus>[] = [
+  { value: 'all', label: 'Все', badge: DEMO_ROWS.length },
+  { value: 'active', label: 'В работе', badge: 1 },
+  { value: 'overdue', label: 'Просрочено', badge: 2 },
+];
+
+const statusFilter = ref<DemoStatus>('all');
+const query = ref('');
+const selectedIds = ref<ReadonlySet<string>>(new Set());
+const bannerVisible = ref(true);
+
+const filteredRows = computed(() => {
+  const q = query.value.trim().toLowerCase();
+  return DEMO_ROWS.filter((row) => {
+    if (statusFilter.value !== 'all' && row.status !== statusFilter.value) return false;
+    if (q && !`${row.code} ${row.title} ${row.owner}`.toLowerCase().includes(q)) return false;
+    return true;
+  });
+});
+
+const allSelected = computed(
+  () => filteredRows.value.length > 0 && filteredRows.value.every((r) => selectedIds.value.has(r.id)),
+);
+
+function toggleRow(id: string): void {
+  const next = new Set(selectedIds.value);
+  if (next.has(id)) next.delete(id);
+  else next.add(id);
+  selectedIds.value = next;
+}
+
+function toggleAll(): void {
+  selectedIds.value = allSelected.value
+    ? new Set()
+    : new Set(filteredRows.value.map((r) => r.id));
+}
+
+function clearSelection(): void {
+  selectedIds.value = new Set();
+}
+
+function runBulk(label: string): void {
+  toast.success(`${label}: обработано записей — ${selectedIds.value.size}`);
+  clearSelection();
+}
+</script>
+
+<template>
+  <div class="space-y-3" data-test="ui-kit-erp-demo">
+    <Toolbar aria-label="Фильтры и действия демо-реестра">
+      <ToolbarGroup class="min-w-[14rem] flex-1">
+        <div class="relative min-w-0 flex-1">
+          <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+          <Input v-model="query" placeholder="Поиск по номеру, названию или ответственному…" class="h-8 pl-8 text-xs" />
+        </div>
+        <SegmentedControl
+          v-model="statusFilter"
+          :options="STATUS_OPTIONS"
+          mode="tab"
+          size="xs"
+          aria-label="Фильтр по статусу"
+        />
+      </ToolbarGroup>
+
+      <ToolbarSeparator />
+
+      <ToolbarGroup align="end">
+        <ButtonGroup aria-label="Создание документа">
+          <Button type="button" size="sm" @click="toast.info('Открыта форма создания договора')">
+            <Plus class="size-4" /> Создать
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger as-child>
+              <Button type="button" size="icon-sm" aria-label="Другие типы документов">
+                <ChevronDown class="size-4" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">
+              <DropdownMenuItem @select="toast.info('Новый счёт')">Счёт на оплату</DropdownMenuItem>
+              <DropdownMenuItem @select="toast.info('Новый акт')">Акт выполненных работ</DropdownMenuItem>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        </ButtonGroup>
+      </ToolbarGroup>
+    </Toolbar>
+
+    <Banner
+      v-if="bannerVisible"
+      tone="warning"
+      title="2 документа требуют внимания"
+      dismissible
+      @dismiss="bannerVisible = false"
+    >
+      По документам СЧ-902 и ДОГ-425 истёк плановый срок согласования.
+      <template #actions>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          class="border-current/30 bg-transparent text-current hover:border-current/50 hover:bg-current/10"
+          @click="statusFilter = 'overdue'"
+        >
+          Показать просроченные
+        </Button>
+      </template>
+    </Banner>
+
+    <Toolbar
+      v-if="selectedIds.size > 0"
+      variant="selection"
+      aria-label="Массовые действия по выбранным записям"
+      data-test="erp-demo-selection-toolbar"
+    >
+      <span class="text-xs font-semibold tabular-nums">Выбрано: {{ selectedIds.size }}</span>
+      <ToolbarSeparator />
+      <ToolbarGroup>
+        <ButtonGroup aria-label="Массовые операции">
+          <Button type="button" variant="outline" size="xs" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" @click="runBulk('В архив')">
+            <Archive class="size-3.5" /> В архив
+          </Button>
+          <Button type="button" variant="outline" size="xs" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" @click="runBulk('Назначить метку')">
+            <Tag class="size-3.5" /> Метка
+          </Button>
+        </ButtonGroup>
+        <Button type="button" variant="destructive-soft" size="xs" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" @click="runBulk('Удаление')">
+          <Trash2 class="size-3.5" /> Удалить
+        </Button>
+      </ToolbarGroup>
+      <ToolbarGroup align="end">
+        <Button type="button" variant="ghost" size="xs" @click="clearSelection">Снять выбор</Button>
+      </ToolbarGroup>
+    </Toolbar>
+
+    <div class="overflow-hidden rounded-[var(--radius-surface-card)] border border-border bg-surface-card">
+      <Table>
+        <TableHeader>
+          <TableRow>
+            <TableHead class="w-10">
+              <Checkbox
+                :model-value="allSelected"
+                aria-label="Выбрать все строки демо-реестра"
+                @update:model-value="toggleAll"
+              />
+            </TableHead>
+            <TableHead>Документ</TableHead>
+            <TableHead>Ответственный</TableHead>
+            <TableHead>Статус</TableHead>
+            <TableHead class="text-right">Сумма</TableHead>
+          </TableRow>
+        </TableHeader>
+        <TableBody>
+          <TableRow v-for="row in filteredRows" :key="row.id">
+            <TableCell>
+              <Checkbox
+                :model-value="selectedIds.has(row.id)"
+                :aria-label="`Выбрать ${row.code}`"
+                @update:model-value="toggleRow(row.id)"
+              />
+            </TableCell>
+            <TableCell>
+              <div class="font-medium text-foreground">{{ row.title }}</div>
+              <div class="text-xs text-muted-foreground">{{ row.code }}</div>
+            </TableCell>
+            <TableCell class="text-muted-foreground">{{ row.owner }}</TableCell>
+            <TableCell>
+              <Badge :variant="row.badge">{{ row.statusLabel }}</Badge>
+            </TableCell>
+            <TableCell class="text-right font-medium tabular-nums">{{ row.amount }}</TableCell>
+          </TableRow>
+          <TableRow v-if="filteredRows.length === 0">
+            <TableCell colspan="5" class="py-8 text-center text-xs text-muted-foreground">
+              По условиям фильтра документов нет.
+            </TableCell>
+          </TableRow>
+        </TableBody>
+      </Table>
+    </div>
+  </div>
+</template>

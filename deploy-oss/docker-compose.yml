@@ -1,0 +1,130 @@
+name: avateam
+
+x-api-build: &api-build
+  context: ..
+  dockerfile: Dockerfile
+  target: api
+  args:
+    AVATEAM_EDITION: ${AVATEAM_EDITION:-community}
+
+x-api-env: &api-env
+  NODE_ENV: production
+  API_PORT: "4000"
+  FILES_DIR: /data/files
+  TRUST_PROXY: ${TRUST_PROXY:-1}
+  DATABASE_URL: postgres://${POSTGRES_USER:-avateam}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-avateam}
+  APP_DATABASE_URL: postgres://avateam_app:${APP_DB_PASSWORD:?APP_DB_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-avateam}
+
+services:
+  postgres:
+    image: postgres:16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-avateam}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}
+      POSTGRES_DB: ${POSTGRES_DB:-avateam}
+      # Debian glibc + ICU ru-RU guarantees UTF-8 Cyrillic case folding (lower('ЁЖ')='ёж', ILIKE)
+      # and proper Russian collation out of the box without locale-gen.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale-provider=icu --icu-locale=ru-RU"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-avateam} -d ${POSTGRES_DB:-avateam}"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+
+  migrate:
+    build: *api-build
+    image: avateam-api:${AVATEAM_TAG:-local}
+    restart: "no"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      disable: true
+    environment:
+      NODE_ENV: production
+      DATABASE_URL: postgres://${POSTGRES_USER:-avateam}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-avateam}
+      APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD is required}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD is required}
+      SEED_DEMO: ${SEED_DEMO:-0}
+      INBOX_DOMAIN: ${INBOX_DOMAIN:-inbox.example.com}
+    command:
+      - sh
+      - -ec
+      - |
+        node packages/db/wait.mjs
+        node packages/db/migrate.mjs
+        node packages/db/rotate-app-password.mjs
+        node packages/db/seed.mjs
+        if [ "$${SEED_DEMO:-0}" = "1" ]; then
+          node packages/db/seed-demo.mjs
+        fi
+
+  api:
+    build: *api-build
+    image: avateam-api:${AVATEAM_TAG:-local}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    env_file:
+      - ./.env
+    environment:
+      <<: *api-env
+      AVATEAM_PROCESS_ROLE: api
+    volumes:
+      - uploads_data:/data/files
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4000/api/health').then((r) => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      start_period: 20s
+      retries: 5
+
+  worker:
+    build: *api-build
+    image: avateam-api:${AVATEAM_TAG:-local}
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+      migrate:
+        condition: service_completed_successfully
+    env_file:
+      - ./.env
+    environment:
+      <<: *api-env
+      AVATEAM_PROCESS_ROLE: worker
+    volumes:
+      - uploads_data:/data/files
+    healthcheck:
+      disable: true
+
+  web:
+    build:
+      context: ..
+      dockerfile: Dockerfile
+      target: web
+      args:
+        AVATEAM_EDITION: ${AVATEAM_EDITION:-community}
+    image: avateam-web:${AVATEAM_TAG:-local}
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
+    ports:
+      - "${APP_BIND_HOST:-127.0.0.1}:${APP_PORT:-8080}:8080"
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:8080/healthz >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      start_period: 10s
+      retries: 3
+
+volumes:
+  postgres_data:
+  uploads_data:

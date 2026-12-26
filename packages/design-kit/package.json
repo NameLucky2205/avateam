@@ -1,0 +1,76 @@
+{
+  "name": "@avateam/design-kit",
+  "version": "2.3.0",
+  "description": "Team ERP / AVATEAM V5-B optical design assets: 257 layered SVG icons, V5-B Peak+Orbit logos, CSS tokens, Vue 3 components, and framework-agnostic Custom Elements.",
+  "license": "Apache-2.0",
+  "type": "module",
+  "sideEffects": [
+    "**/*.css",
+    "./dist/elements.js"
+  ],
+  "main": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "bin": {
+    "avateam-design-kit": "./bin/cli.mjs"
+  },
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./vue": {
+      "types": "./dist/vue.d.ts",
+      "import": "./dist/vue.js"
+    },
+    "./elements": {
+      "types": "./dist/elements.d.ts",
+      "import": "./dist/elements.js"
+    },
+    "./manifest": {
+      "types": "./dist/manifest.d.ts",
+      "import": "./dist/manifest.js"
+    },
+    "./tokens.css": "./styles/tokens.css",
+    "./styles.css": "./styles/tokens.css",
+    "./icons/svg/*": "./assets/icons/svg/*",
+    "./logo/*": "./assets/logo/*"
+  },
+  "files": [
+    "dist",
+    "styles",
+    "assets",
+    "bin",
+    "README.md"
+  ],
+  "keywords": [
+    "avateam",
+    "teamerp",
+    "team-erp",
+    "design-system",
+    "glass-icons",
+    "3d-icons",
+    "vue3",
+    "web-components",
+    "design-tokens",
+    "icons"
+  ],
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "prepublishOnly": "pnpm run build && pnpm run test"
+  },
+  "peerDependencies": {
+    "vue": ">=3.3.0"
+  },
+  "peerDependenciesMeta": {
+    "vue": {
+      "optional": true
+    }
+  },
+  "devDependencies": {
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7",
+    "vue": "^3.5.44"
+  }
+}

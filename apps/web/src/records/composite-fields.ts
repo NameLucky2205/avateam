@@ -1,0 +1,230 @@
+// Фронтовые утилиты COMPOSITE-полей: типы значений, проверка типа, форматирование
+// и пустые значения. Чистые функции без any. Источник правды по схемам/ключам —
+// пакет @avateam/shared (./composite-fields там же), здесь — UI-ориентированные
+// помощники для карточки записи и списков.
+//
+// Имена типов согласованы с shared (без конфликта с простыми 'phone'/'email'/'money'):
+//   address · currency · phone_field · email_field · fullname.
+
+// ─── Типы значений подполей ──────────────────────────────────────────────────
+
+export interface AddressValue {
+  street?: string;
+  city?: string;
+  region?: string;
+  postcode?: string;
+  country?: string;
+}
+
+export interface CurrencyValue {
+  amount?: number;
+  code?: string;
+}
+
+export interface PhoneValue {
+  number?: string;
+  label?: string;
+}
+
+export interface EmailValue {
+  address?: string;
+  label?: string;
+}
+
+export interface FullnameValue {
+  first?: string;
+  last?: string;
+}
+
+export type CompositeFieldType =
+  | 'address'
+  | 'currency'
+  | 'phone_field'
+  | 'email_field'
+  | 'fullname';
+
+export type CompositeValue =
+  | AddressValue
+  | CurrencyValue
+  | PhoneValue
+  | EmailValue
+  | FullnameValue;
+
+const COMPOSITE_TYPES: ReadonlySet<string> = new Set<CompositeFieldType>([
+  'address',
+  'currency',
+  'phone_field',
+  'email_field',
+  'fullname'
+]);
+
+/** Является ли тип поля составным (composite). */
+export function isCompositeType(type: string): boolean {
+  return COMPOSITE_TYPES.has(type);
+}
+
+// ─── Описание подполей для рендера инпутов в карточке ─────────────────────────
+
+export interface CompositeSubfieldUi {
+  key: string;
+  label: string;
+  kind: 'string' | 'number';
+}
+
+const SUBFIELDS: Readonly<Record<CompositeFieldType, ReadonlyArray<CompositeSubfieldUi>>> = {
+  address: [
+    { key: 'street', label: 'Улица', kind: 'string' },
+    { key: 'city', label: 'Город', kind: 'string' },
+    { key: 'region', label: 'Регион', kind: 'string' },
+    { key: 'postcode', label: 'Индекс', kind: 'string' },
+    { key: 'country', label: 'Страна', kind: 'string' }
+  ],
+  currency: [
+    { key: 'amount', label: 'Сумма', kind: 'number' },
+    { key: 'code', label: 'Валюта', kind: 'string' }
+  ],
+  phone_field: [
+    { key: 'number', label: 'Номер', kind: 'string' },
+    { key: 'label', label: 'Метка', kind: 'string' }
+  ],
+  email_field: [
+    { key: 'address', label: 'Адрес', kind: 'string' },
+    { key: 'label', label: 'Метка', kind: 'string' }
+  ],
+  fullname: [
+    { key: 'first', label: 'Имя', kind: 'string' },
+    { key: 'last', label: 'Фамилия', kind: 'string' }
+  ]
+};
+
+/** Подполя составного типа (для рендера набора инпутов). Пустой массив для прочих. */
+export function compositeSubfields(type: string): ReadonlyArray<CompositeSubfieldUi> {
+  return isCompositeType(type) ? SUBFIELDS[type as CompositeFieldType] : [];
+}
+
+// ─── Форматирование значения в строку (для списков/read-only) ─────────────────
+
+function s(v: unknown): string {
+  return typeof v === 'string' ? v.trim() : '';
+}
+
+function asObject(value: unknown): Record<string, unknown> {
+  return value && typeof value === 'object' && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+/** Деньги по коду валюты: «1 234 ₽» / «1 234 USD» через Intl.NumberFormat. */
+function formatCurrency(value: CurrencyValue): string {
+  const amount = typeof value.amount === 'number' && Number.isFinite(value.amount) ? value.amount : null;
+  const code = s(value.code);
+  if (amount == null) return code;
+  try {
+    return new Intl.NumberFormat('ru-RU', {
+      style: 'currency',
+      currency: code || 'RUB',
+      maximumFractionDigits: 2
+    }).format(amount);
+  } catch {
+    // Неизвестный код валюты — показываем число + код как есть.
+    const num = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(amount);
+    return code ? `${num} ${code}` : num;
+  }
+}
+
+/**
+ * Человекочитаемая строка значения составного поля. Пустые подполя пропускаются.
+ * Возвращает '' для пустого значения (вызывающая сторона решает про «—»).
+ */
+export function formatComposite(type: string, value: unknown): string {
+  const o = asObject(value);
+  switch (type) {
+    case 'address': {
+      const parts = [o.street, o.city, o.region, o.postcode, o.country].map(s).filter(Boolean);
+      return parts.join(', ');
+    }
+    case 'currency':
+      return formatCurrency(o as CurrencyValue);
+    case 'phone_field': {
+      const number = s(o.number);
+      const label = s(o.label);
+      if (!number) return label ? `(${label})` : '';
+      return label ? `${number} (${label})` : number;
+    }
+    case 'email_field': {
+      const address = s(o.address);
+      const label = s(o.label);
+      if (!address) return label ? `(${label})` : '';
+      return label ? `${address} (${label})` : address;
+    }
+    case 'fullname': {
+      const parts = [o.first, o.last].map(s).filter(Boolean);
+      return parts.join(' ');
+    }
+    default:
+      return '';
+  }
+}
+
+// ─── Форматирование calc-значения (read-only) ────────────────────────────────
+
+/**
+ * Человекочитаемая строка вычисляемого (calc) значения для показа.
+ *   • output 'number' | 'money' | 'percentage' (или число без output) → локализованное число;
+ *   • output 'date' (или ISO-строка даты) → дата 'ДД.ММ.ГГГГ';
+ *   • прочее → строка как есть.
+ * null/undefined/пустое → '—'.
+ */
+export function formatCalc(value: unknown, output?: string): string {
+  if (value == null) return '—';
+
+  if (typeof value === 'number') {
+    if (!Number.isFinite(value)) return '—';
+    return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(value);
+  }
+
+  if (typeof value === 'boolean') {
+    return value ? 'Да' : 'Нет';
+  }
+
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (trimmed === '') return '—';
+
+    if (output === 'date') {
+      const ms = Date.parse(trimmed);
+      return Number.isFinite(ms) ? new Date(ms).toLocaleDateString('ru-RU') : trimmed;
+    }
+
+    if (output === 'number' || output === 'money' || output === 'percentage') {
+      const num = Number(trimmed);
+      return Number.isFinite(num)
+        ? new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(num)
+        : trimmed;
+    }
+
+    return trimmed;
+  }
+
+  return String(value);
+}
+
+// ─── Пустые значения ─────────────────────────────────────────────────────────
+
+/** Пустое значение составного поля (объект с пустыми подполями). */
+export function emptyCompositeValue(type: string): CompositeValue {
+  switch (type) {
+    case 'address':
+      return { street: '', city: '', region: '', postcode: '', country: '' };
+    case 'currency':
+      return { amount: undefined, code: 'RUB' };
+    case 'phone_field':
+      return { number: '', label: '' };
+    case 'email_field':
+      return { address: '', label: '' };
+    case 'fullname':
+      return { first: '', last: '' };
+    default:
+      return {};
+  }
+}

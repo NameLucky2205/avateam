@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+  <title>Team ERP</title>
+  <meta name="application-name" content="Team ERP" />
+  <meta name="apple-mobile-web-app-title" content="Team ERP" />
+  <script src="/theme-init.js"></script>
+  <style>
+    /* Заставка на время загрузки: пустой белый экран читается как «сломалось».
+       Показываем очертания интерфейса — шапку и левую панель, — чтобы переход к
+       настоящему содержимому не был скачком. Убирается, как только приложение
+       смонтировалось (див #app перестаёт быть пустым). */
+    #app:empty::before {
+      content: '';
+      position: fixed;
+      inset: 0;
+      background:
+        linear-gradient(currentColor 0 0) 0 0 / 232px 100% no-repeat,
+        linear-gradient(currentColor 0 0) 0 0 / 100% 56px no-repeat;
+      color: rgba(127, 127, 127, .08);
+    }
+    /* Знак AvaERP V4 (Figma 159:2) над подписью; тёмная тема — /logo-dark.svg. */
+    #app:empty::after {
+      content: 'Team ERP · Загрузка…';
+      position: fixed;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      padding-top: 64px;
+      background: url('/logo.svg') center top / 48px 48px no-repeat;
+      text-align: center;
+      font: 14px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif;
+      color: rgba(127, 127, 127, .7);
+    }
+    html.dark #app:empty::after { background-image: url('/logo-dark.svg'); }
+  </style>
+</head>
+<body>
+  <div id="app"></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,1602 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+/* Inter self-host (variable, wght 100–900; кириллица и латиница грузятся по unicode-range). */
+@import "@fontsource-variable/inter";
+
+@custom-variant dark (&:is(.dark *));
+
+/* Токены DS v2 из docs/design/v2/tokens.v2.json.
+   primitive (--ds-*) — единственное место с hex. Семантика, роли и старые
+   имена shadcn ссылаются на var(). :root — светлая, .dark — тёмная,
+   prefers-contrast и класс .hc — high-contrast (один блок правил). */
+:root {
+  color-scheme: light;
+
+  /* ds-v2:primitive:start */
+  /* primitive.color.neutral */
+  --ds-color-neutral-light-1: #fcfdfd;
+  --ds-color-neutral-light-2: #f8f9fa;
+  --ds-color-neutral-light-3: #f1f2f4;
+  --ds-color-neutral-light-4: #eaecef;
+  --ds-color-neutral-light-5: #e2e4e7;
+  --ds-color-neutral-light-6: #d7d9de;
+  --ds-color-neutral-light-7: #c8cbd0;
+  --ds-color-neutral-light-8: #aeb1b7;
+  --ds-color-neutral-light-9: #71757c;
+  --ds-color-neutral-light-10: #656970;
+  --ds-color-neutral-light-11: #585b61;
+  --ds-color-neutral-light-12: #232427;
+  --ds-color-neutral-dark-1: #0f0f10;
+  --ds-color-neutral-dark-2: #161616;
+  --ds-color-neutral-dark-3: #1e1e1f;
+  --ds-color-neutral-dark-4: #252526;
+  --ds-color-neutral-dark-5: #2c2d2e;
+  --ds-color-neutral-dark-6: #343537;
+  --ds-color-neutral-dark-7: #444548;
+  --ds-color-neutral-dark-8: #595b5e;
+  --ds-color-neutral-dark-9: #7e8084;
+  --ds-color-neutral-dark-10: #8d8f93;
+  --ds-color-neutral-dark-11: #bcbec2;
+  --ds-color-neutral-dark-12: #edeef1;
+  /* primitive.color.blue */
+  --ds-color-blue-light-1: #fbfdff;
+  --ds-color-blue-light-2: #f5faff;
+  --ds-color-blue-light-3: #e9f4ff;
+  --ds-color-blue-light-4: #deeeff;
+  --ds-color-blue-light-5: #d0e7ff;
+  --ds-color-blue-light-6: #bdddff;
+  --ds-color-blue-light-7: #a2cfff;
+  --ds-color-blue-light-8: #6eb6ff;
+  --ds-color-blue-light-9: #0077cd;
+  --ds-color-blue-light-10: #006bb9;
+  --ds-color-blue-light-11: #005da2;
+  --ds-color-blue-light-12: #012545;
+  --ds-color-blue-dark-1: #0d1013;
+  --ds-color-blue-dark-2: #11171d;
+  --ds-color-blue-dark-3: #141f2a;
+  --ds-color-blue-dark-4: #162737;
+  --ds-color-blue-dark-5: #182e44;
+  --ds-color-blue-dark-6: #1a3754;
+  --ds-color-blue-dark-7: #23476b;
+  --ds-color-blue-dark-8: #305e8b;
+  --ds-color-blue-dark-9: #4784c0;
+  --ds-color-blue-dark-10: #5a94ce;
+  --ds-color-blue-dark-11: #8ec3f9;
+  --ds-color-blue-dark-12: #e2f0ff;
+  /* primitive.color.green */
+  --ds-color-green-light-1: #f8fff9;
+  --ds-color-green-light-2: #f0fdf1;
+  --ds-color-green-light-3: #e3fae5;
+  --ds-color-green-light-4: #d6f6d9;
+  --ds-color-green-light-5: #c7f1cc;
+  --ds-color-green-light-6: #b5e9bb;
+  --ds-color-green-light-7: #9edda6;
+  --ds-color-green-light-8: #79c685;
+  --ds-color-green-light-9: #1d8b3d;
+  --ds-color-green-light-10: #147e34;
+  --ds-color-green-light-11: #126d2d;
+  --ds-color-green-light-12: #062c0f;
+  --ds-color-green-dark-1: #0d100d;
+  --ds-color-green-dark-2: #121812;
+  --ds-color-green-dark-3: #162117;
+  --ds-color-green-dark-4: #192a1b;
+  --ds-color-green-dark-5: #1c331f;
+  --ds-color-green-dark-6: #1f3d24;
+  --ds-color-green-dark-7: #294f2f;
+  --ds-color-green-dark-8: #37683f;
+  --ds-color-green-dark-9: #51915c;
+  --ds-color-green-dark-10: #63a06c;
+  --ds-color-green-dark-11: #96ce9d;
+  --ds-color-green-dark-12: #daf8dd;
+  /* primitive.color.teal */
+  --ds-color-teal-light-1: #f7fffd;
+  --ds-color-teal-light-2: #eefdfa;
+  --ds-color-teal-light-3: #e0f9f5;
+  --ds-color-teal-light-4: #d1f5ef;
+  --ds-color-teal-light-5: #c1efe8;
+  --ds-color-teal-light-6: #ace7de;
+  --ds-color-teal-light-7: #93dad1;
+  --ds-color-teal-light-8: #6ac4b8;
+  --ds-color-teal-light-9: #00877c;
+  --ds-color-teal-light-10: #007a70;
+  --ds-color-teal-light-11: #006a61;
+  --ds-color-teal-light-12: #002b27;
+  --ds-color-teal-dark-1: #0d1010;
+  --ds-color-teal-dark-2: #111817;
+  --ds-color-teal-dark-3: #14211f;
+  --ds-color-teal-dark-4: #162927;
+  --ds-color-teal-dark-5: #17322f;
+  --ds-color-teal-dark-6: #183c38;
+  --ds-color-teal-dark-7: #204e49;
+  --ds-color-teal-dark-8: #2c665f;
+  --ds-color-teal-dark-9: #438f86;
+  --ds-color-teal-dark-10: #579e95;
+  --ds-color-teal-dark-11: #8dccc3;
+  --ds-color-teal-dark-12: #d6f7f1;
+  /* primitive.color.indigo */
+  --ds-color-indigo-light-1: #fcfdff;
+  --ds-color-indigo-light-2: #f7f9ff;
+  --ds-color-indigo-light-3: #eff2ff;
+  --ds-color-indigo-light-4: #e6ebff;
+  --ds-color-indigo-light-5: #dce3ff;
+  --ds-color-indigo-light-6: #ced7ff;
+  --ds-color-indigo-light-7: #bbc7ff;
+  --ds-color-indigo-light-8: #9aaaff;
+  --ds-color-indigo-light-9: #5760e7;
+  --ds-color-indigo-light-10: #4e56d3;
+  --ds-color-indigo-light-11: #434ab8;
+  --ds-color-indigo-light-12: #191d4e;
+  --ds-color-indigo-dark-1: #0e0f14;
+  --ds-color-indigo-dark-2: #13151f;
+  --ds-color-indigo-dark-3: #191d2e;
+  --ds-color-indigo-dark-4: #1f233c;
+  --ds-color-indigo-dark-5: #24294b;
+  --ds-color-indigo-dark-6: #2a315c;
+  --ds-color-indigo-dark-7: #373f76;
+  --ds-color-indigo-dark-8: #495399;
+  --ds-color-indigo-dark-9: #6977d3;
+  --ds-color-indigo-dark-10: #7887df;
+  --ds-color-indigo-dark-11: #aab9ff;
+  --ds-color-indigo-dark-12: #e9eeff;
+  /* primitive.color.violet */
+  --ds-color-violet-light-1: #fdfcff;
+  --ds-color-violet-light-2: #f9f8ff;
+  --ds-color-violet-light-3: #f3f0ff;
+  --ds-color-violet-light-4: #ede8ff;
+  --ds-color-violet-light-5: #e5dfff;
+  --ds-color-violet-light-6: #dbd2ff;
+  --ds-color-violet-light-7: #cec0ff;
+  --ds-color-violet-light-8: #b89eff;
+  --ds-color-violet-light-9: #814edf;
+  --ds-color-violet-light-10: #7544cd;
+  --ds-color-violet-light-11: #653bb2;
+  --ds-color-violet-light-12: #29164c;
+  --ds-color-violet-dark-1: #100e14;
+  --ds-color-violet-dark-2: #17141e;
+  --ds-color-violet-dark-3: #1f1b2d;
+  --ds-color-violet-dark-4: #27203b;
+  --ds-color-violet-dark-5: #2f2549;
+  --ds-color-violet-dark-6: #392b5a;
+  --ds-color-violet-dark-7: #493873;
+  --ds-color-violet-dark-8: #604b95;
+  --ds-color-violet-dark-9: #886bce;
+  --ds-color-violet-dark-10: #967cdb;
+  --ds-color-violet-dark-11: #c3afff;
+  --ds-color-violet-dark-12: #efebff;
+  /* primitive.color.pink */
+  --ds-color-pink-light-1: #fffcfd;
+  --ds-color-pink-light-2: #fff6f9;
+  --ds-color-pink-light-3: #ffedf3;
+  --ds-color-pink-light-4: #ffe3ed;
+  --ds-color-pink-light-5: #ffd8e5;
+  --ds-color-pink-light-6: #ffc7db;
+  --ds-color-pink-light-7: #ffb0ce;
+  --ds-color-pink-light-8: #fe82b6;
+  --ds-color-pink-light-9: #c62b7a;
+  --ds-color-pink-light-10: #b5236e;
+  --ds-color-pink-light-11: #9d1e60;
+  --ds-color-pink-light-12: #420a26;
+  --ds-color-pink-dark-1: #140d10;
+  --ds-color-pink-dark-2: #1d1216;
+  --ds-color-pink-dark-3: #2b171f;
+  --ds-color-pink-dark-4: #371b26;
+  --ds-color-pink-dark-5: #441e2e;
+  --ds-color-pink-dark-6: #532237;
+  --ds-color-pink-dark-7: #6a2d47;
+  --ds-color-pink-dark-8: #8a3c5e;
+  --ds-color-pink-dark-9: #bf5884;
+  --ds-color-pink-dark-10: #cd6a93;
+  --ds-color-pink-dark-11: #fa9dc2;
+  --ds-color-pink-dark-12: #ffe7ef;
+  /* primitive.color.orange */
+  --ds-color-orange-light-1: #fffcfa;
+  --ds-color-orange-light-2: #fff7f3;
+  --ds-color-orange-light-3: #ffefe6;
+  --ds-color-orange-light-4: #ffe6d9;
+  --ds-color-orange-light-5: #ffdcc9;
+  --ds-color-orange-light-6: #ffcdb2;
+  --ds-color-orange-light-7: #ffb891;
+  --ds-color-orange-light-8: #f99357;
+  --ds-color-orange-light-9: #b65400;
+  --ds-color-orange-light-10: #a54b00;
+  --ds-color-orange-light-11: #904100;
+  --ds-color-orange-light-12: #3d1700;
+  --ds-color-orange-dark-1: #130e0c;
+  --ds-color-orange-dark-2: #1d140f;
+  --ds-color-orange-dark-3: #2a1a11;
+  --ds-color-orange-dark-4: #361f11;
+  --ds-color-orange-dark-5: #422411;
+  --ds-color-orange-dark-6: #512911;
+  --ds-color-orange-dark-7: #683617;
+  --ds-color-orange-dark-8: #874820;
+  --ds-color-orange-dark-9: #bb6733;
+  --ds-color-orange-dark-10: #c97848;
+  --ds-color-orange-dark-11: #f6a97e;
+  --ds-color-orange-dark-12: #ffeade;
+  /* primitive.color.red */
+  --ds-color-red-light-1: #fffcfc;
+  --ds-color-red-light-2: #fff7f6;
+  --ds-color-red-light-3: #ffeeec;
+  --ds-color-red-light-4: #ffe5e2;
+  --ds-color-red-light-5: #ffdad6;
+  --ds-color-red-light-6: #ffcac5;
+  --ds-color-red-light-7: #ffb5ae;
+  --ds-color-red-light-8: #ff8a82;
+  --ds-color-red-light-9: #d02b31;
+  --ds-color-red-light-10: #be222a;
+  --ds-color-red-light-11: #a51e24;
+  --ds-color-red-light-12: #460a0b;
+  --ds-color-red-dark-1: #140e0d;
+  --ds-color-red-dark-2: #1e1312;
+  --ds-color-red-dark-3: #2c1816;
+  --ds-color-red-dark-4: #391b19;
+  --ds-color-red-dark-5: #471f1c;
+  --ds-color-red-dark-6: #562320;
+  --ds-color-red-dark-7: #6e2e2b;
+  --ds-color-red-dark-8: #8f3d3a;
+  --ds-color-red-dark-9: #c65954;
+  --ds-color-red-dark-10: #d46b65;
+  --ds-color-red-dark-11: #ffa098;
+  --ds-color-red-dark-12: #ffe9e6;
+  /* primitive.color.graphite */
+  --ds-color-graphite-light-1: #fbfdff;
+  --ds-color-graphite-light-2: #f7f9fd;
+  --ds-color-graphite-light-3: #eef3f9;
+  --ds-color-graphite-light-4: #e6ecf5;
+  --ds-color-graphite-light-5: #dce5f0;
+  --ds-color-graphite-light-6: #d0dae8;
+  --ds-color-graphite-light-7: #bfccdc;
+  --ds-color-graphite-light-8: #a4b3c6;
+  --ds-color-graphite-light-9: #65768c;
+  --ds-color-graphite-light-10: #5a6a7f;
+  --ds-color-graphite-light-11: #4e5c6e;
+  --ds-color-graphite-light-12: #1e252d;
+  --ds-color-graphite-dark-1: #0f0f10;
+  --ds-color-graphite-dark-2: #151618;
+  --ds-color-graphite-dark-3: #1c1e21;
+  --ds-color-graphite-dark-4: #22262a;
+  --ds-color-graphite-dark-5: #282d33;
+  --ds-color-graphite-dark-6: #30363d;
+  --ds-color-graphite-dark-7: #3e464f;
+  --ds-color-graphite-dark-8: #535c68;
+  --ds-color-graphite-dark-9: #758191;
+  --ds-color-graphite-dark-10: #8590a0;
+  --ds-color-graphite-dark-11: #b4bfcd;
+  --ds-color-graphite-dark-12: #e9eff7;
+  /* primitive.color.success */
+  --ds-color-success-light-1: #f8fff9;
+  --ds-color-success-light-2: #f0fdf2;
+  --ds-color-success-light-3: #e2fae6;
+  --ds-color-success-light-4: #d5f6da;
+  --ds-color-success-light-5: #c6f1cd;
+  --ds-color-success-light-6: #b3e9bd;
+  --ds-color-success-light-7: #9bdda8;
+  --ds-color-success-light-8: #76c788;
+  --ds-color-success-light-9: #0e8c41;
+  --ds-color-success-light-10: #027e38;
+  --ds-color-success-light-11: #056e31;
+  --ds-color-success-light-12: #032d11;
+  --ds-color-success-dark-1: #0d100d;
+  --ds-color-success-dark-2: #111813;
+  --ds-color-success-dark-3: #152218;
+  --ds-color-success-dark-4: #182a1c;
+  --ds-color-success-dark-5: #1b3320;
+  --ds-color-success-dark-6: #1d3e25;
+  --ds-color-success-dark-7: #274f31;
+  --ds-color-success-dark-8: #356841;
+  --ds-color-success-dark-9: #4e925e;
+  --ds-color-success-dark-10: #60a06e;
+  --ds-color-success-dark-11: #94ce9f;
+  --ds-color-success-dark-12: #d9f8de;
+  /* primitive.color.warning */
+  --ds-color-warning-light-1: #fffcf9;
+  --ds-color-warning-light-2: #fff8ef;
+  --ds-color-warning-light-3: #fff0dc;
+  --ds-color-warning-light-4: #ffe8ca;
+  --ds-color-warning-light-5: #ffdeb2;
+  --ds-color-warning-light-6: #fcd197;
+  --ds-color-warning-light-7: #f3c17a;
+  --ds-color-warning-light-8: #e0a449;
+  --ds-color-warning-light-9: #9c6900;
+  --ds-color-warning-light-10: #8d5e00;
+  --ds-color-warning-light-11: #7b5100;
+  --ds-color-warning-light-12: #331f00;
+  --ds-color-warning-dark-1: #120f0b;
+  --ds-color-warning-dark-2: #1a150e;
+  --ds-color-warning-dark-3: #261c0f;
+  --ds-color-warning-dark-4: #30220f;
+  --ds-color-warning-dark-5: #3b290d;
+  --ds-color-warning-dark-6: #48300a;
+  --ds-color-warning-dark-7: #5c3e0e;
+  --ds-color-warning-dark-8: #785315;
+  --ds-color-warning-dark-9: #a77525;
+  --ds-color-warning-dark-10: #b5853d;
+  --ds-color-warning-dark-11: #e2b577;
+  --ds-color-warning-dark-12: #ffebd1;
+  /* primitive.color.danger */
+  --ds-color-danger-light-1: #fffcfc;
+  --ds-color-danger-light-2: #fff7f6;
+  --ds-color-danger-light-3: #ffeeec;
+  --ds-color-danger-light-4: #ffe5e2;
+  --ds-color-danger-light-5: #ffdad6;
+  --ds-color-danger-light-6: #ffcac5;
+  --ds-color-danger-light-7: #ffb5ae;
+  --ds-color-danger-light-8: #ff8a82;
+  --ds-color-danger-light-9: #d02b31;
+  --ds-color-danger-light-10: #be222a;
+  --ds-color-danger-light-11: #a51e24;
+  --ds-color-danger-light-12: #460a0b;
+  --ds-color-danger-dark-1: #140e0d;
+  --ds-color-danger-dark-2: #1e1312;
+  --ds-color-danger-dark-3: #2c1816;
+  --ds-color-danger-dark-4: #391b19;
+  --ds-color-danger-dark-5: #471f1c;
+  --ds-color-danger-dark-6: #562320;
+  --ds-color-danger-dark-7: #6e2e2b;
+  --ds-color-danger-dark-8: #8f3d3a;
+  --ds-color-danger-dark-9: #c65954;
+  --ds-color-danger-dark-10: #d46b65;
+  --ds-color-danger-dark-11: #ffa098;
+  --ds-color-danger-dark-12: #ffe9e6;
+  /* primitive.color.info */
+  --ds-color-info-light-1: #fbfdff;
+  --ds-color-info-light-2: #f4faff;
+  --ds-color-info-light-3: #e7f5ff;
+  --ds-color-info-light-4: #daefff;
+  --ds-color-info-light-5: #cae9ff;
+  --ds-color-info-light-6: #b4e0ff;
+  --ds-color-info-light-7: #97d3fd;
+  --ds-color-info-light-8: #70baed;
+  --ds-color-info-light-9: #007cb7;
+  --ds-color-info-light-10: #0070a6;
+  --ds-color-info-light-11: #006191;
+  --ds-color-info-light-12: #01273d;
+  --ds-color-info-dark-1: #0d1012;
+  --ds-color-info-dark-2: #11171b;
+  --ds-color-info-dark-3: #152027;
+  --ds-color-info-dark-4: #172733;
+  --ds-color-info-dark-5: #192f3f;
+  --ds-color-info-dark-6: #1b394d;
+  --ds-color-info-dark-7: #244962;
+  --ds-color-info-dark-8: #316080;
+  --ds-color-info-dark-9: #4987b1;
+  --ds-color-info-dark-10: #5b96bf;
+  --ds-color-info-dark-11: #90c5eb;
+  --ds-color-info-dark-12: #dff1ff;
+  /* Цвета семантики, которых нет на шкале. Hex всё равно только здесь. */
+  --ds-raw-light-bg-surface: #ffffff;
+  --ds-raw-light-bg-raised: #ffffff;
+  --ds-raw-light-border-default: #8a8d93;
+  --ds-raw-light-accent-solid: #005fa3;
+  --ds-raw-light-accent-solid-hover: #00528e;
+  --ds-raw-light-accent-on-solid: #fcfcfc;
+  --ds-raw-light-accent-border: #4991d7;
+  --ds-raw-light-danger-on-solid: #fcfcfc;
+  --ds-raw-light-data-1: #2f8adc;
+  --ds-raw-light-data-1-subtle: #ddedff;
+  --ds-raw-light-data-1-text: #0e5794;
+  --ds-raw-light-data-2: #2e9e52;
+  --ds-raw-light-data-2-subtle: #d5f5da;
+  --ds-raw-light-data-2-text: #09672e;
+  --ds-raw-light-data-3: #b37900;
+  --ds-raw-light-data-3-subtle: #ffe7c8;
+  --ds-raw-light-data-3-text: #744c00;
+  --ds-raw-light-data-4: #b761b1;
+  --ds-raw-light-data-4-subtle: #ffe0fb;
+  --ds-raw-light-data-4-text: #793974;
+  --ds-raw-light-data-5: #009a9a;
+  --ds-raw-light-data-5-subtle: #c5f6f5;
+  --ds-raw-light-data-5-text: #006262;
+  --ds-raw-light-data-6: #d15c56;
+  --ds-raw-light-data-6-subtle: #ffe4e1;
+  --ds-raw-light-data-6-text: #8c3432;
+  --ds-raw-light-data-7: #8673d9;
+  --ds-raw-light-data-7-subtle: #eae8ff;
+  --ds-raw-light-data-7-text: #564692;
+  --ds-raw-light-data-8: #8c8c00;
+  --ds-raw-light-data-8-subtle: #edefc9;
+  --ds-raw-light-data-8-text: #595900;
+  --ds-raw-dark-border-default: #6a6c6f;
+  --ds-raw-dark-accent-solid: #76b4f3;
+  --ds-raw-dark-accent-solid-hover: #8ac4ff;
+  --ds-raw-dark-accent-on-solid: #0b121a;
+  --ds-raw-dark-accent-subtle: #1c242b;
+  --ds-raw-dark-accent-border: #406f9d;
+  --ds-raw-dark-success-subtle: #1d251f;
+  --ds-raw-dark-warning-subtle: #282219;
+  --ds-raw-dark-danger-subtle: #2d1f1d;
+  --ds-raw-dark-danger-solid: #ff8f87;
+  --ds-raw-dark-danger-on-solid: #0b121a;
+  --ds-raw-dark-info-subtle: #1d2429;
+  --ds-raw-dark-data-1: #6d9dce;
+  --ds-raw-dark-data-1-subtle: #1d2630;
+  --ds-raw-dark-data-1-text: #a3cffd;
+  --ds-raw-dark-data-2: #6fa87b;
+  --ds-raw-dark-data-2-subtle: #1e2820;
+  --ds-raw-dark-data-2-text: #a6daaf;
+  --ds-raw-dark-data-3: #b99057;
+  --ds-raw-dark-data-3-subtle: #2c2419;
+  --ds-raw-dark-data-3-text: #eac490;
+  --ds-raw-dark-data-4: #b884b3;
+  --ds-raw-dark-data-4-subtle: #2c212a;
+  --ds-raw-dark-data-4-text: #e9b8e4;
+  --ds-raw-dark-data-5: #4aaaa9;
+  --ds-raw-dark-data-5-subtle: #182928;
+  --ds-raw-dark-data-5-text: #8adbdb;
+  --ds-raw-dark-data-6: #ca827c;
+  --ds-raw-dark-data-6-subtle: #2f2120;
+  --ds-raw-dark-data-6-text: #fbb7b0;
+  --ds-raw-dark-data-7: #978fcc;
+  --ds-raw-dark-data-7-subtle: #25242f;
+  --ds-raw-dark-data-7-text: #c9c2fc;
+  --ds-raw-dark-data-8: #9b9d5a;
+  --ds-raw-dark-data-8-subtle: #26261a;
+  --ds-raw-dark-data-8-text: #cdd093;
+  --ds-raw-dark-ai-solid: #6544b8;
+  --ds-raw-dark-ai-on-solid: #fdfcff;
+  --ds-raw-high-contrast-bg-canvas: #ffffff;
+  --ds-raw-high-contrast-bg-surface: #ffffff;
+  --ds-raw-high-contrast-bg-raised: #ffffff;
+  --ds-raw-high-contrast-text-primary: #090b0f;
+  --ds-raw-high-contrast-text-secondary: #45484d;
+  --ds-raw-high-contrast-border-default: #707379;
+  --ds-raw-high-contrast-border-strong: #5f636a;
+  --ds-raw-high-contrast-accent-solid: #005798;
+  --ds-raw-high-contrast-accent-solid-hover: #004982;
+  --ds-raw-high-contrast-accent-on-solid: #fcfcfc;
+  --ds-raw-high-contrast-accent-text: #004982;
+  --ds-raw-high-contrast-focus-ring: #0065b0;
+  --ds-raw-high-contrast-accent-border: #2d76ba;
+  --ds-raw-high-contrast-success-text: #005e28;
+  --ds-raw-high-contrast-success-icon: #00853c;
+  --ds-raw-high-contrast-warning-text: #6e4800;
+  --ds-raw-high-contrast-danger-text: #9e141e;
+  --ds-raw-high-contrast-danger-solid: #af001a;
+  --ds-raw-high-contrast-danger-on-solid: #fcfcfc;
+  --ds-raw-high-contrast-info-text: #005580;
+  --ds-raw-high-contrast-info-icon: #007ab5;
+  --ds-raw-high-contrast-data-1: #1376c7;
+  --ds-raw-high-contrast-data-1-subtle: #ddedff;
+  --ds-raw-high-contrast-data-1-text: #004d88;
+  --ds-raw-high-contrast-data-2: #00853c;
+  --ds-raw-high-contrast-data-2-subtle: #d5f5da;
+  --ds-raw-high-contrast-data-2-text: #005925;
+  --ds-raw-high-contrast-data-3: #9d6900;
+  --ds-raw-high-contrast-data-3-subtle: #ffe7c8;
+  --ds-raw-high-contrast-data-3-text: #684400;
+  --ds-raw-high-contrast-data-4: #a953a3;
+  --ds-raw-high-contrast-data-4-subtle: #ffe0fb;
+  --ds-raw-high-contrast-data-4-text: #72326e;
+  --ds-raw-high-contrast-data-5: #008181;
+  --ds-raw-high-contrast-data-5-subtle: #c5f6f5;
+  --ds-raw-high-contrast-data-5-text: #005656;
+  --ds-raw-high-contrast-data-6: #c14d49;
+  --ds-raw-high-contrast-data-6-subtle: #ffe4e1;
+  --ds-raw-high-contrast-data-6-text: #842d2b;
+  --ds-raw-high-contrast-data-7: #7864c8;
+  --ds-raw-high-contrast-data-7-subtle: #eae8ff;
+  --ds-raw-high-contrast-data-7-text: #4f3f8a;
+  --ds-raw-high-contrast-data-8: #777700;
+  --ds-raw-high-contrast-data-8-subtle: #edefc9;
+  --ds-raw-high-contrast-data-8-text: #4f4f00;
+  /* Подсказка в поле ввода — на шаг мельче текста поля (caption 12px), не крупнее самого поля; цвет прежний. DS v3 шаг 2, #270. */
+  --ds-type-placeholder: 12px;
+  --ds-font-sans: "Inter Variable", Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --ds-font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --ds-font-weight-regular: 400;
+  --ds-font-weight-medium: 500;
+  --ds-font-weight-semibold: 600;
+  --ds-space-0: 0px;
+  --ds-space-2: 2px;
+  --ds-space-4: 4px;
+  --ds-space-6: 6px;
+  --ds-space-8: 8px;
+  --ds-space-12: 12px;
+  --ds-space-16: 16px;
+  --ds-space-20: 20px;
+  --ds-space-24: 24px;
+  --ds-space-32: 32px;
+  --ds-space-40: 40px;
+  --ds-space-48: 48px;
+  --ds-space-64: 64px;
+  --ds-radius-none: 0px;
+  --ds-radius-xs: 2px;
+  --ds-radius-sm: 4px;
+  --ds-radius-md: 6px;
+  --ds-radius-lg: 8px;
+  --ds-radius-xl: 12px;
+  --ds-radius-full: 9999px;
+  --ds-duration-instant: 0ms;
+  --ds-duration-fast: 120ms;
+  --ds-duration-base: 180ms;
+  --ds-duration-slow: 280ms;
+  --ds-duration-caret: 1000ms;
+  --ds-duration-burst: 600ms;
+  --ds-duration-presence: 2400ms;
+  --ds-duration-pulse: 1200ms;
+  --ds-ease-step: step-end;
+  --ds-ease-burst: cubic-bezier(0.16, 1, 0.3, 1);
+  --ds-ease-pulse: cubic-bezier(0.42, 0, 0.58, 1);
+  --ds-ease-standard: cubic-bezier(0.2, 0, 0, 1);
+  --ds-ease-enter: cubic-bezier(0, 0, 0.2, 1);
+  --ds-ease-exit: cubic-bezier(0.4, 0, 1, 1);
+  --ds-state-hover-overlay: oklch(0% 0 0 / 0.04);
+  --ds-state-pressed-overlay: oklch(0% 0 0 / 0.08);
+  /* знак AvaERP V4 — значения переменных Figma 159:2 */
+  --ds-raw-light-logo-peak: #0075ca;
+  --ds-raw-light-logo-peak-shade: #0062ad;
+  --ds-raw-light-logo-orbit: #5865f2;
+  --ds-raw-dark-logo-peak: #3d9eeb;
+  --ds-raw-dark-logo-peak-shade: #1f82d1;
+  --ds-raw-dark-logo-orbit: #8b94ff;
+  /* ds-v2:primitive:end */
+
+  /* ds-v2:semantic:start — светлая тема */
+  --color-bg-canvas: var(--ds-color-neutral-light-2);
+  --color-bg-surface: var(--ds-raw-light-bg-surface);
+  --color-bg-raised: var(--ds-raw-light-bg-raised);
+  --color-bg-subtle: var(--ds-color-neutral-light-3);
+  --color-bg-hover: var(--ds-color-neutral-light-4);
+  --color-bg-selected: var(--ds-color-neutral-light-5);
+  --color-text-primary: var(--ds-color-neutral-light-12);
+  --color-text-secondary: var(--ds-color-neutral-light-11);
+  --color-text-disabled: var(--ds-color-neutral-light-8);
+  --color-border-subtle: var(--ds-color-neutral-light-6);
+  --color-border-default: var(--ds-raw-light-border-default);
+  --color-border-strong: var(--ds-color-neutral-light-9);
+  --color-accent-solid: var(--ds-raw-light-accent-solid);
+  --color-accent-solid-hover: var(--ds-raw-light-accent-solid-hover);
+  --color-accent-on-solid: var(--ds-raw-light-accent-on-solid);
+  --color-accent-subtle: var(--ds-color-blue-light-3);
+  --color-accent-text: var(--ds-color-blue-light-11);
+  --color-focus-ring: var(--ds-color-blue-light-9);
+  --color-accent-border: var(--ds-raw-light-accent-border);
+  --color-success-subtle: var(--ds-color-success-light-3);
+  --color-success-text: var(--ds-color-success-light-11);
+  --color-success-icon: var(--ds-color-success-light-9);
+  --color-warning-subtle: var(--ds-color-warning-light-3);
+  --color-warning-text: var(--ds-color-warning-light-11);
+  --color-warning-icon: var(--ds-color-warning-light-9);
+  --color-danger-subtle: var(--ds-color-red-light-3);
+  --color-danger-text: var(--ds-color-red-light-11);
+  --color-danger-icon: var(--ds-color-red-light-9);
+  --color-danger-solid: var(--ds-color-red-light-9);
+  --color-danger-on-solid: var(--ds-raw-light-danger-on-solid);
+  --color-info-subtle: var(--ds-color-info-light-3);
+  --color-info-text: var(--ds-color-info-light-11);
+  --color-info-icon: var(--ds-color-info-light-9);
+  --color-data-1: var(--ds-raw-light-data-1);
+  --color-data-1-subtle: var(--ds-raw-light-data-1-subtle);
+  --color-data-1-text: var(--ds-raw-light-data-1-text);
+  --color-data-2: var(--ds-raw-light-data-2);
+  --color-data-2-subtle: var(--ds-raw-light-data-2-subtle);
+  --color-data-2-text: var(--ds-raw-light-data-2-text);
+  --color-data-3: var(--ds-raw-light-data-3);
+  --color-data-3-subtle: var(--ds-raw-light-data-3-subtle);
+  --color-data-3-text: var(--ds-raw-light-data-3-text);
+  --color-data-4: var(--ds-raw-light-data-4);
+  --color-data-4-subtle: var(--ds-raw-light-data-4-subtle);
+  --color-data-4-text: var(--ds-raw-light-data-4-text);
+  --color-data-5: var(--ds-raw-light-data-5);
+  --color-data-5-subtle: var(--ds-raw-light-data-5-subtle);
+  --color-data-5-text: var(--ds-raw-light-data-5-text);
+  --color-data-6: var(--ds-raw-light-data-6);
+  --color-data-6-subtle: var(--ds-raw-light-data-6-subtle);
+  --color-data-6-text: var(--ds-raw-light-data-6-text);
+  --color-data-7: var(--ds-raw-light-data-7);
+  --color-data-7-subtle: var(--ds-raw-light-data-7-subtle);
+  --color-data-7-text: var(--ds-raw-light-data-7-text);
+  --color-data-8: var(--ds-raw-light-data-8);
+  --color-data-8-subtle: var(--ds-raw-light-data-8-subtle);
+  --color-data-8-text: var(--ds-raw-light-data-8-text);
+  --color-chart-seq-1: var(--ds-color-blue-light-5);
+  --color-chart-seq-2: var(--ds-color-blue-light-6);
+  --color-chart-seq-3: var(--ds-color-blue-light-7);
+  --color-chart-seq-4: var(--ds-color-blue-light-8);
+  --color-chart-seq-5: var(--ds-color-blue-light-9);
+  --color-chart-seq-6: var(--ds-color-blue-light-10);
+  --color-chart-seq-7: var(--ds-color-blue-light-11);
+  --color-chart-div-1: var(--ds-color-red-light-11);
+  --color-chart-div-2: var(--ds-color-red-light-9);
+  --color-chart-div-3: var(--ds-color-red-light-6);
+  --color-chart-div-4: var(--ds-color-neutral-light-5);
+  --color-chart-div-5: var(--ds-color-blue-light-6);
+  --color-chart-div-6: var(--ds-color-blue-light-9);
+  --color-chart-div-7: var(--ds-color-blue-light-11);
+  --color-depth-app: var(--ds-color-neutral-light-3);
+  --color-depth-work: var(--ds-color-neutral-light-2);
+  --color-depth-card: var(--ds-color-neutral-light-1);
+  --color-depth-raised: var(--ds-color-neutral-light-1);
+  --color-depth-overlay: var(--ds-color-neutral-light-1);
+  --color-depth-border-work: var(--ds-color-neutral-light-5);
+  --color-depth-border-card: var(--ds-color-neutral-light-6);
+  --color-depth-border-raised: var(--ds-color-neutral-light-7);
+  --color-tint-accent: var(--ds-color-blue-light-2);
+  --color-tint-accent-strong: var(--ds-color-blue-light-3);
+  --color-tint-risk: var(--ds-color-warning-light-2);
+  --color-tint-overdue: var(--ds-color-danger-light-2);
+  --color-ai-solid: var(--ds-color-violet-light-9);
+  --color-ai-subtle: var(--ds-color-violet-light-3);
+  --color-ai-text: var(--ds-color-violet-light-11);
+  --color-ai-border: var(--ds-color-violet-light-7);
+  --color-ai-on-solid: var(--ds-color-violet-light-1);
+
+  --surface-canvas: var(--color-bg-canvas);
+  --surface-base: var(--color-bg-surface);
+  --surface-raised: var(--color-bg-raised);
+  --surface-subtle: var(--color-bg-subtle);
+  --surface-hover: var(--color-bg-hover);
+  --surface-selected: var(--color-bg-selected);
+  --surface-app: var(--color-depth-app);
+  --surface-work: var(--color-depth-work);
+  --surface-card: var(--color-depth-card);
+  --surface-overlay: var(--color-depth-overlay);
+  --surface-tint-accent: var(--color-tint-accent);
+  --surface-tint-accent-strong: var(--color-tint-accent-strong);
+  --surface-tint-risk: var(--color-tint-risk);
+  --surface-tint-overdue: var(--color-tint-overdue);
+
+  --text-primary: var(--color-text-primary);
+  --text-secondary: var(--color-text-secondary);
+  --text-disabled: var(--color-text-disabled);
+  --text-accent: var(--color-accent-text);
+  --text-success: var(--color-success-text);
+  --text-warning: var(--color-warning-text);
+  --text-danger: var(--color-danger-text);
+  --text-info: var(--color-info-text);
+  --text-on-accent: var(--color-accent-on-solid);
+  --text-on-danger: var(--color-danger-on-solid);
+
+  --border-subtle: var(--color-border-subtle);
+  --border-default: var(--color-border-default);
+  --border-strong: var(--color-border-strong);
+  --border-accent: var(--color-accent-border);
+  --border-work: var(--color-depth-border-work);
+  --border-card: var(--color-depth-border-card);
+  --border-raised: var(--color-depth-border-raised);
+
+  --elevation-0: none;
+  --elevation-1: 0 1px 2px oklch(0% 0 0 / 0.06), 0 0 0 1px var(--color-border-subtle);
+  --elevation-2: 0 4px 12px oklch(0% 0 0 / 0.10), 0 0 0 1px var(--color-border-subtle);
+  --elevation-3: 0 12px 32px oklch(0% 0 0 / 0.16), 0 0 0 1px var(--color-border-subtle);
+  --elevation-card-rest: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 1px 2px oklch(0% 0 0 / 0.06), 0 2px 6px oklch(0% 0 0 / 0.04);
+  --elevation-card-hover: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 2px 4px oklch(0% 0 0 / 0.08), 0 8px 20px oklch(0% 0 0 / 0.08);
+  --elevation-card-drag: inset 0 1px 0 rgb(255 255 255 / 0.8), 0 8px 16px oklch(0% 0 0 / 0.12), 0 20px 40px oklch(0% 0 0 / 0.16);
+  /* ДС v3 · шаг 4: роли поверхностей (карточка, всплывающее, модалка/drawer, тост). */
+  --surface-popover: var(--surface-overlay);
+  --surface-modal: var(--surface-overlay);
+  --border-surface-card: var(--border-card);
+  --border-surface-popover: var(--border-raised);
+  --shadow-surface-card: 0 1px 2px oklch(0% 0 0 / 0.06);
+  --shadow-surface-popover: 0 4px 12px oklch(0% 0 0 / 0.10);
+  --shadow-surface-modal: 0 12px 32px oklch(0% 0 0 / 0.16);
+  --radius-surface-card: var(--ds-radius-xl);
+  --radius-surface-popover: var(--ds-radius-lg);
+  --radius-surface-modal: var(--ds-radius-xl);
+  --radius-surface-toast: var(--ds-radius-lg);
+
+  --radius-none: var(--ds-radius-none);
+  --radius-xs: var(--ds-radius-xs);
+  --radius-full: var(--ds-radius-full);
+
+  /* --font-sans и --font-mono не трогаем: это шкала Tailwind. Inter и JetBrains Mono
+     в бандл не вшиты, подмена сдвинула бы font-sans/font-mono по всему интерфейсу. */
+  --font-weight-regular: var(--ds-font-weight-regular);
+  --font-weight-medium: var(--ds-font-weight-medium);
+  --font-weight-semibold: var(--ds-font-weight-semibold);
+  --text-size-caption: 12px;
+  --leading-caption: 16px;
+  --font-weight-caption: 400;
+  --text-size-body-sm: 13px;
+  --leading-body-sm: 20px;
+  --font-weight-body-sm: 400;
+  --text-size-body: 14px;
+  --leading-body: 20px;
+  --font-weight-body: 400;
+  --text-size-label: 13px;
+  --leading-label: 16px;
+  --font-weight-label: 500;
+  --text-size-title-sm: 16px;
+  --leading-title-sm: 24px;
+  --font-weight-title-sm: 600;
+  --tracking-title-sm: -0.005em;
+  --text-size-title: 20px;
+  --leading-title: 28px;
+  --font-weight-title: 600;
+  --tracking-title: -0.01em;
+  --text-size-title-lg: 24px;
+  --leading-title-lg: 32px;
+  --font-weight-title-lg: 600;
+  --tracking-title-lg: -0.015em;
+  --text-size-title-xl: 32px;
+  --leading-title-xl: 40px;
+  --font-weight-title-xl: 600;
+  --tracking-title-xl: -0.02em;
+  --text-size-numeric: 14px;
+  --leading-numeric: 20px;
+  --font-weight-numeric: 500;
+  --font-feature-numeric: tnum;
+  --text-size-numeric-lg: 24px;
+  --leading-numeric-lg: 32px;
+  --font-weight-numeric-lg: 600;
+  --tracking-numeric-lg: -0.01em;
+  --font-feature-numeric-lg: tnum;
+  --text-size-code-sm: 12px;
+  --leading-code-sm: 18px;
+  --font-weight-code-sm: 400;
+  --font-family-code-sm: var(--font-mono);
+  --text-size-code: 13px;
+  --leading-code: 20px;
+  --font-weight-code: 400;
+  --font-family-code: var(--font-mono);
+  --text-size-prose: 16px;
+  --leading-prose: 26px;
+  --font-weight-prose: 400;
+  --text-size-prose-title: 20px;
+  --leading-prose-title: 28px;
+  --font-weight-prose-title: 600;
+  --tracking-prose-title: -0.01em;
+  --text-size-eyebrow: 12px;
+  --leading-eyebrow: 16px;
+  --font-weight-eyebrow: 600;
+  --tracking-eyebrow: 0.06em;
+  --text-size-micro: 12px;
+  --leading-micro: 14px;
+  --font-weight-micro: 500;
+  --tracking-micro: 0.01em;
+  --text-size-display: 40px;
+  --leading-display: 48px;
+  --font-weight-display: 600;
+  --tracking-display: -0.02em;
+
+  --motion-duration-instant: var(--ds-duration-instant);
+  --motion-duration-fast: var(--ds-duration-fast);
+  --motion-duration-base: var(--ds-duration-base);
+  --motion-duration-slow: var(--ds-duration-slow);
+  --motion-ease-standard: var(--ds-ease-standard);
+
+  --focus-width: 2px;
+  --focus-offset: 2px;
+  --state-hover: var(--surface-hover);
+  --state-active: var(--surface-selected);
+  --state-focus: var(--color-focus-ring);
+  --state-disabled: var(--text-disabled);
+  --state-hover-overlay: var(--ds-state-hover-overlay);
+  --state-pressed-overlay: var(--ds-state-pressed-overlay);
+  --state-disabled-opacity: 0.5;
+  --state-selected-bg: var(--color-accent-subtle);
+  --state-invalid-border: var(--color-danger-icon);
+  --state-loading-opacity: 0.6;
+  --state-drag-shadow: var(--elevation-2);
+  /* ДС v3 · шаг 5: состояния контролов. */
+  --control-border: var(--border-default);
+  --control-border-hover: var(--border-strong);
+  --control-focus-ring: var(--state-focus);
+  --control-invalid: var(--state-invalid-border);
+  --control-invalid-ring: color-mix(in oklch, var(--state-invalid-border) 25%, transparent);
+  --control-selected-bg: var(--state-selected-bg);
+  --control-primary-hover: var(--color-accent-solid-hover);
+  /* ДС v3 · шаг 6а: таблицы и списки. */
+  --table-header-bg: var(--surface-subtle);
+  --table-header-text: var(--text-secondary);
+  --table-divider: var(--border-subtle);
+  --table-row-hover: var(--surface-hover);
+  --table-row-selected: var(--surface-selected);
+  --table-row-selected-edge: var(--color-accent-solid);
+  --table-row-h: 2.25rem;
+  --table-row-h-compact: 1.75rem;
+  /* ДС v3 · шаг 6б: обратная связь (alert-плашки, тосты, пустые состояния, скелетоны). */
+  --status-success-border: color-mix(in oklch, var(--color-success-icon) 35%, transparent);
+  --status-warning-border: color-mix(in oklch, var(--color-warning-icon) 35%, transparent);
+  --status-danger-border: color-mix(in oklch, var(--color-danger-icon) 35%, transparent);
+  --status-info-border: color-mix(in oklch, var(--color-info-icon) 35%, transparent);
+  --skeleton-bg: var(--surface-subtle);
+  --empty-icon: var(--text-disabled);
+  /* ДС v3 · шаг 6в: виджеты и графики. Категории — --color-data-1…8. */
+  --chart-grid: var(--border-subtle);
+  --chart-axis: var(--text-secondary);
+  --chart-positive: var(--color-success-icon);
+  --chart-negative: var(--color-danger-icon);
+  --kpi-label: var(--text-secondary);
+  --kpi-value: var(--text-primary);
+
+  /* Старые имена shadcn — алиасы семантики. Имена не удалять. */
+  --background: var(--surface-canvas);
+  --foreground: var(--text-primary);
+  --card: var(--surface-card);
+  --card-foreground: var(--text-primary);
+  --popover: var(--surface-overlay);
+  --popover-foreground: var(--text-primary);
+  --primary: var(--color-accent-solid);
+  --primary-foreground: var(--color-accent-on-solid);
+  --secondary: var(--surface-subtle);
+  --secondary-foreground: var(--text-primary);
+  --muted: var(--surface-subtle);
+  --muted-foreground: var(--text-secondary);
+  --accent: var(--surface-hover);
+  --accent-foreground: var(--text-primary);
+  --destructive: var(--color-danger-solid);
+  --destructive-foreground: var(--color-danger-on-solid);
+  --success: var(--color-success-text);
+  --warning: var(--color-warning-text);
+  --warning-foreground: var(--color-warning-text);
+  --border: var(--border-subtle);
+  --input: var(--border-default);
+  --ring: var(--color-focus-ring);
+  --sidebar: var(--surface-app);
+  --sidebar-foreground: var(--text-primary);
+  --sidebar-primary: var(--color-accent-solid);
+  --sidebar-primary-foreground: var(--color-accent-on-solid);
+  --sidebar-accent: var(--color-accent-subtle);
+  --sidebar-accent-foreground: var(--color-accent-text);
+  --sidebar-border: var(--border-subtle);
+  --sidebar-ring: var(--color-focus-ring);
+  /* --radius-sm/md/lg/xl остаются в @theme и считаются от --radius. */
+  --radius: var(--ds-radius-md);
+  /* ds-v2:semantic:end */
+
+  /* Единая шкала z-index (синхронна с @avateam/design-kit/tokens.css). */
+  --z-sticky-cell: 10;
+  --z-sticky-head: 20;
+  --z-sticky-corner: 30;
+  --z-header: 40;
+  --z-ambient: 45;
+  --z-drawer: 50;
+  --z-modal: 60;
+  --z-popover: 70;
+  --z-confirm: 80;
+  --z-tooltip: 90;
+  --z-toast: 100;
+
+  /* Семантические тона статусов (алиасы поверх токенов темы и @avateam/design-kit). */
+  --tone-neutral-bg: var(--surface-subtle);
+  --tone-neutral-fg: var(--text-secondary);
+  --tone-neutral-border: var(--border-subtle);
+  --tone-info-bg: var(--color-info-subtle);
+  --tone-info-fg: var(--color-info-text);
+  --tone-info-border: var(--status-info-border);
+  --tone-success-bg: var(--color-success-subtle);
+  --tone-success-fg: var(--color-success-text);
+  --tone-success-border: var(--status-success-border);
+  --tone-warning-bg: var(--color-warning-subtle);
+  --tone-warning-fg: var(--color-warning-text);
+  --tone-warning-border: var(--status-warning-border);
+  --tone-danger-bg: var(--color-danger-subtle);
+  --tone-danger-fg: var(--color-danger-text);
+  --tone-danger-border: var(--status-danger-border);
+}
+
+.dark {
+  color-scheme: dark;
+  --color-bg-canvas: var(--ds-color-neutral-dark-2);
+  --color-bg-surface: var(--ds-color-neutral-dark-1);
+  --color-bg-raised: var(--ds-color-neutral-dark-3);
+  --color-bg-subtle: var(--ds-color-neutral-dark-3);
+  --color-bg-hover: var(--ds-color-neutral-dark-4);
+  --color-bg-selected: var(--ds-color-neutral-dark-5);
+  --color-text-primary: var(--ds-color-neutral-dark-12);
+  --color-text-secondary: var(--ds-color-neutral-dark-11);
+  --color-text-disabled: var(--ds-color-neutral-dark-8);
+  --color-border-subtle: var(--ds-color-neutral-dark-6);
+  --color-border-default: var(--ds-raw-dark-border-default);
+  --color-border-strong: var(--ds-color-neutral-dark-9);
+  --color-accent-solid: var(--ds-raw-dark-accent-solid);
+  --color-accent-solid-hover: var(--ds-raw-dark-accent-solid-hover);
+  --color-accent-on-solid: var(--ds-raw-dark-accent-on-solid);
+  --color-accent-subtle: var(--ds-raw-dark-accent-subtle);
+  --color-accent-text: var(--ds-color-blue-dark-11);
+  --color-focus-ring: var(--ds-color-blue-dark-9);
+  --color-accent-border: var(--ds-raw-dark-accent-border);
+  --color-success-subtle: color-mix(in oklab, var(--color-success-icon) 24%, var(--surface-card));
+  --color-success-text: var(--ds-color-success-dark-11);
+  --color-success-icon: var(--ds-color-success-dark-9);
+  --color-warning-subtle: color-mix(in oklab, var(--color-warning-icon) 24%, var(--surface-card));
+  --color-warning-text: var(--ds-color-warning-dark-11);
+  --color-warning-icon: var(--ds-color-warning-dark-9);
+  --color-danger-subtle: color-mix(in oklab, var(--color-danger-icon) 24%, var(--surface-card));
+  --color-danger-text: var(--ds-color-red-dark-11);
+  --color-danger-icon: var(--ds-color-red-dark-9);
+  --color-danger-solid: var(--ds-raw-dark-danger-solid);
+  --color-danger-on-solid: var(--ds-raw-dark-danger-on-solid);
+  --color-info-subtle: color-mix(in oklab, var(--color-info-icon) 24%, var(--surface-card));
+  --color-info-text: var(--ds-color-info-dark-11);
+  --color-info-icon: var(--ds-color-info-dark-9);
+  --color-data-1: var(--ds-raw-dark-data-1);
+  --color-data-1-subtle: var(--ds-raw-dark-data-1-subtle);
+  --color-data-1-text: var(--ds-raw-dark-data-1-text);
+  --color-data-2: var(--ds-raw-dark-data-2);
+  --color-data-2-subtle: var(--ds-raw-dark-data-2-subtle);
+  --color-data-2-text: var(--ds-raw-dark-data-2-text);
+  --color-data-3: var(--ds-raw-dark-data-3);
+  --color-data-3-subtle: var(--ds-raw-dark-data-3-subtle);
+  --color-data-3-text: var(--ds-raw-dark-data-3-text);
+  --color-data-4: var(--ds-raw-dark-data-4);
+  --color-data-4-subtle: var(--ds-raw-dark-data-4-subtle);
+  --color-data-4-text: var(--ds-raw-dark-data-4-text);
+  --color-data-5: var(--ds-raw-dark-data-5);
+  --color-data-5-subtle: var(--ds-raw-dark-data-5-subtle);
+  --color-data-5-text: var(--ds-raw-dark-data-5-text);
+  --color-data-6: var(--ds-raw-dark-data-6);
+  --color-data-6-subtle: var(--ds-raw-dark-data-6-subtle);
+  --color-data-6-text: var(--ds-raw-dark-data-6-text);
+  --color-data-7: var(--ds-raw-dark-data-7);
+  --color-data-7-subtle: var(--ds-raw-dark-data-7-subtle);
+  --color-data-7-text: var(--ds-raw-dark-data-7-text);
+  --color-data-8: var(--ds-raw-dark-data-8);
+  --color-data-8-subtle: var(--ds-raw-dark-data-8-subtle);
+  --color-data-8-text: var(--ds-raw-dark-data-8-text);
+  --color-chart-seq-1: var(--ds-color-blue-dark-5);
+  --color-chart-seq-2: var(--ds-color-blue-dark-6);
+  --color-chart-seq-3: var(--ds-color-blue-dark-7);
+  --color-chart-seq-4: var(--ds-color-blue-dark-8);
+  --color-chart-seq-5: var(--ds-color-blue-dark-9);
+  --color-chart-seq-6: var(--ds-color-blue-dark-10);
+  --color-chart-seq-7: var(--ds-color-blue-dark-11);
+  --color-chart-div-1: var(--ds-color-red-dark-11);
+  --color-chart-div-2: var(--ds-color-red-dark-9);
+  --color-chart-div-3: var(--ds-color-red-dark-6);
+  --color-chart-div-4: var(--ds-color-neutral-dark-5);
+  --color-chart-div-5: var(--ds-color-blue-dark-6);
+  --color-chart-div-6: var(--ds-color-blue-dark-9);
+  --color-chart-div-7: var(--ds-color-blue-dark-11);
+  --color-depth-app: var(--ds-color-neutral-dark-1);
+  --color-depth-work: var(--ds-color-neutral-dark-2);
+  --color-depth-card: var(--ds-color-neutral-dark-3);
+  --color-depth-raised: var(--ds-color-neutral-dark-4);
+  --color-depth-overlay: var(--ds-color-neutral-dark-5);
+  --color-depth-border-work: var(--ds-color-neutral-dark-4);
+  --color-depth-border-card: var(--ds-color-neutral-dark-5);
+  --color-depth-border-raised: var(--ds-color-neutral-dark-6);
+  --color-tint-accent: var(--ds-color-blue-dark-2);
+  --color-tint-accent-strong: var(--ds-color-blue-dark-3);
+  --color-tint-risk: var(--ds-color-warning-dark-2);
+  --color-tint-overdue: var(--ds-color-danger-dark-2);
+  --color-ai-solid: var(--ds-raw-dark-ai-solid);
+  --color-ai-subtle: var(--ds-color-violet-dark-3);
+  --color-ai-text: var(--ds-color-violet-dark-11);
+  --color-ai-border: var(--ds-color-violet-dark-7);
+  --color-ai-on-solid: var(--ds-raw-dark-ai-on-solid);
+  --elevation-0: none;
+  --elevation-1: 0 1px 2px oklch(0% 0 0 / 0.40), 0 0 0 1px var(--color-border-subtle);
+  --elevation-2: 0 6px 16px oklch(0% 0 0 / 0.48), 0 0 0 1px var(--color-border-default);
+  --elevation-3: 0 16px 40px oklch(0% 0 0 / 0.56), 0 0 0 1px var(--color-border-default);
+  --elevation-card-rest: 0 1px 2px oklch(0% 0 0 / 0.40), 0 0 0 1px var(--color-depth-border-card);
+  --elevation-card-hover: inset 0 1px 0 rgb(255 255 255 / 0.06), 0 4px 12px oklch(0% 0 0 / 0.48), 0 0 0 1px var(--color-border-strong);
+  --elevation-card-drag: 0 12px 32px oklch(0% 0 0 / 0.56), 0 0 0 1px var(--color-border-strong);
+  /* ДС v3 · шаг 4: тени поверхностей в тёмной теме. */
+  --shadow-surface-card: 0 1px 2px oklch(0% 0 0 / 0.40);
+  --shadow-surface-popover: 0 6px 16px oklch(0% 0 0 / 0.48);
+  --shadow-surface-modal: 0 16px 40px oklch(0% 0 0 / 0.56);
+  /* ДС v3 · шаг 5: в тёмной теме наложение hover/pressed светлое, иначе его не видно. */
+  --state-hover-overlay: oklch(100% 0 0 / 0.06);
+  --state-pressed-overlay: oklch(100% 0 0 / 0.10);
+}
+
+/* Высокий контраст: системный @media (prefers-contrast: more) и автономный
+   класс :root.hc (работает независимо от системной настройки ОС).
+   .dark перекрывается, чтобы тёмные токены не смешивались с HC. */
+@media (prefers-contrast: more) {
+  :root,
+  .dark {
+    color-scheme: light;
+    --color-bg-canvas: var(--ds-raw-high-contrast-bg-canvas);
+    --color-bg-surface: var(--ds-raw-high-contrast-bg-surface);
+    --color-bg-raised: var(--ds-raw-high-contrast-bg-raised);
+    --color-bg-subtle: var(--ds-color-neutral-light-3);
+    --color-bg-hover: var(--ds-color-neutral-light-4);
+    --color-bg-selected: var(--ds-color-neutral-light-5);
+    --color-text-primary: var(--ds-raw-high-contrast-text-primary);
+    --color-text-secondary: var(--ds-raw-high-contrast-text-secondary);
+    --color-text-disabled: var(--ds-color-neutral-light-8);
+    --color-border-subtle: var(--ds-color-neutral-light-6);
+    --color-border-default: var(--ds-raw-high-contrast-border-default);
+    --color-border-strong: var(--ds-raw-high-contrast-border-strong);
+    --color-accent-solid: var(--ds-raw-high-contrast-accent-solid);
+    --color-accent-solid-hover: var(--ds-raw-high-contrast-accent-solid-hover);
+    --color-accent-on-solid: var(--ds-raw-high-contrast-accent-on-solid);
+    --color-accent-subtle: var(--ds-color-blue-light-3);
+    --color-accent-text: var(--ds-raw-high-contrast-accent-text);
+    --color-focus-ring: var(--ds-raw-high-contrast-focus-ring);
+    --color-accent-border: var(--ds-raw-high-contrast-accent-border);
+    --color-success-subtle: var(--ds-color-success-light-3);
+    --color-success-text: var(--ds-raw-high-contrast-success-text);
+    --color-success-icon: var(--ds-raw-high-contrast-success-icon);
+    --color-warning-subtle: var(--ds-color-warning-light-3);
+    --color-warning-text: var(--ds-raw-high-contrast-warning-text);
+    --color-warning-icon: var(--ds-color-warning-light-9);
+    --color-danger-subtle: var(--ds-color-red-light-3);
+    --color-danger-text: var(--ds-raw-high-contrast-danger-text);
+    --color-danger-icon: var(--ds-color-red-light-9);
+    --color-danger-solid: var(--ds-raw-high-contrast-danger-solid);
+    --color-danger-on-solid: var(--ds-raw-high-contrast-danger-on-solid);
+    --color-info-subtle: var(--ds-color-info-light-3);
+    --color-info-text: var(--ds-raw-high-contrast-info-text);
+    --color-info-icon: var(--ds-raw-high-contrast-info-icon);
+    --color-data-1: var(--ds-raw-high-contrast-data-1);
+    --color-data-1-subtle: var(--ds-raw-high-contrast-data-1-subtle);
+    --color-data-1-text: var(--ds-raw-high-contrast-data-1-text);
+    --color-data-2: var(--ds-raw-high-contrast-data-2);
+    --color-data-2-subtle: var(--ds-raw-high-contrast-data-2-subtle);
+    --color-data-2-text: var(--ds-raw-high-contrast-data-2-text);
+    --color-data-3: var(--ds-raw-high-contrast-data-3);
+    --color-data-3-subtle: var(--ds-raw-high-contrast-data-3-subtle);
+    --color-data-3-text: var(--ds-raw-high-contrast-data-3-text);
+    --color-data-4: var(--ds-raw-high-contrast-data-4);
+    --color-data-4-subtle: var(--ds-raw-high-contrast-data-4-subtle);
+    --color-data-4-text: var(--ds-raw-high-contrast-data-4-text);
+    --color-data-5: var(--ds-raw-high-contrast-data-5);
+    --color-data-5-subtle: var(--ds-raw-high-contrast-data-5-subtle);
+    --color-data-5-text: var(--ds-raw-high-contrast-data-5-text);
+    --color-data-6: var(--ds-raw-high-contrast-data-6);
+    --color-data-6-subtle: var(--ds-raw-high-contrast-data-6-subtle);
+    --color-data-6-text: var(--ds-raw-high-contrast-data-6-text);
+    --color-data-7: var(--ds-raw-high-contrast-data-7);
+    --color-data-7-subtle: var(--ds-raw-high-contrast-data-7-subtle);
+    --color-data-7-text: var(--ds-raw-high-contrast-data-7-text);
+    --color-data-8: var(--ds-raw-high-contrast-data-8);
+    --color-data-8-subtle: var(--ds-raw-high-contrast-data-8-subtle);
+    --color-data-8-text: var(--ds-raw-high-contrast-data-8-text);
+    --color-chart-seq-1: var(--ds-color-blue-light-5);
+    --color-chart-seq-2: var(--ds-color-blue-light-6);
+    --color-chart-seq-3: var(--ds-color-blue-light-7);
+    --color-chart-seq-4: var(--ds-color-blue-light-8);
+    --color-chart-seq-5: var(--ds-color-blue-light-9);
+    --color-chart-seq-6: var(--ds-color-blue-light-10);
+    --color-chart-seq-7: var(--ds-color-blue-light-11);
+    --color-chart-div-1: var(--ds-color-red-light-11);
+    --color-chart-div-2: var(--ds-color-red-light-9);
+    --color-chart-div-3: var(--ds-color-red-light-6);
+    --color-chart-div-4: var(--ds-color-neutral-light-5);
+    --color-chart-div-5: var(--ds-color-blue-light-6);
+    --color-chart-div-6: var(--ds-color-blue-light-9);
+    --color-chart-div-7: var(--ds-color-blue-light-11);
+    --color-depth-app: var(--ds-color-neutral-light-3);
+    --color-depth-work: var(--ds-color-neutral-light-1);
+    --color-depth-card: var(--ds-color-neutral-light-1);
+    --color-depth-raised: var(--ds-color-neutral-light-1);
+    --color-depth-overlay: var(--ds-color-neutral-light-1);
+    --color-depth-border-work: var(--ds-color-neutral-light-8);
+    --color-depth-border-card: var(--ds-color-neutral-light-8);
+    --color-depth-border-raised: var(--ds-color-neutral-light-9);
+    --color-tint-accent: var(--ds-color-blue-light-2);
+    --color-tint-accent-strong: var(--ds-color-blue-light-3);
+    --color-tint-risk: var(--ds-color-warning-light-3);
+    --color-tint-overdue: var(--ds-color-danger-light-3);
+    --color-ai-solid: var(--ds-color-violet-light-10);
+    --color-ai-subtle: var(--ds-color-violet-light-3);
+    --color-ai-text: var(--ds-color-violet-light-12);
+    --color-ai-border: var(--ds-color-violet-light-9);
+    --color-ai-on-solid: var(--ds-color-violet-light-1);
+    --elevation-0: none;
+    --elevation-1: 0 0 0 1px var(--color-border-strong);
+    --elevation-2: 0 0 0 2px var(--color-border-strong);
+    --elevation-3: 0 0 0 2px var(--color-text-primary);
+    --elevation-card-rest: var(--elevation-1);
+    --elevation-card-hover: var(--elevation-2);
+    --elevation-card-drag: var(--elevation-3);
+    /* ДС v3 · шаг 4: в высоком контрасте поверхность держит рамка, не тень. */
+    --shadow-surface-card: none;
+    --shadow-surface-popover: none;
+    --shadow-surface-modal: none;
+  }
+}
+
+/* Автономный режим высокого контраста (:root.hc), активный без prefers-contrast ОС. */
+:root.hc,
+:root.hc.dark,
+.hc {
+  color-scheme: light;
+  --ds-hc-bg-canvas: var(--ds-raw-high-contrast-bg-canvas);
+  --color-bg-canvas: var(--ds-hc-bg-canvas);
+  --color-bg-surface: var(--ds-raw-high-contrast-bg-surface);
+  --color-bg-raised: var(--ds-raw-high-contrast-bg-raised);
+  --color-bg-subtle: var(--ds-color-neutral-light-3);
+  --color-bg-hover: var(--ds-color-neutral-light-4);
+  --color-bg-selected: var(--ds-color-neutral-light-5);
+  --color-text-primary: var(--ds-raw-high-contrast-text-primary);
+  --color-text-secondary: var(--ds-raw-high-contrast-text-secondary);
+  --color-text-disabled: var(--ds-color-neutral-light-8);
+  --color-border-subtle: var(--ds-color-neutral-light-6);
+  --color-border-default: var(--ds-raw-high-contrast-border-default);
+  --color-border-strong: var(--ds-raw-high-contrast-border-strong);
+  --color-accent-solid: var(--ds-raw-high-contrast-accent-solid);
+  --color-accent-solid-hover: var(--ds-raw-high-contrast-accent-solid-hover);
+  --color-accent-on-solid: var(--ds-raw-high-contrast-accent-on-solid);
+  --color-accent-subtle: var(--ds-color-blue-light-3);
+  --color-accent-text: var(--ds-raw-high-contrast-accent-text);
+  --color-focus-ring: var(--ds-raw-high-contrast-focus-ring);
+  --color-accent-border: var(--ds-raw-high-contrast-accent-border);
+  --color-success-subtle: var(--ds-color-success-light-3);
+  --color-success-text: var(--ds-raw-high-contrast-success-text);
+  --color-success-icon: var(--ds-raw-high-contrast-success-icon);
+  --color-warning-subtle: var(--ds-color-warning-light-3);
+  --color-warning-text: var(--ds-raw-high-contrast-warning-text);
+  --color-warning-icon: var(--ds-color-warning-light-9);
+  --color-danger-subtle: var(--ds-color-red-light-3);
+  --color-danger-text: var(--ds-raw-high-contrast-danger-text);
+  --color-danger-icon: var(--ds-color-red-light-9);
+  --color-danger-solid: var(--ds-raw-high-contrast-danger-solid);
+  --color-danger-on-solid: var(--ds-raw-high-contrast-danger-on-solid);
+  --color-info-subtle: var(--ds-color-info-light-3);
+  --color-info-text: var(--ds-raw-high-contrast-info-text);
+  --color-info-icon: var(--ds-raw-high-contrast-info-icon);
+  --color-data-1: var(--ds-raw-high-contrast-data-1);
+  --color-data-1-subtle: var(--ds-raw-high-contrast-data-1-subtle);
+  --color-data-1-text: var(--ds-raw-high-contrast-data-1-text);
+  --color-data-2: var(--ds-raw-high-contrast-data-2);
+  --color-data-2-subtle: var(--ds-raw-high-contrast-data-2-subtle);
+  --color-data-2-text: var(--ds-raw-high-contrast-data-2-text);
+  --color-data-3: var(--ds-raw-high-contrast-data-3);
+  --color-data-3-subtle: var(--ds-raw-high-contrast-data-3-subtle);
+  --color-data-3-text: var(--ds-raw-high-contrast-data-3-text);
+  --color-data-4: var(--ds-raw-high-contrast-data-4);
+  --color-data-4-subtle: var(--ds-raw-high-contrast-data-4-subtle);
+  --color-data-4-text: var(--ds-raw-high-contrast-data-4-text);
+  --color-data-5: var(--ds-raw-high-contrast-data-5);
+  --color-data-5-subtle: var(--ds-raw-high-contrast-data-5-subtle);
+  --color-data-5-text: var(--ds-raw-high-contrast-data-5-text);
+  --color-data-6: var(--ds-raw-high-contrast-data-6);
+  --color-data-6-subtle: var(--ds-raw-high-contrast-data-6-subtle);
+  --color-data-6-text: var(--ds-raw-high-contrast-data-6-text);
+  --color-data-7: var(--ds-raw-high-contrast-data-7);
+  --color-data-7-subtle: var(--ds-raw-high-contrast-data-7-subtle);
+  --color-data-7-text: var(--ds-raw-high-contrast-data-7-text);
+  --color-data-8: var(--ds-raw-high-contrast-data-8);
+  --color-data-8-subtle: var(--ds-raw-high-contrast-data-8-subtle);
+  --color-data-8-text: var(--ds-raw-high-contrast-data-8-text);
+  --color-chart-seq-1: var(--ds-color-blue-light-5);
+  --color-chart-seq-2: var(--ds-color-blue-light-6);
+  --color-chart-seq-3: var(--ds-color-blue-light-7);
+  --color-chart-seq-4: var(--ds-color-blue-light-8);
+  --color-chart-seq-5: var(--ds-color-blue-light-9);
+  --color-chart-seq-6: var(--ds-color-blue-light-10);
+  --color-chart-seq-7: var(--ds-color-blue-light-11);
+  --color-chart-div-1: var(--ds-color-red-light-11);
+  --color-chart-div-2: var(--ds-color-red-light-9);
+  --color-chart-div-3: var(--ds-color-red-light-6);
+  --color-chart-div-4: var(--ds-color-neutral-light-5);
+  --color-chart-div-5: var(--ds-color-blue-light-6);
+  --color-chart-div-6: var(--ds-color-blue-light-9);
+  --color-chart-div-7: var(--ds-color-blue-light-11);
+  --color-depth-app: var(--ds-color-neutral-light-3);
+  --color-depth-work: var(--ds-color-neutral-light-1);
+  --color-depth-card: var(--ds-color-neutral-light-1);
+  --color-depth-raised: var(--ds-color-neutral-light-1);
+  --color-depth-overlay: var(--ds-color-neutral-light-1);
+  --color-depth-border-work: var(--ds-color-neutral-light-8);
+  --color-depth-border-card: var(--ds-color-neutral-light-8);
+  --color-depth-border-raised: var(--ds-color-neutral-light-9);
+  --color-tint-accent: var(--ds-color-blue-light-2);
+  --color-tint-accent-strong: var(--ds-color-blue-light-3);
+  --color-tint-risk: var(--ds-color-warning-light-3);
+  --color-tint-overdue: var(--ds-color-danger-light-3);
+  --color-ai-solid: var(--ds-color-violet-light-10);
+  --color-ai-subtle: var(--ds-color-violet-light-3);
+  --color-ai-text: var(--ds-color-violet-light-12);
+  --color-ai-border: var(--ds-color-violet-light-9);
+  --color-ai-on-solid: var(--ds-color-violet-light-1);
+  --elevation-0: none;
+  --elevation-1: 0 0 0 1px var(--color-border-strong);
+  --elevation-2: 0 0 0 2px var(--color-border-strong);
+  --elevation-3: 0 0 0 2px var(--color-text-primary);
+  --elevation-card-rest: var(--elevation-1);
+  --elevation-card-hover: var(--elevation-2);
+  --elevation-card-drag: var(--elevation-3);
+  --shadow-surface-card: none;
+  --shadow-surface-popover: none;
+  --shadow-surface-modal: none;
+}
+
+
+
+/* ds-v3:logo:start — знак AvaERP V4 (Figma 159:2): пик accent-solid / тень, орбита brand */
+:root{--color-logo-peak:var(--ds-raw-light-logo-peak);--color-logo-peak-shade:var(--ds-raw-light-logo-peak-shade);--color-logo-orbit:var(--ds-raw-light-logo-orbit)}
+.dark{--color-logo-peak:var(--ds-raw-dark-logo-peak);--color-logo-peak-shade:var(--ds-raw-dark-logo-peak-shade);--color-logo-orbit:var(--ds-raw-dark-logo-orbit)}
+/* ds-v3:logo:end */
+/* ds-v3:icons:start
+   Оптический градиент V5-B (индиго → циан → изумруд) для двухцветных значков
+   (@/components/icons, Концепт 3) через примитивы темы, без сырых hex.
+   Высокий контраст — без второго цвета; на заливных/семантических фонах = currentColor. */
+:root {
+  --color-icon-accent: color-mix(in oklab, var(--ds-color-indigo-light-9) 36%, var(--ds-color-teal-light-9));
+  --icon-grad-0: var(--ds-raw-light-logo-orbit);
+  --icon-grad-1: var(--ds-color-blue-light-9);
+  --icon-grad-2: color-mix(in oklab, var(--ds-color-teal-light-9) 55%, var(--ds-raw-light-data-2));
+}
+.dark {
+  --color-icon-accent: color-mix(in oklab, var(--ds-raw-dark-logo-peak) 55%, var(--ds-color-teal-dark-11));
+  --icon-grad-0: var(--ds-raw-dark-logo-orbit);
+  --icon-grad-1: color-mix(in oklab, var(--ds-raw-dark-logo-peak) 55%, var(--ds-color-teal-dark-11));
+  --icon-grad-2: color-mix(in oklab, var(--ds-color-teal-dark-11) 60%, var(--ds-raw-dark-data-2));
+}
+@media (prefers-contrast: more) {
+  :root,
+  .dark {
+    --color-icon-accent: currentColor;
+    --icon-grad-0: currentColor;
+    --icon-grad-1: currentColor;
+    --icon-grad-2: currentColor;
+    --v5b-gi-c0: currentColor;
+    --v5b-gi-c1: currentColor;
+    --v5b-gi-c2: currentColor;
+  }
+}
+:root.hc,
+:root.hc.dark,
+.hc {
+  --color-icon-accent: currentColor;
+  --icon-grad-0: currentColor;
+  --icon-grad-1: currentColor;
+  --icon-grad-2: currentColor;
+  --v5b-gi-c0: currentColor;
+  --v5b-gi-c1: currentColor;
+  --v5b-gi-c2: currentColor;
+}
+:where(
+  .bg-primary,
+  .bg-primary\/90,
+  .bg-primary\/70,
+  .bg-destructive,
+  .bg-destructive\/90,
+  .text-primary-foreground,
+  .text-destructive,
+  .text-destructive-foreground,
+  .text-white,
+  .text-success,
+  .text-warning,
+  .text-warning-foreground,
+  [class*="text-[var(--success)]"],
+  [class*="text-[var(--warning)]"],
+  [class*="text-[var(--warning-foreground)]"],
+  [class*="bg-[var(--success)]"],
+  [class*="--color-ai-"],
+  [class*="--color-danger-"],
+  [class*="--color-success-"],
+  [class*="--color-warning-"],
+  [class*="--color-info-"],
+  [class*="--color-accent-solid"],
+  [class*="text-red-"],
+  [class*="text-rose-"],
+  [class*="text-orange-"],
+  [class*="text-amber-"],
+  [class*="text-yellow-"],
+  [class*="text-lime-"],
+  [class*="text-green-"],
+  [class*="text-emerald-"],
+  [class*="text-teal-"],
+  [class*="text-cyan-"],
+  [class*="text-sky-"],
+  [class*="text-blue-"],
+  [class*="text-indigo-"],
+  [class*="text-violet-"],
+  [class*="text-purple-"],
+  [class*="text-fuchsia-"],
+  [class*="text-pink-"]
+) {
+  --color-icon-accent: currentColor;
+  --icon-grad-0: currentColor;
+  --icon-grad-1: currentColor;
+  --icon-grad-2: currentColor;
+  --v5b-gi-c0: currentColor;
+  --v5b-gi-c1: currentColor;
+  --v5b-gi-c2: currentColor;
+}
+/* ds-v3:icons:end */
+
+@theme static {
+  --motion-duration-hover: var(--ds-duration-fast);
+  --motion-ease-hover: var(--ds-ease-standard);
+  --motion-duration-expand: var(--ds-duration-base);
+  --motion-ease-expand: var(--ds-ease-standard);
+  --motion-duration-enter: var(--ds-duration-base);
+  --motion-ease-enter: var(--ds-ease-enter);
+  --motion-duration-exit: var(--ds-duration-fast);
+  --motion-ease-exit: var(--ds-ease-exit);
+  --motion-duration-panel: var(--ds-duration-slow);
+  --motion-ease-panel: var(--ds-ease-standard);
+  --motion-duration-reduced: var(--ds-duration-instant);
+  --motion-ease-reduced: var(--ds-ease-standard);
+  --motion-duration-card-lift: var(--ds-duration-fast);
+  --motion-ease-card-lift: var(--ds-ease-standard);
+  --motion-duration-card-drop: var(--ds-duration-base);
+  --motion-ease-card-drop: var(--ds-ease-exit);
+  --motion-duration-caret: var(--ds-duration-caret);
+  --motion-ease-caret: var(--ds-ease-step);
+  --motion-duration-burst: var(--ds-duration-burst);
+  --motion-ease-burst: var(--ds-ease-burst);
+  --motion-duration-presence: var(--ds-duration-presence);
+  --motion-ease-presence: var(--ds-ease-pulse);
+  --motion-duration-pulse: var(--ds-duration-pulse);
+  --motion-ease-pulse: var(--ds-ease-pulse);
+}
+
+/* Одна пара токенов для переходов Vue, интерактивных состояний и анимаций диалога. */
+@utility motion-* {
+  --tw-duration: --value(--motion-duration-*);
+  --tw-ease: --value(--motion-ease-*);
+  transition-duration: var(--tw-duration);
+  transition-timing-function: var(--tw-ease);
+  animation-duration: var(--tw-duration);
+  animation-timing-function: var(--tw-ease);
+}
+
+@theme inline {
+  /* DS v3 · шрифты: трекинг крупных размеров Tailwind по шкале Figma (title -1%, title-lg -1.5%, title-xl -2%). */
+  --text-xl--letter-spacing: -0.01em;
+  --text-2xl--letter-spacing: -0.015em;
+  --text-3xl--letter-spacing: -0.02em;
+  --text-4xl--letter-spacing: -0.02em;
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-destructive-foreground: var(--destructive-foreground);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-warning-foreground: var(--warning-foreground);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-sidebar: var(--sidebar);
+  --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-primary: var(--sidebar-primary);
+  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+  --color-sidebar-accent: var(--sidebar-accent);
+  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+  --color-sidebar-border: var(--sidebar-border);
+  --color-sidebar-ring: var(--sidebar-ring);
+
+  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: calc(var(--radius) - 2px);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) + 4px);
+
+  /* ДС v3 · шаг 4: утилиты поверхностей (bg-surface-card, bg-surface-subtle/hover/selected, rounded-card, shadow-card …). */
+  --color-surface-card: var(--surface-card);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-surface-hover: var(--surface-hover);
+  --color-surface-selected: var(--surface-selected);
+  --color-surface-popover: var(--surface-popover);
+  --color-surface-modal: var(--surface-modal);
+  --color-text-accent: var(--text-accent);
+  --color-border-card: var(--border-surface-card);
+  --color-border-popover: var(--border-surface-popover);
+  --radius-card: var(--radius-surface-card);
+  --radius-popover: var(--radius-surface-popover);
+  --radius-modal: var(--radius-surface-modal);
+  --radius-toast: var(--radius-surface-toast);
+  --shadow-card: var(--shadow-surface-card);
+  --shadow-popover: var(--shadow-surface-popover);
+  --shadow-modal: var(--shadow-surface-modal);
+
+  /* ДС v3 · шаг 5: цвета состояний контролов. */
+  --color-control: var(--control-border);
+  --color-control-hover: var(--control-border-hover);
+  --color-focus: var(--control-focus-ring);
+  --color-invalid: var(--control-invalid);
+  --color-selected: var(--control-selected-bg);
+  --color-primary-hover: var(--control-primary-hover);
+  --color-table-header: var(--table-header-bg);
+  --color-table-header-text: var(--table-header-text);
+  --color-table-divider: var(--table-divider);
+  --color-row-hover: var(--table-row-hover);
+  --color-row-selected: var(--table-row-selected);
+  --color-status-success-fg: var(--color-success-text);
+  --color-status-success-bg: var(--color-success-subtle);
+  --color-status-success-icon: var(--color-success-icon);
+  --color-status-success-border: var(--status-success-border);
+  --color-status-warning-fg: var(--color-warning-text);
+  --color-status-warning-bg: var(--color-warning-subtle);
+  --color-status-warning-icon: var(--color-warning-icon);
+  --color-status-warning-border: var(--status-warning-border);
+  --color-status-danger-fg: var(--color-danger-text);
+  --color-status-danger-bg: var(--color-danger-subtle);
+  --color-status-danger-icon: var(--color-danger-icon);
+  --color-status-danger-border: var(--status-danger-border);
+  --color-status-info-fg: var(--color-info-text);
+  --color-status-info-bg: var(--color-info-subtle);
+  --color-status-info-icon: var(--color-info-icon);
+  --color-status-info-border: var(--status-info-border);
+  --color-skeleton: var(--skeleton-bg);
+  --color-empty-icon: var(--empty-icon);
+  --color-chart-grid: var(--chart-grid);
+  --color-chart-axis: var(--chart-axis);
+  --color-kpi-label: var(--kpi-label);
+  --color-kpi-value: var(--kpi-value);
+  --color-tone-neutral-bg: var(--tone-neutral-bg);
+  --color-tone-neutral-fg: var(--tone-neutral-fg);
+  --color-tone-neutral-border: var(--tone-neutral-border);
+  --color-tone-info-bg: var(--tone-info-bg);
+  --color-tone-info-fg: var(--tone-info-fg);
+  --color-tone-info-border: var(--tone-info-border);
+  --color-tone-success-bg: var(--tone-success-bg);
+  --color-tone-success-fg: var(--tone-success-fg);
+  --color-tone-success-border: var(--tone-success-border);
+  --color-tone-warning-bg: var(--tone-warning-bg);
+  --color-tone-warning-fg: var(--tone-warning-fg);
+  --color-tone-warning-border: var(--tone-warning-border);
+  --color-tone-danger-bg: var(--tone-danger-bg);
+  --color-tone-danger-fg: var(--tone-danger-fg);
+  --color-tone-danger-border: var(--tone-danger-border);
+}
+
+/* ДС v3 · шаг 5: утилиты состояний. Наложение — фоном-градиентом, чтобы не спорить с тенью. */
+@utility state-hover {
+  background-image: linear-gradient(var(--state-hover-overlay), var(--state-hover-overlay));
+}
+@utility state-pressed {
+  background-image: linear-gradient(var(--state-pressed-overlay), var(--state-pressed-overlay));
+}
+/* Кольцо фокуса: outline 2px цвета --control-focus-ring (≥3:1 к фону, WCAG 2.4.11 / 1.4.11).
+   Через outline, а не box-shadow: не затирается shadow-card / invalid-field и работает в Forced Colors. */
+@utility focus-ring {
+  outline: var(--focus-width) solid var(--control-focus-ring);
+  outline-offset: var(--focus-offset);
+}
+/* Внутреннее кольцо фокуса для вкладок в overflow-контейнерах: outline рисуется поверх
+   фона дочерних кнопок (не вымывает контраст) и остаётся внутри границы (не режется скроллом). */
+@utility focus-ring-inset {
+  outline: var(--focus-width) solid var(--control-focus-ring);
+  outline-offset: calc(-1 * var(--focus-width));
+}
+@utility focus-ring-field {
+  outline: var(--focus-width) solid var(--control-focus-ring);
+  outline-offset: -1px;
+}
+@utility invalid-field {
+  border-color: var(--control-invalid);
+  box-shadow: 0 0 0 3px var(--control-invalid-ring);
+}
+
+/* Одна ручка для раздвижных панелей: цвета берутся из темы, а широкая
+   прозрачная зона захвата не превращается в светлую полосу в тёмном режиме. */
+.panel-resize-handle {
+  background-color: transparent;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.panel-resize-handle::before,
+.panel-resize-handle::after {
+  content: "";
+  position: absolute;
+  left: 50%;
+  pointer-events: none;
+  transition: background-color var(--motion-duration-fast) var(--motion-ease-standard);
+}
+.panel-resize-handle::before {
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  transform: translateX(-50%);
+  background-color: var(--border);
+}
+.panel-resize-handle::after {
+  top: 50%;
+  width: 3px;
+  height: 28px;
+  border-radius: 999px;
+  transform: translate(-50%, -50%);
+  background-color: var(--muted-foreground);
+}
+.panel-resize-handle:is(:hover, :focus-visible, :active, [data-dragging="true"]) {
+  background-color: color-mix(in oklch, var(--primary) 10%, transparent);
+}
+.panel-resize-handle:is(:hover, :focus-visible, :active, [data-dragging="true"])::before,
+.panel-resize-handle:is(:hover, :focus-visible, :active, [data-dragging="true"])::after {
+  background-color: var(--primary);
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  body {
+    @apply bg-background text-foreground;
+    font-family: var(--ds-font-sans);
+    /* Плотность текущих экранов: 13px/1.45. Шкала DS — --text-size-* и --leading-*; к body её не подключаем, иначе поедет вёрстка. */
+    font-size: 13px;
+    line-height: 1.45;
+    -webkit-font-smoothing: antialiased;
+  }
+  /* Inter шире прежнего system-ui: длинные подсказки в узких полях (канбан) обрезались. */
+  input::placeholder,
+  textarea::placeholder {
+    font-size: min(1em, var(--ds-type-placeholder));
+  }
+}
+
+/* WCAG 2.2 — уважаем системную настройку «уменьшить анимацию» (SC 2.3.3). */
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --ds-duration-fast: 0ms;
+    --ds-duration-base: 0ms;
+    --ds-duration-slow: 0ms;
+    --ds-duration-caret: 0ms;
+    --ds-duration-burst: 0ms;
+    --ds-duration-presence: 0ms;
+    --ds-duration-pulse: 0ms;
+    --ds-ease-standard: linear;
+    --ds-ease-enter: linear;
+    --ds-ease-exit: linear;
+  }
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+/* ДС v3 · шаг 5: единые состояния для нативных и самописных контролов вне components/ui
+   (input checkbox/radio, role=switch, role=tab, aria-pressed-тогглы). Только визуал. */
+@layer base {
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: var(--color-accent-solid);
+  }
+  input[type='checkbox']:disabled,
+  input[type='radio']:disabled {
+    cursor: not-allowed;
+    opacity: var(--state-disabled-opacity);
+  }
+  input[type='checkbox']:focus-visible,
+  input[type='radio']:focus-visible,
+  [role='switch']:focus-visible,
+  [role='tab']:focus-visible,
+  [aria-pressed]:focus-visible {
+    outline: var(--focus-width) solid var(--control-focus-ring);
+    outline-offset: var(--focus-offset);
+  }
+  [role='switch'][aria-disabled='true'],
+  [role='switch']:disabled {
+    cursor: not-allowed;
+    opacity: var(--state-disabled-opacity);
+  }
+  /* WCAG 1.4.11: нативные поля ввода с дефолтным border/border-border получают
+     контрастную рамку --control-border (≥ 3.26:1 в Light и ≥ 3.16:1 в Dark) и
+     видимый клавиатурный фокус :focus-visible. */
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  textarea,
+  select {
+    --border: var(--control-border);
+    border-color: var(--control-border);
+  }
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):focus-visible,
+  textarea:focus-visible,
+  select:focus-visible {
+    outline: var(--focus-width) solid var(--control-focus-ring);
+    outline-offset: 1px;
+  }
+  /* Отступ при скролле к строке таблицы под sticky-шапкой. */
+  tbody tr {
+    scroll-margin-top: 3rem;
+  }
+}
+
+/* WCAG 2.4.7 / 1.4.11: нативные поля с outline-none без альтернативного кольца фокуса
+   всё равно получают видимый контур при клавиатурном фокусе (:focus-visible). */
+:is(
+  input:not([type='checkbox']):not([type='radio']):not([type='range']),
+  textarea,
+  select
+):is(.outline-none, .focus\:outline-none):not([class*='focus-ring']):not([class*='ring-']):focus-visible {
+  outline: var(--focus-width) solid var(--control-focus-ring);
+  outline-offset: 1px;
+}
+
+/* Компактная плотность интерфейса ([data-density="compact"] на document.documentElement). */
+[data-density='compact'] {
+  --table-row-h: var(--table-row-h-compact);
+}
+[data-density='compact'] tbody td {
+  padding-block: 0.25rem;
+}

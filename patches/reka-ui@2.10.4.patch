@@ -1,0 +1,35 @@
+diff --git a/dist/Menu/MenuContentImpl.cjs b/dist/Menu/MenuContentImpl.cjs
+index 4998def35b9d465da1420b7760e257d7c6a41586..aa8af918cf76d5eea473ff216745d62c549742de 100644
+--- a/dist/Menu/MenuContentImpl.cjs
++++ b/dist/Menu/MenuContentImpl.cjs
+@@ -166,7 +166,7 @@ var MenuContentImpl_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ *
+ 			if (highlightedElement.value) highlightedElement.value.click();
+ 		}
+ 		const filterElement = (0, vue.ref)();
+-		const activeSubmenuContext = (0, vue.ref)();
++		const activeSubmenuContext = (0, vue.shallowRef)();
+ 		(0, vue.watch)(highlightedElement, (el) => {
+ 			if (activeSubmenuContext.value && (el === void 0 || el !== activeSubmenuContext.value.trigger.value)) {
+ 				if (el === void 0) return;
+diff --git a/dist/Menu/MenuContentImpl.js b/dist/Menu/MenuContentImpl.js
+index 4543a043ed74a939d1ec86d0dce9ed1863e03c08..861b1896e612fad94fbe8a04cb2972f5b9c6441e 100644
+--- a/dist/Menu/MenuContentImpl.js
++++ b/dist/Menu/MenuContentImpl.js
+@@ -11,7 +11,7 @@ import { FIRST_LAST_KEYS, LAST_KEYS, focusFirst, getOpenState, isMouseEvent, isP
+ import { PopperContentPropsDefaultValue, PopperContent_default } from "../Popper/PopperContent.js";
+ import { RovingFocusGroup_default } from "../RovingFocus/RovingFocusGroup.js";
+ import { injectMenuContext, injectMenuRootContext } from "./MenuRoot.js";
+-import { createBlock, createVNode, defineComponent, mergeDefaults, onUnmounted, openBlock, ref, renderSlot, toRefs, unref, watch, withCtx } from "vue";
++import { createBlock, createVNode, defineComponent, mergeDefaults, onUnmounted, openBlock, ref, renderSlot, toRefs, unref, watch, withCtx, shallowRef } from "vue";
+ 
+ //#region src/Menu/MenuContentImpl.vue?vue&type=script&setup=true&lang.ts
+ const [injectMenuContentContext, provideMenuContentContext] = /*#__PURE__*/ createContext("MenuContent");
+@@ -165,7 +165,7 @@ var MenuContentImpl_vue_vue_type_script_setup_true_lang_default = /* @__PURE__ *
+ 			if (highlightedElement.value) highlightedElement.value.click();
+ 		}
+ 		const filterElement = ref();
+-		const activeSubmenuContext = ref();
++		const activeSubmenuContext = shallowRef();
+ 		watch(highlightedElement, (el) => {
+ 			if (activeSubmenuContext.value && (el === void 0 || el !== activeSubmenuContext.value.trigger.value)) {
+ 				if (el === void 0) return;

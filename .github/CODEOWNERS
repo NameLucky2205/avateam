@@ -1,0 +1,10 @@
+# Default ownership for security-sensitive and core architecture paths.
+
+/.github/                               @NameLucky2205
+/Dockerfile                             @NameLucky2205
+/deploy-oss/                            @NameLucky2205
+/apps/api/src/auth/                     @NameLucky2205
+/apps/api/src/security/                 @NameLucky2205
+/apps/api/src/edition/                  @NameLucky2205
+/packages/shared/src/editions.ts        @NameLucky2205
+/packages/db/migrations/                @NameLucky2205
