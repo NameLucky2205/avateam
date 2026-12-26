@@ -4,6 +4,18 @@ All notable changes to **AVATEAM (Team ERP) Community Edition** will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.0.1] - 2026-12-26
+
+Security hardening and release pipeline fix for **AVATEAM (Team ERP) Community Edition**.
+
+### Security
+
+- Upgraded `zod` to `4.6.7`, `vitest` and `@vitest/coverage-v8` to `4.1.12`, and enforced safe transitive minimums (`tinypool >= 2.1.2`, `minimatch >= 11.0.8`, `glob >= 13.0.7`) to close all reported Dependabot security alerts.
+
+### Fixed
+
+- Restricted `actions/download-artifact@v4` in the GitHub Release workflow with `pattern: digest-*` so Buildx `.dockerbuild` artifacts are skipped when assembling release image digests and checksums.
+
 ## [1.0.0] - 2026-12-26
 
 Initial public open-source release of **AVATEAM (Team ERP) Community Edition** under the **Apache License, Version 2.0** (unlimited users and unlimited records).

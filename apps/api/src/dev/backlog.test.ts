@@ -121,7 +121,7 @@ describe('Бэклог проекта (#380)', () => {
     expect(res.items[1]).toMatchObject({ milestoneId: null, severity: 'P1', hasAcceptance: true, hasDescription: false, sprintId: null });
     expect(res.items[2]).toMatchObject({ boardId: null });
     expect(res.milestones).toMatchObject([{ id: milestoneId, openTasks: 1, openPoints: 5, unestimated: 0 }]);
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('нечитаемая оценка — это «без оценки», а не упавший бэклог', () => run(async () => {
     const own = await task('Оценка словом', { data: { estimate: 'много' } });
@@ -129,13 +129,13 @@ describe('Бэклог проекта (#380)', () => {
     const res = await readBacklog(projectId, owner);
     for (const id of [own, inPlan]) expect(res.items.find((i) => i.id === id)).toMatchObject({ estimate: null });
     await pool.query('UPDATE records SET deleted_at = now() WHERE id = ANY($1::bigint[])', [[own, inPlan]]);
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('задача на доске без строки разбора стоит в очереди', () => run(async () => {
     const id = await task('Только на доске', { rank: 15 });
     expect((await pool.query('SELECT 1 FROM dev_intake_state WHERE record_id = $1', [id])).rowCount).toBe(0);
     expect(await ids()).toContain(id);
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('задача без проекта, но на доске проекта: в очереди и в числе; «Разбор» и отложенное не считаются', () => run(async () => {
     const { backlog: before, intake: waiting } = await readNavCounts(projectId, owner);
@@ -159,7 +159,7 @@ describe('Бэклог проекта (#380)', () => {
       // Проект возвращаем: по нему записи убирает afterAll.
       await pool.query('UPDATE records SET project_id = $2 WHERE account_id = 1 AND id = $1', [id, projectId]);
     }
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('карточка на нескольких досках: место выбирается одним правилом — и в очереди, и в числе', () => run(async () => {
     const second = await createBoard({ name: `Вторая ${tag}`, projectId }, owner.userId, owner);
@@ -195,13 +195,13 @@ describe('Бэклог проекта (#380)', () => {
     // Дальше тесты ждут проект с одной рабочей доской.
     await pool.query('DELETE FROM boards WHERE account_id = 1 AND id = ANY($1::bigint[])', [[second.id, sprintBoard.id]]);
     expect(await seen()).toEqual([boardId, 1]);
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('посторонний очередь не видит', () => run(async () => {
     await expect(readBacklog(projectId, stranger)).rejects.toMatchObject({ status: 403 });
     const [first] = await ids();
     await expect(archiveBacklogRecord(first!, {}, stranger)).rejects.toMatchObject({ status: expect.any(Number) });
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('веха — родитель задачи: назначили и сняли обычной правкой', () => run(async () => {
     const id = await task('Без вехи', { rank: 20 });
@@ -209,7 +209,7 @@ describe('Бэклог проекта (#380)', () => {
     expect((await items()).find((i) => i.id === id)?.milestoneId).toBe(milestoneId);
     await updateRecord(id, { parentId: null }, owner.userId);
     expect((await items()).find((i) => i.id === id)?.milestoneId).toBeNull();
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('порядок: между соседями, в начало и при одинаковых рангах', () => run(async () => {
     const a = await task('А', { rank: 100 });
@@ -224,7 +224,7 @@ describe('Бэклог проекта (#380)', () => {
     await expect(reorderBacklog(a, {}, owner)).rejects.toMatchObject({ status: 400 });
     const loose = (await items()).find((i) => i.boardId == null)!;
     await expect(reorderBacklog(loose.id, { afterId: a }, owner)).rejects.toMatchObject({ status: 409 });
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('архив ничего не удаляет и возвращается с прежним статусом', () => run(async () => {
     const id = await task('В архив', { rank: 200, parentId: milestoneId, data: { estimate: 2 } });
@@ -236,7 +236,7 @@ describe('Бэклог проекта (#380)', () => {
     expect((await items()).find((i) => i.id === id)).toMatchObject({ milestoneId, estimate: 2 });
     expect((await readBacklogArchive(projectId, owner)).items.map((i) => i.id)).not.toContain(id);
     await expect(restoreBacklogRecord(id, owner)).rejects.toMatchObject({ status: 409 });
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('задачу с открытыми подзадачами архивируют только с согласия', () => run(async () => {
     const id = await task('С подзадачей', { rank: 210 });
@@ -244,7 +244,7 @@ describe('Бэклог проекта (#380)', () => {
     await expect(archiveBacklogRecord(id, {}, owner)).rejects.toMatchObject({ status: 409, code: 'open_children' });
     await archiveBacklogRecord(id, { closeChildren: true }, owner);
     expect(await ids()).not.toContain(id);
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('«Вернуть в Разбор»: из очереди уходит, место на доске остаётся', () => run(async () => {
     const id = await task('На уточнение', { rank: 220, state: 'accepted' });
@@ -253,7 +253,7 @@ describe('Бэклог проекта (#380)', () => {
     const left = (await pool.query(
       `SELECT dis.state, l.column_id::int AS "columnId" FROM dev_intake_state dis JOIN record_locations l USING (record_id) WHERE record_id = $1`, [id])).rows[0];
     expect(left).toMatchObject({ state: 'open', columnId: backlogCol });
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('спринт: запланированный остаётся на экране, запущенный забирает задачи из очереди', () => run(async () => {
     const id = await task('В спринт', { rank: 230, data: { estimate: 8 } });
@@ -277,7 +277,7 @@ describe('Бэклог проекта (#380)', () => {
     expect(await count()).toBe(free - 1);
     expect(res.sprints[0]).toMatchObject({ state: 'active', points: 8 });
     expect(res.velocity).toBeNull();
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('блокирующие задачи считаются, пока открыты', () => run(async () => {
     const blocked = await task('Ждёт', { rank: 240 });
@@ -286,7 +286,7 @@ describe('Бэклог проекта (#380)', () => {
     expect((await items()).find((i) => i.id === blocked)?.blockers).toBe(1);
     await archiveBacklogRecord(blocker, {}, owner);
     expect((await items()).find((i) => i.id === blocked)?.blockers).toBe(0);
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('большой проект: ответ ограничен, число запросов не растёт с числом задач', () => run(async () => {
     const big = await makeProject('Большой');
@@ -317,7 +317,7 @@ describe('Бэклог проекта (#380)', () => {
     // eslint-disable-next-line no-console -- число нужно в журнале CI
     console.info(`[замер] бэклог из ${total} задач: медиана ${ms[2]} мс, худший из пяти ${ms[4]} мс, ответ ${Math.round(size / 1024)} КБ`);
     expect(ms[2]).toBeLessThan(2_000);
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('числа на вкладках участника: задачи закрытых проектов не считаются — как на экранах (#402)', () => run(async () => {
     const member: Viewer = { userId: Number((await pool.query<{ id: number }>(
@@ -356,7 +356,7 @@ describe('Бэклог проекта (#380)', () => {
       expect((await readBacklog(open.projectId, viewer)).total).toBe(backlog);
     }
     await expect(readNavCounts(secret.projectId, member)).rejects.toMatchObject({ status: 404 });
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('числа на вкладках: те же, что на экранах; 3000 задач — числа до 300 мс, экран до 2 с при любой статистике (#402)', () => run(async () => {
     const big = await makeProject('Вкладки');
@@ -468,5 +468,5 @@ describe('Бэклог проекта (#380)', () => {
     expect(marks.filter((m) => m.counts >= 300 || m.screen >= 2_000)).toEqual([]);
     expect((await listDevIntake({ projectId: big.projectId }, owner)).counts.open).toBe(600);
     await expect(readNavCounts(big.projectId, stranger)).rejects.toMatchObject({ status: 403 });
-  }), SLOW);
+  }), SLOW.timeout);
 });

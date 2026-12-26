@@ -2,7 +2,7 @@ import { z } from 'zod';
 import type { OnecDocumentSource } from '../integrations/onec.js';
 
 const period = /^(20\d\d|2100)-(0[1-9]|1[0-2])$/;
-const ref = z.string().uuid().transform(value => value.toLowerCase())
+const ref = z.guid().transform(value => value.toLowerCase())
   .refine(value => value !== '00000000-0000-0000-0000-000000000000');
 const header = z.object({
   Ref_Key: ref, Posted: z.literal(true), DeletionMark: z.literal(false),

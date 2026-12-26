@@ -12,15 +12,15 @@ import { confirmedCards, netByPerson, reconcilePayroll, throughDay, type Payroll
 type Labels = ReadonlyMap<string, Classification>;
 type Note = Decision & { code: string; exampleMonth: string; kind: 'payroll' | 'contract'; lines: number; amount: number };
 
-const guid = z.string().uuid().transform(value => value.toLowerCase());
+const guid = z.guid().transform(value => value.toLowerCase());
 const ref = guid.refine(value => value !== '00000000-0000-0000-0000-000000000000');
 const line = z.object({
-  LineNumber: z.union([z.string().regex(/^\d+$/), z.number()]).pipe(z.coerce.number().int().safe().positive()),
+  LineNumber: z.union([z.string().regex(/^\d+$/), z.number()]).transform(Number).pipe(z.number().int().safe().positive()),
   Сотрудник_Key: ref, Результат: z.number().finite(),
 });
 const header = z.object({
   Организация_Key: ref.optional(),
-  Удержано: z.unknown(), Удержания: z.unknown(), НДФЛ: z.unknown(), Взносы: z.unknown(),
+  Удержано: z.unknown().optional(), Удержания: z.unknown().optional(), НДФЛ: z.unknown().optional(), Взносы: z.unknown().optional(),
   Ref_Key: ref, Posted: z.literal(true), DeletionMark: z.literal(false), Начислено: z.number().finite(),
 });
 const payroll = header.extend({

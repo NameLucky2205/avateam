@@ -25,11 +25,11 @@ export function component(note: Decision) {
   return 'other';
 }
 
-const id = z.string().uuid().transform(x => x.toLowerCase()).refine(x => x !== '00000000-0000-0000-0000-000000000000');
-const number = z.union([z.string().regex(/^\d+$/), z.number()]).pipe(z.coerce.number().int().safe().positive());
+const id = z.guid().transform(x => x.toLowerCase()).refine(x => x !== '00000000-0000-0000-0000-000000000000');
+const number = z.union([z.string().regex(/^\d+$/), z.number()]).transform(Number).pipe(z.number().int().safe().positive());
 const personal = z.object({ LineNumber: number, ФизическоеЛицо_Key: id }).passthrough();
 const withheld = z.object({ LineNumber: number, Сотрудник_Key: id, Результат: z.number().finite() });
-const taxRubles = z.union([z.string().regex(/^-?\d+$/), z.number()]).pipe(z.coerce.number().int().safe());
+const taxRubles = z.union([z.string().regex(/^-?\d+$/), z.number()]).transform(Number).pipe(z.number().int().safe());
 const contributionFields = new Set([
   'ФФОМС', 'ТФОМС', 'ФСС', 'ФССНесчастныеСлучаи', 'ПФРДоПредельнойВеличины', 'ПФРСПревышения',
 ]);

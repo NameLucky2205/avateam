@@ -12,7 +12,7 @@ vi.mock('@/components/ui/sonner', () => ({ toast: { success: mocks.ok, error: mo
 
 let app: App | null = null;
 let host: HTMLElement;
-let onSaved: ReturnType<typeof vi.fn>;
+let onSaved: ReturnType<typeof vi.fn<() => void>>;
 const flush = async () => { await nextTick(); await new Promise((r) => setTimeout(r, 0)); await nextTick(); };
 const q = <T extends HTMLElement = HTMLElement>(id: string) => host.querySelector<T>(`[data-test="${id}"]`);
 const code = (patch: Record<string, unknown> = {}) => ({
@@ -27,7 +27,7 @@ function mount(props: Record<string, unknown> = {}): void {
 beforeEach(() => {
   host = document.createElement('div');
   document.body.appendChild(host);
-  onSaved = vi.fn();
+  onSaved = vi.fn<() => void>();
   Object.values(mocks).forEach((m) => m.mockReset());
 });
 afterEach(() => { app?.unmount(); app = null; host.remove(); });

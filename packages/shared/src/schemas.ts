@@ -42,7 +42,7 @@ export const recordCreateSchema = z.object({
   projectVisibility: projectVisibilitySchema.optional(),
   counterpartyId: z.number().int().nullable().optional(),
   parentId: z.number().int().nullable().optional(),
-  data: z.record(z.unknown()).default({}),
+  data: z.record(z.string(), z.unknown()).default({}),
   assigneeIds: z.array(z.number().int()).default([]),
   startAt: dateTimeField,
   dueAt: dateTimeField
@@ -51,7 +51,7 @@ export type RecordCreate = z.infer<typeof recordCreateSchema>;
 
 export const recordUpdateSchema = z.object({
   title: requiredTitle.optional(),
-  data: z.record(z.unknown()).optional(),
+  data: z.record(z.string(), z.unknown()).optional(),
   /**
    * Постановщик. Меняется, когда задачу передают другому владельцу: до этого
    * «кто это придумал» правился только в базе. Снять постановщика нельзя —
@@ -124,7 +124,7 @@ export const recordCountsSchema = z.object({
   ...taskViewScopeFields,
   objectTypeKey: z.string().optional(),
   filter: z.unknown().optional(),
-  buckets: z.record(z.unknown()),
+  buckets: z.record(z.string(), z.unknown()),
 });
 export type RecordCounts = z.infer<typeof recordCountsSchema>;
 
@@ -202,7 +202,7 @@ export const fieldCreateSchema = z.object({
   key: z.string().min(1),
   name: z.string().min(1),
   type: z.string().min(1),
-  options: z.record(z.unknown()).default({}),
+  options: z.record(z.string(), z.unknown()).default({}),
   setName: z.string().default('Общий')
 });
 export type FieldCreate = z.infer<typeof fieldCreateSchema>;

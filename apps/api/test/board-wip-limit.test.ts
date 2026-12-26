@@ -57,7 +57,7 @@ describe('WIP-лимит колонки', () => {
 
     // Перестановка внутри своей колонки — не перенос в неё, лимит не мешает.
     await expect(moveRecord(first, full, actorId, 5, undefined, undefined, { checkWip: true })).resolves.toBeDefined();
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('быстрое добавление в полную колонку — 409 до создания задачи; с согласием — создаётся', async () => {
     const before = Number((await pool.query(`SELECT count(*)::int AS n FROM records WHERE title = $1`, [`${MARK} быстрая`])).rows[0].n);
@@ -67,10 +67,10 @@ describe('WIP-лимит колонки', () => {
     expect(after).toBe(before);
     const created = await createCardInColumn({ columnId: full, title: `${MARK} быстрая`, overWip: true }, actorId);
     expect(created.recordId).toBeGreaterThan(0);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('системный перенос (без checkWip) лимит не проверяет', async () => {
     const third = await task('третья');
     await expect(moveRecord(third, full, actorId)).resolves.toBeDefined();
-  }, SLOW);
+  }, SLOW.timeout);
 });

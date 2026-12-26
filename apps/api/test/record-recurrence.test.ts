@@ -77,7 +77,7 @@ describe('повторяющаяся задача', () => {
          AND (payload->>'nextId' = $1 OR payload->>'childId' = $1)`, [String(copy?.id)],
     )).rows.map((r) => Number(r.record_id));
     expect(trail.sort()).toEqual([src, parentId].sort());
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('закрыли, вернули в работу, закрыли снова — копия одна (#82)', async () => {
     const src = await recurringTask('повторное закрытие', new Date(Date.now() + DAY_MS).toISOString());
@@ -85,7 +85,7 @@ describe('повторяющаяся задача', () => {
     await setStatus(src, 'in_progress', actorId);
     await setStatus(src, 'done', actorId);
     expect(await copiesOf(src)).toHaveLength(1);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('копия в Корзине не мешает: следующее закрытие создаёт новую', async () => {
     const src = await recurringTask('копия удалена', new Date(Date.now() + DAY_MS).toISOString());
@@ -97,14 +97,14 @@ describe('повторяющаяся задача', () => {
     const copies = await copiesOf(src);
     expect(copies).toHaveLength(1);
     expect(copies[0]?.id).not.toBe(first?.id);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('копия просроченной задачи — на будущий период, не просрочена (#118)', async () => {
     const src = await recurringTask('просрочена', new Date(Date.now() - 4 * DAY_MS).toISOString());
     await setStatus(src, 'done', actorId);
     const [copy] = await copiesOf(src);
     expect(new Date(copy!.due_at).getTime()).toBeGreaterThan(Date.now());
-  }, SLOW);
+  }, SLOW.timeout);
 });
 
 /**
@@ -133,5 +133,5 @@ describe.runIf(hasMigration('0200_records_recurred_from.sql'))('миграция
     await applyMigrationFrom('0200_records_recurred_from.sql', 'UPDATE records r');
     const row = (await pool.query('SELECT recurred_from_id FROM records WHERE id = $1', [copy])).rows[0];
     expect(Number(row.recurred_from_id)).toBe(src);
-  }, SLOW);
+  }, SLOW.timeout);
 });

@@ -30,7 +30,7 @@ describe('пределы учёта времени', () => {
   it('будущий день — 400', async () => {
     await expect(addTimeEntry(recordId, actorId, 60, 'вперёд', { spentOn: '2099-01-01', actorId }))
       .rejects.toMatchObject({ status: 400 });
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('третья запись по 10 ч за один день — 400, первые две приняты', async () => {
     await addTimeEntry(recordId, actorId, 600, 'раз', { spentOn: DAY, actorId });
@@ -42,12 +42,12 @@ describe('пределы учёта времени', () => {
     expect(edited.minutes).toBe(14 * 60);
     await expect(updateTimeEntry(actorId, 'owner', second.id, { minutes: 14 * 60 + 1 }))
       .rejects.toMatchObject({ status: 400 });
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('без дня — сегодняшний день в поясе вносящего, а не CURRENT_DATE базы', async () => {
     const entry = await addTimeEntry(recordId, actorId, 5, '', { actorId });
     expect(entry.spentOn).toMatch(/^\d{4}-\d{2}-\d{2}$/);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('примечание длиннее 500 — 400 и при создании, и при правке; 500 — можно', async () => {
     await expect(addTimeEntry(recordId, actorId, 5, 'я'.repeat(600), { spentOn: DAY, actorId }))
@@ -56,5 +56,5 @@ describe('пределы учёта времени', () => {
     expect(ok.note).toHaveLength(500);
     await expect(updateTimeEntry(actorId, 'owner', ok.id, { note: 'я'.repeat(501) }))
       .rejects.toMatchObject({ status: 400 });
-  }, SLOW);
+  }, SLOW.timeout);
 });

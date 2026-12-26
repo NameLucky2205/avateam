@@ -21,7 +21,7 @@ export type RejectReasonKey = RejectReason['key'];
 
 export const rejectReasonKeySchema = z.enum(
   REJECT_REASONS.map((r) => r.key) as [RejectReasonKey, ...RejectReasonKey[]],
-  { errorMap: () => ({ message: `Укажите причину отклонения: ${REJECT_REASONS.map((r) => r.label).join(', ')}` }) },
+  { error: `Укажите причину отклонения: ${REJECT_REASONS.map((r) => r.label).join(', ')}` },
 );
 
 export function rejectReasonByKey(key: string | null | undefined): RejectReason | null {

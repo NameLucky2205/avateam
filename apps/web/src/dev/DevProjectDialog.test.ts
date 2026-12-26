@@ -27,8 +27,8 @@ const staff = (id: number, overrides: Partial<Person> = {}): Person => ({
 let app: App;
 let host: HTMLDivElement;
 let state: { open: boolean; projectId: number | null; existingProjectNames: string[] };
-let created: ReturnType<typeof vi.fn>;
-let saved: ReturnType<typeof vi.fn>;
+let created: ReturnType<typeof vi.fn<() => void>>;
+let saved: ReturnType<typeof vi.fn<() => void>>;
 const flush = async () => { await nextTick(); await new Promise((resolve) => setTimeout(resolve, 0)); await nextTick(); };
 const dialog = () => document.querySelector<HTMLElement>('[role=dialog]')!;
 /** Список «кому открыт проект»: в окне создания выше него стоит ещё список участников. */
@@ -38,7 +38,7 @@ const button = (text: string) => [...dialog().querySelectorAll<HTMLButtonElement
 
 function mount(projectId: number | null = null, names: string[] = [], extra: Record<string, unknown> = {}): void {
   state = reactive({ open: true, projectId, existingProjectNames: names, ...extra });
-  created = vi.fn(); saved = vi.fn();
+  created = vi.fn<() => void>(); saved = vi.fn<() => void>();
   app = createApp(defineComponent({ setup: () => () => h(DevProjectDialog, {
     ...state,
     'onUpdate:open': (value: boolean) => { state.open = value; },

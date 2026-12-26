@@ -28,7 +28,7 @@ const board = (over: Partial<Board> = {}): Board => ({
 
 let app: App;
 let host: HTMLDivElement;
-let updated: ReturnType<typeof vi.fn>;
+let updated: ReturnType<typeof vi.fn<(board: Board) => void>>;
 const flush = async () => { await nextTick(); await new Promise((r) => setTimeout(r, 0)); await nextTick(); };
 const dialog = () => document.querySelector<HTMLElement>('[role=dialog]')!;
 const toggle = () => dialog().querySelector<HTMLButtonElement>('#ba-move')!;
@@ -36,7 +36,7 @@ const button = (text: string) => [...dialog().querySelectorAll<HTMLButtonElement
   .find((b) => b.textContent?.trim() === text)!;
 
 function mount(b: Board): void {
-  updated = vi.fn();
+  updated = vi.fn<(board: Board) => void>();
   app = createApp(defineComponent({ setup: () => () => h(DevBoardAutomation, {
     open: true, board: b, onUpdated: updated,
   }) }));

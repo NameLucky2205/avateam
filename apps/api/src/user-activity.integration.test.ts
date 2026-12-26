@@ -3,7 +3,7 @@ import { pool, runWithAccount } from './db.js';
 import { getUserActivity, listUserPresence, recordPresence } from './user-activity.js';
 import type { SessionUser } from './auth/sessions.js';
 
-it('presence, history, isolation, pagination and logout survive real SQL under RLS (rollback)', async () => {
+it('presence, history, isolation, pagination and logout survive real SQL under RLS (rollback)', { timeout: 60000 }, async () => {
   await runWithAccount(1, async () => {
     const db = await pool.connect();
     await db.query('BEGIN');
@@ -51,4 +51,4 @@ it('presence, history, isolation, pagination and logout survive real SQL under R
       expect((await db.query('SELECT session_id FROM user_activity_events WHERE user_id=$1',[userId])).rows.every(r=>r.session_id===null)).toBe(true);
     } finally { await db.query('ROLLBACK'); db.release(); }
   });
-}, { timeout: 60000 });
+});

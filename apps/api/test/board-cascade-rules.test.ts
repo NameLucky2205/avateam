@@ -85,7 +85,7 @@ describe('GitLab #334: автозакрытие родителя и подзад
     const updated = await updateBoard(b.id, { autoCloseParent: true, autoCloseChildren: true });
     expect(updated.autoCloseParent).toBe(true);
     expect(updated.autoCloseChildren).toBe(true);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('autoCloseChildren=false (по умолчанию): закрытие родителя с открытой подзадачей требует closeChildren на карточке и на доске', async () => {
     const board = await createBoard({ name: `${MARK}-consent-off` }, actorId);
@@ -105,7 +105,7 @@ describe('GitLab #334: автозакрытие родителя и подзад
     });
     expect(await statusKeyOf(parent)).toBe('new');
     expect(await statusKeyOf(child)).toBe('new');
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('autoCloseChildren=true: закрытие родителя из карточки закрывает подзадачи без closeChildren и пишет след каскада', async () => {
     const board = await createBoard({ name: `${MARK}-auto-ch-card`, autoCloseChildren: true }, actorId);
@@ -122,7 +122,7 @@ describe('GitLab #334: автозакрытие родителя и подзад
     expect(await statusKeyOf(child2)).toBe('done');
     expect((await cascadeActions(child1)).some((a) => a.action === 'closed_with_parent')).toBe(true);
     expect((await cascadeActions(child2)).some((a) => a.action === 'closed_with_parent')).toBe(true);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('autoCloseChildren=true: перетаскивание родителя в Готово на доске закрывает подзадачи без closeChildren', async () => {
     const board = await createBoard({ name: `${MARK}-auto-ch-board`, autoCloseChildren: true }, actorId);
@@ -137,7 +137,7 @@ describe('GitLab #334: автозакрытие родителя и подзад
     expect(await statusKeyOf(parent)).toBe('done');
     expect(await statusKeyOf(child)).toBe('done');
     expect((await cascadeActions(child)).some((a) => a.action === 'closed_with_parent')).toBe(true);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('autoCloseParent=true: закрытие последней подзадачи через setStatus закрывает родителя и пишет пояснение в ленту', async () => {
     const board = await createBoard({ name: `${MARK}-auto-p-card`, autoCloseParent: true }, actorId);
@@ -157,7 +157,7 @@ describe('GitLab #334: автозакрытие родителя и подзад
     expect(await cascadeActions(parent)).toEqual([
       { text: AUTO_CLOSE_PARENT_COMMENT, action: 'auto_closed_parent' },
     ]);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('незавершённый обязательный чек-лист оставляет родителя открытым, а подзадача завершается', async () => {
     const board = await createBoard({ name: `${MARK}-checklist`, autoCloseParent: true }, actorId);
@@ -179,7 +179,7 @@ describe('GitLab #334: автозакрытие родителя и подзад
       expect(statuses.map((row) => [Number(row.id), row.key])).toEqual([[parent, 'new'], [child, 'done']]);
       throw rollback;
     })).rejects.toBe(rollback);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('autoCloseParent=true: закрытие последней подзадачи перетаскиванием на доске закрывает родителя', async () => {
     const board = await createBoard({ name: `${MARK}-auto-p-board`, autoCloseParent: true }, actorId);
@@ -197,7 +197,7 @@ describe('GitLab #334: автозакрытие родителя и подзад
     expect(await cascadeActions(parent)).toEqual([
       { text: AUTO_CLOSE_PARENT_COMMENT, action: 'auto_closed_parent' },
     ]);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('autoCloseParent=true: если все подзадачи отменены (0 done), родитель НЕ закрывается автоматически', async () => {
     const board = await createBoard({ name: `${MARK}-auto-p-cancel`, autoCloseParent: true }, actorId);
@@ -208,7 +208,7 @@ describe('GitLab #334: автозакрытие родителя и подзад
 
     await setStatus(child, 'cancelled', actorId);
     expect(await statusKeyOf(parent)).toBe('new');
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('оба правила включены одновременно: закрытие родителя не вызывает зацикливание и не пишет auto_closed_parent', async () => {
     const board = await createBoard(
@@ -226,5 +226,5 @@ describe('GitLab #334: автозакрытие родителя и подзад
     expect(await statusKeyOf(child)).toBe('done');
     expect(await cascadeActions(parent)).toEqual([]);
     expect((await cascadeActions(child)).some((a) => a.action === 'closed_with_parent')).toBe(true);
-  }, SLOW);
+  }, SLOW.timeout);
 });

@@ -96,7 +96,7 @@ describe('Люди и загрузка (#395)', () => {
     // Снятая с доски задача в спринте не считается — как на «Спринте».
     await pool.query('DELETE FROM record_locations WHERE record_id = $1', [s.ids[1]]);
     expect((await readPeopleLoad(mate)).tasks.map((t) => t.id)).not.toContain(s.ids[1]);
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('закрытый проект не виден ни спринтом, ни задачей, ни числом', () => run(async () => {
     const s = await sprint('Закрытый', [{ estimate: 8, who: [hidden.userId] }, { estimate: 2, who: [hidden.userId] }]);
@@ -110,9 +110,9 @@ describe('Люди и загрузка (#395)', () => {
     expect(after.sprints.map((x) => x.key)).not.toContain(s.key);
     for (const id of s.ids) expect(after.tasks.map((t) => t.id)).not.toContain(id);
     expect(openOf(after)).toBe(0);
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('не сотруднику экран закрыт', () => run(async () => {
     await expect(readPeopleLoad(outsider)).rejects.toMatchObject({ status: 403 });
-  }), SLOW);
+  }), SLOW.timeout);
 });

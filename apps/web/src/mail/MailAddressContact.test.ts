@@ -7,10 +7,10 @@ const { lookup,save }=vi.hoisted(() => ({ lookup:vi.fn(),save:vi.fn() }));
 vi.mock('../api',() => ({ api:{mail:{contactsByAddress:lookup,contactFromAddress:save}} }));
 vi.mock('../auth',async () => ({ token:(await import('vue')).ref('test-session') }));
 let app:App,host:HTMLDivElement;
-let openContact:ReturnType<typeof vi.fn>,saved:ReturnType<typeof vi.fn>;
+let openContact:ReturnType<typeof vi.fn<(id: number) => void>>,saved:ReturnType<typeof vi.fn<() => void>>;
 const flush=async () => { await nextTick();await new Promise(resolve => setTimeout(resolve,0));await nextTick(); };
 function mount():void {
-  openContact=vi.fn();saved=vi.fn();
+  openContact=vi.fn<(id: number) => void>();saved=vi.fn<() => void>();
   app=createApp(defineComponent({setup:() => () => h(MailAddressContact,{
     address:{email:'Person@Example.test',name:'Имя из письма'},onOpenContact:openContact,onSaved:saved,
   })}));

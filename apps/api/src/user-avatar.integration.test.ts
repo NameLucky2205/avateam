@@ -7,7 +7,7 @@ import { avatarColumnsSql } from './user-avatar-meta.js';
 import { listRecordViewers, listRecordVisits, touchRecordVisit } from './record-presence.js';
 import type { SessionUser } from './auth/sessions.js';
 
-it('фото переживает чтение SQL, удаляется без файлов-сирот и изолировано RLS; присутствие отдаёт его метаданные', async () => {
+it('фото переживает чтение SQL, удаляется без файлов-сирот и изолировано RLS; присутствие отдаёт его метаданные', { timeout: 60000 }, async () => {
   await runWithAccount(1, async () => {
     const db = await pool.connect();
     await db.query('BEGIN');
@@ -61,4 +61,4 @@ it('фото переживает чтение SQL, удаляется без ф
       expect((await listRecordViewers(recordId, db)).viewers[0]).toMatchObject({ avatarUrl: null, avatarVersion: 5 });
     } finally { await db.query('ROLLBACK'); db.release(); }
   });
-}, { timeout: 60000 });
+});

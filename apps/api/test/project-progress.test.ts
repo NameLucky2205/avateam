@@ -34,7 +34,7 @@ afterAll(async () => {
 describe('прогресс проекта по задачам', () => {
   it('без задач — percent null, а не 0', async () => {
     expect(await projectTaskProgress(projectId, viewer)).toEqual({ total: 0, closed: 0, percent: null });
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('закрыта одна из трёх — 33 %; задачи вне проекта и в Корзине не в счёт', async () => {
     const a = await task('a', true);
@@ -46,9 +46,9 @@ describe('прогресс проекта по задачам', () => {
     await setStatus(otherTask, 'done', viewer.userId);
     await pool.query('UPDATE records SET deleted_at = now() WHERE id = $1', [trashed]);
     expect(await projectTaskProgress(projectId, viewer)).toEqual({ total: 3, closed: 1, percent: 33 });
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('не проект — null (маршрут ответит 404)', async () => {
     expect(await projectTaskProgress(otherTask, viewer)).toBeNull();
-  }, SLOW);
+  }, SLOW.timeout);
 });

@@ -44,4 +44,8 @@ function ensureStorage(name: 'localStorage' | 'sessionStorage'): void {
 if (typeof window !== 'undefined') {
   ensureStorage('localStorage');
   ensureStorage('sessionStorage');
+  // В happy-dom 21 нет window.confirm, а Vitest 4 запрещает vi.spyOn на undefined.
+  if (typeof window.confirm !== 'function') {
+    window.confirm = () => false;
+  }
 }

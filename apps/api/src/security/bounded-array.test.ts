@@ -5,6 +5,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, expectTypeOf, it } from 'vitest';
 import { z } from 'zod';
+import { zodMessage } from '../zod-message.js';
 import {
   ADMIN_FIELD_PERMISSIONS_MAX,
   ADMIN_ROLE_PERMISSIONS_MAX,
@@ -139,10 +140,10 @@ describe('boundedArray', () => {
     expect(issues[0]?.code).toBe('invalid_type');
   });
 
-  it('Zod 3 .max() сам продолжает разбирать элементы', () => {
+  it('Zod 4 .max() внутри предела сам продолжает копить все issues элементов', () => {
     const version = require('zod/package.json').version as string;
-    expect(version.startsWith('3.')).toBe(true);
-    const naive = z.array(z.number().int().positive()).max(1);
+    expect(version.startsWith('4.')).toBe(true);
+    const naive = z.array(z.number().int().positive()).max(1000);
     const result = naive.safeParse(Array(1000).fill(null));
     const issues = issuesOf(result);
     expect(issues.length).toBeGreaterThan(100);
@@ -567,4 +568,28 @@ describe('900000 элементов на loopback при heap 64', () => {
     expect(report.exec_argv).toContain('--max-old-space-size=64');
     expect(report.heap_size_limit).toBeLessThan(512 * 1024 * 1024);
   }, 40_000);
+
+  it('пропущенное обязательное поле boundedArray даёт «не заполнено: <field>», а не-массив — «ожидается массив»', () => {
+    const schema = z.object({ ids: mailBatchIdsSchema });
+    const missing = schema.safeParse({});
+    expect(missing.success).toBe(false);
+    if (!missing.success) {
+      expect(zodMessage(missing.error)).toBe('Запрос не принят: не заполнено: ids');
+    }
+    const wrongType = schema.safeParse({ ids: 'not-an-array' });
+    expect(wrongType.success).toBe(false);
+    if (!wrongType.success) {
+      expect(zodMessage(wrongType.error)).toBe('Запрос не принят: ids: ожидается массив');
+    }
+  });
+
+  it('strict-элементы + downstream .transform() не роняют safeParse на z.NEVER при unrecognized_keys', () => {
+    const schema = boundedArray(z.object({ a: z.string() }).strict(), 5)
+      .transform((xs) => xs.map((x) => x.a));
+    const res = schema.safeParse([{ a: 'ok', extra: 1 }]);
+    expect(res.success).toBe(false);
+    if (!res.success) {
+      expect(res.error.issues.some((i) => i.code === 'unrecognized_keys')).toBe(true);
+    }
+  });
 });

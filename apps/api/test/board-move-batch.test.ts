@@ -55,7 +55,7 @@ describe('GitLab #336: move_on_status по умолчанию и массово�
   it('новая доска рождается с moveOnStatus=true', async () => {
     const b = await createBoard({ name: `${MARK}-new-default` }, actorId);
     expect(b.moveOnStatus).toBe(true);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('dryRun=true показывает точный отчёт переездов без изменения БД, а dryRun=false включает move_on_status и двигает карточки', async () => {
     const legacyOff = await createBoard({ name: `${MARK}-legacy-off`, moveOnStatus: false }, actorId);
@@ -128,5 +128,5 @@ describe('GitLab #336: move_on_status по умолчанию и массово�
     });
     expect(secondPreview.totalBoards).toBe(0);
     expect(secondPreview.totalMoves).toBe(0);
-  }, SLOW);
+  }, SLOW.timeout);
 });

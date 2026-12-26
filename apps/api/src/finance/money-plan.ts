@@ -12,7 +12,7 @@ export const moneyPlanCellSchema = z.object({
   year: z.number().int().min(2000).max(2100),
   month: z.number().int().min(1).max(12),
   section: z.enum(['income', 'expense']),
-  itemRef: z.string().uuid().transform((s) => s.toLowerCase()),
+  itemRef: z.guid().transform((s) => s.toLowerCase()),
   itemTitle: z.string().trim().max(300).default(''),
   version: versionSchema,
   revision: z.number().int().positive().max(2_147_483_647).optional(),

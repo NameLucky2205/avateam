@@ -72,7 +72,7 @@ describe('срок задачи из спринта', () => {
     const dates = { startsOn: '2026-12-31', endsOn: '2027-01-02' };
     const board = await createBoard({ name: `${MARK}-dates`, kind: 'sprint', ...dates }, actorId);
     expect(board).toMatchObject(dates);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('задача «Разработки» без срока, заведённая в колонке, получает конец спринта и запись в ленте', async () => {
     const { recordId } = await createCardInColumn({ columnId: firstColumn(sprint), title: `${MARK}-dev` }, actorId);
@@ -80,13 +80,13 @@ describe('срок задачи из спринта', () => {
     const [change] = await dueChanges(recordId);
     expect(change).toMatchObject({ label: 'Срок', old: null, new: endOf(sprint), source: 'sprint' });
     expect(String(change!.note)).toContain(`${MARK}-sprint`);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('срок позже конца спринта при постановке на доску становится концом спринта', async () => {
     const id = await task('late', new Date(Date.now() + 60 * DAY).toISOString());
     await moveRecord(id, firstColumn(sprint), actorId);
     expect(await dueOf(id)).toBe(endOf(sprint));
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('срок раньше конца спринта не трогается, и в ленте нет правки срока', async () => {
     const early = new Date(Date.now() + 3 * DAY).toISOString();
@@ -94,7 +94,7 @@ describe('срок задачи из спринта', () => {
     await moveRecord(id, firstColumn(sprint), actorId);
     expect(await dueOf(id)).toBe(early);
     expect(await dueChanges(id)).toHaveLength(0);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('перетаскивание по колонкам той же доски срок не откатывает', async () => {
     const id = await task('drag', new Date(Date.now() + 60 * DAY).toISOString());
@@ -103,7 +103,7 @@ describe('срок задачи из спринта', () => {
     await pool.query('UPDATE records SET due_at = $2 WHERE id = $1', [id, extended]);
     await moveRecord(id, firstColumn(sprint, 'active'), actorId);
     expect(await dueOf(id)).toBe(extended);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('при закрытии спринта незавершённая задача со сроком спринта переезжает на конец следующего', async () => {
     const own = new Date(Date.now() + 20 * DAY).toISOString();
@@ -117,5 +117,5 @@ describe('срок задачи из спринта', () => {
 
     expect(await dueOf(auto)).toBe(endOf(nextSprint));
     expect(await dueOf(mine)).toBe(own);
-  }, SLOW);
+  }, SLOW.timeout);
 });

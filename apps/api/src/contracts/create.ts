@@ -49,7 +49,7 @@ const requisite = (key: string) => z.string().trim().max(40).superRefine((value,
 
 export const contractCreateSchema = z.object({
   kind: z.enum(CONTRACT_KIND_KEYS as [ContractKindKey, ...ContractKindKey[]],
-    { errorMap: () => ({ message: `Вид договора — один из: ${CONTRACT_KIND_KEYS.join(', ')}` }) }),
+    { error: `Вид договора — один из: ${CONTRACT_KIND_KEYS.join(', ')}` }),
   inn: requisite('inn').optional(),
   kpp: requisite('kpp').optional(),
   counterpartyId: id.optional(),

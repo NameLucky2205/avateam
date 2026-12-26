@@ -14,9 +14,8 @@ export default defineConfig({
      * укладывались даже в минутный таймаут, и сьют флакал. Шесть форков —
      * предел, при котором тяжёлые запросы ещё вписываются в таймауты.
      */
-    poolOptions: {
-      forks: { minForks: 1, maxForks: 6 },
-    },
+    pool: 'forks',
+    maxWorkers: 6,
     coverage: {
       provider: 'v8',
       reporter: ['text', 'html'],

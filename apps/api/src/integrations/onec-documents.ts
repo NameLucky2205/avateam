@@ -13,7 +13,7 @@ const lg = log('onec-documents');
 type Environment = Record<string, string | undefined>;
 const REQUIRED = ['ONEC_ACCOUNT_ID', 'ONEC_BASE_URL', 'ONEC_USERNAME', 'ONEC_PASSWORD'] as const;
 const EMPTY_REF = '00000000-0000-0000-0000-000000000000';
-const uuid = z.string().uuid();
+const uuid = z.guid();
 const flights = new Map<number, Promise<OnecImportResult>>();
 
 export const ONEC_NOT_CONFIGURED_MESSAGE = 'Подключение к 1С не настроено';

@@ -16,7 +16,7 @@ const employees = 'Catalog_Сотрудники';
 type Entity = typeof chart | typeof incomes | typeof employees;
 type Read = (entity: Entity, query: Record<string, string>) => Promise<string>;
 const empty = '00000000-0000-0000-0000-000000000000';
-const ref = z.string().uuid().transform(s => s.toLowerCase()).refine(s => s !== empty);
+const ref = z.guid().transform(s => s.toLowerCase()).refine(s => s !== empty);
 const text = z.string().trim().nullable().transform(value => value ?? '');
 const typeSchema = z.object({
   Ref_Key: ref, DeletionMark: z.boolean(), ВАрхиве: z.boolean(),
@@ -31,7 +31,7 @@ const batchSize = 20;
 
 /** Набор ссылок уже известен. Каждая должна встретиться ровно один раз в своей порции. */
 async function lookup<T extends { Ref_Key: string }>(
-  read: Read, entity: Entity, refs: readonly string[], fields: string, schema: z.ZodType<T, z.ZodTypeDef, unknown>,
+  read: Read, entity: Entity, refs: readonly string[], fields: string, schema: z.ZodType<T, unknown>,
 ) {
   const wanted = [...new Set(refs.map(s => ref.parse(s)))];
   if (wanted.length > 500) throw new Error('1C payroll type safety limit exceeded');
@@ -84,7 +84,7 @@ export async function readUniqueRecipients(base: URL, refs: readonly string[], r
 
 export async function readPayrollPeople(base: URL, refs: readonly string[], read: Read) {
   if (!base.pathname.startsWith('/a/ea/')) throw new Error('Invalid 1C payroll source');
-  const person = z.object({ Ref_Key: ref, ФизическоеЛицо_Key: z.string().uuid().transform(value => value.toLowerCase()) });
+  const person = z.object({ Ref_Key: ref, ФизическоеЛицо_Key: z.guid().transform(value => value.toLowerCase()) });
   const rows = await lookup(read, employees, refs, 'Ref_Key,ФизическоеЛицо_Key', person);
   const links = new Map<string, string>();
   for (const [id, row] of rows) if (row.ФизическоеЛицо_Key !== empty) links.set(id, row.ФизическоеЛицо_Key);

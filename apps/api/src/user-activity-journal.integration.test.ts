@@ -77,4 +77,4 @@ it('журнал за период: виды, границы [from,to), курс
       expect((await db.query('SELECT * FROM user_activity_events WHERE user_id=$1', [userId])).rows).toHaveLength(0);
     } finally { await db.query('ROLLBACK'); db.release(); }
   });
-}, SLOW);
+}, SLOW.timeout);

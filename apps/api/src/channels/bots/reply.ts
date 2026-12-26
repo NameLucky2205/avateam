@@ -15,12 +15,21 @@ import { channelKeyOf, type Channel } from '../inbound.js';
 import { sendToChannel } from '../send.js';
 import { sendViaBot } from './service.js';
 
-const fail = (status: number, message: string): Error => Object.assign(new Error(message), { status });
+function fail(status: number, message: string): Error {
+  return Object.assign(new Error(message), { status });
+}
 
-const MESSENGERS: readonly Channel[] = ['telegram', 'max', 'whatsapp'];
+// Hoisted helpers avoid circular-import TDZ when replyTargetsOf is reached via dynamic import.
+function messengers(): readonly Channel[] {
+  return ['telegram', 'max', 'whatsapp'];
+}
 /** Каналы, в которые можно ответить: мессенджеры и почта ящика поддержки. */
-const REPLYABLE: readonly Channel[] = [...MESSENGERS, 'email'];
-const EMAIL = /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/;
+function replyableChannels(): readonly Channel[] {
+  return ['telegram', 'max', 'whatsapp', 'email'];
+}
+function isEmailAddress(value: string): boolean {
+  return /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(value);
+}
 
 export interface ReplyTarget {
   channel: Channel;
@@ -44,7 +53,7 @@ interface InboundRow {
 function emailTarget(row: InboundRow): ReplyTarget | null {
   const to = typeof row.from_email === 'string' ? row.from_email.trim().toLowerCase() : '';
   const via = typeof row.via === 'string' && /^\d+$/.test(row.via.trim()) ? row.via.trim() : '';
-  if (!via || !EMAIL.test(to)) return null;
+  if (!via || !isEmailAddress(to)) return null;
   const subject = typeof row.subject === 'string' && row.subject.trim() ? row.subject.trim() : undefined;
   const id = Number(row.parent_mail_id);
   return { channel: 'email', to, botId: null, via, ...(subject ? { subject } : {}),
@@ -56,7 +65,7 @@ export function targetFromInbound(row: InboundRow | null | undefined): ReplyTarg
   const channel = channelKeyOf(row?.channel);
   if (channel === 'email' && row) return emailTarget(row);
   const to = row?.external_id != null ? String(row.external_id).trim() : '';
-  if (!channel || !MESSENGERS.includes(channel) || !to) return null;
+  if (!channel || !messengers().includes(channel) || !to) return null;
   const botId = Number(row?.bot_id);
   const via = typeof row?.via === 'string' && row.via.trim() ? row.via.trim() : undefined;
   return { channel, to, botId: Number.isSafeInteger(botId) && botId > 0 ? botId : null, ...(via ? { via } : {}) };
@@ -75,7 +84,7 @@ export async function replyTargetsOf(db: Db, recordIds: number[]) {
             AND NOT is_deleted AND NOT is_hidden
           ORDER BY id DESC LIMIT 1
        ) a`,
-    [recordIds, REPLYABLE],
+    [recordIds, replyableChannels()],
   )).rows;
   return new Map(rows.map(row => [Number(row.recordId), {
     target: targetFromInbound(row), channel: row.channel, sourceActionId: Number(row.sourceActionId),

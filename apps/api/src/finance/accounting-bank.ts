@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { z } from 'zod';
 import type { OnecReader, OnecDocumentSource } from '../integrations/onec.js';
 
-const ref = z.string().uuid().transform(s => s.toLowerCase());
+const ref = z.guid().transform(s => s.toLowerCase());
 const nonEmpty = ref.refine(s => s !== '00000000-0000-0000-0000-000000000000');
 const header = z.object({
   Ref_Key: nonEmpty, Number: z.string(), Date: z.string(), Posted: z.literal(true), DeletionMark: z.literal(false),

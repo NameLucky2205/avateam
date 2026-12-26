@@ -56,7 +56,7 @@ describe('выгрузка списка в CSV', () => {
     expect(rows.find((r) => r[1] === `${MARK} Первая`)?.slice(2, 3)).toEqual(['Новая']);
     expect(rows.find((r) => r[1] === `${MARK} Первая`)?.[6]).toBe('1500,5');
     expect(rows.find((r) => r[1] === `${MARK} Первая`)?.[7]).toMatch(/^\d{2}\.\d{2}\.\d{4} \d{2}:\d{2}$/);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('не позволяет отбирать данные по архивному результату, в том числе в отчёте по всем типам', async () => {
     for (const key of [typeId, typeKey, null]) {
@@ -65,21 +65,21 @@ describe('выгрузка списка в CSV', () => {
     const hidden = await hiddenFieldKeys(typeId, viewer.role, ['amount', 'closed_result']);
     expect([...hidden]).toEqual(['closed_result']);
     await expect(assertFieldsViewable(typeKey, viewer.role, ['amount'])).resolves.toBeUndefined();
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('пропускает старый результат сделки по ключу и заголовку при проверке импорта', async () => {
     const input = 'Название;closed_result;Сделка завершена;Сумма сделки\nПример;Да;Успешно;1500';
     const result = await importRecordsCsv(typeKey, input, viewer.userId, true);
     expect(result.columns.fields).toEqual(['amount']);
     expect(result.columns.ignored).toEqual(['closed_result', 'Сделка завершена']);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('только строки экрана и в его порядке', async () => {
     const out = await exportRecordsCsv(typeKey, viewer, { ids: [ids[2]!, ids[0]!] });
     expect(out).toMatchObject({ rows: 2, truncated: false });
     expect(parseCsv(out.csv).slice(1).map((r) => r[1])).toEqual([`${MARK} Третья`, `${MARK} Первая`]);
     expect((await exportRecordsCsv(typeKey, viewer, { ids: [ids[1]!, 999_999_999] }))).toMatchObject({ rows: 1, truncated: true });
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('импорт читает выгрузку обратно (проверка без записи)', async () => {
     const { csv } = await exportRecordsCsv(typeKey, viewer, { ids: [ids[0]!] });
@@ -87,7 +87,7 @@ describe('выгрузка списка в CSV', () => {
     expect(result).toMatchObject({ total: 1, created: 1, failed: 0 });
     expect(result.columns).toMatchObject({ title: true, status: true, fields: ['amount'] });
     expect(result.columns.ignored).toEqual(['Контрагент', 'Проект', 'Исполнители']);
-  }, SLOW);
+  }, SLOW.timeout);
 
   // GitLab #97: «Проверить» обещал 4 годные строки, «Импортировать» создавал 3 —
   // предпросмотр проверял только название.
@@ -111,6 +111,6 @@ describe('выгрузка списка в CSV', () => {
     expect(createdId).toBeTypeOf('number');
     const stored = (await pool.query('SELECT data FROM records WHERE id = $1', [createdId])).rows[0].data;
     expect(stored.amount).toBe(1234.5);
-  }, SLOW);
+  }, SLOW.timeout);
 });
 

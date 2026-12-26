@@ -48,7 +48,7 @@ describe('дублирование записи', () => {
     expect(copy.id).not.toBe(sourceId);
     expect(copy.statusKey).toBe('new');
     expect(copy.title).toBe(`${MARK} сделка (копия)`);
-  }, SLOW);
+  }, SLOW.timeout);
 });
 
 /**
@@ -71,5 +71,5 @@ describe('дублирование задачи', () => {
     } finally {
       await pool.query('DELETE FROM records WHERE id = $1', [src.id]);
     }
-  }, SLOW);
+  }, SLOW.timeout);
 });

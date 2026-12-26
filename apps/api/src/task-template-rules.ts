@@ -19,7 +19,7 @@ export interface TaskTemplateNode {
   recurrence?: Recurrence;
 }
 
-const nodeSchema: z.ZodType<TaskTemplateNode, z.ZodTypeDef, unknown> = z.lazy(() => z.object({
+const nodeSchema: z.ZodType<TaskTemplateNode, unknown> = z.lazy(() => z.object({
   title: z.string().trim().min(1, 'Назовите задачу').max(300),
   preset: taskPresetSchema.optional(),
   checklist: boundedArray(z.string().trim().min(1).max(1000), 100).default([]),

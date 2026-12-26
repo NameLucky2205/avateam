@@ -69,7 +69,7 @@ describe('«Обзор»: записи «На удаление» не видны
     data = await overview();
     expect(data.myDay.myDeals.map(idOf)).not.toContain(deal);
     expect(data.myDay.overdueTasks.map(idOf)).not.toContain(task);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('графики (отчёты) не считают запись на удалении, если фильтр не просит именно их', async () => {
     const byMark = { logic: 'AND', items: [{ field: 'title', op: 'contains', value: `${MARK}-deal-graph` }] };
@@ -89,7 +89,7 @@ describe('«Обзор»: записи «На удаление» не видны
     // Отчёт «что стоит на удалении» по-прежнему видит такие записи.
     const onlyMarked = { ...byMark, items: [...byMark.items, { field: 'deleteRequestedAt', op: 'not_null' }] };
     expect((await runReport(cfg(onlyMarked), viewer)).total).toBe(1);
-  }, SLOW);
+  }, SLOW.timeout);
 });
 
 describe('filterMentionsField', () => {

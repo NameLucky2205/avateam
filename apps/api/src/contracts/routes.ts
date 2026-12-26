@@ -38,7 +38,7 @@ contractsRouter.post('/contracts', wrap(async (req, res) => {
 
 export const contractListQuery = z.object({
   kind: z.enum(CONTRACT_KIND_KEYS as [ContractKindKey, ...ContractKindKey[]],
-    { errorMap: () => ({ message: `Вид договора — один из: ${CONTRACT_KIND_KEYS.join(', ')}` }) }).optional(),
+    { error: `Вид договора — один из: ${CONTRACT_KIND_KEYS.join(', ')}` }).optional(),
   status: z.string().trim().min(1).max(100).optional(),
   q: z.string().trim().max(200).optional(),
   limit: z.coerce.number().int().min(1).max(200).default(50),

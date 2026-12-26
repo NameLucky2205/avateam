@@ -60,11 +60,11 @@ describe('лента записи и пустые комментарии из Pl
     const shown = (record.actions as Array<{ id: number }>).map((a) => Number(a.id));
     expect(shown).toEqual([ids.text, ids.own]);
     expect(record.actionsMeta).toMatchObject({ total: 2, loaded: 2, hasMore: false });
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('догрузка ранних действий отсекает их так же', async () => {
     const page = await listRecordActionsBefore(recordId, ids.own + 1, 60, viewer);
     expect(page.actions.map((a) => Number(a.id))).toEqual([ids.text, ids.own]);
     expect(page.hasMore).toBe(false);
-  }, SLOW);
+  }, SLOW.timeout);
 });

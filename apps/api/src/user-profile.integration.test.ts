@@ -5,7 +5,7 @@ import { hashPassword } from './auth/password.js';
 import { getOwnProfile, patchOwnProfile } from './user-profile.js';
 import { createUserWithHash, updateUser } from './users.js';
 
-it('личные данные и размер сохраняются только своему пользователю, глобальный вход не получает неоднозначный e-mail', async () => {
+it('личные данные и размер сохраняются только своему пользователю, глобальный вход не получает неоднозначный e-mail', { timeout: 60000 }, async () => {
   const mark = `profile-${randomUUID()}`;
   const currentPassword = 'test-profile-password';
   const passwordHash = await hashPassword(currentPassword);
@@ -70,4 +70,4 @@ it('личные данные и размер сохраняются тольк�
     await bypassQuery('DELETE FROM users WHERE id=ANY($1::bigint[])', [cleanupIds]);
     await bypassQuery('DELETE FROM accounts WHERE id=$1', [foreignAccount]);
   }
-}, { timeout: 60000 });
+});

@@ -95,7 +95,7 @@ describe('Отчёты проекта (#396)', () => {
     expect([...r.periods[0]!.doneIds].sort()).toEqual([made.fast, made.slow].sort());
     expect(r.periods[0]!.returnedIds).toEqual([made.slow]);
     expect(r.returns).toMatchObject({ total: 1, ids: [made.slow], top: { id: made.slow, count: 1 } });
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('шаги пути: среднее по прошедшим, отдельно — кто стоит сейчас', () => run(async () => {
     const { path, longest } = await report();
@@ -104,25 +104,25 @@ describe('Отчёты проекта (#396)', () => {
     expect(step('review')).toMatchObject({ avgDays: 1.5, standing: 1, standingTasks: [{ id: made.stuck, days: 4 }] });
     expect(longest.find((t) => t.id === made.stuck)).toMatchObject({ title: `Ждёт проверки ${tag}` });
     expect(path.cycle.toProd).toBe(false);
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('срез «без кода» считает только свои задачи', () => run(async () => {
     const r = await report({ filter: { slice: 'nocode', discipline: null } });
     expect(r.periods.flatMap((p) => p.doneIds)).toEqual([made.design]);
     expect(r.returns.total).toBe(0);
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('над проектами считает по неделям', () => run(async () => {
     const r = await report({ projectId: null });
     expect(r.mode).toBe('weeks');
     expect(r.periods).toHaveLength(6);
     expect(r.periods.flatMap((p) => p.doneIds)).toEqual(expect.arrayContaining([made.fast, made.slow, made.design]));
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('оценка словом и спринт без оценок — считаем задачами и говорим об этом', () => run(async () => {
     await pool.query(`UPDATE records SET data = jsonb_set(data, '{estimate}', '"много"') WHERE id = ANY($1::bigint[])`, [[made.fast, made.slow]]);
     expect((await report()).speed).toMatchObject({ unit: 'tasks', estimated: 'some', average: 2 });
-  }), SLOW);
+  }), SLOW.timeout);
 
   it('посторонний: проект — 404, в общем отчёте и списке его задач нет', () => run(async () => {
     await expect(readReportMain({ projectId, periods: 6, filter: NO_REPORT_FILTER }, stranger)).rejects.toMatchObject({ status: 404 });
@@ -133,5 +133,5 @@ describe('Отчёты проекта (#396)', () => {
     for (const id of Object.values(made)) expect(seen).not.toContain(id);
     expect(await readReportTasks(Object.values(made), stranger)).toEqual([]);
     expect((await readReportTasks([made.stuck, made.fast], owner)).map((t) => t.id)).toEqual([made.stuck, made.fast]);
-  }), SLOW);
+  }), SLOW.timeout);
 });

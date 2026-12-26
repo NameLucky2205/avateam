@@ -3,13 +3,13 @@ import type { OnecDocumentSource } from '../integrations/onec.js';
 import type { PayrollPosting } from '../integrations/onec-payroll-ledger.js';
 import { cents, checked } from './payroll-detail.js';
 
-const ref = z.string().uuid().transform(value => value.toLowerCase())
+const ref = z.guid().transform(value => value.toLowerCase())
   .refine(value => value !== '00000000-0000-0000-0000-000000000000');
 const statementRef = z.object({
   Ведомость: ref, Ведомость_Type: z.literal('StandardODATA.Document_ВедомостьНаВыплатуЗарплатыВБанк'),
 });
 const statement = statementRef.extend({
-  LineNumber: z.union([z.string().regex(/^\d+$/), z.number()]).pipe(z.coerce.number().int().safe().positive()),
+  LineNumber: z.union([z.string().regex(/^\d+$/), z.number()]).transform(Number).pipe(z.number().int().safe().positive()),
   СуммаПлатежа: z.number().finite().positive().refine(n => Number.isSafeInteger(Math.round(n * 100)) && Math.round(n * 100) / 100 === n),
 });
 type Payment = { date: string; kind: 'direct' | 'statement'; amount: number; statements: number };

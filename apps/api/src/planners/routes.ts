@@ -45,7 +45,7 @@ const scheduleSchema = z.object({
 
 const templateSchema = z.object({
   title: z.string().optional(),
-  data: z.record(z.unknown()).optional(),
+  data: z.record(z.string(), z.unknown()).optional(),
   assigneeIds: plannerAssigneeIdsSchema,
   teamId: z.number().int().nullable().optional(),
   dueOffsetDays: z.number().int().min(0).nullable().optional(),

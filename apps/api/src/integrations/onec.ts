@@ -18,7 +18,7 @@ const configSchema = z.object({
   baseUrl: z.string().url(), username: z.string().min(1), password: z.string().min(1),
 });
 export const onecPartySchema = z.object({
-  Ref_Key: z.string().uuid(), DataVersion: z.string(), DeletionMark: z.boolean(),
+  Ref_Key: z.guid(), DataVersion: z.string(), DeletionMark: z.boolean(),
   IsFolder: z.boolean(), Description: z.string(), НаименованиеПолное: z.string(),
   ИНН: z.string(), КПП: z.string(), РегистрационныйНомер: z.string(),
   Недействителен: z.boolean(), ЮридическоеФизическоеЛицо: z.string(),
@@ -26,7 +26,7 @@ export const onecPartySchema = z.object({
 });
 export type OnecParty = z.infer<typeof onecPartySchema>;
 const documentSourceSchema = z.object({
-  Ref_Key: z.string().uuid(), DeletionMark: z.boolean(),
+  Ref_Key: z.guid(), DeletionMark: z.boolean(),
   DataVersion: z.string().optional(), IsFolder: z.boolean().optional(),
 }).passthrough();
 export type OnecDocumentSource = z.infer<typeof documentSourceSchema>;
@@ -107,18 +107,18 @@ const allowedEntities = new Set<string>([
   ...Object.values(SETTLEMENT_REGISTERS).map((r) => `${r}_RecordType`), ...Object.values(INVOICE_DOCUMENTS),
 ]);
 const turnoverRowSchema = z.object({
-  СчетУчета_Key: z.string().uuid(),
+  СчетУчета_Key: z.guid(),
   СуммаДоходовTurnover: z.number().finite().optional(),
   СуммаРасходовTurnover: z.number().finite().optional(),
 }).passthrough();
 export interface OnecIncomeExpense { accountRef: string; income: number; expense: number }
 const managementAccountSchema = z.object({
-  Ref_Key: z.string().uuid(), Code: z.string(), Description: z.string(),
+  Ref_Key: z.guid(), Code: z.string(), Description: z.string(),
   DeletionMark: z.boolean().optional(), Parent_Key: z.string().optional(),
 }).passthrough();
 export interface OnecManagementAccount { ref: string; code: string; title: string; parentRef: string | null; deleted: boolean }
 const postingRowSchema = z.object({
-  AccountDr_Key: z.string().uuid(), AccountCr_Key: z.string().uuid(), Сумма: z.number().finite(),
+  AccountDr_Key: z.guid(), AccountCr_Key: z.guid(), Сумма: z.number().finite(),
   Active: z.boolean().optional(), СценарийПланирования_Key: z.string().optional(),
 }).passthrough();
 /** Обороты месяца по паре «счёт дебета — счёт кредита» и сценарию (null — сценарий не указан). */
@@ -136,7 +136,7 @@ const round2 = (v: number) => Math.round(v * 100) / 100;
  */
 const CUSTOMER_BALANCES = "AccumulationRegister_РасчетыСПокупателями/Balance(Dimensions='Контрагент,ТипРасчетов')";
 const balanceRowSchema = z.object({
-  Контрагент_Key: z.string().uuid(), ТипРасчетов: z.string(), СуммаBalance: z.number().finite(),
+  Контрагент_Key: z.guid(), ТипРасчетов: z.string(), СуммаBalance: z.number().finite(),
 }).passthrough();
 export interface OnecCustomerBalance { partyRef: string; kind: 'debt' | 'advance'; amount: number }
 const MAX_BALANCE_ROWS = 50_000;
@@ -159,7 +159,7 @@ const MAX_RECORD_ROWS = 5_000;
 const PARTY_CHUNK = 40;
 const moneyBalanceSchema = z.object({ ...moneyPlaceFields, СуммаBalance: z.number().finite().optional() }).passthrough();
 const catalogRowSchema = z.object({
-  Ref_Key: z.string().uuid(), Description: z.string(), Parent_Key: z.string().optional(),
+  Ref_Key: z.guid(), Description: z.string(), Parent_Key: z.string().optional(),
   IsFolder: z.boolean().optional(), DeletionMark: z.boolean().optional(), PredefinedDataName: z.string().optional(),
 }).passthrough();
 export type OnecMoneyPlaceKind = 'bank' | 'cash' | 'other';
@@ -195,7 +195,7 @@ function wholePage(raw: string, max: number, label: string): unknown[] {
 /** Ссылка или null: пустой GUID и не-GUID 1С отдаёт там, где значение не заполнено. */
 function refOrNull(value: string | undefined): string | null {
   const v = value?.trim().toLowerCase() ?? '';
-  return z.string().uuid().safeParse(v).success && v !== EMPTY_KEY ? v : null;
+  return z.guid().safeParse(v).success && v !== EMPTY_KEY ? v : null;
 }
 function moneyParty(row: { Аналитика?: string; Аналитика_Type?: string }): OnecMoneyParty {
   const type = (row.Аналитика_Type ?? '').replace(/^StandardODATA\./, '');
@@ -793,7 +793,7 @@ export class OnecReader {
     let page: z.infer<typeof pageSchema>;
     try { page = pageSchema.parse(JSON.parse(raw)); } catch { throw new Error('Invalid 1C currency page'); }
     return page.value.flatMap(value => {
-      const parsed = z.object({ Ref_Key: z.string().uuid(), Code: z.string() }).safeParse(value);
+      const parsed = z.object({ Ref_Key: z.guid(), Code: z.string() }).safeParse(value);
       return parsed.success ? [{ Ref_Key: parsed.data.Ref_Key.toLowerCase(), Code: parsed.data.Code.trim() }] : [];
     });
   }

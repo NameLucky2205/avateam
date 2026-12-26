@@ -72,7 +72,7 @@ describe('полка «Клиенты»', () => {
     expect(rows[8]?.shelf).toBe('clients'); // импортированный контакт без группы
     expect(rows[2]?.shelf).toBe('clients'); // группа «Партнёр» не мешает переписке
     expect(rows[11]?.shelf).toBe('clients'); // исходящее на дополнительный адрес
-  }, SLOW);
+  }, SLOW.timeout);
 
   // Жучок №111: проверка «письмо клиента» идёт по mail_contact_addresses — её
   // держит триггер на records, и под RLS она находит адрес по индексу.
@@ -99,5 +99,5 @@ describe('полка «Клиенты»', () => {
       await pool.query('DELETE FROM records WHERE id = $1', [id]);
     }
     expect(await addresses()).toEqual([]);
-  }, SLOW);
+  }, SLOW.timeout);
 });

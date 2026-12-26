@@ -7,7 +7,7 @@ import {
 } from './control-rules.js';
 
 const zero = '00000000-0000-0000-0000-000000000000';
-const ref = z.string().uuid().transform(s => s.toLowerCase());
+const ref = z.guid().transform(s => s.toLowerCase());
 const key = ref.refine(s => s !== zero);
 const optionalRef = z.union([ref, z.literal('')]).transform(s => !s || s === zero ? null : s);
 const cents = z.number().finite().refine(n => Number.isSafeInteger(Math.round(n * 100)) && Math.round(n * 100) / 100 === n);

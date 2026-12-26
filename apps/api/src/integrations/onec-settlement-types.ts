@@ -14,7 +14,7 @@ export const invoicePaymentSchema = z.object({
   СуммаОплатыTurnover: z.number().finite().optional(), СуммаАвансаTurnover: z.number().finite().optional(),
 }).passthrough();
 export const invoiceDocumentSchema = z.object({
-  Ref_Key: z.string().uuid(), Number: z.string(), Date: z.string(), Posted: z.boolean(), DeletionMark: z.boolean(),
+  Ref_Key: z.guid(), Number: z.string(), Date: z.string(), Posted: z.boolean(), DeletionMark: z.boolean(),
   Контрагент_Key: z.string().optional(), СуммаДокумента: z.number().finite().optional(), ОплатаДо: z.string().optional(),
   ПлатежныйКалендарь: z.array(z.object({ ДатаОплаты: z.string(), СуммаОплаты: z.number().finite() }).passthrough()).optional(),
 }).passthrough();

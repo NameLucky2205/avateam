@@ -20,7 +20,7 @@ describe('phone event ledger security (0274)', () => {
     expect(Object.fromEntries(rows.map((row) => [row.privilege, row.allowed]))).toEqual({
       SELECT: true, INSERT: true, UPDATE: false, DELETE: false, TRUNCATE: false,
     });
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('enables and forces row-level security', async () => {
     const { rows } = await db.query<{ relrowsecurity: boolean; relforcerowsecurity: boolean }>(
@@ -28,7 +28,7 @@ describe('phone event ledger security (0274)', () => {
        FROM pg_class WHERE oid='public.phone_call_events'::regclass`,
     );
     expect(rows).toEqual([{ relrowsecurity: true, relforcerowsecurity: true }]);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('isolates reads and inserts by the current account without another permissive policy', async () => {
     const { rows } = await db.query<{ policyname: string; cmd: string; qual: string; with_check: string }>(
@@ -44,5 +44,5 @@ describe('phone event ledger security (0274)', () => {
     // bypass or a missing account comparison visible in the assertion.
     expect(policy.qual?.replace(/[\s()]/g, '')).toBe(accountPredicate);
     expect(policy.with_check?.replace(/[\s()]/g, '')).toBe(accountPredicate);
-  }, SLOW);
+  }, SLOW.timeout);
 });

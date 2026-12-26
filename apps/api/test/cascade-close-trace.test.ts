@@ -38,7 +38,7 @@ describe('след каскадного закрытия', () => {
     const child = await task('подзадача', parent);
     await setStatus(child, 'done', actorId, { cascadeFrom: parent });
     expect(await cascadeLines(child)).toEqual([`закрыта вместе с родительской #${parent} «${MARK} родитель»`]);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('статус не сменился — строки нет', async () => {
     const parent = await task('родитель 2');
@@ -46,7 +46,7 @@ describe('след каскадного закрытия', () => {
     await setStatus(child, 'done', actorId);
     await setStatus(child, 'done', actorId, { cascadeFrom: parent });
     expect(await cascadeLines(child)).toEqual([]);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('cascadeFrom не родитель — отказ 400, статус не меняется', async () => {
     const stranger = await task('чужая');
@@ -56,5 +56,5 @@ describe('след каскадного закрытия', () => {
       'SELECT s.key FROM records r JOIN statuses s ON s.id = r.status_id WHERE r.id = $1', [child],
     )).rows[0].key;
     expect(st).not.toBe('done');
-  }, SLOW);
+  }, SLOW.timeout);
 });

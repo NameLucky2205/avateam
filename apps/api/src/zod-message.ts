@@ -26,9 +26,16 @@ function formatHint(validation: unknown): string {
   if (validation === 'datetime') return 'нужен полный момент времени, например 2026-09-01T00:00:00Z';
   if (validation === 'email') return 'нужен адрес вида user@example.com';
   if (validation === 'url') return 'нужен адрес вида https://example.com';
-  if (validation === 'uuid') return 'нужен uuid';
+  if (validation === 'uuid' || validation === 'guid') return 'нужен uuid';
   if (validation === 'regex') return 'значение не подходит по формату';
   return 'неверный формат';
+}
+
+/** В Zod 4 у invalid_type нет поля received: отсутствие поля определяем по input или тексту. */
+function isMissingIssue(issue: z.ZodIssue): boolean {
+  if (issue.code !== 'invalid_type') return false;
+  if ('input' in issue && issue.input === undefined) return true;
+  return /\breceived undefined$/.test(issue.message);
 }
 
 export function zodMessage(err: z.ZodError): string {
@@ -38,22 +45,22 @@ export function zodMessage(err: z.ZodError): string {
 
   for (const issue of err.issues) {
     const field = fieldPath(issue);
-    if (issue.code === 'invalid_type' && issue.received === 'undefined') {
+    if (isMissingIssue(issue)) {
       missing.push(field);
       continue;
     }
-    if (issue.code === 'invalid_string') {
-      const hint = formatHint((issue as { validation?: unknown }).validation);
+    if (issue.code === 'invalid_format') {
+      const hint = formatHint(issue.format);
       badFormat.set(hint, [...(badFormat.get(hint) ?? []), field]);
       continue;
     }
-    if (issue.code === 'invalid_enum_value') {
-      const options = (issue as { options?: unknown[] }).options ?? [];
+    if (issue.code === 'invalid_value') {
+      const options = issue.values ?? [];
       other.push(`${field}: допустимые значения — ${options.join(', ')}`);
       continue;
     }
     if (issue.code === 'unrecognized_keys') {
-      other.push(`лишние поля: ${(issue as { keys?: string[] }).keys?.join(', ') ?? ''}`);
+      other.push(`лишние поля: ${issue.keys.join(', ')}`);
       continue;
     }
     other.push(`${field}: ${issue.message}`);

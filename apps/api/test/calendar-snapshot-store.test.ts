@@ -82,7 +82,7 @@ describe('durable calendar snapshots (PostgreSQL)', () => {
       `INSERT INTO calendar_external_snapshots(account_id,user_id,calendar_account_id,source_revision,window_from,window_to)
        VALUES ($1,$2,$3,1,'2040-01-01T00:00:00Z','2040-02-01T00:00:00Z')`, [tenantB, otherOwner, id],
     )).rejects.toMatchObject({ code: '23503' });
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('keeps successful empty data distinct from a cold miss and preserves it across errors', async () => {
     const id = await connection();
@@ -110,7 +110,7 @@ describe('durable calendar snapshots (PostgreSQL)', () => {
     const parentFailure = (await bypassQuery('SELECT last_sync_at,last_error FROM calendar_accounts WHERE id=$1', [id])).rows[0]!;
     expect(parentFailure.last_sync_at).toEqual(parentSuccess.last_sync_at);
     expect(parentFailure.last_error).toBe('Календарь временно недоступен');
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('rejects an expired lease and results from a replaced or disabled source', async () => {
     const id = await connection();
@@ -131,7 +131,7 @@ describe('durable calendar snapshots (PostgreSQL)', () => {
     expect(await failCalendarSnapshot({ ...replaced, revision: 2 }, 'Недоступен')).toBe(false);
     await bypassQuery('DELETE FROM calendar_accounts WHERE id=$1', [id]);
     expect(await snapshot(id)).toBeUndefined();
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('keeps presentation edits cached and invalidates only real active transitions through updateAccount', async () => {
     const id = await connection();
@@ -165,7 +165,7 @@ describe('durable calendar snapshots (PostgreSQL)', () => {
     const reenabled = await runWithAccount(tenantA, () => readExternalSnapshot(owner, from, to));
     expect(reenabled.accounts[0]).toMatchObject({ status: 'pending', events: null });
     expect((await snapshot(id)).id).not.toBe(cachedId);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it.each([false, true])('gives a smaller window its own attempt after a covering failure (prior success: %s)', async (priorSuccess) => {
     const id = await connection();
@@ -179,7 +179,7 @@ describe('durable calendar snapshots (PostgreSQL)', () => {
     expect(month.accounts[0]).toMatchObject({ status: 'pending', events: null, error: null, refreshing: true });
     expect((await bypassQuery('SELECT id FROM calendar_external_snapshots WHERE calendar_account_id=$1', [id])).rows)
       .toHaveLength(2);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('bounds simultaneous distinct window requests to eight rows per connection', async () => {
     const id = await connection();
@@ -188,7 +188,7 @@ describe('durable calendar snapshots (PostgreSQL)', () => {
     )));
     const rows = (await bypassQuery('SELECT id FROM calendar_external_snapshots WHERE calendar_account_id=$1', [id])).rows;
     expect(rows).toHaveLength(8);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('serializes concurrent claims for different windows of one connection', async () => {
     const id = await connection();
@@ -200,5 +200,5 @@ describe('durable calendar snapshots (PostgreSQL)', () => {
     expect(jobs.filter((job) => job?.accountId === id)).toHaveLength(1);
     expect((await bypassQuery(`SELECT id FROM calendar_external_snapshots
       WHERE calendar_account_id=$1 AND lease_until>now()`, [id])).rows).toHaveLength(1);
-  }, SLOW);
+  }, SLOW.timeout);
 });

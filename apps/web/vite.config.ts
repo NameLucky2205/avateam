@@ -3,6 +3,7 @@ import vue from '@vitejs/plugin-vue';
 import tailwindcss from '@tailwindcss/vite';
 import type { InlineConfig as VitestInlineConfig } from 'vitest/node';
 import { existsSync, readFileSync } from 'node:fs';
+import { availableParallelism } from 'node:os';
 import { fileURLToPath, URL } from 'node:url';
 
 const repoRoot = fileURLToPath(new URL('../..', import.meta.url));
@@ -66,7 +67,10 @@ export default defineConfig(({ mode }): UserConfig & { test: VitestInlineConfig 
     test: {
       environment: 'node',
       include: ['src/**/*.{test,spec}.ts'],
-      setupFiles: ['./src/test-setup.ts']
+      setupFiles: ['./src/test-setup.ts'],
+      // Vitest 4 по умолчанию поднимает по воркеру на каждое ядро (16 на ноутбуке),
+      // от чего тяжёлые happy-dom/jsdom сьюты упираются в 5s таймаут.
+      maxWorkers: Math.min(6, availableParallelism()),
     }
   };
 });

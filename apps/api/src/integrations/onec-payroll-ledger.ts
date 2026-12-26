@@ -18,7 +18,7 @@ const ledger = encodeURIComponent('AccountingRegister_Хозрасчетный')
 const chart = encodeURIComponent('ChartOfAccounts_Хозрасчетный');
 const people = encodeURIComponent('Catalog_ФизическиеЛица');
 const personType = z.literal('StandardODATA.Catalog_ФизическиеЛица');
-const id = z.string().uuid().transform(s => s.toLowerCase()).refine(s => s !== '00000000-0000-0000-0000-000000000000');
+const id = z.guid().transform(s => s.toLowerCase()).refine(s => s !== '00000000-0000-0000-0000-000000000000');
 const date = z.string().date();
 const page = z.object({
   value: z.array(z.unknown()), 'odata.nextLink': z.never().optional(), '@odata.nextLink': z.never().optional(),
@@ -29,7 +29,7 @@ const amount = z.number().finite().refine(n => Number.isSafeInteger(Math.round(n
 const posting = z.object({
   Period: z.string().datetime({ local: true }), Recorder: id,
   Recorder_Type: z.literal('StandardODATA.Document_СписаниеСРасчетногоСчета'),
-  LineNumber: z.union([z.string().regex(/^\d+$/), z.number()]).pipe(z.coerce.number().int().safe().positive()),
+  LineNumber: z.union([z.string().regex(/^\d+$/), z.number()]).transform(Number).pipe(z.number().int().safe().positive()),
   Active: z.literal(true), AccountDr_Key: id, AccountCr_Key: id, ExtDimensionDr1: id, ExtDimensionDr1_Type: personType,
   Организация_Key: id, Сумма: amount.refine(n => n > 0),
 });
@@ -45,7 +45,7 @@ const midnight = (s: string) => "datetime'" + s + "T00:00:00'";
 
 // Запрашиваем лишнюю строку для контроля предела. Усечённый ответ и ссылки
 // на продолжение отклоняем, чтобы не показать частичное сальдо как полное.
-async function table<T extends z.AnyZodObject>(read: Read, path: string, schema: T, filter: string, limit: number,
+async function table<T extends z.ZodObject>(read: Read, path: string, schema: T, filter: string, limit: number,
   fields = Object.keys(schema.shape).join(',')): Promise<Array<z.output<T>>> {
   const raw = await read(path, {
     '$format': 'json', '$filter': filter, '$select': fields, '$top': String(limit + 1),

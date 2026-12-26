@@ -78,7 +78,7 @@ describe('«Обзор»: снимок на момент', () => {
     const after = kpi(await overview(), 'pipeline');
     expect((after.value ?? 0) - (before.value ?? 0)).toBe(1_500_000);
     expect(after.note).toMatch(/открыт/);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('сделка, закрытая вчера, неделю назад была в пайплайне', async () => {
     const before = kpi(await overview(), 'pipeline');
@@ -88,7 +88,7 @@ describe('«Обзор»: снимок на момент', () => {
     const after = kpi(await overview(), 'pipeline');
     expect(after.value).toBe(before.value);
     expect((after.prevValue ?? 0) - (before.prevValue ?? 0)).toBe(200);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('«Срок сегодня» не считает выполненную задачу', async () => {
     const tz = await accountTimezone();
@@ -98,7 +98,7 @@ describe('«Обзор»: снимок на момент', () => {
     expect(kpi(await overview(), 'todayDue').value).toBe(before);
     await insert('task', true, { dueAt: noon, createdDaysAgo: 2 });
     expect(kpi(await overview(), 'todayDue').value).toBe(before + 1);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('списки пайплайна, конверсии и стадии дают тот же итог, включая вторую страницу', async () => {
     const open = await insert('deal', true, { amount: '2 500,50', createdDaysAgo: 20 });
@@ -133,7 +133,7 @@ describe('«Обзор»: снимок на момент', () => {
     expect(list.total).toBe(stage.count);
     expect(list.rows).toHaveLength(stage.count);
     expect(list.sum).toBe(stage.sum);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('в «Моём дне» свыше десяти задач, плитка и обе страницы дают одно число', async () => {
     const dueAt = new Date(Date.now() - 3 * DAY);
@@ -148,7 +148,7 @@ describe('«Обзор»: снимок на момент', () => {
     expect(first.total).toBe(12);
     expect(second.rows).toHaveLength(2);
     expect(new Set([...first.rows, ...second.rows].map((item) => item.id)).size).toBe(12);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('«Мой день» ограничивает выбранной командой все три списка и их полные версии', SLOW, async () => {
     isolatedTeamId = Number((await pool.query(

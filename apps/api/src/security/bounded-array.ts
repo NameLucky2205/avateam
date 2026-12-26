@@ -1,5 +1,5 @@
 import { PARTY_VERIFIED_FIELDS, type PartyVerifiedField } from '@avateam/shared';
-import { z, ZodIssueCode, type ZodTypeAny } from 'zod';
+import { z, type ZodTypeAny } from 'zod';
 
 /**
  * Предел длины внешнего массива до поэлементного разбора.
@@ -106,7 +106,7 @@ export function boundedArray<T extends ZodTypeAny>(
   item: T,
   max: number,
   options: BoundedArrayOptions = {},
-): z.ZodType<z.output<T>[], z.ZodTypeDef, z.input<T>[]> {
+): z.ZodType<z.output<T>[], z.input<T>[]> {
   const min = options.min ?? 0;
   const maxIssues = options.maxIssues ?? EXTERNAL_ARRAY_ISSUE_CAP;
   if (!Number.isInteger(max) || max < 0) {
@@ -119,48 +119,42 @@ export function boundedArray<T extends ZodTypeAny>(
     throw new Error('boundedArray: maxIssues должен быть целым числом >= 1');
   }
 
-  // Fatal issues abort downstream refinements; z.NEVER alone leaves a dirty
-  // parse whose sentinel can otherwise reach callbacks expecting an array.
-  return z.any().transform((value, ctx): z.infer<T>[] => {
+  // Возврат z.NEVER после addIssue останавливает дальнейшие refine,
+  // чтобы sentinel не дошёл до обработчиков, ожидающих массив.
+  return z.any().transform((value, ctx): z.output<T>[] => {
     if (!Array.isArray(value)) {
-      const received = value === null ? 'null' : typeof value;
-      ctx.addIssue({
-        code: ZodIssueCode.invalid_type,
-        expected: 'array',
-        received,
-        message: 'ожидается массив',
-        fatal: true,
-      });
+      ctx.addIssue(value === undefined
+        ? { code: 'invalid_type', expected: 'array' }
+        : { code: 'invalid_type', expected: 'array', message: 'ожидается массив' });
       return z.NEVER;
     }
     if (value.length > max) {
       ctx.addIssue({
-        code: ZodIssueCode.too_big,
+        code: 'too_big',
+        origin: 'array',
         maximum: max,
-        type: 'array',
         inclusive: true,
         exact: false,
         message: `не больше ${max}`,
-        fatal: true,
       });
       return z.NEVER;
     }
     if (value.length < min) {
       ctx.addIssue({
-        code: ZodIssueCode.too_small,
+        code: 'too_small',
+        origin: 'array',
         minimum: min,
-        type: 'array',
         inclusive: true,
         exact: false,
         message: `не меньше ${min}`,
-        fatal: true,
       });
       return z.NEVER;
     }
 
-    const out: z.infer<T>[] = [];
+    const out: z.output<T>[] = [];
     let emitted = 0;
     let truncated = false;
+    let hasNonUnrecognizedIssue = false;
     for (let i = 0; i < value.length; i++) {
       if (emitted >= maxIssues) {
         truncated = true;
@@ -168,7 +162,7 @@ export function boundedArray<T extends ZodTypeAny>(
       }
       const parsed = item.safeParse(value[i]);
       if (parsed.success) {
-        out.push(parsed.data);
+        out.push(parsed.data as z.output<T>);
         continue;
       }
       for (const issue of parsed.error.issues) {
@@ -177,17 +171,22 @@ export function boundedArray<T extends ZodTypeAny>(
           break;
         }
         emitted += 1;
-        ctx.addIssue({ ...issue, path: [i, ...(issue.path ?? [])], fatal: true });
+        if (issue.code !== 'unrecognized_keys') hasNonUnrecognizedIssue = true;
+        ctx.addIssue({ ...issue, path: [i, ...(issue.path ?? [])] });
       }
     }
     if (truncated) {
       ctx.addIssue({
-        code: ZodIssueCode.custom,
+        code: 'custom',
         message: `показаны первые ${maxIssues} ошибок элементов, остальные не разбирались`,
-        fatal: true,
       });
     }
-    if (emitted > 0 || truncated) return z.NEVER;
+    // В Zod 4 handlePipeResult пропускает downstream .transform()/.pipe(), если все ошибки —
+    // только unrecognized_keys. Возвращаем массив out (а не z.NEVER), чтобы sentinel не утек
+    // в .transform(); safeParse всё равно вернёт failure за счёт добавленных issues.
+    if (emitted > 0 || truncated) {
+      return !truncated && !hasNonUnrecognizedIssue ? out : z.NEVER;
+    }
     return out;
   });
 }
@@ -430,7 +429,7 @@ export const webhookEventsSchema = boundedArray(
 );
 
 export const workflowStepsSchema = boundedArray(
-  z.record(z.unknown()),
+  z.record(z.string(), z.unknown()),
   WORKFLOW_STEPS_MAX,
 );
 
@@ -478,6 +477,6 @@ export const inboundEmailToSchema: z.ZodType<string | string[]> = z.any().superR
   if (typeof value === 'string') return;
   const parsed = inboundEmailRecipientsSchema.safeParse(value);
   if (!parsed.success) {
-    for (const issue of parsed.error.issues) ctx.addIssue(issue);
+    for (const issue of parsed.error.issues) ctx.addIssue({ ...issue });
   }
 });

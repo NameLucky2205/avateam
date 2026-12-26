@@ -31,7 +31,7 @@ const openTask: BoardCandidate = { ...doneTask, id: 7, seq: 7, statusName: 'Но
 const target = ref(1);
 let app: App;
 let host: HTMLDivElement;
-let added: ReturnType<typeof vi.fn>;
+let added: ReturnType<typeof vi.fn<(recordId: number) => void>>;
 const flush = async () => { await new Promise((r) => setTimeout(r, 0)); await nextTick(); };
 const button = (text: string) => [...document.querySelectorAll<HTMLButtonElement>('button')]
   .find((b) => b.textContent?.includes(text));
@@ -51,7 +51,7 @@ beforeEach(() => {
   target.value = 1;
   recordLinks.mockResolvedValue([{ kind: 'blocks', dir: 'in', otherId: 8, otherTitle: 'Дождаться сборки', otherOpen: true }]);
   move.mockResolvedValue({ statusChanged: false });
-  added = vi.fn();
+  added = vi.fn<(recordId: number) => void>();
   host = document.createElement('div'); document.body.append(host);
   app = createApp(defineComponent({ setup: () => () => h(DevAddCard, {
     boardId: 5, columnId: target.value, columns, onAdded: added,

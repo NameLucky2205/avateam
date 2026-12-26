@@ -31,7 +31,7 @@ const emailSchema = z.preprocess(value => typeof value === 'string'
   ? value.trim().toLowerCase() || null : value,
 z.string().max(254, 'E-mail должен быть не длиннее 254 символов').email('Укажите действительный e-mail').nullable());
 
-export const ownProfilePatchSchema = z.object({
+export const ownProfilePatchSchema = z.strictObject({
   name: z.string().trim().min(1, 'Укажите имя').max(100, 'Имя должно быть не длиннее 100 символов').optional(),
   surname: z.string().trim().max(100, 'Фамилия должна быть не длиннее 100 символов').optional(),
   email: emailSchema.optional(),
@@ -41,7 +41,7 @@ export const ownProfilePatchSchema = z.object({
   department: z.string().trim().max(200, 'Подразделение должно быть не длиннее 200 символов').optional(),
   avatarDisplaySize: z.enum(AVATAR_DISPLAY_SIZES).optional(),
   currentPassword: z.string().min(1).max(256).optional(),
-}).strict('Профиль принимает только личные данные и размер аватаров')
+}, 'Профиль принимает только личные данные и размер аватаров')
   .refine(
     ({ currentPassword: _pw, ...fields }) => Object.values(fields).some(value => value !== undefined),
     'Укажите данные, которые нужно изменить',

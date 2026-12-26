@@ -91,6 +91,7 @@ jobs:
         uses: actions/download-artifact@v4
         with:
           path: digests
+          pattern: digest-*
 
       - name: Generate SHA256SUMS & Release Notes
         run: |

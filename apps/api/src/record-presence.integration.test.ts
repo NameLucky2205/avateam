@@ -4,7 +4,7 @@ import { pool, runWithAccount } from './db.js';
 import { leaveRecordVisit, listRecordViewers, listRecordVisits, touchRecordVisit } from './record-presence.js';
 import type { SessionUser } from './auth/sessions.js';
 
-it('SQL сохраняет историю, разделяет вкладки и арендаторов, снимает присутствие по TTL и отзыву сессии', async () => {
+it('SQL сохраняет историю, разделяет вкладки и арендаторов, снимает присутствие по TTL и отзыву сессии', { timeout: 60000 }, async () => {
   await runWithAccount(1, async () => {
     const db = await pool.connect();
     await db.query('BEGIN');
@@ -52,4 +52,4 @@ it('SQL сохраняет историю, разделяет вкладки и 
       expect(history.items.every(v => !v.active && v.leftAt != null)).toBe(true);
     } finally { await db.query('ROLLBACK'); db.release(); }
   });
-}, { timeout: 60000 });
+});

@@ -65,12 +65,12 @@ describe('воронка: суммы и корзина', () => {
     expect(open.withAmount).toBe(2);
     expect(open.sum).toBeCloseTo(1_501_500.5, 2);
     expect(funnel!.pipelineSum).toBeCloseTo(1_501_500.5, 2);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('сделка из корзины в воронку не попадает', async () => {
     const funnel = await getFunnel(typeKey, viewer);
     expect(funnel!.total.count).toBe(5);
     expect(funnel!.bySource.reduce((n, s) => n + s.count, 0)).toBe(5);
     expect(funnel!.byOwner.reduce((n, o) => n + o.count, 0)).toBe(5);
-  }, SLOW);
+  }, SLOW.timeout);
 });

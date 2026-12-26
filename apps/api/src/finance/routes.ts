@@ -389,7 +389,7 @@ const detailsQuery = z.object({
   from: monthParam, to: monthParam,
   section: z.enum(['income', 'outcome', 'transfer']),
   by: z.enum(['item', 'party']).default('item'),
-  ref: z.string().uuid().optional(),
+  ref: z.guid().optional(),
   catalog: z.enum(MONEY_PARTY_CATALOGS).optional(),
   month: monthParam.optional(),
 });

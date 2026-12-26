@@ -65,7 +65,7 @@ describe('complete workflow projection (PostgreSQL)', () => {
     expect(page.rows).toHaveLength(1);
     expect(page.total).toBe(2501);
     expect(page.stages.contract[0]?.count).toBe(2501);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('keeps all 4001 eligible invoices and computes the case amount before display limits', async () => {
     const newestCase = caseIds.at(-1)!;
@@ -88,7 +88,7 @@ describe('complete workflow projection (PostgreSQL)', () => {
     expect(page.rows).toHaveLength(1);
     expect(page.total).toBe(4001);
     expect(page.footTotals.debt).toBe(4001);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('preserves full contract allocation, writeoffs, unissued exclusion and closed-owner flags', async () => {
     const newestCase = caseIds.at(-1)!;
@@ -113,7 +113,7 @@ describe('complete workflow projection (PostgreSQL)', () => {
     expect(snapshot.invoices.find(item => item.number === 'Money B')).toMatchObject({ paid: 50, writtenOffAmount: 20, ownerClosed: true });
     expect(snapshot.invoices.some(item => item.number === 'Draft')).toBe(false);
     expect(snapshot.cases.find(item => item.id === newestCase)).toMatchObject({ invoiced: 4201, debt: 4031, paid: 150, invoiceCount: 4003 });
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('still restricts mine to assigned cases and rejects all for a member', async () => {
     const member = { userId: ownerId, role: 'member' as const, isStaff: true };
@@ -121,5 +121,5 @@ describe('complete workflow projection (PostgreSQL)', () => {
     const mine = await runWithAccount(tenantId, () => workflowHomeSnapshot(owner(), 'mine'));
     expect(mine.cases).toEqual([]);
     expect(mine.invoices).toEqual([]);
-  }, SLOW);
+  }, SLOW.timeout);
 });

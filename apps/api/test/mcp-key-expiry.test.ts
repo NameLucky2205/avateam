@@ -76,20 +76,20 @@ describe('срок действия ключа MCP', () => {
     expect(body.error.data).toMatchObject({ reason: 'key_expired' });
     const used = (await bypassQuery('SELECT last_used_at FROM api_keys WHERE token_hash = $1', [hash(EXPIRED_TOKEN)])).rows[0];
     expect(used.last_used_at).toBeNull();
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('живой ключ работает как раньше', async () => {
     const { status, body } = await rpc(LIVE_TOKEN);
     expect(status).toBe(200);
     expect(body.error).toBeUndefined();
     expect(Array.isArray(body.result?.tools)).toBe(true);
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('неизвестный ключ остаётся прежним отказом, а не «истёк»', async () => {
     const { status, body } = await rpc(`mcp_${MARK}_unknown`);
     expect(status).toBe(200);
     expect(body.error.message).not.toContain('истёк');
-  }, SLOW);
+  }, SLOW.timeout);
 
   it('за 7 дней до конца — уведомление владельцу ключа и администратору, один раз', async () => {
     await keyExpiryTick();
@@ -111,5 +111,5 @@ describe('срок действия ключа MCP', () => {
     expect((await sent()).length).toBe(first.length);
     const flag = (await bypassQuery('SELECT expiry_notified_at FROM api_keys WHERE token_hash = $1', [hash(LIVE_TOKEN)])).rows[0];
     expect(flag.expiry_notified_at).not.toBeNull();
-  }, SLOW);
+  }, SLOW.timeout);
 });

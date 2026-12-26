@@ -24,7 +24,7 @@ const lineSchema = z.object({ LineNumber: z.union([z.string(), z.number()]) }).p
  * договорам не приходится делить вручную.
  */
 export function normalizeOnecPayment(row: OnecDocumentSource, lookups: OnecLookups = {}): OnecNormalizedDocument[] {
-  const ref = z.string().uuid().parse(row.Ref_Key).toLowerCase();
+  const ref = z.guid().parse(row.Ref_Key).toLowerCase();
   if (row.DeletionMark || row.Posted === false) throw new Error('Invalid 1C payment');
   const lines = z.array(lineSchema).parse(row.РасшифровкаПлатежа ?? []);
   const counterpartyRef = sourceRef(row, ['Контрагент_Key']);
