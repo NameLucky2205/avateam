@@ -72,7 +72,7 @@ jobs:
             > "digest-${{ matrix.target }}.txt"
 
       - name: Upload digest artifact
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: digest-${{ matrix.target }}
           path: digest-${{ matrix.target }}.txt
