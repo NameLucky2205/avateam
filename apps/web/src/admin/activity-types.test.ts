@@ -1,0 +1,22 @@
+import { describe, expect, it } from 'vitest';
+import { PRESENCE_HINT, presenceText, type UserPresence } from './activity-types';
+
+const base: UserPresence = { userId: 1, online: false, lastActiveAt: null, lastLoginAt: null, lastApiAt: null };
+
+describe('presenceText: статус «В сети» (окно 5 минут для всех)', () => {
+  it('вкладка ERP — «В сети»', () => {
+    expect(presenceText({ ...base, online: true, via: 'browser' })).toBe('В сети');
+  });
+  it('агент по MCP без вкладки — «В сети · по API»', () => {
+    expect(presenceText({ ...base, online: true, via: 'api' })).toBe('В сети · по API');
+  });
+  it('нет сигнала — «Не в сети»; нет данных — подпись по месту', () => {
+    expect(presenceText({ ...base, via: null })).toBe('Не в сети');
+    expect(presenceText(undefined)).toBe('Нет данных о присутствии');
+    expect(presenceText(null, 'Присутствие неизвестно')).toBe('Присутствие неизвестно');
+  });
+  it('подсказка называет окно 5 минут и API', () => {
+    expect(PRESENCE_HINT).toContain('5 минут');
+    expect(PRESENCE_HINT).toContain('API');
+  });
+});

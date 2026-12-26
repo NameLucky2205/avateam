@@ -1,0 +1,178 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  security-gate:
+    name: Security & OSS Hygiene Gate
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Verify OSS repository hygiene & legal files
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const path = require("node:path");
+            const errors = [];
+
+            // 1. Required legal files
+            if (!fs.existsSync("LICENSE") || !fs.readFileSync("LICENSE", "utf8").includes("Apache License")) {
+              errors.push("Missing or non-Apache-2.0 LICENSE");
+            }
+            if (!fs.existsSync("NOTICE") || fs.readFileSync("NOTICE", "utf8").trim().length === 0) {
+              errors.push("Missing or empty NOTICE");
+            }
+
+            // 2. Forbidden private / EE paths
+            for (const p of [".env", ".env.local", ".mcp.json", "graft", ".codebase-memory"]) {
+              if (fs.existsSync(p)) errors.push("Forbidden internal path present: " + p);
+            }
+            if (fs.existsSync("apps")) {
+              for (const app of fs.readdirSync("apps")) {
+                const candidate = path.join("apps", app, "ee");
+                if (fs.existsSync(candidate)) errors.push("Forbidden EE directory present: " + candidate);
+              }
+            }
+
+            // 3. Scan text files for private keys or leaked API tokens
+            const keyRe = new RegExp(["BEGIN ", "(?:RSA |EC |OPENSSH )?", "PRIVATE ", "KEY"].join(""));
+            const tokRe = new RegExp(["\\bsk-[a-zA-Z0-9]{20,}\\b", "\\bghp_[a-zA-Z0-9]{30,}\\b", "\\bglpat-[a-zA-Z0-9_-]{20,}\\b"].join("|"));
+            const skipDirs = new Set([".git", "node_modules", "dist"]);
+            const binExt = new Set([".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".woff2", ".pdf", ".docx", ".zip"]);
+
+            function walk(dir) {
+              for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+                if (ent.isDirectory()) {
+                  if (!skipDirs.has(ent.name)) walk(path.join(dir, ent.name));
+                  continue;
+                }
+                if (!ent.isFile()) continue;
+                const full = path.join(dir, ent.name);
+                if (binExt.has(path.extname(ent.name).toLowerCase())) continue;
+                const raw = fs.readFileSync(full);
+                if (raw.subarray(0, 8192).includes(0)) continue;
+                const lines = raw.toString("utf8").split(/\r?\n/);
+                for (let i = 0; i < lines.length; i++) {
+                  if (keyRe.test(lines[i])) errors.push(`${full}:${i + 1} private key header detected`);
+                  if (tokRe.test(lines[i])) errors.push(`${full}:${i + 1} high-entropy API token detected`);
+                }
+              }
+            }
+            walk(".");
+
+            if (errors.length > 0) {
+              console.error("OSS security gate failed:\n" + errors.map((e) => "  - " + e).join("\n"));
+              process.exit(1);
+            }
+            console.log("OSS hygiene & token scan: PASS");
+          '
+
+      - name: Gitleaks secret scan
+        run: |
+          docker run --rm -v "${{ github.workspace }}:/repo:ro" \
+            ghcr.io/gitleaks/gitleaks:v8.30.1@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f \
+            dir /repo --no-banner --redact --exit-code 1
+
+  verify:
+    name: Build, Typecheck, Lint & Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: avateam
+          POSTGRES_PASSWORD: avateam
+          POSTGRES_DB: avateam
+          POSTGRES_INITDB_ARGS: --encoding=UTF8 --locale-provider=icu --icu-locale=ru-RU
+        ports:
+          - 5544:5432
+        options: >-
+          --health-cmd="pg_isready -U avateam -d avateam"
+          --health-interval=5s
+          --health-timeout=5s
+          --health-retries=20
+
+    env:
+      DATABASE_URL: postgres://avateam:avateam@127.0.0.1:5544/avateam
+      APP_DATABASE_URL: postgres://avateam_app:avateam_app@127.0.0.1:5544/avateam
+      NODE_OPTIONS: --max-old-space-size=6144
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.2
+
+      - name: Setup Node.js 24 LTS
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Wait for PostgreSQL, migrate, seed & create test database
+        run: |
+          node packages/db/wait.mjs
+          pnpm db:migrate
+          pnpm db:seed
+          pnpm db:teams
+          pnpm --filter @avateam/api test:setup
+
+      - name: Build @avateam/design-kit
+        run: pnpm --filter @avateam/design-kit build
+
+      - name: Typecheck all workspaces
+        run: pnpm -r typecheck
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Test @avateam/shared
+        run: pnpm --filter @avateam/shared test
+
+      - name: Test @avateam/design-kit
+        run: pnpm --filter @avateam/design-kit test
+
+      - name: Test @avateam/web
+        run: pnpm --filter @avateam/web test
+
+      - name: Test @avateam/api
+        run: pnpm --filter @avateam/api test
+
+      - name: Test CLI tools
+        run: node --test tools/release-notes.test.mjs tools/e2e-smoke.test.mjs
+
+      - name: Build production bundles (API & Web)
+        run: |
+          AVATEAM_EDITION=community pnpm --filter @avateam/api build
+          test ! -d apps/api/dist/ee
+          AVATEAM_EDITION=community pnpm --filter @avateam/web build
+
+      - name: Verify MCP reference sync
+        run: pnpm mcp:docs:check
+
+      - name: Verify Docker CE image build (zero ee/ artifacts)
+        run: |
+          docker build --target api --build-arg AVATEAM_EDITION=community -t avateam-api:ci .
+          docker run --rm --entrypoint sh avateam-api:ci -c 'test ! -d /app/apps/api/ee && test ! -d /app/apps/api/dist/ee'
+          docker build --target web --build-arg AVATEAM_EDITION=community -t avateam-web:ci .

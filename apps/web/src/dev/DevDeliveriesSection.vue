@@ -1,0 +1,1082 @@
+<script setup lang="ts">
+// Поставки релиза заказчику и обещания для внешнего проекта (GitLab #418, #449):
+// установленная версия и отставание от актуального релиза, карточка подготовки поставки
+// (состав, чек-лист install/upgrade/rollback, инструкция, известные ограничения) и список обещаний.
+import { computed, reactive, ref, watch } from 'vue';
+import { api } from '../api';
+import type {
+  CustomerDeliveryItem,
+  CustomerPromiseItem,
+  DeliveryChecklistItem,
+  DeliveryChecklistPhase,
+  DeliveryCompositionItem,
+  DeliveryStatus,
+  PromisesCounts,
+  PromiseStatus,
+} from '../api/dev-deliveries';
+import type { ReleaseListItem } from '../api/dev-product-releases';
+import {
+  AlertTriangle, CalendarDays, CheckCircle2, ChevronDown, ChevronUp,
+  ListChecks, Loader2, Package, Pencil, Plus, RefreshCw, RotateCcw, Trash2, X,
+} from '@/components/icons';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Checkbox } from '@/components/ui/checkbox';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
+import { toast } from '@/components/ui/sonner';
+import DevSelect from './DevSelect.vue';
+import DevTag from './DevTag.vue';
+import type { DevTone } from './dev-tones';
+import { dayWithYear } from './dev-dates';
+import { plural } from './intake-rows';
+
+const props = defineProps<{
+  projectId: number;
+  customerId?: number | null;
+  customerName?: string | null;
+}>();
+
+const emit = defineEmits<{
+  (e: 'open-record', id: number): void;
+}>();
+
+const DELIVERY_STATUS_META: Record<DeliveryStatus, { label: string; tone: DevTone }> = {
+  planned: { label: 'Готовится', tone: 'info' },
+  delivered: { label: 'Поставлена', tone: 'success' },
+  rolled_back: { label: 'Откат', tone: 'danger' },
+};
+
+const PHASE_META: Record<DeliveryChecklistPhase, { label: string; tone: DevTone }> = {
+  install: { label: 'Установка', tone: 'info' },
+  upgrade: { label: 'Обновление', tone: 'warning' },
+  rollback: { label: 'Откат', tone: 'danger' },
+};
+
+const PROMISE_STATUS_META: Record<PromiseStatus, { label: string; tone: DevTone }> = {
+  open: { label: 'В работе', tone: 'info' },
+  at_risk: { label: 'Под риском', tone: 'warning' },
+  missed: { label: 'Сорвано', tone: 'danger' },
+  delivered: { label: 'Выполнено', tone: 'success' },
+};
+
+const ENV_OPTIONS = [
+  { value: 'prod', label: 'Прод (prod)' },
+  { value: 'stage', label: 'Предпрод (stage)' },
+  { value: 'test', label: 'Тест (test)' },
+  { value: 'pilot', label: 'Пилот (pilot)' },
+];
+
+const DELIVERY_STATUS_OPTIONS: Array<{ value: DeliveryStatus; label: string }> = [
+  { value: 'planned', label: 'Готовится к поставке' },
+  { value: 'delivered', label: 'Поставлена заказчику' },
+  { value: 'rolled_back', label: 'Откачена' },
+];
+
+const PHASE_OPTIONS: Array<{ value: DeliveryChecklistPhase; label: string }> = [
+  { value: 'install', label: 'Установка' },
+  { value: 'upgrade', label: 'Обновление' },
+  { value: 'rollback', label: 'Откат' },
+];
+
+const PROMISE_STATUS_OPTIONS: Array<{ value: PromiseStatus; label: string }> = [
+  { value: 'open', label: 'В работе' },
+  { value: 'at_risk', label: 'Под риском' },
+  { value: 'delivered', label: 'Выполнено' },
+  { value: 'missed', label: 'Сорвано' },
+];
+
+type TabKey = 'deliveries' | 'promises';
+const activeTab = ref<TabKey>('deliveries');
+
+const deliveries = ref<CustomerDeliveryItem[]>([]);
+const currentInstalled = ref<CustomerDeliveryItem | null>(null);
+const latestProductVersion = ref<string | null>(null);
+const promises = ref<CustomerPromiseItem[]>([]);
+const promiseCounts = ref<PromisesCounts>({ all: 0, open: 0, atRisk: 0, missed: 0, delivered: 0 });
+const canManage = ref(false);
+const loading = ref(false);
+const error = ref('');
+const expandedDeliveryId = ref<number | null>(null);
+const togglingChecklistKey = ref<string | null>(null);
+const releases = ref<ReleaseListItem[]>([]);
+
+let loadGen = 0;
+async function load(): Promise<void> {
+  if (!api.devDeliveries?.list || !api.devDeliveries?.listPromises) {
+    deliveries.value = [];
+    promises.value = [];
+    return;
+  }
+  const gen = ++loadGen;
+  loading.value = true;
+  error.value = '';
+  try {
+    const [delRes, promRes] = await Promise.all([
+      api.devDeliveries.list({ projectId: props.projectId }),
+      api.devDeliveries.listPromises({ projectId: props.projectId }),
+    ]);
+    if (gen !== loadGen) return;
+    deliveries.value = delRes.items;
+    currentInstalled.value = delRes.currentInstalled;
+    latestProductVersion.value = delRes.latestProductVersion;
+    promises.value = promRes.items;
+    promiseCounts.value = promRes.counts;
+    canManage.value = delRes.canManage || promRes.canManage;
+    if (expandedDeliveryId.value == null && delRes.items.length) {
+      const planned = delRes.items.find((d) => d.status === 'planned');
+      expandedDeliveryId.value = planned?.id ?? delRes.items[0]!.id;
+    }
+  } catch (e) {
+    if (gen === loadGen) {
+      error.value = e instanceof Error ? e.message : 'Не удалось загрузить поставки и обещания';
+    }
+  } finally {
+    if (gen === loadGen) loading.value = false;
+  }
+}
+
+watch(() => props.projectId, () => {
+  expandedDeliveryId.value = null;
+  void load();
+}, { immediate: true });
+
+async function loadReleases(): Promise<void> {
+  if (releases.value.length || !api.devProductReleases?.list) return;
+  try {
+    const res = await api.devProductReleases.list(props.projectId);
+    releases.value = res.items;
+  } catch {
+    releases.value = [];
+  }
+}
+
+const releaseOptions = computed<Array<{ value: number | null; label: string }>>(() => [
+  { value: null, label: 'Без привязки к релизу' },
+  ...releases.value.map((r) => ({
+    value: r.id,
+    label: [r.version || r.name, r.endsOn ? `до ${dayWithYear(r.endsOn)}` : null].filter(Boolean).join(' · '),
+  })),
+]);
+
+function lagText(behind: number): string {
+  if (behind <= 0) return 'Актуальная версия';
+  return `Отстаёт на ${behind} ${plural(behind, 'версию', 'версии', 'версий')}`;
+}
+
+function lagTone(behind: number): DevTone {
+  if (behind <= 0) return 'success';
+  return behind >= 2 ? 'danger' : 'warning';
+}
+
+function toggleExpanded(id: number): void {
+  expandedDeliveryId.value = expandedDeliveryId.value === id ? null : id;
+}
+
+async function onToggleChecklistItem(delivery: CustomerDeliveryItem, item: DeliveryChecklistItem): Promise<void> {
+  if (!canManage.value || !api.devDeliveries?.toggleChecklist) return;
+  const key = `${delivery.id}:${item.id}`;
+  if (togglingChecklistKey.value === key) return;
+  togglingChecklistKey.value = key;
+  try {
+    const updated = await api.devDeliveries.toggleChecklist(delivery.id, item.id, !item.done);
+    deliveries.value = deliveries.value.map((d) => (d.id === updated.id ? updated : d));
+    if (currentInstalled.value?.id === updated.id) currentInstalled.value = updated;
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Не удалось обновить чек-лист');
+  } finally {
+    togglingChecklistKey.value = null;
+  }
+}
+
+async function markDeliveryStatus(delivery: CustomerDeliveryItem, status: DeliveryStatus): Promise<void> {
+  if (!api.devDeliveries?.update) return;
+  try {
+    await api.devDeliveries.update(delivery.id, { status });
+    toast.success(status === 'delivered' ? `Версия ${delivery.versionLabel} отмечена поставленной` : 'Статус поставки обновлён');
+    await load();
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Не удалось изменить статус поставки');
+  }
+}
+
+async function removeDelivery(delivery: CustomerDeliveryItem): Promise<void> {
+  if (!api.devDeliveries?.remove) return;
+  try {
+    await api.devDeliveries.remove(delivery.id);
+    toast.success('Поставка удалена');
+    await load();
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Не удалось удалить поставку');
+  }
+}
+
+// --- Диалог создания / редактирования поставки ---
+const deliveryDialogOpen = ref(false);
+const editingDeliveryId = ref<number | null>(null);
+const savingDelivery = ref(false);
+const prefillingRelease = ref(false);
+const deliveryFormError = ref('');
+const newChecklistText = ref('');
+const newChecklistPhase = ref<DeliveryChecklistPhase>('install');
+const newCompTitle = ref('');
+
+const deliveryForm = reactive<{
+  releaseId: number | null;
+  versionLabel: string;
+  environment: string;
+  status: DeliveryStatus;
+  instructions: string;
+  knownIssues: string;
+  composition: DeliveryCompositionItem[];
+  checklist: DeliveryChecklistItem[];
+}>({
+  releaseId: null,
+  versionLabel: '',
+  environment: 'prod',
+  status: 'planned',
+  instructions: '',
+  knownIssues: '',
+  composition: [],
+  checklist: [],
+});
+
+function openCreateDelivery(): void {
+  editingDeliveryId.value = null;
+  deliveryForm.releaseId = null;
+  deliveryForm.versionLabel = '';
+  deliveryForm.environment = 'prod';
+  deliveryForm.status = 'planned';
+  deliveryForm.instructions = '';
+  deliveryForm.knownIssues = '';
+  deliveryForm.composition = [];
+  deliveryForm.checklist = [
+    { id: 'chk-backup', text: 'Снять резервную копию БД перед обновлением', done: false, phase: 'upgrade' },
+    { id: 'chk-migrations', text: 'Применить миграции БД', done: false, phase: 'install' },
+    { id: 'chk-smoke', text: 'Проверить ключевые сценарии у заказчика', done: false, phase: 'install' },
+    { id: 'chk-rollback', text: 'Подготовить план отката', done: false, phase: 'rollback' },
+  ];
+  newChecklistText.value = '';
+  newCompTitle.value = '';
+  deliveryFormError.value = '';
+  deliveryDialogOpen.value = true;
+  void loadReleases();
+}
+
+function openEditDelivery(d: CustomerDeliveryItem): void {
+  editingDeliveryId.value = d.id;
+  deliveryForm.releaseId = d.releaseId;
+  deliveryForm.versionLabel = d.versionLabel;
+  deliveryForm.environment = d.environment;
+  deliveryForm.status = d.status;
+  deliveryForm.instructions = d.instructions;
+  deliveryForm.knownIssues = d.knownIssues;
+  deliveryForm.composition = d.composition.map((c) => ({ ...c }));
+  deliveryForm.checklist = d.checklist.map((c) => ({ ...c }));
+  newChecklistText.value = '';
+  newCompTitle.value = '';
+  deliveryFormError.value = '';
+  deliveryDialogOpen.value = true;
+  void loadReleases();
+}
+
+async function applyReleasePrefill(releaseId: number | null): Promise<void> {
+  if (releaseId == null || !api.devDeliveries?.releasePrefill) return;
+  prefillingRelease.value = true;
+  try {
+    const pre = await api.devDeliveries.releasePrefill(releaseId);
+    if (!deliveryForm.versionLabel.trim()) deliveryForm.versionLabel = pre.versionLabel;
+    if (pre.composition.length) deliveryForm.composition = pre.composition;
+    if (pre.knownIssues) deliveryForm.knownIssues = pre.knownIssues;
+    if (!deliveryForm.checklist.length && pre.defaultChecklist.length) {
+      deliveryForm.checklist = pre.defaultChecklist;
+    }
+    toast.success(`Состав заполнен из релиза «${pre.releaseName}»`);
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Не удалось загрузить состав релиза');
+  } finally {
+    prefillingRelease.value = false;
+  }
+}
+
+function addChecklistRow(): void {
+  const text = newChecklistText.value.trim();
+  if (!text) return;
+  deliveryForm.checklist.push({
+    id: `chk-${Date.now()}-${deliveryForm.checklist.length + 1}`,
+    text,
+    done: false,
+    phase: newChecklistPhase.value,
+  });
+  newChecklistText.value = '';
+}
+
+function removeChecklistRow(id: string): void {
+  deliveryForm.checklist = deliveryForm.checklist.filter((c) => c.id !== id);
+}
+
+function addCompositionRow(): void {
+  const title = newCompTitle.value.trim();
+  if (!title) return;
+  deliveryForm.composition.push({ recordId: null, key: null, title, kind: 'feature' });
+  newCompTitle.value = '';
+}
+
+function removeCompositionRow(idx: number): void {
+  deliveryForm.composition.splice(idx, 1);
+}
+
+async function submitDelivery(): Promise<void> {
+  if (savingDelivery.value || !api.devDeliveries) return;
+  const versionLabel = deliveryForm.versionLabel.trim();
+  if (!versionLabel) {
+    deliveryFormError.value = 'Укажите версию поставки';
+    return;
+  }
+  savingDelivery.value = true;
+  deliveryFormError.value = '';
+  try {
+    if (editingDeliveryId.value == null) {
+      await api.devDeliveries.create({
+        projectId: props.projectId,
+        customerRecordId: props.customerId ?? undefined,
+        releaseId: deliveryForm.releaseId,
+        versionLabel,
+        environment: deliveryForm.environment,
+        status: deliveryForm.status,
+        composition: deliveryForm.composition,
+        checklist: deliveryForm.checklist,
+        instructions: deliveryForm.instructions,
+        knownIssues: deliveryForm.knownIssues,
+        autoFillFromRelease: false,
+      });
+      toast.success('Поставка добавлена');
+    } else {
+      await api.devDeliveries.update(editingDeliveryId.value, {
+        releaseId: deliveryForm.releaseId,
+        versionLabel,
+        environment: deliveryForm.environment,
+        status: deliveryForm.status,
+        composition: deliveryForm.composition,
+        checklist: deliveryForm.checklist,
+        instructions: deliveryForm.instructions,
+        knownIssues: deliveryForm.knownIssues,
+      });
+      toast.success('Поставка обновлена');
+    }
+    deliveryDialogOpen.value = false;
+    await load();
+  } catch (e) {
+    deliveryFormError.value = e instanceof Error ? e.message : 'Не удалось сохранить поставку';
+  } finally {
+    savingDelivery.value = false;
+  }
+}
+
+// --- Диалог создания / редактирования обещания ---
+const promiseDialogOpen = ref(false);
+const editingPromiseId = ref<number | null>(null);
+const savingPromise = ref(false);
+const promiseFormError = ref('');
+
+const promiseForm = reactive<{
+  title: string;
+  promisedDate: string;
+  releaseId: number | null;
+  status: PromiseStatus;
+  notes: string;
+}>({
+  title: '',
+  promisedDate: '',
+  releaseId: null,
+  status: 'open',
+  notes: '',
+});
+
+function openCreatePromise(): void {
+  editingPromiseId.value = null;
+  promiseForm.title = '';
+  promiseForm.promisedDate = '';
+  promiseForm.releaseId = null;
+  promiseForm.status = 'open';
+  promiseForm.notes = '';
+  promiseFormError.value = '';
+  promiseDialogOpen.value = true;
+  void loadReleases();
+}
+
+function openEditPromise(p: CustomerPromiseItem): void {
+  editingPromiseId.value = p.id;
+  promiseForm.title = p.title;
+  promiseForm.promisedDate = p.promisedDate ?? '';
+  promiseForm.releaseId = p.releaseId;
+  promiseForm.status = p.status;
+  promiseForm.notes = p.notes;
+  promiseFormError.value = '';
+  promiseDialogOpen.value = true;
+  void loadReleases();
+}
+
+async function submitPromise(): Promise<void> {
+  if (savingPromise.value || !api.devDeliveries) return;
+  const title = promiseForm.title.trim();
+  if (!title) {
+    promiseFormError.value = 'Укажите суть обещания';
+    return;
+  }
+  savingPromise.value = true;
+  promiseFormError.value = '';
+  try {
+    if (editingPromiseId.value == null) {
+      await api.devDeliveries.createPromise({
+        projectId: props.projectId,
+        customerRecordId: props.customerId ?? undefined,
+        releaseId: promiseForm.releaseId,
+        title,
+        promisedDate: promiseForm.promisedDate || null,
+        status: promiseForm.status,
+        notes: promiseForm.notes,
+      });
+      toast.success('Обещание зафиксировано');
+    } else {
+      await api.devDeliveries.updatePromise(editingPromiseId.value, {
+        releaseId: promiseForm.releaseId,
+        title,
+        promisedDate: promiseForm.promisedDate || null,
+        status: promiseForm.status,
+        notes: promiseForm.notes,
+      });
+      toast.success('Обещание обновлено');
+    }
+    promiseDialogOpen.value = false;
+    await load();
+  } catch (e) {
+    promiseFormError.value = e instanceof Error ? e.message : 'Не удалось сохранить обещание';
+  } finally {
+    savingPromise.value = false;
+  }
+}
+
+async function markPromiseDelivered(p: CustomerPromiseItem): Promise<void> {
+  if (!api.devDeliveries?.updatePromise) return;
+  try {
+    await api.devDeliveries.updatePromise(p.id, { status: 'delivered' });
+    toast.success('Обещание отмечено выполненным');
+    await load();
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Не удалось обновить обещание');
+  }
+}
+
+async function removePromise(p: CustomerPromiseItem): Promise<void> {
+  if (!api.devDeliveries?.removePromise) return;
+  try {
+    await api.devDeliveries.removePromise(p.id);
+    toast.success('Обещание удалено');
+    await load();
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : 'Не удалось удалить обещание');
+  }
+}
+
+const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promiseCounts.value.missed);
+</script>
+
+<template>
+  <Card class="overflow-hidden" data-test="dev-deliveries-section">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border/60 bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
+      <div class="flex min-w-0 grow items-center gap-2">
+        <Package class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+        <h2 class="truncate text-xs font-semibold uppercase tracking-wide">
+          Поставки заказчику и обещания<template v-if="customerName"> · {{ customerName }}</template>
+        </h2>
+      </div>
+      <div v-if="canManage" class="flex flex-wrap items-center gap-1.5">
+        <Button type="button" size="sm" variant="outline" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" data-test="promise-create-btn" @click="openCreatePromise">
+          <Plus aria-hidden="true" /> Обещание
+        </Button>
+        <Button type="button" variant="default" size="sm" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" data-test="delivery-create-btn" @click="openCreateDelivery">
+          <Plus aria-hidden="true" /> Поставка
+        </Button>
+      </div>
+    </div>
+
+    <!-- Сводная полоса: текущая версия у заказчика + отставание + риски по обещаниям -->
+    <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-4 py-2.5 text-xs">
+      <div class="flex flex-wrap items-center gap-2" data-test="delivery-current-summary">
+        <template v-if="currentInstalled">
+          <span class="text-muted-foreground">У заказчика сейчас:</span>
+          <strong class="font-semibold text-foreground">{{ currentInstalled.versionLabel }}</strong>
+          <span class="rounded border border-border bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{{ currentInstalled.environment }}</span>
+          <DevTag
+            v-if="currentInstalled.latestProductVersion"
+            small
+            :tone="lagTone(currentInstalled.versionsBehind)"
+            data-test="delivery-lag-badge"
+          >
+            {{ lagText(currentInstalled.versionsBehind) }}
+          </DevTag>
+          <span v-if="latestProductVersion && currentInstalled.versionsBehind > 0" class="text-muted-foreground">
+            (актуальная: {{ latestProductVersion }})
+          </span>
+        </template>
+        <span v-else class="text-muted-foreground">
+          Установленная у заказчика версия ещё не зафиксирована.
+          <template v-if="latestProductVersion"> Актуальная версия продукта: {{ latestProductVersion }}.</template>
+        </span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Разделы поставок заказчику">
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          role="tab"
+          :selected="activeTab === 'deliveries'"
+          :aria-selected="activeTab === 'deliveries'"
+          data-test="deliveries-tab-btn"
+          class="h-auto min-h-7 gap-1.5 rounded-full px-2.5 py-0.5 text-xs shadow-none motion-safe:active:translate-y-0"
+          :class="activeTab === 'deliveries' ? '' : 'text-muted-foreground hover:text-foreground'"
+          @click="activeTab = 'deliveries'"
+        >
+          <span>Поставки</span>
+          <span class="tabular-nums opacity-80">{{ deliveries.length }}</span>
+        </Button>
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          role="tab"
+          :selected="activeTab === 'promises'"
+          :aria-selected="activeTab === 'promises'"
+          data-test="promises-tab-btn"
+          class="h-auto min-h-7 gap-1.5 rounded-full px-2.5 py-0.5 text-xs shadow-none motion-safe:active:translate-y-0"
+          :class="activeTab === 'promises' ? '' : 'text-muted-foreground hover:text-foreground'"
+          @click="activeTab = 'promises'"
+        >
+          <span>Обещания</span>
+          <span class="tabular-nums opacity-80">{{ promiseCounts.all }}</span>
+          <span
+            v-if="slippingPromisesCount > 0"
+            class="rounded-full bg-status-danger-bg px-1.5 py-px text-xs font-semibold tabular-nums text-status-danger-fg"
+            data-test="promises-slip-badge"
+          >
+            {{ slippingPromisesCount }}
+          </span>
+        </Button>
+      </div>
+    </div>
+
+    <p v-if="error" role="alert" class="flex items-center gap-3 px-4 py-3 text-sm text-destructive">
+      <span class="min-w-0 flex-1">{{ error }}</span>
+      <Button type="button" size="sm" variant="outline" @click="load">Повторить</Button>
+    </p>
+    <div v-else-if="loading && !deliveries.length && !promises.length" class="flex items-center gap-2 px-4 py-5 text-xs text-muted-foreground">
+      <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> Загружаем поставки и обещания…
+    </div>
+
+    <!-- Вкладка 1: Поставки и карточка подготовки -->
+    <template v-else-if="activeTab === 'deliveries'">
+      <p v-if="!deliveries.length" class="px-4 py-5 text-sm text-muted-foreground" data-test="deliveries-empty">
+        Поставок по этому проекту пока нет. Создайте поставку, чтобы зафиксировать версию у заказчика, состав и чек-лист обновления.
+      </p>
+      <ul v-else class="divide-y divide-border/60">
+        <li
+          v-for="d in deliveries"
+          :key="d.id"
+          class="px-4 py-3 text-sm"
+          :data-test="`delivery-row-${d.id}`"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                size="xs"
+                class="h-auto min-h-7 max-w-full gap-1.5 whitespace-normal rounded border-0 p-0 text-left text-sm font-semibold text-foreground hover:bg-transparent hover:text-primary active:bg-transparent motion-safe:active:translate-y-0"
+                :aria-expanded="expandedDeliveryId === d.id"
+                :data-test="`delivery-toggle-${d.id}`"
+                @click="toggleExpanded(d.id)"
+              >
+                <ChevronUp v-if="expandedDeliveryId === d.id" class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <ChevronDown v-else class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+                <span>{{ d.versionLabel }}</span>
+              </Button>
+              <span class="rounded border border-border bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{{ d.environment }}</span>
+              <DevTag small :tone="DELIVERY_STATUS_META[d.status].tone" :data-test="`delivery-status-${d.id}`">
+                {{ DELIVERY_STATUS_META[d.status].label }}
+              </DevTag>
+              <DevTag
+                v-if="d.status === 'delivered' && d.versionsBehind > 0"
+                small
+                :tone="lagTone(d.versionsBehind)"
+                :data-test="`delivery-row-lag-${d.id}`"
+              >
+                {{ lagText(d.versionsBehind) }}
+              </DevTag>
+              <span v-if="d.checklistTotal > 0" class="inline-flex items-center gap-1 text-xs tabular-nums text-muted-foreground">
+                <ListChecks class="size-3.5" aria-hidden="true" />
+                {{ d.checklistDone }}/{{ d.checklistTotal }}
+              </span>
+              <span v-if="d.deliveredAt" class="text-xs text-muted-foreground">
+                · {{ dayWithYear(d.deliveredAt.slice(0, 10)) }}
+              </span>
+              <span v-if="d.release" class="text-xs text-muted-foreground">
+                · Релиз: {{ d.release.version || d.release.name }}
+              </span>
+            </div>
+
+            <div v-if="canManage" class="flex flex-wrap items-center gap-1">
+              <Button
+                v-if="d.status === 'planned'"
+                type="button"
+                size="sm"
+                variant="outline"
+                class="[&_svg:not(.v5b-glass-icon)]:size-3.5"
+                :data-test="`delivery-mark-delivered-${d.id}`"
+                @click="markDeliveryStatus(d, 'delivered')"
+              >
+                <CheckCircle2 aria-hidden="true" /> Поставлена
+              </Button>
+              <Button
+                v-if="d.status === 'delivered'"
+                type="button"
+                size="sm"
+                variant="ghost"
+                class="[&_svg:not(.v5b-glass-icon)]:size-3.5"
+                :data-test="`delivery-rollback-${d.id}`"
+                @click="markDeliveryStatus(d, 'rolled_back')"
+              >
+                <RotateCcw aria-hidden="true" /> Откат
+              </Button>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                class="[&_svg:not(.v5b-glass-icon)]:size-3.5"
+                aria-label="Редактировать поставку"
+                title="Редактировать поставку"
+                :data-test="`delivery-edit-${d.id}`"
+                @click="openEditDelivery(d)"
+              >
+                <Pencil aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                class="text-muted-foreground hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                aria-label="Удалить поставку"
+                title="Удалить поставку"
+                :data-test="`delivery-delete-${d.id}`"
+                @click="removeDelivery(d)"
+              >
+                <Trash2 aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+
+          <!-- Карточка подготовки поставки (#449): состав, чек-лист, инструкция, известные ограничения -->
+          <div
+            v-if="expandedDeliveryId === d.id"
+            class="mt-3 grid gap-3 rounded-lg border border-border bg-muted/20 p-3 text-xs lg:grid-cols-2"
+            :data-test="`delivery-prep-card-${d.id}`"
+          >
+            <div class="space-y-3">
+              <div>
+                <h3 class="font-semibold uppercase tracking-wide text-muted-foreground">
+                  Состав поставки ({{ d.composition.length }})
+                </h3>
+                <ul v-if="d.composition.length" class="mt-1.5 space-y-1">
+                  <li v-for="(item, idx) in d.composition" :key="`${item.recordId ?? idx}-${item.title}`" class="flex items-start gap-2">
+                    <DevTag small :tone="item.kind === 'fix' ? 'info' : 'success'" class="mt-0.5 shrink-0">
+                      {{ item.kind === 'fix' ? 'Исправление' : 'Новое' }}
+                    </DevTag>
+                    <Button
+                      v-if="item.recordId != null"
+                      type="button"
+                      variant="link"
+                      size="xs"
+                      class="block h-auto min-h-6 min-w-0 flex-1 border-0 rounded p-0 text-left text-xs font-normal whitespace-normal text-foreground hover:text-primary"
+                      @click="emit('open-record', item.recordId)"
+                    >
+                      <span v-if="item.key" class="mr-1 font-medium tabular-nums text-muted-foreground">{{ item.key }}</span>{{ item.title }}
+                    </Button>
+                    <span v-else class="min-w-0 flex-1 py-0.5 text-foreground">{{ item.title }}</span>
+                  </li>
+                </ul>
+                <p v-else class="mt-1 text-muted-foreground">Состав поставки пока не заполнен.</p>
+              </div>
+
+              <div v-if="d.instructions">
+                <h3 class="font-semibold uppercase tracking-wide text-muted-foreground">Инструкция по установке / обновлению</h3>
+                <p class="mt-1 whitespace-pre-line break-words rounded-md border border-border bg-card px-2.5 py-2 text-foreground">
+                  {{ d.instructions }}
+                </p>
+              </div>
+
+              <div v-if="d.knownIssues">
+                <h3 class="font-semibold uppercase tracking-wide text-status-warning-fg">Известные ограничения</h3>
+                <p class="mt-1 whitespace-pre-line break-words rounded-md border border-status-warning-border bg-status-warning-bg px-2.5 py-2 text-status-warning-fg">
+                  {{ d.knownIssues }}
+                </p>
+              </div>
+            </div>
+
+            <div>
+              <h3 class="font-semibold uppercase tracking-wide text-muted-foreground">
+                Чек-лист поставки ({{ d.checklistDone }}/{{ d.checklistTotal }})
+              </h3>
+              <ul v-if="d.checklist.length" class="mt-1.5 space-y-1.5">
+                <li
+                  v-for="chk in d.checklist"
+                  :key="chk.id"
+                  class="flex items-start gap-2 rounded-md border border-border/70 bg-card px-2.5 py-1.5"
+                >
+                  <Checkbox
+                    :model-value="chk.done"
+                    :disabled="!canManage || togglingChecklistKey === `${d.id}:${chk.id}`"
+                    :aria-label="chk.text"
+                    :data-test="`delivery-chk-${d.id}-${chk.id}`"
+                    @update:model-value="() => onToggleChecklistItem(d, chk)"
+                  />
+                  <div class="min-w-0 flex-1 pt-0.5">
+                    <span :class="chk.done ? 'line-through text-muted-foreground' : 'text-foreground'">{{ chk.text }}</span>
+                  </div>
+                  <DevTag small :tone="PHASE_META[chk.phase].tone" class="shrink-0">
+                    {{ PHASE_META[chk.phase].label }}
+                  </DevTag>
+                </li>
+              </ul>
+              <p v-else class="mt-1 text-muted-foreground">Пунктов чек-листа пока нет.</p>
+            </div>
+          </div>
+        </li>
+      </ul>
+    </template>
+
+    <!-- Вкладка 2: Обещания заказчику (#418) -->
+    <template v-else>
+      <p v-if="!promises.length" class="px-4 py-5 text-sm text-muted-foreground" data-test="promises-empty">
+        Обещаний заказчику пока нет. Зафиксируйте договорённость и привяжите к релизу, чтобы вовремя увидеть сдвиг сроков.
+      </p>
+      <ul v-else class="divide-y divide-border/60">
+        <li
+          v-for="p in promises"
+          :key="p.id"
+          class="px-4 py-3 text-sm"
+          :data-test="`promise-row-${p.id}`"
+        >
+          <div class="flex flex-wrap items-start justify-between gap-2">
+            <div class="min-w-0 flex-1 basis-60">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="font-medium text-foreground">{{ p.title }}</span>
+                <DevTag small :tone="PROMISE_STATUS_META[p.effectiveStatus].tone" :data-test="`promise-status-${p.id}`">
+                  {{ PROMISE_STATUS_META[p.effectiveStatus].label }}
+                </DevTag>
+              </div>
+              <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
+                <span v-if="p.promisedDate" class="inline-flex items-center gap-1">
+                  <CalendarDays class="size-3.5" aria-hidden="true" />
+                  Обещано к {{ dayWithYear(p.promisedDate) }}
+                </span>
+                <span v-if="p.release">
+                  · Релиз: {{ p.release.version || p.release.name }}
+                  <template v-if="p.release.endsOn"> (срок {{ dayWithYear(p.release.endsOn) }})</template>
+                </span>
+              </p>
+              <p
+                v-if="p.slipReason"
+                class="mt-1.5 inline-flex items-center gap-1.5 rounded-md border px-2 py-1 text-xs"
+                :class="p.missed
+                  ? 'border-status-danger-border bg-status-danger-bg text-status-danger-fg'
+                  : 'border-status-warning-border bg-status-warning-bg text-status-warning-fg'"
+                :data-test="`promise-slip-${p.id}`"
+              >
+                <AlertTriangle class="size-3.5 shrink-0" aria-hidden="true" />
+                <span>{{ p.slipReason }}</span>
+              </p>
+              <p v-if="p.notes" class="mt-1 whitespace-pre-line break-words text-xs text-muted-foreground">{{ p.notes }}</p>
+            </div>
+
+            <div v-if="canManage" class="flex flex-wrap items-center gap-1">
+              <Button
+                v-if="p.status !== 'delivered'"
+                type="button"
+                size="sm"
+                variant="outline"
+                class="[&_svg:not(.v5b-glass-icon)]:size-3.5"
+                :data-test="`promise-done-${p.id}`"
+                @click="markPromiseDelivered(p)"
+              >
+                <CheckCircle2 aria-hidden="true" /> Выполнено
+              </Button>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                class="[&_svg:not(.v5b-glass-icon)]:size-3.5"
+                aria-label="Редактировать обещание"
+                title="Редактировать обещание"
+                :data-test="`promise-edit-${p.id}`"
+                @click="openEditPromise(p)"
+              >
+                <Pencil aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                size="icon-sm"
+                variant="ghost"
+                class="text-muted-foreground hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                aria-label="Удалить обещание"
+                title="Удалить обещание"
+                :data-test="`promise-delete-${p.id}`"
+                @click="removePromise(p)"
+              >
+                <Trash2 aria-hidden="true" />
+              </Button>
+            </div>
+          </div>
+        </li>
+      </ul>
+    </template>
+
+    <!-- Диалог создания / редактирования поставки -->
+    <Dialog v-model:open="deliveryDialogOpen">
+      <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+        <DialogHeader>
+          <DialogTitle>{{ editingDeliveryId == null ? 'Новая поставка заказчику' : 'Редактировать поставку' }}</DialogTitle>
+        </DialogHeader>
+        <form class="grid gap-3 text-sm" @submit.prevent="submitDelivery">
+          <p v-if="deliveryFormError" role="alert" class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger-fg">
+            {{ deliveryFormError }}
+          </p>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div class="grid gap-1 text-xs text-muted-foreground">
+              <span>Связанный релиз</span>
+              <div class="flex items-center gap-1.5">
+                <DevSelect
+                  v-model="deliveryForm.releaseId"
+                  :options="releaseOptions"
+                  aria-label="Связанный релиз"
+                  class="min-w-0 flex-1"
+                  data-test="delivery-release-select"
+                  @change="(val) => { if (editingDeliveryId == null && val != null) void applyReleasePrefill(val); }"
+                />
+                <Button
+                  v-if="deliveryForm.releaseId != null"
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  class="[&_svg:not(.v5b-glass-icon)]:size-3.5"
+                  :disabled="prefillingRelease"
+                  data-test="delivery-prefill-btn"
+                  @click="applyReleasePrefill(deliveryForm.releaseId)"
+                >
+                  <RefreshCw :class="prefillingRelease ? 'animate-spin' : ''" aria-hidden="true" />
+                  Из релиза
+                </Button>
+              </div>
+            </div>
+            <label class="grid gap-1 text-xs text-muted-foreground">
+              Версия поставки
+              <Input
+                v-model="deliveryForm.versionLabel"
+                maxlength="120"
+                placeholder="Например: v2.4.0"
+                class="text-sm text-foreground"
+                data-test="delivery-version-input"
+              />
+            </label>
+          </div>
+
+          <div class="grid gap-3 sm:grid-cols-2">
+            <div class="grid gap-1 text-xs text-muted-foreground">
+              <span>Среда</span>
+              <DevSelect
+                v-model="deliveryForm.environment"
+                :options="ENV_OPTIONS"
+                aria-label="Среда установки"
+                data-test="delivery-env-select"
+              />
+            </div>
+            <div class="grid gap-1 text-xs text-muted-foreground">
+              <span>Статус</span>
+              <DevSelect
+                v-model="deliveryForm.status"
+                :options="DELIVERY_STATUS_OPTIONS"
+                aria-label="Статус поставки"
+                data-test="delivery-status-select"
+              />
+            </div>
+          </div>
+
+          <!-- Редактор состава -->
+          <div class="grid gap-1.5 text-xs">
+            <span class="font-medium text-muted-foreground">Состав поставки ({{ deliveryForm.composition.length }})</span>
+            <div class="flex gap-1.5">
+              <Input
+                v-model="newCompTitle"
+                placeholder="Добавить пункт состава…"
+                class="h-8 text-xs text-foreground"
+                @keydown.enter.prevent="addCompositionRow"
+              />
+              <Button type="button" size="sm" variant="outline" @click="addCompositionRow">Добавить</Button>
+            </div>
+            <ul v-if="deliveryForm.composition.length" class="max-h-32 space-y-1 overflow-y-auto rounded-md border border-border p-2">
+              <li v-for="(item, idx) in deliveryForm.composition" :key="idx" class="flex items-center gap-2">
+                <span class="min-w-0 flex-1 truncate text-foreground">
+                  <template v-if="item.key">{{ item.key }} · </template>{{ item.title }}
+                </span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  class="size-6 shrink-0 rounded text-muted-foreground hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                  aria-label="Убрать пункт состава"
+                  @click="removeCompositionRow(idx)"
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              </li>
+            </ul>
+          </div>
+
+          <!-- Редактор чек-листа -->
+          <div class="grid gap-1.5 text-xs">
+            <span class="font-medium text-muted-foreground">Чек-лист установки / обновления / отката</span>
+            <div class="flex flex-wrap gap-1.5">
+              <Input
+                v-model="newChecklistText"
+                placeholder="Новый пункт чек-листа…"
+                class="h-8 min-w-44 flex-1 text-xs text-foreground"
+                @keydown.enter.prevent="addChecklistRow"
+              />
+              <DevSelect
+                v-model="newChecklistPhase"
+                :options="PHASE_OPTIONS"
+                aria-label="Этап чек-листа"
+                class="w-36"
+              />
+              <Button type="button" size="sm" variant="outline" @click="addChecklistRow">Добавить</Button>
+            </div>
+            <ul v-if="deliveryForm.checklist.length" class="max-h-36 space-y-1 overflow-y-auto rounded-md border border-border p-2">
+              <li v-for="chk in deliveryForm.checklist" :key="chk.id" class="flex items-center gap-2">
+                <DevTag small :tone="PHASE_META[chk.phase].tone" class="shrink-0">{{ PHASE_META[chk.phase].label }}</DevTag>
+                <span class="min-w-0 flex-1 truncate text-foreground">{{ chk.text }}</span>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  class="size-6 shrink-0 rounded text-muted-foreground hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                  aria-label="Удалить пункт чек-листа"
+                  @click="removeChecklistRow(chk.id)"
+                >
+                  <X aria-hidden="true" />
+                </Button>
+              </li>
+            </ul>
+          </div>
+
+          <label class="grid gap-1 text-xs text-muted-foreground">
+            Инструкция по установке / обновлению
+            <Textarea
+              v-model="deliveryForm.instructions"
+              rows="3"
+              placeholder="Пошаговые команды, переменные окружения, проверки…"
+              class="text-sm text-foreground"
+              data-test="delivery-instructions-input"
+            />
+          </label>
+          <label class="grid gap-1 text-xs text-muted-foreground">
+            Известные ограничения
+            <Textarea
+              v-model="deliveryForm.knownIssues"
+              rows="2"
+              placeholder="Что не вошло или требует внимания на стороне заказчика"
+              class="text-sm text-foreground"
+              data-test="delivery-known-issues-input"
+            />
+          </label>
+          <DialogFooter>
+            <Button type="button" variant="ghost" size="default" :disabled="savingDelivery" @click="deliveryDialogOpen = false">Отмена</Button>
+            <Button type="submit" variant="default" size="default" :disabled="savingDelivery || !deliveryForm.versionLabel.trim()" data-test="delivery-submit-btn">
+              {{ savingDelivery ? 'Сохраняем…' : 'Сохранить' }}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+
+    <!-- Диалог создания / редактирования обещания -->
+    <Dialog v-model:open="promiseDialogOpen">
+      <DialogContent class="sm:max-w-lg">
+        <DialogHeader>
+          <DialogTitle>{{ editingPromiseId == null ? 'Новое обещание заказчику' : 'Редактировать обещание' }}</DialogTitle>
+        </DialogHeader>
+        <form class="grid gap-3 text-sm" @submit.prevent="submitPromise">
+          <p v-if="promiseFormError" role="alert" class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger-fg">
+            {{ promiseFormError }}
+          </p>
+          <label class="grid gap-1 text-xs text-muted-foreground">
+            Что обещано заказчику
+            <Input
+              v-model="promiseForm.title"
+              maxlength="300"
+              placeholder="Например: Выгрузка актов сверки в 1С"
+              class="text-sm text-foreground"
+              data-test="promise-title-input"
+            />
+          </label>
+          <div class="grid gap-3 sm:grid-cols-2">
+            <label class="grid gap-1 text-xs text-muted-foreground">
+              Обещанная дата
+              <Input
+                v-model="promiseForm.promisedDate"
+                type="date"
+                class="text-sm text-foreground"
+                data-test="promise-date-input"
+              />
+            </label>
+            <div class="grid gap-1 text-xs text-muted-foreground">
+              <span>Статус</span>
+              <DevSelect
+                v-model="promiseForm.status"
+                :options="PROMISE_STATUS_OPTIONS"
+                aria-label="Статус обещания"
+                data-test="promise-status-select"
+              />
+            </div>
+          </div>
+          <div class="grid gap-1 text-xs text-muted-foreground">
+            <span>Связанный релиз (для контроля сдвига сроков)</span>
+            <DevSelect
+              v-model="promiseForm.releaseId"
+              :options="releaseOptions"
+              aria-label="Связанный релиз обещания"
+              data-test="promise-release-select"
+            />
+          </div>
+          <label class="grid gap-1 text-xs text-muted-foreground">
+            Заметки
+            <Textarea
+              v-model="promiseForm.notes"
+              rows="2"
+              maxlength="4000"
+              placeholder="Кто обещал, контекст, ссылка на переписку"
+              class="text-sm text-foreground"
+              data-test="promise-notes-input"
+            />
+          </label>
+          <DialogFooter>
+            <Button type="button" variant="ghost" size="default" :disabled="savingPromise" @click="promiseDialogOpen = false">Отмена</Button>
+            <Button type="submit" variant="default" size="default" :disabled="savingPromise || !promiseForm.title.trim()" data-test="promise-submit-btn">
+              {{ savingPromise ? 'Сохраняем…' : 'Сохранить' }}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  </Card>
+</template>

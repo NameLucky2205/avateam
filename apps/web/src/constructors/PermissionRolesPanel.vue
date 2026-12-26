@@ -1,0 +1,127 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from 'vue';
+import { api, type ObjectTypeLite } from '../api';
+import { Banner } from '@/components/ui/banner';
+import { Button } from '@/components/ui/button';
+import { confirmAction } from '@/lib/action-help';
+import { toast } from '@/components/ui/sonner';
+import { permissionRolesApi, type NamedPermissionRole, type NamedPermissionRule, type PermissionAuditItem, type PermissionRoleUser } from './permission-roles-api';
+
+const roles = ref<NamedPermissionRole[]>([]);
+const users = ref<PermissionRoleUser[]>([]);
+const types = ref<ObjectTypeLite[]>([]);
+const audit = ref<PermissionAuditItem[]>([]);
+const selectedId = ref<number | null>(null);
+const draft = ref<NamedPermissionRole | null>(null);
+const newName = ref('');
+const newKind = ref<'custom' | 'agent'>('custom');
+const busy = ref(false);
+const error = ref('');
+const actions = [{ key: 'canView', name: 'Просмотр' }, { key: 'canCreate', name: 'Создание' }, { key: 'canEdit', name: 'Правка' }, { key: 'canDelete', name: 'Удаление' }] as const;
+
+function choose(): void {
+  const selected = roles.value.find((role) => role.id === selectedId.value);
+  draft.value = selected ? { ...selected, rules: types.value.map((type): NamedPermissionRule => ({
+    objectTypeId: type.id, canView: false, canCreate: false, canEdit: false, canDelete: false, rowScope: 'own',
+    ...selected.rules.find((rule) => rule.objectTypeId === type.id),
+  })) } : null;
+}
+watch(selectedId, choose);
+const dirty = computed(() => {
+  const selected = roles.value.find((role) => role.id === selectedId.value);
+  if (!selected || !draft.value) return false;
+  return JSON.stringify({ ...selected, rules: draft.value.rules.map((rule) => selected.rules.find((item) => item.objectTypeId === rule.objectTypeId)
+    ?? { objectTypeId: rule.objectTypeId, canView: false, canCreate: false, canEdit: false, canDelete: false, rowScope: 'own' }) }) !== JSON.stringify(draft.value);
+});
+async function load(): Promise<void> {
+  busy.value = true; error.value = '';
+  try {
+    const [loadedRoles, loadedUsers, loadedTypes, loadedAudit] = await Promise.all([permissionRolesApi.list(), permissionRolesApi.users(), api.objectTypes(), permissionRolesApi.audit()]);
+    roles.value = loadedRoles; users.value = loadedUsers; types.value = loadedTypes; audit.value = loadedAudit;
+    selectedId.value ??= loadedRoles[0]?.id ?? null;
+    choose();
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : 'Не удалось загрузить роли'; }
+  finally { busy.value = false; }
+}
+async function create(): Promise<void> {
+  if (!newName.value.trim() || busy.value) return;
+  busy.value = true;
+  try { const role = await permissionRolesApi.create(newName.value.trim(), newKind.value); roles.value = [...roles.value, role]; selectedId.value = role.id; newName.value = ''; toast.success('Роль создана. Укажите разрешённые действия.'); }
+  catch (cause) { toast.error(cause instanceof Error ? cause.message : 'Не удалось создать роль'); }
+  finally { busy.value = false; }
+}
+async function save(): Promise<void> {
+  if (!draft.value || busy.value) return;
+  busy.value = true;
+  try { await permissionRolesApi.save(draft.value); await load(); toast.success('Матрица роли сохранена'); }
+  catch (cause) { toast.error(cause instanceof Error ? cause.message : 'Не удалось сохранить роль'); }
+  finally { busy.value = false; }
+}
+async function assign(user: PermissionRoleUser, event: Event): Promise<void> {
+  const select = event.target as HTMLSelectElement;
+  const roleId = select.value ? Number(select.value) : null;
+  if (!(await confirmAction('Изменить роль пользователя «' + user.name + '»?', {
+    effect: roleId === null ? 'Дополнительное ограничение снимается; действуют базовые права пользователя.' : 'Доступ ограничится выбранной матрицей в пределах базовых прав пользователя.',
+    scope: 'Только эта учётная запись. Открытые запросы завершатся с прежними правами, следующие используют новые.',
+    undo: 'Выберите прежнюю роль в этом списке.',
+  }))) { select.value = String(user.permissionRoleId ?? ''); return; }
+  busy.value = true;
+  try { await permissionRolesApi.assign(user.id, roleId); await load(); toast.success('Роль назначена'); }
+  catch (cause) { select.value = String(user.permissionRoleId ?? ''); toast.error(cause instanceof Error ? cause.message : 'Не удалось назначить роль'); }
+  finally { busy.value = false; }
+}
+onMounted(load);
+</script>
+
+<template>
+  <section class="mt-6 space-y-4 rounded-card border bg-card p-4">
+    <h3 class="font-semibold">Настраиваемые роли и аудит</h3>
+    <p class="text-sm text-muted-foreground">Матрица ограничивает базовые права. Неуказанный тип объекта закрыт. Роль «ИИ-агент» назначается учёткам агентов.</p>
+    <Banner v-if="error" tone="danger">
+      {{ error }}
+      <template #actions>
+        <Button type="button" variant="outline" size="xs" @click="load">Повторить</Button>
+      </template>
+    </Banner>
+    <template v-else>
+      <div class="flex flex-wrap gap-2">
+        <input v-model="newName" aria-label="Название новой роли" placeholder="Название новой роли" maxlength="100" class="h-9 min-w-40 flex-1 rounded border bg-background px-2 text-sm" :disabled="busy" />
+        <select v-model="newKind" aria-label="Вид новой роли" class="h-9 rounded border bg-background px-2 text-sm" :disabled="busy"><option value="custom">Сотрудники</option><option value="agent">ИИ-агенты</option></select>
+        <Button type="button" variant="outline" size="sm" :disabled="busy || !newName.trim()" @click="create">Создать роль</Button>
+      </div>
+      <select v-model="selectedId" aria-label="Настраиваемая роль" class="h-9 w-full rounded border bg-background px-2 text-sm" :disabled="busy">
+        <option v-for="role in roles" :key="role.id" :value="role.id">{{ role.name }}{{ role.active ? '' : ' (выключена)' }}</option>
+      </select>
+      <template v-if="draft">
+        <div class="flex flex-wrap items-center gap-3">
+          <input v-model="draft.name" aria-label="Название роли" maxlength="100" class="h-9 flex-1 rounded border bg-background px-2 text-sm" :disabled="busy" />
+          <label class="flex items-center gap-2 text-sm"><input v-model="draft.active" type="checkbox" :disabled="busy" />Активна</label>
+        </div>
+        <div class="overflow-x-auto"><table class="w-full text-sm">
+          <thead><tr><th class="p-2 text-left">Тип объекта</th><th v-for="action in actions" :key="action.key" class="p-2">{{ action.name }}</th><th class="p-2 text-left">Записи</th></tr></thead>
+          <tbody><tr v-for="rule in draft.rules" :key="rule.objectTypeId" class="border-t">
+            <td class="p-2">{{ types.find((type) => type.id === rule.objectTypeId)?.name }}</td>
+            <td v-for="action in actions" :key="action.key" class="p-2 text-center"><input v-model="rule[action.key]" type="checkbox" :aria-label="types.find((type) => type.id === rule.objectTypeId)?.name + ' — ' + action.name" :disabled="busy || (action.key !== 'canView' && !rule.canView)" /></td>
+            <td class="p-2"><select v-model="rule.rowScope" :disabled="busy" :aria-label="'Видимость записей типа ' + rule.objectTypeId" class="rounded border bg-background px-2 py-1"><option value="own">Свои</option><option value="team">Команды</option><option value="all">Все доступные</option></select></td>
+          </tr></tbody>
+        </table></div>
+        <Button type="button" variant="default" size="default" :disabled="busy || !dirty || !draft.name.trim()" @click="save">Сохранить роль</Button>
+      </template>
+      <details class="border-t pt-3"><summary class="cursor-pointer font-medium">Назначение ролей пользователям</summary>
+        <div class="mt-3 space-y-2"><label v-for="user in users" :key="user.id" class="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span>{{ user.name }} <span class="text-muted-foreground">{{ user.kind === 'agent' ? '· агент' : '' }} · {{ user.role }}</span></span>
+          <select :value="user.permissionRoleId ?? ''" :disabled="busy || user.role === 'owner'" :aria-label="'Роль пользователя ' + user.name" class="max-w-full rounded border bg-background px-2 py-1" @change="assign(user, $event)">
+            <option value="">Базовые права</option><option v-for="role in roles.filter((role) => (role.active || role.id === user.permissionRoleId) && (role.kind !== 'agent' || user.kind === 'agent'))" :key="role.id" :value="role.id">{{ role.name }}</option>
+          </select>
+        </label></div>
+      </details>
+      <details class="border-t pt-3"><summary class="cursor-pointer font-medium">Журнал изменений настроек и прав</summary>
+        <p v-if="!audit.length" class="mt-2 text-sm text-muted-foreground">Изменений пока нет.</p>
+        <ol v-else class="mt-3 space-y-3 text-sm"><li v-for="item in audit" :key="item.id" class="rounded border p-2">
+          <p>{{ new Date(item.createdAt).toLocaleString('ru-RU') }} · {{ item.actorName ?? 'Система' }} · {{ item.event }} · {{ item.target }}</p>
+          <details><summary class="cursor-pointer text-xs text-muted-foreground">Что изменилось</summary><pre class="max-h-60 overflow-auto whitespace-pre-wrap break-words text-xs">{{ JSON.stringify({ было: item.before, стало: item.after }, null, 2) }}</pre></details>
+        </li></ol>
+      </details>
+    </template>
+  </section>
+</template>

@@ -1,0 +1,47 @@
+# Version control & editor metadata
+.git
+.gitignore
+.gitattributes
+.githooks
+.gitlab
+.gitlab-ci.yml
+.claude
+.codebase-memory
+.mcp.json
+.DS_Store
+
+# Dependencies & build outputs
+node_modules
+**/node_modules
+**/dist
+**/coverage
+*.tsbuildinfo
+.pnpm-store
+.corepack
+.npm-cache
+
+# Secrets & local environment files
+.env
+.env.*
+!.env.example
+deploy-oss/.env
+
+# Local runtime data, logs, and test artifacts
+var
+scratchpad
+*.log
+*.db
+packages/db/legacy
+playwright-report
+test-results
+
+# Non-containerized apps, docs, internal scripts & legacy deploy tooling
+docs
+reports
+tools
+graft
+deploy
+apps/mac-widgets
+apps/bug-capture-extension
+packages/bug-capture-widget
+apps/web/probe-*.png

@@ -1,0 +1,42 @@
+name: Integration Request
+description: Request a new mail, calendar, messaging, Git, or ERP integration
+title: "[Integration]: "
+labels: ["integration", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for suggesting a new integration! Tell us about the service or protocol you want to connect with AVATEAM.
+  - type: input
+    id: service
+    attributes:
+      label: Service / Protocol Name
+      placeholder: "e.g. Fastmail JMAP, GitHub Webhooks, Linear, Slack"
+    validations:
+      required: true
+  - type: dropdown
+    id: category
+    attributes:
+      label: Integration Category
+      options:
+        - Email (IMAP / SMTP / OAuth / JMAP)
+        - Calendar (CalDAV / OAuth)
+        - Messaging / Helpdesk Channel
+        - Git / CI / DevOps
+        - AI Provider / MCP
+        - Finance / ERP / Webhooks
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: use_case
+    attributes:
+      label: Use Case & Expected Behavior
+      description: What workflow should this integration automate or connect?
+    validations:
+      required: true
+  - type: textarea
+    id: docs
+    attributes:
+      label: Official API / Protocol Documentation
+      placeholder: "Link to public API documentation or RFC"

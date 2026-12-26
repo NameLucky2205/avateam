@@ -1,0 +1,222 @@
+<script setup lang="ts">
+import { computed, ref, toRaw, watch } from 'vue';
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Textarea } from '@/components/ui/textarea';
+import { toast } from '@/components/ui/sonner';
+import { openConfirmDialog } from '@/lib/confirm-dialog';
+import { currentUser } from '../auth';
+import { taskSettingsRequest, type CompletionPolicies, type CompletionPolicy, type TaskTemplate, type TaskTemplateNode } from './task-settings-api';
+import TaskTemplateNodeEditor from './TaskTemplateNodeEditor.vue';
+import TaskRecordPicker from './TaskRecordPicker.vue';
+
+const props = defineProps<{ open: boolean }>();
+const emit = defineEmits<{ (event: 'update:open', value: boolean): void; (event: 'created', id: number): void }>();
+const open = computed({ get: () => props.open, set: (value: boolean) => emit('update:open', value) });
+const admin = computed(() => ['owner', 'admin'].includes(currentUser.value?.role ?? ''));
+const tab = ref<'templates' | 'completion'>('templates');
+const templates = ref<TaskTemplate[]>([]);
+const loading = ref(false);
+const busy = ref(false);
+const error = ref('');
+const name = ref('');
+const draftBody = ref<TaskTemplateNode>({ title: '', checklist: [], children: [] });
+const editingId = ref<number | null>(null);
+const dueAt = ref('');
+const projectIds = ref<number[]>([]);
+const projectId = computed(() => projectIds.value[0] ?? null);
+const projectOnly = ref(false);
+const selectedId = ref<TaskTemplate['id'] | null>(null);
+const taskTitle = ref('');
+const bug = ref({ steps: '', expected: '', actual: '', evidence: '' });
+let generation = 0;
+const policies = ref<CompletionPolicies>({ types: {}, projects: {} });
+const policyScope = ref<'types' | 'projects'>('types');
+const policyProjectId = ref('');
+const policyProjectIds = ref<number[]>([]);
+const policy = ref<CompletionPolicy>({ children: 'confirm', checklist: 'allow' });
+
+async function load(): Promise<void> {
+  const request = ++generation;
+  loading.value = true; error.value = ''; templates.value = [];
+  try {
+    const path = projectId.value == null ? 'templates' : `templates?projectId=${projectId.value}`;
+    const list = await taskSettingsRequest<TaskTemplate[]>(path);
+    if (request !== generation) return;
+    templates.value = list;
+    if (admin.value) {
+      const result = await taskSettingsRequest<CompletionPolicies>('completion-policies');
+      if (request !== generation) return;
+      policies.value = result;
+      selectPolicy();
+    }
+  } catch (e) {
+    if (request === generation) error.value = e instanceof Error ? e.message : 'Не удалось загрузить настройки';
+  } finally { if (request === generation) loading.value = false; }
+}
+watch([() => props.open, projectId], ([visible]) => {
+  selectedId.value = null;
+  reset();
+  if (visible) void load();
+  else generation++;
+}, { immediate: true });
+
+function selectPolicy(): void {
+  const selected = policyScope.value === 'types' ? policies.value.types.task : policies.value.projects[policyProjectId.value];
+  policy.value = { ...(selected ?? policies.value.types.task ?? { children: 'confirm', checklist: 'allow' }) };
+}
+watch([policyScope, policyProjectId], selectPolicy);
+watch(policyProjectIds, (ids) => { policyProjectId.value = ids[0] != null ? String(ids[0]) : ''; });
+
+function reset(): void {
+  editingId.value = null; name.value = '';
+  projectOnly.value = projectId.value != null;
+  draftBody.value = { title: '', checklist: [], children: [] };
+}
+function edit(template: TaskTemplate): void {
+  selectedId.value = null;
+  editingId.value = typeof template.id === 'number' ? template.id : null;
+  projectOnly.value = editingId.value == null ? projectId.value != null : template.projectId != null;
+  name.value = template.name; draftBody.value = structuredClone(toRaw(template.body));
+}
+function cleanNode(node: TaskTemplateNode): TaskTemplateNode {
+  return { ...node, checklist: node.checklist.map((text) => text.trim()).filter(Boolean), children: node.children.map(cleanNode) };
+}
+async function save(): Promise<void> {
+  if (busy.value || !name.value.trim() || !draftBody.value.title.trim()) return;
+  busy.value = true;
+  try {
+    const body = cleanNode(draftBody.value);
+    await taskSettingsRequest(editingId.value == null ? 'templates' : `templates/${editingId.value}`,
+      editingId.value == null ? 'POST' : 'PUT', { name: name.value, body, projectId: projectOnly.value ? projectId.value : null });
+    reset(); await load(); toast.success('Шаблон сохранён');
+  } catch (e) { toast.error(e instanceof Error ? e.message : 'Не удалось сохранить шаблон'); }
+  finally { busy.value = false; }
+}
+function choose(template: TaskTemplate): void {
+  taskTitle.value = template.body.title;
+  bug.value = { steps: '', expected: '', actual: '', evidence: '' };
+  selectedId.value = template.id;
+}
+
+async function create(template: TaskTemplate): Promise<void> {
+  if (busy.value || !currentUser.value || !dueAt.value || !taskTitle.value.trim()) return;
+  busy.value = true;
+  try {
+    const result = await taskSettingsRequest<{ id: number; created: number }>(`templates/${template.id}/create`, 'POST', {
+      title: taskTitle.value.trim(), dueAt: dueAt.value, assigneeIds: [currentUser.value.id], projectId: projectId.value,
+      ...(template.body.preset === 'bug' ? { bug: bug.value } : {}),
+    });
+    toast.success(`Создано задач: ${result.created}. Исполнитель — вы`);
+    emit('created', result.id); open.value = false;
+  } catch (e) { toast.error(e instanceof Error ? e.message : 'Не удалось создать задачи'); }
+  finally { busy.value = false; }
+}
+async function remove(template: TaskTemplate): Promise<void> {
+  if (!(await openConfirmDialog({
+    title: `Удалить шаблон «${template.name}»?`,
+    message: 'Созданные задачи останутся.',
+    confirmLabel: 'Удалить',
+    destructive: true,
+  }))) return;
+  busy.value = true;
+  try {
+    const scope = template.projectId ? `?projectId=${template.projectId}` : '';
+    await taskSettingsRequest(`templates/${template.id}${scope}`, 'DELETE'); await load();
+  }
+  catch (e) { toast.error(e instanceof Error ? e.message : 'Не удалось удалить шаблон'); }
+  finally { busy.value = false; }
+}
+async function savePolicy(inherit = false): Promise<void> {
+  const key = policyScope.value === 'types' ? 'task' : policyProjectId.value;
+  if (!key) { toast.error('Укажите номер проекта'); return; }
+  busy.value = true;
+  try {
+    policies.value = await taskSettingsRequest<CompletionPolicies>(`completion-policies/${policyScope.value}/${key}`,
+      'PUT', inherit ? null : policy.value);
+    selectPolicy(); toast.success('Правило завершения сохранено');
+  } catch (e) { toast.error(e instanceof Error ? e.message : 'Не удалось сохранить правило'); }
+  finally { busy.value = false; }
+}
+</script>
+
+<template>
+  <Dialog v-model:open="open">
+    <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
+      <DialogHeader><DialogTitle>Шаблоны и правила задач</DialogTitle></DialogHeader>
+      <div class="flex gap-2"><Button size="sm" :variant="tab === 'templates' ? 'default' : 'outline'" @click="tab = 'templates'">Шаблоны</Button><Button v-if="admin" size="sm" :variant="tab === 'completion' ? 'default' : 'outline'" @click="tab = 'completion'">Завершение задач</Button></div>
+      <div v-if="tab === 'templates'" class="space-y-2">
+        <p class="text-xs text-muted-foreground">Выберите проект, чтобы увидеть его шаблоны и создать в нём задачи.</p>
+        <fieldset :disabled="busy">
+          <TaskRecordPicker v-model="projectIds" :types="['project']" label="Проект, если нужен" />
+        </fieldset>
+      </div>
+      <p v-if="loading" role="status" class="text-sm text-muted-foreground">Загрузка…</p>
+      <p v-else-if="error" role="alert" class="text-sm text-destructive">{{ error }} <Button type="button" variant="link" size="xs" class="h-auto px-0 py-0 text-sm text-destructive underline" @click="load">Повторить</Button></p>
+      <div v-else-if="tab === 'templates'" class="space-y-4">
+        <div v-for="template in templates" :key="template.id" class="flex flex-wrap items-center gap-2 rounded-md border p-3">
+          <div class="min-w-0 flex-1">
+            <p class="font-medium">{{ template.name }}</p>
+            <p class="text-xs text-muted-foreground">
+              {{ typeof template.id === 'string' ? 'Готовый шаблон' : (template.projectId ? 'Проект' : 'Аккаунт') + ' · №' + template.id }}
+              · подзадач {{ template.body.children.length }}
+            </p>
+          </div>
+          <Button size="sm" :disabled="busy" :data-test="`use-template-${template.id}`" @click="choose(template)">Использовать</Button>
+          <Button v-if="typeof template.id === 'string'" size="sm" variant="ghost" :disabled="busy" @click="edit(template)">Настроить копию</Button>
+          <template v-else-if="admin || template.createdBy === currentUser?.id">
+            <Button size="sm" variant="ghost" :disabled="busy" @click="edit(template)">Изменить</Button>
+            <Button size="sm" variant="ghost" :disabled="busy" @click="remove(template)">Удалить</Button>
+          </template>
+          <div v-if="selectedId === template.id" class="w-full space-y-2 border-t pt-3">
+            <Label for="task-title">Название задачи</Label>
+            <Input id="task-title" v-model="taskTitle" maxlength="300" />
+            <Label for="template-due">Срок задач · исполнитель — вы</Label>
+            <Input id="template-due" v-model="dueAt" type="date" />
+            <template v-if="template.body.preset === 'bug'">
+              <Label for="bug-steps">Шаги воспроизведения</Label>
+              <Textarea id="bug-steps" v-model="bug.steps" required maxlength="10000" />
+              <Label for="bug-expected">Ожидаемый результат</Label>
+              <Textarea id="bug-expected" v-model="bug.expected" required maxlength="10000" />
+              <Label for="bug-actual">Фактический результат</Label>
+              <Textarea id="bug-actual" v-model="bug.actual" maxlength="10000" />
+              <Label for="bug-evidence">Доказательства или ссылки</Label>
+              <Textarea id="bug-evidence" v-model="bug.evidence" maxlength="10000" />
+            </template>
+            <ul v-if="template.body.checklist.length" class="list-inside list-disc text-xs text-muted-foreground">
+              <li v-for="(item, index) in template.body.checklist" :key="index">{{ item }}</li>
+            </ul>
+            <Button
+              data-test="create-from-template"
+              :disabled="busy || !dueAt || !taskTitle.trim() || (template.body.preset === 'bug' && (!bug.steps.trim() || !bug.expected.trim()))"
+              @click="create(template)"
+            >Создать задачи</Button>
+            <Button variant="ghost" :disabled="busy" @click="selectedId = null">Отмена</Button>
+          </div>
+        </div>
+        <div class="space-y-2 rounded-md border p-3">
+          <h3 class="font-medium">{{ editingId ? 'Изменить шаблон' : 'Новый шаблон' }}</h3>
+          <p v-if="draftBody.preset === 'bug'" class="text-xs text-muted-foreground">При создании задачи потребуется заполнить шаги и ожидаемый результат.</p>
+          <Label for="template-scope">Кому доступен шаблон</Label>
+          <select id="template-scope" v-model="projectOnly" :disabled="editingId != null || busy" class="h-9 w-full rounded-md border bg-background px-2 text-sm">
+            <option :value="false">Всем сотрудникам аккаунта</option>
+            <option v-if="projectId" :value="true">Только в выбранном проекте</option>
+          </select>
+          <Label for="template-name">Название шаблона</Label><Input id="template-name" v-model="name" maxlength="120" />
+          <TaskTemplateNodeEditor v-model="draftBody" />
+          <div class="flex gap-2"><Button :disabled="busy || !name.trim() || !draftBody.title.trim()" @click="save">Сохранить шаблон</Button><Button v-if="editingId || draftBody.preset" variant="ghost" @click="reset">Отмена</Button></div>
+        </div>
+      </div>
+      <div v-else class="space-y-3">
+        <p class="text-xs text-muted-foreground">Правило проекта имеет приоритет над правилом типа. Без настройки сохраняется подтверждение закрытия подзадач.</p>
+        <Label for="completion-scope">Где действует правило</Label><select id="completion-scope" v-model="policyScope" class="h-9 w-full rounded-md border bg-background px-2 text-sm"><option value="types">Все задачи</option><option value="projects">Выбранный проект</option></select>
+        <TaskRecordPicker v-if="policyScope === 'projects'" v-model="policyProjectIds" :types="['project']" label="Проект" />
+        <Label for="completion-children">Открытые подзадачи</Label><select id="completion-children" v-model="policy.children" class="h-9 w-full rounded-md border bg-background px-2 text-sm"><option value="confirm">Предлагать завершить вместе</option><option value="block">Запрещать закрытие родителя</option><option value="allow">Разрешать закрыть только родителя</option></select>
+        <Label for="completion-checklist">Незавершённый чек-лист</Label><select id="completion-checklist" v-model="policy.checklist" class="h-9 w-full rounded-md border bg-background px-2 text-sm"><option value="allow">Разрешать закрытие</option><option value="block">Запрещать закрытие до выполнения всех пунктов</option></select>
+        <div class="flex gap-2"><Button :disabled="busy" @click="savePolicy()">Сохранить правило</Button><Button :disabled="busy" variant="outline" @click="savePolicy(true)">Сбросить к наследуемому</Button></div>
+      </div>
+    </DialogContent>
+  </Dialog>
+</template>

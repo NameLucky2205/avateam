@@ -1,0 +1,18 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "jsx": "preserve",
+    "types": [],
+    "baseUrl": ".",
+    "paths": {
+      "@/*": ["./src/*"],
+      "@edition": ["./src/edition/community-registry.ts"],
+      "@avateam/design-kit": ["../../packages/design-kit/src/index.ts"],
+      "@avateam/design-kit/vue": ["../../packages/design-kit/src/vue.ts"],
+      "@avateam/design-kit/manifest": ["../../packages/design-kit/src/manifest.ts"],
+      "@avateam/design-kit/elements": ["../../packages/design-kit/src/elements.ts"]
+    }
+  },
+  "include": ["src", "vite.config.ts"]
+}

@@ -1,0 +1,126 @@
+// Singleton-стор настроек почтового ящика — ЕДИНЫЙ источник применяемых настроек.
+//
+// Грузит api.mail.settings() один раз (или по запросу через loadSettings/ensureLoaded),
+// хранит реактивный settings (с разумными дефолтами ДО загрузки, чтобы компоненты
+// рендерились корректно сразу), и сохраняет патчи через api.mail.saveSettings.
+//
+// Состояние объявлено на уровне модуля (module-scoped ref), поэтому useMailSettings()
+// всегда возвращает один и тот же реактивный стор для всех вызовов: use-mail,
+// MailList, MailView, MailComposer и MailSettingsDialog читают применяемые настройки
+// отсюда. Иммутабельные обновления, строгий TS, явная обработка ошибок.
+import { computed, ref, type ComputedRef, type Ref } from 'vue';
+import { api, type MailSettings, type MailSettingsInput } from '../api';
+
+/**
+ * Дефолтные настройки до загрузки с сервера. Совпадают с серверным контрактом по
+ * смыслу: «обычная» плотность, чтение справа, группировка в переписки и т.д.
+ * email пустой до загрузки (read-only поле в диалоге).
+ */
+export const DEFAULT_MAIL_SETTINGS: Readonly<MailSettings> = {
+  email: '',
+  // Общие
+  displayName: '',
+  signature: '',
+  // Вид
+  density: 'comfortable',
+  readingPane: 'right',
+  threadView: true,
+  markReadOnOpen: true,
+  defaultSort: 'date_desc',
+  previewLines: 1,
+  // Отправка: как умолчание сервера (30 с) — тост «Остановить» до загрузки не врёт.
+  undoSendSeconds: 30,
+  quoteOnReply: true,
+  sendShortcut: 'mod_enter',
+  requestReadReceipt: false,
+  // Автоответ
+  autoReplyEnabled: false,
+  autoReplyFrom: null,
+  autoReplyTo: null,
+  autoReplySubject: '',
+  autoReplyText: '',
+  // Уведомления
+  notifyNewMail: true,
+  onlyConversations: false,
+  defaultBrand: null,
+};
+
+/** Публичный интерфейс стора настроек. Без any в сигнатурах. */
+export interface MailSettingsStore {
+  /** Реактивные применяемые настройки (с дефолтами до загрузки). */
+  readonly settings: Ref<MailSettings>;
+  readonly loading: Ref<boolean>;
+  readonly saving: Ref<boolean>;
+  readonly loadError: Ref<string | null>;
+  /** Были ли настройки хоть раз успешно загружены. */
+  readonly loaded: ComputedRef<boolean>;
+  /** Принудительная перезагрузка настроек с сервера. */
+  loadSettings: () => Promise<void>;
+  /** Загрузить один раз; повторные вызовы — no-op, если уже загружено/в процессе. */
+  ensureLoaded: () => Promise<void>;
+  /** Сохранить патч настроек и обновить локальный стор обновлёнными значениями. */
+  save: (patch: Partial<MailSettingsInput>) => Promise<MailSettings>;
+}
+
+// ---- module-scoped reactive state (общее для всех вызовов) ----
+const settings = ref<MailSettings>({ ...DEFAULT_MAIL_SETTINGS });
+const loading = ref(false);
+const saving = ref(false);
+const loadError = ref<string | null>(null);
+const loaded = ref(false);
+
+let inFlight: Promise<void> | null = null;
+
+const loadedComputed = computed<boolean>(() => loaded.value);
+
+async function loadSettings(): Promise<void> {
+  loading.value = true;
+  loadError.value = null;
+  try {
+    settings.value = await api.mail.settings();
+    loaded.value = true;
+  } catch (e) {
+    loadError.value = e instanceof Error ? e.message : 'Не удалось загрузить настройки';
+  } finally {
+    loading.value = false;
+  }
+}
+
+async function ensureLoaded(): Promise<void> {
+  if (loaded.value) return;
+  if (inFlight) return inFlight;
+  inFlight = loadSettings().finally(() => {
+    inFlight = null;
+  });
+  return inFlight;
+}
+
+async function save(patch: Partial<MailSettingsInput>): Promise<MailSettings> {
+  saving.value = true;
+  try {
+    const updated = await api.mail.saveSettings(patch);
+    settings.value = updated;
+    loaded.value = true;
+    loadError.value = null;
+    return updated;
+  } finally {
+    saving.value = false;
+  }
+}
+
+// Единый стабильный объект стора — одинаковая ссылка между вызовами.
+const store: MailSettingsStore = {
+  settings,
+  loading,
+  saving,
+  loadError,
+  loaded: loadedComputed,
+  loadSettings,
+  ensureLoaded,
+  save,
+};
+
+/** Доступ к singleton-стору настроек почты. Всегда возвращает один и тот же стор. */
+export function useMailSettings(): MailSettingsStore {
+  return store;
+}
