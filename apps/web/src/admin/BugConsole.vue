@@ -22,6 +22,7 @@ import { Loader2, Check, RotateCcw, ImageOff, UserCog, Paperclip, MessageSquare 
 import { currentUser } from '../auth';
 import BugFiles from '../bugs/BugFiles.vue';
 import BugThread from '../bugs/BugThread.vue';
+import { t } from '@/i18n';
 
 type StatusFilter = 'open' | 'resolved' | 'all';
 
@@ -39,9 +40,9 @@ const openedReport = ref<BugReport | null>(null);
 const resolutionComment = ref('');
 
 const FILTER_OPTIONS: readonly SegmentedOption<StatusFilter>[] = [
-  { value: 'open', label: 'Нерешённые' },
-  { value: 'resolved', label: 'Решённые' },
-  { value: 'all', label: 'Все' },
+  { value: 'open', label: t('Нерешённые') },
+  { value: 'resolved', label: t('Решённые') },
+  { value: 'all', label: t('Все') },
 ];
 
 const activeStaff = computed(() =>
@@ -54,7 +55,7 @@ const cardOpen = computed({
 });
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : t('Непредвиденная ошибка');
 }
 
 async function load(): Promise<void> {
@@ -92,7 +93,7 @@ async function changeDefaultAssignee(ev: Event): Promise<void> {
   try {
     await api.setBugAssignee(userId);
     defaultAssignee.value = userId;
-    toast.success('Ответственный за баги изменён — новые репорты будут падать на него');
+    toast.success(t('Ответственный за баги изменён — новые репорты будут падать на него'));
   } catch (e) {
     toast.error(message(e));
   }
@@ -124,7 +125,7 @@ async function resolve(r: BugReport): Promise<void> {
       status: 'resolved',
       resolutionComment: resolutionComment.value.trim() || undefined,
     });
-    toast.success(`Репорт #${r.id} закрыт — репортёр получит уведомление`);
+    toast.success(t('Репорт #{v0} закрыт — репортёр получит уведомление', { v0: r.id }));
     openedReport.value = null;
     await load();
   } catch (e) {
@@ -163,7 +164,7 @@ function requestLines(d: Record<string, unknown>): string[] {
   if (!Array.isArray(d.network)) return [];
   return d.network.slice(-30).flatMap(entry => {
     if (!entry || typeof entry !== 'object') return [];
-    return [`/api/${String(entry.area)} · ${entry.status || 'нет статуса'} · ${entry.duration} мс`];
+    return [t('/api/{v0} · {v1} · {v2} мс', { v0: String(entry.area), v1: entry.status || t('нет статуса'), v2: entry.duration })];
   });
 }
 
@@ -226,19 +227,18 @@ onMounted(() => { void load(); void loadMeta(); });
 <template>
   <div class="flex flex-col gap-3">
     <!-- Ответственный за баги: новые репорты падают на него -->
-    <Toolbar variant="plain" aria-label="Фильтры консоли багрепортов" class="justify-between gap-3">
+    <Toolbar variant="plain" :aria-label="t('Фильтры консоли багрепортов')" class="justify-between gap-3">
       <SegmentedControl
         :model-value="statusFilter"
         :options="FILTER_OPTIONS"
         mode="radio"
         size="default"
-        aria-label="Статус багрепортов"
+        :aria-label="t('Статус багрепортов')"
         @update:model-value="setFilter"
       />
 
       <label class="flex items-center gap-2 text-sm text-muted-foreground">
-        <UserCog class="size-4" /> Ответственный за баги
-        <select
+        <UserCog class="size-4" /> {{ t('Ответственный за баги') }} <select
           class="h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground"
           :value="defaultAssignee ?? ''"
           @change="changeDefaultAssignee"
@@ -254,23 +254,22 @@ onMounted(() => { void load(); void loadMeta(); });
     <Card>
       <CardContent class="p-0">
         <div v-if="loading" class="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
-          <Loader2 class="size-4 animate-spin" /> Загрузка…
-        </div>
+          <Loader2 class="size-4 animate-spin" /> {{ t('Загрузка…') }} </div>
         <Table v-else>
           <TableHeader>
             <TableRow>
               <TableHead>#</TableHead>
-              <TableHead>Когда</TableHead>
-              <TableHead>Кто</TableHead>
-              <TableHead>Описание</TableHead>
-              <TableHead>Назначен</TableHead>
-              <TableHead>Статус</TableHead>
-              <TableHead class="text-right">Действия</TableHead>
+              <TableHead>{{ t('Когда') }}</TableHead>
+              <TableHead>{{ t('Кто') }}</TableHead>
+              <TableHead>{{ t('Описание') }}</TableHead>
+              <TableHead>{{ t('Назначен') }}</TableHead>
+              <TableHead>{{ t('Статус') }}</TableHead>
+              <TableHead class="text-right">{{ t('Действия') }}</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             <TableEmpty v-if="reports.length === 0" :colspan="7">
-              {{ statusFilter === 'open' ? 'Нерешённых багов нет' : 'Репортов нет' }}
+              {{ statusFilter === 'open' ? t('Нерешённых багов нет') : t('Репортов нет') }}
             </TableEmpty>
             <TableRow
               v-for="r in reports" :key="r.id"
@@ -304,7 +303,7 @@ onMounted(() => { void load(); void loadMeta(); });
                   class="h-8 max-w-40 rounded-md border border-input bg-background px-2 text-sm"
                   :value="r.assigneeId ?? ''"
                   :disabled="pendingId === r.id"
-                  aria-label="Назначенный по репорту"
+                  :aria-label="t('Назначенный по репорту')"
                   @change="reassign(r, $event)"
                 >
                   <option value="" disabled>—</option>
@@ -319,7 +318,7 @@ onMounted(() => { void load(); void loadMeta(); });
                   :class="r.status === 'open'
                     ? 'border-[var(--tone-warning-border)] bg-[var(--tone-warning-bg)] text-[var(--tone-warning-fg)]'
                     : 'border-[var(--tone-success-border)] bg-[var(--tone-success-bg)] text-[var(--tone-success-fg)]'"
-                >{{ r.status === 'open' ? 'Не решён' : 'Решён' }}</span>
+                >{{ r.status === 'open' ? t('Не решён') : t('Решён') }}</span>
               </TableCell>
               <TableCell @click.stop>
                 <div class="flex items-center justify-end gap-1.5">
@@ -329,16 +328,14 @@ onMounted(() => { void load(); void loadMeta(); });
                     :disabled="pendingId === r.id"
                     @click="openCard(r)"
                   >
-                    <Check class="size-4" /> Разобрать
-                  </Button>
+                    <Check class="size-4" /> {{ t('Разобрать') }} </Button>
                   <Button
                     v-else
                     type="button" size="sm" variant="outline" class="gap-1.5"
                     :disabled="pendingId === r.id"
                     @click="reopen(r)"
                   >
-                    <RotateCcw class="size-4" /> Переоткрыть
-                  </Button>
+                    <RotateCcw class="size-4" /> {{ t('Переоткрыть') }} </Button>
                 </div>
               </TableCell>
             </TableRow>
@@ -353,8 +350,7 @@ onMounted(() => { void load(); void loadMeta(); });
     <Dialog v-model:open="cardOpen">
       <DialogContent v-if="openedReport" class="w-[min(84rem,calc(100vw-2rem))] max-w-none">
         <DialogHeader>
-          <DialogTitle>
-            Репорт #{{ openedReport.id }} — {{ openedReport.reporterName }},
+          <DialogTitle> {{ t('Репорт #') }}{{ openedReport.id }} — {{ openedReport.reporterName }},
             {{ fmtDate(openedReport.createdAt) }}
           </DialogTitle>
         </DialogHeader>
@@ -366,9 +362,9 @@ onMounted(() => { void load(); void loadMeta(); });
               <img
                 v-if="screenshotUrl"
                 :src="screenshotUrl"
-                alt="Скриншот из репорта"
+                :alt="t('Скриншот из репорта')"
                 class="w-full cursor-zoom-in object-contain"
-                title="Открыть в полный размер"
+                :title="t('Открыть в полный размер')"
                 role="button"
                 tabindex="0"
                 @keydown.enter.self.prevent="openScreenshotFull()"
@@ -377,19 +373,19 @@ onMounted(() => { void load(); void loadMeta(); });
               />
               <div v-else class="flex items-center gap-2 px-3 py-4 text-sm text-muted-foreground">
                 <ImageOff class="size-4" />
-                {{ openedReport.hasScreenshot ? 'Скриншот загружается…' : 'Скриншота нет' }}
+                {{ openedReport.hasScreenshot ? t('Скриншот загружается…') : t('Скриншота нет') }}
               </div>
             </div>
 
             <details class="rounded-lg border border-border bg-muted/20 px-3 py-2 text-xs">
-              <summary class="cursor-pointer select-none font-medium">Техническая диагностика</summary>
+              <summary class="cursor-pointer select-none font-medium">{{ t('Техническая диагностика') }}</summary>
               <pre class="mt-2 whitespace-pre-wrap break-all">{{ diagSummary(openedReport.diagnostics) }}</pre>
               <details v-if="requestLines(openedReport.diagnostics).length" class="mt-2">
-                <summary class="cursor-pointer">Запросы к API за последние две минуты</summary>
+                <summary class="cursor-pointer">{{ t('Запросы к API за последние две минуты') }}</summary>
                 <pre class="mt-2 whitespace-pre-wrap break-all">{{ requestLines(openedReport.diagnostics).join('\n') }}</pre>
               </details>
               <template v-if="consoleLines(openedReport.diagnostics).length">
-                <p class="mt-2 font-medium">Последние ошибки консоли:</p>
+                <p class="mt-2 font-medium">{{ t('Последние ошибки консоли:') }}</p>
                 <pre class="whitespace-pre-wrap break-all">{{ consoleLines(openedReport.diagnostics).join('\n') }}</pre>
               </template>
             </details>
@@ -398,8 +394,8 @@ onMounted(() => { void load(); void loadMeta(); });
           <!-- правая колонка: описание, где случилось, решение -->
           <aside class="order-1 flex min-h-0 flex-col gap-3 overflow-y-auto lg:order-2">
             <section class="rounded-lg border border-border bg-muted/40 px-3 py-2.5">
-              <h3 class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Что произошло</h3>
-              <p class="whitespace-pre-wrap text-sm leading-relaxed">{{ openedReport.description || 'Без описания' }}</p>
+              <h3 class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Что произошло') }}</h3>
+              <p class="whitespace-pre-wrap text-sm leading-relaxed">{{ openedReport.description || t('Без описания') }}</p>
             </section>
 
             <!-- Вложения и разбор: снимок «до», файл, который не открылся,
@@ -414,9 +410,9 @@ onMounted(() => { void load(); void loadMeta(); });
             />
 
             <dl class="grid grid-cols-[auto_minmax(0,1fr)] gap-x-3 gap-y-1 text-xs text-muted-foreground">
-              <dt>Раздел</dt>
+              <dt>{{ t('Раздел') }}</dt>
               <dd class="text-foreground">{{ whereHappened(openedReport.diagnostics).section ?? '—' }}</dd>
-              <dt>Адрес</dt>
+              <dt>{{ t('Адрес') }}</dt>
               <dd class="truncate">
                 <a
                   v-if="whereHappened(openedReport.diagnostics).url && /^https?:\/\//i.test(whereHappened(openedReport.diagnostics).url!)"
@@ -427,15 +423,15 @@ onMounted(() => { void load(); void loadMeta(); });
                 <span v-else-if="whereHappened(openedReport.diagnostics).url">{{ whereHappened(openedReport.diagnostics).url }}</span>
                 <template v-else>—</template>
               </dd>
-              <dt>Сборка</dt>
+              <dt>{{ t('Сборка') }}</dt>
               <dd>{{ whereHappened(openedReport.diagnostics).build ?? '—' }}</dd>
-              <dt>Назначен</dt>
+              <dt>{{ t('Назначен') }}</dt>
               <dd>
                 <select
                   class="h-7 w-full rounded-md border border-input bg-background px-1.5 text-xs text-foreground"
                   :value="openedReport.assigneeId ?? ''"
                   :disabled="pendingId === openedReport.id"
-                  aria-label="Назначенный по репорту"
+                  :aria-label="t('Назначенный по репорту')"
                   @change="reassignOpened"
                 >
                   <option value="" disabled>—</option>
@@ -449,7 +445,7 @@ onMounted(() => { void load(); void loadMeta(); });
             <Banner
               v-if="openedReport.status === 'resolved'"
               tone="success"
-              :title="`Решён ${openedReport.resolvedAt ? fmtDate(openedReport.resolvedAt) : ''}`.trim()"
+              :title="t('Решён {v0}', { v0: openedReport.resolvedAt ? fmtDate(openedReport.resolvedAt) : '' }).trim()"
             >
               <p v-if="openedReport.resolutionComment" class="whitespace-pre-wrap">
                 {{ openedReport.resolutionComment }}
@@ -460,17 +456,16 @@ onMounted(() => { void load(); void loadMeta(); });
                   :disabled="pendingId === openedReport.id"
                   @click="reopen(openedReport); openedReport = null"
                 >
-                  <RotateCcw class="size-4" /> Переоткрыть
-                </Button>
+                  <RotateCcw class="size-4" /> {{ t('Переоткрыть') }} </Button>
               </template>
             </Banner>
 
             <section v-else class="mt-auto flex flex-col gap-2">
-              <h3 class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Решение</h3>
+              <h3 class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Решение') }}</h3>
               <Textarea
                 v-model="resolutionComment"
                 :rows="5"
-                placeholder="Что сделано и как проверить — попадёт в уведомление репортёру (необязательно)"
+                :placeholder="t('Что сделано и как проверить — попадёт в уведомление репортёру (необязательно)')"
               />
               <Button
                 type="button"
@@ -481,9 +476,8 @@ onMounted(() => { void load(); void loadMeta(); });
                 @click="resolve(openedReport)"
               >
                 <Loader2 v-if="pendingId === openedReport.id" class="size-4 animate-spin" />
-                <Check v-else class="size-4" /> Баг устранён
-              </Button>
-              <Button type="button" variant="ghost" size="default" class="w-full" @click="openedReport = null">Закрыть</Button>
+                <Check v-else class="size-4" /> {{ t('Баг устранён') }} </Button>
+              <Button type="button" variant="ghost" size="default" class="w-full" @click="openedReport = null">{{ t('Закрыть') }}</Button>
             </section>
           </aside>
         </div>

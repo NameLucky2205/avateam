@@ -3,6 +3,7 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { log } from './logger.js';
 import { poolLimitsFromEnv } from './db-pool-options.js';
 import { closePools } from './runtime/pools.js';
+import { t } from '@avateam/shared';
 
 const lg = log('db');
 
@@ -21,7 +22,7 @@ function requireDbUrl(envName: 'APP_DATABASE_URL' | 'DATABASE_URL', devFallback:
   const value = process.env[envName];
   if (value && value.length > 0) return value;
   if (IS_PROD) {
-    throw new Error(`${envName} не задан. В production обязателен явный DSN (дефолтные креды avateam/avateam запрещены).`);
+    throw new Error(t('{v0} не задан. В production обязателен явный DSN (дефолтные креды avateam/avateam запрещены).', { v0: envName }));
   }
   return devFallback;
 }

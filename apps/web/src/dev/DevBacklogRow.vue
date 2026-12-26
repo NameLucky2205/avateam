@@ -13,6 +13,7 @@ import { severityTone, typeMark, type DevTone } from './dev-tones';
 import { severityLabel } from './intake-rows';
 import { lyingFor, readinessBadge } from './backlog-rows';
 import { missedHint, missedText } from './sprint-close-plan';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   item: BacklogItem;
@@ -46,8 +47,8 @@ const emit = defineEmits<{
 const type = computed(() => typeMark(props.item.labels));
 const meta = computed(() => [
   props.taskKey,
-  props.sprintName ? `в «${props.sprintName}»` : lyingFor(props.item.since),
-  ...(props.item.authorName ? [`автор ${props.item.authorName}`] : []),
+  props.sprintName ? t('в «{v0}»', { v0: props.sprintName }) : lyingFor(props.item.since),
+  ...(props.item.authorName ? [t('автор {v0}', { v0: props.item.authorName })] : []),
 ].join(' · '));
 const missed = computed(() => props.item.carries ?? 0);
 const transfers = computed(() => props.item.releaseTransferCount ?? 0);
@@ -56,8 +57,8 @@ const ready = computed(() => readinessBadge(props.item));
 const READY_TONE: Record<ReturnType<typeof readinessBadge>['tone'], DevTone> = { ok: 'success', warn: 'warning', muted: 'neutral' };
 const movable = computed(() => props.item.canChange && props.item.boardId != null);
 const handleHint = computed(() => (movable.value
-  ? 'Перетащите, чтобы поменять порядок, веху или взять в спринт'
-  : props.item.canChange ? 'Задача не стоит на доске — порядка у неё нет' : 'Нет права менять эту задачу'));
+  ? t('Перетащите, чтобы поменять порядок, веху или взять в спринт')
+  : props.item.canChange ? t('Задача не стоит на доске — порядка у неё нет') : t('Нет права менять эту задачу')));
 </script>
 
 <template>
@@ -95,7 +96,7 @@ const handleHint = computed(() => (movable.value
       v-if="!sprintName"
       :model-value="checked"
       :disabled="!item.canChange"
-      :aria-label="`Выбрать задачу ${taskKey}`"
+      :aria-label="t('Выбрать задачу {v0}', { v0: taskKey })"
       :data-test="`backlog-check-${item.id}`"
       @click.stop
       @update:model-value="emit('toggle', $event === true)"
@@ -104,7 +105,7 @@ const handleHint = computed(() => (movable.value
       :name="item.authorName ?? '?'"
       :kind="item.authorKind"
       class="size-8 text-xs"
-      :title="item.authorKind === 'agent' ? 'Задачу завёл агент' : item.authorKind === 'integration' ? 'Задача из GitLab, автор в ERP не найден' : undefined"
+      :title="item.authorKind === 'agent' ? t('Задачу завёл агент') : item.authorKind === 'integration' ? t('Задача из GitLab, автор в ERP не найден') : undefined"
     />
 
     <div class="flex min-w-0 flex-1 flex-col gap-1 max-sm:basis-40">
@@ -114,7 +115,7 @@ const handleHint = computed(() => (movable.value
         variant="link"
         size="xs"
         class="h-auto min-h-6 justify-start px-0 py-0.5 text-left text-sm whitespace-normal text-foreground"
-        title="Открыть карточку задачи"
+        :title="t('Открыть карточку задачи')"
         @click.stop="emit('open-record')"
       >
         <span class="line-clamp-2 break-words">{{ item.title }}</span>
@@ -130,15 +131,15 @@ const handleHint = computed(() => (movable.value
       <DevTag
         v-if="waitingTickets > 0"
         tone="warning"
-        :title="`Ждут открытых обращений клиентов: ${waitingTickets}`"
+        :title="t('Ждут открытых обращений клиентов: {v0}', { v0: waitingTickets })"
         :data-test="`backlog-waiting-tickets-${item.id}`"
-      >Ждут клиенты: {{ waitingTickets }}</DevTag>
+      >{{ t('Ждут клиенты:') }} {{ waitingTickets }}</DevTag>
       <DevTag
         v-if="transfers >= 2"
         tone="warning"
-        :title="`Задача переносилась между релизами ${transfers} раз(а)`"
+        :title="t('Задача переносилась между релизами {v0} раз(а)', { v0: transfers })"
         :data-test="`backlog-transfers-${item.id}`"
-      >Перенесено {{ transfers }}×</DevTag>
+      >{{ t('Перенесено') }} {{ transfers }}×</DevTag>
       <DevTag v-if="missed >= CARRY_WARN_FROM" tone="warning" :title="missedHint(missed)" :data-test="`backlog-missed-${item.id}`">{{ missedText(missed) }}</DevTag>
       <DevTag :tone="READY_TONE[ready.tone]">{{ ready.label }}</DevTag>
       <DevTag :data-test="`backlog-est-${item.id}`">{{ estimate }}</DevTag>

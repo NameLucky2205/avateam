@@ -1,3 +1,4 @@
+import { requestLocale } from '../client-locale.js';
 import { log } from '../logger.js';
 import { parseTextToolCalls } from './tool-calls.js';
 
@@ -61,8 +62,18 @@ export interface AiProvider {
 // Константы
 // ─────────────────────────────────────────────────────────────────────────
 
-const DEFAULT_SYSTEM = 'Ты — ассистент рабочей платформы. Отвечай кратко и по делу на русском языке.';
-const FALLBACK_TEXT = '(ИИ недоступен)';
+const DEFAULT_SYSTEM_RU = 'Ты — ассистент рабочей платформы. Отвечай кратко и по делу на русском языке.';
+const DEFAULT_SYSTEM_EN = 'You are an assistant for the workspace platform. Answer concisely and to the point in English.';
+const FALLBACK_TEXT_RU = '(ИИ недоступен)';
+const FALLBACK_TEXT_EN = '(AI unavailable)';
+
+function defaultSystemPrompt(): string {
+  return requestLocale() === 'en' ? DEFAULT_SYSTEM_EN : DEFAULT_SYSTEM_RU;
+}
+
+function fallbackText(): string {
+  return requestLocale() === 'en' ? FALLBACK_TEXT_EN : FALLBACK_TEXT_RU;
+}
 /**
  * Сколько ждать шлюз. Прежние 20 секунд выбраны под обычную генерацию, а
  * рассуждающая модель тратила 6–16 секунд на один только ход мысли и регулярно
@@ -106,8 +117,18 @@ export class AiUnavailableError extends Error {
   }
 }
 
-const TIMEOUT_MESSAGE = 'ИИ не ответил вовремя. Попробуйте повторить вопрос.';
-const UNAVAILABLE_MESSAGE = 'ИИ сейчас недоступен. Попробуйте повторить вопрос через минуту.';
+const TIMEOUT_MESSAGE_RU = 'ИИ не ответил вовремя. Попробуйте повторить вопрос.';
+const TIMEOUT_MESSAGE_EN = 'AI did not respond in time. Please try asking again.';
+const UNAVAILABLE_MESSAGE_RU = 'ИИ сейчас недоступен. Попробуйте повторить вопрос через минуту.';
+const UNAVAILABLE_MESSAGE_EN = 'AI is currently unavailable. Please try again in a minute.';
+
+function timeoutMessage(): string {
+  return requestLocale() === 'en' ? TIMEOUT_MESSAGE_EN : TIMEOUT_MESSAGE_RU;
+}
+
+function unavailableMessage(): string {
+  return requestLocale() === 'en' ? UNAVAILABLE_MESSAGE_EN : UNAVAILABLE_MESSAGE_RU;
+}
 
 /** Время ожидания шлюза: AI_TIMEOUT_MS, иначе DEFAULT_TIMEOUT_MS. */
 function requestTimeoutMs(): number {
@@ -232,7 +253,7 @@ async function postJsonOnce(
     if (!res.ok) {
       const detail = await res.text().catch(() => '');
       throw new AiUnavailableError(
-        UNAVAILABLE_MESSAGE,
+        unavailableMessage(),
         `${label}: HTTP ${res.status}${detail ? ` — ${detail.slice(0, 300)}` : ''}`,
         'http',
       );
@@ -242,7 +263,7 @@ async function postJsonOnce(
     if (err instanceof AiUnavailableError) throw err;
     if (err instanceof Error && err.name === 'AbortError') {
       throw new AiUnavailableError(
-        TIMEOUT_MESSAGE,
+        timeoutMessage(),
         `${label}: превышено время ожидания (${timeoutMs} мс)`,
         'timeout',
       );
@@ -256,11 +277,11 @@ async function postJsonOnce(
       const cause = err.cause as { code?: string; message?: string } | undefined;
       const reason = cause?.code ?? cause?.message;
       throw new AiUnavailableError(
-        UNAVAILABLE_MESSAGE,
+        unavailableMessage(),
         `${label}: ${err.message}${reason ? ` (${reason})` : ''}`,
       );
     }
-    throw new AiUnavailableError(UNAVAILABLE_MESSAGE, `${label}: неизвестная ошибка сети`);
+    throw new AiUnavailableError(unavailableMessage(), `${label}: неизвестная ошибка сети`);
   } finally {
     clearTimeout(timer);
   }
@@ -343,16 +364,16 @@ class OpenAiCompatibleProvider implements AiProvider {
     try {
       const result = await this.chat({
         messages: [
-          { role: 'system', content: opts.system || DEFAULT_SYSTEM },
+          { role: 'system', content: opts.system || defaultSystemPrompt() },
           { role: 'user', content: opts.prompt ?? '' },
         ],
         maxTokens: opts.maxTokens ?? DEFAULT_MAX_TOKENS,
       });
       const text = result.text?.trim();
-      return text && text.length > 0 ? text : FALLBACK_TEXT;
+      return text && text.length > 0 ? text : fallbackText();
     } catch (err) {
       lg.error({ err }, 'complete failed');
-      return FALLBACK_TEXT;
+      return fallbackText();
     }
   }
 
@@ -451,16 +472,16 @@ class AnthropicProvider implements AiProvider {
     try {
       const result = await this.chat({
         messages: [
-          { role: 'system', content: opts.system || DEFAULT_SYSTEM },
+          { role: 'system', content: opts.system || defaultSystemPrompt() },
           { role: 'user', content: opts.prompt ?? '' },
         ],
         maxTokens: opts.maxTokens ?? DEFAULT_MAX_TOKENS,
       });
       const text = result.text?.trim();
-      return text && text.length > 0 ? text : FALLBACK_TEXT;
+      return text && text.length > 0 ? text : fallbackText();
     } catch (err) {
       lg.error({ err }, 'complete failed');
-      return FALLBACK_TEXT;
+      return fallbackText();
     }
   }
 
@@ -565,9 +586,22 @@ class MockAiProvider implements AiProvider {
      * инструкцию, видел тот же ответ и решал, что промпт не применяется.
      */
     const system = (opts.system ?? '').trim();
-    const systemLine = system
-      ? `Системная инструкция принята: «${system.length > 120 ? `${system.slice(0, 120).trimEnd()}…` : system}»\n\n`
-      : '';
+    const clippedSystem = system.length > 120 ? `${system.slice(0, 120).trimEnd()}…` : system;
+
+    if (requestLocale() === 'en') {
+      const systemLine = system ? `System prompt received: "${clippedSystem}"\n\n` : '';
+      if (raw.length === 0) {
+        return `${systemLine}Hello! Please share more details about your request and I will prepare a reply.`;
+      }
+      const excerpt = raw.length > 160 ? `${raw.slice(0, 160).trimEnd()}…` : raw;
+      const isQuestion = /[?？]\s*$/.test(raw) || /\b(how|why|when|where|what|who|which|can|could|should|is|are|do|does)\b/i.test(raw);
+      const body = isQuestion
+        ? `Regarding your question "${excerpt}": I suggest clarifying the details and preparing a thorough answer. (mock draft)`
+        : `Received: "${excerpt}". I have noted the core request and suggest proceeding with the next steps. (mock draft)`;
+      return `${systemLine}${body}\n\nBest regards, Support Team.`;
+    }
+
+    const systemLine = system ? `Системная инструкция принята: «${clippedSystem}»\n\n` : '';
 
     if (raw.length === 0) {
       return `${systemLine}Здравствуйте! Уточните, пожалуйста, детали запроса — и я подготовлю ответ.`;

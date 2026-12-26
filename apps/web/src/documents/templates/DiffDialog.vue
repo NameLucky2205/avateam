@@ -8,6 +8,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import type { Comparison } from './templates-api';
 import { capitalizeSentence, findingPreview, findingTitle, verdictChip } from './view';
+import { t } from '@/i18n';
 
 const props = defineProps<{ open: boolean; comparison: Comparison | null }>();
 const emit = defineEmits<{ 'update:open': [value: boolean] }>();
@@ -45,10 +46,10 @@ const impossibleSummary = computed(() => {
   <Dialog :open="open" @update:open="(v) => emit('update:open', v)">
     <DialogContent class="sm:max-w-5xl">
       <DialogHeader>
-        <DialogTitle>Сверка с договором: {{ verdict?.text }}</DialogTitle>
+        <DialogTitle>{{ t('Сверка с договором:') }} {{ verdict?.text }}</DialogTitle>
         <DialogDescription>
           <span v-for="note in normalizedNotes" :key="note" class="block">{{ note }}</span>
-          <span v-if="comparison?.truncated" class="block">Показаны первые 300 отличий.</span>
+          <span v-if="comparison?.truncated" class="block">{{ t('Показаны первые 300 отличий.') }}</span>
         </DialogDescription>
       </DialogHeader>
       <div v-if="comparison?.findings.length" class="grid min-h-0 gap-3 sm:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
@@ -65,37 +66,34 @@ const impossibleSummary = computed(() => {
         <section v-if="current" class="max-h-[60vh] overflow-auto rounded-md border p-3 text-sm" aria-live="polite">
           <h3 class="mb-2 font-medium">{{ findingTitle(current) }}</h3>
           <template v-if="current.field">
-            <p>В договоре должно быть: <strong>{{ current.field.expected }}</strong></p>
-            <p>В документе клиента: <strong>{{ current.field.actual || 'пусто' }}</strong></p>
+            <p>{{ t('В договоре должно быть:') }} <strong>{{ current.field.expected }}</strong></p>
+            <p>{{ t('В документе клиента:') }} <strong>{{ current.field.actual || t('пусто') }}</strong></p>
           </template>
           <p v-else-if="current.words" class="leading-relaxed">
             <template v-for="(w, i) in current.words" :key="i">
               <span v-if="w.op === 'same'">{{ w.text }}</span>
-              <del v-else-if="w.op === 'removed'" class="bg-destructive/15 px-0.5" title="удалено">
-                <span class="sr-only">удалено: </span>{{ w.text }}</del>
-              <ins v-else class="bg-status-success-bg px-0.5 no-underline" title="добавлено">
-                <span class="sr-only">добавлено: </span>{{ w.text }}</ins>
+              <del v-else-if="w.op === 'removed'" class="bg-destructive/15 px-0.5" :title="t('удалено')">
+                <span class="sr-only">{{ t('удалено:') }} </span>{{ w.text }}</del>
+              <ins v-else class="bg-status-success-bg px-0.5 no-underline" :title="t('добавлено')">
+                <span class="sr-only">{{ t('добавлено:') }} </span>{{ w.text }}</ins>
             </template>
           </p>
           <template v-else>
-            <p v-if="current.reference"><span class="text-muted-foreground">Было в договоре:</span> {{ current.reference }}</p>
-            <p v-if="current.document"><span class="text-muted-foreground">В документе клиента:</span> {{ current.document }}</p>
+            <p v-if="current.reference"><span class="text-muted-foreground">{{ t('Было в договоре:') }}</span> {{ current.reference }}</p>
+            <p v-if="current.document"><span class="text-muted-foreground">{{ t('В документе клиента:') }}</span> {{ current.document }}</p>
             <p v-if="current.text">{{ current.text }}</p>
           </template>
-          <p v-if="current.words" class="mt-3 text-xs text-muted-foreground">Зачёркнуто — удалено клиентом, подчёркнуто фоном — добавлено.</p>
+          <p v-if="current.words" class="mt-3 text-xs text-muted-foreground">{{ t('Зачёркнуто — удалено клиентом, подчёркнуто фоном — добавлено.') }}</p>
         </section>
       </div>
-      <p v-else-if="comparison?.verdict === 'match'" class="text-sm">Текст совпадает с договором.</p>
+      <p v-else-if="comparison?.verdict === 'match'" class="text-sm">{{ t('Текст совпадает с договором.') }}</p>
       <!-- Было (жучок №193): «не похож ни на один шаблон» повторялось в заголовке и
            в теле, и было непонятно, сохранён ли файл. Говорим, где он и почему не
            стал экземпляром договора. -->
       <div v-else-if="comparison && (comparison.verdict === 'unrelated' || comparison.verdict === 'impossible')" class="space-y-2 text-sm">
         <p v-if="impossibleSummary">{{ impossibleSummary }}</p>
-        <p>Файл сохранён в карточке — он во вкладке «Файлы».</p>
-        <p class="text-muted-foreground">
-          Экземпляром договора он не стал: сверять его не с чем. Если это подписанный клиентом договор,
-          сначала сформируйте договор по шаблону («Сформировать договор»), затем загрузите экземпляр снова.
-        </p>
+        <p>{{ t('Файл сохранён в карточке — он во вкладке «Файлы».') }}</p>
+        <p class="text-muted-foreground"> {{ t('Экземпляром договора он не стал: сверять его не с чем. Если это подписанный клиентом договор, сначала сформируйте договор по шаблону («Сформировать договор»), затем загрузите экземпляр снова.') }} </p>
       </div>
       <p v-else-if="comparison" class="text-sm">{{ comparison.summary }}</p>
     </DialogContent>

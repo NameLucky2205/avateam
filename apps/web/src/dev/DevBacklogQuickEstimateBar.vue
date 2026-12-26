@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { ArrowDown, ArrowUp, X } from '@/components/icons';
 import { MAX_ESTIMATE_POINTS, parseBacklogEstimate, quickEstimatePresets } from './backlog-estimate';
 import type { EstimateScale } from './estimate-scale';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   item: BacklogItem | null;
@@ -59,24 +60,22 @@ function onInputKeydown(e: KeyboardEvent): void {
 <template>
   <section
     data-test="backlog-estimate-bar"
-    aria-label="Быстрая оценка с клавиатуры"
+    :aria-label="t('Быстрая оценка с клавиатуры')"
     class="flex flex-col gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2.5 text-sm"
   >
     <div class="flex flex-wrap items-center gap-2">
-      <span class="font-medium text-foreground">Быстрая оценка</span>
-      <span class="text-xs text-muted-foreground" data-test="quick-estimate-stats">
-        оценено: {{ doneCount }} · без оценки: {{ leftCount }}<template v-if="savingCount > 0"> · сохраняем…</template>
+      <span class="font-medium text-foreground">{{ t('Быстрая оценка') }}</span>
+      <span class="text-xs text-muted-foreground" data-test="quick-estimate-stats"> {{ t('оценено:') }} {{ doneCount }} {{ t('· без оценки:') }} {{ leftCount }}<template v-if="savingCount > 0"> {{ t('· сохраняем…') }}</template>
       </span>
       <div class="ml-auto flex items-center gap-1">
-        <Button type="button" size="sm" variant="ghost" class="h-7 px-2 disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5" aria-label="Предыдущая задача" title="Предыдущая (↑ или K)" data-test="quick-est-prev" :disabled="!item" @click="emit('move', -1)">
+        <Button type="button" size="sm" variant="ghost" class="h-7 px-2 disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5" :aria-label="t('Предыдущая задача')" :title="t('Предыдущая (↑ или K)')" data-test="quick-est-prev" :disabled="!item" @click="emit('move', -1)">
           <ArrowUp class="size-3.5" />
         </Button>
-        <Button type="button" size="sm" variant="ghost" class="h-7 px-2 disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5" aria-label="Следующая задача" title="Следующая (↓ или J)" data-test="quick-est-next" :disabled="!item" @click="emit('move', 1)">
+        <Button type="button" size="sm" variant="ghost" class="h-7 px-2 disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5" :aria-label="t('Следующая задача')" :title="t('Следующая (↓ или J)')" data-test="quick-est-next" :disabled="!item" @click="emit('move', 1)">
           <ArrowDown class="size-3.5" />
         </Button>
         <Button type="button" size="sm" variant="ghost" class="h-7 gap-1 px-2 [&_svg:not(.v5b-glass-icon)]:size-3.5" data-test="quick-est-close" @click="emit('close')">
-          <X class="size-3.5" /> Готово
-        </Button>
+          <X class="size-3.5" /> {{ t('Готово') }} </Button>
       </div>
     </div>
 
@@ -108,10 +107,10 @@ function onInputKeydown(e: KeyboardEvent): void {
           variant="outline"
           size="sm"
           data-test="quick-est-clear"
-          title="Снять оценку (Backspace)"
+          :title="t('Снять оценку (Backspace)')"
           class="px-2.5 font-normal text-muted-foreground hover:text-foreground"
           @click="emit('estimate', null)"
-        >Снять</Button>
+        >{{ t('Снять') }}</Button>
 
         <Input
           v-if="scale === 'number'"
@@ -120,18 +119,18 @@ function onInputKeydown(e: KeyboardEvent): void {
           inputmode="decimal"
           class="h-8 w-28 bg-background text-xs"
           :aria-invalid="invalid || undefined"
-          :title="invalid ? `Укажите число от 0 до ${MAX_ESTIMATE_POINTS}` : undefined"
-          placeholder="Своё + Enter"
-          aria-label="Своя оценка, Enter сохраняет и переходит к следующей"
+          :title="invalid ? t('Укажите число от 0 до {v0}', { v0: MAX_ESTIMATE_POINTS }) : undefined"
+          :placeholder="t('Своё + Enter')"
+          :aria-label="t('Своя оценка, Enter сохраняет и переходит к следующей')"
           data-test="quick-estimate-input"
           @input="invalid = false"
           @keydown="onInputKeydown"
         />
-        <span v-if="invalid" class="text-xs text-destructive" data-test="quick-estimate-error">от 0 до {{ MAX_ESTIMATE_POINTS }}</span>
-        <span class="text-xs text-muted-foreground max-sm:hidden">Клавиши 1–{{ presets.length }} ставят оценку и идут дальше · ↑↓ пропустить · Esc выйти</span>
+        <span v-if="invalid" class="text-xs text-destructive" data-test="quick-estimate-error">{{ t('от 0 до') }} {{ MAX_ESTIMATE_POINTS }}</span>
+        <span class="text-xs text-muted-foreground max-sm:hidden">{{ t('Клавиши 1–') }}{{ presets.length }} {{ t('ставят оценку и идут дальше · ↑↓ пропустить · Esc выйти') }}</span>
       </div>
-      <p v-else class="text-xs text-muted-foreground">У вас нет права менять эту задачу — нажмите ↓, чтобы перейти к следующей.</p>
+      <p v-else class="text-xs text-muted-foreground">{{ t('У вас нет права менять эту задачу — нажмите ↓, чтобы перейти к следующей.') }}</p>
     </template>
-    <p v-else class="text-xs text-muted-foreground" data-test="quick-estimate-empty">В этом отборе задач больше нет.</p>
+    <p v-else class="text-xs text-muted-foreground" data-test="quick-estimate-empty">{{ t('В этом отборе задач больше нет.') }}</p>
   </section>
 </template>

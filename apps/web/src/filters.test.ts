@@ -137,7 +137,14 @@ describe('пресет, с которого открывается раздел'
     expect(defaultFilterIdFor('ticket', { roleKey: 'dev-role' })).toBe('mine-open');
     expect(defaultFilterIdFor('ticket', { isDev: true })).toBe('mine-open');
     expect(defaultFilterIdFor('ticket', { roleName: 'Разработчик' })).toBe('mine-open');
+    expect(defaultFilterIdFor('ticket', { roleName: 'Developer' })).toBe('mine-open');
+    expect(defaultFilterIdFor('ticket', { roleName: 'Senior Developer' })).toBe('mine-open');
+    expect(defaultFilterIdFor('ticket', { roleName: 'Support · Tier 1' })).toBe('line-1');
+    expect(defaultFilterIdFor('ticket', { roleName: 'Support · Tier 2' })).toBe('line-2');
+    expect(defaultFilterIdFor('ticket', { roleName: 'Tier-2 Engineer' })).toBe('line-2');
+    expect(defaultFilterIdFor('ticket', { roleName: 'Tier 20 Analyst' })).toBe('open');
     expect(defaultFilterIdFor('ticket', { roleName: 'Администратор' })).toBe('open');
+    expect(defaultFilterIdFor('ticket', { roleName: 'Administrator' })).toBe('open');
     expect(defaultFilterIdFor('task', { roleKey: 'support-l2' })).toBe('all');
   });
 });

@@ -23,6 +23,7 @@ import ReportSpeedBlock from './ReportSpeedBlock.vue';
 import ReportTaskList from './ReportTaskList.vue';
 import { useReportLoad } from './report-load';
 import { deliveryBars, periodWord, spanText, type ReportPick } from './report-main-view';
+import { t as tr } from '@/i18n';
 
 const DevReportsBoard = defineAsyncComponent(() => import('./DevReportsBoard.vue'));
 const DevReportsMine = defineAsyncComponent(() => import('./DevReportsMine.vue'));
@@ -43,13 +44,13 @@ const props = defineProps<{
 const emit = defineEmits<{ 'open-record': [id: number]; 'open-board': [boardId: number] }>();
 
 const TABS = [
-  { key: 'main', label: 'Главное' },
-  { key: 'speed', label: 'Скорость' },
-  { key: 'path', label: 'Путь задачи' },
-  { key: 'quality', label: 'Качество' },
-  { key: 'deploys', label: 'Выкладки' },
-  { key: 'people', label: 'По людям' },
-  { key: 'agents', label: 'Агенты' },
+  { key: 'main', label: tr('Главное') },
+  { key: 'speed', label: tr('Скорость') },
+  { key: 'path', label: tr('Путь задачи') },
+  { key: 'quality', label: tr('Качество') },
+  { key: 'deploys', label: tr('Выкладки') },
+  { key: 'people', label: tr('По людям') },
+  { key: 'agents', label: tr('Агенты') },
 ] as const;
 type ReportTab = (typeof TABS)[number]['key'];
 const tab = ref<ReportTab>('main');
@@ -70,10 +71,10 @@ onMounted(load);
 
 const mode = computed(() => main.value?.mode ?? (overall.value ? 'weeks' : 'sprints'));
 const subtitle = computed(() => [
-  overall.value ? 'Все проекты' : props.projectName,
+  overall.value ? tr('Все проекты') : props.projectName,
   main.value ? spanText(mode.value, main.value.periods.length) : '',
-  !overall.value && main.value?.mode === 'weeks' ? 'спринтов в проекте нет, поэтому по неделям' : '',
-  'считается от выкладок и статусов, руками не заполняют',
+  !overall.value && main.value?.mode === 'weeks' ? tr('спринтов в проекте нет, поэтому по неделям') : '',
+  tr('считается от выкладок и статусов, руками не заполняют'),
 ].filter(Boolean).join(' · '));
 
 const picked = ref<ReportPick | null>(null);
@@ -86,10 +87,10 @@ const exportFile = computed(() => {
   const m = main.value;
   if (!m || tab.value === 'people' || tab.value === 'agents') return null;
   const all = (key: 'doneIds' | 'returnedIds' | 'deliveredIds'): number[] => m.periods.flatMap((p) => p[key]);
-  const [name, ids] = tab.value === 'quality' ? ['Возвраты с проверки', all('returnedIds')]
-    : tab.value === 'deploys' ? ['Выложенные задачи', all('deliveredIds')]
-      : tab.value === 'path' ? ['Путь задач', m.path.steps.flatMap((s) => [...s.passed, ...s.standingTasks].map((t) => t.id))]
-        : ['Сделанные задачи', all('doneIds')];
+  const [name, ids] = tab.value === 'quality' ? [tr('Возвраты с проверки'), all('returnedIds')]
+    : tab.value === 'deploys' ? [tr('Выложенные задачи'), all('deliveredIds')]
+      : tab.value === 'path' ? [tr('Путь задач'), m.path.steps.flatMap((s) => [...s.passed, ...s.standingTasks].map((t) => t.id))]
+        : [tr('Сделанные задачи'), all('doneIds')];
   return { name, cards: [...new Set(ids)].slice(0, EXPORT_ROWS).map((id) => ({ id })) };
 });
 const periodOptions = computed(() => PERIODS.map((n) => ({ value: n as number, label: `${n} ${periodWord(mode.value, n)}` })));
@@ -100,22 +101,22 @@ const pill = 'h-7 rounded-full border border-border bg-muted/60 px-3 py-0 text-[
   <div class="min-h-0 flex-1 overflow-y-auto pb-6" data-test="dev-reports">
     <header class="flex flex-wrap items-center gap-x-4 gap-y-2">
       <div class="min-w-0 grow basis-full sm:basis-0">
-        <h1 class="text-2xl font-semibold">Отчёты</h1>
+        <h1 class="text-2xl font-semibold">{{ tr('Отчёты') }}</h1>
         <p class="mt-0.5 break-words text-[13px] text-muted-foreground" data-test="report-subtitle">{{ subtitle }}</p>
       </div>
       <DevSelect
-        v-if="tab !== 'people' && tab !== 'agents'" v-model="periods" :options="periodOptions" aria-label="За сколько спринтов или недель" data-test="report-periods"
+        v-if="tab !== 'people' && tab !== 'agents'" v-model="periods" :options="periodOptions" :aria-label="tr('За сколько спринтов или недель')" data-test="report-periods"
         class="w-auto gap-1.5 border-transparent bg-transparent px-1.5 text-[13px] font-medium shadow-none hover:border-border"
       />
       <DevExportMenu
         v-if="exportFile" endpoint="/api/dev/export/tasks" :cards="exportFile.cards" :disabled="loading || !!error" :fallback-name="exportFile.name"
-        :title="`В файле — ${exportFile.name.toLowerCase()}: ${exportFile.cards.length}`"
+        :title="tr('В файле — {v0}: {v1}', { v0: exportFile.name.toLowerCase(), v1: exportFile.cards.length })"
       />
     </header>
 
     <Tabs v-model="tab" class="mt-3 w-full">
       <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <TabsList class="h-auto max-w-full justify-start gap-2 overflow-x-auto rounded-none border-0 bg-transparent p-0.5" aria-label="Отчёты">
+        <TabsList class="h-auto max-w-full justify-start gap-2 overflow-x-auto rounded-none border-0 bg-transparent p-0.5" :aria-label="tr('Отчёты')">
           <TabsTrigger v-for="t in TABS" :key="t.key" :value="t.key" :class="pill" :data-test="`reports-tab-${t.key}`">{{ t.label }}</TabsTrigger>
         </TabsList>
         <DevReportSlice v-model:slice="slice" v-model:discipline="discipline" />
@@ -134,7 +135,7 @@ const pill = 'h-7 rounded-full border border-border bg-muted/60 px-3 py-0 text-[
         <TabsContent value="speed" class="grid gap-4">
           <template v-if="main && !error">
             <ReportSpeedBlock v-if="main.speed" :main="main" @pick="pick" />
-            <Card v-else class="p-4 text-sm text-muted-foreground">Скорость команды видят только сотрудники.</Card>
+            <Card v-else class="p-4 text-sm text-muted-foreground">{{ tr('Скорость команды видят только сотрудники.') }}</Card>
           </template>
           <template v-if="overall">
             <DevReportsNow />
@@ -153,13 +154,13 @@ const pill = 'h-7 rounded-full border border-border bg-muted/60 px-3 py-0 text-[
         </TabsContent>
 
         <TabsContent value="deploys" class="grid gap-4">
-          <ReportBlock v-if="main && !error" title="Что доехало до прода" :hint="mode === 'sprints' ? 'задач за спринт' : 'задач за неделю'" data-test="report-deploys">
+          <ReportBlock v-if="main && !error" :title="tr('Что доехало до прода')" :hint="mode === 'sprints' ? tr('задач за спринт') : tr('задач за неделю')" data-test="report-deploys">
             <ReportBars
               :bars="deliveryBars(main)" what="выложено задач"
-              :empty="main.deliveries.tracked ? `За ${spanText(main.mode, main.periods.length)} на прод ничего не доехало.` : 'Выкладок на прод ERP пока не видит. Они появятся, когда у проекта настроят схему выкладки.'"
-              @pick="(b) => pick({ title: `${b.title}: доехало до прода`, ids: b.ids })"
+              :empty="main.deliveries.tracked ? tr('За {v0} на прод ничего не доехало.', { v0: spanText(main.mode, main.periods.length) }) : tr('Выкладок на прод ERP пока не видит. Они появятся, когда у проекта настроят схему выкладки.')"
+              @pick="(b) => pick({ title: tr('{v0}: доехало до прода', { v0: b.title }), ids: b.ids })"
             />
-            <p class="px-4 pb-4 pt-3 text-[13px] text-muted-foreground">Задача считается один раз — по последней выкладке её кода на прод.</p>
+            <p class="px-4 pb-4 pt-3 text-[13px] text-muted-foreground">{{ tr('Задача считается один раз — по последней выкладке её кода на прод.') }}</p>
           </ReportBlock>
           <DevIncidentsSection v-if="main && !error && main.speed !== null" :project-id="projectId ?? null" @open-record="(id) => emit('open-record', id)" />
         </TabsContent>

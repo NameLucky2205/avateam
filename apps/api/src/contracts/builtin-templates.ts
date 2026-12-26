@@ -16,7 +16,7 @@ import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { CONTRACT_KINDS, type ContractKindKey } from '@avateam/shared';
+import { CONTRACT_KINDS, type ContractKindKey, t } from '@avateam/shared';
 import { pool } from '../db.js';
 import { accountId } from '../metamodel.js';
 import {
@@ -86,9 +86,9 @@ export async function ensureContractTemplate(kind: ContractKindKey, userId: numb
   }
   // getDocxTemplate нормализует и сохраняет фактическое правило нумерации встроенного шаблона.
   const template = await getDocxTemplate(id);
-  if (!template?.current) throw Object.assign(new Error(`Шаблон договора «${def.label}» не удалось подготовить`), { status: 409 });
+  if (!template?.current) throw Object.assign(new Error(t('Шаблон договора «{v0}» не удалось подготовить', { v0: def.label })), { status: 409 });
   if (!template.isActive) {
-    throw Object.assign(new Error(`Шаблон «${template.name}» выключен в настройках шаблонов документов — включите его, чтобы формировать договор`), { status: 409 });
+    throw Object.assign(new Error(t('Шаблон «{v0}» выключен в настройках шаблонов документов — включите его, чтобы формировать договор', { v0: template.name })), { status: 409 });
   }
   return template as Ready;
 }

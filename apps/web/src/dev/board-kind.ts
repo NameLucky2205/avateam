@@ -1,13 +1,15 @@
+import { i18n } from '@/i18n';
+
 /** Виды доски «Разработки» — значения API (boards.kind) и подписи для человека. */
 export type BoardKindValue = 'sprint' | 'standard' | 'milestones';
 
 export const BOARD_KINDS: ReadonlyArray<{ value: BoardKindValue; label: string; hint: string }> = [
-  { value: 'sprint', label: 'Спринт', hint: 'Работа на срок: даты обязательны, по ним считаются сгорание и скорость.' },
-  { value: 'standard', label: 'Постоянная доска', hint: 'Доска без срока: задачи идут по колонкам, пока не будут сделаны.' },
+  { value: 'sprint', label: i18n('Спринт'), hint: i18n('Работа на срок: даты обязательны, по ним считаются сгорание и скорость.') },
+  { value: 'standard', label: i18n('Постоянная доска'), hint: i18n('Доска без срока: задачи идут по колонкам, пока не будут сделаны.') },
   {
     value: 'milestones',
-    label: 'Вехи',
-    hint: 'Каждая карточка — веха, её подзадачи — задачи вехи. Видно ход каждой вехи и всей доски.',
+    label: i18n('Вехи'),
+    hint: i18n('Каждая карточка — веха, её подзадачи — задачи вехи. Видно ход каждой вехи и всей доски.'),
   },
 ];
 

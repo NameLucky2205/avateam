@@ -1,4 +1,4 @@
-import { PARTY_VERIFIED_FIELDS, type PartyVerifiedField } from '@avateam/shared';
+import { PARTY_VERIFIED_FIELDS, type PartyVerifiedField, t } from '@avateam/shared';
 import { z, type ZodTypeAny } from 'zod';
 
 /**
@@ -199,7 +199,7 @@ export function boundedArray<T extends ZodTypeAny>(
 export function assertExternalArrayLength(value: unknown, max: number, field: string): void {
   if (!Array.isArray(value)) return;
   if (value.length > max) {
-    throw Object.assign(new Error(`${field}: не больше ${max}`), { status: 400 });
+    throw Object.assign(new Error(t('{v0}: не больше {v1}', { v0: field, v1: max })), { status: 400 });
   }
 }
 

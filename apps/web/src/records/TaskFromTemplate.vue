@@ -9,6 +9,7 @@ import { currentUser, token } from '../auth';
 import { personLabel, pickerGroups, type Person } from '../lib/people';
 import { taskSettingsRequest, type TaskTemplate } from '../tasks/task-settings-api';
 import PersonPickMenu from './PersonPickMenu.vue';
+import { t as tr } from '@/i18n';
 
 const props = defineProps<{ parentId: number; projectId: number | null; people: Person[] }>();
 const emit = defineEmits<{ created: [] }>();
@@ -61,7 +62,7 @@ async function setOpen(value: boolean) {
     const list = await taskSettingsRequest<TaskTemplate[]>(`templates?${query}`);
     if (request === generation) templates.value = list;
   } catch (e) {
-    if (request === generation) error.value = e instanceof Error ? e.message : 'Не удалось загрузить шаблоны';
+    if (request === generation) error.value = e instanceof Error ? e.message : tr('Не удалось загрузить шаблоны');
   } finally { if (request === generation) loading.value = false; }
 }
 
@@ -83,10 +84,10 @@ async function create() {
     });
     if (request !== generation) return;
     reset();
-    toast.success(`Создана задача №${result.id}`);
+    toast.success(tr('Создана задача №{v0}', { v0: result.id }));
     emit('created');
   } catch (e) {
-    if (request === generation) error.value = e instanceof Error ? e.message : 'Не удалось создать задачу';
+    if (request === generation) error.value = e instanceof Error ? e.message : tr('Не удалось создать задачу');
   } finally { if (request === generation) saving.value = false; }
 }
 </script>
@@ -94,50 +95,46 @@ async function create() {
 <template>
   <Dialog :open="open" @update:open="setOpen">
     <DialogTrigger as-child>
-      <Button type="button" size="sm" variant="outline" class="h-8">
-        Из шаблона
-      </Button>
+      <Button type="button" size="sm" variant="outline" class="h-8"> {{ tr('Из шаблона') }} </Button>
     </DialogTrigger>
     <DialogContent class="max-w-[min(30rem,calc(100vw-2rem))]">
-      <DialogHeader><DialogTitle>Подзадача из шаблона</DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle>{{ tr('Подзадача из шаблона') }}</DialogTitle></DialogHeader>
       <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
-      <p v-if="loading" role="status" class="text-sm text-muted-foreground">Загружаем шаблоны…</p>
-      <p v-else-if="!error && !templates.length" class="text-sm">Нет доступных шаблонов</p>
+      <p v-if="loading" role="status" class="text-sm text-muted-foreground">{{ tr('Загружаем шаблоны…') }}</p>
+      <p v-else-if="!error && !templates.length" class="text-sm">{{ tr('Нет доступных шаблонов') }}</p>
       <form v-if="templates.length" class="grid min-w-0 gap-3 text-sm" @submit.prevent.stop="create">
         <fieldset :disabled="saving" class="grid min-w-0 gap-3">
-          <label class="grid min-w-0 gap-1">
-            Шаблон
-            <select v-model="selectedId" required class="h-9 w-full min-w-0 rounded-md border bg-background px-2">
-              <option :value="null" disabled>Выберите шаблон</option>
-              <option v-for="t in templates" :key="t.id" :value="t.id">{{ t.name }}{{ t.projectId ? ' · проект' : '' }}</option>
+          <label class="grid min-w-0 gap-1"> {{ tr('Шаблон') }} <select v-model="selectedId" required class="h-9 w-full min-w-0 rounded-md border bg-background px-2">
+              <option :value="null" disabled>{{ tr('Выберите шаблон') }}</option>
+              <option v-for="t in templates" :key="t.id" :value="t.id">{{ t.name }}{{ t.projectId ? tr(' · проект') : '' }}</option>
             </select>
           </label>
           <template v-if="selected">
-            <label class="grid gap-1">Название задачи<Input v-model="title" required maxlength="300" /></label>
-            <label class="grid gap-1">Срок<Input v-model="dueAt" type="date" required /></label>
+            <label class="grid gap-1">{{ tr('Название задачи') }}<Input v-model="title" required maxlength="300" /></label>
+            <label class="grid gap-1">{{ tr('Срок') }}<Input v-model="dueAt" type="date" required /></label>
             <div class="flex flex-wrap items-center gap-1.5">
-              <span class="w-full">Исполнители</span>
-              <span v-if="assignees.length" class="w-full break-words text-xs text-muted-foreground">Ответственный — {{ personLabel(assignees[0]!) }}</span>
-              <span v-if="!assignees.length" class="w-full text-xs text-muted-foreground">{{ people.length ? 'Выберите хотя бы одного исполнителя' : 'Не удалось загрузить список сотрудников. Откройте карточку заново.' }}</span>
+              <span class="w-full">{{ tr('Исполнители') }}</span>
+              <span v-if="assignees.length" class="w-full break-words text-xs text-muted-foreground">{{ tr('Ответственный —') }} {{ personLabel(assignees[0]!) }}</span>
+              <span v-if="!assignees.length" class="w-full text-xs text-muted-foreground">{{ people.length ? tr('Выберите хотя бы одного исполнителя') : tr('Не удалось загрузить список сотрудников. Откройте карточку заново.') }}</span>
               <Button v-for="person in assignees" :key="person.id" variant="secondary" class="max-w-full" size="sm" type="button"
-                :aria-label="'Снять исполнителя ' + personLabel(person)" @click="assigneeIds = assigneeIds.filter(id => id !== person.id)">
+                :aria-label="tr('Снять исполнителя ') + personLabel(person)" @click="assigneeIds = assigneeIds.filter(id => id !== person.id)">
                 <span class="truncate">{{ personLabel(person) }}</span> ×
               </Button>
-              <PersonPickMenu :people="people" :exclude="assigneeIds" title="Добавить исполнителя" @pick="assigneeIds.push($event)">
-                <Button type="button" size="sm" variant="outline" :disabled="assigneeIds.length >= 50">Добавить исполнителя</Button>
+              <PersonPickMenu :people="people" :exclude="assigneeIds" :title="tr('Добавить исполнителя')" @pick="assigneeIds.push($event)">
+                <Button type="button" size="sm" variant="outline" :disabled="assigneeIds.length >= 50">{{ tr('Добавить исполнителя') }}</Button>
               </PersonPickMenu>
             </div>
-            <p v-if="selected.body.children.length" class="text-xs text-muted-foreground">Подзадачи шаблона получат тот же срок и тех же исполнителей.</p>
+            <p v-if="selected.body.children.length" class="text-xs text-muted-foreground">{{ tr('Подзадачи шаблона получат тот же срок и тех же исполнителей.') }}</p>
             <template v-if="isBug">
-              <label class="grid gap-1">Шаги воспроизведения<Textarea v-model="bug.steps" required maxlength="10000" /></label>
-              <label class="grid gap-1">Ожидаемый результат<Textarea v-model="bug.expected" required maxlength="10000" /></label>
-              <label class="grid gap-1">Фактический результат<Textarea v-model="bug.actual" maxlength="10000" /></label>
-              <label class="grid gap-1">Подтверждение<Textarea v-model="bug.evidence" maxlength="10000" /></label>
+              <label class="grid gap-1">{{ tr('Шаги воспроизведения') }}<Textarea v-model="bug.steps" required maxlength="10000" /></label>
+              <label class="grid gap-1">{{ tr('Ожидаемый результат') }}<Textarea v-model="bug.expected" required maxlength="10000" /></label>
+              <label class="grid gap-1">{{ tr('Фактический результат') }}<Textarea v-model="bug.actual" maxlength="10000" /></label>
+              <label class="grid gap-1">{{ tr('Подтверждение') }}<Textarea v-model="bug.evidence" maxlength="10000" /></label>
             </template>
           </template>
           <div class="flex justify-end gap-2">
-            <Button type="button" variant="ghost" @click="setOpen(false)">Отмена</Button>
-            <Button type="submit" :disabled="!ready || saving">{{ saving ? 'Создаём…' : 'Создать' }}</Button>
+            <Button type="button" variant="ghost" @click="setOpen(false)">{{ tr('Отмена') }}</Button>
+            <Button type="submit" :disabled="!ready || saving">{{ saving ? tr('Создаём…') : tr('Создать') }}</Button>
           </div>
         </fieldset>
       </form>

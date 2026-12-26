@@ -13,8 +13,8 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } f
 import ActionHelp from '@/components/ActionHelp.vue';
 import { workflowApi } from './api';
 import { errorText } from './format';
-import { plural } from './home-model';
 import { recordPath } from '@/records/record-link';
+import { t, tp } from '@/i18n';
 
 const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ 'update:open': [value: boolean]; done: [message: string] }>();
@@ -32,9 +32,9 @@ const failures = ref<string[]>([]);
 const selected = computed(() => groups.value.filter(group => chosen.value.has(group.inn)));
 const removing = computed(() => selected.value.reduce((sum, group) => sum + group.cards.length - 1, 0));
 const help = computed(() => ({
-  effect: `В Корзину уйдёт дублей: ${removing.value}; сделки, договоры, обращения, люди, документы 1С и лента переедут в оставленную карточку, пустые поля заполнятся из дубля. Затем документы 1С сопоставятся заново.`,
-  scope: `Отмечено групп: ${selected.value.length}. Названия оставленных карточек не меняются.`,
-  undo: 'Дубль можно восстановить из Корзины в течение 30 дней, но переехавшие ссылки останутся у оставленной карточки.',
+  effect: t('В Корзину уйдёт дублей: {v0}; сделки, договоры, обращения, люди, документы 1С и лента переедут в оставленную карточку, пустые поля заполнятся из дубля. Затем документы 1С сопоставятся заново.', { v0: removing.value }),
+  scope: t('Отмечено групп: {v0}. Названия оставленных карточек не меняются.', { v0: selected.value.length }),
+  undo: t('Дубль можно восстановить из Корзины в течение 30 дней, но переехавшие ссылки останутся у оставленной карточки.'),
 }));
 
 function reset(list: InnDuplicateGroup[]): void {
@@ -63,7 +63,8 @@ async function merge(): Promise<void> {
     }));
     reset(result.groups);
     failures.value = result.failed.map(item => `#${item.sourceId}: ${item.error}`);
-    emit('done', `Объединено дублей: ${result.merged}${result.failed.length ? `, не удалось: ${result.failed.length}` : ''}`);
+    const failedSuffix = result.failed.length ? t(', не удалось: {v0}', { v0: result.failed.length }) : '';
+    emit('done', t('Объединено дублей: {v0}{v1}', { v0: result.merged, v1: failedSuffix }));
   } catch (caught) { error.value = errorText(caught); }
   finally { merging.value = false; }
 }
@@ -74,25 +75,25 @@ watch(() => props.open, open => { if (open) void load(); });
   <Dialog :open="open" @update:open="value => { if (!merging) emit('update:open', value) }">
     <DialogContent class="max-w-3xl">
       <DialogHeader>
-        <DialogTitle>Дубли клиентов</DialogTitle>
-        <DialogDescription>У одного ИНН несколько карточек — документы 1С не сопоставляются ни с одной, и счета клиента не видны в сделках.</DialogDescription>
+        <DialogTitle>{{ t('Дубли клиентов') }}</DialogTitle>
+        <DialogDescription>{{ t('У одного ИНН несколько карточек — документы 1С не сопоставляются ни с одной, и счета клиента не видны в сделках.') }}</DialogDescription>
       </DialogHeader>
       <div class="dw-form">
-        <p v-if="loading" class="dw-muted" role="status">Ищем дубли…</p>
-        <p v-else-if="!groups.length && !error" class="dw-muted">Дублей нет: у каждого ИНН одна карточка.</p>
+        <p v-if="loading" class="dw-muted" role="status">{{ t('Ищем дубли…') }}</p>
+        <p v-else-if="!groups.length && !error" class="dw-muted">{{ t('Дублей нет: у каждого ИНН одна карточка.') }}</p>
         <div v-else-if="groups.length" class="dw-table-scroll" style="max-height:420px;overflow-y:auto">
           <table class="dw-table">
-            <thead><tr><th></th><th>ИНН</th><th>Какую карточку оставить</th></tr></thead>
+            <thead><tr><th></th><th>{{ t('ИНН') }}</th><th>{{ t('Какую карточку оставить') }}</th></tr></thead>
             <tbody>
               <tr v-for="group in groups" :key="group.inn">
-                <td><input type="checkbox" :checked="chosen.has(group.inn)" :disabled="merging" :aria-label="`Объединить карточки ИНН ${group.inn}`" @change="toggle(group.inn)"></td>
-                <td>{{ group.inn }}<div v-if="group.kppConflict" class="dw-error">разные КПП — возможно, филиалы</div></td>
+                <td><input type="checkbox" :checked="chosen.has(group.inn)" :disabled="merging" :aria-label="t('Объединить карточки ИНН {v0}', { v0: group.inn })" @change="toggle(group.inn)"></td>
+                <td>{{ group.inn }}<div v-if="group.kppConflict" class="dw-error">{{ t('разные КПП — возможно, филиалы') }}</div></td>
                 <td>
                   <label v-for="card in group.cards" :key="card.id" class="flex items-start gap-2 py-0.5">
                     <input v-model="keep[group.inn]" type="radio" :name="`keep-${group.inn}`" :value="card.id" :disabled="merging">
                     <span>
                       <a :href="recordPath(card.id)" target="_blank" rel="noopener">{{ card.title }}</a>
-                      <span class="dw-muted"> · #{{ card.id }}<template v-if="card.kpp"> · КПП {{ card.kpp }}</template> · ссылок {{ card.references }}<template v-if="card.id === group.suggestedTargetId"> · предложена</template></span>
+                      <span class="dw-muted"> · #{{ card.id }}<template v-if="card.kpp"> {{ t('· КПП') }} {{ card.kpp }}</template> {{ t('· ссылок') }} {{ card.references }}<template v-if="card.id === group.suggestedTargetId"> {{ t('· предложена') }}</template></span>
                     </span>
                   </label>
                 </td>
@@ -104,8 +105,8 @@ watch(() => props.open, open => { if (open) void load(); });
         <p v-for="item in failures" :key="item" class="dw-error">{{ item }}</p>
         <p v-if="error" class="dw-error" role="alert">{{ error }}</p>
         <div class="dw-dialog-footer">
-          <Button type="button" variant="outline" :disabled="merging" @click="emit('update:open', false)">Закрыть</Button>
-          <Button type="button" :disabled="!selected.length || loading || merging" @click="merge">{{ merging ? 'Объединяем…' : `Объединить ${plural(selected.length, 'группу', 'группы', 'групп')}` }}</Button>
+          <Button type="button" variant="outline" :disabled="merging" @click="emit('update:open', false)">{{ t('Закрыть') }}</Button>
+          <Button type="button" :disabled="!selected.length || loading || merging" @click="merge">{{ merging ? t('Объединяем…') : t('Объединить {v0}', { v0: `${selected.length} ${tp(selected.length, ['группу', 'группы', 'групп'], ['group', 'groups'])}` }) }}</Button>
         </div>
       </div>
     </DialogContent>

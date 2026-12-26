@@ -29,6 +29,7 @@ import {
 import type { CalendarInviteCandidate } from '../api';
 import { calendarCivilDate, combineMeetingDate, exclusiveAllDayEnd, invitationFields, localDateParts, meetingEndFields } from './calendar-layout';
 import { calendarTimeZone, loadCalendarTimeZone } from './calendar-timezone';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   open: boolean;
@@ -110,7 +111,7 @@ const participantsLoading = ref(false);
 const serverCanEdit = ref(true);
 const readOnlyMeeting = computed(() => props.meeting?.canEdit === false || !serverCanEdit.value);
 const readOnlyField = (key: 'location' | 'allDay') => props.meeting?.readOnlyFields?.includes(key) ?? false;
-const responseLabels: Record<string, string> = { pending: 'Ожидает ответа', accepted: 'Принял', declined: 'Отклонил', tentative: 'Под вопросом' };
+const responseLabels: Record<string, string> = { pending: t('Ожидает ответа'), accepted: t('Принял'), declined: t('Отклонил'), tentative: t('Под вопросом') };
 type ContactInput = NonNullable<CalendarEventInput['contacts']>[number];
 type Guest = ContactInput & { title: string };
 const contacts = ref<Guest[]>([]);
@@ -142,11 +143,11 @@ async function addContact(id: number | null) {
   try {
     const record = await api.record(id);
     if (generation !== formGeneration) return;
-    if (record.objectTypeKey !== 'contact') throw new Error('Выберите контакт');
+    if (record.objectTypeKey !== 'contact') throw new Error(t('Выберите контакт'));
     contacts.value.push({ id, title: record.title, response: 'pending' });
     contactsDirty.value = true;
   } catch (error) {
-    if (generation === formGeneration) participantsError.value = error instanceof Error ? error.message : 'Не удалось добавить контакт';
+    if (generation === formGeneration) participantsError.value = error instanceof Error ? error.message : t('Не удалось добавить контакт');
   } finally { if (generation === formGeneration) participantsLoading.value = false; }
 }
 
@@ -182,7 +183,7 @@ async function openCrm() {
     }
     crmLoaded.value = true;
   } catch (error) {
-    if (generation === formGeneration) participantsError.value = error instanceof Error ? error.message : 'Не удалось загрузить участников';
+    if (generation === formGeneration) participantsError.value = error instanceof Error ? error.message : t('Не удалось загрузить участников');
   } finally { if (generation === formGeneration) participantsLoading.value = false; }
 }
 function selectParticipant(id: number, selected: boolean) {
@@ -195,7 +196,7 @@ async function respond(response: 'accepted' | 'declined' | 'tentative') {
   try {
     const result = await req<{ participants: Array<{ id: number; name: string; response: string }> }>(`/api/calendar/events/${editId.value}/response`, { method: 'POST', body: JSON.stringify({ response }) });
     participants.value = result.participants; emit('saved');
-  } catch (error) { participantsError.value = error instanceof Error ? error.message : 'Не удалось сохранить ответ'; }
+  } catch (error) { participantsError.value = error instanceof Error ? error.message : t('Не удалось сохранить ответ'); }
   finally { participantsLoading.value = false; }
 }
 
@@ -219,11 +220,11 @@ async function downloadIcs(): Promise<void> {
     const url = URL.createObjectURL(new Blob([text], { type: 'text/calendar;charset=utf-8' }));
     const a = document.createElement('a');
     a.href = url;
-    a.download = `${(form.title || 'встреча').replace(/[^\p{L}\p{N}\s-]/gu, '').trim().replace(/\s+/g, '-')}.ics`;
+    a.download = `${(form.title || t('встреча')).replace(/[^\p{L}\p{N}\s-]/gu, '').trim().replace(/\s+/g, '-')}.ics`;
     a.click();
     URL.revokeObjectURL(url);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось получить файл встречи');
+    toast.error(e instanceof Error ? e.message : t('Не удалось получить файл встречи'));
   } finally {
     downloading.value = false;
   }
@@ -247,17 +248,17 @@ async function sendInvites(): Promise<void> {
       userIds: [...selectedIds.value],
       ...(inviteNote.value.trim() ? { note: inviteNote.value.trim() } : {}),
     });
-    if (res.sent.length) toast.success(`Приглашение отправлено: ${res.sent.length}`);
+    if (res.sent.length) toast.success(t('Приглашение отправлено: {v0}', { v0: res.sent.length }));
     if (res.failed.length) {
-      inviteInfo.value = `Не доставлено: ${res.failed.map((f) => f.email).join(', ')}`;
-      toast.error(`Не удалось отправить: ${res.failed.length}`, { description: res.failed[0]?.error });
+      inviteInfo.value = t('Не доставлено: {v0}', { v0: res.failed.map((f) => f.email).join(', ') });
+      toast.error(t('Не удалось отправить: {v0}', { v0: res.failed.length }), { description: res.failed[0]?.error });
     } else {
       selectedIds.value = [];
       inviteNote.value = '';
       inviteOpen.value = false;
     }
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось отправить приглашения');
+    toast.error(e instanceof Error ? e.message : t('Не удалось отправить приглашения'));
   } finally {
     inviting.value = false;
   }
@@ -265,8 +266,8 @@ async function sendInvites(): Promise<void> {
 
 // Список сотрудников подтягиваем при первом раскрытии панели приглашений.
 watch(inviteOpen, (open) => { if (open && !candidates.value.length) void loadCandidates(); });
-const dialogTitle = computed<string>(() => (isEdit.value ? 'Редактировать встречу' : 'Новая встреча'));
-const submitLabel = computed(() => isEdit.value ? 'Сохранить' : repeat.value ? 'Создать серию' : 'Создать встречу');
+const dialogTitle = computed<string>(() => (isEdit.value ? t('Редактировать встречу') : t('Новая встреча')));
+const submitLabel = computed(() => isEdit.value ? t('Сохранить') : repeat.value ? t('Создать серию') : t('Создать встречу'));
 
 async function parseInvitation(): Promise<void> {
   if (parsing.value || !invitationText.value.trim()) return;
@@ -279,7 +280,7 @@ async function parseInvitation(): Promise<void> {
     parsedInvitation.value = draft;
     parsed.value = true;
   } catch (e) {
-    parseError.value = e instanceof Error ? e.message : 'Не удалось разобрать приглашение. Проверьте текст и повторите.';
+    parseError.value = e instanceof Error ? e.message : t('Не удалось разобрать приглашение. Проверьте текст и повторите.');
   } finally {
     parsing.value = false;
   }
@@ -340,7 +341,7 @@ async function initializeForm(open: boolean): Promise<void> {
     try {
       await loadCalendarTimeZone();
     } catch (e) {
-      if (generation === formGeneration) timezoneError.value = e instanceof Error ? e.message : 'Не удалось загрузить часовой пояс. Повторите загрузку.';
+      if (generation === formGeneration) timezoneError.value = e instanceof Error ? e.message : t('Не удалось загрузить часовой пояс. Повторите загрузку.');
       return;
     } finally {
       if (generation === formGeneration) timezoneLoading.value = false;
@@ -458,19 +459,19 @@ async function submit(): Promise<void> {
     const id = editId.value;
     if (id !== null) {
       await api.calendar.updateMeeting(id, input);
-      toast.success('Встреча обновлена');
+      toast.success(t('Встреча обновлена'));
     } else if (props.suggestion) {
       await api.calendar.acceptSuggestion(props.suggestion.id, input);
-      toast.success('Встреча добавлена в календарь');
+      toast.success(t('Встреча добавлена в календарь'));
     } else {
       const series = repeat.value;
       await api.calendar.createMeeting(series ? { ...input, repeat: series } : input);
-      toast.success(series ? 'Серия встреч создана' : 'Встреча создана');
+      toast.success(series ? t('Серия встреч создана') : t('Встреча создана'));
     }
     emit('saved');
     close();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить встречу');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить встречу'));
   } finally {
     busy.value = false;
   }
@@ -485,16 +486,16 @@ async function submit(): Promise<void> {
 async function remove(): Promise<void> {
   const id = editId.value;
   if (id === null || deleting.value || busy.value) return;
-  const name = form.title.trim() || 'встречу';
-  if (!(await confirmAction(`Удалить «${name}»?`, {'effect': 'Встреча будет удалена из календаря.', 'scope': 'Выбранная встреча.', 'undo': 'Восстановления нет; при необходимости создайте встречу заново.'}))) return;
+  const name = form.title.trim() || t('встречу');
+  if (!(await confirmAction(t('Удалить «{v0}»?', { v0: name }), {'effect': t('Встреча будет удалена из календаря.'), 'scope': t('Выбранная встреча.'), 'undo': t('Восстановления нет; при необходимости создайте встречу заново.')}))) return;
   deleting.value = true;
   try {
     await api.calendar.deleteMeeting(id);
-    toast.success('Встреча удалена');
+    toast.success(t('Встреча удалена'));
     emit('saved');
     close();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить встречу');
+    toast.error(e instanceof Error ? e.message : t('Не удалось удалить встречу'));
   } finally {
     deleting.value = false;
   }
@@ -513,11 +514,11 @@ async function remove(): Promise<void> {
           {{ dialogTitle }}
         </DialogTitle>
         <DialogDescription>
-          {{ isEdit ? 'Измените детали встречи или удалите её.' : 'Запланируйте встречу — она появится в вашем календаре.' }}
+          {{ isEdit ? t('Измените детали встречи или удалите её.') : t('Запланируйте встречу — она появится в вашем календаре.') }}
         </DialogDescription>
       </DialogHeader>
 
-      <p v-if="timezoneLoading" class="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 class="size-3.5 animate-spin" /> Загружаем часовой пояс…</p>
+      <p v-if="timezoneLoading" class="flex items-center gap-2 text-xs text-muted-foreground"><Loader2 class="size-3.5 animate-spin" /> {{ t('Загружаем часовой пояс…') }}</p>
       <Banner v-else-if="timezoneError" tone="danger">
         {{ timezoneError }}
         <template #actions>
@@ -527,12 +528,11 @@ async function remove(): Promise<void> {
             size="xs"
             class="h-6 border-current/30 bg-transparent px-2 text-current hover:border-current/50 hover:bg-current/10"
             @click="initializeForm(true)"
-          >Повторить</Button>
+          >{{ t('Повторить') }}</Button>
         </template>
       </Banner>
-      <p v-else class="text-[11px] text-muted-foreground" data-meeting-timezone>Часовой пояс: {{ calendarTimeZone }}</p>
-      <p v-if="timezoneReady && invitationSource?.fromIcs" class="text-xs leading-relaxed text-muted-foreground" data-invitation-time-source>
-        Дата и время взяты из приглашения<span v-if="invitationSource.sourceTimeZone"> ({{ invitationSource.sourceTimeZone }})</span>. Показаны в вашем часовом поясе ({{ calendarTimeZone }}).
+      <p v-else class="text-[11px] text-muted-foreground" data-meeting-timezone>{{ t('Часовой пояс:') }} {{ calendarTimeZone }}</p>
+      <p v-if="timezoneReady && invitationSource?.fromIcs" class="text-xs leading-relaxed text-muted-foreground" data-invitation-time-source> {{ t('Дата и время взяты из приглашения') }}<span v-if="invitationSource.sourceTimeZone"> ({{ invitationSource.sourceTimeZone }})</span>{{ t('. Показаны в вашем часовом поясе (') }}{{ calendarTimeZone }}).
       </p>
 
       <fieldset v-if="timezoneReady" :disabled="readOnlyMeeting" class="grid gap-4 py-1">
@@ -546,33 +546,29 @@ async function remove(): Promise<void> {
             aria-controls="meeting-invitation-import"
             @click="pasteOpen = !pasteOpen"
           >
-            <ClipboardPaste class="size-3.5 text-muted-foreground" /> {{ pasteOpen ? 'Ссылка или текст приглашения' : 'Добавить из ссылки или приглашения' }}
+            <ClipboardPaste class="size-3.5 text-muted-foreground" /> {{ pasteOpen ? t('Ссылка или текст приглашения') : t('Добавить из ссылки или приглашения') }}
           </Button>
-          <p v-if="invitationText.trim() && !parsed && !parsing" class="text-[11px] text-muted-foreground">Нажмите «Заполнить поля» или очистите текст приглашения.</p>
+          <p v-if="invitationText.trim() && !parsed && !parsing" class="text-[11px] text-muted-foreground">{{ t('Нажмите «Заполнить поля» или очистите текст приглашения.') }}</p>
           <div v-if="pasteOpen" id="meeting-invitation-import" class="space-y-2">
-            <Label for="md-invitation" class="sr-only">Ссылка или текст приглашения</Label>
-            <textarea id="md-invitation" v-model="invitationText" class="min-h-24 w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-xs shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50" placeholder="Вставьте ссылку Телемоста, Zoom или текст приглашения с датой и временем" :disabled="parsing || busy" maxlength="200000"></textarea>
+            <Label for="md-invitation" class="sr-only">{{ t('Ссылка или текст приглашения') }}</Label>
+            <textarea id="md-invitation" v-model="invitationText" class="min-h-24 w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-xs shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50" :placeholder="t('Вставьте ссылку Телемоста, Zoom или текст приглашения с датой и временем')" :disabled="parsing || busy" maxlength="200000"></textarea>
             <div class="flex flex-wrap items-center gap-2">
-              <Button type="button" variant="outline" size="xs" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" :disabled="!invitationText.trim() || parsing || busy" @click="parseInvitation"><Loader2 v-if="parsing" class="size-3.5 animate-spin" /><ClipboardPaste v-else class="size-3.5" /> Заполнить поля</Button>
-              <span v-if="parsed" class="flex items-center gap-1 text-[11px] text-muted-foreground"><Check class="size-3 text-primary" /> {{ parsedPlatform || 'Данные заполнены' }}</span>
+              <Button type="button" variant="outline" size="xs" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" :disabled="!invitationText.trim() || parsing || busy" @click="parseInvitation"><Loader2 v-if="parsing" class="size-3.5 animate-spin" /><ClipboardPaste v-else class="size-3.5" /> {{ t('Заполнить поля') }}</Button>
+              <span v-if="parsed" class="flex items-center gap-1 text-[11px] text-muted-foreground"><Check class="size-3 text-primary" /> {{ parsedPlatform || t('Данные заполнены') }}</span>
             </div>
             <p v-if="parseError" class="text-xs text-destructive" role="alert">{{ parseError }}</p>
-            <p v-else-if="parsed && !form.allDay && !form.startTime" class="text-[11px] text-status-warning-fg" role="status">В приглашении нет времени. Укажите дату и время встречи ниже.</p>
+            <p v-else-if="parsed && !form.allDay && !form.startTime" class="text-[11px] text-status-warning-fg" role="status">{{ t('В приглашении нет времени. Укажите дату и время встречи ниже.') }}</p>
           </div>
         </div>
         <div v-if="suggestion" class="rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
-          {{ suggestion.source === 'mail' ? 'Из письма' : suggestion.source === 'comment' ? 'Из комментария' : 'Из задачи' }}: {{ suggestion.sourceTitle }}
-          <p v-if="!suggestion.startAt && !form.allDay" class="mt-1 text-status-warning-fg">Проверьте название, укажите дату и время.</p>
+          {{ suggestion.source === 'mail' ? t('Из письма') : suggestion.source === 'comment' ? t('Из комментария') : t('Из задачи') }}: {{ suggestion.sourceTitle }}
+          <p v-if="!suggestion.startAt && !form.allDay" class="mt-1 text-status-warning-fg">{{ t('Проверьте название, укажите дату и время.') }}</p>
         </div>
         <!-- Название -->
         <div class="space-y-1.5">
-          <Label for="md-title" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Название
-          </Label>
-          <Input id="md-title" v-model="form.title" placeholder="Например: Созвон с клиентом" />
-          <p v-if="form.title.length > 0 && !titleValid" class="text-[11px] text-destructive">
-            Название обязательно.
-          </p>
+          <Label for="md-title" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Название') }} </Label>
+          <Input id="md-title" v-model="form.title" :placeholder="t('Например: Созвон с клиентом')" />
+          <p v-if="form.title.length > 0 && !titleValid" class="text-[11px] text-destructive"> {{ t('Название обязательно.') }} </p>
         </div>
 
         <!-- Весь день -->
@@ -582,115 +578,104 @@ async function remove(): Promise<void> {
             :disabled="readOnlyField('allDay')"
             @update:model-value="form.allDay = $event === true"
           />
-          <span class="text-sm">Весь день</span>
+          <span class="text-sm">{{ t('Весь день') }}</span>
         </label>
 
         <!-- Начало -->
         <div class="space-y-1.5">
-          <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Начало</Label>
+          <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Начало') }}</Label>
           <div class="grid gap-3" :class="form.allDay ? '' : 'sm:grid-cols-2'">
-            <Input v-model="form.startDate" type="date" aria-label="Дата начала" />
-            <Input v-if="!form.allDay" v-model="form.startTime" type="time" aria-label="Время начала" />
+            <Input v-model="form.startDate" type="date" :aria-label="t('Дата начала')" />
+            <Input v-if="!form.allDay" v-model="form.startTime" type="time" :aria-label="t('Время начала')" />
           </div>
           <p v-if="!startValid && form.startDate.length > 0" class="text-[11px] text-destructive">
-            {{ !form.allDay && !form.startTime ? 'Укажите время начала встречи.' : 'Укажите корректную дату и время начала.' }}
+            {{ !form.allDay && !form.startTime ? t('Укажите время начала встречи.') : t('Укажите корректную дату и время начала.') }}
           </p>
         </div>
 
         <!-- Конец (опционально) -->
         <div class="space-y-1.5">
-          <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Конец <span class="font-normal normal-case text-muted-foreground/70">{{ form.allDay ? '(включительно)' : '(необязательно)' }}</span>
+          <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Конец') }} <span class="font-normal normal-case text-muted-foreground/70">{{ form.allDay ? t('(включительно)') : t('(необязательно)') }}</span>
           </Label>
           <div class="grid gap-3" :class="form.allDay ? '' : 'sm:grid-cols-2'">
-            <Input v-model="form.endDate" type="date" aria-label="Дата окончания" />
-            <Input v-if="!form.allDay" v-model="form.endTime" type="time" aria-label="Время окончания" />
+            <Input v-model="form.endDate" type="date" :aria-label="t('Дата окончания')" />
+            <Input v-if="!form.allDay" v-model="form.endTime" type="time" :aria-label="t('Время окончания')" />
           </div>
           <p v-if="!rangeValid" class="text-[11px] text-destructive">
-            {{ form.allDay ? 'Дата окончания не может быть раньше начала.' : 'Окончание должно быть позже начала.' }}
+            {{ form.allDay ? t('Дата окончания не может быть раньше начала.') : t('Окончание должно быть позже начала.') }}
           </p>
           <p v-else-if="!endValid" class="text-[11px] text-destructive">
-            {{ form.allDay ? 'Проверьте дату окончания.' : 'Укажите дату и время окончания или очистите оба поля.' }}
+            {{ form.allDay ? t('Проверьте дату окончания.') : t('Укажите дату и время окончания или очистите оба поля.') }}
           </p>
-          <p v-else-if="form.allDay" class="text-xs text-muted-foreground">Для одного дня укажите дату начала или оставьте конец пустым.</p>
+          <p v-else-if="form.allDay" class="text-xs text-muted-foreground">{{ t('Для одного дня укажите дату начала или оставьте конец пустым.') }}</p>
         </div>
 
         <div v-if="!isEdit && !suggestion" class="space-y-1.5">
           <div class="grid gap-3 sm:grid-cols-2">
-            <label class="text-xs font-medium">
-              Повтор
-              <select id="md-repeat" v-model="frequency" class="mt-1 h-9 w-full rounded-md border border-input bg-background px-2" :disabled="busy">
-                <option value="">Не повторять</option>
-                <option value="daily">Ежедневно</option>
-                <option value="weekly">Еженедельно</option>
-                <option value="monthly">Ежемесячно</option>
+            <label class="text-xs font-medium"> {{ t('Повтор') }} <select id="md-repeat" v-model="frequency" class="mt-1 h-9 w-full rounded-md border border-input bg-background px-2" :disabled="busy">
+                <option value="">{{ t('Не повторять') }}</option>
+                <option value="daily">{{ t('Ежедневно') }}</option>
+                <option value="weekly">{{ t('Еженедельно') }}</option>
+                <option value="monthly">{{ t('Ежемесячно') }}</option>
               </select>
             </label>
-            <label v-if="frequency" class="text-xs font-medium">
-              Всего встреч
-              <select id="md-repeat-count" v-model.number="repeatCount" class="mt-1 h-9 w-full rounded-md border border-input bg-background px-2" :disabled="busy">
+            <label v-if="frequency" class="text-xs font-medium"> {{ t('Всего встреч') }} <select id="md-repeat-count" v-model.number="repeatCount" class="mt-1 h-9 w-full rounded-md border border-input bg-background px-2" :disabled="busy">
                 <option v-for="n in 11" :key="n" :value="n + 1">{{ n + 1 }}</option>
               </select>
             </label>
           </div>
-          <p v-if="frequency" class="text-xs text-muted-foreground">
-            В число встреч входит первая. Каждую можно изменить или удалить отдельно.
-            <template v-if="frequency === 'monthly'">Если такой даты в месяце нет, встреча пройдёт в последний день месяца.</template>
-            <template v-if="staffMeeting && participantIds.length">Участники получат отдельное уведомление о каждой встрече.</template>
+          <p v-if="frequency" class="text-xs text-muted-foreground"> {{ t('В число встреч входит первая. Каждую можно изменить или удалить отдельно.') }} <template v-if="frequency === 'monthly'">{{ t('Если такой даты в месяце нет, встреча пройдёт в последний день месяца.') }}</template>
+            <template v-if="staffMeeting && participantIds.length">{{ t('Участники получат отдельное уведомление о каждой встрече.') }}</template>
           </p>
         </div>
 
         <!-- Место -->
         <div class="space-y-1.5">
           <Label for="md-location" class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            <MapPin class="size-3.5" /> Место или ссылка <span class="font-normal normal-case text-muted-foreground/70">(необязательно)</span>
+            <MapPin class="size-3.5" /> {{ t('Место или ссылка') }} <span class="font-normal normal-case text-muted-foreground/70">{{ t('(необязательно)') }}</span>
           </Label>
-          <Input id="md-location" v-model="form.location" :disabled="readOnlyField('location')" placeholder="Адрес, ссылка или переговорная" />
+          <Input id="md-location" v-model="form.location" :disabled="readOnlyField('location')" :placeholder="t('Адрес, ссылка или переговорная')" />
         </div>
       </fieldset>
       <section v-if="staffMeeting" class="space-y-2 rounded-lg border border-border p-3">
-        <Button type="button" size="sm" variant="outline" :aria-expanded="crmOpen" @click="openCrm">{{ crmOpen ? 'Скрыть участников и связь' : 'Участники, ответы и связь с CRM' }}</Button>
+        <Button type="button" size="sm" variant="outline" :aria-expanded="crmOpen" @click="openCrm">{{ crmOpen ? t('Скрыть участников и связь') : t('Участники, ответы и связь с CRM') }}</Button>
         <template v-if="crmOpen">
-          <p v-if="participantsLoading" role="status" class="text-xs">Загружаем участников…</p>
+          <p v-if="participantsLoading" role="status" class="text-xs">{{ t('Загружаем участников…') }}</p>
           <p v-if="participantsError" role="alert" class="text-xs text-destructive">{{ participantsError }}</p>
           <template v-if="crmLoaded && readOnlyMeeting">
             <p v-if="agenda" class="whitespace-pre-wrap break-words text-sm">{{ agenda }}</p>
-            <p v-if="reminder && !form.allDay" class="text-xs">Напоминание за {{ reminder }} мин.</p>
+            <p v-if="reminder && !form.allDay" class="text-xs">{{ t('Напоминание за') }} {{ reminder }} {{ t('мин.') }}</p>
             <p v-for="guest in contacts" :key="guest.id" class="text-xs">{{ guest.title }} · {{ responseLabels[guest.response] }}</p>
           </template>
           <fieldset v-if="crmLoaded && !readOnlyMeeting" :disabled="busy || participantsLoading" class="min-w-0 space-y-2">
-            <label class="block text-xs">Повестка
-              <textarea id="md-agenda" v-model="agenda" maxlength="4000" rows="2" class="mt-1 w-full resize-y rounded border border-input bg-background p-2 text-sm" />
+            <label class="block text-xs">{{ t('Повестка') }} <textarea id="md-agenda" v-model="agenda" maxlength="4000" rows="2" class="mt-1 w-full resize-y rounded border border-input bg-background p-2 text-sm" />
             </label>
-            <label v-if="!form.allDay" class="block text-xs">Напомнить за столько минут до начала
-              <input id="md-reminder" v-model.number="reminder" type="number" min="1" max="10080" step="1" placeholder="Без напоминания"
+            <label v-if="!form.allDay" class="block text-xs">{{ t('Напомнить за столько минут до начала') }} <input id="md-reminder" v-model.number="reminder" type="number" min="1" max="10080" step="1" :placeholder="t('Без напоминания')"
                 class="mt-1 h-9 w-full rounded border border-input bg-background px-2 text-sm" />
             </label>
-            <p v-if="!reminderValid" class="text-xs text-destructive" role="alert">Укажите от 1 до 10 080 минут или очистите поле.</p>
-            <p v-else-if="form.allDay" class="text-xs text-muted-foreground">Для напоминания задайте время начала.</p>
-            <p v-else-if="reminder" class="text-xs text-muted-foreground">Напоминание получат организатор и сотрудники, которые не отказались от встречи.</p>
-            <label class="block text-xs">Связать с записью
-              <select id="md-link-type" v-model="linkedType" class="mt-1 h-8 w-full rounded border border-input bg-background px-2" @change="selectLink(null)">
-                <option value="deal">Сделка</option><option value="counterparty">Контрагент</option><option value="contact">Контакт</option><option value="task">Задача</option><option value="contract">Договор</option><option value="project">Проект</option>
+            <p v-if="!reminderValid" class="text-xs text-destructive" role="alert">{{ t('Укажите от 1 до 10 080 минут или очистите поле.') }}</p>
+            <p v-else-if="form.allDay" class="text-xs text-muted-foreground">{{ t('Для напоминания задайте время начала.') }}</p>
+            <p v-else-if="reminder" class="text-xs text-muted-foreground">{{ t('Напоминание получат организатор и сотрудники, которые не отказались от встречи.') }}</p>
+            <label class="block text-xs">{{ t('Связать с записью') }} <select id="md-link-type" v-model="linkedType" class="mt-1 h-8 w-full rounded border border-input bg-background px-2" @change="selectLink(null)">
+                <option value="deal">{{ t('Сделка') }}</option><option value="counterparty">{{ t('Контрагент') }}</option><option value="contact">{{ t('Контакт') }}</option><option value="task">{{ t('Задача') }}</option><option value="contract">{{ t('Договор') }}</option><option value="project">{{ t('Проект') }}</option>
               </select>
             </label>
             <RecordRefPicker :key="linkedType" :object-type-key="linkedType" :value="linkedId" @pick="selectLink" @open="emit('open-record', $event)" />
             <div v-if="canPublish" class="space-y-2 rounded-md bg-muted/40 p-2">
-              <label class="block text-xs">Добавить итог встречи в ленту сделки №{{ linkedId }}
-                <textarea id="md-outcome" v-model="outcome" rows="2" maxlength="4000" placeholder="Оставьте пустым, чтобы ничего не публиковать"
+              <label class="block text-xs">{{ t('Добавить итог встречи в ленту сделки №') }}{{ linkedId }}
+                <textarea id="md-outcome" v-model="outcome" rows="2" maxlength="4000" :placeholder="t('Оставьте пустым, чтобы ничего не публиковать')"
                   class="mt-1 w-full resize-y rounded border border-input bg-background p-2 text-sm" />
               </label>
-              <p class="text-xs text-muted-foreground">При сохранении итог увидят все, кому доступна сделка.</p>
-              <label class="block text-xs">Новая дата следующего касания
-                <input id="md-next-contact" v-model="nextContact" type="date" class="mt-1 h-9 w-full rounded border border-input bg-background px-2 text-sm" />
+              <p class="text-xs text-muted-foreground">{{ t('При сохранении итог увидят все, кому доступна сделка.') }}</p>
+              <label class="block text-xs">{{ t('Новая дата следующего касания') }} <input id="md-next-contact" v-model="nextContact" type="date" class="mt-1 h-9 w-full rounded border border-input bg-background px-2 text-sm" />
               </label>
-              <p v-if="nextContact && !outcome.trim()" class="text-xs text-destructive">Для изменения даты укажите итог встречи.</p>
+              <p v-if="nextContact && !outcome.trim()" class="text-xs text-destructive">{{ t('Для изменения даты укажите итог встречи.') }}</p>
             </div>
-            <p class="pt-2 text-xs font-medium">Контакты клиента</p>
-            <p class="text-xs text-muted-foreground">Ответ отмечает организатор. Контактам не отправляются письма и уведомления.</p>
+            <p class="pt-2 text-xs font-medium">{{ t('Контакты клиента') }}</p>
+            <p class="text-xs text-muted-foreground">{{ t('Ответ отмечает организатор. Контактам не отправляются письма и уведомления.') }}</p>
             <div v-for="guest in contacts" :key="guest.id" class="flex flex-wrap items-center gap-2 text-xs">
               <span class="min-w-0 flex-1 break-words">{{ guest.title }}</span>
-              <select v-model="guest.response" :aria-label="'Ответ контакта ' + guest.title"
+              <select v-model="guest.response" :aria-label="t('Ответ контакта ') + guest.title"
                 class="h-8 rounded border border-input bg-background px-2" @change="contactsDirty = true">
                 <option v-for="(label, code) in responseLabels" :key="code" :value="code">{{ label }}</option>
               </select>
@@ -698,23 +683,23 @@ async function remove(): Promise<void> {
                 type="button"
                 variant="destructive-soft"
                 size="xs"
-                :aria-label="'Убрать контакт ' + guest.title"
+                :aria-label="t('Убрать контакт ') + guest.title"
                 @click="contacts = contacts.filter(item => item.id !== guest.id); contactsDirty = true"
-              >Убрать</Button>
+              >{{ t('Убрать') }}</Button>
             </div>
             <RecordRefPicker v-if="contacts.length < 50" object-type-key="contact" :value="null" @pick="addContact" @open="emit('open-record', $event)" />
-            <p class="pt-2 text-xs font-medium">Участники встречи</p>
+            <p class="pt-2 text-xs font-medium">{{ t('Участники встречи') }}</p>
             <label v-for="candidate in candidates.filter(person => person.id !== currentUser?.id)" :key="candidate.id" class="flex items-center gap-2 text-xs">
               <input type="checkbox" :checked="participantIds.includes(candidate.id)" @change="selectParticipant(candidate.id, ($event.target as HTMLInputElement).checked)" /> {{ candidate.name }}
             </label>
-            <p class="text-[11px] text-muted-foreground">При сохранении участники получат внутреннее приглашение. Письма отправляются отдельной кнопкой.</p>
+            <p class="text-[11px] text-muted-foreground">{{ t('При сохранении участники получат внутреннее приглашение. Письма отправляются отдельной кнопкой.') }}</p>
           </fieldset>
           <div v-for="participant in participants" :key="participant.id" class="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span>{{ participant.name }} · {{ responseLabels[participant.response] || participant.response }}</span>
-            <ButtonGroup v-if="participant.id === currentUser?.id" aria-label="Ответ на приглашение">
-              <Button type="button" size="sm" variant="outline" :selected="participant.response === 'accepted'" :disabled="participantsLoading" @click="respond('accepted')">Принять</Button>
-              <Button type="button" size="sm" variant="outline" :selected="participant.response === 'tentative'" :disabled="participantsLoading" @click="respond('tentative')">Под вопросом</Button>
-              <Button type="button" size="sm" variant="outline" :selected="participant.response === 'declined'" :disabled="participantsLoading" @click="respond('declined')">Отклонить</Button>
+            <ButtonGroup v-if="participant.id === currentUser?.id" :aria-label="t('Ответ на приглашение')">
+              <Button type="button" size="sm" variant="outline" :selected="participant.response === 'accepted'" :disabled="participantsLoading" @click="respond('accepted')">{{ t('Принять') }}</Button>
+              <Button type="button" size="sm" variant="outline" :selected="participant.response === 'tentative'" :disabled="participantsLoading" @click="respond('tentative')">{{ t('Под вопросом') }}</Button>
+              <Button type="button" size="sm" variant="outline" :selected="participant.response === 'declined'" :disabled="participantsLoading" @click="respond('declined')">{{ t('Отклонить') }}</Button>
             </ButtonGroup>
           </div>
         </template>
@@ -725,12 +710,9 @@ async function remove(): Promise<void> {
         <div class="flex flex-wrap items-center gap-2">
           <Button type="button" variant="outline" size="sm" :disabled="downloading" @click="downloadIcs">
             <Loader2 v-if="downloading" class="size-4 animate-spin" />
-            <Download v-else class="size-4" />
-            Скачать .ics
-          </Button>
+            <Download v-else class="size-4" /> {{ t('Скачать .ics') }} </Button>
           <Button v-if="staffMeeting" type="button" variant="outline" size="sm" :selected="inviteOpen" :aria-expanded="inviteOpen" @click="inviteOpen = !inviteOpen">
-            <Send class="size-4" /> Пригласить сотрудников
-          </Button>
+            <Send class="size-4" /> {{ t('Пригласить сотрудников') }} </Button>
         </div>
 
         <div v-if="staffMeeting && inviteOpen" class="space-y-2 border-t pt-2">
@@ -744,17 +726,13 @@ async function remove(): Promise<void> {
               <span class="shrink-0 text-[11px] text-muted-foreground">{{ c.email }}</span>
             </label>
           </div>
-          <p v-else class="text-[11px] text-muted-foreground">
-            Нет сотрудников с адресами почты. Заполните e-mail в Админ → Пользователи.
-          </p>
-          <Input v-model="inviteNote" placeholder="Комментарий к приглашению (необязательно)" class="h-8 text-sm" />
+          <p v-else class="text-[11px] text-muted-foreground"> {{ t('Нет сотрудников с адресами почты. Заполните e-mail в Админ → Пользователи.') }} </p>
+          <Input v-model="inviteNote" :placeholder="t('Комментарий к приглашению (необязательно)')" class="h-8 text-sm" />
           <div class="flex items-center justify-end gap-2">
             <span v-if="inviteInfo" class="mr-auto text-[11px] text-muted-foreground">{{ inviteInfo }}</span>
             <Button type="button" variant="default" size="sm" :disabled="!selectedIds.length || inviting" @click="sendInvites">
               <Loader2 v-if="inviting" class="size-4 animate-spin" />
-              <Send v-else class="size-4" />
-              Отправить приглашение
-            </Button>
+              <Send v-else class="size-4" /> {{ t('Отправить приглашение') }} </Button>
           </div>
         </div>
       </div>
@@ -769,13 +747,11 @@ async function remove(): Promise<void> {
           @click="remove"
         >
           <Loader2 v-if="deleting" class="size-4 animate-spin" />
-          <Trash2 v-else class="size-4" />
-          Удалить
-        </Button>
+          <Trash2 v-else class="size-4" /> {{ t('Удалить') }} </Button>
         <span v-else></span>
 
         <div class="flex items-center gap-2">
-          <Button type="button" variant="outline" size="default" :disabled="busy || deleting || parsing" @click="close">Отмена</Button>
+          <Button type="button" variant="outline" size="default" :disabled="busy || deleting || parsing" @click="close">{{ t('Отмена') }}</Button>
           <Button type="button" variant="default" size="default" :disabled="!canSubmit" @click="submit">
             <Loader2 v-if="busy" class="size-4 animate-spin" />
             <Save v-else class="size-4" />

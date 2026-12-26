@@ -18,6 +18,7 @@ import { makeLimiter } from '../security/rate-limit.js';
 import { clientIp, recordAuthEvent } from '../security/login-guard.js';
 import { sendStoredFile } from '../files/send-stored.js';
 import { log } from '../logger.js';
+import { t } from '@avateam/shared';
 
 const lgAudit = log('audit');
 
@@ -74,7 +75,7 @@ channelsRouter.get(
   requireAuth,
   wrap(async (req, res) => {
     if (!viewerOf(req).isStaff) {
-      res.status(403).json({ error: 'Доступно сотрудникам' });
+      res.status(403).json({ error: t('Доступно сотрудникам') });
       return;
     }
     res.json(channelStatuses(await collectChannelHealth()));
@@ -113,7 +114,7 @@ const handlingSchema = z.object({
 channelsRouter.get('/inbound/queue', requireAuth, wrap(async (req, res) => {
   const query = queueQuerySchema.parse(req.query);
   if (query.from && query.to && Date.parse(query.from) > Date.parse(query.to)) {
-    res.status(400).json({ error: 'Начало периода должно быть не позже окончания' }); return;
+    res.status(400).json({ error: t('Начало периода должно быть не позже окончания') }); return;
   }
   res.json(await listCommunicationQueue(viewerOf(req), query));
 }));
@@ -129,8 +130,8 @@ const RECORDING_REFUSAL = { none: 'Запись разговора не вела
 channelsRouter.get('/inbound/calls/:actionId/recording', requireAuth, wrap(async (req, res) => {
   const actionId = queueActionId.parse(req.params.actionId);
   const access = await callRecordingFor(viewerOf(req), actionId);
-  if (access.kind === 'missing') { res.status(404).json({ error: 'Звонок не найден' }); return; }
-  if (access.kind === 'forbidden') { res.status(403).json({ error: 'Нет доступа к записи разговора' }); return; }
+  if (access.kind === 'missing') { res.status(404).json({ error: t('Звонок не найден') }); return; }
+  if (access.kind === 'forbidden') { res.status(403).json({ error: t('Нет доступа к записи разговора') }); return; }
   if (access.kind === 'unavailable') { res.status(409).json({ error: RECORDING_REFUSAL[access.status], status: access.status }); return; }
   const ip = clientIp(req);
   const userId = req.auth!.userId;
@@ -155,10 +156,10 @@ channelsRouter.get('/inbound/calls/:actionId/recording', requireAuth, wrap(async
 channelsRouter.post('/inbound/calls/:actionId/recording/retry', requireAuth, makeLimiter(60_000, 10), wrap(async (req, res) => {
   const viewer = viewerOf(req); const actionId = queueActionId.parse(req.params.actionId);
   const access = await callRecordingFor(viewer, actionId);
-  if (access.kind === 'missing') { res.status(404).json({ error: 'Звонок не найден' }); return; }
-  if (access.kind === 'forbidden' || String(viewer.role) === 'auditor') { res.status(403).json({ error: 'Нет доступа к записи разговора' }); return; }
+  if (access.kind === 'missing') { res.status(404).json({ error: t('Звонок не найден') }); return; }
+  if (access.kind === 'forbidden' || String(viewer.role) === 'auditor') { res.status(403).json({ error: t('Нет доступа к записи разговора') }); return; }
   if (access.kind !== 'unavailable' || access.status !== 'failed' || !(await retryCallRecording(actionId))) {
-    res.status(409).json({ error: 'Повтор не нужен: запись уже получена, ещё ожидается или не велась' }); return;
+    res.status(409).json({ error: t('Повтор не нужен: запись уже получена, ещё ожидается или не велась') }); return;
   }
   res.status(202).json({ ok: true, status: 'pending' });
   // Скачивание — после ответа: оно идёт до двух минут. Не получится здесь — подхватит фоновый прогон.
@@ -198,7 +199,7 @@ channelsRouter.post('/inbound/queue/:actionId/handling', requireAuth, wrap(async
  */
 function notInProduction(req: Request, res: Response, next: NextFunction): void {
   if (process.env.NODE_ENV === 'production') {
-    res.status(404).json({ error: `Маршрут не найден: ${req.method} ${req.originalUrl.split('?')[0]}` });
+    res.status(404).json({ error: t('Маршрут не найден: {v0} {v1}', { v0: req.method, v1: req.originalUrl.split('?')[0] }) });
     return;
   }
   next();
@@ -232,7 +233,7 @@ channelsRouter.post(
     if (!isChannel(channel)) {
       return res
         .status(400)
-        .json({ error: `Неизвестный канал «${channel}»`, allowed: CHANNELS });
+        .json({ error: t('Неизвестный канал «{v0}»', { v0: channel }), allowed: CHANNELS });
     }
     const body = inboundBodySchema.parse(req.body);
     const msg: InboundMessage = { channel, ...body };

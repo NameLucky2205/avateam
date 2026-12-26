@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 /**
  * Загрузка экрана, у которого есть главная часть и необязательные.
  *
@@ -35,7 +36,7 @@ export function partialLoad(): PartialLoad {
     },
     message(): string | null {
       if (!failed.length) return null;
-      return `Не загрузилось: ${failed.join(', ')}. Остальное на экране — обновите страницу, чтобы повторить.`;
+      return t('Не загрузилось: {v0}. Остальное на экране — обновите страницу, чтобы повторить.', { v0: failed.join(', ') });
     },
   };
 }

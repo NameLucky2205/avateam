@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input';
 import { ddmm, milestoneForecast, tasksText } from './backlog-rows';
 import { releaseOption } from './product-release';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   open: boolean;
@@ -49,41 +50,39 @@ function submit(): void {
 <template>
   <Dialog :open="open" @update:open="(v) => emit('update:open', v)">
     <DialogContent class="sm:max-w-lg">
-      <DialogHeader><DialogTitle>{{ releases?.length ? 'В веху или релиз' : 'В какую веху' }} · {{ subject }}</DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle>{{ releases?.length ? t('В веху или релиз') : t('В какую веху') }} · {{ subject }}</DialogTitle></DialogHeader>
       <form id="backlog-milestone-form" class="flex flex-col gap-3 text-sm" @submit.prevent="submit">
-        <div class="flex max-h-72 flex-col gap-1 overflow-y-auto" role="radiogroup" aria-label="Веха">
+        <div class="flex max-h-72 flex-col gap-1 overflow-y-auto" role="radiogroup" :aria-label="t('Веха')">
           <label v-for="m in milestones" :key="m.id" class="flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent/50">
             <input v-model="picked" type="radio" name="backlog-milestone" class="mt-0.5 accent-primary" :value="m.id" :data-test="`milestone-${m.id}`" />
             <span class="min-w-0 flex-1">
-              <span class="block truncate font-medium">{{ m.title }}{{ m.dueAt ? ` · до ${ddmm(m.dueAt)}` : '' }}</span>
+              <span class="block truncate font-medium">{{ m.title }}{{ m.dueAt ? t(' · до {v0}', { v0: ddmm(m.dueAt) }) : '' }}</span>
               <span class="block text-xs text-muted-foreground">{{ tasksText(m.openTasks) }} · {{ milestoneForecast(m, velocity).text }}</span>
             </span>
           </label>
           <label v-if="currentId != null" class="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent/50">
-            <input v-model="picked" type="radio" name="backlog-milestone" class="accent-primary" value="none" data-test="milestone-none" /> Без вехи
-          </label>
+            <input v-model="picked" type="radio" name="backlog-milestone" class="accent-primary" value="none" data-test="milestone-none" /> {{ t('Без вехи') }} </label>
           <label class="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 hover:bg-accent/50">
-            <input v-model="picked" type="radio" name="backlog-milestone" class="accent-primary" value="new" data-test="milestone-new" /> Новая веха
-          </label>
+            <input v-model="picked" type="radio" name="backlog-milestone" class="accent-primary" value="new" data-test="milestone-new" /> {{ t('Новая веха') }} </label>
         </div>
         <div v-if="picked === 'new'" class="flex flex-wrap gap-2">
-          <Input v-model="title" class="min-w-40 flex-1" maxlength="200" aria-label="Название вехи" placeholder="Что должно получиться" data-test="milestone-title" />
-          <label class="flex items-center gap-2 text-muted-foreground">до <Input v-model="dueAt" type="date" class="w-40" data-test="milestone-due" /></label>
+          <Input v-model="title" class="min-w-40 flex-1" maxlength="200" :aria-label="t('Название вехи')" :placeholder="t('Что должно получиться')" data-test="milestone-title" />
+          <label class="flex items-center gap-2 text-muted-foreground">{{ t('до') }} <Input v-model="dueAt" type="date" class="w-40" data-test="milestone-due" /></label>
         </div>
-        <div v-if="releases?.length" class="flex max-h-52 flex-col gap-1 overflow-y-auto border-t border-border pt-2" role="radiogroup" aria-label="Релиз продукта">
-          <p class="px-2 text-xs font-medium text-muted-foreground" data-test="milestone-releases">Или в релиз продукта «{{ releases[0]!.productName }}» — веха не изменится</p>
+        <div v-if="releases?.length" class="flex max-h-52 flex-col gap-1 overflow-y-auto border-t border-border pt-2" role="radiogroup" :aria-label="t('Релиз продукта')">
+          <p class="px-2 text-xs font-medium text-muted-foreground" data-test="milestone-releases">{{ t('Или в релиз продукта «') }}{{ releases[0]!.productName }}{{ t('» — веха не изменится') }}</p>
           <label v-for="r in releases" :key="`release-${r.id}`" class="flex cursor-pointer items-start gap-2 rounded-md px-2 py-1.5 hover:bg-accent/50">
             <input v-model="picked" type="radio" name="backlog-milestone" class="mt-0.5 accent-primary" :value="`release-${r.id}`" :data-test="`release-${r.id}`" />
             <span class="min-w-0 flex-1">
               <span class="block truncate font-medium">{{ releaseOption(r) }}</span>
-              <span v-if="r.id === currentReleaseId" class="block text-xs text-muted-foreground">задача уже в этом релизе</span>
+              <span v-if="r.id === currentReleaseId" class="block text-xs text-muted-foreground">{{ t('задача уже в этом релизе') }}</span>
             </span>
           </label>
         </div>
       </form>
       <DialogFooter>
-        <Button type="button" variant="outline" @click="emit('update:open', false)">Отмена</Button>
-        <Button type="submit" form="backlog-milestone-form" data-test="milestone-submit" :disabled="!ready || submitting">{{ submitting ? 'Сохраняем…' : picked === 'new' ? 'Завести и назначить' : 'Назначить' }}</Button>
+        <Button type="button" variant="outline" @click="emit('update:open', false)">{{ t('Отмена') }}</Button>
+        <Button type="submit" form="backlog-milestone-form" data-test="milestone-submit" :disabled="!ready || submitting">{{ submitting ? t('Сохраняем…') : picked === 'new' ? t('Завести и назначить') : t('Назначить') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

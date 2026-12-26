@@ -24,6 +24,7 @@ import { popupPosition } from './popup-position';
 import { Bold, Italic, List, ListOrdered, Code, Quote } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Toolbar, ToolbarGroup } from '@/components/ui/toolbar';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   users: readonly MentionUser[];
@@ -253,7 +254,7 @@ editor.value = new Editor({
   editorProps: {
     attributes: {
       class: 'min-h-[72px] px-3 py-2 text-sm focus:outline-none',
-      'data-placeholder': props.placeholder ?? 'Написать комментарий… «/» — блоки, «@» — человек, «#» — запись',
+      'data-placeholder': props.placeholder ?? t('Написать комментарий… «/» — блоки, «@» — человек, «#» — запись'),
     },
     handleKeyDown: (_view, event) => {
       // Ctrl/Cmd+Enter отправляет — привычно по всем почтовым клиентам.
@@ -317,18 +318,18 @@ watch(() => props.users, () => undefined);
     <Toolbar
       v-if="editor"
       variant="plain"
-      aria-label="Форматирование комментария"
+      :aria-label="t('Форматирование комментария')"
       class="gap-0.5 border-b border-border px-1.5 py-1"
     >
       <ToolbarGroup class="gap-0.5">
         <Button
           v-for="btn in [
-            { icon: Bold, title: 'Жирный', is: 'bold', run: () => editor?.chain().focus().toggleBold().run() },
-            { icon: Italic, title: 'Курсив', is: 'italic', run: () => editor?.chain().focus().toggleItalic().run() },
-            { icon: List, title: 'Список', is: 'bulletList', run: () => editor?.chain().focus().toggleBulletList().run() },
-            { icon: ListOrdered, title: 'Нумерованный список', is: 'orderedList', run: () => editor?.chain().focus().toggleOrderedList().run() },
-            { icon: Code, title: 'Код', is: 'code', run: () => editor?.chain().focus().toggleCode().run() },
-            { icon: Quote, title: 'Цитата', is: 'blockquote', run: () => editor?.chain().focus().toggleBlockquote().run() },
+            { icon: Bold, title: t('Жирный'), is: 'bold', run: () => editor?.chain().focus().toggleBold().run() },
+            { icon: Italic, title: t('Курсив'), is: 'italic', run: () => editor?.chain().focus().toggleItalic().run() },
+            { icon: List, title: t('Список'), is: 'bulletList', run: () => editor?.chain().focus().toggleBulletList().run() },
+            { icon: ListOrdered, title: t('Нумерованный список'), is: 'orderedList', run: () => editor?.chain().focus().toggleOrderedList().run() },
+            { icon: Code, title: t('Код'), is: 'code', run: () => editor?.chain().focus().toggleCode().run() },
+            { icon: Quote, title: t('Цитата'), is: 'blockquote', run: () => editor?.chain().focus().toggleBlockquote().run() },
           ]"
           :key="btn.title"
           type="button"
@@ -345,7 +346,7 @@ watch(() => props.users, () => undefined);
           <component :is="btn.icon" class="size-3.5" />
         </Button>
       </ToolbarGroup>
-      <span class="ml-auto pr-1 text-xs text-muted-foreground">/ — блоки · @ — человек · # — запись</span>
+      <span class="ml-auto pr-1 text-xs text-muted-foreground">{{ t('/ — блоки · @ — человек · # — запись') }}</span>
     </Toolbar>
 
     <EditorContent :editor="editor" />

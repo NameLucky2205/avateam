@@ -1,9 +1,10 @@
 import { localDateInput } from './dev-dates';
 import type { ProductRelease } from '../api/dev-product-releases';
 import type { GoalInput, RoadmapProject } from '../api/dev-roadmap';
+import { i18n, intlLocale, t } from '@/i18n';
 
 export const goalStates: Record<GoalInput['state'], string> = {
-  planned: 'Запланирована', active: 'В работе', achieved: 'Достигнута', cancelled: 'Отменена',
+  planned: i18n('Запланирована'), active: i18n('В работе'), achieved: i18n('Достигнута'), cancelled: i18n('Отменена'),
 };
 export type Scale = 'months' | 'quarters';
 const dayMs = 86_400_000;
@@ -26,8 +27,8 @@ export function timeline(anchor: Date, scale: Scale) {
   const x = (v: string) => (localDayNumber(v) - firstDay) / days * 100;
   const ticks = Array.from({ length: count }, (_, i) => ({
     label: scale === 'months'
-      ? tick(i).toLocaleDateString('ru-RU', { month: 'short', year: 'numeric' })
-      : `${Math.floor(tick(i).getMonth() / 3) + 1} кв. ${tick(i).getFullYear()}`,
+      ? tick(i).toLocaleDateString(intlLocale(), { month: 'short', year: 'numeric' })
+      : t('{v0} кв. {v1}', { v0: Math.floor(tick(i).getMonth() / 3) + 1, v1: tick(i).getFullYear() }),
     x: (day(i) - firstDay) / days * 100,
     width: (day(i + 1) - day(i)) / days * 100,
   }));

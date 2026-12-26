@@ -8,6 +8,7 @@ import {
   GlassIcon, glassIconForKey,
 } from '@/components/icons';
 import { formatDeadline } from './overview-format';
+import { t } from '@/i18n';
 
 const props = defineProps<{ deadlines: OverviewDeadline[] }>();
 const emit = defineEmits<{
@@ -51,8 +52,8 @@ const items = computed(() =>
   <Card class="p-5">
     <div class="mb-4 flex items-center gap-2.5">
       <GlassIcon name="calendar" :size="22" />
-      <h3 class="text-sm font-semibold text-foreground">Срок в ближайшие 7 дней</h3>
-      <Button type="button" variant="link" size="xs" class="ml-auto h-auto min-h-6 shrink-0 px-1.5 py-0 text-xs" @click="emit('all')">Все →</Button>
+      <h3 class="text-sm font-semibold text-foreground">{{ t('Срок в ближайшие 7 дней') }}</h3>
+      <Button type="button" variant="link" size="xs" class="ml-auto h-auto min-h-6 shrink-0 px-1.5 py-0 text-xs" @click="emit('all')">{{ t('Все →') }}</Button>
     </div>
 
     <ul v-if="items.length" class="space-y-1">
@@ -64,7 +65,7 @@ const items = computed(() =>
           @click="emit('open-record', d.id)"
         >
           <GlassIcon :name="glassIconForKey(d.objectTypeKey, 'tasks')" :size="22" />
-          <span class="min-w-0 flex-1 truncate text-xs font-medium text-foreground">{{ d.title || 'Без названия' }}</span>
+          <span class="min-w-0 flex-1 truncate text-xs font-medium text-foreground">{{ d.title || t('Без названия') }}</span>
           <span :class="['shrink-0 text-xs tabular-nums', URGENCY_CLASS[d.urgency]]">
             {{ formatDeadline(d.dueAt) }}
           </span>
@@ -72,9 +73,7 @@ const items = computed(() =>
       </li>
     </ul>
 
-    <p v-else class="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
-      Ближайшая неделя свободна. Проверьте сроки у открытых задач.
-      <Button type="button" variant="link" size="xs" class="h-auto min-h-6 px-1 py-0 text-xs" @click="emit('browse')">Открыть задачи →</Button>
+    <p v-else class="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground"> {{ t('Ближайшая неделя свободна. Проверьте сроки у открытых задач.') }} <Button type="button" variant="link" size="xs" class="h-auto min-h-6 px-1 py-0 text-xs" @click="emit('browse')">{{ t('Открыть задачи →') }}</Button>
     </p>
   </Card>
 </template>

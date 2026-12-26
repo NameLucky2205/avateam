@@ -12,6 +12,7 @@ import {
   TASK_RESOLUTION_OPTIONS,
   type TaskResolution,
 } from './task-resolution';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   recordId: number;
@@ -37,7 +38,7 @@ const foundText = computed<string>(() => (typeof props.foundInRelease === 'strin
 const fixedText = computed<string>(() => (typeof props.fixedInRelease === 'string' ? props.fixedInRelease : ''));
 const datalistId = computed<string>(() => `dev-releases-list-${props.recordId}`);
 
-const resolutionChoices = TASK_RESOLUTION_OPTIONS.map((opt) => ({ value: opt.value as TaskResolution | null, label: opt.label }));
+const resolutionChoices = TASK_RESOLUTION_OPTIONS.map((opt) => ({ value: opt.value as TaskResolution | null, label: t(opt.label) }));
 
 function onCloseSelect(val: TaskResolution | null): void {
   if (isTaskResolution(val)) {
@@ -58,10 +59,9 @@ function commitRelease(field: 'foundInRelease' | 'fixedInRelease', raw: string):
   <div v-if="isClosed || mayChange" class="flex items-center gap-3" data-test="resolution-row">
     <span
       class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground"
-      title="Итог закрытия задачи: Сделано, Не будем, Дубль или Не воспроизводится"
+      :title="t('Итог закрытия задачи: Сделано, Не будем, Дубль или Не воспроизводится')"
     >
-      <CheckCircle2 class="size-3.5" /> Итог
-    </span>
+      <CheckCircle2 class="size-3.5" /> {{ t('Итог') }} </span>
 
     <template v-if="isClosed">
       <span v-if="mayChange" class="flex flex-wrap items-center gap-1" data-test="resolution-picker">
@@ -79,7 +79,7 @@ function commitRelease(field: 'foundInRelease' | 'fixedInRelease', raw: string):
             ? ''
             : 'border-transparent bg-muted text-muted-foreground hover:text-foreground'"
           @click="emit('set-resolution', opt.value)"
-        >{{ opt.label }}</Button>
+        >{{ t(opt.label) }}</Button>
       </span>
       <span v-else class="text-sm text-muted-foreground" data-test="resolution-readonly">
         {{ resolutionLabel(currentResolution) }}
@@ -89,8 +89,8 @@ function commitRelease(field: 'foundInRelease' | 'fixedInRelease', raw: string):
     <template v-else>
       <DevSelect
         data-test="close-with-resolution"
-        aria-label="Закрыть задачу с итогом"
-        placeholder="Закрыть с итогом…"
+        :aria-label="t('Закрыть задачу с итогом')"
+        :placeholder="t('Закрыть с итогом…')"
         class="h-7 w-auto border-control bg-background px-2 text-xs text-muted-foreground"
         :options="resolutionChoices"
         :model-value="null"
@@ -103,10 +103,9 @@ function commitRelease(field: 'foundInRelease' | 'fixedInRelease', raw: string):
   <div class="flex items-center gap-3" data-test="found-in-release-row">
     <span
       class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground"
-      title="Версия или веха, в которой обнаружен дефект (отчёт «Что сломали»)"
+      :title="t('Версия или веха, в которой обнаружен дефект (отчёт «Что сломали»)')"
     >
-      <Flag class="size-3.5" /> Найдено в
-    </span>
+      <Flag class="size-3.5" /> {{ t('Найдено в') }} </span>
     <input
       v-if="mayEdit"
       type="text"
@@ -114,9 +113,9 @@ function commitRelease(field: 'foundInRelease' | 'fixedInRelease', raw: string):
       :list="datalistId"
       :value="foundText"
       data-test="found-in-release-input"
-      aria-label="Найдено в релизе"
+      :aria-label="t('Найдено в релизе')"
       class="h-7 w-44 rounded border border-transparent bg-transparent px-1.5 text-sm outline-none placeholder:text-muted-foreground hover:border-border focus:border-primary"
-      placeholder="Напр. v0.13.0"
+      :placeholder="t('Напр. v0.13.0')"
       @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
       @blur="commitRelease('foundInRelease', ($event.target as HTMLInputElement).value)"
     />
@@ -126,10 +125,9 @@ function commitRelease(field: 'foundInRelease' | 'fixedInRelease', raw: string):
   <div class="flex items-center gap-3" data-test="fixed-in-release-row">
     <span
       class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground"
-      title="Версия или веха, в которой исправлен дефект (отчёт «Что починили»)"
+      :title="t('Версия или веха, в которой исправлен дефект (отчёт «Что починили»)')"
     >
-      <Flag class="size-3.5" /> Исправлено в
-    </span>
+      <Flag class="size-3.5" /> {{ t('Исправлено в') }} </span>
     <input
       v-if="mayEdit"
       type="text"
@@ -137,9 +135,9 @@ function commitRelease(field: 'foundInRelease' | 'fixedInRelease', raw: string):
       :list="datalistId"
       :value="fixedText"
       data-test="fixed-in-release-input"
-      aria-label="Исправлено в релизе"
+      :aria-label="t('Исправлено в релизе')"
       class="h-7 w-44 rounded border border-transparent bg-transparent px-1.5 text-sm outline-none placeholder:text-muted-foreground hover:border-border focus:border-primary"
-      placeholder="Напр. v0.13.1"
+      :placeholder="t('Напр. v0.13.1')"
       @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
       @blur="commitRelease('fixedInRelease', ($event.target as HTMLInputElement).value)"
     />

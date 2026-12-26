@@ -16,6 +16,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
+import { t } from '@/i18n';
 
 const props = defineProps<{ open: boolean; filter: SavedMailFilter | null; saving?: boolean }>();
 const emit = defineEmits<{
@@ -60,9 +61,9 @@ function onPeriodChange(v: unknown): void {
 }
 
 function accountLabel(a: MailFilterConditions['account']): string {
-  if (a === 'unassigned') return 'без ящика';
+  if (a === 'unassigned') return t('без ящика');
   const box = mailAccounts.value.find((m) => m.id === a);
-  return box ? box.email : 'выбранный ящик';
+  return box ? box.email : t('выбранный ящик');
 }
 
 const summary = computed(() =>
@@ -80,12 +81,12 @@ const accountValue = computed<string>({
 function submit(): void {
   const trimmed = name.value.trim();
   if (!trimmed) {
-    error.value = 'Дайте фильтру название — по нему вы будете его находить';
+    error.value = t('Дайте фильтру название — по нему вы будете его находить');
     return;
   }
   if (draft.value.period === 'range' && draft.value.dateFrom && draft.value.dateTo
       && draft.value.dateFrom > draft.value.dateTo) {
-    error.value = 'Начало периода позже его конца — такой отбор ничего не найдёт';
+    error.value = t('Начало периода позже его конца — такой отбор ничего не найдёт');
     return;
   }
   emit('save', { id: props.filter?.id ?? null, name: trimmed, conditions: { ...draft.value } });
@@ -96,16 +97,16 @@ function submit(): void {
   <Dialog :open="open" @update:open="emit('update:open', $event)">
     <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-lg">
       <DialogHeader>
-        <DialogTitle>{{ filter ? 'Настройки фильтра' : 'Новый фильтр' }}</DialogTitle>
+        <DialogTitle>{{ filter ? t('Настройки фильтра') : t('Новый фильтр') }}</DialogTitle>
       </DialogHeader>
 
       <div class="space-y-3">
-        <Input v-model="name" placeholder="Название фильтра" autofocus />
+        <Input v-model="name" :placeholder="t('Название фильтра')" autofocus />
 
         <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
-          <span class="text-sm text-muted-foreground">Папка</span>
+          <span class="text-sm text-muted-foreground">{{ t('Папка') }}</span>
           <Select :model-value="draft.folder" @update:model-value="onFolderChange">
-            <SelectTrigger class="w-full min-w-0" aria-label="Папка">
+            <SelectTrigger class="w-full min-w-0" :aria-label="t('Папка')">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -115,61 +116,61 @@ function submit(): void {
         </div>
 
         <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
-          <span class="text-sm text-muted-foreground">Ящик</span>
+          <span class="text-sm text-muted-foreground">{{ t('Ящик') }}</span>
           <Select :model-value="accountValue" @update:model-value="onAccountChange">
-            <SelectTrigger class="w-full min-w-0" aria-label="Ящик">
+            <SelectTrigger class="w-full min-w-0" :aria-label="t('Ящик')">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">все ящики</SelectItem>
+              <SelectItem value="all">{{ t('все ящики') }}</SelectItem>
               <SelectItem v-for="b in mailAccounts" :key="b.id" :value="String(b.id)">{{ b.email }}</SelectItem>
-              <SelectItem value="unassigned">без ящика</SelectItem>
+              <SelectItem value="unassigned">{{ t('без ящика') }}</SelectItem>
             </SelectContent>
           </Select>
         </div>
 
         <label class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
-          <span class="text-sm text-muted-foreground">От кого</span>
-          <Input v-model="draft.from" placeholder="имя или адрес отправителя" class="h-9" />
+          <span class="text-sm text-muted-foreground">{{ t('От кого') }}</span>
+          <Input v-model="draft.from" :placeholder="t('имя или адрес отправителя')" class="h-9" />
         </label>
 
         <label class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
-          <span class="text-sm text-muted-foreground">Тема</span>
-          <Input v-model="draft.subject" placeholder="слово в теме письма" class="h-9" />
+          <span class="text-sm text-muted-foreground">{{ t('Тема') }}</span>
+          <Input v-model="draft.subject" :placeholder="t('слово в теме письма')" class="h-9" />
         </label>
 
         <label class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
-          <span class="text-sm text-muted-foreground">В письме</span>
-          <Input v-model="draft.query" placeholder="слово в тексте письма" class="h-9" />
+          <span class="text-sm text-muted-foreground">{{ t('В письме') }}</span>
+          <Input v-model="draft.query" :placeholder="t('слово в тексте письма')" class="h-9" />
         </label>
 
         <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
-          <span class="text-sm text-muted-foreground">Метка</span>
+          <span class="text-sm text-muted-foreground">{{ t('Метка') }}</span>
           <Select :model-value="draft.labelName ?? ANY_LABEL" @update:model-value="onLabelChange">
-            <SelectTrigger class="w-full min-w-0" aria-label="Метка">
+            <SelectTrigger class="w-full min-w-0" :aria-label="t('Метка')">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem :value="ANY_LABEL">любая</SelectItem>
+              <SelectItem :value="ANY_LABEL">{{ t('любая') }}</SelectItem>
               <SelectItem v-for="l in labels" :key="l.id" :value="l.name">{{ l.name }}</SelectItem>
             </SelectContent>
           </Select>
         </div>
 
         <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
-          <span class="text-sm text-muted-foreground">Период</span>
+          <span class="text-sm text-muted-foreground">{{ t('Период') }}</span>
           <Select :model-value="draft.period" @update:model-value="onPeriodChange">
-            <SelectTrigger class="w-full min-w-0" aria-label="Период">
+            <SelectTrigger class="w-full min-w-0" :aria-label="t('Период')">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem v-for="p in PERIOD_LABELS" :key="p.value" :value="p.value">{{ p.label }}</SelectItem>
+              <SelectItem v-for="p in PERIOD_LABELS" :key="p.value" :value="p.value">{{ t(p.label) }}</SelectItem>
             </SelectContent>
           </Select>
         </div>
 
         <div v-if="draft.period === 'range'" class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
-          <span class="text-sm text-muted-foreground">Даты</span>
+          <span class="text-sm text-muted-foreground">{{ t('Даты') }}</span>
           <div class="flex min-w-0 items-center gap-2">
             <input
               :value="draft.dateFrom ?? ''" type="date"
@@ -186,35 +187,34 @@ function submit(): void {
         </div>
 
         <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-2">
-          <span class="pt-1 text-sm text-muted-foreground">Признаки</span>
+          <span class="pt-1 text-sm text-muted-foreground">{{ t('Признаки') }}</span>
           <div class="space-y-1.5">
             <label class="flex cursor-pointer items-center gap-2 text-sm">
-              <Checkbox :model-value="draft.unreadOnly" aria-label="только непрочитанные" @update:model-value="draft.unreadOnly = $event === true" />
-              <span>только непрочитанные</span>
+              <Checkbox :model-value="draft.unreadOnly" :aria-label="t('только непрочитанные')" @update:model-value="draft.unreadOnly = $event === true" />
+              <span>{{ t('только непрочитанные') }}</span>
             </label>
             <label class="flex cursor-pointer items-center gap-2 text-sm">
-              <Checkbox :model-value="draft.withAttachments" aria-label="только с вложениями" @update:model-value="draft.withAttachments = $event === true" />
-              <span>только с вложениями</span>
+              <Checkbox :model-value="draft.withAttachments" :aria-label="t('только с вложениями')" @update:model-value="draft.withAttachments = $event === true" />
+              <span>{{ t('только с вложениями') }}</span>
             </label>
             <label class="flex cursor-pointer items-center gap-2 text-sm">
-              <Checkbox :model-value="draft.starredOnly" aria-label="только избранные" @update:model-value="draft.starredOnly = $event === true" />
-              <span>только избранные</span>
+              <Checkbox :model-value="draft.starredOnly" :aria-label="t('только избранные')" @update:model-value="draft.starredOnly = $event === true" />
+              <span>{{ t('только избранные') }}</span>
             </label>
           </div>
         </div>
 
-        <p class="rounded-md bg-muted px-2.5 py-2 text-xs leading-snug text-muted-foreground">
-          Отбирает: {{ summary }}
+        <p class="rounded-md bg-muted px-2.5 py-2 text-xs leading-snug text-muted-foreground"> {{ t('Отбирает:') }} {{ summary }}
         </p>
 
         <p v-if="error" class="text-xs text-destructive">{{ error }}</p>
       </div>
 
       <DialogFooter>
-        <Button variant="ghost" :disabled="saving" @click="emit('update:open', false)">Отмена</Button>
+        <Button variant="ghost" :disabled="saving" @click="emit('update:open', false)">{{ t('Отмена') }}</Button>
         <!-- Кнопка блокируется на время сохранения: иначе второе нажатие на
              медленной сети создаёт второй такой же фильтр. -->
-        <Button :disabled="saving" @click="submit">{{ saving ? 'Сохранение…' : 'Сохранить' }}</Button>
+        <Button :disabled="saving" @click="submit">{{ saving ? t('Сохранение…') : t('Сохранить') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

@@ -7,9 +7,9 @@ import { hiddenFieldKeys, withoutHiddenFields } from './permissions.js';
 import { listRecords, checkRecordCreate, createRecord, searchRecordsByFilter, type Viewer } from './records.js';
 import type { FilterGroup } from './filter.js';
 import type { TaskViewOptions } from './task-view-scope.js';
-import { withoutRetiredFields } from '@avateam/shared';
+import { t, withoutRetiredFields } from '@avateam/shared';
 import { userTimezone } from './user-timezone.js';
-import { BUILTIN_COLUMNS, CSV_DELIMITER, columnTarget, csvDateTime, fieldCell, parseFieldCell } from './record-csv.js';
+import { CSV_DELIMITER, columnTarget, csvDateTime, fieldCell, localizedBuiltinColumn, parseFieldCell } from './record-csv.js';
 
 // ─── CSV core ────────────────────────────────────────────────────────────────
 
@@ -128,9 +128,9 @@ export async function exportRecordsCsv(
   const list = opts.ids ? pickInOrder(fetched, opts.ids) : fetched;
 
   const header = [
-    BUILTIN_COLUMNS.id, BUILTIN_COLUMNS.title, BUILTIN_COLUMNS.status, BUILTIN_COLUMNS.counterparty,
-    BUILTIN_COLUMNS.project, BUILTIN_COLUMNS.assignees,
-    ...fields.map((f) => f.name || f.key), BUILTIN_COLUMNS.createdAt, BUILTIN_COLUMNS.dueAt,
+    localizedBuiltinColumn('id'), localizedBuiltinColumn('title'), localizedBuiltinColumn('status'), localizedBuiltinColumn('counterparty'),
+    localizedBuiltinColumn('project'), localizedBuiltinColumn('assignees'),
+    ...fields.map((f) => f.name || f.key), localizedBuiltinColumn('createdAt'), localizedBuiltinColumn('dueAt'),
   ];
   const rows: string[][] = [header];
   for (const r of list) {
@@ -254,7 +254,7 @@ export async function importRecordsCsv(
       created += 1;
     } catch (e) {
       const st = (e as { status?: number })?.status;
-      const msg = e instanceof Error && typeof st === 'number' && st < 500 ? e.message : 'Ошибка строки';
+      const msg = e instanceof Error && typeof st === 'number' && st < 500 ? t(e.message) : t('Ошибка строки');
       results.push({ row: rowNum, ok: false, error: msg });
     }
   }

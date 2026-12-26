@@ -2,6 +2,7 @@
 // карточке. Хранятся у пользователя в браузере: это его удобство просмотра,
 // а не свойство доски, и коллег его выбор не касается.
 import { reactive, watch } from 'vue';
+import { i18n } from '@/i18n';
 
 import type { BoardSort } from './board-cards';
 
@@ -55,9 +56,9 @@ export function useDisplaySettings(): DisplaySettings {
 
 /** Варианты порядка карточек в колонке — человеческими словами. */
 export const SORT_OPTIONS: ReadonlyArray<{ value: BoardSort; label: string }> = [
-  { value: 'manual', label: 'Как разложил я (перетаскиванием)' },
-  { value: 'priority', label: 'Сначала важные' },
-  { value: 'due', label: 'Сначала срочные' },
+  { value: 'manual', label: i18n('Как разложил я (перетаскиванием)') },
+  { value: 'priority', label: i18n('Сначала важные') },
+  { value: 'due', label: i18n('Сначала срочные') },
 ];
 
 export const DISPLAY_GROUPS: ReadonlyArray<{
@@ -65,26 +66,26 @@ export const DISPLAY_GROUPS: ReadonlyArray<{
   items: ReadonlyArray<{ key: ToggleKey; label: string }>;
 }> = [
   {
-    title: 'Отображение задач',
+    title: i18n('Отображение задач'),
     items: [
       // Тумблер прячет все закрытые: отменённые тоже не работа, и в «Бэклоге»
       // их тысяча с лишним (жучок №134). Подпись говорит это прямо.
-      { key: 'showDone', label: 'Выполненные и отменённые задачи' },
-      { key: 'doneLast', label: 'Закрытые — в конец колонки' },
-      { key: 'showSubtasks', label: 'Подзадачи' },
+      { key: 'showDone', label: i18n('Выполненные и отменённые задачи') },
+      { key: 'doneLast', label: i18n('Закрытые — в конец колонки') },
+      { key: 'showSubtasks', label: i18n('Подзадачи') },
     ],
   },
   {
-    title: 'Отображение полей',
+    title: i18n('Отображение полей'),
     items: [
-      { key: 'number', label: 'Номер' },
-      { key: 'assignee', label: 'Исполнитель' },
-      { key: 'date', label: 'Дата' },
-      { key: 'overdue', label: 'Просроченность' },
-      { key: 'estimate', label: 'Оценка' },
-      { key: 'ttype', label: 'Тип' },
-      { key: 'priority', label: 'Приоритет' },
-      { key: 'tags', label: 'Теги' },
+      { key: 'number', label: i18n('Номер') },
+      { key: 'assignee', label: i18n('Исполнитель') },
+      { key: 'date', label: i18n('Дата') },
+      { key: 'overdue', label: i18n('Просроченность') },
+      { key: 'estimate', label: i18n('Оценка') },
+      { key: 'ttype', label: i18n('Тип') },
+      { key: 'priority', label: i18n('Приоритет') },
+      { key: 'tags', label: i18n('Теги') },
     ],
   },
 ];

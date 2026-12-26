@@ -13,6 +13,7 @@ import { confirmAction } from '../lib/action-help';
 import { workflowApi, type WorkflowLinkTarget } from './api';
 import { errorText } from './format';
 import { onecContractName, onecLinkNote } from './onec-links';
+import { t } from '@/i18n';
 
 const props = defineProps<{ open: boolean; invoice: WorkflowHomeInvoice | null; partyTitle: string | null; scope: 'mine' | 'all' }>();
 const emit = defineEmits<{ 'update:open': [value: boolean]; done: [message: string] }>();
@@ -31,11 +32,11 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 const contract = computed(() => props.invoice?.onecContract ?? null);
 const name = computed(() => contract.value ? onecContractName(contract.value) : '');
 const targets = computed(() => choices.value.map(item => ({ id: item.id,
-  label: `${item.kind === 'deal' ? 'Сделка' : 'Договор'} #${item.id} · ${item.title}` })));
+  label: `${item.kind === 'deal' ? t('Сделка') : t('Договор')} #${item.id} · ${item.title}` })));
 const CREATE_HELP = {
-  effect: 'Заведём карточку договора с номером, датой и суммой из 1С; клиент — по ИНН, если он в ERP один. Договор 1С сразу привяжется к ней вручную.',
-  scope: 'Одна новая карточка договора; счета и оплаты этого договора 1С начнут считаться в ней.',
-  undo: 'Отвяжите договор 1С и удалите карточку — она полежит в Корзине 30 дней.',
+  effect: t('Заведём карточку договора с номером, датой и суммой из 1С; клиент — по ИНН, если он в ERP один. Договор 1С сразу привяжется к ней вручную.'),
+  scope: t('Одна новая карточка договора; счета и оплаты этого договора 1С начнут считаться в ней.'),
+  undo: t('Отвяжите договор 1С и удалите карточку — она полежит в Корзине 30 дней.'),
 };
 
 watch(() => [props.open, props.invoice?.id, props.scope], () => {
@@ -85,20 +86,20 @@ async function run(action: () => Promise<unknown>, message: string): Promise<voi
 }
 function link(): void {
   const c = contract.value, target = targetId.value;
-  if (c && target != null) void run(() => workflowApi.onecLink(c.id, target), `${name.value} привязан к карточке #${target}`);
+  if (c && target != null) void run(() => workflowApi.onecLink(c.id, target), t('{v0} привязан к карточке #{v1}', { v0: name.value, v1: target }));
 }
 async function unlink(): Promise<void> {
   const c = contract.value;
-  if (!c || !(await confirmAction(`Отвязать ${name.value}?`, {
-    effect: 'Счета и оплаты этого договора 1С перестанут считаться в деньгах карточки; синхронизация не привяжет его снова.',
-    scope: 'Только этот договор 1С. Карточки ERP и данные в 1С не меняются.',
-    undo: 'Привяжите договор 1С снова — здесь или в окне сделки.',
+  if (!c || !(await confirmAction(t('Отвязать {v0}?', { v0: name.value }), {
+    effect: t('Счета и оплаты этого договора 1С перестанут считаться в деньгах карточки; синхронизация не привяжет его снова.'),
+    scope: t('Только этот договор 1С. Карточки ERP и данные в 1С не меняются.'),
+    undo: t('Привяжите договор 1С снова — здесь или в окне сделки.'),
   }))) return;
-  void run(() => workflowApi.onecUnlink(c.id), `${name.value} отвязан`);
+  void run(() => workflowApi.onecUnlink(c.id), t('{v0} отвязан', { v0: name.value }));
 }
 function create(): void {
   const c = contract.value;
-  if (c) void run(() => workflowApi.onecCreateContract(c.id), `По «${name.value}» заведён договор ERP`);
+  if (c) void run(() => workflowApi.onecCreateContract(c.id), t('По «{v0}» заведён договор ERP', { v0: name.value }));
 }
 </script>
 
@@ -106,29 +107,28 @@ function create(): void {
   <Dialog :open="open" @update:open="value => { if (!busy) emit('update:open', value) }">
     <DialogContent class="dw-onec-link-dialog sm:max-w-lg">
       <DialogHeader class="min-w-0 break-words">
-        <DialogTitle>{{ name || 'Договор 1С' }}</DialogTitle>
-        <DialogDescription>{{ partyTitle ?? 'Клиента нет в ERP' }}<template v-if="invoice"> · счёт № {{ invoice.number || '—' }}</template><template v-if="contract"> · {{ onecLinkNote({ link: contract.link, linkedBy: null, linkedAt: null }) }}</template></DialogDescription>
+        <DialogTitle>{{ name || t('Договор 1С') }}</DialogTitle>
+        <DialogDescription>{{ partyTitle ?? t('Клиента нет в ERP') }}<template v-if="invoice"> {{ t('· счёт №') }} {{ invoice.number || '—' }}</template><template v-if="contract"> · {{ onecLinkNote({ link: contract.link, linkedBy: null, linkedAt: null }) }}</template></DialogDescription>
       </DialogHeader>
-      <div v-if="!contract" class="dw-muted">У счёта в 1С не указан договор: привязывать нечего. Укажите договор в счёте в 1С — после загрузки он появится здесь.</div>
+      <div v-if="!contract" class="dw-muted">{{ t('У счёта в 1С не указан договор: привязывать нечего. Укажите договор в счёте в 1С — после загрузки он появится здесь.') }}</div>
       <div v-else class="dw-form dw-link-form">
         <template v-if="invoice?.caseId != null">
-          <p class="dw-muted">Привязан к карточке #{{ invoice.caseId }}. Его счета и оплаты считаются в ней.</p>
-          <div class="dw-dialog-footer dw-link-actions"><Button type="button" variant="outline" :disabled="busy" @click="unlink">Отвязать</Button></div>
+          <p class="dw-muted">{{ t('Привязан к карточке #') }}{{ invoice.caseId }}{{ t('. Его счета и оплаты считаются в ней.') }}</p>
+          <div class="dw-dialog-footer dw-link-actions"><Button type="button" variant="outline" :disabled="busy" @click="unlink">{{ t('Отвязать') }}</Button></div>
         </template>
         <template v-else>
-          <label v-if="invoice?.partyId != null">Найти сделку или договор клиента<input v-model="search" class="dw-input" :disabled="busy" maxlength="200" placeholder="Название или номер карточки"></label>
-          <p v-if="loading" class="dw-muted" role="status">Загружаем карточки клиента…</p>
-          <label v-if="targets.length">Привязать к сделке или договору этого клиента
-            <select v-model="targetId" class="dw-select">
+          <label v-if="invoice?.partyId != null">{{ t('Найти сделку или договор клиента') }}<input v-model="search" class="dw-input" :disabled="busy" maxlength="200" :placeholder="t('Название или номер карточки')"></label>
+          <p v-if="loading" class="dw-muted" role="status">{{ t('Загружаем карточки клиента…') }}</p>
+          <label v-if="targets.length">{{ t('Привязать к сделке или договору этого клиента') }} <select v-model="targetId" class="dw-select">
               <option v-for="item in targets" :key="item.id" :value="item.id">{{ item.label }}</option>
             </select>
           </label>
-          <Button v-if="nextOffset != null" type="button" variant="outline" size="sm" :disabled="busy || loading" @click="loadTargets(true)">Показать ещё · загружено {{ choices.length }} из {{ total }}</Button>
-          <p v-if="!targets.length && !loading && !error" class="dw-muted">{{ invoice?.partyId == null ? 'Клиента нет в ERP или у его ИНН несколько карточек. Заведите клиента («Завести клиентов из 1С») или уберите дубль — тогда договор можно будет привязать.' : search ? 'По запросу ничего не найдено. Измените поиск.' : 'У клиента нет сделок и договоров в ERP — заведите договор из 1С.' }}</p>
-          <Button v-if="error && !targets.length && invoice?.partyId != null" type="button" variant="outline" size="sm" :disabled="loading || busy" @click="loadTargets(false)">Повторить загрузку</Button>
+          <Button v-if="nextOffset != null" type="button" variant="outline" size="sm" :disabled="busy || loading" @click="loadTargets(true)">{{ t('Показать ещё · загружено') }} {{ choices.length }} {{ t('из') }} {{ total }}</Button>
+          <p v-if="!targets.length && !loading && !error" class="dw-muted">{{ invoice?.partyId == null ? t('Клиента нет в ERP или у его ИНН несколько карточек. Заведите клиента («Завести клиентов из 1С») или уберите дубль — тогда договор можно будет привязать.') : search ? t('По запросу ничего не найдено. Измените поиск.') : t('У клиента нет сделок и договоров в ERP — заведите договор из 1С.') }}</p>
+          <Button v-if="error && !targets.length && invoice?.partyId != null" type="button" variant="outline" size="sm" :disabled="loading || busy" @click="loadTargets(false)">{{ t('Повторить загрузку') }}</Button>
           <div class="dw-dialog-footer dw-link-actions">
-            <Button type="button" variant="outline" :disabled="busy || loading || targetId == null" @click="link">{{ busy ? 'Сохраняем…' : 'Привязать' }}</Button>
-            <Button type="button" :disabled="busy" @click="create">Создать договор ERP из договора 1С</Button>
+            <Button type="button" variant="outline" :disabled="busy || loading || targetId == null" @click="link">{{ busy ? t('Сохраняем…') : t('Привязать') }}</Button>
+            <Button type="button" :disabled="busy" @click="create">{{ t('Создать договор ERP из договора 1С') }}</Button>
           </div>
           <ActionHelp v-bind="CREATE_HELP" />
         </template>

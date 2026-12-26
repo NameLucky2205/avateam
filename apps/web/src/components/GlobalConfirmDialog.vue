@@ -16,6 +16,7 @@ import {
   resolveConfirmDialog,
   resolvePromptDialog,
 } from '@/lib/confirm-dialog';
+import { t } from '@/i18n';
 
 const active = computed(() => confirmDialogState.current);
 const open = computed(() => active.value !== null);
@@ -67,7 +68,7 @@ function onSubmit(): void {
     return;
   }
   if (current.required && !draft.value.trim()) {
-    validationError.value = 'Заполните это поле';
+    validationError.value = t('Заполните это поле');
     return;
   }
   resolvePromptDialog(draft.value);

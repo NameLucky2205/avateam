@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { isValidTimezone, reportWindows, zonedParts, type ReportPeriod } from '@avateam/shared';
+import { getLocale, i18n, intlLocale, isValidTimezone, reportWindows, t, zonedParts, type ReportPeriod } from '@avateam/shared';
 import { pool } from './db.js';
 import { runWithActorPermissions } from './permission-context.js';
 import { accountId, getObjectTypeByKey } from './metamodel.js';
@@ -249,16 +249,29 @@ const MONTHS_RU = [
   'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь',
 ];
 
+const SENTINEL_AXIS_LABELS = new Set<string>([
+  i18n('Без статуса'),
+  i18n('Не назначен'),
+  i18n('Не задано'),
+]);
+
 function pad2(n: number): string {
   return n < 10 ? `0${n}` : String(n);
 }
 
-/** Метка периода на русском по гранулярности (день/неделя/месяц) в поясе отчёта. */
+/** Метка периода по гранулярности (день/неделя/месяц) в поясе отчёта и локали запроса. */
 export function formatDateLabel(value: Date, gran: ReportDateGranularity, timeZone = 'UTC'): string {
   const p = zonedParts(value, timeZone);
   const d = pad2(p.day);
   const m = pad2(p.month);
   const y = p.year;
+  if (getLocale() === 'en') {
+    if (gran === 'day') {
+      return new Intl.DateTimeFormat(intlLocale(), { day: '2-digit', month: '2-digit', year: 'numeric', timeZone }).format(value);
+    }
+    if (gran === 'week') return t('нед. {day}.{month}', { day: d, month: m });
+    return new Intl.DateTimeFormat(intlLocale(), { month: 'long', year: 'numeric', timeZone }).format(value);
+  }
   if (gran === 'day') return `${d}.${m}.${y}`;
   if (gran === 'week') return `нед. ${d}.${m}`;
   return `${MONTHS_RU[p.month - 1]} ${y}`;
@@ -269,7 +282,7 @@ function requireFieldKey(fieldKey: string | null | undefined, what: string): str
   const key = (fieldKey ?? '').trim();
   if (!key || !FIELD_KEY_RE.test(key)) {
     throw Object.assign(
-      new Error(`Для метрики «${what}» нужно валидное поле (буквы, цифры, _)`),
+      new Error(t('Для метрики «{v0}» нужно валидное поле (буквы, цифры, _)', { v0: what })),
       { status: 400 }
     );
   }
@@ -376,33 +389,33 @@ export function buildDimension(
 function buildMetric(metric: ReportMetric, metricParamIdx: number, fieldName?: string): MetricSql {
   switch (metric.kind) {
     case 'count':
-      return { expr: 'count(*)::float', label: 'Количество' };
+      return { expr: 'count(*)::float', label: t('Количество') };
     case 'sum': {
-      const key = requireFieldKey(metric.fieldKey, 'Сумма');
+      const key = requireFieldKey(metric.fieldKey, t('Сумма'));
       return {
         expr: `SUM(${numericTextSql(`r.data->>$${metricParamIdx}`)})::float`,
-        label: `Сумма: ${fieldName || key}`,
+        label: t('Сумма: {field}', { field: fieldName || key }),
       };
     }
     case 'avg': {
-      const key = requireFieldKey(metric.fieldKey, 'Среднее');
+      const key = requireFieldKey(metric.fieldKey, t('Среднее'));
       return {
         expr: `AVG(${numericTextSql(`r.data->>$${metricParamIdx}`)})::float`,
-        label: `Среднее: ${fieldName || key}`,
+        label: t('Среднее: {field}', { field: fieldName || key }),
       };
     }
     case 'min': {
-      const key = requireFieldKey(metric.fieldKey, 'Минимум');
+      const key = requireFieldKey(metric.fieldKey, t('Минимум'));
       return {
         expr: `MIN(${numericTextSql(`r.data->>$${metricParamIdx}`)})::float`,
-        label: `Минимум: ${fieldName || key}`,
+        label: t('Минимум: {field}', { field: fieldName || key }),
       };
     }
     case 'max': {
-      const key = requireFieldKey(metric.fieldKey, 'Максимум');
+      const key = requireFieldKey(metric.fieldKey, t('Максимум'));
       return {
         expr: `MAX(${numericTextSql(`r.data->>$${metricParamIdx}`)})::float`,
-        label: `Максимум: ${fieldName || key}`,
+        label: t('Максимум: {field}', { field: fieldName || key }),
       };
     }
   }
@@ -555,7 +568,7 @@ export function pushDimensionFieldParam(
   if (!key || !FIELD_KEY_RE.test(key)) {
     const scope = what ? ` ${what}` : '';
     throw Object.assign(
-      new Error(`Для измерения${scope} по полю нужно валидное поле (буквы, цифры, _)`),
+      new Error(t('Для измерения{v0} по полю нужно валидное поле (буквы, цифры, _)', { v0: scope })),
       { status: 400 }
     );
   }
@@ -665,7 +678,6 @@ async function runReportWithPermissions(
   ]);
   const raw = rawRes.rows as AggRow[];
 
-  const gran = granularityOf(config.dimension);
   const rows: ReportRow[] = raw.map((r): ReportRow => {
     /*
      * Пусто — это не ноль.
@@ -676,14 +688,7 @@ async function runReportWithPermissions(
      * таблицы прочерком, а на графике столбца просто не будет.
      */
     const value = r.value == null ? null : Number(r.value);
-    let label: string;
-    if (config.dimension.kind === 'date') {
-      label = r.label_raw instanceof Date
-        ? formatDateLabel(r.label_raw, gran, base.timeZone)
-        : (r.label_raw == null ? 'Без даты' : formatDateLabel(new Date(r.label_raw), gran, base.timeZone));
-    } else {
-      label = r.label_raw == null ? '' : String(r.label_raw);
-    }
+    const label = axisLabel(r.label_raw, config.dimension, base.timeZone);
     return {
       label, value, color: r.color ?? null, key: axisKey(r.label_raw, config.dimension),
       ...(r.record_count != null ? { recordCount: Number(r.record_count) } : {}),
@@ -770,10 +775,13 @@ function axisKey(raw: string | Date | null, dim: ReportDimension): string {
   return raw == null ? '' : String(raw);
 }
 
-/** Метка оси: для date — период по гранулярности в поясе отчёта, иначе — как есть. */
+/** Метка оси: для date — период по гранулярности в поясе отчёта, иначе — локализованный sentinel или как есть. */
 function axisLabel(raw: string | Date | null, dim: ReportDimension, timeZone: string): string {
-  if (dim.kind !== 'date') return raw == null ? '' : String(raw);
-  if (raw == null) return 'Без даты';
+  if (dim.kind !== 'date') {
+    const str = raw == null ? '' : String(raw);
+    return SENTINEL_AXIS_LABELS.has(str) ? t(str) : str;
+  }
+  if (raw == null) return t('Без даты');
   const d = raw instanceof Date ? raw : new Date(raw);
   return formatDateLabel(d, granularityOf(dim), timeZone);
 }
@@ -1057,7 +1065,7 @@ export async function createReport(
   )).rowCount;
   if (clash) {
     throw Object.assign(
-      new Error(`Отчёт с именем «${name}» уже есть — выберите другое имя`),
+      new Error(t('Отчёт с именем «{v0}» уже есть — выберите другое имя', { v0: name })),
       { status: 409 }
     );
   }
@@ -1094,7 +1102,7 @@ export async function updateReport(
     [acc, input.name, id]
   )).rowCount;
   if (clash) {
-    throw Object.assign(new Error(`Отчёт с именем «${input.name}» уже есть`), { status: 409 });
+    throw Object.assign(new Error(t('Отчёт с именем «{v0}» уже есть', { v0: input.name })), { status: 409 });
   }
   const row = (await pool.query(
     `UPDATE reports
@@ -1128,7 +1136,7 @@ export async function renameReport(id: number, name: string, role: Role = 'membe
     [acc, name, id]
   )).rowCount;
   if (clash) {
-    throw Object.assign(new Error(`Отчёт с именем «${name}» уже есть`), { status: 409 });
+    throw Object.assign(new Error(t('Отчёт с именем «{v0}» уже есть', { v0: name })), { status: 409 });
   }
   const row = (await pool.query(
     `UPDATE reports SET name = $3 WHERE id = $1 AND account_id = $2

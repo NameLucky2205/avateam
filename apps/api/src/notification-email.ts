@@ -1,6 +1,6 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { DEV_NOTIFICATION_TYPES } from '@avateam/shared';
+import { DEV_NOTIFICATION_TYPES, i18n, t } from '@avateam/shared';
 import { pool, runWithAccount } from './db.js';
 import { getMailProvider } from './email/provider.js';
 import { log } from './logger.js';
@@ -45,7 +45,7 @@ function hashCode(code: string): string {
 
 export async function requestNotificationEmailCode(userId: number): Promise<void> {
   const smtp = sender();
-  if (!smtp) fail(503, 'Системная отправка почты не настроена');
+  if (!smtp) fail(503, t('Системная отправка почты не настроена'));
   const account = await accountId();
   // Адрес берём только из своей активной учётной записи. Атомарный лимит действует
   // на пользователя даже при смене IP и параллельных запросах на разные узлы.
@@ -62,21 +62,21 @@ export async function requestNotificationEmailCode(userId: number): Promise<void
        AND p.email_verified_address IS DISTINCT FROM EXCLUDED.email_code_address
      RETURNING email_code_address AS email`, [account, userId, hashCode(code)],
   )).rows[0];
-  if (!target) fail(429, 'Проверьте адрес в профиле. Новый код можно запросить раз в 15 минут');
-  if (!address.safeParse(target.email).success) fail(400, 'Укажите один корректный адрес в профиле');
+  if (!target) fail(429, t('Проверьте адрес в профиле. Новый код можно запросить раз в 15 минут'));
+  if (!address.safeParse(target.email).success) fail(400, t('Укажите один корректный адрес в профиле'));
   try {
     await smtp.provider.send({
-      from: smtp.from, to: [target.email], autoSubmitted: true, subject: 'Подтверждение почты для уведомлений Team ERP',
-      text: `Код подтверждения почты в Team ERP действует 15 минут.\n\n${code}\n\nЕсли вы не запрашивали код, проигнорируйте письмо.`,
+      from: smtp.from, to: [target.email], autoSubmitted: true, subject: t('Подтверждение почты для уведомлений Team ERP'),
+      text: t('Код подтверждения почты в Team ERP действует 15 минут.\n\n{code}\n\nЕсли вы не запрашивали код, проигнорируйте письмо.', { code }),
     });
   } catch {
-    fail(502, 'Не удалось отправить код. Проверьте адрес и повторите через 15 минут');
+    fail(502, t('Не удалось отправить код. Проверьте адрес и повторите через 15 минут'));
   }
 }
 
 export async function verifyNotificationEmail(userId: number, input: unknown): Promise<void> {
-  if (!sender()) fail(503, 'Системная отправка почты не настроена');
-  if (typeof input !== 'string' || !/^[0-9a-f]{24}$/i.test(input.trim())) fail(400, 'Введите код из письма');
+  if (!sender()) fail(503, t('Системная отправка почты не настроена'));
+  if (typeof input !== 'string' || !/^[0-9a-f]{24}$/i.test(input.trim())) fail(400, t('Введите код из письма'));
   const params = [await accountId(), userId, hashCode(input.trim().toLowerCase())];
   const condition = `p.account_id=$1 AND p.user_id=$2 AND u.account_id=p.account_id AND u.id=p.user_id
       AND u.status='active' AND u.is_staff AND p.email_code_address=u.email
@@ -85,7 +85,7 @@ export async function verifyNotificationEmail(userId: number, input: unknown): P
     `UPDATE notification_prefs p SET email_code_attempts=email_code_attempts+1 FROM users u
       WHERE ${condition} AND p.email_code_attempts<5 RETURNING p.email_code_hash=$3 AS matched`, params,
   )).rows[0];
-  if (!attempt?.matched) fail(400, 'Код неверный или устарел');
+  if (!attempt?.matched) fail(400, t('Код неверный или устарел'));
   // Подтверждение нового адреса само по себе не включает ни одного события.
   const confirmed = await pool.query(
     `UPDATE notification_prefs p SET email_verified_address=u.email,email_verified_at=now(),
@@ -93,7 +93,7 @@ export async function verifyNotificationEmail(userId: number, input: unknown): P
        channels=COALESCE((SELECT jsonb_object_agg(key,value-'email') FROM jsonb_each(p.channels)), '{}'::jsonb)
        FROM users u WHERE ${condition} AND p.email_code_hash=$3`, params,
   );
-  if (!confirmed.rowCount) fail(400, 'Код неверный или устарел');
+  if (!confirmed.rowCount) fail(400, t('Код неверный или устарел'));
 }
 
 interface Recipient { accountId: number; userId: number }
@@ -109,14 +109,14 @@ export const EMAIL_RECIPIENTS_SQL = `SELECT n.account_id AS "accountId",n.user_i
 
 // В письмо попадают только подписи из списка. Сырой тип может содержать
 // пользовательский текст, поэтому неизвестные события суммируем без названий.
-const emailLabels = new Map([
-  ['comment', 'Комментарии'], ['status', 'Смена статуса'], ['assigned', 'Назначения'],
-  ['mention', 'Упоминания'], ['sla', 'Просрочки SLA'], ['reminder', 'Напоминания'],
-  ['email', 'Письма'], ['ticket_new', 'Новые обращения'], ['client_message', 'Сообщения клиентов'],
-  ['bug_report', 'Новые сообщения об ошибках'], ['bug_fixed', 'Исправленные ошибки'],
-  ['bug_comment', 'Комментарии к сообщениям об ошибках'], ['mail_sync_failed', 'Ошибки синхронизации почты'],
-  ['signup_request', 'Заявки на регистрацию'], ['api_key', 'Истекающие ключи MCP'],
-  ['contract_renewal', 'Продление договоров'], ['deal_stagnation', 'Сделки без движения'],
+const emailLabels = new Map<string, string>([
+  ['comment', i18n('Комментарии')], ['status', i18n('Смена статуса')], ['assigned', i18n('Назначения')],
+  ['mention', i18n('Упоминания')], ['sla', i18n('Просрочки SLA')], ['reminder', i18n('Напоминания')],
+  ['email', i18n('Письма')], ['ticket_new', i18n('Новые обращения')], ['client_message', i18n('Сообщения клиентов')],
+  ['bug_report', i18n('Новые сообщения об ошибках')], ['bug_fixed', i18n('Исправленные ошибки')],
+  ['bug_comment', i18n('Комментарии к сообщениям об ошибках')], ['mail_sync_failed', i18n('Ошибки синхронизации почты')],
+  ['signup_request', i18n('Заявки на регистрацию')], ['api_key', i18n('Истекающие ключи MCP')],
+  ['contract_renewal', i18n('Продление договоров')], ['deal_stagnation', i18n('Сделки без движения')],
   ...DEV_NOTIFICATION_TYPES.map((item): [string, string] => [item.type, item.label]),
 ]);
 
@@ -151,12 +151,13 @@ async function deliver(recipient: Recipient, smtp: NonNullable<ReturnType<typeof
     for (const item of items) {
       // У скрытых, прочитанных или отключённых событий запрос обнуляет email.
       if (item.email !== email) continue;
-      const label = emailLabels.get(item.type) ?? 'Другие уведомления';
+      const label = t(emailLabels.get(item.type) ?? 'Другие уведомления');
       counts.set(label, (counts.get(label) ?? 0) + 1);
     }
+    const digestTitle = t('Новые уведомления Team ERP');
     await smtp.provider.send({
-      from: smtp.from, to: [email], subject: 'Новые уведомления Team ERP', autoSubmitted: true,
-      text: ['Новые уведомления Team ERP', ...Array.from(counts, ([label, count]) => `${label}: ${count}`)].join('\n'),
+      from: smtp.from, to: [email], subject: digestTitle, autoSubmitted: true,
+      text: [digestTitle, ...Array.from(counts, ([label, count]) => `${label}: ${count}`)].join('\n'),
     });
   }
   if (items.length) await pool.query(

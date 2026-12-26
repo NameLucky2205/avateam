@@ -5,6 +5,7 @@ import type { IntakeAgentStat } from '../api';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { reasonShares } from './intake-rejected';
 import { acceptedPct } from './intake-rows';
+import { t } from '@/i18n';
 
 const props = defineProps<{ open: boolean; name: string; stat: IntakeAgentStat | undefined }>();
 const emit = defineEmits<{ (e: 'close'): void }>();
@@ -13,10 +14,10 @@ const shares = computed(() => reasonShares(props.stat));
 const tiles = computed(() => {
   const s = props.stat;
   return [
-    { label: 'Разобрано', value: String(s?.triaged ?? 0) },
-    { label: 'Принято', value: s ? `${s.accepted} · ${acceptedPct(s) ?? 0} %` : '0' },
-    { label: 'Отклонено', value: String(s?.rejected ?? 0) },
-    { label: 'Склеено как дубль', value: String(s ? Math.max(0, s.triaged - s.accepted - s.rejected) : 0) },
+    { label: t('Разобрано'), value: String(s?.triaged ?? 0) },
+    { label: t('Принято'), value: s ? `${s.accepted} · ${acceptedPct(s) ?? 0} %` : '0' },
+    { label: t('Отклонено'), value: String(s?.rejected ?? 0) },
+    { label: t('Склеено как дубль'), value: String(s ? Math.max(0, s.triaged - s.accepted - s.rejected) : 0) },
   ];
 });
 </script>
@@ -25,8 +26,8 @@ const tiles = computed(() => {
   <Dialog :open="open" @update:open="(v) => { if (!v) emit('close'); }">
     <DialogContent class="sm:max-w-[520px]">
       <DialogHeader>
-        <DialogTitle>{{ name }}: разбор задач</DialogTitle>
-        <DialogDescription>За всё время, по всем проектам, которые вам видны.</DialogDescription>
+        <DialogTitle>{{ name }}{{ t(': разбор задач') }}</DialogTitle>
+        <DialogDescription>{{ t('За всё время, по всем проектам, которые вам видны.') }}</DialogDescription>
       </DialogHeader>
       <div data-test="intake-agent-report" class="flex flex-col gap-5 text-sm">
         <dl class="grid grid-cols-2 gap-x-4 gap-y-3 sm:grid-cols-4">
@@ -36,7 +37,7 @@ const tiles = computed(() => {
           </div>
         </dl>
         <section class="flex flex-col gap-3">
-          <h3 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Почему отклоняли</h3>
+          <h3 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Почему отклоняли') }}</h3>
           <ul class="flex flex-col gap-3">
             <li v-for="r in shares" :key="r.key" class="flex flex-col gap-1">
               <span class="flex items-baseline justify-between gap-3">
@@ -48,7 +49,7 @@ const tiles = computed(() => {
               </span>
             </li>
           </ul>
-          <p v-if="shares.length === 0" class="text-muted-foreground">Отклонений пока нет.</p>
+          <p v-if="shares.length === 0" class="text-muted-foreground">{{ t('Отклонений пока нет.') }}</p>
         </section>
       </div>
     </DialogContent>

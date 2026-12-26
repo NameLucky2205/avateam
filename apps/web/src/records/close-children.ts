@@ -12,6 +12,7 @@ import { api } from '../api';
 import { confirmAction } from '@/lib/action-help';
 import { toast } from '@/components/ui/sonner';
 import { openChildren, openChildrenQuestion } from './subtasks';
+import { t } from '@/i18n';
 
 /** Завершающий статус типа: «Выполнена», если есть, иначе первый неактивный. */
 const DONE_KEY = 'done';
@@ -22,7 +23,7 @@ function finalKeyOf(statuses: ReadonlyArray<{ key: string; active: boolean }>): 
 
 /** Тост после каскада: сколько подзадач закрыто вместе с записью (GitLab #116). */
 export function cascadeToast(count: number): string {
-  return `Вместе с записью завершено подзадач: ${count}`;
+  return t('Вместе с записью завершено подзадач: {v0}', { v0: count });
 }
 
 /**
@@ -36,9 +37,9 @@ export async function closeOpenChildrenFirst(
   const open = openChildren(await api.recordChildren(parent.id));
   if (!open.length) return true;
   if (!(await confirmAction(openChildrenQuestion(open), {
-    effect: 'Подзадачи перейдут в завершающий статус, затем завершится эта запись.',
-    scope: `Эта запись и её незавершённые подзадачи (${open.length}).`,
-    undo: 'Статус каждой подзадачи возвращается вручную в её карточке.',
+    effect: t('Подзадачи перейдут в завершающий статус, затем завершится эта запись.'),
+    scope: t('Эта запись и её незавершённые подзадачи ({v0}).', { v0: open.length }),
+    undo: t('Статус каждой подзадачи возвращается вручную в её карточке.'),
   }))) return false;
   try {
     // Подзадача того же типа идёт тем же переходом, что и родитель; другого
@@ -52,7 +53,7 @@ export async function closeOpenChildrenFirst(
     // родитель остался открытым — не то, на что соглашались.
     const stuck = open.find((c) => !finalKeys.get(c.objectTypeKey));
     if (stuck) {
-      toast.error(`У подзадачи «${stuck.title || `#${stuck.id}`}» нет завершающего статуса — закройте её вручную. Ничего не изменено.`);
+      toast.error(t('У подзадачи «{v0}» нет завершающего статуса — закройте её вручную. Ничего не изменено.', { v0: stuck.title || `#${stuck.id}` }));
       return false;
     }
     // closeChildren: на «завершить вместе» человек согласился — и за подзадачи
@@ -66,17 +67,17 @@ export async function closeOpenChildrenFirst(
     const res = await api.recordsBatch({ status });
     const failed = res.results.filter((r) => !r.ok);
     if (failed.length) {
-      toast.error(`Завершено подзадач: ${status.length - failed.length} из ${status.length}; запись оставлена открытой.`, {
-        description: failed[0]?.error ?? 'Остальные не закрылись — откройте их и проверьте.',
+      toast.error(t('Завершено подзадач: {v0} из {v1}; запись оставлена открытой.', { v0: status.length - failed.length, v1: status.length }), {
+        description: failed[0]?.error ?? t('Остальные не закрылись — откройте их и проверьте.'),
       });
       return false;
     }
     toast.success(cascadeToast(status.length), {
-      description: 'В ленте каждой подзадачи отмечено, что её закрыли вместе с этой записью.',
+      description: t('В ленте каждой подзадачи отмечено, что её закрыли вместе с этой записью.'),
     });
     return true;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось завершить подзадачи');
+    toast.error(e instanceof Error ? e.message : t('Не удалось завершить подзадачи'));
     return false;
   }
 }

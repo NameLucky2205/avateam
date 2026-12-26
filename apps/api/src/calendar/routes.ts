@@ -4,7 +4,7 @@ import { meetingDetailsSchema } from './meeting-details.js';
 import { meetingRepeatSchema } from './meeting-series.js';
 import { meetingParticipants, respondToMeeting } from '../crm/meetings.js';
 import { calendarInviteEmailsSchema, calendarInviteUserIdsSchema, meetingParticipantIdsSchema } from '../security/bounded-array.js';
-import { isValidTimezone, taskViewScopeFields } from '@avateam/shared';
+import { isValidTimezone, taskViewScopeFields, t } from '@avateam/shared';
 import {
   listAccounts, connectAccount, updateAccount, deleteAccount,
   createMeeting, updateMeeting, deleteMeeting, getEvents, getEventsSnapshot,
@@ -152,7 +152,7 @@ calendarRouter.get('/calendar/events', wrap(async (req, res) => {
   const from = new Date(q.from);
   const to = new Date(q.to);
   if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime()) || from.getTime() >= to.getTime()) {
-    return res.status(400).json({ error: 'Некорректный диапазон from/to' });
+    return res.status(400).json({ error: t('Некорректный диапазон from/to') });
   }
   const scope: CalendarScope = q.scope ?? 'mine';
   const events = await getEvents(viewerOf(req), from, to, scope, q.team, {

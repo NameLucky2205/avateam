@@ -4,6 +4,8 @@
  * проверялось тестами и не зависело от разметки.
  */
 import { isLegacyOnecInvoice, type WorkflowHome, type WorkflowHomeCase, type WorkflowHomeInvoice, type WorkflowHomeParty } from './document-workflows.js';
+import { getLocale, t, tp } from './i18n/core.js';
+import { formatMoney, formatNumber } from './i18n/format.js';
 
 /** Вкладки как в макете: сделки и договоры — одна вкладка «Сделки», вид записи — фильтр. */
 export type WorkflowHomeData = Pick<WorkflowHome, 'cases' | 'invoices' | 'parties' | 'stages'>
@@ -374,9 +376,13 @@ export function buildRows(data: WorkflowHomeData, today: string): HomeRows {
     // Счёт закрытой карточки — не напоминание клиенту, а сверка с 1С.
     if (row.pay === 'closed' || row.rest == null || row.rest < EPS || !row.inv.dueAt || row.inv.dueAt > soonUntil) continue;
     const late = daysBetween(row.inv.dueAt, today);
-    const who = row.party ? shortParty(row.party.title) : row.c?.title ?? onecPartyTitle(row.inv) ?? 'Клиент не указан';
+    const who = row.party ? shortParty(row.party.title) : row.c?.title ?? onecPartyTitle(row.inv) ?? t('Клиент не указан');
     todayItems.push({ id: `inv-${row.id}`, group: late > CALL_AFTER_DAYS ? 'call' : late > 0 ? 'overdue' : 'soon', title: who,
-      sub: [moneyText(row.rest, currencyOf(row.inv.currency)), `счёт № ${row.inv.number || '—'}`, late > 0 ? `просрочка ${late} дн` : dueWord(row.inv.dueAt, today)].join(' · '),
+      sub: [
+        moneyText(row.rest, currencyOf(row.inv.currency)),
+        t('счёт № {number}', { number: row.inv.number || '—' }),
+        late > 0 ? t('просрочка {days} дн', { days: late }) : dueWord(row.inv.dueAt, today),
+      ].join(' · '),
       amount: row.rest, currency: currencyOf(row.inv.currency), date: row.inv.dueAt, caseId: row.c?.id ?? null,
       partyId: row.party?.id ?? null, party: row.party, managers: row.managers, managerIds: row.managerIds });
   }
@@ -384,8 +390,12 @@ export function buildRows(data: WorkflowHomeData, today: string): HomeRows {
     const due = row.c.plannedDueAt;
     if (!row.c.stageActive || !due || due > today) continue;
     const late = daysBetween(due, today);
+    const kindLabel = row.c.kind === 'deal' ? t('Сделка') : t('Договор');
+    const dueText = late === 0
+      ? t('плановый срок сегодня')
+      : t('плановый срок прошёл {days} дн назад', { days: late });
     todayItems.push({ id: `plan-${row.id}`, group: 'plan', title: row.party ? shortParty(row.party.title) : row.c.title,
-      sub: `${row.c.kind === 'deal' ? 'Сделка' : 'Договор'} #${row.id} · ${late === 0 ? 'плановый срок сегодня' : `плановый срок прошёл ${late} дн назад`}`,
+      sub: `${kindLabel} #${row.id} · ${dueText}`,
       amount: null, currency: row.c.currency, date: due, caseId: row.id, partyId: row.party?.id ?? null, party: row.party, managers: row.managers, managerIds: row.managerIds });
   }
   // Сначала самое старое: чем дольше висит, тем важнее.
@@ -400,7 +410,7 @@ export function buildRows(data: WorkflowHomeData, today: string): HomeRows {
 export function onecPartyTitle(inv: WorkflowHomeInvoice): string | null {
   if (!inv.onecParty) return null;
   const { name, inn } = inv.onecParty;
-  return name ? shortParty(name) : inn ? `ИНН ${inn}` : 'Клиент из 1С без названия';
+  return name ? shortParty(name) : inn ? t('ИНН {inn}', { inn }) : t('Клиент из 1С без названия');
 }
 /** Счёт клиента, которого нет в ERP: отдельная группа во вкладке «Счета». */
 export const isOrphanInvoice = (row: HomeRow): boolean => row.type === 'invoice' && !!row.inv.onecParty;
@@ -450,9 +460,14 @@ export function shortParty(title: string): string {
   return title.replace(/^(?:ООО|ОАО|ЗАО|ПАО|АО|ИП|ГБУ|ГАУ|ГКУ|МКУ|МБУ|МБОУ|МАУ|ФГБУ|ФГУП|МУП|ГУП|НКО|АНО)\s+/u, '').trim() || title;
 }
 
-const rub = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
 function moneyText(value: number, currency: string): string {
-  return `${rub.format(value)} ${currency === 'RUB' ? '₽' : currency}`;
+  const noCurrency = currency === 'без валюты';
+  if (getLocale() === 'en') {
+    if (noCurrency) return `${formatNumber(value, { maximumFractionDigits: 0 })} ${t('без валюты')}`;
+    return formatMoney(value, { currency, maximumFractionDigits: 0 });
+  }
+  const label = noCurrency ? 'без валюты' : currency === 'RUB' ? '₽' : currency;
+  return `${formatNumber(value, { maximumFractionDigits: 0, locale: 'ru' })} ${label}`;
 }
 
 function addManagers(target: ClientRow, source: { managers: string[]; managerIds: number[] }): void {
@@ -464,17 +479,23 @@ function addManagers(target: ClientRow, source: { managers: string[]; managerIds
 }
 
 export function plural(n: number, one: string, few: string, many: string): string {
-  const mod10 = n % 10, mod100 = n % 100;
-  const word = mod10 === 1 && mod100 !== 11 ? one : mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? few : many;
-  return `${n} ${word}`;
+  if (getLocale() === 'en') {
+    const word = Math.abs(n) === 1 ? t(one) : t(many);
+    return `${n} ${word}`;
+  }
+  return `${n} ${tp(n, [one, few, many], [one, many], 'ru')}`;
 }
 
 export function dueWord(date: string, today: string): string {
   const days = daysBetween(today, date);
-  if (days < 0) return `просрочка ${plural(-days, 'день', 'дня', 'дней')}`;
-  if (days === 0) return 'сегодня';
-  if (days === 1) return 'завтра';
-  return `через ${plural(days, 'день', 'дня', 'дней')}`;
+  if (days < 0) {
+    const count = `${-days} ${tp(-days, ['день', 'дня', 'дней'], ['day', 'days'])}`;
+    return t('просрочка {count}', { count });
+  }
+  if (days === 0) return t('сегодня');
+  if (days === 1) return t('завтра');
+  const count = `${days} ${tp(days, ['день', 'дня', 'дней'], ['day', 'days'])}`;
+  return t('через {count}', { count });
 }
 
 /* ---------------- фильтры ---------------- */

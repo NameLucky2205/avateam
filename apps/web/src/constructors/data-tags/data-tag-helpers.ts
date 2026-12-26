@@ -2,6 +2,7 @@
 // Держим здесь подмножество типов подполей и slug-генерацию, чтобы UI-компоненты
 // оставались тонкими.
 import type { DataTagField, DataTagSummaryFn } from '../../api';
+import { i18n, t as tr } from '@/i18n';
 
 export interface SubFieldTypeDef {
   key: string;
@@ -12,22 +13,22 @@ export interface SubFieldTypeDef {
 
 // Подмножество типов полей метамодели, разрешённое для подполей метки.
 export const SUBFIELD_TYPES: readonly SubFieldTypeDef[] = [
-  { key: 'string', name: 'Строка', numeric: false },
-  { key: 'text', name: 'Текст', numeric: false },
-  { key: 'number', name: 'Число', numeric: true },
-  { key: 'money', name: 'Деньги', numeric: true },
-  { key: 'date', name: 'Дата', numeric: false },
-  { key: 'datetime', name: 'Дата и время', numeric: false },
-  { key: 'list', name: 'Список', numeric: false },
-  { key: 'checkbox', name: 'Чекбокс', numeric: false },
+  { key: 'string', name: i18n('Строка'), numeric: false },
+  { key: 'text', name: i18n('Текст'), numeric: false },
+  { key: 'number', name: i18n('Число'), numeric: true },
+  { key: 'money', name: i18n('Деньги'), numeric: true },
+  { key: 'date', name: i18n('Дата'), numeric: false },
+  { key: 'datetime', name: i18n('Дата и время'), numeric: false },
+  { key: 'list', name: i18n('Список'), numeric: false },
+  { key: 'checkbox', name: i18n('Чекбокс'), numeric: false },
 ] as const;
 
 export const SUMMARY_FNS: readonly { key: DataTagSummaryFn; name: string }[] = [
-  { key: 'sum', name: 'Сумма' },
-  { key: 'avg', name: 'Среднее' },
-  { key: 'min', name: 'Минимум' },
-  { key: 'max', name: 'Максимум' },
-  { key: 'count', name: 'Количество' },
+  { key: 'sum', name: i18n('Сумма') },
+  { key: 'avg', name: i18n('Среднее') },
+  { key: 'min', name: i18n('Минимум') },
+  { key: 'max', name: i18n('Максимум') },
+  { key: 'count', name: i18n('Количество') },
 ] as const;
 
 const SUBFIELD_TYPE_BY_KEY: Record<string, SubFieldTypeDef> = Object.fromEntries(
@@ -35,7 +36,8 @@ const SUBFIELD_TYPE_BY_KEY: Record<string, SubFieldTypeDef> = Object.fromEntries
 );
 
 export function subFieldTypeName(key: string): string {
-  return SUBFIELD_TYPE_BY_KEY[key]?.name ?? key;
+  const raw = SUBFIELD_TYPE_BY_KEY[key]?.name;
+  return raw ? tr(raw) : key;
 }
 
 export function isNumericSubField(field: DataTagField): boolean {
@@ -73,5 +75,5 @@ export function isValidKey(key: string): boolean {
 }
 
 export function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : tr('Непредвиденная ошибка');
 }

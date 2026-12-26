@@ -12,6 +12,7 @@ import { sendViaGraph } from './graph-send.js';
 import { MAIL_TOTAL_ATTACHMENTS_MAX_BYTES } from './attachment-limits.js';
 import { appendToServerSent } from './sent-append.js';
 import { inlineMailImages } from './mail-brand.js';
+import { t } from '@avateam/shared';
 
 const lg = log('mail-outbox');
 
@@ -97,9 +98,9 @@ export async function loadSendAttachments(messageId: number): Promise<MailAttach
   }
   const result: MailAttachmentOpts[] = [];
   for (const r of rows) {
-    if (!r.storageKey) throw new Error(`Вложение «${r.filename}» без содержимого — уберите его и приложите заново`);
+    if (!r.storageKey) throw new Error(t('Вложение «{v0}» без содержимого — уберите его и приложите заново', { v0: r.filename }));
     const content = await readStored(r.storageKey).catch(() => {
-      throw new Error(`Файл вложения «${r.filename}» не найден в хранилище`);
+      throw new Error(t('Файл вложения «{v0}» не найден в хранилище', { v0: r.filename }));
     });
     result.push({
       filename: r.filename,

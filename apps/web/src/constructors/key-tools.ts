@@ -1,3 +1,4 @@
+import { t as tr } from '@/i18n';
 // Каталог инструментов MCP-ключа на клиенте: одна логика для выдачи нового
 // ключа и правки уже выданного (McpAccessConstructor.vue, KeyToolPicker.vue).
 
@@ -12,7 +13,7 @@ export function groupKeyTools(tools: readonly KeyTool[]): KeyToolGroup[] {
     const key = tool.group ?? 'all';
     const index = groups.findIndex(g => g.key === key);
     if (index >= 0) groups[index] = { ...groups[index]!, tools: [...groups[index]!.tools, tool] };
-    else groups.push({ key, name: tool.groupName ?? 'Инструменты', tools: [tool] });
+    else groups.push({ key, name: tool.groupName ?? tr('Инструменты'), tools: [tool] });
   }
   return groups;
 }

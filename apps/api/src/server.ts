@@ -16,7 +16,19 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import cors from 'cors';
 import helmet from 'helmet';
 import { z } from 'zod';
-import { FIELD_TYPES } from '@avateam/shared';
+import {
+  getLocalizedFieldTypes,
+  registerLocaleCatalog,
+  setLocaleProvider,
+  t,
+} from '@avateam/shared';
+import { EN_CATALOG } from '@avateam/shared/i18n/en';
+import {
+  clientLocaleMiddleware,
+  defaultServerCurrency,
+  defaultServerLocale,
+  requestLocale,
+} from './client-locale.js';
 import { pool, runWithAccount, closeDatabasePools } from './db.js';
 import { runWithPermissionRole } from './permission-context.js';
 import { permissionRolesRouter } from './permission-roles.js';
@@ -70,7 +82,7 @@ import { sectionGate } from './sections.js';
 import { teamsRouter } from './teams-routes.js';
 import { directoriesRouter } from './directories.js';
 import { dataTagsRouter } from './data-tags/routes.js';
-import { zodMessage } from './zod-message.js';
+import { localizeZodIssues, zodMessage } from './zod-message.js';
 import { aiRouter } from './ai/agents.js';
 import { registerIdParams } from './http/id-params.js';
 import { requestTiming } from './http/request-timing.js';
@@ -134,6 +146,9 @@ import { recordsRouter } from './routes/records-routes.js';
 import { recordExtrasRouter } from './routes/record-extras-routes.js';
 import { reportsRouter } from './routes/reports-routes.js';
 import { contactsDadataRouter } from './routes/contacts-dadata-routes.js';
+
+registerLocaleCatalog('en', EN_CATALOG);
+setLocaleProvider(() => requestLocale());
 
 const app = express();
 const server = createServer(app);
@@ -218,6 +233,7 @@ registerIdParams(app);
 // нуля на каждый запуск: журнал живёт дольше процесса (app-logs/http.ts).
 app.use(pinoHttp({ logger, serializers: httpLogSerializers, ...(appLogsEnabled ? { genReqId } : {}) }));
 app.use(attachSession); // заполняет req.auth по Bearer-токену (аноним проходит дальше)
+app.use(clientLocaleMiddleware);
 // Номер запроса, пользователь и аккаунт — в каждую запись журнала внутри запроса.
 if (appLogsEnabled) app.use(logContextMiddleware);
 
@@ -237,6 +253,12 @@ app.get('/api/health', wrap(async (_req, res) => {
   await pool.query('SELECT 1');
   res.json({ ok: true, version: APP_VERSION, commit: BUILD_INFO.commit, builtAt: BUILD_INFO.builtAt });
 }));
+app.get('/api/public/config', (_req, res) => {
+  res.json({
+    defaultLocale: defaultServerLocale(),
+    defaultCurrency: defaultServerCurrency(),
+  });
+});
 // Версия Node, пульс воркера и лаг outbox — только владельцу и администраторам:
 // публично версия Node подсказала бы, какие уязвимости не закрыты (#282).
 // attachSession уже отработал выше; requireRole поднимает ALS-контекст аккаунта.
@@ -364,35 +386,38 @@ app.get('/api/mail/oauth/:provider/callback', wrap(async (req, res) => {
    * localStorage лежит токен сессии.
    */
   const page = (title: string, body: string): string => {
-    const t = escapeOAuthHtml(title);
+    const escapedTitle = escapeOAuthHtml(title);
     res.setHeader('Content-Security-Policy', "default-src 'none'; style-src 'unsafe-inline'; script-src 'sha256-" + OAUTH_CLOSE_SCRIPT_HASH + "'");
-    return `<!doctype html><meta charset="utf-8"><title>${t}</title>
+    return `<!doctype html><meta charset="utf-8"><title>${escapedTitle}</title>
      <body style="font-family:system-ui;display:grid;place-items:center;height:90vh">
-       <div style="text-align:center"><h2>${t}</h2><p>${escapeOAuthHtml(body)}</p></div>
+       <div style="text-align:center"><h2>${escapedTitle}</h2><p>${escapeOAuthHtml(body)}</p></div>
        <script>${OAUTH_CLOSE_SCRIPT}</script></body>`;
   };
   if (error || !code || !state) {
     // error_description от провайдера полезнее кода — показываем целиком.
-    const detail = [error, errorDescription].filter(Boolean).join(': ') || 'нет кода авторизации';
+    const detail = [error, errorDescription].filter(Boolean).join(': ') || t('нет кода авторизации');
     logger.warn({ module: 'mail-oauth', provider: providerRaw, error, errorDescription }, 'oauth callback error');
-    res.status(400).send(page('Подключение отменено', String(detail).slice(0, 500)));
+    res.status(400).send(page(t('Подключение отменено'), String(detail).slice(0, 500)));
     return;
   }
   try {
     const { handleCallback } = await import('./email/mail-oauth.js');
     if (providerRaw !== 'google' && providerRaw !== 'microsoft' && providerRaw !== 'yandex') {
-      res.status(400).send(page('Ошибка', 'неизвестный провайдер')); return;
+      res.status(400).send(page(t('Ошибка'), t('неизвестный провайдер'))); return;
     }
     const { email, sendWarning, next } = await handleCallback(providerRaw, code, state);
     // Ящик Microsoft: следом второй вход — разрешение отправлять через Graph.
     if (next) { res.redirect(next); return; }
     // Ящик Microsoft подключён, но Graph отказал — отправка не пойдёт: говорим сразу.
     res.send(sendWarning
-      ? page('Ящик подключён, отправка не разрешена', `${email}: письма принимаются, но не отправляются. ${sendWarning}`)
-      : page('Ящик подключён', `${email} — окно можно закрыть.`));
+      ? page(
+        t('Ящик подключён, отправка не разрешена'),
+        t('{email}: письма принимаются, но не отправляются. {warning}', { email, warning: sendWarning }),
+      )
+      : page(t('Ящик подключён'), t('{email} — окно можно закрыть.', { email })));
   } catch (e) {
     const status = typeof (e as { status?: unknown })?.status === 'number' ? (e as { status: number }).status : 400;
-    res.status(status).send(page('Не удалось подключить', e instanceof Error ? e.message : 'ошибка'));
+    res.status(status).send(page(t('Не удалось подключить'), e instanceof Error ? t(e.message) : t('ошибка')));
   }
 }));
 
@@ -481,7 +506,7 @@ app.use('/api', dataQualityRouter);
 app.use('/api', replyTemplatesRouter);
 
 // Метамодель
-app.get('/api/field-types', (_req, res) => res.json(FIELD_TYPES));
+app.get('/api/field-types', (_req, res) => res.json(getLocalizedFieldTypes(requestLocale())));
 /**
  * Стартовые данные одним запросом: типы объектов, команды и сохранённые фильтры
  * активного раздела.
@@ -607,7 +632,7 @@ app.use('/api/records/:id', (req: Request, res: Response, next: NextFunction) =>
   isRecordAuditor(id, req.auth!.userId)
     .then((isAuditor) => {
       if (isAuditor) {
-        res.status(403).json({ error: 'Роль «наблюдатель» на этой записи — доступно только чтение' });
+        res.status(403).json({ error: t('Роль «наблюдатель» на этой записи — доступно только чтение') });
         return;
       }
       next();
@@ -746,7 +771,7 @@ app.get('/api/object-types/:key/permissions',
   wrap(async (req, res) => {
     const key = String(req.params.key);
     if (!(await getObjectTypeByKey(key))) {
-      res.status(404).json({ error: 'Тип объекта не найден' });
+      res.status(404).json({ error: t('Тип объекта не найден') });
       return;
     }
     res.json(await getPermissions(key));
@@ -778,7 +803,12 @@ app.use('/api', requireRole('owner', 'admin'), adminRouter);
  * JSON: вместо понятного «маршрут не найден» человек получал ошибку разбора.
  */
 app.use('/api', (req: Request, res: Response) => {
-  res.status(404).json({ error: `Маршрут не найден: ${req.method} ${req.originalUrl.split('?')[0]}` });
+  res.status(404).json({
+    error: t('Маршрут не найден: {method} {path}', {
+      method: req.method,
+      path: req.originalUrl.split('?')[0] ?? '',
+    }),
+  });
 });
 
 // Обработчик ошибок
@@ -796,7 +826,7 @@ app.use('/api', (req: Request, res: Response) => {
  */
 app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
   if (err instanceof z.ZodError) {
-    return res.status(400).json({ error: zodMessage(err), details: err.issues });
+    return res.status(400).json({ error: zodMessage(err), details: localizeZodIssues(err.issues) });
   }
   /*
    * Разбор тела запроса падал сообщением от парсера — по-английски и про
@@ -805,15 +835,15 @@ app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
    * ещё и намекает на устройство сервера. Говорим, что случилось, по-русски.
    */
   if (err instanceof SyntaxError && (err as { type?: string }).type === 'entity.parse.failed') {
-    return res.status(400).json({ error: 'Тело запроса — не JSON: проверьте формат отправляемых данных' });
+    return res.status(400).json({ error: t('Тело запроса — не JSON: проверьте формат отправляемых данных') });
   }
   if ((err as { type?: string })?.type === 'entity.too.large') {
-    return res.status(413).json({ error: 'Тело запроса слишком велико' });
+    return res.status(413).json({ error: t('Тело запроса слишком велико') });
   }
   const status = err?.status ?? 500;
   if (status >= 500) {
     logger.error({ err, path: req.path, method: req.method }, 'необработанная ошибка запроса');
-    return res.status(status).json({ error: 'Внутренняя ошибка' });
+    return res.status(status).json({ error: t('Внутренняя ошибка') });
   }
   /*
    * Код отказа рядом с текстом: экрану нужно отличить «закрытая задача
@@ -822,7 +852,9 @@ app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
    * коды драйвера базы наружу не отдаём.
    */
   const code = typeof err?.code === 'string' && /^[a-z][a-z_]*$/i.test(err.code) ? err.code : undefined;
-  res.status(status).json({ error: err?.message ?? 'Ошибка запроса', ...(code ? { code } : {}) });
+  const rawMessage = typeof err?.message === 'string' && err.message ? err.message : 'Ошибка запроса';
+  const error = requestLocale() !== 'ru' ? t(rawMessage) : rawMessage;
+  res.status(status).json({ error, ...(code ? { code } : {}) });
 });
 
 // Отказы фоновых промисов — в журнал, а не падение всего API (process-guards.ts).

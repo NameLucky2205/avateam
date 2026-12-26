@@ -5,6 +5,7 @@
 import { computed } from 'vue';
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import RecordDetailPanel from './RecordDetailPanel.vue';
+import { t } from '@/i18n';
 
 const props = defineProps<{ open: boolean; recordId: number | null }>();
 const emit = defineEmits<{
@@ -27,9 +28,9 @@ const openProxy = computed({
       class="flex w-full flex-col p-0 sm:max-w-[min(68rem,94vw)]"
       overlay-class="bg-transparent backdrop-blur-0"
       :show-close="false"
-      description="Карточка записи"
+      :description="t('Карточка записи')"
     >
-      <SheetTitle class="sr-only">Карточка записи</SheetTitle>
+      <SheetTitle class="sr-only">{{ t('Карточка записи') }}</SheetTitle>
       <RecordDetailPanel
         :record-id="recordId"
         embedded

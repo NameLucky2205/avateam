@@ -4,9 +4,9 @@
 import { computed } from 'vue';
 import type { WikiPageMeta } from '../api';
 import { descendantIds, sortWikiSiblings } from './wiki-tree';
-import { pluralRu } from '@/lib/format';
 import { Button } from '@/components/ui/button';
 import { FileText, Folder } from '@/components/icons';
+import { t, tp } from '@/i18n';
 
 const props = defineProps<{
   pages: WikiPageMeta[];
@@ -19,7 +19,7 @@ const items = computed(() => sortWikiSiblings(props.pages.filter((p) => p.parent
 
 function sizeOf(p: WikiPageMeta): string {
   const n = descendantIds(props.pages, p.id).size;
-  return n === 0 ? 'пусто' : `${n} ${pluralRu(n, 'элемент', 'элемента', 'элементов')}`;
+  return n === 0 ? t('пусто') : `${n} ${tp(n, ['элемент', 'элемента', 'элементов'], ['item', 'items'])}`;
 }
 </script>
 

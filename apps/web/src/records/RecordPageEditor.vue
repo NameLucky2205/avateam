@@ -58,6 +58,7 @@ import {
   Superscript as SuperscriptIcon, Subscript as SubscriptIcon, CaseSensitive, MessageSquareWarning,
   ChevronRight, Smile, Search, X, Paperclip, Image as ImageIcon,
 } from '@/components/icons';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   /** Откуда читать и куда сохранять: страница записи или статья вики. */
@@ -191,7 +192,7 @@ async function save(): Promise<boolean> {
     if (unresolved > 0) {
       // Сервер такие <img> вырежет при очистке разметки. Молча потерять
       // картинку хуже, чем сказать о ней вслух.
-      toast.warning(`Не удалось сохранить картинок: ${unresolved}. Вставьте их заново.`);
+      toast.warning(t('Не удалось сохранить картинок: {v0}. Вставьте их заново.', { v0: unresolved }));
     }
     const res = await src.save(html);
     if (editor.value !== e) return true;
@@ -203,7 +204,7 @@ async function save(): Promise<boolean> {
     return true;
   } catch (err) {
     // Молчаливая потеря текста недопустима: человек должен знать, что не сохранилось.
-    toast.error(err instanceof Error ? err.message : 'Не удалось сохранить страницу');
+    toast.error(err instanceof Error ? err.message : t('Не удалось сохранить страницу'));
     return false;
   } finally {
     saving.value = false;
@@ -252,7 +253,7 @@ const unwatchLeave = watchPageLeave({
 // 'avateam:before-navigate' перед сменой экрана/раздела.
 function onBeforeNavigate(event: Event): void {
   if (!dirty.value || event.defaultPrevented) return;
-  if (!window.confirm('Есть несохранённые изменения в статье. Уйти без сохранения?')) {
+  if (!window.confirm(t('Есть несохранённые изменения в статье. Уйти без сохранения?'))) {
     event.preventDefault();
   }
 }
@@ -294,16 +295,16 @@ function run(action: ToolbarAction): void {
 
 /** Команды таблицы: доступны, только когда курсор внутри неё. */
 const TABLE_ACTIONS: ReadonlyArray<{ key: string; title: string; run: (e: Editor) => void }> = [
-  { key: 'rowBefore', title: 'Строка выше', run: (e) => e.chain().focus().addRowBefore().run() },
-  { key: 'rowAfter', title: 'Строка ниже', run: (e) => e.chain().focus().addRowAfter().run() },
-  { key: 'rowDelete', title: 'Удалить строку', run: (e) => e.chain().focus().deleteRow().run() },
-  { key: 'colBefore', title: 'Столбец слева', run: (e) => e.chain().focus().addColumnBefore().run() },
-  { key: 'colAfter', title: 'Столбец справа', run: (e) => e.chain().focus().addColumnAfter().run() },
-  { key: 'colDelete', title: 'Удалить столбец', run: (e) => e.chain().focus().deleteColumn().run() },
-  { key: 'merge', title: 'Объединить или разделить', run: (e) => e.chain().focus().mergeOrSplit().run() },
-  { key: 'headerRow', title: 'Строка-шапка', run: (e) => e.chain().focus().toggleHeaderRow().run() },
-  { key: 'headerCol', title: 'Столбец-шапка', run: (e) => e.chain().focus().toggleHeaderColumn().run() },
-  { key: 'drop', title: 'Удалить таблицу', run: (e) => e.chain().focus().deleteTable().run() },
+  { key: 'rowBefore', title: t('Строка выше'), run: (e) => e.chain().focus().addRowBefore().run() },
+  { key: 'rowAfter', title: t('Строка ниже'), run: (e) => e.chain().focus().addRowAfter().run() },
+  { key: 'rowDelete', title: t('Удалить строку'), run: (e) => e.chain().focus().deleteRow().run() },
+  { key: 'colBefore', title: t('Столбец слева'), run: (e) => e.chain().focus().addColumnBefore().run() },
+  { key: 'colAfter', title: t('Столбец справа'), run: (e) => e.chain().focus().addColumnAfter().run() },
+  { key: 'colDelete', title: t('Удалить столбец'), run: (e) => e.chain().focus().deleteColumn().run() },
+  { key: 'merge', title: t('Объединить или разделить'), run: (e) => e.chain().focus().mergeOrSplit().run() },
+  { key: 'headerRow', title: t('Строка-шапка'), run: (e) => e.chain().focus().toggleHeaderRow().run() },
+  { key: 'headerCol', title: t('Столбец-шапка'), run: (e) => e.chain().focus().toggleHeaderColumn().run() },
+  { key: 'drop', title: t('Удалить таблицу'), run: (e) => e.chain().focus().deleteTable().run() },
 ];
 
 const inTable = computed<boolean>(() => {
@@ -352,9 +353,9 @@ function closeSearch(): void {
 // ---- размер и семейство шрифта ----
 const FONT_SIZES = ['12px', '14px', '16px', '18px', '20px', '24px'] as const;
 const FONT_FAMILIES: ReadonlyArray<{ value: string; title: string }> = [
-  { value: '', title: 'Как в документе' },
-  { value: 'Georgia, serif', title: 'С засечками' },
-  { value: 'ui-monospace, monospace', title: 'Моноширинный' },
+  { value: '', title: t('Как в документе') },
+  { value: 'Georgia, serif', title: t('С засечками') },
+  { value: 'ui-monospace, monospace', title: t('Моноширинный') },
 ];
 
 function setFontSize(value: string): void {
@@ -375,11 +376,11 @@ async function setLink(): Promise<void> {
   if (!e) return;
   const current = String(e.getAttributes('link').href ?? '');
   const url = await openPromptDialog({
-    title: 'Ссылка',
-    message: 'Адрес ссылки (оставьте пустым, чтобы убрать ссылку):',
+    title: t('Ссылка'),
+    message: t('Адрес ссылки (оставьте пустым, чтобы убрать ссылку):'),
     defaultValue: current,
     placeholder: 'https://',
-    confirmLabel: 'Применить',
+    confirmLabel: t('Применить'),
   });
   if (url === null) return;
 
@@ -389,7 +390,7 @@ async function setLink(): Promise<void> {
     return;
   }
   if (!/^(https?:|mailto:|tel:)/i.test(trimmed)) {
-    toast.error('Ссылка должна начинаться с http://, https://, mailto: или tel:');
+    toast.error(t('Ссылка должна начинаться с http://, https://, mailto: или tel:'));
     return;
   }
   e.chain().focus().extendMarkRange('link').setLink({ href: trimmed }).run();
@@ -503,14 +504,14 @@ async function downloadInternalFile(href: string, label: string): Promise<void> 
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = filename || fileNameFromLabel(label) || 'файл';
+    a.download = filename || fileNameFromLabel(label) || t('файл');
     document.body.appendChild(a);
     a.click();
     a.remove();
     // Отзываем не сразу: браузеру нужно время начать сохранение по этой ссылке.
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Не удалось скачать файл');
+    toast.error(err instanceof Error ? err.message : t('Не удалось скачать файл'));
   }
 }
 
@@ -519,7 +520,7 @@ async function insertOtherFiles(files: readonly File[], { at, append }: { at?: n
   const src = activeSource;
   if (!e || !src || files.length === 0) return;
   if (!src.uploadFile) {
-    toast.error('Сюда можно вставлять только картинки: этот документ файлов не принимает');
+    toast.error(t('Сюда можно вставлять только картинки: этот документ файлов не принимает'));
     return;
   }
   uploading.value += files.length;
@@ -534,11 +535,11 @@ async function insertOtherFiles(files: readonly File[], { at, append }: { at?: n
         if (append) chain.insertContentAt(e.state.doc.content.size, { type: 'paragraph', content: [link] });
         else if (at != null) chain.insertContentAt(at, link);
         else chain.insertContent(link);
-        if (!chain.run()) throw new Error(`Не удалось вставить ссылку на файл «${up.filename}»`);
+        if (!chain.run()) throw new Error(t('Не удалось вставить ссылку на файл «{v0}»', { v0: up.filename }));
         scheduleSave();
-        toast.success(`Файл приложен: ${up.filename}`);
+        toast.success(t('Файл приложен: {v0}', { v0: up.filename }));
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : 'Не удалось приложить файл');
+        toast.error(err instanceof Error ? err.message : t('Не удалось приложить файл'));
       }
     }
   } finally {
@@ -572,13 +573,13 @@ async function insertImageFiles(files: readonly File[], { at, append }: { at?: n
         else chain.setImage({ src: url, alt: up.filename });
         if (!chain.run()) {
           URL.revokeObjectURL(url);
-          throw new Error(`Не удалось вставить картинку «${up.filename}»`);
+          throw new Error(t('Не удалось вставить картинку «{v0}»', { v0: up.filename }));
         }
         keyToBlob.set(up.key, url);
         blobToKey.set(url, up.key);
         scheduleSave();
       } catch (err) {
-        toast.error(err instanceof Error ? err.message : 'Не удалось загрузить картинку');
+        toast.error(err instanceof Error ? err.message : t('Не удалось загрузить картинку'));
       }
     }
   } finally {
@@ -620,8 +621,8 @@ function buildEditor(content: string): Editor {
       Placeholder.configure({
         placeholder: ({ node }) =>
           node.type.name === 'heading'
-            ? 'Заголовок'
-            : (activeSource?.placeholder ?? 'Опишите задачу, порядок работ, условия договора…'),
+            ? t('Заголовок')
+            : (activeSource?.placeholder ?? t('Опишите задачу, порядок работ, условия договора…')),
       }),
       Underline,
       TextStyleKit.configure({ lineHeight: false, backgroundColor: false }),
@@ -738,7 +739,7 @@ async function copyFromParent(): Promise<void> {
   const e = editor.value;
   const src = parentPage.value?.content;
   if (!e || !src) return;
-  if (!(await confirmAction('Вставить описание родительской записи в конец этой страницы?', {'effect': 'Копия описания родителя добавится в конец страницы.', 'scope': 'Только описание текущей записи; родитель не изменится.', 'undo': 'Удалите вставленный фрагмент в редакторе.'}))) return;
+  if (!(await confirmAction(t('Вставить описание родительской записи в конец этой страницы?'), {'effect': t('Копия описания родителя добавится в конец страницы.'), 'scope': t('Только описание текущей записи; родитель не изменится.'), 'undo': t('Удалите вставленный фрагмент в редакторе.')}))) return;
   e.chain().focus('end').insertContent(src).run();
   scheduleSave();
 }
@@ -771,7 +772,7 @@ async function load(src: PageSource): Promise<void> {
     if (!page.content.trim()) void loadParentHint();
     else parentPage.value = null;
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Не удалось открыть страницу');
+    toast.error(err instanceof Error ? err.message : t('Не удалось открыть страницу'));
   } finally {
     if (seq === loadSeq) loading.value = false;
   }
@@ -843,11 +844,11 @@ const counter = computed<string>(() => {
   const cc = editor.value?.storage.characterCount as { words?: () => number; characters?: () => number } | undefined;
   const words = cc?.words?.() ?? 0;
   const chars = cc?.characters?.() ?? 0;
-  return words ? `${words} слов · ${chars} знаков` : '';
+  return words ? t('{v0} слов · {v1} знаков', { v0: words, v1: chars }) : '';
 });
 
 const status = computed(() =>
-  saving.value ? 'сохраняем…' : dirty.value ? 'есть несохранённое' : savedAt.value ? 'сохранено' : '');
+  saving.value ? t('сохраняем…') : dirty.value ? t('есть несохранённое') : savedAt.value ? t('сохранено') : '');
 </script>
 
 <template>
@@ -857,18 +858,18 @@ const status = computed(() =>
       v-if="editor && !readonly"
       variant="plain"
       sticky
-      aria-label="Панель форматирования"
+      :aria-label="t('Панель форматирования')"
       class="z-20 shrink-0 gap-1 border-b border-border bg-background/95 px-2 py-1 backdrop-blur"
     >
       <template v-if="showFilePicker && source.uploadFile">
         <input ref="fileInput" type="file" class="hidden" multiple @change="attachFiles" />
         <Button type="button" variant="outline" size="xs" class="mr-1 px-2 [&_svg:not(.v5b-glass-icon)]:size-3.5" :disabled="uploading > 0" @click="fileInput?.click()">
           <Paperclip class="size-3.5" aria-hidden="true" />
-          {{ uploading > 0 ? 'Загружаем…' : 'Прикрепить файл' }}
+          {{ uploading > 0 ? t('Загружаем…') : t('Прикрепить файл') }}
         </Button>
       </template>
       <template v-for="(group, gi) in TOOLBAR_GROUPS" :key="gi">
-        <ButtonGroup :aria-label="(['История', 'Заголовки', 'Начертание', 'Выравнивание', 'Списки', 'Блоки и вставка'][gi] ?? `Группа инструментов ${gi + 1}`)">
+        <ButtonGroup :aria-label="([t('История'), t('Заголовки'), t('Начертание'), t('Выравнивание'), t('Списки'), t('Блоки и вставка')][gi] ?? t('Группа инструментов {v0}', { v0: gi + 1 }))">
           <Button
             v-for="item in group"
             :key="item.action"
@@ -878,8 +879,8 @@ const status = computed(() =>
             :selected="isActive(item)"
             :aria-pressed="item.active ? isActive(item) : undefined"
             :class="isActive(item) ? '' : 'text-muted-foreground hover:text-foreground'"
-            :title="item.hotkey ? `${item.title} (${item.hotkey})` : item.title"
-            :aria-label="item.title"
+            :title="item.hotkey ? `${t(item.title)} (${item.hotkey})` : t(item.title)"
+            :aria-label="t(item.title)"
             @click="run(item.action)"
           >
             <component :is="ICONS[item.action]" class="size-4" />
@@ -891,7 +892,7 @@ const status = computed(() =>
       <ToolbarSeparator class="h-4" />
 
       <!-- цвет текста и выделение маркером -->
-      <ButtonGroup aria-label="Цвет и маркер">
+      <ButtonGroup :aria-label="t('Цвет и маркер')">
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
             <Button
@@ -899,8 +900,8 @@ const status = computed(() =>
               variant="ghost"
               size="icon-xs"
               class="text-muted-foreground hover:text-foreground"
-              title="Цвет текста"
-              aria-label="Цвет текста"
+              :title="t('Цвет текста')"
+              :aria-label="t('Цвет текста')"
             ><Baseline class="size-4" /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" class="w-44">
@@ -909,7 +910,7 @@ const status = computed(() =>
                 class="mr-2 inline-block size-3.5 rounded-full border border-border"
                 :style="c.value ? { background: c.value } : undefined"
               ></span>
-              {{ c.title }}
+              {{ t(c.title) }}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -921,8 +922,8 @@ const status = computed(() =>
               variant="ghost"
               size="icon-xs"
               class="text-muted-foreground hover:text-foreground"
-              title="Выделить маркером"
-              aria-label="Выделить маркером"
+              :title="t('Выделить маркером')"
+              :aria-label="t('Выделить маркером')"
             ><Highlighter class="size-4" /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" class="w-44">
@@ -931,7 +932,7 @@ const status = computed(() =>
                 class="mr-2 inline-block size-3.5 rounded-sm border border-border"
                 :style="c.value ? { background: c.value } : undefined"
               ></span>
-              {{ c.title }}
+              {{ t(c.title) }}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -940,7 +941,7 @@ const status = computed(() =>
       <ToolbarSeparator class="h-4" />
 
       <!-- размер, шрифт, блоки, эмодзи и поиск -->
-      <ButtonGroup aria-label="Вставка и поиск">
+      <ButtonGroup :aria-label="t('Вставка и поиск')">
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
             <Button
@@ -948,24 +949,22 @@ const status = computed(() =>
               variant="ghost"
               size="icon-xs"
               class="text-muted-foreground hover:text-foreground"
-              title="Размер, шрифт и индексы"
-              aria-label="Размер, шрифт и индексы"
+              :title="t('Размер, шрифт и индексы')"
+              :aria-label="t('Размер, шрифт и индексы')"
             >
               <CaseSensitive class="size-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" class="w-48">
             <DropdownMenuItem v-for="sz in FONT_SIZES" :key="sz" @select="setFontSize(sz)">{{ sz }}</DropdownMenuItem>
-            <DropdownMenuItem @select="setFontSize('')">Обычный размер</DropdownMenuItem>
+            <DropdownMenuItem @select="setFontSize('')">{{ t('Обычный размер') }}</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem v-for="f in FONT_FAMILIES" :key="f.title" @select="setFontFamily(f.value)">{{ f.title }}</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem @select="editor.chain().focus().toggleSuperscript().run()">
-              <SuperscriptIcon class="mr-2 size-4" /> Надстрочный
-            </DropdownMenuItem>
+              <SuperscriptIcon class="mr-2 size-4" /> {{ t('Надстрочный') }} </DropdownMenuItem>
             <DropdownMenuItem @select="editor.chain().focus().toggleSubscript().run()">
-              <SubscriptIcon class="mr-2 size-4" /> Подстрочный
-            </DropdownMenuItem>
+              <SubscriptIcon class="mr-2 size-4" /> {{ t('Подстрочный') }} </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
 
@@ -976,15 +975,15 @@ const status = computed(() =>
               variant="ghost"
               size="icon-xs"
               class="text-muted-foreground hover:text-foreground"
-              title="Выноска"
-              aria-label="Выноска"
+              :title="t('Выноска')"
+              :aria-label="t('Выноска')"
             >
               <MessageSquareWarning class="size-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" class="w-44">
             <DropdownMenuItem v-for="k in CALLOUT_KINDS" :key="k" @select="toggleCallout(k)">
-              {{ CALLOUT_LABELS[k] }}
+              {{ t(CALLOUT_LABELS[k]) }}
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -994,8 +993,8 @@ const status = computed(() =>
           variant="ghost"
           size="icon-xs"
           class="text-muted-foreground hover:text-foreground"
-          title="Сворачиваемый блок"
-          aria-label="Сворачиваемый блок"
+          :title="t('Сворачиваемый блок')"
+          :aria-label="t('Сворачиваемый блок')"
           @click="editor.chain().focus().setDetails().run()"
         ><ChevronRight class="size-4" /></Button>
 
@@ -1006,8 +1005,8 @@ const status = computed(() =>
               variant="ghost"
               size="icon-xs"
               class="text-muted-foreground hover:text-foreground"
-              title="Эмодзи"
-              aria-label="Эмодзи"
+              :title="t('Эмодзи')"
+              :aria-label="t('Эмодзи')"
             >
               <Smile class="size-4" />
             </Button>
@@ -1015,7 +1014,7 @@ const status = computed(() =>
           <DropdownMenuContent align="start" class="w-64 p-2">
             <input
               v-model="emojiQuery"
-              placeholder="Поиск: срочно, договор…"
+              :placeholder="t('Поиск: срочно, договор…')"
               class="mb-2 h-8 w-full rounded-md border border-input bg-background px-2 text-sm"
               @keydown.stop
             />
@@ -1041,8 +1040,8 @@ const status = computed(() =>
           :selected="searchOpen"
           :aria-pressed="searchOpen"
           :class="searchOpen ? '' : 'text-muted-foreground hover:text-foreground'"
-          title="Поиск и замена"
-          aria-label="Поиск и замена"
+          :title="t('Поиск и замена')"
+          :aria-label="t('Поиск и замена')"
           @click="searchOpen ? closeSearch() : (searchOpen = true)"
         ><Search class="size-4" /></Button>
       </ButtonGroup>
@@ -1050,7 +1049,7 @@ const status = computed(() =>
       <ToolbarGroup align="end" class="gap-1.5">
         <span class="pr-1 text-xs text-muted-foreground">{{ counter }}</span>
         <span class="pr-1 text-xs text-muted-foreground">{{ status }}</span>
-        <Button v-if="dirty && !manualSave" type="button" variant="ghost" size="xs" @click="save()">Сохранить сейчас</Button>
+        <Button v-if="dirty && !manualSave" type="button" variant="ghost" size="xs" @click="save()">{{ t('Сохранить сейчас') }}</Button>
       </ToolbarGroup>
     </Toolbar>
 
@@ -1058,34 +1057,34 @@ const status = computed(() =>
     <Toolbar
       v-if="searchOpen && editor"
       variant="plain"
-      aria-label="Поиск и замена"
+      :aria-label="t('Поиск и замена')"
       class="shrink-0 gap-1.5 border-b border-border bg-muted/40 px-3 py-1.5"
     >
       <input
-        v-model="searchText" placeholder="Найти" autofocus
+        v-model="searchText" :placeholder="t('Найти')" autofocus
         class="h-7 w-48 rounded-md border border-input bg-background px-2 text-sm"
         @keydown.enter.prevent="findNext" @keydown.esc="closeSearch"
       />
       <input
-        v-model="replaceText" placeholder="Заменить на"
+        v-model="replaceText" :placeholder="t('Заменить на')"
         class="h-7 w-48 rounded-md border border-input bg-background px-2 text-sm"
         @keydown.enter.prevent="replaceOne" @keydown.esc="closeSearch"
       />
-      <ButtonGroup aria-label="Навигация по совпадениям">
-        <Button type="button" variant="outline" size="xs" @click="findPrev">Назад</Button>
-        <Button type="button" variant="outline" size="xs" @click="findNext">Вперёд</Button>
+      <ButtonGroup :aria-label="t('Навигация по совпадениям')">
+        <Button type="button" variant="outline" size="xs" @click="findPrev">{{ t('Назад') }}</Button>
+        <Button type="button" variant="outline" size="xs" @click="findNext">{{ t('Вперёд') }}</Button>
       </ButtonGroup>
-      <ButtonGroup aria-label="Замена текста">
-        <Button type="button" variant="outline" size="xs" @click="replaceOne">Заменить</Button>
-        <Button type="button" variant="outline" size="xs" @click="replaceEvery">Заменить всё</Button>
+      <ButtonGroup :aria-label="t('Замена текста')">
+        <Button type="button" variant="outline" size="xs" @click="replaceOne">{{ t('Заменить') }}</Button>
+        <Button type="button" variant="outline" size="xs" @click="replaceEvery">{{ t('Заменить всё') }}</Button>
       </ButtonGroup>
       <Button
         type="button"
         variant="ghost"
         size="icon-xs"
         class="ml-auto text-muted-foreground hover:text-foreground"
-        title="Закрыть"
-        aria-label="Закрыть поиск"
+        :title="t('Закрыть')"
+        :aria-label="t('Закрыть поиск')"
         @click="closeSearch"
       >
         <X class="size-4" />
@@ -1096,10 +1095,10 @@ const status = computed(() =>
     <Toolbar
       v-if="inTable && editor"
       variant="plain"
-      aria-label="Управление таблицей"
+      :aria-label="t('Управление таблицей')"
       class="shrink-0 gap-1 border-b border-border bg-muted/40 px-3 py-1.5"
     >
-      <span class="mr-1 text-xs font-medium text-muted-foreground">Таблица:</span>
+      <span class="mr-1 text-xs font-medium text-muted-foreground">{{ t('Таблица:') }}</span>
       <Button
         v-for="a in TABLE_ACTIONS" :key="a.key"
         type="button"
@@ -1111,7 +1110,7 @@ const status = computed(() =>
       >{{ a.title }}</Button>
     </Toolbar>
 
-    <div v-if="loading" class="flex-1 px-10 py-6 text-sm text-muted-foreground">Загружаем страницу…</div>
+    <div v-if="loading" class="flex-1 px-10 py-6 text-sm text-muted-foreground">{{ t('Загружаем страницу…') }}</div>
 
     <div v-else class="min-h-0 flex-1 overflow-y-auto" :class="compact ? 'py-0' : 'py-6'">
       <!-- Лист документа: белая полоса по центру, как в привычных редакторах.
@@ -1130,23 +1129,21 @@ const status = computed(() =>
           tone="neutral"
           class="mx-14 mt-6 items-center py-2"
         >
-          <template #icon><FileText class="size-3.5" /></template>
-          У родительской записи «{{ parentTitle }}» есть описание
-          <template #actions>
+          <template #icon><FileText class="size-3.5" /></template> {{ t('У родительской записи «') }}{{ parentTitle }}{{ t('» есть описание') }} <template #actions>
             <Button
               type="button"
               variant="ghost"
               size="xs"
               class="h-6 px-2 text-primary hover:bg-primary/10 hover:text-primary"
               @click="emit('open-record', parentId!)"
-            >Открыть</Button>
+            >{{ t('Открыть') }}</Button>
             <Button
               type="button"
               variant="ghost"
               size="xs"
               class="h-6 px-2 font-normal text-muted-foreground hover:text-foreground"
               @click="copyFromParent"
-            >Вставить копию</Button>
+            >{{ t('Вставить копию') }}</Button>
           </template>
         </Banner>
 
@@ -1162,15 +1159,15 @@ const status = computed(() =>
           class="fixed z-50 rounded-popover bg-popover p-1 shadow-popover ring-1 ring-black/5"
           :style="{ left: bubbleAt.left + 'px', top: bubbleAt.top + 'px' }"
         >
-          <ButtonGroup aria-label="Форматирование выделения">
+          <ButtonGroup :aria-label="t('Форматирование выделения')">
             <Button
               v-for="item in [
-                { action: 'bold' as const, icon: Bold, title: 'Жирный', active: 'bold' },
-                { action: 'italic' as const, icon: Italic, title: 'Курсив', active: 'italic' },
-                { action: 'underline' as const, icon: UnderlineIcon, title: 'Подчёркнутый', active: 'underline' },
-                { action: 'strike' as const, icon: Strikethrough, title: 'Зачёркнутый', active: 'strike' },
-                { action: 'code' as const, icon: Code, title: 'Моноширинный', active: 'code' },
-                { action: 'link' as const, icon: Link2, title: 'Ссылка', active: 'link' },
+                { action: 'bold' as const, icon: Bold, title: t('Жирный'), active: 'bold' },
+                { action: 'italic' as const, icon: Italic, title: t('Курсив'), active: 'italic' },
+                { action: 'underline' as const, icon: UnderlineIcon, title: t('Подчёркнутый'), active: 'underline' },
+                { action: 'strike' as const, icon: Strikethrough, title: t('Зачёркнутый'), active: 'strike' },
+                { action: 'code' as const, icon: Code, title: t('Моноширинный'), active: 'code' },
+                { action: 'link' as const, icon: Link2, title: t('Ссылка'), active: 'link' },
               ]"
               :key="item.action"
               type="button"
@@ -1190,7 +1187,7 @@ const status = computed(() =>
         </div>
 
         <!-- Содержание по заголовкам: только на странице-экране, не в поле карточки. -->
-        <nav v-if="outline.length" aria-label="Содержание страницы" data-test="page-outline"
+        <nav v-if="outline.length" :aria-label="t('Содержание страницы')" data-test="page-outline"
           class="mx-14 mt-6 rounded-lg border border-border bg-muted/30 px-3 py-2 text-sm">
           <Button
             type="button"
@@ -1199,8 +1196,7 @@ const status = computed(() =>
             class="h-auto w-full justify-start gap-1.5 rounded px-0 py-0.5 text-left text-xs font-medium uppercase tracking-wide text-muted-foreground hover:bg-transparent hover:text-foreground"
             :aria-expanded="outlineOpen"
             @click="outlineOpen = !outlineOpen"
-          >
-            Содержание · {{ outline.length }}
+          > {{ t('Содержание ·') }} {{ outline.length }}
           </Button>
           <ul v-show="outlineOpen" class="mt-1.5 space-y-0.5">
             <li v-for="item in outline" :key="item.pos" :style="{ paddingLeft: `${item.indent * 14}px` }">

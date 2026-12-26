@@ -14,6 +14,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Input } from '@/components/ui/input';
 import { Building2, ChevronDown, Loader2 } from '@/components/icons';
 import { orgQueriesFromSignature } from './signature-org';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   contactId: number;
@@ -71,7 +72,7 @@ async function searchFromSignature(): Promise<void> {
       }
     }
   } catch (e) {
-    if (mine === seq) error.value = e instanceof Error ? e.message : 'Поиск не удался — попробуйте ещё раз';
+    if (mine === seq) error.value = e instanceof Error ? e.message : t('Поиск не удался — попробуйте ещё раз');
   } finally {
     if (mine === seq) searching.value = false;
   }
@@ -92,7 +93,7 @@ function onInput(value: string | number | null | undefined): void {
       const found = await search(term);
       if (mine === seq) { hits.value = found; error.value = ''; }
     } catch (e) {
-      if (mine === seq) error.value = e instanceof Error ? e.message : 'Поиск не удался — попробуйте ещё раз';
+      if (mine === seq) error.value = e instanceof Error ? e.message : t('Поиск не удался — попробуйте ещё раз');
     } finally {
       if (mine === seq) searching.value = false;
     }
@@ -104,11 +105,11 @@ async function attach(org: { id: number; name: string } | null): Promise<void> {
   saving.value = true;
   try {
     await api.updateRecord(props.contactId, { counterpartyId: org?.id ?? null });
-    toast.success(org ? `${props.contactName} — теперь в «${org.name}»` : `${props.contactName}: организация снята`);
+    toast.success(org ? t('{v0} — теперь в «{v1}»', { v0: props.contactName, v1: org.name }) : t('{v0}: организация снята', { v0: props.contactName }));
     emit('changed', org);
     open.value = false;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось прикрепить контакт');
+    toast.error(e instanceof Error ? e.message : t('Не удалось прикрепить контакт'));
   } finally {
     saving.value = false;
   }
@@ -116,7 +117,7 @@ async function attach(org: { id: number; name: string } | null): Promise<void> {
 
 const innOf = (hit: RecordListItem): string => {
   const inn = hit.data?.inn;
-  return typeof inn === 'string' && inn ? `ИНН ${inn}` : '';
+  return typeof inn === 'string' && inn ? t('ИНН {v0}', { v0: inn }) : '';
 };
 </script>
 
@@ -128,7 +129,7 @@ const innOf = (hit: RecordListItem): string => {
       variant="secondary"
       size="xs"
       class="h-auto min-w-0 gap-1 rounded-md px-2 py-1 text-xs [&_svg:not(.v5b-glass-icon)]:size-3.5"
-      :title="`Открыть организацию «${org.name}»`"
+      :title="t('Открыть организацию «{v0}»', { v0: org.name })"
       @click="emit('openOrg', org.id)"
     >
       <Building2 class="size-3.5 shrink-0 text-muted-foreground" />
@@ -141,28 +142,27 @@ const innOf = (hit: RecordListItem): string => {
           variant="ghost"
           size="xs"
           class="h-auto shrink-0 gap-1 rounded-md px-2 py-1 text-xs font-normal text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-          :aria-label="org ? 'Прикрепить контакт к другой организации' : 'Прикрепить контакт к организации'"
+          :aria-label="org ? t('Прикрепить контакт к другой организации') : t('Прикрепить контакт к организации')"
         >
           <Building2 v-if="!org" class="size-3.5" />
-          {{ org ? 'сменить' : 'Прикрепить к организации' }}
+          {{ org ? t('сменить') : t('Прикрепить к организации') }}
           <ChevronDown class="!size-3" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent class="w-96 max-w-[calc(100vw-2rem)]" align="start" :aria-label="`Организация контакта ${contactName}`">
-        <p class="text-sm font-medium">Организация контакта</p>
-        <p class="mb-2 text-xs text-muted-foreground">{{ contactName }}<template v-if="org"> · сейчас: {{ org.name }}</template></p>
+      <PopoverContent class="w-96 max-w-[calc(100vw-2rem)]" align="start" :aria-label="t('Организация контакта {v0}', { v0: contactName })">
+        <p class="text-sm font-medium">{{ t('Организация контакта') }}</p>
+        <p class="mb-2 text-xs text-muted-foreground">{{ contactName }}<template v-if="org"> {{ t('· сейчас:') }} {{ org.name }}</template></p>
         <Input
           :model-value="query"
           class="h-8 text-sm"
-          placeholder="Название или ИНН организации"
-          aria-label="Найти организацию"
+          :placeholder="t('Название или ИНН организации')"
+          :aria-label="t('Найти организацию')"
           @update:model-value="onInput"
         />
-        <p v-if="fromSignature" class="mt-1 text-xs text-muted-foreground">Найдено по подписи письма: «{{ fromSignature }}»</p>
+        <p v-if="fromSignature" class="mt-1 text-xs text-muted-foreground">{{ t('Найдено по подписи письма: «') }}{{ fromSignature }}»</p>
         <div class="mt-2 max-h-64 overflow-y-auto">
           <div v-if="searching" class="flex items-center gap-2 px-2 py-1.5 text-xs text-muted-foreground">
-            <Loader2 class="size-3.5 animate-spin" /> Ищем…
-          </div>
+            <Loader2 class="size-3.5 animate-spin" /> {{ t('Ищем…') }} </div>
           <p v-else-if="error" class="px-2 py-1.5 text-xs text-destructive">{{ error }}</p>
           <template v-else>
             <Button
@@ -174,15 +174,11 @@ const innOf = (hit: RecordListItem): string => {
               :disabled="saving || hit.id === org?.id"
               @click="attach({ id: hit.id, name: hit.title })"
             >
-              <span class="w-full truncate">{{ hit.title }}<span v-if="hit.id === org?.id" class="text-xs text-muted-foreground"> · сейчас</span></span>
+              <span class="w-full truncate">{{ hit.title }}<span v-if="hit.id === org?.id" class="text-xs text-muted-foreground"> {{ t('· сейчас') }}</span></span>
               <span v-if="innOf(hit)" class="text-xs text-muted-foreground">{{ innOf(hit) }}</span>
             </Button>
-            <p v-if="!hits.length && query.trim().length >= 2" class="px-2 py-1.5 text-xs text-muted-foreground">
-              Ничего не нашлось — уточните название или введите ИНН.
-            </p>
-            <p v-else-if="!hits.length" class="px-2 py-1.5 text-xs text-muted-foreground">
-              Введите название или ИНН — в подписи письма организации не нашлось.
-            </p>
+            <p v-if="!hits.length && query.trim().length >= 2" class="px-2 py-1.5 text-xs text-muted-foreground"> {{ t('Ничего не нашлось — уточните название или введите ИНН.') }} </p>
+            <p v-else-if="!hits.length" class="px-2 py-1.5 text-xs text-muted-foreground"> {{ t('Введите название или ИНН — в подписи письма организации не нашлось.') }} </p>
           </template>
         </div>
         <Button
@@ -193,7 +189,7 @@ const innOf = (hit: RecordListItem): string => {
           class="mt-2 h-auto max-w-full whitespace-normal px-0 py-0 text-left text-xs font-normal text-muted-foreground hover:text-destructive"
           :disabled="saving"
           @click="attach(null)"
-        >Открепить от «{{ org.name }}»</Button>
+        >{{ t('Открепить от «') }}{{ org.name }}»</Button>
       </PopoverContent>
     </Popover>
   </span>

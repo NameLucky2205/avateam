@@ -13,6 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Plus, Pencil, Trash2, X, BarChart3, ChevronDown } from '@/components/icons';
+import { t as tr } from '@/i18n';
 
 // --- props ---
 const props = defineProps<{ objectTypeKey: string }>();
@@ -54,7 +55,7 @@ const error = ref('');
 // --- утилита запроса ---
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : tr('Непредвиденная ошибка');
 }
 
 async function load(): Promise<void> {
@@ -110,12 +111,12 @@ function optionsSummary(f: FieldRow): string {
     const values = o['values'];
     if (Array.isArray(values) && values.length) parts.push(values.join(', '));
   }
-  if (typeof o['currency'] === 'string' && o['currency']) parts.push(`валюта: ${o['currency']}`);
-  if (o['required'] === true) parts.push('обязательное');
-  if (o['noDup'] === true) parts.push('запрет дублей');
+  if (typeof o['currency'] === 'string' && o['currency']) parts.push(tr('валюта: {v0}', { v0: o['currency'] }));
+  if (o['required'] === true) parts.push(tr('обязательное'));
+  if (o['noDup'] === true) parts.push(tr('запрет дублей'));
   // Выведено из употребления (0212): поле заменил расчёт, нигде, кроме конструктора, его не видно.
-  if (o['retired'] === true) parts.push('выведено: заменено расчётом, нигде не показывается');
-  else if (o['hidden'] === true) parts.push('скрыто в карточке');
+  if (o['retired'] === true) parts.push(tr('выведено: заменено расчётом, нигде не показывается'));
+  else if (o['hidden'] === true) parts.push(tr('скрыто в карточке'));
   return parts.length ? parts.join(' · ') : '—';
 }
 
@@ -307,7 +308,7 @@ async function submitCreate(): Promise<void> {
 
 // --- удаление (DELETE) ---
 async function removeField(f: FieldRow): Promise<void> {
-  if (!(await confirmAction(`Удалить поле «${f.name}»?`, {'effect': 'Поле исчезнет из настройки типа и его форм.', 'scope': 'Поле выбранного типа записей; проверьте использующие его отчёты и правила.', 'undo': 'Сохраните настройки заранее; автоматической отмены нет.'}))) return;
+  if (!(await confirmAction(tr('Удалить поле «{v0}»?', { v0: f.name }), {'effect': tr('Поле исчезнет из настройки типа и его форм.'), 'scope': tr('Поле выбранного типа записей; проверьте использующие его отчёты и правила.'), 'undo': tr('Сохраните настройки заранее; автоматической отмены нет.')}))) return;
   try {
     await req<unknown>(`/api/fields/${f.id}`, { method: 'DELETE' });
     await load();
@@ -353,22 +354,21 @@ watch(() => props.objectTypeKey, () => {
 
 <template>
   <div class="mb-4 flex items-center gap-3">
-    <h3 class="text-lg font-semibold text-foreground">Поля</h3>
+    <h3 class="text-lg font-semibold text-foreground">{{ tr('Поля') }}</h3>
     <Badge variant="secondary">{{ fields.length }}</Badge>
     <div class="flex-1"></div>
     <Button variant="outline" size="sm" :class="{ 'bg-accent': showStats }" @click="toggleStats">
-      <BarChart3 class="size-4" /> Статистика заполнения
-      <ChevronDown class="size-4 transition-transform" :class="{ 'rotate-180': showStats }" />
+      <BarChart3 class="size-4" /> {{ tr('Статистика заполнения') }} <ChevronDown class="size-4 transition-transform" :class="{ 'rotate-180': showStats }" />
     </Button>
-    <Button size="sm" @click="openCreate"><Plus class="size-4" /> Поле</Button>
+    <Button size="sm" @click="openCreate"><Plus class="size-4" /> {{ tr('Поле') }}</Button>
   </div>
 
   <!-- сворачиваемый блок «Статистика заполнения полей» -->
   <div v-if="showStats" class="mb-4 rounded-card border bg-card p-4 shadow-card">
     <div class="mb-3 flex items-center gap-2">
-      <h4 class="text-sm font-semibold text-foreground">Заполненность полей</h4>
-      <Badge v-if="stats" variant="secondary" class="tabular-nums">{{ stats.total }} записей</Badge>
-      <span v-if="statsLoading" class="text-xs text-muted-foreground">загрузка…</span>
+      <h4 class="text-sm font-semibold text-foreground">{{ tr('Заполненность полей') }}</h4>
+      <Badge v-if="stats" variant="secondary" class="tabular-nums">{{ stats.total }} {{ tr('записей') }}</Badge>
+      <span v-if="statsLoading" class="text-xs text-muted-foreground">{{ tr('загрузка…') }}</span>
     </div>
     <div
       v-if="statsError"
@@ -376,12 +376,8 @@ watch(() => props.objectTypeKey, () => {
     >
       {{ statsError }}
     </div>
-    <p v-else-if="stats && !stats.fields.length && !statsLoading" class="text-sm text-muted-foreground">
-      Нет полей для анализа.
-    </p>
-    <p v-else-if="stats && stats.total === 0 && !statsLoading" class="text-sm text-muted-foreground">
-      У этого типа пока нет записей.
-    </p>
+    <p v-else-if="stats && !stats.fields.length && !statsLoading" class="text-sm text-muted-foreground"> {{ tr('Нет полей для анализа.') }} </p>
+    <p v-else-if="stats && stats.total === 0 && !statsLoading" class="text-sm text-muted-foreground"> {{ tr('У этого типа пока нет записей.') }} </p>
     <div v-else-if="stats" class="flex flex-col gap-2.5">
       <div v-for="fs in stats.fields" :key="fs.key" class="flex flex-col gap-1">
         <div class="flex items-center gap-2 text-sm">
@@ -406,10 +402,10 @@ watch(() => props.objectTypeKey, () => {
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Название</TableHead>
-          <TableHead>Ключ</TableHead>
-          <TableHead>Тип</TableHead>
-          <TableHead>Опции</TableHead>
+          <TableHead>{{ tr('Название') }}</TableHead>
+          <TableHead>{{ tr('Ключ') }}</TableHead>
+          <TableHead>{{ tr('Тип') }}</TableHead>
+          <TableHead>{{ tr('Опции') }}</TableHead>
           <TableHead class="w-28 text-right"></TableHead>
         </TableRow>
       </TableHeader>
@@ -421,27 +417,26 @@ watch(() => props.objectTypeKey, () => {
           </TableCell>
           <TableCell><Badge variant="secondary">{{ typeName(f.type) }}</Badge></TableCell>
           <TableCell class="text-muted-foreground">
-            <Badge v-if="fieldDirectoryId(f) != null" variant="outline" class="mr-1">
-              справочник: {{ directoryName(fieldDirectoryId(f)!) }}
+            <Badge v-if="fieldDirectoryId(f) != null" variant="outline" class="mr-1"> {{ tr('справочник:') }} {{ directoryName(fieldDirectoryId(f)!) }}
             </Badge>
             <span>{{ optionsSummary(f) }}</span>
           </TableCell>
           <TableCell class="text-right whitespace-nowrap">
-            <Button variant="ghost" size="sm" aria-label="Изменить" @click="openEdit(f)">
+            <Button variant="ghost" size="sm" :aria-label="tr('Изменить')" @click="openEdit(f)">
               <Pencil class="size-4" />
             </Button>
             <Button
               variant="ghost"
               size="sm"
               class="text-destructive hover:text-destructive"
-              aria-label="Удалить"
+              :aria-label="tr('Удалить')"
               @click="removeField(f)"
             >
               <Trash2 class="size-4" />
             </Button>
           </TableCell>
         </TableRow>
-        <TableEmpty v-if="!fields.length && !loading" :colspan="5">Полей пока нет</TableEmpty>
+        <TableEmpty v-if="!fields.length && !loading" :colspan="5">{{ tr('Полей пока нет') }}</TableEmpty>
       </TableBody>
     </Table>
   </div>
@@ -449,60 +444,56 @@ watch(() => props.objectTypeKey, () => {
   <!-- модалка создания поля -->
   <Dialog v-model:open="showCreate">
     <DialogContent>
-      <DialogHeader><DialogTitle>{{ isEdit ? 'Изменить поле' : 'Новое поле' }}</DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle>{{ isEdit ? tr('Изменить поле') : tr('Новое поле') }}</DialogTitle></DialogHeader>
       <div class="flex flex-col gap-3">
         <div class="flex flex-col gap-1.5">
-          <Label>Название</Label>
-          <Input v-model="form.name" placeholder="Например, Сумма сделки" />
+          <Label>{{ tr('Название') }}</Label>
+          <Input v-model="form.name" :placeholder="tr('Например, Сумма сделки')" />
         </div>
 
         <div class="flex flex-col gap-1.5">
-          <Label>Ключ</Label>
+          <Label>{{ tr('Ключ') }}</Label>
           <Input v-model="form.key" placeholder="auto" :disabled="isEdit" @input="form.keyTouched = true" />
         </div>
 
         <div class="flex flex-col gap-1.5">
-          <Label>Тип</Label>
+          <Label>{{ tr('Тип') }}</Label>
           <Select :model-value="form.type" :disabled="isEdit" @update:model-value="form.type = String($event)">
             <SelectTrigger><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem v-for="t in catalog" :key="t.key" :value="t.key">{{ t.name }}</SelectItem>
             </SelectContent>
           </Select>
-          <p v-if="isEdit" class="text-xs text-muted-foreground">Ключ и тип нельзя изменить после создания — меняются имя и опции.</p>
+          <p v-if="isEdit" class="text-xs text-muted-foreground">{{ tr('Ключ и тип нельзя изменить после создания — меняются имя и опции.') }}</p>
         </div>
 
         <!-- источник значений для списков -->
         <div v-if="isListType" class="flex flex-col gap-1.5">
-          <Label>Источник значений</Label>
+          <Label>{{ tr('Источник значений') }}</Label>
           <div class="flex gap-2">
             <Button
               type="button"
               size="sm"
               :variant="form.valueSource === 'manual' ? 'default' : 'outline'"
               @click="setValueSource('manual')"
-            >
-              Список вручную
-            </Button>
+            > {{ tr('Список вручную') }} </Button>
             <Button
               type="button"
               size="sm"
               :variant="form.valueSource === 'directory' ? 'default' : 'outline'"
               @click="setValueSource('directory')"
-            >
-              Из справочника
-            </Button>
+            > {{ tr('Из справочника') }} </Button>
           </div>
         </div>
 
         <!-- значения для списков: ручной редактор -->
         <div v-if="isListType && form.valueSource === 'manual'" class="flex flex-col gap-1.5">
-          <Label>Значения</Label>
+          <Label>{{ tr('Значения') }}</Label>
           <div class="flex flex-col gap-2">
             <div v-for="(v, i) in form.values" :key="i" class="flex gap-2">
               <Input
                 :model-value="v"
-                placeholder="значение"
+                :placeholder="tr('значение')"
                 @update:model-value="setValue(i, String($event))"
               />
               <Button
@@ -510,66 +501,63 @@ watch(() => props.objectTypeKey, () => {
                 size="sm"
                 type="button"
                 class="text-destructive hover:text-destructive"
-                aria-label="Удалить значение"
+                :aria-label="tr('Удалить значение')"
                 @click="removeValue(i)"
               >
                 <X class="size-4" />
               </Button>
             </div>
             <Button variant="outline" size="sm" type="button" class="self-start" @click="addValue">
-              <Plus class="size-4" /> значение
-            </Button>
+              <Plus class="size-4" /> {{ tr('значение') }} </Button>
           </div>
         </div>
 
         <!-- значения для списков: выбор справочника -->
         <div v-if="isListType && form.valueSource === 'directory'" class="flex flex-col gap-1.5">
-          <Label>Справочник</Label>
+          <Label>{{ tr('Справочник') }}</Label>
           <Select
             :model-value="form.directoryId != null ? String(form.directoryId) : ''"
             @update:model-value="form.directoryId = $event ? Number($event) : null"
           >
-            <SelectTrigger><SelectValue placeholder="Выберите справочник" /></SelectTrigger>
+            <SelectTrigger><SelectValue :placeholder="tr('Выберите справочник')" /></SelectTrigger>
             <SelectContent>
               <SelectItem v-for="d in directories" :key="d.id" :value="String(d.id)">
                 {{ d.name }} ({{ d.valueCount }})
               </SelectItem>
             </SelectContent>
           </Select>
-          <p v-if="!directories.length" class="text-xs text-muted-foreground">
-            Справочников пока нет — создайте их в разделе «Справочники».
-          </p>
+          <p v-if="!directories.length" class="text-xs text-muted-foreground"> {{ tr('Справочников пока нет — создайте их в разделе «Справочники».') }} </p>
         </div>
 
         <!-- валюта для денег -->
         <div v-if="isMoneyType" class="flex flex-col gap-1.5">
-          <Label>Валюта</Label>
+          <Label>{{ tr('Валюта') }}</Label>
           <Input v-model="form.currency" placeholder="RUB" />
         </div>
 
         <!-- чекбоксы опций -->
         <label v-if="supportsRequired" class="flex items-center gap-2 text-sm">
           <input type="checkbox" v-model="form.required" class="size-4 accent-primary" />
-          <span class="text-foreground">Обязательное</span>
+          <span class="text-foreground">{{ tr('Обязательное') }}</span>
         </label>
         <label v-if="supportsNoDup" class="flex items-center gap-2 text-sm">
           <input type="checkbox" v-model="form.noDup" class="size-4 accent-primary" />
-          <span class="text-foreground">Запрет дублей</span>
+          <span class="text-foreground">{{ tr('Запрет дублей') }}</span>
         </label>
         <!-- Служебное поле или дубль: значения хранятся, но пустое поле не
              мешает в карточке и форме создания (жучок №113). -->
         <label class="flex items-start gap-2 text-sm">
           <input type="checkbox" v-model="form.hidden" class="mt-0.5 size-4 accent-primary" />
           <span>
-            <span class="text-foreground">Скрыть в карточке</span>
-            <span class="block text-xs text-muted-foreground">Пустое поле не показывается в карточке и форме создания. Заполненное остаётся на виду; значения не удаляются, снять отметку можно в любой момент.</span>
+            <span class="text-foreground">{{ tr('Скрыть в карточке') }}</span>
+            <span class="block text-xs text-muted-foreground">{{ tr('Пустое поле не показывается в карточке и форме создания. Заполненное остаётся на виду; значения не удаляются, снять отметку можно в любой момент.') }}</span>
           </span>
         </label>
       </div>
       <DialogFooter>
-        <Button variant="outline" @click="closeCreate">Отмена</Button>
+        <Button variant="outline" @click="closeCreate">{{ tr('Отмена') }}</Button>
         <Button :disabled="!canSave || saving" @click="submitCreate">
-          {{ saving ? 'Сохранение…' : 'Сохранить' }}
+          {{ saving ? tr('Сохранение…') : tr('Сохранить') }}
         </Button>
       </DialogFooter>
     </DialogContent>

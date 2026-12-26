@@ -10,6 +10,7 @@
  * Чистая функция без Vue: проверяется тестами (quick-card-hints.test.ts).
  */
 import { dayWithYear } from './dev-dates';
+import { t } from '@/i18n';
 
 const DAY_ONLY = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -22,13 +23,13 @@ export function quickCardDueHint(sprintEndsOn: string | null, picked: string): s
   const chosen = picked && DAY_ONLY.test(picked) ? picked : null;
   if (!sprint) {
     return chosen
-      ? 'Срок — выбранная дата, 23:59.'
-      : 'Без даты — без срока: у доски нет даты окончания спринта.';
+      ? t('Срок — выбранная дата, 23:59.')
+      : t('Без даты — без срока: у доски нет даты окончания спринта.');
   }
   const end = dayWithYear(sprint);
-  if (!chosen) return `Без даты — срок по концу спринта: ${end}, 23:59.`;
+  if (!chosen) return t('Без даты — срок по концу спринта: {v0}, 23:59.', { v0: end });
   // Строки YYYY-MM-DD сравниваются как даты.
   return chosen > sprint
-    ? `Позже конца спринта — срок станет ${end}, 23:59.`
-    : 'Срок — выбранная дата, 23:59.';
+    ? t('Позже конца спринта — срок станет {v0}, 23:59.', { v0: end })
+    : t('Срок — выбранная дата, 23:59.');
 }

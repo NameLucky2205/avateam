@@ -7,6 +7,7 @@ import { createHash } from 'node:crypto';
 import { pool, type Db } from '../db.js';
 import { log } from '../logger.js';
 import { InvalidToolArgs, type JsonSchema } from './args.js';
+import { t } from '@avateam/shared';
 
 const lg = log('mcp-idempotency');
 
@@ -85,17 +86,17 @@ export function canonicalRequestHash(args: unknown): string {
 
 function validateKey(raw: unknown, source: string): string {
   if (typeof raw !== 'string') {
-    throw new InvalidToolArgs(`Поле "${source}" должно быть непустой строкой`, {
+    throw new InvalidToolArgs(t('Поле "{v0}" должно быть непустой строкой', { v0: source }), {
       code: 'invalid_args',
       missing: [source],
-      hint: `Передайте уникальную строку длиной 1–${IDEMPOTENCY_KEY_MAX} символов в "${source}".`,
+      hint: t('Передайте уникальную строку длиной 1–{v0} символов в "{v1}".', { v0: IDEMPOTENCY_KEY_MAX, v1: source }),
     });
   }
   const trimmed = raw.trim();
   if (!trimmed || trimmed.length > IDEMPOTENCY_KEY_MAX) {
-    throw new InvalidToolArgs(`Поле "${source}" должно содержать от 1 до ${IDEMPOTENCY_KEY_MAX} символов`, {
+    throw new InvalidToolArgs(t('Поле "{v0}" должно содержать от 1 до {v1} символов', { v0: source, v1: IDEMPOTENCY_KEY_MAX }), {
       code: 'invalid_args',
-      hint: `Используйте короткий уникальный идентификатор (например UUID) в "${source}".`,
+      hint: t('Используйте короткий уникальный идентификатор (например UUID) в "{v0}".', { v0: source }),
     });
   }
   return trimmed;

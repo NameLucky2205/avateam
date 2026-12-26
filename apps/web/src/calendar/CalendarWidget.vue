@@ -33,6 +33,7 @@ import MeetingDialog from './MeetingDialog.vue';
 import CalendarAccountsDialog from './CalendarAccountsDialog.vue';
 import { useCalendarSnapshot } from './use-calendar-snapshot';
 import CalendarSyncStatus from './CalendarSyncStatus.vue';
+import { t } from '@/i18n';
 
 const props = defineProps<{ teamId?: number | null }>();
 const emit = defineEmits<{
@@ -47,8 +48,8 @@ const view = ref<ViewMode>('week');
 const anchor = ref<Date>(calendarCivilDate(new Date(), calendarTimeZone.value));
 
 const VIEW_OPTIONS: readonly SegmentedOption<ViewMode>[] = [
-  { value: 'week', label: 'Неделя' },
-  { value: 'day', label: 'День' },
+  { value: 'week', label: t('Неделя') },
+  { value: 'day', label: t('День') },
 ] as const;
 
 // Границы окна по виду (неделя Пн–Вс или одни сутки).
@@ -65,14 +66,14 @@ const timezoneReady = ref(false);
 let initializedAnchor = false;
 const { events, externalSync, externalReady, loading, error, refresh: loadEvents } = useCalendarSnapshot(async signal => {
   await loadCalendarTimeZone();
-  if (signal.aborted) throw new DOMException('Запрос отменён', 'AbortError');
+  if (signal.aborted) throw new DOMException(t('Запрос отменён'), 'AbortError');
   timezoneReady.value = true;
   if (!initializedAnchor) {
     initializedAnchor = true;
     anchor.value = calendarCivilDate(new Date(), calendarTimeZone.value);
     await nextTick();
   }
-  if (signal.aborted) throw new DOMException('Запрос отменён', 'AbortError');
+  if (signal.aborted) throw new DOMException(t('Запрос отменён'), 'AbortError');
   const { from, to } = windowRange.value;
   // Сотрудник, постановщик и наблюдатель передаются отдельно в taskScopeQuery.
   const scope = taskViewScope.value.mode === 'all' ? 'all' : 'mine';
@@ -122,14 +123,14 @@ const SOURCE_ICON: Readonly<Record<CalendarEvent['source'], LucideIcon>> = {
   external: Globe,
 };
 const SOURCE_LABEL: Readonly<Record<CalendarEvent['source'], string>> = {
-  task: 'Задача',
-  meeting: 'Встреча',
-  external: 'Внешний календарь',
+  task: t('Задача'),
+  meeting: t('Встреча'),
+  external: t('Внешний календарь'),
 };
 
 /** Текст времени строки: «весь день» / «10:00» / «10:00 – 11:00»; в день продолжения — «до 00:30». */
 function timeText(event: CalendarEvent, day: Date): string {
-  if (event.allDay) return 'весь день';
+  if (event.allDay) return t('весь день');
   if (!eventStartsOnDay(event, day, calendarTimeZone.value)) return eventTimeOnDay(event, day, calendarTimeZone.value);
   const start = formatTime(event.startAt);
   if (!event.endAt) return start;
@@ -182,15 +183,15 @@ function onAccountsChanged(): void {
     <!-- ── шапка ── -->
     <div class="mb-4 flex flex-wrap items-center gap-2.5">
       <GlassIcon name="calendar" :size="24" />
-      <h3 class="text-sm font-semibold text-foreground">Календарь</h3>
+      <h3 class="text-sm font-semibold text-foreground">{{ t('Календарь') }}</h3>
       <Button
         type="button"
         variant="link"
         size="xs"
         class="h-6 shrink-0 px-1.5 text-xs"
-        aria-label="Все события календаря"
+        :aria-label="t('Все события календаря')"
         @click="emit('open-all', view, anchor.toLocaleDateString('sv-SE'))"
-      >Все →</Button>
+      >{{ t('Все →') }}</Button>
 
       <!-- переключатель вида -->
       <SegmentedControl
@@ -198,30 +199,29 @@ function onAccountsChanged(): void {
         :options="VIEW_OPTIONS"
         mode="radio"
         size="xs"
-        aria-label="Вид календаря"
+        :aria-label="t('Вид календаря')"
         class="ml-1"
         @update:model-value="setView"
       />
 
       <div class="ml-auto flex items-center gap-1.5">
         <Button type="button" variant="default" size="sm" @click="openCreateMeeting">
-          <Plus class="size-4" /> Встреча
-        </Button>
+          <Plus class="size-4" /> {{ t('Встреча') }} </Button>
         <Button type="button" variant="outline" size="sm" @click="openAccounts">
-          <Link2 class="size-4" /> <span class="hidden sm:inline">Подключить календарь</span>
+          <Link2 class="size-4" /> <span class="hidden sm:inline">{{ t('Подключить календарь') }}</span>
         </Button>
       </div>
     </div>
 
     <!-- ── навигация по окну ── -->
-    <Toolbar variant="plain" aria-label="Навигация календаря" class="mb-3 gap-2">
+    <Toolbar variant="plain" :aria-label="t('Навигация календаря')" class="mb-3 gap-2">
       <ToolbarGroup class="gap-2">
-        <ButtonGroup aria-label="Переключение периода">
-          <Button type="button" variant="outline" size="icon-sm" :disabled="loading" title="Назад" aria-label="Назад" @click="shift(-1)">
+        <ButtonGroup :aria-label="t('Переключение периода')">
+          <Button type="button" variant="outline" size="icon-sm" :disabled="loading" :title="t('Назад')" :aria-label="t('Назад')" @click="shift(-1)">
             <ChevronLeft class="size-4" />
           </Button>
-          <Button type="button" variant="outline" size="sm" :disabled="loading" @click="goToday">Сегодня</Button>
-          <Button type="button" variant="outline" size="icon-sm" :disabled="loading" title="Вперёд" aria-label="Вперёд" @click="shift(1)">
+          <Button type="button" variant="outline" size="sm" :disabled="loading" @click="goToday">{{ t('Сегодня') }}</Button>
+          <Button type="button" variant="outline" size="icon-sm" :disabled="loading" :title="t('Вперёд')" :aria-label="t('Вперёд')" @click="shift(1)">
             <ChevronRight class="size-4" />
           </Button>
         </ButtonGroup>
@@ -234,8 +234,8 @@ function onAccountsChanged(): void {
         size="icon-sm"
         class="ml-auto text-muted-foreground hover:text-foreground"
         :disabled="loading"
-        title="Обновить"
-        aria-label="Обновить"
+        :title="t('Обновить')"
+        :aria-label="t('Обновить')"
         @click="loadEvents"
       >
         <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" />
@@ -253,7 +253,7 @@ function onAccountsChanged(): void {
           class="h-6 border-current/30 bg-transparent px-2 text-current hover:border-current/50 hover:bg-current/10"
           :disabled="loading"
           @click="loadEvents"
-        >Повторить</Button>
+        >{{ t('Повторить') }}</Button>
       </template>
     </Banner>
     <CalendarSyncStatus class="mb-3" :accounts="externalSync.accounts" :loading="loading" @retry="loadEvents" @configure="accountsOpen = true" />
@@ -275,11 +275,8 @@ function onAccountsChanged(): void {
       <span class="grid size-11 place-items-center rounded-full bg-muted text-muted-foreground">
         <CalendarOff class="size-5" />
       </span>
-      <p class="text-sm font-medium text-foreground">Нет событий</p>
-      <p class="max-w-xs text-xs text-muted-foreground">
-        На выбранный период задач и встреч нет.
-        <Button type="button" variant="link" size="xs" class="h-auto px-0 py-0 text-xs underline" @click="openCreateMeeting">Добавьте встречу</Button>
-        или <Button type="button" variant="link" size="xs" class="h-auto px-0 py-0 text-xs underline" @click="accountsOpen = true">подключите календарь</Button>.
+      <p class="text-sm font-medium text-foreground">{{ t('Нет событий') }}</p>
+      <p class="max-w-xs text-xs text-muted-foreground"> {{ t('На выбранный период задач и встреч нет.') }} <Button type="button" variant="link" size="xs" class="h-auto px-0 py-0 text-xs underline" @click="openCreateMeeting">{{ t('Добавьте встречу') }}</Button> {{ t('или') }} <Button type="button" variant="link" size="xs" class="h-auto px-0 py-0 text-xs underline" @click="accountsOpen = true">{{ t('подключите календарь') }}</Button>.
       </p>
     </div>
 
@@ -295,7 +292,7 @@ function onAccountsChanged(): void {
           <span
             v-if="group.isToday"
             class="rounded bg-primary/10 px-1.5 py-0.5 text-xs font-bold uppercase tracking-wide text-primary"
-          >Сегодня</span>
+          >{{ t('Сегодня') }}</span>
           <span class="ml-auto text-xs tabular-nums text-muted-foreground">{{ group.events.length }}</span>
         </div>
 
@@ -322,7 +319,7 @@ function onAccountsChanged(): void {
               ></span>
               <!-- заголовок -->
               <span class="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
-                {{ event.title || 'Без названия' }}
+                {{ event.title || t('Без названия') }}
               </span>
               <!-- место -->
               <span
@@ -349,7 +346,7 @@ function onAccountsChanged(): void {
       v-if="activeAccounts.length"
       class="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-border pt-3"
     >
-      <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Календари:</span>
+      <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ t('Календари:') }}</span>
       <span
         v-for="acc in activeAccounts"
         :key="acc.id"

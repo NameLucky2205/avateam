@@ -1,5 +1,6 @@
 // Быстрое оформление контакта из обращения: правила без сети.
 import { requisiteError } from '@avateam/shared';
+import { t } from '@/i18n';
 //
 // Звонок или сообщение с незнакомого номера заводит контакт, названный номером,
 // и без организации. Форма просит только то, чего не хватает.
@@ -27,11 +28,12 @@ export interface NewOrganization { title: string; inn: string }
 
 /** Что мешает создать организацию из быстрой формы; null — можно создавать. */
 export function newOrganizationError(org: NewOrganization): string | null {
-  if (org.title.trim().length < 2) return 'Укажите название организации';
+  if (org.title.trim().length < 2) return t('Укажите название организации');
   return org.inn.trim() ? requisiteError('inn', org.inn.trim()) : null;
 }
 
 /** Вид по умолчанию — как в основной форме «Создать контрагента»; ИП правится потом в карточке. */
+// i18n-ignore — enum-значение поля `data.kind` для API
 const DEFAULT_KIND = 'Компания';
 
 /** Тело запроса на создание контрагента: пустой ИНН не отправляется. */

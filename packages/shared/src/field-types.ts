@@ -1,6 +1,9 @@
 // Реестр типов полей метамодели (подмножество из 26 типов Planfix, Приложение A).
 // carrier: где применим тип (запись/справочник/аналитика).
 
+import { getLocale, type Locale } from './i18n/core.js';
+import { SYSTEM_FIELD_TYPES, localizeSystemName } from './i18n/metamodel.js';
+
 export type FieldCarrier = 'record' | 'directory' | 'data_tag';
 
 export interface FieldTypeDef {
@@ -50,6 +53,19 @@ export const FIELD_TYPE_BY_KEY: Record<string, FieldTypeDef> = Object.fromEntrie
 
 export function isFieldType(key: string): boolean {
   return key in FIELD_TYPE_BY_KEY;
+}
+
+export function fieldTypeLabel(key: string, locale: Locale = getLocale()): string {
+  const def = FIELD_TYPE_BY_KEY[key];
+  const fallback = def?.name ?? key;
+  return localizeSystemName(SYSTEM_FIELD_TYPES[key], fallback, locale);
+}
+
+export function getLocalizedFieldTypes(locale: Locale = getLocale()): FieldTypeDef[] {
+  return FIELD_TYPES.map((ft) => ({
+    ...ft,
+    name: localizeSystemName(SYSTEM_FIELD_TYPES[ft.key], ft.name, locale),
+  }));
 }
 
 /**

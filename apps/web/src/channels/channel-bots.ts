@@ -2,6 +2,7 @@
 // Токен уходит на сервер один раз при добавлении и обратно не возвращается.
 import type { ChannelStatusSummary } from '@avateam/shared';
 import { req } from '../http';
+import { i18n, t } from '@/i18n';
 
 /** whatsapp — интеграция Wazzup по ключу API со всеми её номерами. */
 export type BotChannel = 'telegram' | 'max' | 'whatsapp';
@@ -26,12 +27,11 @@ export interface ChannelBot extends BotRouting {
 }
 
 export const BOT_CHANNELS: ReadonlyArray<{ key: BotChannel; label: string; color: string; tokenLabel: string; tokenHint: string }> = [
-  { key: 'telegram', label: 'Telegram', color: '#2aabee', tokenLabel: 'Токен бота', tokenHint: 'Токен выдаёт @BotFather командой /newbot.' },
-  { key: 'max', label: 'MAX', color: '#6c5ce7', tokenLabel: 'Токен бота', tokenHint: 'Токен — в business.max.ru, раздел «Чат-боты».' },
+  { key: 'telegram', label: 'Telegram', color: '#2aabee', tokenLabel: i18n('Токен бота'), tokenHint: i18n('Токен выдаёт @BotFather командой /newbot.') },
+  { key: 'max', label: 'MAX', color: '#6c5ce7', tokenLabel: i18n('Токен бота'), tokenHint: i18n('Токен — в business.max.ru, раздел «Чат-боты».') },
   {
-    key: 'whatsapp', label: 'WhatsApp', color: '#25d366', tokenLabel: 'Ключ API Wazzup',
-    tokenHint: 'Ключ — в личном кабинете Wazzup: «Интеграции» → «API». У аккаунта Wazzup одна интеграция: '
-      + 'пока номера подключены к Планфиксу, сюда их не перенести без отключения там.',
+    key: 'whatsapp', label: 'WhatsApp', color: '#25d366', tokenLabel: i18n('Ключ API Wazzup'),
+    tokenHint: i18n('Ключ — в личном кабинете Wazzup: «Интеграции» → «API». У аккаунта Wazzup одна интеграция: пока номера подключены к Планфиксу, сюда их не перенести без отключения там.'),
   },
 ];
 
@@ -51,9 +51,9 @@ export const channelBotsApi = {
 
 /** Состояние бота одной фразой — для строки списка. */
 export function botState(bot: Pick<ChannelBot, 'isActive' | 'connected'>): { text: string; tone: 'ok' | 'off' | 'warn' } {
-  if (!bot.connected) return { text: 'Не подключён: сообщения не принимаются', tone: 'warn' };
-  if (!bot.isActive) return { text: 'Выключен: сообщения не превращаются в обращения', tone: 'off' };
-  return { text: 'Принимает сообщения', tone: 'ok' };
+  if (!bot.connected) return { text: t('Не подключён: сообщения не принимаются'), tone: 'warn' };
+  if (!bot.isActive) return { text: t('Выключен: сообщения не превращаются в обращения'), tone: 'off' };
+  return { text: t('Принимает сообщения'), tone: 'ok' };
 }
 
 /** Состояние каналов для журнала и «Настройки → Каналы» — слова к нему в channel-status.ts. */

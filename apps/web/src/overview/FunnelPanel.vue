@@ -8,9 +8,13 @@ import { Card } from '@/components/ui/card';
 import { GlassIcon } from '@/components/icons';
 import { formatMoney, formatPercent } from './overview-format';
 import { openStages, outcomeCounts, stageSumLabel } from '../reports/funnel-stages';
+import { t } from '@/i18n';
 
 const props = defineProps<{ teamId?: number | null; scope: OverviewScope }>();
-const scopeLabel = computed(() => SCOPE_OPTIONS.find((option) => option.value === props.scope)?.label);
+const scopeLabel = computed(() => {
+  const raw = SCOPE_OPTIONS.find((option) => option.value === props.scope)?.label;
+  return raw ? t(raw) : undefined;
+});
 const emit = defineEmits<{ (e: 'drill-deal', stage?: FunnelStage): void }>();
 
 const funnel = ref<Funnel | null>(null);
@@ -39,8 +43,8 @@ async function load(): Promise<void> {
     funnel.value = null;
     const message = e instanceof Error ? e.message : '';
     failure.value = /закрыт|403|Недостаточно прав/i.test(message)
-      ? 'Раздел закрыт администратором'
-      : (message || 'Воронка не загрузилась');
+      ? t('Раздел закрыт администратором')
+      : (message || t('Воронка не загрузилась'));
   } finally {
     if (request === generation) loading.value = false;
   }
@@ -86,20 +90,18 @@ const hasFunnel = computed<boolean>(() => !!funnel.value && stages.value.length 
   <Card class="overflow-hidden p-5">
     <div class="mb-4 flex items-center gap-2.5">
       <GlassIcon name="sales" :size="22" />
-      <h3 class="text-sm font-semibold text-foreground">Воронка продаж · {{ scopeLabel }}</h3>
+      <h3 class="text-sm font-semibold text-foreground">{{ t('Воронка продаж ·') }} {{ scopeLabel }}</h3>
       <Button
         type="button"
         variant="link"
         size="xs"
         class="ml-auto h-auto min-h-6 px-1.5 py-0 text-xs font-normal text-muted-foreground hover:text-primary"
         @click="emit('drill-deal')"
-      >
-        все стадии в работе →
-      </Button>
+      > {{ t('все стадии в работе →') }} </Button>
     </div>
 
-    <p class="mb-3 text-xs text-muted-foreground">Сделки по стадиям за всё время, независимо от периода.</p>
-    <p v-if="loading" role="status" class="py-5 text-center text-sm text-muted-foreground">Загружаем воронку…</p>
+    <p class="mb-3 text-xs text-muted-foreground">{{ t('Сделки по стадиям за всё время, независимо от периода.') }}</p>
+    <p v-if="loading" role="status" class="py-5 text-center text-sm text-muted-foreground">{{ t('Загружаем воронку…') }}</p>
     <div v-else-if="hasFunnel" class="space-y-1.5">
       <Button
         v-for="s in stages"
@@ -108,7 +110,7 @@ const hasFunnel = computed<boolean>(() => !!funnel.value && stages.value.length 
         variant="ghost"
         class="mx-auto block h-auto min-w-[min(100%,11rem)] rounded-md p-0 font-normal transition-transform hover:scale-[1.01] hover:bg-transparent active:bg-transparent motion-safe:active:translate-y-0"
         :style="{ width: stageWidth(s) + '%' }"
-        :aria-label="`${s.statusName}, сделок ${s.count}`"
+        :aria-label="t('{v0}, сделок {v1}', { v0: s.statusName, v1: s.count })"
         @click="emit('drill-deal', s)"
       >
         <div
@@ -127,8 +129,8 @@ const hasFunnel = computed<boolean>(() => !!funnel.value && stages.value.length 
              закрытых — так и пишем, с числами. -->
         <span
           class="text-muted-foreground"
-          title="Доля выигранных среди закрытых сделок — по выбранному срезу за всё время. Открытые сделки в неё не входят. KPI «Конверсия» считает только сделки периода, поэтому числа могут отличаться."
-        >Выиграно из закрытых · за всё время<template v-if="closedCounts.closed"> ({{ closedCounts.won }} из {{ closedCounts.closed }})</template></span>
+          :title="t('Доля выигранных среди закрытых сделок — по выбранному срезу за всё время. Открытые сделки в неё не входят. KPI «Конверсия» считает только сделки периода, поэтому числа могут отличаться.')"
+        >{{ t('Выиграно из закрытых · за всё время') }}<template v-if="closedCounts.closed"> ({{ closedCounts.won }} {{ t('из') }} {{ closedCounts.closed }})</template></span>
         <span class="text-base font-bold tabular-nums text-[var(--success)]">{{ funnelConversion }}</span>
       </div>
     </div>
@@ -136,12 +138,9 @@ const hasFunnel = computed<boolean>(() => !!funnel.value && stages.value.length 
     <p
       v-else-if="failure"
       class="rounded-lg border border-dashed border-border px-3 py-8 text-center text-sm text-muted-foreground"
-    >
-      Воронка не показана: {{ failure }}
+    > {{ t('Воронка не показана:') }} {{ failure }}
     </p>
 
-    <p v-else class="rounded-lg border border-dashed border-border px-3 py-8 text-center text-sm text-muted-foreground">
-      Пока нет активных стадий воронки
-    </p>
+    <p v-else class="rounded-lg border border-dashed border-border px-3 py-8 text-center text-sm text-muted-foreground"> {{ t('Пока нет активных стадий воронки') }} </p>
   </Card>
 </template>

@@ -10,6 +10,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/sonner';
 import { confirmAction } from '@/lib/action-help';
 import { ArrowDownLeft, ArrowUpRight, Link2, Plus, Trash2, X } from '@/components/icons';
+import { t as tr } from '@/i18n';
 
 const props = defineProps<{
   recordId: number;
@@ -27,10 +28,10 @@ const emit = defineEmits<{
 // ── метаданные видов связи (подпись + цвет бейджа) ──
 interface KindMeta { label: string; cls: string }
 const KIND_META: Record<RecordLinkKind, KindMeta> = {
-  rel: { label: 'Связана', cls: 'border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300' },
-  depends: { label: 'Зависит от', cls: 'border-status-info-border bg-status-info-bg text-status-info-fg' },
-  blocks: { label: 'Блокирует', cls: 'border-status-danger-border bg-status-danger-bg text-status-danger-fg' },
-  duplicate: { label: 'Дубль', cls: 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200' },
+  rel: { label: tr('Связана'), cls: 'border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300' },
+  depends: { label: tr('Зависит от'), cls: 'border-status-info-border bg-status-info-bg text-status-info-fg' },
+  blocks: { label: tr('Блокирует'), cls: 'border-status-danger-border bg-status-danger-bg text-status-danger-fg' },
+  duplicate: { label: tr('Дубль'), cls: 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200' },
 };
 /** Вид, которого форма ещё не знает, не должен ронять список: показываем его как «Связана». */
 function kindMeta(kind: string): KindMeta {
@@ -44,16 +45,16 @@ function kindMeta(kind: string): KindMeta {
 function linkLabel(link: RecordLink): string {
   if (link.derivedAs) return link.derivedAs;
   if (link.dir === 'in') {
-    if (link.kind === 'blocks') return 'Заблокирована';
-    if (link.kind === 'depends') return 'Блокирует';
-    if (link.kind === 'duplicate') return 'Есть дубль';
+    if (link.kind === 'blocks') return tr('Заблокирована');
+    if (link.kind === 'depends') return tr('Блокирует');
+    if (link.kind === 'duplicate') return tr('Есть дубль');
   }
   return kindMeta(link.kind).label;
 }
 const KIND_OPTIONS: { value: Exclude<RecordLinkKind, 'duplicate'>; label: string }[] = [
-  { value: 'rel', label: 'Связана' },
-  { value: 'depends', label: 'Зависит от' },
-  { value: 'blocks', label: 'Блокирует' },
+  { value: 'rel', label: tr('Связана') },
+  { value: 'depends', label: tr('Зависит от') },
+  { value: 'blocks', label: tr('Блокирует') },
 ];
 
 // ── состояние ──
@@ -137,13 +138,13 @@ function clearTarget(): void {
 
 async function addLink(): Promise<void> {
   const t = target.value;
-  if (!t) { toast.error('Выберите запись для связи'); return; }
+  if (!t) { toast.error(tr('Выберите запись для связи')); return; }
   saving.value = true;
   try {
     allLinks.value = await api.addLink(props.recordId, t.id, newKind.value);
     emit('changed', allLinks.value);
     clearTarget();
-    toast.success('Связь добавлена');
+    toast.success(tr('Связь добавлена'));
   } catch (e) {
     toast.error((e as Error).message);
   } finally {
@@ -153,16 +154,16 @@ async function addLink(): Promise<void> {
 
 async function removeLink(link: RecordLink): Promise<void> {
   const title = link.otherTitle || `#${link.otherId}`;
-  const ok = await confirmAction(`Удалить связь с «${title}»?`, {
-    effect: `Связь «${linkLabel(link)}» между этой записью и «${title}» будет удалена.`,
-    scope: 'Только сама связь. Обе записи останутся без изменений.',
-    undo: 'Связь можно добавить повторно через форму ниже.',
-  }, { confirmLabel: 'Удалить', destructive: true });
+  const ok = await confirmAction(tr('Удалить связь с «{v0}»?', { v0: title }), {
+    effect: tr('Связь «{v0}» между этой записью и «{v1}» будет удалена.', { v0: linkLabel(link), v1: title }),
+    scope: tr('Только сама связь. Обе записи останутся без изменений.'),
+    undo: tr('Связь можно добавить повторно через форму ниже.'),
+  }, { confirmLabel: tr('Удалить'), destructive: true });
   if (!ok) return;
   try {
     allLinks.value = await api.deleteLink(link.id);
     emit('changed', allLinks.value);
-    toast.success('Связь удалена');
+    toast.success(tr('Связь удалена'));
   } catch (e) {
     toast.error((e as Error).message);
   }
@@ -185,7 +186,7 @@ watch(() => props.revision, () => { void loadLinks(); });
         <!-- направление: out — эта запись источник, in — цель -->
         <span
           class="grid size-7 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground"
-          :title="link.dir === 'out' ? 'Исходящая связь' : 'Входящая связь'"
+          :title="link.dir === 'out' ? tr('Исходящая связь') : tr('Входящая связь')"
         >
           <ArrowUpRight v-if="link.dir === 'out'" class="size-4" />
           <ArrowDownLeft v-else class="size-4" />
@@ -226,8 +227,8 @@ watch(() => props.revision, () => { void loadLinks(); });
           variant="ghost"
           size="icon-xs"
           class="shrink-0 text-muted-foreground opacity-60 hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] hover:opacity-100"
-          title="Удалить связь"
-          aria-label="Удалить связь"
+          :title="tr('Удалить связь')"
+          :aria-label="tr('Удалить связь')"
           data-test="link-remove"
           @click="removeLink(link)"
         >
@@ -237,14 +238,14 @@ watch(() => props.revision, () => { void loadLinks(); });
 
       <div v-if="!links.length && !loading" class="flex flex-col items-center gap-2 py-8 text-center text-sm text-muted-foreground">
         <Link2 class="size-6 opacity-40" />
-        <span>Связей пока нет</span>
+        <span>{{ tr('Связей пока нет') }}</span>
       </div>
-      <div v-else-if="loading" class="py-8 text-center text-sm text-muted-foreground">загрузка…</div>
+      <div v-else-if="loading" class="py-8 text-center text-sm text-muted-foreground">{{ tr('загрузка…') }}</div>
     </div>
 
     <!-- ── Добавление связи ── -->
     <div class="flex flex-col gap-2 rounded-lg border p-4">
-      <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Добавить связь</span>
+      <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ tr('Добавить связь') }}</span>
 
       <div class="flex flex-wrap items-start gap-2">
         <!-- вид связи -->
@@ -260,7 +261,7 @@ watch(() => props.revision, () => { void loadLinks(); });
           <div class="flex items-center gap-1.5">
             <Input
               v-model="query"
-              placeholder="Найти запись по названию…"
+              :placeholder="tr('Найти запись по названию…')"
               class="h-9"
               @input="onQueryInput"
             />
@@ -270,8 +271,8 @@ watch(() => props.revision, () => { void loadLinks(); });
               variant="outline"
               size="icon"
               class="size-9 shrink-0 rounded-md border-input text-muted-foreground shadow-none hover:border-destructive hover:bg-transparent hover:text-destructive"
-              title="Сбросить"
-              aria-label="Сбросить"
+              :title="tr('Сбросить')"
+              :aria-label="tr('Сбросить')"
               @click="clearTarget"
             ><X class="size-4" /></Button>
           </div>
@@ -293,16 +294,14 @@ watch(() => props.revision, () => { void loadLinks(); });
               <Badge variant="secondary" class="shrink-0 px-1.5 py-0 font-normal">{{ hit.objectTypeName || hit.objectTypeKey }}</Badge>
             </Button>
           </div>
-          <p v-else-if="searching" class="absolute left-0 top-10 text-xs text-muted-foreground">поиск…</p>
+          <p v-else-if="searching" class="absolute left-0 top-10 text-xs text-muted-foreground">{{ tr('поиск…') }}</p>
         </div>
 
         <Button type="button" variant="default" size="sm" class="h-9 shrink-0" :disabled="saving || !target" @click="addLink">
-          <Plus class="size-4" /> Добавить
-        </Button>
+          <Plus class="size-4" /> {{ tr('Добавить') }} </Button>
       </div>
 
-      <p v-if="target" class="text-xs text-muted-foreground">
-        Цель: <span class="font-medium text-foreground">{{ target.title || `#${target.id}` }}</span> (#{{ target.id }})
+      <p v-if="target" class="text-xs text-muted-foreground"> {{ tr('Цель:') }} <span class="font-medium text-foreground">{{ target.title || `#${target.id}` }}</span> (#{{ target.id }})
       </p>
     </div>
   </div>

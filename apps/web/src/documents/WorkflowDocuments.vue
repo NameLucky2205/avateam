@@ -8,6 +8,7 @@ import RecordFilesTab from '../records/RecordFilesTab.vue';
 import { currentUser } from '../auth';
 import { downloadAttachment, workflowApi } from './api';
 import { dateLabel, errorText, fieldText } from './format';
+import { t } from '@/i18n';
 
 // Договоры по шаблонам .docx (формирование, редакции, сверка) — лениво: окно
 // отличий и таблица полей не должны утяжелять первую загрузку окна сделки.
@@ -53,7 +54,7 @@ async function generate(): Promise<void> {
   busy.value = true; error.value = ''; success.value = '';
   try {
     const updated = await workflowApi.generate(props.detail.record.id, Number(templateId.value), contactId.value ? Number(contactId.value) : null);
-    emit('saved', updated); success.value = 'Word-файл сформирован и сохранён в документах.';
+    emit('saved', updated); success.value = t('Word-файл сформирован и сохранён в документах.');
   } catch (caught) { error.value = errorText(caught); }
   finally { busy.value = false; }
 }
@@ -75,32 +76,32 @@ async function download(id: number, filename: string): Promise<void> {
   </section>
   <section v-if="canTypical" class="dw-section min-w-0">
     <div class="dw-section-top flex-wrap items-start">
-      <div class="min-w-0 flex-1"><h2>Типовой договор</h2><p class="dw-muted">NDA или партнёрский: контрагент проверяется по ЕГРЮЛ, договор получает номер в реестре и связывается с этой сделкой</p></div>
-      <Button variant="outline" size="sm" class="h-auto max-w-full whitespace-normal py-1.5 text-left" @click="openTypical"><FileText class="size-4 shrink-0" /><span>Типовой договор (NDA / партнёрский)</span></Button>
+      <div class="min-w-0 flex-1"><h2>{{ t('Типовой договор') }}</h2><p class="dw-muted">{{ t('NDA или партнёрский: контрагент проверяется по ЕГРЮЛ, договор получает номер в реестре и связывается с этой сделкой') }}</p></div>
+      <Button variant="outline" size="sm" class="h-auto max-w-full whitespace-normal py-1.5 text-left" @click="openTypical"><FileText class="size-4 shrink-0" /><span>{{ t('Типовой договор (NDA / партнёрский)') }}</span></Button>
     </div>
     <ContractCreateDialog v-if="typicalUsed" v-model:open="typicalOpen" :deal-id="detail.record.id"
       :counterparty-id="detail.party?.id ?? null" :counterparty-title="detail.party?.title ?? null" :counterparty-inn="fieldText(detail.party?.fields, 'inn') || null"
       @open-record="id => emit('open-record', id)" />
   </section>
   <section v-if="templates.length || textDocuments.length" class="dw-section">
-    <div class="dw-section-top"><div><h2>Документы по текстовым шаблонам</h2><p class="dw-muted">Версии с реквизитами и условиями на момент формирования</p></div></div>
+    <div class="dw-section-top"><div><h2>{{ t('Документы по текстовым шаблонам') }}</h2><p class="dw-muted">{{ t('Версии с реквизитами и условиями на момент формирования') }}</p></div></div>
     <form v-if="detail.capabilities.canGenerate && templates.length" class="dw-form" @submit.prevent="generate">
-      <label>Шаблон<select v-model="templateId" class="dw-select" :disabled="loading || busy"><option value="">{{ loading ? 'Загрузка шаблонов…' : 'Выберите шаблон' }}</option><option v-for="item in templates" :key="item.id" :value="String(item.id)">{{ item.name }}</option></select></label>
-      <label>Контакт в документе<select v-model="contactId" class="dw-select" :disabled="busy"><option value="">Не выбран</option><option v-for="person in detail.contacts" :key="person.id" :value="String(person.id)">{{ person.title }}</option></select></label>
-      <div><Button type="submit" :disabled="busy || !templateId"><FileText class="size-4" />{{ busy ? 'Формируем Word…' : 'Сформировать Word' }}</Button></div>
+      <label>{{ t('Шаблон') }}<select v-model="templateId" class="dw-select" :disabled="loading || busy"><option value="">{{ loading ? t('Загрузка шаблонов…') : t('Выберите шаблон') }}</option><option v-for="item in templates" :key="item.id" :value="String(item.id)">{{ item.name }}</option></select></label>
+      <label>{{ t('Контакт в документе') }}<select v-model="contactId" class="dw-select" :disabled="busy"><option value="">{{ t('Не выбран') }}</option><option v-for="person in detail.contacts" :key="person.id" :value="String(person.id)">{{ person.title }}</option></select></label>
+      <div><Button type="submit" :disabled="busy || !templateId"><FileText class="size-4" />{{ busy ? t('Формируем Word…') : t('Сформировать Word') }}</Button></div>
     </form>
-    <div v-if="error" class="dw-error" role="alert">{{ error }} <Button variant="ghost" size="sm" @click="loadTemplates"><RefreshCw class="size-3" />Обновить шаблоны</Button></div>
+    <div v-if="error" class="dw-error" role="alert">{{ error }} <Button variant="ghost" size="sm" @click="loadTemplates"><RefreshCw class="size-3" />{{ t('Обновить шаблоны') }}</Button></div>
     <p v-if="success" class="dw-callout" role="status">{{ success }}</p>
     <div v-for="document in textDocuments" :key="document.id" class="dw-row">
       <FileText class="size-5 shrink-0 text-primary" />
-      <div class="dw-row-main"><strong>{{ document.name }}</strong><p>{{ dateLabel(document.createdAt, timeZone) }} · {{ document.format.toUpperCase() }}</p><p v-if="document.workflowRevision != null">Версия условий {{ document.workflowRevision }} · {{ document.isCurrent ? 'Актуальная' : 'Условия изменились — сформируйте новую версию' }}</p></div>
-      <Button v-if="document.attachmentId" variant="outline" size="sm" :aria-label="`Скачать ${document.name}`" @click="download(document.attachmentId, document.name)"><Download class="size-4" /><span class="sr-only">Скачать</span></Button>
+      <div class="dw-row-main"><strong>{{ document.name }}</strong><p>{{ dateLabel(document.createdAt, timeZone) }} · {{ document.format.toUpperCase() }}</p><p v-if="document.workflowRevision != null">{{ t('Версия условий') }} {{ document.workflowRevision }} · {{ document.isCurrent ? t('Актуальная') : t('Условия изменились — сформируйте новую версию') }}</p></div>
+      <Button v-if="document.attachmentId" variant="outline" size="sm" :aria-label="t('Скачать {v0}', { v0: document.name })" @click="download(document.attachmentId, document.name)"><Download class="size-4" /><span class="sr-only">{{ t('Скачать') }}</span></Button>
     </div>
-    <p v-if="!textDocuments.length" class="dw-empty">Документы ещё не сформированы.</p>
+    <p v-if="!textDocuments.length" class="dw-empty">{{ t('Документы ещё не сформированы.') }}</p>
   </section>
   <section class="dw-section">
-    <div class="dw-callout"><strong>Электронное подписание</strong><p>{{ detail.capabilities.edoReason || 'Статус подписания появится после подтверждения оператора ЭДО.' }}</p></div>
+    <div class="dw-callout"><strong>{{ t('Электронное подписание') }}</strong><p>{{ detail.capabilities.edoReason || t('Статус подписания появится после подтверждения оператора ЭДО.') }}</p></div>
   </section>
-  <section v-if="detail.contracts.length" class="dw-section min-w-0"><h2>Связанные договоры</h2><div v-for="contract in detail.contracts" :key="contract.id" class="dw-row min-w-0"><Button variant="link" class="h-auto max-w-full whitespace-normal break-words px-0 text-left" @click="emit('open-record', contract.id)">{{ contract.title }}</Button></div></section>
-  <section class="dw-section"><h2>Прикреплённые файлы</h2><RecordFilesTab :key="detail.record.id" :record-id="detail.record.id" /></section>
+  <section v-if="detail.contracts.length" class="dw-section min-w-0"><h2>{{ t('Связанные договоры') }}</h2><div v-for="contract in detail.contracts" :key="contract.id" class="dw-row min-w-0"><Button variant="link" class="h-auto max-w-full whitespace-normal break-words px-0 text-left" @click="emit('open-record', contract.id)">{{ contract.title }}</Button></div></section>
+  <section class="dw-section"><h2>{{ t('Прикреплённые файлы') }}</h2><RecordFilesTab :key="detail.record.id" :record-id="detail.record.id" /></section>
 </template>

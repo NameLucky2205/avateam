@@ -19,6 +19,7 @@ import { toast } from '@/components/ui/sonner';
 import { api, type Board } from '../api';
 import { taskSettingsRequest } from '../tasks/task-settings-api';
 import SettingsFrame from './SettingsFrame.vue';
+import { t } from '@/i18n';
 
 interface BoardStaleRules {
   autoArchiveDays: number | null;
@@ -79,7 +80,7 @@ async function loadStaleRules(boardId: number): Promise<void> {
     autoCancelDays.value = rules.autoCancelDays ?? DEFAULT_CANCEL_DAYS;
   } catch (e) {
     if (seq !== rulesLoadSeq) return;
-    rulesError.value = e instanceof Error ? e.message : 'Не удалось загрузить правила архива и отмены';
+    rulesError.value = e instanceof Error ? e.message : t('Не удалось загрузить правила архива и отмены');
   } finally {
     if (seq === rulesLoadSeq) loadingRules.value = false;
   }
@@ -117,11 +118,11 @@ async function save(): Promise<void> {
   const archiveDays = autoArchiveEnabled.value ? Number(autoArchiveDays.value) : null;
   const cancelDays = autoCancelEnabled.value ? Number(autoCancelDays.value) : null;
   if (archiveDays != null && !validDays(archiveDays)) {
-    rulesError.value = `Срок авто-архива должен быть от ${MIN_DAYS} до ${MAX_DAYS} дней`;
+    rulesError.value = t('Срок авто-архива должен быть от {v0} до {v1} дней', { v0: MIN_DAYS, v1: MAX_DAYS });
     return;
   }
   if (cancelDays != null && !validDays(cancelDays)) {
-    rulesError.value = `Срок авто-отмены должен быть от ${MIN_DAYS} до ${MAX_DAYS} дней`;
+    rulesError.value = t('Срок авто-отмены должен быть от {v0} до {v1} дней', { v0: MIN_DAYS, v1: MAX_DAYS });
     return;
   }
   saving.value = true;
@@ -134,11 +135,11 @@ async function save(): Promise<void> {
         autoCancelDays: cancelDays,
       }),
     ]);
-    toast.success('Настройки автоматизации сохранены');
+    toast.success(t('Настройки автоматизации сохранены'));
     emit('updated', updated);
     emit('update:open', false);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить автоматизацию');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить автоматизацию'));
   } finally {
     saving.value = false;
   }
@@ -148,7 +149,7 @@ async function preview(): Promise<void> {
   if (!props.board || reconciling.value) return;
   reconciling.value = true; reconcileError.value = '';
   try { plan.value = await taskSettingsRequest(`boards/${props.board.id}/reconcile-statuses`); }
-  catch (e) { reconcileError.value = e instanceof Error ? e.message : 'Не удалось проверить размещения'; }
+  catch (e) { reconcileError.value = e instanceof Error ? e.message : t('Не удалось проверить размещения'); }
   finally { reconciling.value = false; }
 }
 async function reconcile(): Promise<void> {
@@ -157,8 +158,8 @@ async function reconcile(): Promise<void> {
   try {
     const result = await taskSettingsRequest<{ moved: number; batchId: string }>(`boards/${props.board.id}/reconcile-statuses`, 'POST', { hash: plan.value.hash });
     lastBatch.value = result.batchId; plan.value = null;
-    toast.success(`Приведено к статусам: ${result.moved}`); emit('updated', props.board);
-  } catch (e) { reconcileError.value = e instanceof Error ? e.message : 'Не удалось согласовать размещения'; }
+    toast.success(t('Приведено к статусам: {v0}', { v0: result.moved })); emit('updated', props.board);
+  } catch (e) { reconcileError.value = e instanceof Error ? e.message : t('Не удалось согласовать размещения'); }
   finally { reconciling.value = false; }
 }
 async function rollback(): Promise<void> {
@@ -166,9 +167,9 @@ async function rollback(): Promise<void> {
   reconciling.value = true;
   try {
     const result = await taskSettingsRequest<{ rolledBack: number; skipped: number }>(`boards/${props.board.id}/reconcile-statuses/rollback`, 'POST', { batchId: lastBatch.value });
-    toast.success(`Возвращено: ${result.rolledBack}. С более поздними изменениями: ${result.skipped}`);
+    toast.success(t('Возвращено: {v0}. С более поздними изменениями: {v1}', { v0: result.rolledBack, v1: result.skipped }));
     lastBatch.value = null; emit('updated', props.board);
-  } catch (e) { reconcileError.value = e instanceof Error ? e.message : 'Не удалось отменить согласование'; }
+  } catch (e) { reconcileError.value = e instanceof Error ? e.message : t('Не удалось отменить согласование'); }
   finally { reconciling.value = false; }
 }
 </script>
@@ -176,15 +177,15 @@ async function rollback(): Promise<void> {
 <template>
   <SettingsFrame
     :open="open" :inline="inline"
-    :title="showProject && projectId ? 'Правила проекта' : 'Автоматизация доски'"
+    :title="showProject && projectId ? t('Правила проекта') : t('Автоматизация доски')"
     :description="showProject && projectId
-      ? (board?.projectName || `Проект №${projectId}`)
-      : 'Правила, которые двигают, убирают в архив или отменяют карточки сами. Выключенное правило ничего не делает.'"
+      ? (board?.projectName || t('Проект №{v0}', { v0: projectId }))
+      : t('Правила, которые двигают, убирают в архив или отменяют карточки сами. Выключенное правило ничего не делает.')"
     content-class="max-h-[85vh] overflow-y-auto sm:max-w-md"
     @update:open="(v) => emit('update:open', v)"
   >
       <Button v-if="projectId" type="button" size="sm" variant="outline" data-test="ba-project" @click="showProject = !showProject">
-        {{ showProject ? 'К настройкам доски' : 'Правила проекта и журнал' }}
+        {{ showProject ? t('К настройкам доски') : t('Правила проекта и журнал') }}
       </Button>
       <ProjectRules v-if="open && showProject && projectId" :key="projectId" :project-id="projectId" />
       <div v-else class="space-y-3">
@@ -199,15 +200,8 @@ async function rollback(): Promise<void> {
           @click="moveOnStatus = !moveOnStatus"
         >
           <span class="min-w-0 flex-1">
-            <span class="block text-sm font-medium leading-snug">
-              Переносить карточку в колонку статуса при смене статуса задачи
-            </span>
-            <span class="mt-1 block text-xs leading-snug text-muted-foreground">
-              Включено: задачу закрыли или сменили ей статус — карточка сама уедет в
-              колонку с этим статусом, например из «В работе» в «Готово».
-              Выключено: карточка остаётся там, где её положили, даже у закрытой
-              задачи. Перенос карточки руками по-прежнему меняет статус задачи.
-            </span>
+            <span class="block text-sm font-medium leading-snug"> {{ t('Переносить карточку в колонку статуса при смене статуса задачи') }} </span>
+            <span class="mt-1 block text-xs leading-snug text-muted-foreground"> {{ t('Включено: задачу закрыли или сменили ей статус — карточка сама уедет в колонку с этим статусом, например из «В работе» в «Готово». Выключено: карточка остаётся там, где её положили, даже у закрытой задачи. Перенос карточки руками по-прежнему меняет статус задачи.') }} </span>
           </span>
           <span
             class="relative mt-0.5 h-4 w-7 shrink-0 rounded-full transition-colors"
@@ -236,13 +230,8 @@ async function rollback(): Promise<void> {
             @click="toggleAutoArchive"
           >
             <span class="min-w-0 flex-1">
-              <span class="block text-sm font-medium leading-snug">
-                Авто-архив выполненных через N дней
-              </span>
-              <span class="mt-1 block text-xs leading-snug text-muted-foreground">
-                Выполненные карточки без изменений дольше указанного срока убираются с доски.
-                Сами задачи не удаляются и остаются доступны в списке и поиске.
-              </span>
+              <span class="block text-sm font-medium leading-snug"> {{ t('Авто-архив выполненных через N дней') }} </span>
+              <span class="mt-1 block text-xs leading-snug text-muted-foreground"> {{ t('Выполненные карточки без изменений дольше указанного срока убираются с доски. Сами задачи не удаляются и остаются доступны в списке и поиске.') }} </span>
             </span>
             <span
               class="relative mt-0.5 h-4 w-7 shrink-0 rounded-full transition-colors"
@@ -256,7 +245,7 @@ async function rollback(): Promise<void> {
             </span>
           </Button>
           <div v-if="autoArchiveEnabled" class="mt-2.5 flex items-center gap-2 border-t pt-2.5 text-xs">
-            <label for="ba-auto-archive-days" class="text-muted-foreground">Убирать через</label>
+            <label for="ba-auto-archive-days" class="text-muted-foreground">{{ t('Убирать через') }}</label>
             <Input
               id="ba-auto-archive-days"
               v-model.number="autoArchiveDays"
@@ -266,7 +255,7 @@ async function rollback(): Promise<void> {
               class="h-7 w-20 text-xs"
               data-test="ba-auto-archive-days"
             />
-            <span class="text-muted-foreground">дн. (1–365)</span>
+            <span class="text-muted-foreground">{{ t('дн. (1–365)') }}</span>
           </div>
         </div>
 
@@ -285,13 +274,8 @@ async function rollback(): Promise<void> {
             @click="toggleAutoCancel"
           >
             <span class="min-w-0 flex-1">
-              <span class="block text-sm font-medium leading-snug">
-                Авто-отмена без движения через N дней
-              </span>
-              <span class="mt-1 block text-xs leading-snug text-muted-foreground">
-                Открытые задачи без обновлений дольше указанного срока автоматически переводятся
-                в статус «Отменена» с системным комментарием.
-              </span>
+              <span class="block text-sm font-medium leading-snug"> {{ t('Авто-отмена без движения через N дней') }} </span>
+              <span class="mt-1 block text-xs leading-snug text-muted-foreground"> {{ t('Открытые задачи без обновлений дольше указанного срока автоматически переводятся в статус «Отменена» с системным комментарием.') }} </span>
             </span>
             <span
               class="relative mt-0.5 h-4 w-7 shrink-0 rounded-full transition-colors"
@@ -305,7 +289,7 @@ async function rollback(): Promise<void> {
             </span>
           </Button>
           <div v-if="autoCancelEnabled" class="mt-2.5 flex items-center gap-2 border-t pt-2.5 text-xs">
-            <label for="ba-auto-cancel-days" class="text-muted-foreground">Отменять через</label>
+            <label for="ba-auto-cancel-days" class="text-muted-foreground">{{ t('Отменять через') }}</label>
             <Input
               id="ba-auto-cancel-days"
               v-model.number="autoCancelDays"
@@ -315,7 +299,7 @@ async function rollback(): Promise<void> {
               class="h-7 w-20 text-xs"
               data-test="ba-auto-cancel-days"
             />
-            <span class="text-muted-foreground">дн. (1–365)</span>
+            <span class="text-muted-foreground">{{ t('дн. (1–365)') }}</span>
           </div>
         </div>
 
@@ -324,24 +308,24 @@ async function rollback(): Promise<void> {
         </p>
 
         <div class="space-y-2 rounded-md border p-3">
-          <h3 class="text-sm font-medium">Разово привести колонки к статусам</h3>
-          <p class="text-xs text-muted-foreground">Переносит существующие карточки в колонки их статусов. Недостающие колонки будут созданы. Статусы задач и переключатель автоматизации сохраняются.</p>
-          <Button type="button" size="sm" variant="outline" :disabled="reconciling || !board" @click="preview">Проверить расхождения</Button>
+          <h3 class="text-sm font-medium">{{ t('Разово привести колонки к статусам') }}</h3>
+          <p class="text-xs text-muted-foreground">{{ t('Переносит существующие карточки в колонки их статусов. Недостающие колонки будут созданы. Статусы задач и переключатель автоматизации сохраняются.') }}</p>
+          <Button type="button" size="sm" variant="outline" :disabled="reconciling || !board" @click="preview">{{ t('Проверить расхождения') }}</Button>
           <p v-if="reconcileError" role="alert" class="text-xs text-destructive">{{ reconcileError }}</p>
           <template v-if="plan">
-            <p class="text-xs">Карточек к переносу: {{ plan.moves.length }}. Новых колонок: {{ plan.newColumns.length }}.</p>
-            <p v-if="plan.readonly" class="text-xs text-muted-foreground">Закрытый спринт доступен только для чтения.</p>
+            <p class="text-xs">{{ t('Карточек к переносу:') }} {{ plan.moves.length }}{{ t('. Новых колонок:') }} {{ plan.newColumns.length }}.</p>
+            <p v-if="plan.readonly" class="text-xs text-muted-foreground">{{ t('Закрытый спринт доступен только для чтения.') }}</p>
             <ul class="max-h-32 space-y-1 overflow-auto text-xs"><li v-for="move in plan.moves.slice(0, 30)" :key="move.id">#{{ move.id }} {{ move.title }} → {{ move.targetName }}</li></ul>
-            <Button v-if="plan.moves.length && !plan.readonly" type="button" variant="default" size="sm" :disabled="reconciling" @click="reconcile">Перенести {{ plan.moves.length }} карточек</Button>
+            <Button v-if="plan.moves.length && !plan.readonly" type="button" variant="default" size="sm" :disabled="reconciling" @click="reconcile">{{ t('Перенести') }} {{ plan.moves.length }} {{ t('карточек') }}</Button>
           </template>
-          <Button v-if="lastBatch" type="button" size="sm" variant="outline" :disabled="reconciling" @click="rollback">Отменить последний перенос</Button>
+          <Button v-if="lastBatch" type="button" size="sm" variant="outline" :disabled="reconciling" @click="rollback">{{ t('Отменить последний перенос') }}</Button>
         </div>
       </div>
 
     <template v-if="!showProject || !projectId" #footer>
-        <Button v-if="inline" type="button" variant="ghost" size="default" :disabled="saving" @click="reset">Вернуть сохранённое</Button>
-        <Button v-else type="button" variant="ghost" size="default" @click="emit('update:open', false)">Отмена</Button>
-        <Button type="button" variant="default" size="default" :disabled="saving || loadingRules || !board" data-test="ba-save" @click="save">Сохранить</Button>
+        <Button v-if="inline" type="button" variant="ghost" size="default" :disabled="saving" @click="reset">{{ t('Вернуть сохранённое') }}</Button>
+        <Button v-else type="button" variant="ghost" size="default" @click="emit('update:open', false)">{{ t('Отмена') }}</Button>
+        <Button type="button" variant="default" size="default" :disabled="saving || loadingRules || !board" data-test="ba-save" @click="save">{{ t('Сохранить') }}</Button>
     </template>
   </SettingsFrame>
 </template>

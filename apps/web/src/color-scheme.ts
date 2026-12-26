@@ -1,5 +1,6 @@
 import { ref, type Ref } from 'vue';
 import { saveUiPrefs } from './ui-prefs';
+import { i18n } from '@/i18n';
 
 // Цветовая схема: пользователь выбирает фирменный (акцентный) цвет — он применяется
 // к токенам --primary / --primary-foreground / --ring / --color-focus-ring /
@@ -64,7 +65,7 @@ export interface AccentPreset {
 // все пары проверены по WCAG 2.1 (≥ 4.5:1 для текста на кнопке, ≥ 3.0:1 для кольца).
 export const ACCENT_PRESETS: readonly AccentPreset[] = [
   {
-    name: 'Синий',
+    name: i18n('Синий'),
     accent: DEFAULT_ACCENT,
     aliases: LEGACY_DEFAULT_ACCENTS,
     light: {
@@ -83,7 +84,7 @@ export const ACCENT_PRESETS: readonly AccentPreset[] = [
     },
   },
   {
-    name: 'Зелёный',
+    name: i18n('Зелёный'),
     accent: '#147e34',
     aliases: ['#3f9142'],
     light: {
@@ -102,7 +103,7 @@ export const ACCENT_PRESETS: readonly AccentPreset[] = [
     },
   },
   {
-    name: 'Бирюзовый',
+    name: i18n('Бирюзовый'),
     accent: '#007a70',
     aliases: ['#0d9488'],
     light: {
@@ -121,7 +122,7 @@ export const ACCENT_PRESETS: readonly AccentPreset[] = [
     },
   },
   {
-    name: 'Индиго',
+    name: i18n('Индиго'),
     accent: '#4e56d3',
     aliases: ['#4f46e5'],
     light: {
@@ -140,7 +141,7 @@ export const ACCENT_PRESETS: readonly AccentPreset[] = [
     },
   },
   {
-    name: 'Фиолетовый',
+    name: i18n('Фиолетовый'),
     accent: '#7544cd',
     aliases: ['#7c3aed'],
     light: {
@@ -159,7 +160,7 @@ export const ACCENT_PRESETS: readonly AccentPreset[] = [
     },
   },
   {
-    name: 'Розовый',
+    name: i18n('Розовый'),
     accent: '#c62b7a',
     aliases: ['#db2777'],
     light: {
@@ -178,7 +179,7 @@ export const ACCENT_PRESETS: readonly AccentPreset[] = [
     },
   },
   {
-    name: 'Оранжевый',
+    name: i18n('Оранжевый'),
     accent: '#b65400',
     aliases: ['#ea580c'],
     light: {
@@ -197,7 +198,7 @@ export const ACCENT_PRESETS: readonly AccentPreset[] = [
     },
   },
   {
-    name: 'Красный',
+    name: i18n('Красный'),
     accent: '#d02b31',
     aliases: ['#dc2626'],
     light: {
@@ -216,7 +217,7 @@ export const ACCENT_PRESETS: readonly AccentPreset[] = [
     },
   },
   {
-    name: 'Графит',
+    name: i18n('Графит'),
     accent: '#5a6a7f',
     aliases: ['#475569'],
     light: {

@@ -4,12 +4,13 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import type { PayrollReport } from '../api';
 import { monthTitle } from './money-view';
 import { currentPeriod, previousPeriod, sum } from './payroll-view';
+import { t } from '@/i18n';
 
 const props = defineProps<{ report: PayrollReport }>();
 const metrics = [
-  { key: 'accrued', label: 'Начислено', previous: 'previous' },
-  { key: 'bonus', label: 'Премии', previous: 'previousBonus' },
-  { key: 'cost', label: 'Затраты работодателя', previous: 'previousCost' },
+  { key: 'accrued', label: t('Начислено'), previous: 'previous' },
+  { key: 'bonus', label: t('Премии'), previous: 'previousBonus' },
+  { key: 'cost', label: t('Затраты работодателя'), previous: 'previousCost' },
 ] as const;
 const periods = computed(() => [currentPeriod(props.report), previousPeriod(props.report)]);
 const comparison = computed(() => metrics.map(metric => ({
@@ -26,11 +27,11 @@ const bars = computed(() => {
   }
   const totals = props.report.totals;
   return [
-    { label: 'Оклад', value: totals.salary },
-    { label: 'Премии', value: totals.bonus },
-    { label: 'Доплаты и надбавки', value: totals.allowances },
-    { label: 'Компенсации', value: totals.compensation },
-    { label: 'Прочие начисления', value: totals.other },
+    { label: t('Оклад'), value: totals.salary },
+    { label: t('Премии'), value: totals.bonus },
+    { label: t('Доплаты и надбавки'), value: totals.allowances },
+    { label: t('Компенсации'), value: totals.compensation },
+    { label: t('Прочие начисления'), value: totals.other },
   ];
 });
 
@@ -50,8 +51,8 @@ const barScale = computed(() => scale(bars.value.map(bar => bar.value)));
 
 <template>
   <div class="mb-3 grid gap-3 lg:grid-cols-2">
-    <section class="min-w-0 rounded-card border border-border bg-card p-4 shadow-card" aria-label="Сравнение периодов">
-      <h3 class="text-sm font-semibold">Сравнение периодов</h3>
+    <section class="min-w-0 rounded-card border border-border bg-card p-4 shadow-card" :aria-label="t('Сравнение периодов')">
+      <h3 class="text-sm font-semibold">{{ t('Сравнение периодов') }}</h3>
       <div class="my-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
         <span v-for="(period, i) in periods" :key="period" class="inline-flex items-center gap-1.5">
           <i class="size-2 rounded-sm" :class="i ? 'bg-muted-foreground/50' : 'bg-primary'"></i>{{ period }}
@@ -60,8 +61,7 @@ const barScale = computed(() => scale(bars.value.map(bar => bar.value)));
       <div v-for="pair in comparison" :key="pair.label" class="mt-2 text-xs">
         <h4 class="mb-1 flex flex-wrap justify-between gap-1 font-medium">
           {{ pair.label }}
-          <span v-if="pair.label === 'Начислено'" class="tabular-nums text-muted-foreground">
-            Изменение {{ sum(report.totals.delta, true) }}
+          <span v-if="pair.label === 'Начислено'" class="tabular-nums text-muted-foreground"> {{ t('Изменение') }} {{ sum(report.totals.delta, true) }}
           </span>
         </h4>
         <div v-for="(value, i) in pair.values" :key="i" class="flex items-center gap-3 tabular-nums">
@@ -73,16 +73,16 @@ const barScale = computed(() => scale(bars.value.map(bar => bar.value)));
         </div>
       </div>
     </section>
-    <section class="min-w-0 rounded-card border border-border bg-card p-4 shadow-card" aria-label="Начисления за выбранный период">
+    <section class="min-w-0 rounded-card border border-border bg-card p-4 shadow-card" :aria-label="t('Начисления за выбранный период')">
       <div class="mb-3 flex flex-wrap items-center justify-between gap-2">
-        <h3 class="text-sm font-semibold">{{ metric === 'parts' ? 'Состав начислений' : 'Динамика по месяцам' }}</h3>
+        <h3 class="text-sm font-semibold">{{ metric === 'parts' ? t('Состав начислений') : t('Динамика по месяцам') }}</h3>
         <Select v-if="showTrend" :model-value="metric" @update:model-value="(v) => { metric = String(v) as TrendMetric; }">
-          <SelectTrigger aria-label="Показатель графика" class="h-8 w-auto min-w-[11rem] text-xs">
+          <SelectTrigger :aria-label="t('Показатель графика')" class="h-8 w-auto min-w-[11rem] text-xs">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
             <SelectItem v-for="item in metrics" :key="item.key" :value="item.key">{{ item.label }}</SelectItem>
-            <SelectItem value="parts">Состав начислений</SelectItem>
+            <SelectItem value="parts">{{ t('Состав начислений') }}</SelectItem>
           </SelectContent>
         </Select>
       </div>

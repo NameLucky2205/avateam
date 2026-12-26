@@ -5,6 +5,7 @@ import {
   type WorkflowPatch, type WorkflowPayment, type WorkflowRef, type WorkflowStage, type WorkflowTerms,
 } from '@avateam/shared';
 import type { QueryResultRow } from 'pg';
+import { defaultServerCurrency } from '../client-locale.js';
 import { pool, tx, type Db } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { getRecord, isRecordAuditor, recordReadScopeSql, setStatusInTransaction, type Viewer } from '../records.js';
@@ -46,7 +47,7 @@ export async function requireCase(id: number, viewer: Viewer, edit = false) {
 }
 
 function terms(row: Record<string, unknown> | undefined): WorkflowTerms {
-  return { revision: Number(row?.revision ?? 0), amount: money(row?.amount), currency: String(row?.currency ?? 'RUB'),
+  return { revision: Number(row?.revision ?? 0), amount: money(row?.amount), currency: String(row?.currency ?? defaultServerCurrency()),
     contactId: row?.contact_id == null ? null : Number(row.contact_id), notes: String(row?.notes ?? ''),
     paymentTerms: String(row?.payment_terms ?? ''), plannedDueAt: dateOnly(row?.planned_due_at),
     actualCompletedAt: dateOnly(row?.actual_completed_at), updatedAt: iso(row?.updated_at) };
@@ -383,7 +384,10 @@ export async function patchCase(id: number, viewer: Viewer, patch: WorkflowPatch
   }
   const acc = await accountId();
   await tx(async c => {
-    await c.query('INSERT INTO document_workflow_cases(record_id,account_id) VALUES($1,$2) ON CONFLICT(record_id) DO NOTHING', [id,acc]);
+    await c.query(
+      'INSERT INTO document_workflow_cases(record_id,account_id,currency) VALUES($1,$2,$3) ON CONFLICT(record_id) DO NOTHING',
+      [id, acc, defaultServerCurrency()],
+    );
     const before = terms((await c.query('SELECT * FROM document_workflow_cases WHERE record_id=$1 FOR UPDATE', [id])).rows[0]);
     if (before.revision !== patch.revision) workflowError('Карточка уже изменена. Обновите её перед сохранением.', 409);
     // Ревизия и запись в ленте — только при настоящем изменении условий

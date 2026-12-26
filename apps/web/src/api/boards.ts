@@ -3,6 +3,7 @@ import type { ProjectRole, ProjectVisibilityInput, SprintDropReasonKey, TaskDisc
 import { req } from '../http';
 import type { WorkDetails } from './dev-my-work';
 import { taskScopeQuery } from '../tasks/task-view-scope';
+import { t } from '@/i18n';
 
 // --- доски разработки ---
 // Колонка может проецировать статус: перенос карточки в неё меняет статус
@@ -937,7 +938,7 @@ export const boardsApi = {
     });
     if (!r.ok) {
       const j = (await r.json().catch(() => ({}))) as { error?: string };
-      throw new Error(j.error || 'Не удалось загрузить картинку');
+      throw new Error(j.error || t('Не удалось загрузить картинку'));
     }
     return r.json();
   },
@@ -955,7 +956,7 @@ export const boardsApi = {
     });
     if (!r.ok) {
       const j = (await r.json().catch(() => ({}))) as { error?: string };
-      throw new Error(j.error || 'Не удалось загрузить файл');
+      throw new Error(j.error || t('Не удалось загрузить файл'));
     }
     return r.json();
   },
@@ -1004,7 +1005,7 @@ export const boardsApi = {
   uploadProjectLogo: (projectId: number, file: File) =>
     req<{ logoUrl: string | null }>(`/api/projects/${projectId}/logo`, {
       method: 'PUT', body: file, headers: { 'Content-Type': file.type || 'application/octet-stream' },
-    }, { timeoutMs: 30_000, timeoutMessage: 'Логотип загружается слишком долго. Повторите попытку.' }),
+    }, { timeoutMs: 30_000, timeoutMessage: t('Логотип загружается слишком долго. Повторите попытку.') }),
   removeProjectLogo: (projectId: number) =>
     req<{ logoUrl: null }>(`/api/projects/${projectId}/logo`, { method: 'DELETE' }),
   saveProjectCode: (projectId: number, input: ProjectCodeInput) =>

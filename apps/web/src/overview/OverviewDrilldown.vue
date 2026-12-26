@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { api, type OverviewFilter, type OverviewPage } from '../api';
 import { formatDeadline, formatMoney, formatPercent } from './overview-format';
 import { SCOPE_OPTIONS } from './use-overview';
+import { t } from '@/i18n';
 
 const props = defineProps<{ filter: OverviewFilter; stageName?: string; dayScope: string }>();
 const emit = defineEmits<{ (e: 'close'): void; (e: 'open-record', id: number): void }>();
@@ -17,29 +18,30 @@ const failure = ref('');
 const pages = computed(() => Math.ceil((result.value?.total ?? 0) / limit));
 
 const title = computed(() => ({
-  pipeline: 'Пайплайн',
-  conversion: 'Конверсия сделок периода',
-  stage: props.stageName ?? 'Все стадии в работе',
-  wonDeals: props.stageName ? `Сделки · ${props.stageName} · выиграны в периоде` : 'Все выигранные сделки периода',
-  topDeals: 'Крупнейшие открытые сделки',
-  deadlines: 'Срок в ближайшие 7 дней',
-  todayTasks: 'Мои задачи на сегодня',
-  overdueTasks: 'Мои просроченные задачи',
-  myDeals: 'Мои открытые сделки',
+  pipeline: t('Пайплайн'),
+  conversion: t('Конверсия сделок периода'),
+  stage: props.stageName ?? t('Все стадии в работе'),
+  wonDeals: props.stageName ? t('Сделки · {v0} · выиграны в периоде', { v0: props.stageName }) : t('Все выигранные сделки периода'),
+  topDeals: t('Крупнейшие открытые сделки'),
+  deadlines: t('Срок в ближайшие 7 дней'),
+  todayTasks: t('Мои задачи на сегодня'),
+  overdueTasks: t('Мои просроченные задачи'),
+  myDeals: t('Мои открытые сделки'),
 })[props.filter.kind]);
 
 const description = computed(() => {
   const { kind, period, scope } = props.filter;
-  const slice = SCOPE_OPTIONS.find((option) => option.value === scope)?.label;
-  const window = { today: 'сегодня', week: 'за 7 дней', month: 'за 30 дней', quarter: 'за 90 дней' }[period];
-  if (kind === 'conversion') return `${slice} · Закрытые сделки, созданные ${window}`;
-  if (kind === 'wonDeals') return `${slice} · Выигранные сделки, созданные ${window}`;
-  if (kind === 'topDeals') return `${slice} · Открытые сделки без ограничения по периоду`;
-  if (kind === 'deadlines') return 'Открытые записи по сроку, начиная с ближайшей';
-  if (kind === 'stage') return `${slice} · Сделки за всё время`;
-  if (kind === 'pipeline') return `${slice} · Открытые сделки на текущий момент`;
-  if (kind === 'myDeals') return `${props.dayScope} · Я автор или участник сделки`;
-  return `${props.dayScope} · Я исполнитель, задача открыта`;
+  const rawSlice = SCOPE_OPTIONS.find((option) => option.value === scope)?.label;
+  const slice = rawSlice ? t(rawSlice) : undefined;
+  const window = { today: t('сегодня'), week: t('за 7 дней'), month: t('за 30 дней'), quarter: t('за 90 дней') }[period];
+  if (kind === 'conversion') return t('{v0} · Закрытые сделки, созданные {v1}', { v0: slice, v1: window });
+  if (kind === 'wonDeals') return t('{v0} · Выигранные сделки, созданные {v1}', { v0: slice, v1: window });
+  if (kind === 'topDeals') return t('{v0} · Открытые сделки без ограничения по периоду', { v0: slice });
+  if (kind === 'deadlines') return t('Открытые записи по сроку, начиная с ближайшей');
+  if (kind === 'stage') return t('{v0} · Сделки за всё время', { v0: slice });
+  if (kind === 'pipeline') return t('{v0} · Открытые сделки на текущий момент', { v0: slice });
+  if (kind === 'myDeals') return t('{v0} · Я автор или участник сделки', { v0: props.dayScope });
+  return t('{v0} · Я исполнитель, задача открыта', { v0: props.dayScope });
 });
 
 let generation = 0;
@@ -57,7 +59,7 @@ async function load(target: number): Promise<void> {
     if (target > last) return load(last);
     result.value = data;
   } catch (error) {
-    if (request === generation) failure.value = error instanceof Error ? error.message : 'Не удалось загрузить список';
+    if (request === generation) failure.value = error instanceof Error ? error.message : t('Не удалось загрузить список');
   } finally {
     if (request === generation) loading.value = false;
   }
@@ -73,17 +75,16 @@ watch(() => props.filter, () => { void load(1); }, { immediate: true });
         <p class="text-sm text-muted-foreground">{{ description }}</p>
       </DialogHeader>
 
-      <p v-if="loading" role="status" class="py-6 text-center text-sm text-muted-foreground">Загружаем записи…</p>
+      <p v-if="loading" role="status" class="py-6 text-center text-sm text-muted-foreground">{{ t('Загружаем записи…') }}</p>
       <div v-else-if="failure" role="alert" class="space-y-2 text-sm text-destructive">
         <p>{{ failure }}</p>
-        <Button size="sm" variant="outline" @click="load(page)">Повторить</Button>
+        <Button size="sm" variant="outline" @click="load(page)">{{ t('Повторить') }}</Button>
       </div>
       <template v-else-if="result">
         <div class="flex flex-wrap justify-between gap-2 text-sm font-medium tabular-nums" aria-live="polite">
-          <span>Всего записей · {{ result.total }}</span>
-          <span v-if="result.sum !== undefined">Итого · {{ result.sum === null ? '—' : formatMoney(result.sum) }}</span>
-          <span v-if="result.conversion">
-            Выиграно {{ result.conversion.won }} из {{ result.total }} ·
+          <span>{{ t('Всего записей ·') }} {{ result.total }}</span>
+          <span v-if="result.sum !== undefined">{{ t('Итого ·') }} {{ result.sum === null ? '—' : formatMoney(result.sum) }}</span>
+          <span v-if="result.conversion"> {{ t('Выиграно') }} {{ result.conversion.won }} {{ t('из') }} {{ result.total }} ·
             {{ result.conversion.percent == null ? '—' : formatPercent(result.conversion.percent) }}
           </span>
         </div>
@@ -97,26 +98,26 @@ watch(() => props.filter, () => { void load(1); }, { immediate: true });
               @click="emit('open-record', row.id)"
             >
               <span class="min-w-0 flex-1 break-words">
-                <span class="block font-medium">{{ row.title || 'Без названия' }}</span>
+                <span class="block font-medium">{{ row.title || t('Без названия') }}</span>
                 <span class="text-xs text-muted-foreground">
-                  {{ row.statusName || 'Без статуса' }}
-                  <template v-if="filter.kind === 'conversion' || filter.kind === 'wonDeals'"> · создана {{ formatDeadline(row.createdAt) }}</template>
-                  <template v-else-if="row.dueAt"> · срок {{ formatDeadline(row.dueAt) }}</template>
+                  {{ row.statusName || t('Без статуса') }}
+                  <template v-if="filter.kind === 'conversion' || filter.kind === 'wonDeals'"> {{ t('· создана') }} {{ formatDeadline(row.createdAt) }}</template>
+                  <template v-else-if="row.dueAt"> {{ t('· срок') }} {{ formatDeadline(row.dueAt) }}</template>
                 </span>
               </span>
-              <span v-if="row.outcome" class="shrink-0 text-xs">{{ row.outcome === 'won' ? 'Выиграна' : 'Проиграна' }}</span>
+              <span v-if="row.outcome" class="shrink-0 text-xs">{{ row.outcome === 'won' ? t('Выиграна') : t('Проиграна') }}</span>
               <span v-else-if="result.sum !== undefined" class="tabular-nums">
                 {{ row.data.amount == null ? '—' : formatMoney(row.data.amount) }}
               </span>
             </Button>
           </li>
         </ul>
-        <p v-else class="py-6 text-center text-sm text-muted-foreground">Нет записей в этом срезе</p>
+        <p v-else class="py-6 text-center text-sm text-muted-foreground">{{ t('Нет записей в этом срезе') }}</p>
 
-        <nav v-if="pages > 1" aria-label="Страницы списка" class="flex items-center justify-between gap-2">
-          <Button size="sm" variant="outline" :disabled="page === 1" @click="load(page - 1)">Назад</Button>
-          <span class="text-sm tabular-nums" aria-live="polite">{{ page }} из {{ pages }}</span>
-          <Button size="sm" variant="outline" :disabled="page === pages" @click="load(page + 1)">Далее</Button>
+        <nav v-if="pages > 1" :aria-label="t('Страницы списка')" class="flex items-center justify-between gap-2">
+          <Button size="sm" variant="outline" :disabled="page === 1" @click="load(page - 1)">{{ t('Назад') }}</Button>
+          <span class="text-sm tabular-nums" aria-live="polite">{{ page }} {{ t('из') }} {{ pages }}</span>
+          <Button size="sm" variant="outline" :disabled="page === pages" @click="load(page + 1)">{{ t('Далее') }}</Button>
         </nav>
       </template>
     </DialogContent>

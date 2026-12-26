@@ -1,5 +1,5 @@
 import { pool } from './db.js';
-import { zonedDateStart, zonedDayStart, zonedParts } from '@avateam/shared';
+import { t, zonedDateStart, zonedDayStart, zonedParts } from '@avateam/shared';
 import { accountId, getObjectTypeByKey } from './metamodel.js';
 import { datesTimeZone } from './user-timezone.js';
 import { recordReadScopeSql, type Viewer } from './records.js';
@@ -324,9 +324,9 @@ async function conversionInWindow(
 
 /** «у 3 из 116» — сколько открытых сделок вообще с суммой. */
 function pipelineNote(cur: PipelineAt): string | undefined {
-  if (!cur.open) return 'открытых сделок нет';
-  if (cur.withAmount === cur.open) return `${cur.open} открытых`;
-  return `сумма указана у ${cur.withAmount} из ${cur.open} открытых`;
+  if (!cur.open) return t('открытых сделок нет');
+  if (cur.withAmount === cur.open) return t('{count} открытых', { count: cur.open });
+  return t('сумма указана у {withAmount} из {open} открытых', { withAmount: cur.withAmount, open: cur.open });
 }
 
 // ─── «Мой день»: выбранные задачи и личные сделки ────────────────────────────
@@ -369,7 +369,11 @@ export async function getOverview(viewer: Viewer, opts: OverviewOptions): Promis
    * нигде не сказано, что это разные множества. Пишем это прямо в подписи.
    */
   const taskMode = opts.taskScope ?? 'mine';
-  const scopeSuffix = taskMode === 'mine' ? ' (мои)' : taskMode === 'user' ? ' (сотрудника)' : ' (все)';
+  const taskKpiLabels = taskMode === 'mine'
+    ? { open: t('Открытые задачи (мои)'), today: t('Срок сегодня (мои)'), overdue: t('Просрочено — всего (мои)') }
+    : taskMode === 'user'
+      ? { open: t('Открытые задачи (сотрудника)'), today: t('Срок сегодня (сотрудника)'), overdue: t('Просрочено — всего (сотрудника)') }
+      : { open: t('Открытые задачи (все)'), today: t('Срок сегодня (все)'), overdue: t('Просрочено — всего (все)') };
 
   /*
    * Точка сравнения «было» — конец дня сравнения (win.prevTo = prevDayStart + 1д):
@@ -399,11 +403,11 @@ export async function getOverview(viewer: Viewer, opts: OverviewOptions): Promis
      * «Просрочено 1 898» стояли рядом и читались как ошибка. Все три плитки —
      * снимок на момент, период задаёт лишь точку сравнения.
      */
-    kpis.push({ key: 'openTasks', label: 'Открытые задачи' + scopeSuffix, value: openCur, prevValue: openPrev, format: 'number' });
-    kpis.push({ key: 'todayDue', label: 'Срок сегодня' + scopeSuffix, value: dueCur, prevValue: duePrev, format: 'number' });
+    kpis.push({ key: 'openTasks', label: taskKpiLabels.open, value: openCur, prevValue: openPrev, format: 'number' });
+    kpis.push({ key: 'todayDue', label: taskKpiLabels.today, value: dueCur, prevValue: duePrev, format: 'number' });
     kpis.push({
       key: 'overdue',
-      label: 'Просрочено — всего' + scopeSuffix,
+      label: taskKpiLabels.overdue,
       value: overdueCur,
       prevValue: overduePrev,
       format: 'number',
@@ -428,13 +432,13 @@ export async function getOverview(viewer: Viewer, opts: OverviewOptions): Promis
       conversionInWindow(dealTypeId, viewer, opts, win.prevFrom, win.prevTo),
     ]);
     if (pipeCur && pipePrev) {
-      kpis.push({ key: 'pipeline', label: 'Пайплайн', value: pipeCur.sum, prevValue: pipePrev.sum, format: 'money', note: pipelineNote(pipeCur) });
+      kpis.push({ key: 'pipeline', label: t('Пайплайн'), value: pipeCur.sum, prevValue: pipePrev.sum, format: 'money', note: pipelineNote(pipeCur) });
     }
     // Подпись называет базу расчёта: иначе 0% читается как «всё провалено»,
     // хотя за период просто не закрылось ни одной сделки.
     kpis.push({
       key: 'conversion',
-      label: 'Конверсия сделок периода',
+      label: t('Конверсия сделок периода'),
       value: convCur,
       prevValue: convPrev,
       format: 'percent',
@@ -534,7 +538,10 @@ export async function getOverviewRecords(
         deals.fromSql += ` AND own_u.owner_id = $${deals.params.push(opts.ownerId)}`;
       } else if (opts.ownerName != null) {
         // Без пользователя в системе группой служит «Без ответственного».
-        deals.fromSql += ` AND own_u.owner_id IS NULL AND COALESCE(CASE WHEN own_u.owner_id IS NOT NULL THEN ${displayNameSql('u')} END, 'Без ответственного') = $${deals.params.push(opts.ownerName)}`;
+        const unassigned = opts.ownerName === 'Без ответственного' || opts.ownerName === t('Без ответственного');
+        deals.fromSql += unassigned
+          ? ` AND own_u.owner_id IS NULL`
+          : ` AND own_u.owner_id IS NULL AND COALESCE(CASE WHEN own_u.owner_id IS NOT NULL THEN ${displayNameSql('u')} END, 'Без ответственного') = $${deals.params.push(opts.ownerName)}`;
       }
       return overviewPage(deals, kind, page, limit, true);
     }
@@ -647,7 +654,7 @@ async function buildTopOwners(
 
   return rows.map((r): TopOwner => ({
     userId: r.userId == null ? null : Number(r.userId),
-    name: r.name,
+    name: r.userId == null ? t('Без ответственного') : r.name,
     wonSum: Number(r.wonSum),
     count: Number(r.count),
   }));

@@ -7,6 +7,7 @@
  * где N — поле договора ERP «Срок оплаты счёта, рабочих дней», а без договора
  * или без значения в поле — 5 рабочих дней («по стандарту»).
  */
+import { t } from './i18n/core.js';
 import { addWorkingDays } from './work-calendar.js';
 
 /** Ключ поля договора ERP с числом рабочих дней на оплату (миграция 0144). */
@@ -55,5 +56,8 @@ export function invoiceDue(input: { explicitDueAt: string | null; issuedAt: stri
  */
 export function invoiceDueNote(source: InvoiceDueSource | null | undefined, days: number | null | undefined): string | null {
   if (source !== 'contract' && source !== 'default') return null;
-  return `${source === 'contract' ? 'по договору' : 'по умолчанию'}: ${days ?? DEFAULT_INVOICE_PAYMENT_DAYS} раб. дн.`;
+  const count = days ?? DEFAULT_INVOICE_PAYMENT_DAYS;
+  return source === 'contract'
+    ? t('по договору: {days} раб. дн.', { days: count })
+    : t('по умолчанию: {days} раб. дн.', { days: count });
 }

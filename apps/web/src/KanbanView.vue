@@ -29,6 +29,7 @@ import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '@/components/ui/tooltip';
 import { Plus, RefreshCw, AlertTriangle, GlassIcon, ChevronDown, ChevronUp, Lock } from '@/components/icons';
+import { formatMoney, t } from '@/i18n';
 
 // ---- props ----
 const props = defineProps<{ objectTypeKey: string; teamId?: number | null; filter?: FilterConditions }>();
@@ -37,9 +38,9 @@ const emit = defineEmits<{
   'open-mail': [payload: { messageId: number; reply: boolean }];
 }>();
 
-// форматирование денег как в RecordsView: «123 456 ₽»
+// форматирование денег с учётом локали (RU: «123 456 ₽», EN: «$123,456»)
 function money(n: number): string {
-  return Math.round(n).toLocaleString('ru-RU') + ' ₽';
+  return formatMoney(Math.round(n), { fractionDigits: 0 }).replace(/\u00a0(?=[^\d])/g, ' ');
 }
 
 // ---- local types (self-contained; matches the documented API contract) ----
@@ -271,10 +272,10 @@ const showFunnelBar = computed(() => isDeal.value
  * (жучок №109).
  */
 const FUNNEL_NOUNS: Record<string, { title: string; byMany: string; perOne: string }> = {
-  deal: { title: 'Сделок', byMany: 'сделкам', perOne: 'на сделку' },
-  contract: { title: 'Договоров', byMany: 'договорам', perOne: 'на договор' },
+  deal: { title: t('Сделок'), byMany: t('сделкам'), perOne: t('на сделку') },
+  contract: { title: t('Договоров'), byMany: t('договорам'), perOne: t('на договор') },
 };
-const funnelNouns = computed(() => FUNNEL_NOUNS[props.objectTypeKey] ?? { title: 'Записей', byMany: 'записям', perOne: 'на запись' });
+const funnelNouns = computed(() => FUNNEL_NOUNS[props.objectTypeKey] ?? { title: t('Записей'), byMany: t('записям'), perOne: t('на запись') });
 /** Исход (выиграно/проиграно) размечен хотя бы у одного статуса — только тогда есть конверсия. */
 const funnelHasOutcome = computed(() => (funnel.value?.byStatus ?? []).some((s) => s.outcome));
 
@@ -345,7 +346,7 @@ async function load(): Promise<void> {
     funnelFailed.value = isDeal.value && !freshFunnel;
     await loadCounts(generation, query);
   } catch (e) {
-    if (generation === requestGeneration) error.value = e instanceof Error ? e.message : 'Не удалось загрузить доску';
+    if (generation === requestGeneration) error.value = e instanceof Error ? e.message : t('Не удалось загрузить доску');
   } finally {
     if (generation === requestGeneration) loading.value = false;
   }
@@ -423,13 +424,13 @@ async function canMoveDeal(card: KanbanCard, target: KanbanStatus, key: 'loss_re
   const fresh = await api.record(card.id);
   if (generation !== requestGeneration) return false;
   if (fresh.statusKey !== card.statusKey || fresh.objectTypeKey !== 'deal') {
-    toast.info('Сделка изменилась. Проверьте её новый статус.');
+    toast.info(t('Сделка изменилась. Проверьте её новый статус.'));
     await load();
     return false;
   }
   if (dealText(fresh.data, key)) return true;
   if (!fresh.rights?.edit || !fresh.rights.changeStatus || fresh.readOnlyFieldKeys?.includes(key)) {
-    toast.error('Для переноса требуется поле, которое вы не можете изменить.');
+    toast.error(t('Для переноса требуется поле, которое вы не можете изменить.'));
     return false;
   }
   if (key === 'loss_reason') {
@@ -439,7 +440,7 @@ async function canMoveDeal(card: KanbanCard, target: KanbanStatus, key: 'loss_re
     return false;
   }
   openCard(card);
-  toast.info('Укажите в карточке следующее действие, сохраните и повторите перенос.');
+  toast.info(t('Укажите в карточке следующее действие, сохраните и повторите перенос.'));
   return false;
 }
 
@@ -503,9 +504,9 @@ async function executeStatusMove(
     if (generation !== requestGeneration) return;
     revert();
     if (required && !visibleField(required) && (e as { code?: string } | null)?.code === 'deal_incomplete') {
-      toast.error('Для переноса требуется заполнить недоступное вам поле.');
+      toast.error(t('Для переноса требуется заполнить недоступное вам поле.'));
     } else {
-      toast.error(e instanceof Error ? e.message : 'Не удалось изменить статус');
+      toast.error(e instanceof Error ? e.message : t('Не удалось изменить статус'));
     }
   }
 }
@@ -515,7 +516,7 @@ async function submitLossReason(): Promise<void> {
   const reason = lossReasonDraft.value.trim();
   if (!pending || lossSaving.value) return;
   if (!reason) {
-    lossError.value = 'Укажите причину проигрыша';
+    lossError.value = t('Укажите причину проигрыша');
     return;
   }
   lossSaving.value = true;
@@ -533,7 +534,7 @@ async function submitLossReason(): Promise<void> {
     lossDialog.value = null;
     await executeStatusMove(updatedCard, pending.target, pending.generation, 'loss_reason');
   } catch (e) {
-    lossError.value = e instanceof Error ? e.message : 'Не удалось сохранить причину проигрыша';
+    lossError.value = e instanceof Error ? e.message : t('Не удалось сохранить причину проигрыша');
   } finally {
     lossSaving.value = false;
   }
@@ -568,7 +569,7 @@ async function onDrop(targetKey: string, ev: DragEvent): Promise<void> {
     try {
       if (!(await canMoveDeal(card, target, required, generation)) || generation !== requestGeneration) return;
     } catch (e) {
-      if (generation === requestGeneration) toast.error(e instanceof Error ? e.message : 'Не удалось проверить сделку');
+      if (generation === requestGeneration) toast.error(e instanceof Error ? e.message : t('Не удалось проверить сделку'));
       return;
     }
   }
@@ -580,16 +581,16 @@ async function onDrop(targetKey: string, ev: DragEvent): Promise<void> {
   let transitionComment: string | undefined;
   if (trCheck.requireComment) {
     const text = await openPromptDialog({
-      title: 'Комментарий к переходу',
-      message: 'Этот переход требует комментарий. Он будет записан в ленту.',
-      placeholder: 'Введите комментарий…',
+      title: t('Комментарий к переходу'),
+      message: t('Этот переход требует комментарий. Он будет записан в ленту.'),
+      placeholder: t('Введите комментарий…'),
       multiline: true,
       required: true,
-      confirmLabel: 'Перевести',
+      confirmLabel: t('Перевести'),
     });
     if (generation !== requestGeneration) return;
     if (!text?.trim()) {
-      toast.error('Переход отменён: комментарий обязателен');
+      toast.error(t('Переход отменён: комментарий обязателен'));
       return;
     }
     transitionComment = text.trim();
@@ -603,7 +604,7 @@ async function createInColumn(statusKey: string): Promise<void> {
   const title = (draftTitle.value[statusKey] ?? '').trim();
   if (!title || creatingKey.value) return;
   if (isDeal.value && !visibleField('next_action')) return;
-  if (isDeal.value && !(draftNextAction.value[statusKey] ?? '').trim()) { toast.error('Укажите следующее действие по сделке'); return; }
+  if (isDeal.value && !(draftNextAction.value[statusKey] ?? '').trim()) { toast.error(t('Укажите следующее действие по сделке')); return; }
   creatingKey.value = statusKey;
   try {
     const created = await apiFetch<KanbanCard>('/api/records', {
@@ -622,7 +623,7 @@ async function createInColumn(statusKey: string): Promise<void> {
     draftNextAction.value = { ...draftNextAction.value, [statusKey]: '' };
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось создать запись');
+    toast.error(e instanceof Error ? e.message : t('Не удалось создать запись'));
   } finally {
     creatingKey.value = null;
   }
@@ -640,7 +641,7 @@ function dotColor(status: KanbanStatus): string {
 <template>
   <div class="mb-4 flex items-center gap-3">
     <h2 v-if="meta" class="text-lg font-semibold">{{ meta.name }}</h2>
-    <span v-else class="h-6 w-28 animate-pulse rounded bg-skeleton" aria-label="Загрузка" />
+    <span v-else class="h-6 w-28 animate-pulse rounded bg-skeleton" :aria-label="t('Загрузка')" />
     <!-- Цифра у заголовка — размер выборки, а не число загруженных карточек:
          рядом с «показаны первые 2000 из 29600» второе прочитывается как ошибка. -->
     <Badge variant="secondary">{{ loading && !cards.length ? '…' : truncated ? total : visibleCards.length }}</Badge>
@@ -650,20 +651,16 @@ function dotColor(status: KanbanStatus): string {
       v-if="truncated"
       variant="secondary"
       class="gap-1 font-normal text-status-warning-fg"
-      :title="isDeal ? 'Итоги учитывают все доступные сделки по фильтру. Сузьте выборку, чтобы увидеть нужные карточки.' : 'Фильтры и группировка на экране работают только по загруженным записям — сузьте выборку панелью слева.'"
-    >
-      показаны первые {{ cards.length }} из {{ total }}
+      :title="isDeal ? t('Итоги учитывают все доступные сделки по фильтру. Сузьте выборку, чтобы увидеть нужные карточки.') : t('Фильтры и группировка на экране работают только по загруженным записям — сузьте выборку панелью слева.')"
+    > {{ t('показаны первые') }} {{ cards.length }} {{ t('из') }} {{ total }}
     </Badge>
-    <span v-if="loading" class="text-sm text-muted-foreground">загрузка…</span>
+    <span v-if="loading" class="text-sm text-muted-foreground">{{ t('загрузка…') }}</span>
     <div class="flex-1"></div>
     <Button variant="outline" size="sm" :disabled="loading" @click="load">
-      <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" /> Обновить
-    </Button>
+      <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" /> {{ t('Обновить') }} </Button>
   </div>
 
-  <p v-if="funnelFailed && showAmounts" role="status" class="mb-3 text-sm text-status-warning-fg">
-    Итоги сделок недоступны. Обновите доску, чтобы повторить запрос.
-  </p>
+  <p v-if="funnelFailed && showAmounts" role="status" class="mb-3 text-sm text-status-warning-fg"> {{ t('Итоги сделок недоступны. Обновите доску, чтобы повторить запрос.') }} </p>
 
   <!-- полоса итогов воронки: компактная и сворачиваемая, чтобы оставалось больше экрана под карточки -->
   <section
@@ -675,27 +672,26 @@ function dotColor(status: KanbanStatus): string {
       <!-- Пайплайн -->
       <div class="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap">
         <span class="flex items-center gap-1 text-xs font-medium text-muted-foreground">
-          <GlassIcon name="sales" :size="15" /> Пайплайн
-        </span>
+          <GlassIcon name="sales" :size="15" /> {{ t('Пайплайн') }} </span>
         <span class="text-sm font-bold tabular-nums text-foreground">{{ pipelineHasAmount ? money(funnel.pipelineSum) : '—' }}</span>
       </div>
       <span class="h-3.5 w-px shrink-0 bg-border" aria-hidden="true" />
       <!-- Средний чек -->
       <div
         class="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap"
-        :title="funnel.withAmount != null ? `Средний чек по ${funnel.withAmount} ${funnelNouns.byMany}` : funnelNouns.perOne"
+        :title="funnel.withAmount != null ? t('Средний чек по {v0} {v1}', { v0: funnel.withAmount, v1: funnelNouns.byMany }) : funnelNouns.perOne"
       >
-        <span class="text-xs font-medium text-muted-foreground">Средний чек</span>
+        <span class="text-xs font-medium text-muted-foreground">{{ t('Средний чек') }}</span>
         <span class="text-sm font-bold tabular-nums text-foreground">{{ money(funnel.avg) }}</span>
         <span class="hidden text-xs text-muted-foreground 2xl:inline">
-          ({{ funnel.withAmount != null ? `по ${funnel.withAmount} ${funnelNouns.byMany}` : funnelNouns.perOne }})
+          ({{ funnel.withAmount != null ? t('по {v0} {v1}', { v0: funnel.withAmount, v1: funnelNouns.byMany }) : funnelNouns.perOne }})
         </span>
       </div>
       <!-- Конверсия: только если у статусов размечен исход -->
       <template v-if="funnelHasOutcome">
         <span class="h-3.5 w-px shrink-0 bg-border" aria-hidden="true" />
         <div class="flex shrink-0 items-center gap-1.5 whitespace-nowrap">
-          <span class="text-xs font-medium text-muted-foreground">Конверсия</span>
+          <span class="text-xs font-medium text-muted-foreground">{{ t('Конверсия') }}</span>
           <span class="text-sm font-bold tabular-nums text-primary">
             {{ funnel.conversion == null ? '—' : `${(funnel.conversion * 100).toFixed(0)}%` }}
           </span>
@@ -706,12 +702,11 @@ function dotColor(status: KanbanStatus): string {
       <!-- Сделок -->
       <div
         class="flex shrink-0 items-baseline gap-1.5 whitespace-nowrap"
-        :title="funnelHasOutcome ? `Выиграно ${money(funnel.wonSum)} · проиграно ${money(funnel.lostSum)}` : undefined"
+        :title="funnelHasOutcome ? t('Выиграно {v0} · проиграно {v1}', { v0: money(funnel.wonSum), v1: money(funnel.lostSum) }) : undefined"
       >
         <span class="text-xs font-medium text-muted-foreground">{{ funnelNouns.title }}</span>
         <span class="text-sm font-bold tabular-nums text-foreground">{{ funnel.total.count }}</span>
-        <span v-if="funnelHasOutcome" class="hidden text-xs text-muted-foreground 2xl:inline">
-          · выиграно {{ money(funnel.wonSum) }} · проиграно {{ money(funnel.lostSum) }}
+        <span v-if="funnelHasOutcome" class="hidden text-xs text-muted-foreground 2xl:inline"> {{ t('· выиграно') }} {{ money(funnel.wonSum) }} {{ t('· проиграно') }} {{ money(funnel.lostSum) }}
         </span>
       </div>
       <Button
@@ -724,7 +719,7 @@ function dotColor(status: KanbanStatus): string {
         data-test="kanban-funnel-toggle"
         @click="toggleFunnelExpanded"
       >
-        {{ funnelExpanded ? 'Свернуть стадии' : 'По стадиям' }}
+        {{ funnelExpanded ? t('Свернуть стадии') : t('По стадиям') }}
         <ChevronUp v-if="funnelExpanded" class="size-3.5" />
         <ChevronDown v-else class="size-3.5" />
       </Button>
@@ -798,7 +793,7 @@ function dotColor(status: KanbanStatus): string {
                   {{ countForStatus(status.key) }} / {{ wipLimit(status) }}
                 </Badge>
               </TooltipTrigger>
-              <TooltipContent>Превышен WIP-лимит ({{ wipLimit(status) }})</TooltipContent>
+              <TooltipContent>{{ t('Превышен WIP-лимит (') }}{{ wipLimit(status) }})</TooltipContent>
             </Tooltip>
             <Badge v-else variant="secondary" class="px-1.5 tabular-nums">
               {{ countForStatus(status.key) }} / {{ wipLimit(status) }}
@@ -806,7 +801,7 @@ function dotColor(status: KanbanStatus): string {
           </template>
           <Badge v-else variant="secondary" class="px-1.5">{{ loading && !cards.length ? '…' : countForStatus(status.key) }}</Badge>
           <Badge v-if="!status.active" variant="outline" class="font-normal text-muted-foreground">
-            {{ isDeal ? (status.outcome === 'lost' ? 'проиграно' : status.outcome === 'won' ? 'выиграно' : 'закрыто') : 'архив' }}
+            {{ isDeal ? (status.outcome === 'lost' ? t('проиграно') : status.outcome === 'won' ? t('выиграно') : t('закрыто')) : t('архив') }}
           </Badge>
         </div>
         <!-- Σ суммы стадии: показываем только если в колонке есть деньги -->
@@ -815,10 +810,8 @@ function dotColor(status: KanbanStatus): string {
           class="mt-1 pl-[18px] text-xs font-semibold tabular-nums text-muted-foreground"
         >
           Σ {{ money(sumForStatus(status.key)!) }}
-          <div v-if="forecastForStatus(status)" class="mt-1 font-normal" title="Сумма × вероятность каждой сделки. Карточки «На удаление» не учитываются.">
-            Прогноз {{ forecastForStatus(status)?.label }}
-            <span v-if="forecastForStatus(status)?.unknown" class="block text-status-warning-fg">
-              Без вероятности {{ forecastForStatus(status)?.unknown }}
+          <div v-if="forecastForStatus(status)" class="mt-1 font-normal" :title="t('Сумма × вероятность каждой сделки. Карточки «На удаление» не учитываются.')"> {{ t('Прогноз') }} {{ forecastForStatus(status)?.label }}
+            <span v-if="forecastForStatus(status)?.unknown" class="block text-status-warning-fg"> {{ t('Без вероятности') }} {{ forecastForStatus(status)?.unknown }}
             </span>
           </div>
         </div>
@@ -828,7 +821,7 @@ function dotColor(status: KanbanStatus): string {
           class="mt-1.5 flex items-center gap-1 rounded-md border border-border bg-muted px-2 py-0.5 text-xs text-muted-foreground"
         >
           <Lock class="size-3 shrink-0" aria-hidden="true" />
-          <span>Переход недоступен</span>
+          <span>{{ t('Переход недоступен') }}</span>
         </div>
       </header>
 
@@ -854,17 +847,16 @@ function dotColor(status: KanbanStatus): string {
           <div v-if="cardAside(card)" class="mt-0.5 truncate text-xs text-muted-foreground">{{ cardAside(card) }}</div>
           <div v-if="isDeal && status.active && visibleField('next_action')" class="mt-2 break-words [overflow-wrap:anywhere] text-xs">
             <span v-if="dealText(card.data, 'next_action')" class="line-clamp-3">
-              <span class="font-medium text-muted-foreground">Дальше · </span>{{ dealText(card.data, 'next_action') }}
+              <span class="font-medium text-muted-foreground">{{ t('Дальше ·') }} </span>{{ dealText(card.data, 'next_action') }}
             </span>
-            <span v-else class="text-status-warning-fg">Следующее действие не указано</span>
+            <span v-else class="text-status-warning-fg">{{ t('Следующее действие не указано') }}</span>
           </div>
           <div class="mt-1.5 flex flex-wrap items-center gap-2">
             <span
               v-if="showAmounts && cardAmount(card) > 0"
               class="rounded bg-primary/10 px-1.5 py-0.5 text-xs font-semibold tabular-nums text-primary"
             >{{ money(cardAmount(card)) }}</span>
-            <time v-if="isDeal && card.dueAt && shortDate(card.dueAt)" :datetime="card.dueAt" class="text-xs text-muted-foreground">
-              До {{ shortDate(card.dueAt) }}
+            <time v-if="isDeal && card.dueAt && shortDate(card.dueAt)" :datetime="card.dueAt" class="text-xs text-muted-foreground"> {{ t('До') }} {{ shortDate(card.dueAt) }}
             </time>
             <span v-if="assigneeLabel(card)" class="truncate text-xs text-muted-foreground">
               {{ assigneeLabel(card) }}
@@ -873,8 +865,8 @@ function dotColor(status: KanbanStatus): string {
             <span
               v-if="isDeleteRequested(card)"
               class="shrink-0 rounded bg-destructive/15 px-1.5 text-xs font-medium text-destructive"
-              title="Поставлена на удаление — в сумму колонки не входит"
-            >на удаление</span>
+              :title="t('Поставлена на удаление — в сумму колонки не входит')"
+            >{{ t('на удаление') }}</span>
           </div>
         </article>
 
@@ -886,34 +878,30 @@ function dotColor(status: KanbanStatus): string {
         <div
           v-else-if="!countForStatus(status.key)"
           class="rounded-lg border border-dashed border-border px-2 py-4 text-center text-xs text-muted-foreground"
-        >
-          Перетащите карточку сюда
-        </div>
+        > {{ t('Перетащите карточку сюда') }} </div>
       </div>
 
       <form v-if="!isDeal || (status.active && visibleField('next_action'))" class="flex flex-wrap gap-1.5 border-t border-border p-2" @submit.prevent="createInColumn(status.key)">
         <Input
           v-model="draftTitle[status.key]"
           class="h-8 flex-1 text-sm"
-          placeholder="+ создать…"
+          :placeholder="t('+ создать…')"
           :disabled="creatingKey === status.key"
         />
         <Button
           type="submit"
           size="icon"
           class="size-8 shrink-0"
-          aria-label="Создать карточку в колонке"
+          :aria-label="t('Создать карточку в колонке')"
           :disabled="creatingKey === status.key || !(draftTitle[status.key] || '').trim()"
         >
           <Plus class="size-4" />
         </Button>
-        <Input v-if="objectTypeKey === 'deal'" v-model="draftNextAction[status.key]" class="h-8 w-full text-sm" placeholder="Следующее действие (обязательно)" aria-label="Следующее действие по новой сделке" :disabled="creatingKey === status.key" />
+        <Input v-if="objectTypeKey === 'deal'" v-model="draftNextAction[status.key]" class="h-8 w-full text-sm" :placeholder="t('Следующее действие (обязательно)')" :aria-label="t('Следующее действие по новой сделке')" :disabled="creatingKey === status.key" />
       </form>
     </section>
 
-    <div v-if="!columns.length && !loading" class="text-sm text-muted-foreground">
-      У этого типа объекта нет статусов
-    </div>
+    <div v-if="!columns.length && !loading" class="text-sm text-muted-foreground"> {{ t('У этого типа объекта нет статусов') }} </div>
   </div>
   </TooltipProvider>
 
@@ -924,22 +912,19 @@ function dotColor(status: KanbanStatus): string {
   >
     <DialogContent
       class="max-w-sm"
-      description="Укажите причину проигрыша перед переносом сделки"
+      :description="t('Укажите причину проигрыша перед переносом сделки')"
     >
       <DialogHeader>
-        <DialogTitle>Причина проигрыша</DialogTitle>
-        <DialogDescription v-if="lossDialog">
-          Сделка «{{ cardTitle(lossDialog.card) }}» → «{{ lossDialog.target.name }}»
+        <DialogTitle>{{ t('Причина проигрыша') }}</DialogTitle>
+        <DialogDescription v-if="lossDialog"> {{ t('Сделка «') }}{{ cardTitle(lossDialog.card) }}» → «{{ lossDialog.target.name }}»
         </DialogDescription>
       </DialogHeader>
       <form class="space-y-3" data-test="loss-reason-dialog" @submit.prevent="submitLossReason">
-        <label class="block space-y-1 text-xs font-medium text-muted-foreground">
-          Почему сделка не состоялась
-          <Textarea
+        <label class="block space-y-1 text-xs font-medium text-muted-foreground"> {{ t('Почему сделка не состоялась') }} <Textarea
             v-model="lossReasonDraft"
             rows="3"
             maxlength="2000"
-            placeholder="Например: выбрали конкурента, нет бюджета, перенесли сроки…"
+            :placeholder="t('Например: выбрали конкурента, нет бюджета, перенесли сроки…')"
             :disabled="lossSaving"
             data-test="loss-reason-input"
             @keydown.ctrl.enter.prevent="submitLossReason"
@@ -948,11 +933,9 @@ function dotColor(status: KanbanStatus): string {
         </label>
         <p v-if="lossError" role="alert" class="text-xs text-destructive">{{ lossError }}</p>
         <div class="flex justify-end gap-2">
-          <Button type="button" variant="outline" size="sm" :disabled="lossSaving" @click="lossDialog = null; lossError = ''">
-            Отмена
-          </Button>
+          <Button type="button" variant="outline" size="sm" :disabled="lossSaving" @click="lossDialog = null; lossError = ''"> {{ t('Отмена') }} </Button>
           <Button type="submit" size="sm" :disabled="lossSaving || !lossReasonDraft.trim()" data-test="loss-reason-submit">
-            {{ lossSaving ? 'Сохраняем…' : 'Сохранить и перенести' }}
+            {{ lossSaving ? t('Сохраняем…') : t('Сохранить и перенести') }}
           </Button>
         </div>
       </form>

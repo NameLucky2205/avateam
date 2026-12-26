@@ -1,5 +1,6 @@
 // Подписи вкладки «Хватит ли денег» простыми словами. Чистые функции — проверяются тестами без браузера.
 import type { LiquidityIssue } from '../api';
+import { t } from '@/i18n';
 
 /** Обычные ориентиры: абсолютная ликвидность — от 0,2, быстрая — от 1, текущая — от 1,5. */
 export const NORMS = { absolute: 0.2, quick: 1, current: 1.5 } as const;
@@ -17,5 +18,5 @@ export function tone(ratio: number | null, norm: number): 'ok' | 'low' | 'none' 
 export function issuesText(issues: readonly LiquidityIssue[], today: string, money: (v: number) => string): string {
   const [y, m, d] = today.split('-');
   const lines = issues.map((i, n) => `${n + 1}. ${i.title} — ${money(i.amount)} ₽. ${i.action}.`);
-  return [`Что не закрыто в 1С на ${d}.${m}.${y}:`, ...lines].join('\n');
+  return [t('Что не закрыто в 1С на {v0}.{v1}.{v2}:', { v0: d, v1: m, v2: y }), ...lines].join('\n');
 }

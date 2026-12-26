@@ -23,4 +23,19 @@
     }
     meta.setAttribute('content', bg);
   } catch { /* запрет хранилища — светлая тема */ }
+
+  // Применяем язык интерфейса до первой отрисовки, чтобы заставка сразу была на нужном языке.
+  // Логика совпадает с src/i18n/index.ts: localStorage['avateam.locale'] -> meta -> 'ru'.
+  try {
+    let savedLocale = null;
+    try {
+      savedLocale = localStorage.getItem('avateam.locale');
+    } catch { /* запрет хранилища */ }
+    const metaLocale = document.querySelector('meta[name="avateam-default-locale"]');
+    const rawLocale = (savedLocale || (metaLocale ? metaLocale.getAttribute('content') : '') || '').trim().toLowerCase();
+    const resolvedLocale = rawLocale === 'en' || rawLocale.startsWith('en-') || rawLocale.startsWith('en_')
+      ? 'en'
+      : 'ru';
+    document.documentElement.lang = resolvedLocale;
+  } catch { /* fallback to document lang */ }
 })();

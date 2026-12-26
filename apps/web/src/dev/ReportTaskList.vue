@@ -13,6 +13,7 @@ import PersonAvatar from './PersonAvatar.vue';
 import { pointsText, tasksText } from './backlog-rows';
 import { daysText, type ReportPick } from './report-main-view';
 import type { DevTone } from './dev-tones';
+import { t as tr } from '@/i18n';
 
 const props = defineProps<{ pick: ReportPick | null }>();
 const emit = defineEmits<{ close: []; 'open-record': [id: number] }>();
@@ -30,7 +31,7 @@ async function load(): Promise<void> {
     const list = await api.devReports.tasks(props.pick.ids.slice(0, REPORT_TASKS_LIMIT));
     if (guard.isCurrent(ticket)) tasks.value = list;
   } catch (e) {
-    if (guard.isCurrent(ticket)) error.value = e instanceof Error && e.message ? e.message : 'Не удалось загрузить задачи';
+    if (guard.isCurrent(ticket)) error.value = e instanceof Error && e.message ? e.message : tr('Не удалось загрузить задачи');
   }
 }
 watch(() => props.pick, load, { immediate: true });
@@ -47,20 +48,20 @@ const place = (t: ReportTask): string => [t.projectName, t.boardName].filter(Boo
 
 <template>
   <Sheet :open="pick !== null" @update:open="(open) => { if (!open) emit('close'); }">
-    <SheetContent class="flex w-full flex-col gap-0 p-0 sm:max-w-xl" description="Задачи, по которым посчитано число отчёта">
+    <SheetContent class="flex w-full flex-col gap-0 p-0 sm:max-w-xl" :description="tr('Задачи, по которым посчитано число отчёта')">
       <header class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border px-4 py-3 pr-12">
         <div class="min-w-0 grow basis-48">
           <SheetTitle class="text-base font-semibold">{{ pick?.title }}</SheetTitle>
-          <p class="text-xs text-muted-foreground">{{ shown < total ? `Показаны ${shown} из ${total}: сначала самые давние` : tasksText(total) }}</p>
+          <p class="text-xs text-muted-foreground">{{ shown < total ? tr('Показаны {v0} из {v1}: сначала самые давние', { v0: shown, v1: total }) : tasksText(total) }}</p>
         </div>
         <DevExportMenu v-if="tasks?.length" endpoint="/api/dev/export/tasks" :cards="tasks" fallback-name="Задачи отчёта" />
       </header>
       <div class="min-h-0 flex-1 overflow-y-auto" data-test="report-tasks">
         <p v-if="error" role="alert" class="m-4 rounded-md bg-status-danger-bg px-3 py-2 text-sm text-status-danger-fg">
-          {{ error }} <Button type="button" variant="link" size="xs" class="inline h-auto border-0 p-0 align-baseline text-sm font-medium text-status-danger-fg underline" @click="load">Повторить</Button>
+          {{ error }} <Button type="button" variant="link" size="xs" class="inline h-auto border-0 p-0 align-baseline text-sm font-medium text-status-danger-fg underline" @click="load">{{ tr('Повторить') }}</Button>
         </p>
-        <p v-else-if="!tasks" class="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 class="size-4 animate-spin" /> Загружаю задачи…</p>
-        <p v-else-if="!tasks.length" class="p-4 text-sm text-muted-foreground">Этих задач больше нет, или доступ к ним закрыли.</p>
+        <p v-else-if="!tasks" class="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 class="size-4 animate-spin" /> {{ tr('Загружаю задачи…') }}</p>
+        <p v-else-if="!tasks.length" class="p-4 text-sm text-muted-foreground">{{ tr('Этих задач больше нет, или доступ к ним закрыли.') }}</p>
         <ul v-else class="divide-y divide-border/60">
           <li v-for="t in tasks" :key="t.id">
             <Button

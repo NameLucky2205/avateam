@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dialog';
 import { toast } from '@/components/ui/sonner';
 import { Upload, FileText, CheckCircle2, AlertCircle, Loader2 } from '@/components/icons';
+import { t } from '@/i18n';
 
 // Диалог импорта записей из CSV. Поток: ввод CSV → «Проверить» (dryRun) →
 // просмотр сводки/ошибок → «Импортировать» (реальное создание) → обновление списка.
@@ -27,7 +28,7 @@ const result = ref<ImportResult | null>(null);
 
 const fileInput = ref<HTMLInputElement | null>(null);
 
-const BINARY_FORMAT_MESSAGE = 'Для импорта сохраните Excel как CSV (UTF-8)';
+const BINARY_FORMAT_MESSAGE = t('Для импорта сохраните Excel как CSV (UTF-8)');
 
 const hasCsv = computed(() => csv.value.trim().length > 0);
 // Активная сводка для рендера: приоритет — результат импорта, затем предпросмотр.
@@ -81,24 +82,24 @@ async function onPickFile(event: Event): Promise<void> {
   try {
     if (/\.(xlsx|xls|xlsm|xlsb|ods|zip)$/i.test(file.name)) {
       fileError.value = BINARY_FORMAT_MESSAGE;
-      toast.error('Неподдерживаемый формат файла', { description: BINARY_FORMAT_MESSAGE });
+      toast.error(t('Неподдерживаемый формат файла'), { description: BINARY_FORMAT_MESSAGE });
       return;
     }
     const head = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
     if (isBinaryOrExcelBytes(head)) {
       fileError.value = BINARY_FORMAT_MESSAGE;
-      toast.error('Неподдерживаемый формат файла', { description: BINARY_FORMAT_MESSAGE });
+      toast.error(t('Неподдерживаемый формат файла'), { description: BINARY_FORMAT_MESSAGE });
       return;
     }
     const text = await file.text();
     if (hasBinaryText(text)) {
       fileError.value = BINARY_FORMAT_MESSAGE;
-      toast.error('Неподдерживаемый формат файла', { description: BINARY_FORMAT_MESSAGE });
+      toast.error(t('Неподдерживаемый формат файла'), { description: BINARY_FORMAT_MESSAGE });
       return;
     }
     csv.value = text;
   } catch (e) {
-    toast.error('Не удалось прочитать файл', { description: (e as Error).message });
+    toast.error(t('Не удалось прочитать файл'), { description: (e as Error).message });
   } finally {
     input.value = ''; // позволяем выбрать тот же файл повторно
   }
@@ -108,7 +109,7 @@ async function check(): Promise<void> {
   if (!hasCsv.value || busy.value) return;
   if (hasBinaryText(csv.value)) {
     fileError.value = BINARY_FORMAT_MESSAGE;
-    toast.error('Неподдерживаемый формат файла', { description: BINARY_FORMAT_MESSAGE });
+    toast.error(t('Неподдерживаемый формат файла'), { description: BINARY_FORMAT_MESSAGE });
     return;
   }
   busy.value = true;
@@ -117,21 +118,21 @@ async function check(): Promise<void> {
   try {
     preview.value = await api.importRecords(props.objectTypeKey, csv.value, true);
     if (preview.value.created === 0) {
-      toast.error('Нет корректных строк для импорта', {
-        description: `Строк: ${preview.value.total}, ошибок: ${preview.value.failed}`,
+      toast.error(t('Нет корректных строк для импорта'), {
+        description: t('Строк: {v0}, ошибок: {v1}', { v0: preview.value.total, v1: preview.value.failed }),
       });
     } else if (preview.value.failed > 0) {
-      toast.warning('Проверка завершена с ошибками', {
-        description: `Годных: ${preview.value.created}, ошибок: ${preview.value.failed}`,
+      toast.warning(t('Проверка завершена с ошибками'), {
+        description: t('Годных: {v0}, ошибок: {v1}', { v0: preview.value.created, v1: preview.value.failed }),
       });
     } else {
-      toast.success('Проверка завершена', {
-        description: `Строк: ${preview.value.total}, ошибок: 0`,
+      toast.success(t('Проверка завершена'), {
+        description: t('Строк: {v0}, ошибок: 0', { v0: preview.value.total }),
       });
     }
   } catch (e) {
     preview.value = null;
-    toast.error('Ошибка проверки', { description: (e as Error).message });
+    toast.error(t('Ошибка проверки'), { description: (e as Error).message });
   } finally {
     busy.value = false;
   }
@@ -141,7 +142,7 @@ async function runImport(): Promise<void> {
   if (!hasCsv.value || busy.value || noValidRows.value) return;
   if (hasBinaryText(csv.value)) {
     fileError.value = BINARY_FORMAT_MESSAGE;
-    toast.error('Неподдерживаемый формат файла', { description: BINARY_FORMAT_MESSAGE });
+    toast.error(t('Неподдерживаемый формат файла'), { description: BINARY_FORMAT_MESSAGE });
     return;
   }
   busy.value = true;
@@ -150,21 +151,21 @@ async function runImport(): Promise<void> {
     result.value = res;
     preview.value = null;
     if (res.created === 0) {
-      toast.error('Ни одна запись не импортирована', {
-        description: `Строк: ${res.total}, ошибок: ${res.failed}`,
+      toast.error(t('Ни одна запись не импортирована'), {
+        description: t('Строк: {v0}, ошибок: {v1}', { v0: res.total, v1: res.failed }),
       });
     } else if (res.failed === 0) {
-      toast.success(`Импортировано записей: ${res.created}`);
+      toast.success(t('Импортировано записей: {v0}', { v0: res.created }));
       emit('imported');
       open.value = false;
     } else {
-      toast.warning('Импорт завершён с ошибками', {
-        description: `Создано: ${res.created}, ошибок: ${res.failed}`,
+      toast.warning(t('Импорт завершён с ошибками'), {
+        description: t('Создано: {v0}, ошибок: {v1}', { v0: res.created, v1: res.failed }),
       });
       emit('imported'); // часть строк создана — обновляем список
     }
   } catch (e) {
-    toast.error('Ошибка импорта', { description: (e as Error).message });
+    toast.error(t('Ошибка импорта'), { description: (e as Error).message });
   } finally {
     busy.value = false;
   }
@@ -175,11 +176,8 @@ async function runImport(): Promise<void> {
   <Dialog v-model:open="open">
     <DialogContent class="max-w-2xl">
       <DialogHeader>
-        <DialogTitle>Импорт из CSV{{ typeName ? `: ${typeName}` : '' }}</DialogTitle>
-        <DialogDescription>
-          Первая строка — заголовок; колонка «Название» (или <code class="rounded bg-muted px-1">title</code>) обязательна;
-          «Статус» и поля типа сопоставляются по названию или ключу. Файл из «Экспорт CSV» подходит как есть.
-        </DialogDescription>
+        <DialogTitle>{{ t('Импорт из CSV') }}{{ typeName ? `: ${typeName}` : '' }}</DialogTitle>
+        <DialogDescription> {{ t('Первая строка — заголовок; колонка «Название» (или') }} <code class="rounded bg-muted px-1">title</code>{{ t(') обязательна; «Статус» и поля типа сопоставляются по названию или ключу. Файл из «Экспорт CSV» подходит как есть.') }} </DialogDescription>
       </DialogHeader>
 
       <div class="flex flex-col gap-3">
@@ -191,7 +189,7 @@ async function runImport(): Promise<void> {
         <Textarea
           v-model="csv"
           rows="8"
-          placeholder="Название;Статус;…&#10;Запись 1;Новая;…"
+          :placeholder="t('Название;Статус;…\nЗапись 1;Новая;…')"
           class="font-mono text-xs"
         />
 
@@ -204,9 +202,8 @@ async function runImport(): Promise<void> {
             @change="onPickFile"
           />
           <Button variant="outline" size="sm" :disabled="busy" @click="fileInput?.click()">
-            <FileText class="size-4" /> Загрузить файл
-          </Button>
-          <span class="text-xs text-muted-foreground">или вставьте CSV в поле выше</span>
+            <FileText class="size-4" /> {{ t('Загрузить файл') }} </Button>
+          <span class="text-xs text-muted-foreground">{{ t('или вставьте CSV в поле выше') }}</span>
         </div>
 
         <p v-if="fileError" role="alert" class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive" data-test="import-file-error">
@@ -217,14 +214,14 @@ async function runImport(): Promise<void> {
         <div v-if="summary" class="rounded-lg border bg-muted/30 p-3 text-sm">
           <div class="mb-2 flex flex-wrap items-center gap-2">
             <Badge :variant="result ? 'default' : 'secondary'">
-              {{ result ? 'Результат импорта' : 'Предпросмотр' }}
+              {{ result ? t('Результат импорта') : t('Предпросмотр') }}
             </Badge>
-            <span class="text-muted-foreground">Строк: {{ summary.total }}</span>
+            <span class="text-muted-foreground">{{ t('Строк:') }} {{ summary.total }}</span>
             <span class="flex items-center gap-1 text-status-success-fg">
-              <CheckCircle2 class="size-3.5" /> {{ result ? 'создано' : 'годных' }}: {{ summary.created }}
+              <CheckCircle2 class="size-3.5" /> {{ result ? t('создано') : t('годных') }}: {{ summary.created }}
             </span>
             <span v-if="summary.failed" class="flex items-center gap-1 text-destructive">
-              <AlertCircle class="size-3.5" /> ошибок: {{ summary.failed }}
+              <AlertCircle class="size-3.5" /> {{ t('ошибок:') }} {{ summary.failed }}
             </span>
           </div>
 
@@ -233,7 +230,7 @@ async function runImport(): Promise<void> {
             <Badge v-if="summary.columns.status" variant="outline" class="font-normal">status</Badge>
             <Badge v-for="f in summary.columns.fields" :key="f" variant="outline" class="font-normal">{{ f }}</Badge>
             <template v-if="summary.columns.ignored.length">
-              <span class="ml-1 text-xs text-muted-foreground">игнорируются:</span>
+              <span class="ml-1 text-xs text-muted-foreground">{{ t('игнорируются:') }}</span>
               <Badge
                 v-for="ig in summary.columns.ignored"
                 :key="ig"
@@ -250,24 +247,20 @@ async function runImport(): Promise<void> {
               :key="er.row"
               class="flex items-start gap-2 rounded border border-destructive/30 bg-destructive/5 px-2 py-1 text-xs"
             >
-              <span class="font-medium text-destructive">Строка {{ er.row }}</span>
-              <span class="text-muted-foreground">{{ er.error || 'Ошибка' }}</span>
+              <span class="font-medium text-destructive">{{ t('Строка') }} {{ er.row }}</span>
+              <span class="text-muted-foreground">{{ er.error || t('Ошибка') }}</span>
             </li>
           </ul>
         </div>
       </div>
 
       <DialogFooter>
-        <Button variant="outline" :disabled="busy" @click="open = false">Закрыть</Button>
+        <Button variant="outline" :disabled="busy" @click="open = false">{{ t('Закрыть') }}</Button>
         <Button variant="secondary" :disabled="!hasCsv || busy" @click="check">
-          <Loader2 v-if="busy" class="size-4 animate-spin" />
-          Проверить
-        </Button>
+          <Loader2 v-if="busy" class="size-4 animate-spin" /> {{ t('Проверить') }} </Button>
         <Button :disabled="!hasCsv || busy || noValidRows" @click="runImport">
           <Loader2 v-if="busy" class="size-4 animate-spin" />
-          <Upload v-else class="size-4" />
-          Импортировать
-        </Button>
+          <Upload v-else class="size-4" /> {{ t('Импортировать') }} </Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

@@ -60,6 +60,7 @@ import {
   KanbanSquare, Link2, ChevronRight, AlertTriangle, Star, Copy, Archive, ArchiveRestore, Lock, LockOpen, Search,
   History, Save, GlassIcon, MoreHorizontal, Activity, CheckCircle2, Sparkles, UserCheck, Eye, Download,
 } from '@/components/icons';
+import { t, intlLocale } from '@/i18n';
 
 const props = withDefaults(defineProps<{
   boards: Board[];
@@ -83,10 +84,10 @@ const emit = defineEmits<{
 const isHelpdesk = computed(() => props.space === 'helpdesk');
 const onlyProjectScope = ref(false);
 const wikiScopeOptions = computed<ReadonlyArray<SegmentedOption<'all' | 'project'>>>(() => [
-  { value: 'all', label: 'Вся вики' },
+  { value: 'all', label: t('Вся вики') },
   {
     value: 'project',
-    label: props.projectName ? `Проект: ${props.projectName}` : 'Текущий проект',
+    label: props.projectName ? t('Проект: {v0}', { v0: props.projectName }) : t('Текущий проект'),
     testId: 'wiki-scope-project-btn',
   },
 ]);
@@ -100,10 +101,10 @@ const effectiveProjectId = computed<number | null>(() => {
 });
 const isKnowledgeHash = computed(() => props.hashMode === 'knowledge' || isHelpdesk.value);
 const rootLabel = computed(() => {
-  if (isHelpdesk.value) return 'Поддержка';
-  if (effectiveProjectId.value != null && props.projectName) return `Вики · ${props.projectName}`;
-  if (effectiveProjectId.value != null) return 'Вики проекта';
-  return props.hashMode === 'knowledge' ? 'Компания' : 'Вики';
+  if (isHelpdesk.value) return t('Поддержка');
+  if (effectiveProjectId.value != null && props.projectName) return t('Вики · {v0}', { v0: props.projectName });
+  if (effectiveProjectId.value != null) return t('Вики проекта');
+  return props.hashMode === 'knowledge' ? t('Компания') : t('Вики');
 });
 const canManageContent = computed(() => !isHelpdesk.value || props.canManageSpace === true);
 
@@ -112,7 +113,7 @@ type BoardBlock = Extract<WikiPage['blocks'][number], { type: 'board' }>;
 
 /** Дата для шапки: «19 авг 2026, 14:03». */
 function wikiDate(iso: string): string {
-  return new Date(iso).toLocaleString('ru-RU', {
+  return new Date(iso).toLocaleString(intlLocale(), {
     day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
   });
 }
@@ -127,9 +128,9 @@ async function copyPageLink(): Promise<void> {
   const url = pageUrl(page.value.id);
   try {
     await navigator.clipboard.writeText(url);
-    toast.success('Ссылка скопирована');
+    toast.success(t('Ссылка скопирована'));
   } catch {
-    toast.error(`Не удалось скопировать — ссылка: ${url}`);
+    toast.error(t('Не удалось скопировать — ссылка: {v0}', { v0: url }));
   }
 }
 
@@ -140,7 +141,7 @@ async function exportArticle(format: 'md' | 'html'): Promise<void> {
       .filter((b): b is { type: 'text'; html: string } => b.type === 'text')
       .map((b) => b.html)
       .join('\n');
-    const title = page.value.title || `Статья ${page.value.id}`;
+    const title = page.value.title || t('Статья {v0}', { v0: page.value.id });
     const { pageToMarkdown, pageToHtmlFile, downloadFile } = await import('../records/page-export');
     if (format === 'md') {
       downloadFile(`${title}.md`, pageToMarkdown(html, title), 'text/markdown');
@@ -148,7 +149,7 @@ async function exportArticle(format: 'md' | 'html'): Promise<void> {
       downloadFile(`${title}.html`, pageToHtmlFile(html, title), 'text/html');
     }
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось выгрузить статью');
+    toast.error(e instanceof Error ? e.message : t('Не удалось выгрузить статью'));
   }
 }
 
@@ -176,25 +177,25 @@ const ownershipOwnerDraft = ref<number | null>(null);
 const ownershipIntervalDraft = ref<number | null>(90);
 
 const REVIEW_INTERVAL_OPTIONS: ReadonlyArray<{ value: number | null; label: string }> = [
-  { value: null, label: 'Без срока пересмотра' },
-  { value: 30, label: 'Раз в 30 дней' },
-  { value: 60, label: 'Раз в 60 дней' },
-  { value: 90, label: 'Раз в 90 дней' },
-  { value: 180, label: 'Раз в 180 дней' },
-  { value: 365, label: 'Раз в год' },
+  { value: null, label: t('Без срока пересмотра') },
+  { value: 30, label: t('Раз в 30 дней') },
+  { value: 60, label: t('Раз в 60 дней') },
+  { value: 90, label: t('Раз в 90 дней') },
+  { value: 180, label: t('Раз в 180 дней') },
+  { value: 365, label: t('Раз в год') },
 ];
 
 const ownerSelectOptions = computed<Array<{ value: number | null; label: string }>>(() => [
-  { value: null, label: 'Не назначен' },
+  { value: null, label: t('Не назначен') },
   ...users.value.map((u) => ({ value: u.id, label: u.name })),
 ]);
 
 function freshnessLabel(status?: KbFreshnessStatus): string {
   switch (status) {
-    case 'verified': return 'Проверено';
-    case 'review_due': return 'Пора проверить';
-    case 'stale': return 'Устарело';
-    default: return 'Не проверялось';
+    case 'verified': return t('Проверено');
+    case 'review_due': return t('Пора проверить');
+    case 'stale': return t('Устарело');
+    default: return t('Не проверялось');
   }
 }
 
@@ -228,9 +229,9 @@ async function toggleTemplateFlag(meta: WikiPageMeta): Promise<void> {
       page.value = { ...page.value, isTemplate: next };
     }
     pages.value = pages.value.map((p) => (p.id === meta.id ? { ...p, isTemplate: next } : p));
-    toast.success(next ? 'Страница добавлена в шаблоны' : 'Страница убрана из шаблонов');
+    toast.success(next ? t('Страница добавлена в шаблоны') : t('Страница убрана из шаблонов'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось обновить признак шаблона');
+    toast.error(e instanceof Error ? e.message : t('Не удалось обновить признак шаблона'));
   }
 }
 
@@ -266,9 +267,9 @@ async function saveOwnership(): Promise<void> {
       reviewDueAt: info.reviewDueAt,
     } : p));
     ownershipPopoverOpen.value = false;
-    toast.success('Владелец и срок пересмотра сохранены');
+    toast.success(t('Владелец и срок пересмотра сохранены'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить владельца');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить владельца'));
   } finally {
     freshnessBusy.value = false;
   }
@@ -295,9 +296,9 @@ async function verifyCurrentPage(): Promise<void> {
       freshnessStatus: info.freshnessStatus,
       reviewDueAt: info.reviewDueAt,
     } : p));
-    toast.success('Актуальность статьи подтверждена');
+    toast.success(t('Актуальность статьи подтверждена'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось подтвердить актуальность');
+    toast.error(e instanceof Error ? e.message : t('Не удалось подтвердить актуальность'));
   } finally {
     freshnessBusy.value = false;
   }
@@ -356,7 +357,7 @@ watch(searchTerm, (query, _previous, onCleanup) => {
       if (active && searchTerm.value === query) articleHits.value = hits;
     } catch (e) {
       if (active && searchTerm.value === query) {
-        searchError.value = e instanceof Error ? e.message : 'Не удалось найти статьи';
+        searchError.value = e instanceof Error ? e.message : t('Не удалось найти статьи');
       }
     } finally {
       if (active && searchTerm.value === query) searchLoading.value = false;
@@ -449,11 +450,11 @@ let releasesSeq = 0;
 
 function releaseStateBadge(state: ProjectWikiReleaseItem['state']): string {
   switch (state) {
-    case 'draft': return 'черновик';
-    case 'planned': return 'запланирован';
-    case 'active': return 'в работе';
-    case 'released': return 'выпущен';
-    case 'archived': return 'в архиве';
+    case 'draft': return t('черновик');
+    case 'planned': return t('запланирован');
+    case 'active': return t('в работе');
+    case 'released': return t('выпущен');
+    case 'archived': return t('в архиве');
   }
 }
 
@@ -640,7 +641,7 @@ async function loadList(selectId?: number | null): Promise<void> {
       editorDirty.value = false;
     }
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось загрузить страницы';
+    error.value = e instanceof Error ? e.message : t('Не удалось загрузить страницы');
   } finally {
     loading.value = false;
   }
@@ -704,7 +705,7 @@ async function openPage(id: number, push = false): Promise<void> {
       missingPageId.value = id;
     } else {
       selectedId.value = page.value?.id ?? null;
-      toast.error(e instanceof Error ? e.message : 'Не удалось открыть страницу');
+      toast.error(e instanceof Error ? e.message : t('Не удалось открыть страницу'));
     }
   } finally {
     if (pageGuard.isCurrent(ticket)) pageLoading.value = false;
@@ -713,10 +714,10 @@ async function openPage(id: number, push = false): Promise<void> {
 
 async function confirmDiscardIfDirty(): Promise<boolean> {
   if (!isEditing.value || !editorDirty.value) return true;
-  return confirmAction('Есть несохранённые изменения. Закрыть статью без сохранения?', {
-    effect: 'Несохранённые правки в тексте статьи будут потеряны.',
-    scope: 'Только текущая открытая статья.',
-    undo: 'Нажмите «Отмена», чтобы вернуться и сохранить изменения.',
+  return confirmAction(t('Есть несохранённые изменения. Закрыть статью без сохранения?'), {
+    effect: t('Несохранённые правки в тексте статьи будут потеряны.'),
+    scope: t('Только текущая открытая статья.'),
+    undo: t('Нажмите «Отмена», чтобы вернуться и сохранить изменения.'),
   });
 }
 
@@ -795,7 +796,7 @@ function onEditorSaved(updatedAt: string | null): void {
       }
     }).catch(() => {});
   }
-  toast.success('Изменения сохранены');
+  toast.success(t('Изменения сохранены'));
 }
 
 function onRevisionRestored(restored: WikiPage): void {
@@ -851,9 +852,9 @@ async function confirmCreate(): Promise<void> {
     // зрения и на пару секунд подсвечен как новый (жучок №147).
     await loadList(created.id);
     treeRef.value?.reveal(created.id, { fresh: true });
-    toast.success(draft.kind === 'folder' ? `Папка «${title}» создана` : `Страница «${title}» создана`);
+    toast.success(draft.kind === 'folder' ? t('Папка «{v0}» создана', { v0: title }) : t('Страница «{v0}» создана', { v0: title }));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось создать');
+    toast.error(e instanceof Error ? e.message : t('Не удалось создать'));
   } finally {
     creating.value = false;
   }
@@ -864,7 +865,7 @@ async function renameNode(id: number, title: string): Promise<void> {
     await api.boards.patchWikiPage(id, { title });
     await loadList(page.value?.id);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось переименовать');
+    toast.error(e instanceof Error ? e.message : t('Не удалось переименовать'));
   }
 }
 
@@ -874,13 +875,13 @@ async function renameNode(id: number, title: string): Promise<void> {
  */
 async function moveNode(id: number, to: WikiPlacement): Promise<void> {
   const titleOf = (x: number | null): string => pages.value.find((p) => p.id === x)?.title ?? '';
-  const where = to.parentId == null ? 'на верхний уровень' : `в «${titleOf(to.parentId)}»`;
+  const where = to.parentId == null ? t('на верхний уровень') : t('в «{v0}»', { v0: titleOf(to.parentId) });
   try {
     await api.boards.moveWikiPage(id, to);
     await loadList(page.value?.id);
-    toast.success(to.beforeId == null ? `Перенесено ${where}` : `Перенесено ${where}, перед «${titleOf(to.beforeId)}»`);
+    toast.success(to.beforeId == null ? t('Перенесено {v0}', { v0: where }) : t('Перенесено {v0}, перед «{v1}»', { v0: where, v1: titleOf(to.beforeId) }));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось перенести');
+    toast.error(e instanceof Error ? e.message : t('Не удалось перенести'));
   }
 }
 
@@ -890,7 +891,7 @@ async function toggleFavorite(meta: WikiPageMeta): Promise<void> {
     await api.boards.favoriteWikiPage(meta.id, !meta.isFavorite);
     await loadList(page.value?.id);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось изменить избранное');
+    toast.error(e instanceof Error ? e.message : t('Не удалось изменить избранное'));
   }
 }
 
@@ -901,16 +902,16 @@ async function toggleFavorite(meta: WikiPageMeta): Promise<void> {
 async function archiveNode(meta: WikiPageMeta, archived: boolean): Promise<void> {
   const inside = archived ? descendantIds(pages.value, meta.id).size : 0;
   if (archived && inside > 0
-      && !(await confirmAction(`В архив уедет «${meta.title}» и вложенное (${inside}). Вернуть можно в любой момент.`, {'effect': 'Раздел вики будет скрыт в архиве.', 'scope': 'Выбранная страница или папка вместе с вложенными.', 'undo': 'Верните раздел из архива вики.'}))) {
+      && !(await confirmAction(t('В архив уедет «{v0}» и вложенное ({v1}). Вернуть можно в любой момент.', { v0: meta.title, v1: inside }), {'effect': t('Раздел вики будет скрыт в архиве.'), 'scope': t('Выбранная страница или папка вместе с вложенными.'), 'undo': t('Верните раздел из архива вики.')}))) {
     return;
   }
   try {
     const res = await api.boards.archiveWikiPage(meta.id, archived);
     if (archived && page.value?.id === meta.id) page.value = null;
     await loadList(archived ? undefined : meta.id);
-    toast.success(archived ? `В архив: ${res.pages} шт.` : 'Возвращено из архива');
+    toast.success(archived ? t('В архив: {v0} шт.', { v0: res.pages }) : t('Возвращено из архива'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось изменить архив');
+    toast.error(e instanceof Error ? e.message : t('Не удалось изменить архив'));
   }
 }
 
@@ -918,9 +919,9 @@ async function duplicateNode(meta: WikiPageMeta): Promise<void> {
   try {
     const copy = await api.boards.duplicateWikiPage(meta.id);
     await loadList(copy.id);
-    toast.success(`Создана копия «${copy.title}»`);
+    toast.success(t('Создана копия «{v0}»', { v0: copy.title }));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось дублировать');
+    toast.error(e instanceof Error ? e.message : t('Не удалось дублировать'));
   }
 }
 
@@ -929,17 +930,17 @@ async function duplicateNode(meta: WikiPageMeta): Promise<void> {
  * сотрудников из дерева, поиска и по ссылке. Пометку ставит администратор.
  */
 async function setAdminOnly(meta: WikiPageMeta, on: boolean): Promise<void> {
-  if (on && !(await confirmAction(`Закрыть «${meta.title}» от сотрудников?`, {
-    effect: 'Страницу и всё вложенное увидят только владелец и администраторы.',
-    scope: 'Выбранная страница или папка вместе с вложенными.',
-    undo: 'Снимите пометку «Только администраторам» здесь же.',
+  if (on && !(await confirmAction(t('Закрыть «{v0}» от сотрудников?', { v0: meta.title }), {
+    effect: t('Страницу и всё вложенное увидят только владелец и администраторы.'),
+    scope: t('Выбранная страница или папка вместе с вложенными.'),
+    undo: t('Снимите пометку «Только администраторам» здесь же.'),
   }))) return;
   try {
     await api.boards.patchWikiPage(meta.id, { adminOnly: on });
     await loadList(page.value?.id);
-    toast.success(on ? 'Видят только администраторы' : isHelpdesk.value ? 'Видят команды с доступом' : 'Снова видят все сотрудники');
+    toast.success(on ? t('Видят только администраторы') : isHelpdesk.value ? t('Видят команды с доступом') : t('Снова видят все сотрудники'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось изменить доступ');
+    toast.error(e instanceof Error ? e.message : t('Не удалось изменить доступ'));
   }
 }
 
@@ -952,36 +953,36 @@ async function setIcon(icon: WikiIcon | null): Promise<void> {
     page.value = { ...page.value, icon };
     await loadList(id);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось поставить иконку');
+    toast.error(e instanceof Error ? e.message : t('Не удалось поставить иконку'));
   }
 }
 
 const parentSelectOptions = computed<Array<{ value: number | null; label: string }>>(() => [
-  { value: null, label: isHelpdesk.value ? '— корень базы знаний —' : '— корень вики —' },
+  { value: null, label: isHelpdesk.value ? t('— корень базы знаний —') : t('— корень вики —') },
   ...parentOptions.value.map((opt) => ({
     value: opt.node.id,
-    label: `${'\u00A0\u00A0'.repeat(opt.depth)}${opt.node.title}${opt.node.kind === 'folder' ? ' (папка)' : ''}`,
+    label: `${'\u00A0\u00A0'.repeat(opt.depth)}${opt.node.title}${opt.node.kind === 'folder' ? t(' (папка)') : ''}`,
   })),
 ]);
 
 const createParentSelectOptions = computed<Array<{ value: number | null; label: string }>>(() => [
-  { value: null, label: isHelpdesk.value ? '— корень базы знаний —' : '— корень вики —' },
+  { value: null, label: isHelpdesk.value ? t('— корень базы знаний —') : t('— корень вики —') },
   ...createParentOptions.value.map((opt) => ({
     value: opt.node.id,
-    label: `${'\u00A0\u00A0'.repeat(opt.depth)}${opt.node.title}${opt.node.kind === 'folder' ? ' (папка)' : ''}`,
+    label: `${'\u00A0\u00A0'.repeat(opt.depth)}${opt.node.title}${opt.node.kind === 'folder' ? t(' (папка)') : ''}`,
   })),
 ]);
 
 const boardBlockSelectOptions = computed<Array<{ value: number; label: string }>>(() =>
   boardOptions.value.map((bd) => ({
     value: bd.id,
-    label: `${bd.name}${bd.closedAt ? ' (закрыт)' : ''}`,
+    label: `${bd.name}${bd.closedAt ? t(' (закрыт)') : ''}`,
   })),
 );
 
 const BOARD_VIEW_OPTIONS: ReadonlyArray<{ value: 'summary' | 'columns'; label: string }> = [
-  { value: 'summary', label: 'сводка: очки и прогресс' },
-  { value: 'columns', label: 'колонки с карточками' },
+  { value: 'summary', label: t('сводка: очки и прогресс') },
+  { value: 'columns', label: t('колонки с карточками') },
 ];
 
 const hasOverflowActions = computed(() =>
@@ -996,20 +997,20 @@ function onParentSelect(parentId: number | null): void {
 
 async function removeNode(meta: WikiPageMeta): Promise<void> {
   const inside = descendantIds(pages.value, meta.id).size;
-  const noun = meta.kind === 'folder' ? 'папку' : 'страницу';
+  const noun = meta.kind === 'folder' ? t('папку') : t('страницу');
   const tail = inside > 0
-    ? ` Содержимое (${inside}) не пропадёт — поднимется на уровень выше.`
-    : ' Это действие необратимо.';
-  if (!(await confirmAction(`Удалить ${noun} «${meta.title}»?${tail}`, {'effect': 'Страница или папка будет удалена.', 'scope': 'Выбранный узел; вложенное содержимое поднимется на уровень выше.', 'undo': 'Восстановления нет. Для временного скрытия используйте архив.'}))) return;
+    ? t(' Содержимое ({v0}) не пропадёт — поднимется на уровень выше.', { v0: inside })
+    : t(' Это действие необратимо.');
+  if (!(await confirmAction(t('Удалить {v0} «{v1}»?{v2}', { v0: noun, v1: meta.title, v2: tail }), {'effect': t('Страница или папка будет удалена.'), 'scope': t('Выбранный узел; вложенное содержимое поднимется на уровень выше.'), 'undo': t('Восстановления нет. Для временного скрытия используйте архив.')}))) return;
   try {
     await api.boards.deleteWikiPage(meta.id);
     // Удалили открытый узел — показываем его родителя (или корень).
     const next = page.value?.id === meta.id ? meta.parentId : page.value?.id;
     if (page.value?.id === meta.id) page.value = null;
     await loadList(next ?? undefined);
-    toast.success(meta.kind === 'folder' ? 'Папка удалена' : 'Страница удалена');
+    toast.success(meta.kind === 'folder' ? t('Папка удалена') : t('Страница удалена'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить');
+    toast.error(e instanceof Error ? e.message : t('Не удалось удалить'));
   }
 }
 
@@ -1045,7 +1046,7 @@ async function saveBoards(next: BoardRef[]): Promise<void> {
     // Пока сохраняли, открыли другую статью — её не подменяем.
     if (pageGuard.isCurrent(ticket) && page.value?.id === id) page.value = fresh;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить блоки досок');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить блоки досок'));
   }
 }
 const boardRefs = (): BoardRef[] => boardBlocks.value.map((b) => ({ boardId: b.boardId, view: b.view }));
@@ -1053,10 +1054,10 @@ const boardRefs = (): BoardRef[] => boardBlocks.value.map((b) => ({ boardId: b.b
 function addBoardBlock(): void {
   const first = boardOptions.value[0];
   if (!first) {
-    toast.error('Сначала создайте доску');
+    toast.error(t('Сначала создайте доску'));
     return;
   }
-  if (first.closedAt) toast.info('Все доски закрыты — блок встал на закрытый спринт');
+  if (first.closedAt) toast.info(t('Все доски закрыты — блок встал на закрытый спринт'));
   void saveBoards([...boardRefs(), { boardId: first.id, view: 'summary' }]);
 }
 function updateBoardBlock(index: number, patch: Partial<BoardRef>): void {
@@ -1121,7 +1122,7 @@ watch(() => props.initialPageId, (id) => {
           class="h-auto w-full justify-between rounded-none border-0 bg-muted/50 px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground hover:bg-muted/50 hover:text-foreground active:bg-muted/70 focus-visible:focus-ring-inset motion-safe:active:translate-y-0"
           @click="releasesExpanded = !releasesExpanded"
         >
-          <span>{{ releasesExpanded ? '▾' : '▸' }} Релизы</span>
+          <span>{{ releasesExpanded ? '▾' : '▸' }} {{ t('Релизы') }}</span>
           <span class="tabular-nums">{{ projectReleases.length }}</span>
         </Button>
         <div v-if="releasesExpanded" class="max-h-48 overflow-y-auto py-1">
@@ -1154,7 +1155,7 @@ watch(() => props.initialPageId, (id) => {
           @click="repoDocsExpanded = !repoDocsExpanded"
         >
           <span class="inline-flex items-center gap-1.5">
-            <span>{{ repoDocsExpanded ? '▾' : '▸' }} Из репозитория</span>
+            <span>{{ repoDocsExpanded ? '▾' : '▸' }} {{ t('Из репозитория') }}</span>
           </span>
           <span class="tabular-nums">{{ repoDocFilesCount }}</span>
         </Button>
@@ -1170,7 +1171,7 @@ watch(() => props.initialPageId, (id) => {
           >
             <span class="inline-flex min-w-0 items-center gap-1.5 truncate">
               <FolderTree class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              <span class="truncate">{{ (repoDocsData?.mounts.length ?? 0) > 0 ? 'Все файлы репозитория' : 'Подключить папку…' }}</span>
+              <span class="truncate">{{ (repoDocsData?.mounts.length ?? 0) > 0 ? t('Все файлы репозитория') : t('Подключить папку…') }}</span>
             </span>
             <Lock class="size-3! shrink-0 text-muted-foreground" aria-hidden="true" />
           </Button>
@@ -1202,8 +1203,8 @@ watch(() => props.initialPageId, (id) => {
             <Input
               v-model="articleQuery"
               type="search"
-              :aria-label="isHelpdesk ? 'Поиск по базе знаний' : 'Поиск по вики'"
-              :placeholder="isHelpdesk ? 'Найти решение или статью…' : 'Поиск по статьям вики…'"
+              :aria-label="isHelpdesk ? t('Поиск по базе знаний') : t('Поиск по вики')"
+              :placeholder="isHelpdesk ? t('Найти решение или статью…') : t('Поиск по статьям вики…')"
               maxlength="200"
               class="pl-8"
               @search="onArticleSearchEvent"
@@ -1216,7 +1217,7 @@ watch(() => props.initialPageId, (id) => {
             :options="wikiScopeOptions"
             mode="toggle"
             size="sm"
-            aria-label="Область дерева вики"
+            :aria-label="t('Область дерева вики')"
             data-test="wiki-project-scope-toggle"
             @update:model-value="onlyProjectScope = $event === 'project'"
           />
@@ -1228,13 +1229,12 @@ watch(() => props.initialPageId, (id) => {
             data-test="wiki-health-toggle"
             @click="toggleHealthPanel"
           >
-            <Activity class="size-3.5" aria-hidden="true" /> Здоровье базы
-          </Button>
+            <Activity class="size-3.5" aria-hidden="true" /> {{ t('Здоровье базы') }} </Button>
         </div>
-        <div v-if="searchTerm.length >= 2" class="max-h-56 overflow-auto rounded-lg border border-border p-1" role="region" aria-label="Результаты поиска" data-test="wiki-search-results">
+        <div v-if="searchTerm.length >= 2" class="max-h-56 overflow-auto rounded-lg border border-border p-1" role="region" :aria-label="t('Результаты поиска')" data-test="wiki-search-results">
           <p v-if="searchError" role="alert" class="px-2 py-1 text-sm text-destructive">{{ searchError }}</p>
-          <p v-else-if="searchLoading" role="status" class="px-2 py-1 text-sm text-muted-foreground">Ищем…</p>
-          <p v-else-if="!articleHits.length" role="status" class="px-2 py-1 text-sm text-muted-foreground">Ничего не найдено.</p>
+          <p v-else-if="searchLoading" role="status" class="px-2 py-1 text-sm text-muted-foreground">{{ t('Ищем…') }}</p>
+          <p v-else-if="!articleHits.length" role="status" class="px-2 py-1 text-sm text-muted-foreground">{{ t('Ничего не найдено.') }}</p>
           <ul v-else>
             <li v-for="hit in articleHits" :key="hit.id">
               <Button
@@ -1251,7 +1251,7 @@ watch(() => props.initialPageId, (id) => {
                     <span
                       v-if="hit.matchedIn === 'text'"
                       class="shrink-0 rounded border border-border px-1 py-0.5 text-xs font-medium text-muted-foreground"
-                    >в тексте</span>
+                    >{{ t('в тексте') }}</span>
                   </span>
                   <span v-if="hit.snippet" class="block truncate text-xs text-muted-foreground">{{ hit.snippet }}</span>
                 </span>
@@ -1289,14 +1289,13 @@ watch(() => props.initialPageId, (id) => {
         @open-root="activeReleaseBoardId = null; openRoot(true)"
       />
       <div v-else-if="pageLoading" class="flex items-center gap-2 p-6 text-sm text-muted-foreground">
-        <Loader2 class="size-4 animate-spin" /> Открываем…
-      </div>
+        <Loader2 class="size-4 animate-spin" /> {{ t('Открываем…') }} </div>
 
       <!-- Пока дерево едет, корень ещё ничего не знает о содержимом вики и
            говорил «Пока пусто — создайте первую папку»: человек с полусотней
            статей читал это как потерю данных. -->
       <div v-else-if="loading" class="flex items-center gap-2 p-6 text-sm text-muted-foreground">
-        <Loader2 class="size-4 animate-spin" /> {{ isHelpdesk ? 'Загружаем базу знаний…' : 'Загружаем вики…' }}
+        <Loader2 class="size-4 animate-spin" /> {{ isHelpdesk ? t('Загружаем базу знаний…') : t('Загружаем вики…') }}
       </div>
 
       <!-- Список не загрузился: «Пока пусто — создайте первую папку» здесь
@@ -1311,9 +1310,7 @@ watch(() => props.initialPageId, (id) => {
           size="xs"
           class="h-auto shrink-0 rounded-md border-destructive/40 bg-transparent px-2 py-0.5 text-xs font-normal text-destructive shadow-none hover:border-destructive/60 hover:bg-destructive/10 active:bg-destructive/15"
           @click="loadList()"
-        >
-          Повторить
-        </Button>
+        > {{ t('Повторить') }} </Button>
       </div>
 
       <!-- корень: обзор папок и страниц верхнего уровня -->
@@ -1329,28 +1326,21 @@ watch(() => props.initialPageId, (id) => {
           class="mb-4 flex items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning-fg"
         >
           <AlertTriangle class="mt-0.5 size-3.5 shrink-0" />
-          <span>
-            Страница №{{ missingPageId }} недоступна. Она удалена, перемещена или у вас нет доступа.
-          </span>
+          <span> {{ t('Страница №') }}{{ missingPageId }} {{ t('недоступна. Она удалена, перемещена или у вас нет доступа.') }} </span>
         </p>
-        <p v-if="!isHelpdesk" class="mb-4 text-xs text-muted-foreground">
-          Папки проектов и статьи внутри них. Перетащите статью на папку в дереве слева, чтобы переложить.
-        </p>
+        <p v-if="!isHelpdesk" class="mb-4 text-xs text-muted-foreground"> {{ t('Папки проектов и статьи внутри них. Перетащите статью на папку в дереве слева, чтобы переложить.') }} </p>
         <div v-if="canManageContent" class="mb-3 flex flex-wrap gap-2">
           <Button type="button" variant="outline" size="xs" :class="WIKI_ADD_BTN_CLASS" data-test="wiki-root-add-page" @click="createNode('page', null)">
-            <FilePlus class="size-3.5" /> Страница
-          </Button>
+            <FilePlus class="size-3.5" /> {{ t('Страница') }} </Button>
           <Button type="button" variant="outline" size="xs" :class="WIKI_ADD_BTN_CLASS" data-test="wiki-root-add-folder" @click="createNode('folder', null)">
-            <FolderPlus class="size-3.5" /> Папка
-          </Button>
+            <FolderPlus class="size-3.5" /> {{ t('Папка') }} </Button>
           <Button type="button" variant="outline" size="xs" :class="WIKI_ADD_BTN_CLASS" data-test="wiki-from-template-btn" @click="openTemplatesDialog(null)">
-            <Sparkles class="size-3.5" /> Из шаблона
-          </Button>
+            <Sparkles class="size-3.5" /> {{ t('Из шаблона') }} </Button>
         </div>
         <DevWikiChildren
           :pages="pages"
           :parent-id="null"
-          :empty="canManageContent ? 'Пока пусто — создайте первую папку или страницу.' : 'В базе пока нет доступных статей.'"
+          :empty="canManageContent ? t('Пока пусто — создайте первую папку или страницу.') : t('В базе пока нет доступных статей.')"
           @open="selectPage"
         />
       </div>
@@ -1358,7 +1348,7 @@ watch(() => props.initialPageId, (id) => {
       <template v-else>
         <!-- хлебные крошки: где мы в дереве -->
         <nav
-          :aria-label="isHelpdesk ? 'Путь в базе знаний' : 'Путь в вики'"
+          :aria-label="isHelpdesk ? t('Путь в базе знаний') : t('Путь в вики')"
           class="mb-1 flex shrink-0 flex-wrap items-center gap-0.5 text-xs text-muted-foreground"
         >
           <Button
@@ -1398,7 +1388,7 @@ watch(() => props.initialPageId, (id) => {
               :ref="focusOnce"
               v-model="titleDraft"
               class="min-w-0 flex-1 rounded-md border border-primary bg-background px-2 py-0.5 text-xl font-semibold outline-none"
-              :placeholder="page.kind === 'folder' ? 'Название папки' : 'Название страницы'"
+              :placeholder="page.kind === 'folder' ? t('Название папки') : t('Название страницы')"
               @keydown.enter.prevent="saveTitle"
               @keydown.esc.prevent="titleEditing = false"
               @blur="saveTitle"
@@ -1412,7 +1402,7 @@ watch(() => props.initialPageId, (id) => {
               :class="canEdit && (page.kind === 'folder' || isEditing) ? 'cursor-text' : ''"
               :role="canEdit && (page.kind === 'folder' || isEditing) ? 'button' : undefined"
               :tabindex="canEdit && (page.kind === 'folder' || isEditing) ? 0 : undefined"
-              :title="canEdit && (page.kind === 'folder' || isEditing) ? 'Нажмите, чтобы переименовать' : undefined"
+              :title="canEdit && (page.kind === 'folder' || isEditing) ? t('Нажмите, чтобы переименовать') : undefined"
               @keydown.enter.prevent="canEdit && (page.kind === 'folder' || isEditing) ? startTitleEdit() : undefined"
               @keydown.space.prevent="canEdit && (page.kind === 'folder' || isEditing) ? startTitleEdit() : undefined"
               @click="canEdit && (page.kind === 'folder' || isEditing) ? startTitleEdit() : undefined"
@@ -1430,8 +1420,7 @@ watch(() => props.initialPageId, (id) => {
                 data-test="wiki-edit-btn"
                 @click="startEdit"
               >
-                <Pencil class="size-3.5" /> Редактировать
-              </Button>
+                <Pencil class="size-3.5" /> {{ t('Редактировать') }} </Button>
               <template v-else-if="canEdit && isEditing">
                 <Button
                   type="button"
@@ -1441,7 +1430,7 @@ watch(() => props.initialPageId, (id) => {
                   :disabled="editorSaving"
                   @click="saveArticle"
                 >
-                  <Save class="size-3.5" /> {{ editorSaving ? 'Сохраняем…' : 'Сохранить' }}
+                  <Save class="size-3.5" /> {{ editorSaving ? t('Сохраняем…') : t('Сохранить') }}
                 </Button>
                 <Button
                   type="button"
@@ -1452,8 +1441,7 @@ watch(() => props.initialPageId, (id) => {
                   :disabled="editorSaving"
                   @click="cancelEdit"
                 >
-                  <X class="size-3.5" /> Отмена
-                </Button>
+                  <X class="size-3.5" /> {{ t('Отмена') }} </Button>
               </template>
               <Button
                 type="button"
@@ -1461,15 +1449,13 @@ watch(() => props.initialPageId, (id) => {
                 size="xs"
                 :class="WIKI_HDR_BTN_CLASS"
                 data-test="wiki-history-btn"
-                title="История версий страницы"
+                :title="t('История версий страницы')"
                 @click="historyOpen = true"
               >
-                <History class="size-3.5" /> История
-              </Button>
+                <History class="size-3.5" /> {{ t('История') }} </Button>
             </template>
-            <Button type="button" variant="ghost" size="xs" :class="WIKI_HDR_BTN_CLASS" title="Скопировать ссылку" @click="copyPageLink">
-              <Link2 class="size-3.5" /> Ссылка
-            </Button>
+            <Button type="button" variant="ghost" size="xs" :class="WIKI_HDR_BTN_CLASS" :title="t('Скопировать ссылку')" @click="copyPageLink">
+              <Link2 class="size-3.5" /> {{ t('Ссылка') }} </Button>
             <DropdownMenu v-if="page.kind === 'page'">
               <DropdownMenuTrigger as-child>
                 <Button
@@ -1478,11 +1464,11 @@ watch(() => props.initialPageId, (id) => {
                   size="xs"
                   :class="WIKI_HDR_BTN_CLASS"
                   data-test="wiki-export-btn"
-                  title="Экспортировать статью"
-                  aria-label="Экспортировать статью"
+                  :title="t('Экспортировать статью')"
+                  :aria-label="t('Экспортировать статью')"
                 >
                   <Download class="size-3.5" aria-hidden="true" />
-                  <span class="hidden xl:inline">Экспорт</span>
+                  <span class="hidden xl:inline">{{ t('Экспорт') }}</span>
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" class="w-48">
@@ -1499,12 +1485,12 @@ watch(() => props.initialPageId, (id) => {
               variant="ghost"
               size="xs"
               :class="WIKI_HDR_BTN_CLASS"
-              :title="page.isFavorite ? 'Убрать из избранного' : 'Добавить в избранное'"
-              :aria-label="page.isFavorite ? 'Убрать из избранного' : 'Добавить в избранное'"
+              :title="page.isFavorite ? t('Убрать из избранного') : t('Добавить в избранное')"
+              :aria-label="page.isFavorite ? t('Убрать из избранного') : t('Добавить в избранное')"
               @click="toggleFavorite(page)"
             >
               <Star class="size-3.5" :class="page.isFavorite ? 'fill-current text-status-warning-icon' : ''" />
-              <span class="hidden xl:inline">{{ page.isFavorite ? 'В избранном' : 'В избранное' }}</span>
+              <span class="hidden xl:inline">{{ page.isFavorite ? t('В избранном') : t('В избранное') }}</span>
             </Button>
             <Button
               v-if="!isHelpdesk"
@@ -1513,11 +1499,11 @@ watch(() => props.initialPageId, (id) => {
               size="xs"
               :class="WIKI_HDR_BTN_CLASS"
               data-test="wiki-access-btn"
-              :title="page.accessMode === 'restricted' ? 'Страницу видят только выбранные — посмотреть или изменить список' : 'Кто видит и правит страницу'"
+              :title="page.accessMode === 'restricted' ? t('Страницу видят только выбранные — посмотреть или изменить список') : t('Кто видит и правит страницу')"
               @click="openAccess(page)"
             >
               <Lock v-if="page.accessMode === 'restricted'" class="size-3.5" />
-              {{ page.accessMode === 'restricted' ? 'Доступ: выбранные' : 'Доступ' }}
+              {{ page.accessMode === 'restricted' ? t('Доступ: выбранные') : t('Доступ') }}
             </Button>
             <DropdownMenu v-if="hasOverflowActions">
               <DropdownMenuTrigger as-child>
@@ -1527,8 +1513,8 @@ watch(() => props.initialPageId, (id) => {
                   size="icon-xs"
                   class="shrink-0 rounded-md border-0 text-muted-foreground hover:bg-muted hover:text-foreground"
                   data-test="wiki-more-actions"
-                  title="Ещё действия со страницей"
-                  aria-label="Ещё действия со страницей"
+                  :title="t('Ещё действия со страницей')"
+                  :aria-label="t('Ещё действия со страницей')"
                 >
                   <MoreHorizontal class="size-4" aria-hidden="true" />
                 </Button>
@@ -1539,21 +1525,18 @@ watch(() => props.initialPageId, (id) => {
                   data-test="wiki-action-subpage"
                   @select="createNode('page', page.id)"
                 >
-                  <Plus class="size-3.5" /> Подстраница
-                </DropdownMenuItem>
+                  <Plus class="size-3.5" /> {{ t('Подстраница') }} </DropdownMenuItem>
                 <DropdownMenuItem v-if="canEdit" data-test="wiki-action-rename" @select="startTitleEdit">
-                  <Pencil class="size-3.5" /> Переименовать
-                </DropdownMenuItem>
+                  <Pencil class="size-3.5" /> {{ t('Переименовать') }} </DropdownMenuItem>
                 <DropdownMenuItem v-if="canManageContent" data-test="wiki-action-duplicate" @select="duplicateNode(page)">
-                  <Copy class="size-3.5" /> Дублировать
-                </DropdownMenuItem>
+                  <Copy class="size-3.5" /> {{ t('Дублировать') }} </DropdownMenuItem>
                 <DropdownMenuItem
                   v-if="canEdit"
                   data-test="wiki-action-template"
                   @select="toggleTemplateFlag(page)"
                 >
                   <Sparkles class="size-3.5" />
-                  {{ page.isTemplate ? 'Убрать из шаблонов' : 'Сделать шаблоном' }}
+                  {{ page.isTemplate ? t('Убрать из шаблонов') : t('Сделать шаблоном') }}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   v-if="isManager && !closedByAncestor"
@@ -1561,12 +1544,12 @@ watch(() => props.initialPageId, (id) => {
                   @select="setAdminOnly(page, !page.adminOnly)"
                 >
                   <component :is="page.adminOnly ? LockOpen : Lock" class="size-3.5" />
-                  {{ page.adminOnly ? (isHelpdesk ? 'Открыть командам' : 'Открыть всем') : 'Только администраторам' }}
+                  {{ page.adminOnly ? (isHelpdesk ? t('Открыть командам') : t('Открыть всем')) : t('Только администраторам') }}
                 </DropdownMenuItem>
                 <DropdownMenuSeparator v-if="canEdit" />
                 <DropdownMenuItem v-if="canEdit" data-test="wiki-action-archive" @select="archiveNode(page, !page.archivedAt)">
                   <component :is="page.archivedAt ? ArchiveRestore : Archive" class="size-3.5" />
-                  {{ page.archivedAt ? 'Из архива' : 'В архив' }}
+                  {{ page.archivedAt ? t('Из архива') : t('В архив') }}
                 </DropdownMenuItem>
                 <DropdownMenuItem
                   v-if="canEdit && page.canDelete !== false"
@@ -1574,8 +1557,7 @@ watch(() => props.initialPageId, (id) => {
                   class="text-destructive focus:text-destructive"
                   @select="removeNode(page)"
                 >
-                  <Trash2 class="size-3.5" /> Удалить
-                </DropdownMenuItem>
+                  <Trash2 class="size-3.5" /> {{ t('Удалить') }} </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
@@ -1587,7 +1569,7 @@ watch(() => props.initialPageId, (id) => {
           class="mb-1 inline-flex shrink-0 items-center gap-1.5 self-start rounded-md bg-status-warning-bg px-2 py-1 text-xs text-status-warning-fg"
         >
           <Lock class="size-3.5" />
-          {{ closedByAncestor ? 'Только администраторам — закрыта папкой выше' : 'Только администраторам — сотрудники её не видят' }}
+          {{ closedByAncestor ? t('Только администраторам — закрыта папкой выше') : t('Только администраторам — сотрудники её не видят') }}
         </p>
 
         <!-- Кто и когда (багрепорт №9), где лежит, живые блоки, актуальность и владелец (#309). -->
@@ -1597,8 +1579,7 @@ watch(() => props.initialPageId, (id) => {
             class="inline-flex items-center gap-1 rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary"
             data-test="wiki-template-badge"
           >
-            <Sparkles class="size-3" aria-hidden="true" /> Шаблон
-          </span>
+            <Sparkles class="size-3" aria-hidden="true" /> {{ t('Шаблон') }} </span>
           <template v-if="page.kind === 'page' && !page.isTemplate">
             <span
               class="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-xs font-medium"
@@ -1607,8 +1588,7 @@ watch(() => props.initialPageId, (id) => {
             >
               {{ freshnessLabel(page.freshnessStatus) }}
             </span>
-            <span data-test="wiki-owner-label">
-              Владелец: <strong class="font-medium text-foreground">{{ page.ownerName ?? 'не назначен' }}</strong>
+            <span data-test="wiki-owner-label"> {{ t('Владелец:') }} <strong class="font-medium text-foreground">{{ page.ownerName ?? t('не назначен') }}</strong>
             </span>
             <span v-if="page.viewCount != null" class="inline-flex items-center gap-1" data-test="wiki-view-count">
               <Eye class="size-3.5 shrink-0" aria-hidden="true" /> {{ page.viewCount }}
@@ -1623,9 +1603,7 @@ watch(() => props.initialPageId, (id) => {
               data-test="wiki-verify-btn"
               @click="verifyCurrentPage"
             >
-              <CheckCircle2 class="size-3.5 text-status-success-icon" aria-hidden="true" />
-              Подтвердить актуальность
-            </Button>
+              <CheckCircle2 class="size-3.5 text-status-success-icon" aria-hidden="true" /> {{ t('Подтвердить актуальность') }} </Button>
             <Popover v-if="canEdit" v-model:open="ownershipPopoverOpen">
               <PopoverTrigger as-child>
                 <Button
@@ -1636,39 +1614,36 @@ watch(() => props.initialPageId, (id) => {
                   data-test="wiki-ownership-btn"
                   @click="openOwnershipPopover"
                 >
-                  <UserCheck class="size-3.5" aria-hidden="true" /> Владелец и срок
-                </Button>
+                  <UserCheck class="size-3.5" aria-hidden="true" /> {{ t('Владелец и срок') }} </Button>
               </PopoverTrigger>
               <PopoverContent align="start" class="w-72 space-y-2.5 p-3">
-                <p class="text-xs font-medium text-foreground">Владелец и пересмотр</p>
+                <p class="text-xs font-medium text-foreground">{{ t('Владелец и пересмотр') }}</p>
                 <div class="space-y-1 text-xs text-muted-foreground">
-                  <label for="wiki-ownership-owner">Владелец статьи</label>
+                  <label for="wiki-ownership-owner">{{ t('Владелец статьи') }}</label>
                   <DevSelect
                     id="wiki-ownership-owner"
                     v-model="ownershipOwnerDraft"
                     :options="ownerSelectOptions"
                     :disabled="freshnessBusy"
-                    aria-label="Владелец статьи"
+                    :aria-label="t('Владелец статьи')"
                     data-test="wiki-ownership-owner-select"
                     class="h-8 w-full border-control bg-background px-2 text-xs text-foreground shadow-none"
                   />
                 </div>
                 <div class="space-y-1 text-xs text-muted-foreground">
-                  <label for="wiki-ownership-interval">Период проверки</label>
+                  <label for="wiki-ownership-interval">{{ t('Период проверки') }}</label>
                   <DevSelect
                     id="wiki-ownership-interval"
                     v-model="ownershipIntervalDraft"
                     :options="REVIEW_INTERVAL_OPTIONS"
                     :disabled="freshnessBusy"
-                    aria-label="Период проверки актуальности"
+                    :aria-label="t('Период проверки актуальности')"
                     data-test="wiki-ownership-interval-select"
                     class="h-8 w-full border-control bg-background px-2 text-xs text-foreground shadow-none"
                   />
                 </div>
                 <div class="flex justify-end gap-1.5 pt-1">
-                  <Button type="button" size="sm" variant="outline" class="h-7 text-xs" @click="ownershipPopoverOpen = false">
-                    Отмена
-                  </Button>
+                  <Button type="button" size="sm" variant="outline" class="h-7 text-xs" @click="ownershipPopoverOpen = false"> {{ t('Отмена') }} </Button>
                   <Button
                     type="button"
                     size="sm"
@@ -1676,29 +1651,26 @@ watch(() => props.initialPageId, (id) => {
                     :disabled="freshnessBusy"
                     data-test="wiki-ownership-save"
                     @click="saveOwnership"
-                  >
-                    Сохранить
-                  </Button>
+                  > {{ t('Сохранить') }} </Button>
                 </div>
               </PopoverContent>
             </Popover>
           </template>
           <span>
-            <template v-if="page.createdByName">Создал(а) {{ page.createdByName }} · </template>
+            <template v-if="page.createdByName">{{ t('Создал(а)') }} {{ page.createdByName }} · </template>
             {{ wikiDate(page.createdAt) }}
-            <template v-if="page.updatedAt !== page.createdAt">
-              · обновлено {{ wikiDate(page.updatedAt) }}<template v-if="page.updatedByName"> ({{ page.updatedByName }})</template>
+            <template v-if="page.updatedAt !== page.createdAt"> {{ t('· обновлено') }} {{ wikiDate(page.updatedAt) }}<template v-if="page.updatedByName"> ({{ page.updatedByName }})</template>
             </template>
           </span>
           <div v-if="canManageContent" class="inline-flex items-center gap-1.5">
             <Folder class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-            <label for="wiki-parent-folder">В папке:</label>
+            <label for="wiki-parent-folder">{{ t('В папке:') }}</label>
             <DevSelect
               id="wiki-parent-folder"
               :model-value="page.parentId ?? null"
               :options="parentSelectOptions"
               :disabled="!canEdit"
-              aria-label="В папке"
+              :aria-label="t('В папке')"
               data-test="wiki-parent-select"
               class="h-7 w-auto min-w-36 max-w-64 border-control bg-background px-2 text-xs text-foreground shadow-none"
               @update:model-value="onParentSelect"
@@ -1710,30 +1682,26 @@ watch(() => props.initialPageId, (id) => {
             variant="ghost"
             size="xs"
             class="h-auto gap-1 rounded border-0 px-1 py-0.5 text-xs font-normal text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent [&_svg:not(.v5b-glass-icon)]:size-3.5"
-            title="Добавить в статью живое состояние доски"
+            :title="t('Добавить в статью живое состояние доски')"
             @click="addBoardBlock"
           >
-            <KanbanSquare class="size-3.5" /> Состояние доски
-          </Button>
+            <KanbanSquare class="size-3.5" /> {{ t('Состояние доски') }} </Button>
         </div>
 
         <!-- папка: кнопки создания и содержимое -->
         <div v-if="page.kind === 'folder'" class="min-h-0 flex-1 overflow-y-auto">
           <div v-if="canManageContent" class="mb-3 flex flex-wrap gap-2">
             <Button type="button" variant="outline" size="xs" :class="WIKI_ADD_BTN_CLASS" @click="createNode('page', page.id)">
-              <FilePlus class="size-3.5" /> Страница
-            </Button>
+              <FilePlus class="size-3.5" /> {{ t('Страница') }} </Button>
             <Button type="button" variant="outline" size="xs" :class="WIKI_ADD_BTN_CLASS" @click="createNode('folder', page.id)">
-              <FolderPlus class="size-3.5" /> Папка
-            </Button>
+              <FolderPlus class="size-3.5" /> {{ t('Папка') }} </Button>
             <Button type="button" variant="outline" size="xs" :class="WIKI_ADD_BTN_CLASS" data-test="wiki-folder-from-template-btn" @click="openTemplatesDialog(page.id)">
-              <Sparkles class="size-3.5" /> Из шаблона
-            </Button>
+              <Sparkles class="size-3.5" /> {{ t('Из шаблона') }} </Button>
           </div>
           <DevWikiChildren
             :pages="pages"
             :parent-id="page.id"
-            :empty="canManageContent ? 'Папка пуста — добавьте страницу или вложенную папку.' : 'В папке пока нет доступных статей.'"
+            :empty="canManageContent ? t('Папка пуста — добавьте страницу или вложенную папку.') : t('В папке пока нет доступных статей.')"
             @open="selectPage"
           />
         </div>
@@ -1741,7 +1709,7 @@ watch(() => props.initialPageId, (id) => {
         <!-- статья: подстраницы, блоки досок и редактор страницы -->
         <template v-else>
           <div v-if="children.length" class="mb-2 flex shrink-0 flex-wrap items-center gap-1 text-xs">
-            <span class="text-muted-foreground">Подстраницы:</span>
+            <span class="text-muted-foreground">{{ t('Подстраницы:') }}</span>
             <Button
               v-for="c in children"
               :key="c.id"
@@ -1759,12 +1727,12 @@ watch(() => props.initialPageId, (id) => {
           <div v-if="!isHelpdesk && boardBlocks.length" class="mb-2 max-h-[40vh] shrink-0 space-y-2 overflow-y-auto">
             <div v-for="(b, i) in boardBlocks" :key="`${b.boardId}-${i}`" class="rounded-lg border border-border p-2">
               <div class="mb-1.5 flex flex-wrap items-center gap-2 text-xs">
-                <span class="font-medium uppercase tracking-wide text-muted-foreground">Доска</span>
+                <span class="font-medium uppercase tracking-wide text-muted-foreground">{{ t('Доска') }}</span>
                 <DevSelect
                   :model-value="b.boardId"
                   :options="boardBlockSelectOptions"
                   :disabled="!canEdit || !isEditing"
-                  aria-label="Доска блока"
+                  :aria-label="t('Доска блока')"
                   class="h-7 w-auto max-w-64 border-control bg-background px-2 text-xs text-foreground shadow-none"
                   @update:model-value="(val) => updateBoardBlock(i, { boardId: val })"
                 />
@@ -1772,18 +1740,18 @@ watch(() => props.initialPageId, (id) => {
                   :model-value="b.view"
                   :options="BOARD_VIEW_OPTIONS"
                   :disabled="!canEdit || !isEditing"
-                  aria-label="Вид блока доски"
+                  :aria-label="t('Вид блока доски')"
                   class="h-7 w-auto border-control bg-background px-2 text-xs text-foreground shadow-none"
                   @update:model-value="(val) => updateBoardBlock(i, { view: val })"
                 />
-                <span class="text-muted-foreground">считается при каждом открытии</span>
+                <span class="text-muted-foreground">{{ t('считается при каждом открытии') }}</span>
                 <Button
                   v-if="canEdit && isEditing"
                   type="button"
                   variant="ghost"
                   size="icon-xs"
                   class="ml-auto size-6 rounded-sm border-0 text-muted-foreground hover:bg-muted hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                  title="Убрать блок"
+                  :title="t('Убрать блок')"
                   @click="removeBoardBlock(i)"
                 >
                   <X class="size-3.5" />
@@ -1867,35 +1835,35 @@ watch(() => props.initialPageId, (id) => {
     <Dialog v-model:open="createOpen">
       <DialogContent class="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>{{ createDraft?.kind === 'folder' ? 'Новая папка' : 'Новая страница' }}</DialogTitle>
-          <DialogDescription data-test="wiki-create-where">Появится {{ createWhere }}. Без названия ничего не создаётся.</DialogDescription>
+          <DialogTitle>{{ createDraft?.kind === 'folder' ? t('Новая папка') : t('Новая страница') }}</DialogTitle>
+          <DialogDescription data-test="wiki-create-where">{{ t('Появится') }} {{ createWhere }}{{ t('. Без названия ничего не создаётся.') }}</DialogDescription>
         </DialogHeader>
         <form v-if="createDraft" class="flex flex-col gap-3" @submit.prevent="confirmCreate">
           <Input
             v-model="createDraft.title"
             maxlength="200"
-            :placeholder="createDraft.kind === 'folder' ? 'Название папки' : 'Название страницы'"
-            :aria-label="createDraft.kind === 'folder' ? 'Название папки' : 'Название страницы'"
+            :placeholder="createDraft.kind === 'folder' ? t('Название папки') : t('Название страницы')"
+            :aria-label="createDraft.kind === 'folder' ? t('Название папки') : t('Название страницы')"
             autofocus
           />
           <div class="flex flex-col gap-1 text-xs text-muted-foreground">
             <label for="wiki-create-parent-select" class="inline-flex items-center gap-1">
               <Folder class="size-3.5 shrink-0" aria-hidden="true" />
-              <span>Раздел / папка</span>
+              <span>{{ t('Раздел / папка') }}</span>
             </label>
             <DevSelect
               id="wiki-create-parent-select"
               v-model="createDraft.parentId"
               :options="createParentSelectOptions"
               :disabled="creating"
-              aria-label="Раздел / папка"
+              :aria-label="t('Раздел / папка')"
               data-test="wiki-create-parent"
               class="h-9 w-full border-control bg-background px-2.5 text-sm text-foreground shadow-none"
             />
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" :disabled="creating" @click="createDraft = null">Отмена</Button>
-            <Button type="submit" :disabled="creating || !createDraft.title.trim()">{{ creating ? 'Создаём…' : 'Создать' }}</Button>
+            <Button type="button" variant="outline" :disabled="creating" @click="createDraft = null">{{ t('Отмена') }}</Button>
+            <Button type="submit" :disabled="creating || !createDraft.title.trim()">{{ creating ? t('Создаём…') : t('Создать') }}</Button>
           </DialogFooter>
         </form>
       </DialogContent>

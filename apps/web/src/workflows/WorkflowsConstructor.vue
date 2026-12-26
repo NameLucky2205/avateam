@@ -12,6 +12,7 @@ import { Card, CardContent } from '@/components/ui/card';
 import { Plus, Workflow as WorkflowIcon, Trash2, Pencil, Loader2 } from '@/components/icons';
 import WorkflowEditor from './WorkflowEditor.vue';
 import { triggerSummary, type Workflow } from './workflow-types';
+import { t } from '@/i18n';
 
 type Mode = { kind: 'list' } | { kind: 'edit'; workflow: Workflow } | { kind: 'create' };
 
@@ -24,7 +25,7 @@ const mode = ref<Mode>({ kind: 'list' });
 const deleting = ref<Set<number>>(new Set());
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : t('Непредвиденная ошибка');
 }
 
 function setDeleting(id: number, on: boolean): void {
@@ -64,12 +65,12 @@ async function onSaved(): Promise<void> {
 
 async function remove(wf: Workflow): Promise<void> {
   if (deleting.value.has(wf.id)) return;
-  if (!(await confirmAction(`Удалить сценарий «${wf.name}»?`, {'effect': 'Сценарий и история его запусков будут удалены.', 'scope': 'Выбранный сценарий. Уже выполненные им действия не отменяются.', 'undo': 'Восстановления нет. Для временной остановки отключите сценарий.'}))) return;
+  if (!(await confirmAction(t('Удалить сценарий «{v0}»?', { v0: wf.name }), {'effect': t('Сценарий и история его запусков будут удалены.'), 'scope': t('Выбранный сценарий. Уже выполненные им действия не отменяются.'), 'undo': t('Восстановления нет. Для временной остановки отключите сценарий.')}))) return;
   setDeleting(wf.id, true);
   try {
     await req<{ ok: boolean }>(`/api/workflows/${wf.id}`, { method: 'DELETE' });
     workflows.value = workflows.value.filter((w) => w.id !== wf.id);
-    toast.success('Сценарий удалён');
+    toast.success(t('Сценарий удалён'));
   } catch (e) {
     toast.error(message(e));
   } finally {
@@ -97,12 +98,11 @@ const inEditor = computed(() => mode.value.kind !== 'list');
   <template v-else>
     <div class="mb-4 flex flex-wrap items-center gap-3">
       <h3 class="flex items-center gap-2 text-lg font-semibold text-foreground">
-        <WorkflowIcon class="size-5 text-primary" /> Сценарии
-      </h3>
+        <WorkflowIcon class="size-5 text-primary" /> {{ t('Сценарии') }} </h3>
       <span class="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{{ workflows.length }}</span>
-      <span v-if="loading" class="text-xs text-muted-foreground">· загрузка…</span>
+      <span v-if="loading" class="text-xs text-muted-foreground">{{ t('· загрузка…') }}</span>
       <div class="flex-1"></div>
-      <Button type="button" variant="default" size="sm" @click="openCreate"><Plus class="size-4" /> Новый сценарий</Button>
+      <Button type="button" variant="default" size="sm" @click="openCreate"><Plus class="size-4" /> {{ t('Новый сценарий') }}</Button>
     </div>
 
     <Banner v-if="error" tone="danger">{{ error }}</Banner>
@@ -112,13 +112,9 @@ const inEditor = computed(() => mode.value.kind !== 'list');
       <Card v-if="!workflows.length && !loading">
         <CardContent class="py-16 text-center">
           <WorkflowIcon class="mx-auto mb-3 size-8 text-muted-foreground/50" />
-          <p class="text-sm text-muted-foreground">
-            Сценариев автоматизации пока нет.
-          </p>
-          <p class="mt-1 text-xs text-muted-foreground">
-            Создайте первый: «триггер → последовательность шагов с ветвлениями».
-          </p>
-          <Button type="button" variant="default" size="sm" class="mt-4" @click="openCreate"><Plus class="size-4" /> Новый сценарий</Button>
+          <p class="text-sm text-muted-foreground"> {{ t('Сценариев автоматизации пока нет.') }} </p>
+          <p class="mt-1 text-xs text-muted-foreground"> {{ t('Создайте первый: «триггер → последовательность шагов с ветвлениями».') }} </p>
+          <Button type="button" variant="default" size="sm" class="mt-4" @click="openCreate"><Plus class="size-4" /> {{ t('Новый сценарий') }}</Button>
         </CardContent>
       </Card>
 
@@ -149,23 +145,23 @@ const inEditor = computed(() => mode.value.kind !== 'list');
                   <span
                     v-if="wf.active && wf.steps.length === 0"
                     class="rounded-full bg-status-warning-bg px-2 py-0.5 text-xs font-medium text-status-warning-fg"
-                    title="Сценарий включён, но в нём нет ни одного шага — срабатывать нечему. Добавьте шаги или выключите его."
-                  >включён, но пуст</span>
+                    :title="t('Сценарий включён, но в нём нет ни одного шага — срабатывать нечему. Добавьте шаги или выключите его.')"
+                  >{{ t('включён, но пуст') }}</span>
                   <span
                     v-else
                     :class="wf.active
                       ? 'rounded-full bg-status-success-bg px-2 py-0.5 text-xs font-medium text-status-success-fg'
                       : 'rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground'"
-                  >{{ wf.active ? 'активен' : 'выключен' }}</span>
+                  >{{ wf.active ? t('активен') : t('выключен') }}</span>
                 </div>
                 <div class="truncate text-xs text-muted-foreground">{{ triggerSummary(wf.trigger) }}</div>
               </div>
               <span class="shrink-0 rounded-md bg-muted px-2 py-0.5 text-xs text-muted-foreground">
-                {{ wf.steps.length }} {{ wf.steps.length === 1 ? 'шаг' : 'шаг(ов)' }}
+                {{ wf.steps.length }} {{ wf.steps.length === 1 ? t('шаг') : t('шаг(ов)') }}
               </span>
             </Button>
-            <ButtonGroup :attached="false" class="shrink-0 gap-0.5" :aria-label="`Действия со сценарием ${wf.name}`">
-              <Button type="button" variant="ghost" size="icon-sm" title="Редактировать" aria-label="Редактировать" @click="openEdit(wf)">
+            <ButtonGroup :attached="false" class="shrink-0 gap-0.5" :aria-label="t('Действия со сценарием {v0}', { v0: wf.name })">
+              <Button type="button" variant="ghost" size="icon-sm" :title="t('Редактировать')" :aria-label="t('Редактировать')" @click="openEdit(wf)">
                 <Pencil class="size-4" />
               </Button>
               <Button
@@ -173,8 +169,8 @@ const inEditor = computed(() => mode.value.kind !== 'list');
                 variant="ghost"
                 size="icon-sm"
                 class="text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] disabled:pointer-events-auto"
-                title="Удалить"
-                aria-label="Удалить"
+                :title="t('Удалить')"
+                :aria-label="t('Удалить')"
                 :disabled="deleting.has(wf.id)"
                 @click="remove(wf)"
               >

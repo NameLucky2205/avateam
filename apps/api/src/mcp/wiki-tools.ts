@@ -52,6 +52,7 @@ import {
   requireString,
   type McpTool,
 } from './args.js';
+import { t } from '@avateam/shared';
 
 const WIKI_SPACES = ['wiki', 'helpdesk'] as const;
 const WIKI_SEARCH_SPACES = ['wiki', 'helpdesk', 'all'] as const;
@@ -244,7 +245,7 @@ export const wikiTools: McpTool[] = [
       const obj = asObject(args);
       const query = requireString(obj, 'query');
       if (query.length > MAX_QUERY_LEN) {
-        throw new InvalidToolArgs(`Поисковый запрос длиннее ${MAX_QUERY_LEN} символов`);
+        throw new InvalidToolArgs(t('Поисковый запрос длиннее {v0} символов', { v0: MAX_QUERY_LEN }));
       }
       const space: WikiSearchSpace = optionalEnum(obj, 'space', WIKI_SEARCH_SPACES) ?? 'wiki';
       const parentId = optionalId(obj, 'parentId');
@@ -344,11 +345,11 @@ export const wikiTools: McpTool[] = [
       const obj = asObject(args);
       const title = requireString(obj, 'title');
       if (title.length > MAX_TITLE_LEN) {
-        throw new InvalidToolArgs(`Заголовок длиннее ${MAX_TITLE_LEN} символов`);
+        throw new InvalidToolArgs(t('Заголовок длиннее {v0} символов', { v0: MAX_TITLE_LEN }));
       }
       const content = optionalString(obj, 'content');
       if (content !== undefined && content.length > MAX_CONTENT_LEN) {
-        throw new InvalidToolArgs(`Содержимое длиннее ${MAX_CONTENT_LEN} символов`);
+        throw new InvalidToolArgs(t('Содержимое длиннее {v0} символов', { v0: MAX_CONTENT_LEN }));
       }
       const parentId = optionalId(obj, 'parentId');
       const kind = optionalEnum(obj, 'kind', WIKI_KINDS) ?? 'page';
@@ -390,11 +391,11 @@ export const wikiTools: McpTool[] = [
         throw new InvalidToolArgs('Поле "title" не может быть пустой строкой');
       }
       if (title !== undefined && title.length > MAX_TITLE_LEN) {
-        throw new InvalidToolArgs(`Заголовок длиннее ${MAX_TITLE_LEN} символов`);
+        throw new InvalidToolArgs(t('Заголовок длиннее {v0} символов', { v0: MAX_TITLE_LEN }));
       }
       const content = optionalString(obj, 'content');
       if (content !== undefined && content.length > MAX_CONTENT_LEN) {
-        throw new InvalidToolArgs(`Содержимое длиннее ${MAX_CONTENT_LEN} символов`);
+        throw new InvalidToolArgs(t('Содержимое длиннее {v0} символов', { v0: MAX_CONTENT_LEN }));
       }
       const parentId = optionalNullableId(obj, 'parentId');
 

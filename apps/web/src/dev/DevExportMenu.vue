@@ -9,6 +9,7 @@ import { Download, FileText, Loader2, Table } from '@/components/icons';
 import { toast } from '@/components/ui/sonner';
 import { authHeader, clearAuth } from '../auth';
 import { fileNameFromDisposition } from '../records/page-files';
+import { t } from '@/i18n';
 
 export type ExportQueryParams = Record<string, string | number | boolean | null | undefined>;
 
@@ -22,19 +23,20 @@ const props = withDefaults(defineProps<{
   disabled?: boolean;
 }>(), {
   params: () => ({}),
-  label: 'Выгрузить',
   fallbackName: 'export',
   disabled: false,
 });
+
+const resolvedLabel = computed(() => props.label ?? t('Выгрузить'));
 
 const exporting = ref(false);
 const filterError = computed(() => {
   const value = props.params.assigneeIds;
   if (value == null) return '';
   const ids = String(value).split(',');
-  if (ids.length > 50) return 'Выберите не более 50 исполнителей для выгрузки';
+  if (ids.length > 50) return t('Выберите не более 50 исполнителей для выгрузки');
   return ids.some(id => !/^[1-9]\d*$/.test(id.trim()) || !Number.isSafeInteger(Number(id)))
-    ? 'Проверьте список исполнителей для выгрузки' : '';
+    ? t('Проверьте список исполнителей для выгрузки') : '';
 });
 const unavailable = computed(() => exporting.value || props.disabled || props.cards?.length === 0 || !!filterError.value);
 
@@ -64,11 +66,11 @@ async function download(format: 'xlsx' | 'csv'): Promise<void> {
     const res = await fetch(buildUrl(format), init);
     if (res.status === 401) {
       clearAuth();
-      throw new Error('Требуется вход');
+      throw new Error(t('Требуется вход'));
     }
     if (!res.ok) {
       const body = await res.json().catch(() => ({})) as { error?: string };
-      throw new Error(body.error || `Не удалось выгрузить файл (HTTP ${res.status})`);
+      throw new Error(body.error || t('Не удалось выгрузить файл (HTTP {v0})', { v0: res.status }));
     }
     const blob = await res.blob();
     const filename = fileNameFromDisposition(res.headers.get('Content-Disposition'))
@@ -82,7 +84,7 @@ async function download(format: 'xlsx' | 'csv'): Promise<void> {
     link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось выгрузить файл');
+    toast.error(e instanceof Error ? e.message : t('Не удалось выгрузить файл'));
   } finally {
     clearTimeout(timer);
     exporting.value = false;
@@ -101,11 +103,11 @@ async function download(format: 'xlsx' | 'csv'): Promise<void> {
         class="shrink-0 gap-1 rounded-md text-xs font-normal text-muted-foreground hover:bg-transparent hover:text-muted-foreground active:bg-transparent enabled:hover:bg-muted enabled:hover:text-foreground enabled:active:bg-surface-selected disabled:pointer-events-auto disabled:cursor-default disabled:opacity-50 [&_svg:not(.v5b-glass-icon)]:size-3.5"
         :class="compact ? 'size-6 justify-center p-0' : 'h-auto px-2 py-1'"
         :disabled="unavailable"
-        :title="filterError || label"
+        :title="filterError || resolvedLabel"
       >
         <Loader2 v-if="exporting" class="size-3.5 animate-spin" />
         <Download v-else class="size-3.5" />
-        <span :class="{ 'sr-only': compact }">{{ filterError || label }}</span>
+        <span :class="{ 'sr-only': compact }">{{ filterError || resolvedLabel }}</span>
       </Button>
     </DropdownMenuTrigger>
     <DropdownMenuContent align="end" class="w-44">

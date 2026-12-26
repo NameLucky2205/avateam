@@ -22,6 +22,7 @@ import { toast } from '@/components/ui/sonner';
 import DevRepoDocsTreeNode from './DevRepoDocsTreeNode.vue';
 import DevTag from './DevTag.vue';
 import { renderRepoMarkdown } from './repo-docs-markdown';
+import { t, intlLocale } from '@/i18n';
 
 const props = defineProps<{
   projectId: number;
@@ -62,9 +63,9 @@ const activeMount = computed<RepoDocMount | null>(() =>
 const renderedHtml = computed(() => (file.value ? renderRepoMarkdown(file.value.contentMd) : ''));
 
 function fmtSyncTime(iso: string | null): string {
-  if (!iso) return 'ещё не синхронизировано';
+  if (!iso) return t('ещё не синхронизировано');
   try {
-    return new Date(iso).toLocaleString('ru-RU', {
+    return new Date(iso).toLocaleString(intlLocale(), {
       day: 'numeric',
       month: 'short',
       hour: '2-digit',
@@ -89,7 +90,7 @@ async function openFile(fileId: number): Promise<void> {
   } catch (e) {
     if (seq === fileSeq) {
       file.value = null;
-      fileError.value = e instanceof Error ? e.message : 'Не удалось открыть документ';
+      fileError.value = e instanceof Error ? e.message : t('Не удалось открыть документ');
     }
   } finally {
     if (seq === fileSeq) fileLoading.value = false;
@@ -128,7 +129,7 @@ async function loadProjectMounts(): Promise<void> {
     }
   } catch (e) {
     if (seq === listSeq) {
-      error.value = e instanceof Error ? e.message : 'Не удалось загрузить документацию репозитория';
+      error.value = e instanceof Error ? e.message : t('Не удалось загрузить документацию репозитория');
     }
   } finally {
     if (seq === listSeq) loading.value = false;
@@ -161,10 +162,10 @@ async function syncMount(mount: RepoDocMount): Promise<void> {
   syncingId.value = mount.id;
   try {
     const res = await api.devRepoDocs.syncMount(mount.id);
-    toast.success(`Синхронизировано документов: ${res.syncedCount}`);
+    toast.success(t('Синхронизировано документов: {v0}', { v0: res.syncedCount }));
     await loadProjectMounts();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось синхронизировать документацию');
+    toast.error(e instanceof Error ? e.message : t('Не удалось синхронизировать документацию'));
   } finally {
     syncingId.value = null;
   }
@@ -189,13 +190,13 @@ async function createMount(): Promise<void> {
     docsPathDraft.value = 'docs';
     activeMountId.value = res.mount.id;
     if (res.syncError) {
-      toast.warning(`Папка подключена, но синхронизация не прошла: ${res.syncError}`);
+      toast.warning(t('Папка подключена, но синхронизация не прошла: {v0}', { v0: res.syncError }));
     } else {
-      toast.success(`Папка подключена (файлов: ${res.sync?.syncedCount ?? res.mount.fileCount})`);
+      toast.success(t('Папка подключена (файлов: {v0})', { v0: res.sync?.syncedCount ?? res.mount.fileCount }));
     }
     await loadProjectMounts();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось подключить папку репозитория');
+    toast.error(e instanceof Error ? e.message : t('Не удалось подключить папку репозитория'));
   } finally {
     creatingMount.value = false;
   }
@@ -203,18 +204,18 @@ async function createMount(): Promise<void> {
 
 async function removeMount(mount: RepoDocMount): Promise<void> {
   if (!api.devRepoDocs?.deleteMount) return;
-  const ok = await confirmAction(`Отключить папку «${mount.docsPath}» (${mount.branch}) из вики проекта?`, {
-    effect: 'Синхронизированная копия исчезнет из вики. Исходные файлы в Git-репозитории не затрагиваются.',
-    scope: 'Только подключение этой папки в текущем проекте.',
-    undo: 'Папку можно подключить заново в любой момент.',
+  const ok = await confirmAction(t('Отключить папку «{v0}» ({v1}) из вики проекта?', { v0: mount.docsPath, v1: mount.branch }), {
+    effect: t('Синхронизированная копия исчезнет из вики. Исходные файлы в Git-репозитории не затрагиваются.'),
+    scope: t('Только подключение этой папки в текущем проекте.'),
+    undo: t('Папку можно подключить заново в любой момент.'),
   });
   if (!ok) return;
   try {
     await api.devRepoDocs.deleteMount(mount.id);
-    toast.success('Подключение документации удалено');
+    toast.success(t('Подключение документации удалено'));
     await loadProjectMounts();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось отключить папку');
+    toast.error(e instanceof Error ? e.message : t('Не удалось отключить папку'));
   }
 }
 </script>
@@ -222,19 +223,16 @@ async function removeMount(mount: RepoDocMount): Promise<void> {
 <template>
   <section
     class="flex min-h-0 min-w-0 flex-1 flex-col gap-3 overflow-hidden"
-    aria-label="Документация из репозитория"
+    :aria-label="t('Документация из репозитория')"
     data-test="repo-docs-browser"
   >
     <header class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
       <div class="flex min-w-0 flex-wrap items-center gap-2">
         <FolderTree class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <h2 class="truncate text-base font-semibold">
-          Документация из репозитория<template v-if="projectName"> · {{ projectName }}</template>
+        <h2 class="truncate text-base font-semibold"> {{ t('Документация из репозитория') }}<template v-if="projectName"> · {{ projectName }}</template>
         </h2>
         <DevTag small tone="info" data-test="repo-docs-readonly-badge">
-          <Lock class="mr-1 inline size-3" aria-hidden="true" />
-          Только чтение · Источник: репозиторий
-        </DevTag>
+          <Lock class="mr-1 inline size-3" aria-hidden="true" /> {{ t('Только чтение · Источник: репозиторий') }} </DevTag>
       </div>
       <div class="flex flex-wrap items-center gap-1.5">
         <Button
@@ -247,7 +245,7 @@ async function removeMount(mount: RepoDocMount): Promise<void> {
           @click="syncMount(activeMount)"
         >
           <RefreshCw class="size-3.5" :class="syncingId === activeMount.id ? 'animate-spin' : ''" aria-hidden="true" />
-          {{ syncingId === activeMount.id ? 'Синхронизация…' : 'Синхронизировать' }}
+          {{ syncingId === activeMount.id ? t('Синхронизация…') : t('Синхронизировать') }}
         </Button>
         <Button
           v-if="canManage"
@@ -257,35 +255,26 @@ async function removeMount(mount: RepoDocMount): Promise<void> {
           data-test="repo-docs-mount-btn"
           @click="mountDialogOpen = true"
         >
-          <Plus class="size-3.5" aria-hidden="true" />
-          Подключить папку
-        </Button>
+          <Plus class="size-3.5" aria-hidden="true" /> {{ t('Подключить папку') }} </Button>
         <Button size="sm" variant="ghost" class="h-7 text-xs" data-test="repo-docs-close-btn" @click="emit('close')">
-          <BookOpen class="size-3.5" aria-hidden="true" />
-          К вики
-        </Button>
+          <BookOpen class="size-3.5" aria-hidden="true" /> {{ t('К вики') }} </Button>
       </div>
     </header>
 
     <div v-if="loading && !data" class="flex items-center gap-2 p-6 text-sm text-muted-foreground">
-      <Loader2 class="size-4 animate-spin" aria-hidden="true" /> Загружаем документацию репозитория…
-    </div>
+      <Loader2 class="size-4 animate-spin" aria-hidden="true" /> {{ t('Загружаем документацию репозитория…') }} </div>
 
     <div v-else-if="error" role="alert" class="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
       <AlertTriangle class="size-4 shrink-0" aria-hidden="true" />
       <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button size="sm" variant="outline" class="h-7 text-xs" @click="loadProjectMounts">Повторить</Button>
+      <Button size="sm" variant="outline" class="h-7 text-xs" @click="loadProjectMounts">{{ t('Повторить') }}</Button>
     </div>
 
     <div v-else-if="mounts.length === 0" class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground" data-test="repo-docs-empty">
-      <p class="font-medium text-foreground">Папка документации репозитория пока не подключена</p>
-      <p class="mt-1 text-xs">
-        Подключите папку вроде <code class="rounded bg-muted px-1 py-0.5">docs</code> из GitLab, чтобы команда читала актуальный Markdown прямо в вики проекта.
-      </p>
+      <p class="font-medium text-foreground">{{ t('Папка документации репозитория пока не подключена') }}</p>
+      <p class="mt-1 text-xs"> {{ t('Подключите папку вроде') }} <code class="rounded bg-muted px-1 py-0.5">docs</code> {{ t('из GitLab, чтобы команда читала актуальный Markdown прямо в вики проекта.') }} </p>
       <Button v-if="canManage" size="sm" variant="outline" class="mt-3 text-xs" @click="mountDialogOpen = true">
-        <Plus class="size-3.5" aria-hidden="true" />
-        Подключить папку репозитория
-      </Button>
+        <Plus class="size-3.5" aria-hidden="true" /> {{ t('Подключить папку репозитория') }} </Button>
     </div>
 
     <template v-else-if="activeMount">
@@ -308,8 +297,7 @@ async function removeMount(mount: RepoDocMount): Promise<void> {
           <span class="text-muted-foreground">({{ m.branch }})</span>
         </Button>
         <span class="flex-1"></span>
-        <span class="text-xs text-muted-foreground">
-          Обновлено: {{ fmtSyncTime(activeMount.lastSyncedAt) }}
+        <span class="text-xs text-muted-foreground"> {{ t('Обновлено:') }} {{ fmtSyncTime(activeMount.lastSyncedAt) }}
           <template v-if="activeMount.lastSyncedSha"> · {{ activeMount.lastSyncedSha.slice(0, 8) }}</template>
         </span>
         <Button
@@ -318,8 +306,8 @@ async function removeMount(mount: RepoDocMount): Promise<void> {
           variant="ghost"
           size="icon-xs"
           class="rounded border-0 text-muted-foreground hover:bg-muted hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
-          title="Отключить папку"
-          aria-label="Отключить папку документации"
+          :title="t('Отключить папку')"
+          :aria-label="t('Отключить папку документации')"
           data-test="repo-docs-delete-mount-btn"
           @click="removeMount(activeMount)"
         >
@@ -329,10 +317,8 @@ async function removeMount(mount: RepoDocMount): Promise<void> {
 
       <div class="grid min-h-0 flex-1 gap-4 overflow-hidden md:grid-cols-[15rem_minmax(0,1fr)]">
         <!-- Левое дерево файлов только для чтения -->
-        <aside class="min-h-0 overflow-y-auto rounded-lg border border-border bg-card p-2" aria-label="Файлы документации репозитория" data-test="repo-docs-tree">
-          <p v-if="activeMount.tree.length === 0" class="px-2 py-4 text-center text-xs text-muted-foreground">
-            Файлы Markdown не найдены. Нажмите «Синхронизировать».
-          </p>
+        <aside class="min-h-0 overflow-y-auto rounded-lg border border-border bg-card p-2" :aria-label="t('Файлы документации репозитория')" data-test="repo-docs-tree">
+          <p v-if="activeMount.tree.length === 0" class="px-2 py-4 text-center text-xs text-muted-foreground"> {{ t('Файлы Markdown не найдены. Нажмите «Синхронизировать».') }} </p>
           <DevRepoDocsTreeNode
             v-else
             :nodes="activeMount.tree"
@@ -344,18 +330,15 @@ async function removeMount(mount: RepoDocMount): Promise<void> {
         <!-- Правая область чтения Markdown -->
         <article class="flex min-h-0 min-w-0 flex-col overflow-hidden rounded-lg border border-border bg-card" data-test="repo-docs-content">
           <div v-if="fileLoading" class="flex items-center gap-2 p-6 text-sm text-muted-foreground">
-            <Loader2 class="size-4 animate-spin" aria-hidden="true" /> Открываем документ…
-          </div>
+            <Loader2 class="size-4 animate-spin" aria-hidden="true" /> {{ t('Открываем документ…') }} </div>
           <div v-else-if="fileError" role="alert" class="p-4 text-xs text-destructive">{{ fileError }}</div>
-          <div v-else-if="!file" class="p-6 text-center text-xs text-muted-foreground">
-            Выберите документ в дереве слева.
-          </div>
+          <div v-else-if="!file" class="p-6 text-center text-xs text-muted-foreground"> {{ t('Выберите документ в дереве слева.') }} </div>
           <template v-else>
             <div class="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/30 px-4 py-2.5">
               <div class="min-w-0 flex-1">
                 <h3 class="truncate text-base font-semibold">{{ file.title }}</h3>
                 <p class="truncate text-xs text-muted-foreground">
-                  {{ file.filePath }} · ветка {{ file.branch }}
+                  {{ file.filePath }} {{ t('· ветка') }} {{ file.branch }}
                   <template v-if="file.commitSha"> · {{ file.commitSha.slice(0, 8) }}</template>
                 </p>
               </div>
@@ -366,16 +349,12 @@ async function removeMount(mount: RepoDocMount): Promise<void> {
                 class="inline-flex min-h-7 shrink-0 items-center gap-1.5 rounded-md border border-control bg-background px-2.5 py-1 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary focus-visible:focus-ring"
                 data-test="repo-docs-source-link"
               >
-                <ExternalLink class="size-3.5" aria-hidden="true" />
-                Открыть в GitLab
-              </a>
+                <ExternalLink class="size-3.5" aria-hidden="true" /> {{ t('Открыть в GitLab') }} </a>
             </div>
             <div class="min-h-0 flex-1 overflow-y-auto px-5 py-4 text-sm text-foreground">
               <!-- eslint-disable-next-line vue/no-v-html -- Очищено DOMPurify в renderRepoMarkdown -->
               <div class="max-w-3xl break-words" data-test="repo-docs-markdown" v-html="renderedHtml"></div>
-              <p class="mt-6 border-t border-border pt-3 text-xs text-muted-foreground">
-                Только чтение · источник истины — репозиторий. Вносите правки в файле
-                <a :href="file.blobUrl" target="_blank" rel="noopener noreferrer" class="text-primary hover:underline">{{ file.filePath }}</a>.
+              <p class="mt-6 border-t border-border pt-3 text-xs text-muted-foreground"> {{ t('Только чтение · источник истины — репозиторий. Вносите правки в файле') }} <a :href="file.blobUrl" target="_blank" rel="noopener noreferrer" class="text-primary hover:underline">{{ file.filePath }}</a>.
               </p>
             </div>
           </template>
@@ -387,14 +366,12 @@ async function removeMount(mount: RepoDocMount): Promise<void> {
     <Dialog v-model:open="mountDialogOpen">
       <DialogContent class="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Подключить документацию из репозитория</DialogTitle>
-          <DialogDescription>
-            Укажите GitLab-репозиторий, ветку и папку с Markdown-файлами. Содержимое будет отображаться в вики только для чтения.
-          </DialogDescription>
+          <DialogTitle>{{ t('Подключить документацию из репозитория') }}</DialogTitle>
+          <DialogDescription> {{ t('Укажите GitLab-репозиторий, ветку и папку с Markdown-файлами. Содержимое будет отображаться в вики только для чтения.') }} </DialogDescription>
         </DialogHeader>
         <form class="space-y-3 text-xs" @submit.prevent="createMount">
           <div class="space-y-1">
-            <label class="block font-medium" for="repo-docs-url">URL репозитория GitLab</label>
+            <label class="block font-medium" for="repo-docs-url">{{ t('URL репозитория GitLab') }}</label>
             <Input
               id="repo-docs-url"
               v-model="repoUrlDraft"
@@ -407,7 +384,7 @@ async function removeMount(mount: RepoDocMount): Promise<void> {
           </div>
           <div class="grid grid-cols-2 gap-2">
             <div class="space-y-1">
-              <label class="block font-medium" for="repo-docs-branch">Ветка</label>
+              <label class="block font-medium" for="repo-docs-branch">{{ t('Ветка') }}</label>
               <Input
                 id="repo-docs-branch"
                 v-model="branchDraft"
@@ -418,7 +395,7 @@ async function removeMount(mount: RepoDocMount): Promise<void> {
               />
             </div>
             <div class="space-y-1">
-              <label class="block font-medium" for="repo-docs-path">Папка</label>
+              <label class="block font-medium" for="repo-docs-path">{{ t('Папка') }}</label>
               <Input
                 id="repo-docs-path"
                 v-model="docsPathDraft"
@@ -430,11 +407,9 @@ async function removeMount(mount: RepoDocMount): Promise<void> {
             </div>
           </div>
           <DialogFooter>
-            <Button type="button" size="sm" variant="ghost" :disabled="creatingMount" @click="mountDialogOpen = false">
-              Отмена
-            </Button>
+            <Button type="button" size="sm" variant="ghost" :disabled="creatingMount" @click="mountDialogOpen = false"> {{ t('Отмена') }} </Button>
             <Button type="submit" size="sm" :disabled="creatingMount || !repoUrlDraft.trim()" data-test="repo-docs-submit-mount">
-              {{ creatingMount ? 'Подключаем…' : 'Подключить и синхронизировать' }}
+              {{ creatingMount ? t('Подключаем…') : t('Подключить и синхронизировать') }}
             </Button>
           </DialogFooter>
         </form>

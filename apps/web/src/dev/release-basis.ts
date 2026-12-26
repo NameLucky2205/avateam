@@ -8,18 +8,21 @@
 import type { RecordGit, ReleaseState } from '../api';
 import { BLOCKED_BULK_LIMIT } from './board-cards';
 import { taskKey } from './board-git';
+import { i18n, t } from '@/i18n';
 
 /** «Код на проде с 13.12.2026, 14:05»; null — закрывать рано или нечего. */
 export function releaseBasis(release: ReleaseState | null | undefined, when: (iso: string | null) => string): string | null {
   if (!release?.ready) return null;
-  return `Код ${release.kind === 'prod' ? 'на проде' : `на этапе «${release.stage}»`} с ${when(release.since)}`;
+  const where = release.kind === 'prod' ? t('на проде') : t('на этапе «{v0}»', { v0: release.stage });
+  return t('Код {v0} с {v1}', { v0: where, v1: when(release.since) });
 }
 
 /** Код есть, но до последнего этапа не доехал: предупредить перед «Готово». */
 export function earlyCloseWarning(release: ReleaseState | null | undefined): string | null {
   if (!release || release.live) return null;
-  const goal = release.kind === 'prod' ? 'на проде' : `на этапе «${release.stage}»`;
-  return `Код задачи ещё не ${goal}: ${release.reached ? `дошёл до этапа «${release.reached}»` : 'пока никуда не выложен'}.`;
+  const goal = release.kind === 'prod' ? t('на проде') : t('на этапе «{v0}»', { v0: release.stage });
+  const reached = release.reached ? t('дошёл до этапа «{v0}»', { v0: release.reached }) : t('пока никуда не выложен');
+  return t('Код задачи ещё не {v0}: {v1}.', { v0: goal, v1: reached });
 }
 
 /** Предупреждение для одной задачи. Не прочиталось — не мешаем: след в ленте сервер оставит и так. */
@@ -32,9 +35,9 @@ export async function loadEarlyCloseWarning(id: number, load: (id: number) => Pr
 }
 
 export const EARLY_CLOSE_BULK_HELP = {
-  effect: 'Выбранные задачи перейдут в завершающий статус, в ленте тех, чей код ещё не выложен, останется отметка.',
-  scope: 'Все выбранные задачи, а не только те, чей код ещё не выложен.',
-  undo: 'Статус каждой задачи возвращается вручную.',
+  effect: i18n('Выбранные задачи перейдут в завершающий статус, в ленте тех, чей код ещё не выложен, останется отметка.'),
+  scope: i18n('Все выбранные задачи, а не только те, чей код ещё не выложен.'),
+  undo: i18n('Статус каждой задачи возвращается вручную.'),
 };
 
 /** Выбранные задачи, чей код ещё не на последнем этапе; большой выбор не проверяем — как и блокеры. */
@@ -46,5 +49,8 @@ export async function findEarlyCloses(ids: readonly number[], load: (id: number)
 
 export function earlyCloseBulkQuestion(ids: readonly number[]): string {
   const list = ids.map((id) => taskKey(id)).join(', ');
-  return `${ids.length === 1 ? `Код задачи ${list} ещё не выложен до конца.` : `Код задач ${list} ещё не выложен до конца.`}\n\nВсё равно завершить выбранное?`;
+  const head = ids.length === 1
+    ? t('Код задачи {v0} ещё не выложен до конца.', { v0: list })
+    : t('Код задач {v0} ещё не выложен до конца.', { v0: list });
+  return `${head}\n\n${t('Всё равно завершить выбранное?')}`;
 }

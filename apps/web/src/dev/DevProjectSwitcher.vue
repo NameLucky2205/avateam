@@ -16,7 +16,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Archive, ChevronDown, ChevronRight, FolderTree, GlassIcon, LayoutGrid, Lock, MoreHorizontal, Pencil, Plus, Star } from '@/components/icons';
 import DevProductStrip from './DevProductStrip.vue';
 import DevProjectLogo from './DevProjectLogo.vue';
-import { NO_PROJECT, openBoardsOf, projectsUnderProducts, type BoardGroup } from './board-groups';
+import { groupDisplayName, NO_PROJECT, openBoardsOf, projectsUnderProducts, type BoardGroup } from './board-groups';
 import {
   assignFolder, folderNames, moveInOrder, projectKey, projectsByFolder, projectsInPersonalOrder, toggleKey,
 } from './board-prefs';
@@ -25,6 +25,7 @@ import {
   setCollapsedFolders, setFavProjects, setProjectFolders, setProjectOrder,
 } from './board-prefs-store';
 import type { ProductScope, ProductStrip } from './product-scope';
+import { t as tr } from '@/i18n';
 
 const props = defineProps<{
   /** Подпись на кнопке: текущий проект. */
@@ -133,15 +134,15 @@ function moveToFolder(group: string, folder: string): void {
 /** Спросить имя папки: существующие подсказываем, новую разрешаем набрать. */
 async function askFolder(group: string): Promise<void> {
   const hint = existingFolders.value.length
-    ? `Уже есть: ${existingFolders.value.join(', ')}\n`
+    ? tr('Уже есть: {v0}\n', { v0: existingFolders.value.join(', ') })
     : '';
   const current = projectFolders.value[keyOfGroup(group)] ?? '';
   const name = await openPromptDialog({
-    title: `Папка для «${group}»`,
-    message: `${hint}Укажите название папки. Пустая строка — вынуть из папки.`,
+    title: tr('Папка для «{v0}»', { v0: group }),
+    message: tr('{v0}Укажите название папки. Пустая строка — вынуть из папки.', { v0: hint }),
     defaultValue: current,
-    placeholder: 'Название папки',
-    confirmLabel: 'Сохранить',
+    placeholder: tr('Название папки'),
+    confirmLabel: tr('Сохранить'),
   });
   if (name == null) return;
   moveToFolder(group, name);
@@ -150,10 +151,10 @@ async function askFolder(group: string): Promise<void> {
 /** Переименовать папку целиком — вместе со всеми её проектами. */
 async function renameFolder(name: string): Promise<void> {
   const next = await openPromptDialog({
-    title: `Переименовать папку «${name}»`,
-    message: 'Введите новое название папки:',
+    title: tr('Переименовать папку «{v0}»', { v0: name }),
+    message: tr('Введите новое название папки:'),
     defaultValue: name,
-    confirmLabel: 'Сохранить',
+    confirmLabel: tr('Сохранить'),
   });
   if (next == null) return;
   const target = next.trim();
@@ -195,10 +196,10 @@ function onProjectDrop(): void {
         size="xs"
         data-test="project-switcher"
         class="min-w-0 max-w-64 shrink-0 gap-1 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-        :aria-label="`Проект: ${title}. Сменить проект`"
-        :title="`Проект: ${title}`"
+        :aria-label="tr('Проект: {v0}. Сменить проект', { v0: title })"
+        :title="tr('Проект: {v0}', { v0: title })"
       >
-        <span class="shrink-0 text-muted-foreground">Проект:</span>
+        <span class="shrink-0 text-muted-foreground">{{ tr('Проект:') }}</span>
         <DevProjectLogo v-if="currentLogoUrl" :name="title" :logo-url="currentLogoUrl" variant="tiny" data-test="project-switcher-logo" />
         <span class="truncate" data-test="project-switcher-title">{{ title }}</span>
         <ChevronDown class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
@@ -209,7 +210,7 @@ function onProjectDrop(): void {
       class="flex max-h-[min(70vh,var(--reka-popover-content-available-height))] w-80 max-w-[calc(100vw-1rem)] flex-col overflow-hidden p-0"
     >
       <!-- Подпись — на вложенном блоке: общее окно атрибуты внутрь не передаёт. -->
-      <div role="group" aria-label="Выбор проекта" data-test="project-switcher-list" class="flex min-h-0 flex-1 flex-col">
+      <div role="group" :aria-label="tr('Выбор проекта')" data-test="project-switcher-list" class="flex min-h-0 flex-1 flex-col">
       <DevProductStrip v-if="strip" class="border-b border-border p-2" :strip="strip" :scope="scope" @pick="(s) => emit('scope', s)" />
       <div class="px-1.5 pt-1.5">
         <Button
@@ -221,15 +222,13 @@ function onProjectDrop(): void {
           :class="projectId == null && !looseOpen && !archiveOpen
             ? 'bg-muted font-medium text-foreground hover:bg-muted'
             : 'font-normal text-muted-foreground hover:bg-muted/60 hover:text-foreground'"
-          title="Разбор и вики по всем проектам сразу"
+          :title="tr('Разбор и вики по всем проектам сразу')"
           @click="act(() => emit('pick', null))"
-        >Все проекты</Button>
+        >{{ tr('Все проекты') }}</Button>
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto overscroll-contain px-1.5 pb-1 pt-2">
         <template v-if="favGroups.length > 0">
-          <div class="px-1.5 pb-1 text-xs font-medium text-muted-foreground">
-            Избранные
-          </div>
+          <div class="px-1.5 pb-1 text-xs font-medium text-muted-foreground"> {{ tr('Избранные') }} </div>
           <div
             v-for="g in favGroups"
             :key="`fav-${g.name}`"
@@ -251,18 +250,18 @@ function onProjectDrop(): void {
               @click="pick(g)"
             >
               <DevProjectLogo :name="g.name" :logo-url="g.logoUrl" variant="letter" />
-              <span class="min-w-0 flex-1 truncate">{{ g.name }}</span>
+              <span class="min-w-0 flex-1 truncate">{{ groupDisplayName(g.name) }}</span>
               <!-- Избранный проект, у которого закрыли все доски, не исчезает
                    молча: он остаётся на виду с пометкой, куда уехал. -->
               <span
                 v-if="isArchivedGroup(g.name)"
                 class="shrink-0 rounded bg-muted px-1 text-xs uppercase tracking-wide text-muted-foreground"
-                title="У проекта не осталось открытых досок — он в архиве"
-              >архив</span>
+                :title="tr('У проекта не осталось открытых досок — он в архиве')"
+              >{{ tr('архив') }}</span>
               <span
                 class="grid size-6 shrink-0 cursor-pointer place-items-center rounded text-status-warning-icon hover:bg-muted"
-                title="Убрать из избранного"
-                aria-label="Убрать из избранного"
+                :title="tr('Убрать из избранного')"
+                :aria-label="tr('Убрать из избранного')"
                 role="button"
                 tabindex="0"
                 @keydown.enter.self.prevent="toggleFav(g.name)"
@@ -279,34 +278,30 @@ function onProjectDrop(): void {
                   variant="ghost"
                   size="icon-xs"
                   class="absolute right-1 top-1/2 size-5 -translate-y-1/2 rounded border-0 p-0 text-muted-foreground opacity-60 hover:bg-muted hover:text-foreground hover:opacity-100 motion-safe:active:-translate-y-1/2 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                  :aria-label="`Действия с проектом «${g.name}»`"
+                  :aria-label="tr('Действия с проектом «{v0}»', { v0: groupDisplayName(g.name) })"
                   @click.stop
                 >
                   <MoreHorizontal class="size-3.5" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" class="w-52">
-                <DropdownMenuLabel class="truncate">{{ g.name }}</DropdownMenuLabel>
+                <DropdownMenuLabel class="truncate">{{ groupDisplayName(g.name) }}</DropdownMenuLabel>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem v-if="canSetVisibility(g.name)" @click="act(() => emit('visibility', g.name))">
-                  <Lock class="size-3.5" /> Видимость проекта
-                </DropdownMenuItem>
+                  <Lock class="size-3.5" /> {{ tr('Видимость проекта') }} </DropdownMenuItem>
                 <DropdownMenuItem v-if="g.projectId != null" data-test="project-open-card" @click="act(() => emit('open-card', g.projectId!))">
-                  <LayoutGrid class="size-3.5" /> Карточка проекта
-                </DropdownMenuItem>
+                  <LayoutGrid class="size-3.5" /> {{ tr('Карточка проекта') }} </DropdownMenuItem>
                 <DropdownMenuItem v-if="g.name !== NO_PROJECT" @click="act(() => emit('rename', g.name))">
-                  <Pencil class="size-3.5" /> Переименовать
-                </DropdownMenuItem>
+                  <Pencil class="size-3.5" /> {{ tr('Переименовать') }} </DropdownMenuItem>
                 <DropdownMenuItem @click="toggleFav(g.name)">
-                  <Star class="size-3.5" /> Убрать из избранного
-                </DropdownMenuItem>
+                  <Star class="size-3.5" /> {{ tr('Убрать из избранного') }} </DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </div>
         </template>
 
         <div class="flex items-center gap-1 px-1.5 pb-1 pt-1.5 text-xs font-medium text-muted-foreground">
-          <span class="flex-1">Проекты</span>
+          <span class="flex-1">{{ tr('Проекты') }}</span>
           <!-- Проект заводится здесь, а не вписыванием « · » в имя доски:
                прежде это был единственный способ, и он ниоткуда не следовал. -->
           <Button
@@ -314,8 +309,8 @@ function onProjectDrop(): void {
             variant="ghost"
             size="icon-xs"
             class="size-5 shrink-0 rounded border-0 p-0 text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-            title="Новый проект"
-            aria-label="Новый проект"
+            :title="tr('Новый проект')"
+            :aria-label="tr('Новый проект')"
             @click="act(() => emit('create'))"
           >
             <Plus class="size-3.5" />
@@ -337,7 +332,7 @@ function onProjectDrop(): void {
               variant="ghost"
               size="xs"
               class="h-auto min-w-0 flex-1 justify-start gap-1 rounded border-0 px-0 py-0 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
-              :title="isCollapsed(f.name) ? 'Развернуть папку' : 'Свернуть папку'"
+              :title="isCollapsed(f.name) ? tr('Развернуть папку') : tr('Свернуть папку')"
               @click="toggleFolder(f.name)"
             >
               <ChevronRight v-if="isCollapsed(f.name)" class="size-3 shrink-0" aria-hidden="true" />
@@ -350,8 +345,8 @@ function onProjectDrop(): void {
               variant="ghost"
               size="icon-xs"
               class="size-6 shrink-0 rounded border-0 p-0 text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3"
-              title="Переименовать папку"
-              :aria-label="`Переименовать папку «${f.name}»`"
+              :title="tr('Переименовать папку')"
+              :aria-label="tr('Переименовать папку «{v0}»', { v0: f.name })"
               @click.stop="act(() => renameFolder(f.name))"
             >
               <Pencil class="size-3" />
@@ -362,14 +357,14 @@ function onProjectDrop(): void {
             <template v-for="g in f.projects" :key="g.name">
             <div
               v-if="f.headings.has(g.name)" class="mt-1 truncate px-2 py-0.5 text-xs font-medium text-muted-foreground"
-              data-test="product-heading" :title="`Продукт «${f.headings.get(g.name)}»`"
+              data-test="product-heading" :title="tr('Продукт «{v0}»', { v0: f.headings.get(g.name) })"
             >{{ f.headings.get(g.name) }}</div>
             <div
               class="group/proj relative mb-0.5"
               :class="f.name ? 'pl-2' : ''"
               :style="f.depths.get(g.name) ? { marginLeft: `${Math.min(f.depths.get(g.name)!, 4) * 12}px` } : undefined"
               :data-depth="f.depths.get(g.name) ?? 0"
-              :title="f.depths.get(g.name) ? 'Вложенный проект' : undefined"
+              :title="f.depths.get(g.name) ? tr('Вложенный проект') : undefined"
             >
           <Button
             type="button"
@@ -387,15 +382,15 @@ function onProjectDrop(): void {
             @click="pick(g)"
           >
             <DevProjectLogo :name="g.name" :logo-url="g.logoUrl" variant="letter" />
-            <span class="min-w-0 flex-1 truncate">{{ g.name }}</span>
+            <span class="min-w-0 flex-1 truncate">{{ groupDisplayName(g.name) }}</span>
             <!-- Это число досок, а не задач: без подписи его читали как
                  количество задач проекта (жучок №135). Только открытых —
                  столько же, сколько в списке досок рядом: закрытые
                  живут в «Архиве» (GitLab #138). -->
             <span
               class="text-xs text-muted-foreground"
-              :title="`Открытых досок в проекте: ${openBoardsOf(g.boards).length}. Закрытые — в «Архиве»`"
-              :aria-label="`открытых досок: ${openBoardsOf(g.boards).length}`"
+              :title="tr('Открытых досок в проекте: {v0}. Закрытые — в «Архиве»', { v0: openBoardsOf(g.boards).length })"
+              :aria-label="tr('открытых досок: {v0}', { v0: openBoardsOf(g.boards).length })"
             >{{ openBoardsOf(g.boards).length }}</span>
           </Button>
 
@@ -414,44 +409,39 @@ function onProjectDrop(): void {
                 variant="ghost"
                 size="icon-xs"
                 class="absolute right-1 top-1/2 size-5 -translate-y-1/2 rounded border-0 p-0 text-muted-foreground opacity-60 transition-opacity hover:bg-muted hover:text-foreground hover:opacity-100 motion-safe:active:-translate-y-1/2 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Действия с проектом"
-                :aria-label="`Действия с проектом «${g.name}»`"
+                :title="tr('Действия с проектом')"
+                :aria-label="tr('Действия с проектом «{v0}»', { v0: groupDisplayName(g.name) })"
                 @click.stop
               >
                 <MoreHorizontal class="size-3.5" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" class="w-52">
-              <DropdownMenuLabel class="truncate">{{ g.name }}</DropdownMenuLabel>
+              <DropdownMenuLabel class="truncate">{{ groupDisplayName(g.name) }}</DropdownMenuLabel>
               <DropdownMenuSeparator />
               <DropdownMenuItem v-if="canSetVisibility(g.name)" @click="act(() => emit('visibility', g.name))">
-                <Lock class="size-3.5" /> Видимость проекта
-              </DropdownMenuItem>
+                <Lock class="size-3.5" /> {{ tr('Видимость проекта') }} </DropdownMenuItem>
               <DropdownMenuItem v-if="g.projectId != null" data-test="project-open-card" @click="act(() => emit('open-card', g.projectId!))">
-                <LayoutGrid class="size-3.5" /> Карточка проекта
-              </DropdownMenuItem>
+                <LayoutGrid class="size-3.5" /> {{ tr('Карточка проекта') }} </DropdownMenuItem>
               <DropdownMenuItem v-if="g.name !== NO_PROJECT" @click="act(() => emit('rename', g.name))">
-                <Pencil class="size-3.5" /> Переименовать
-              </DropdownMenuItem>
+                <Pencil class="size-3.5" /> {{ tr('Переименовать') }} </DropdownMenuItem>
               <DropdownMenuItem @click="toggleFav(g.name)">
-                <Star class="size-3.5" /> {{ isFavProject(g.name) ? 'Убрать из избранного' : 'В избранное' }}
+                <Star class="size-3.5" /> {{ isFavProject(g.name) ? tr('Убрать из избранного') : tr('В избранное') }}
               </DropdownMenuItem>
               <!-- Папка — личная группировка списка; проект можно и просто
                    перетащить на её заголовок. -->
               <DropdownMenuItem @click="act(() => askFolder(g.name))">
                 <FolderTree class="size-3.5" />
-                {{ projectFolders[keyOfGroup(g.name)] ? 'Переложить в папку' : 'В папку…' }}
+                {{ projectFolders[keyOfGroup(g.name)] ? tr('Переложить в папку') : tr('В папку…') }}
               </DropdownMenuItem>
               <DropdownMenuItem
                 v-if="projectFolders[keyOfGroup(g.name)]"
                 @click="moveToFolder(g.name, '')"
               >
-                <FolderTree class="size-3.5" /> Вынуть из папки
-              </DropdownMenuItem>
+                <FolderTree class="size-3.5" /> {{ tr('Вынуть из папки') }} </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem v-if="canManageGroup(g.name)" class="text-destructive" @click="act(() => emit('archive', g.name))">
-                <Archive class="size-3.5" /> Перенести в архив
-              </DropdownMenuItem>
+                <Archive class="size-3.5" /> {{ tr('Перенести в архив') }} </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
             </div>
@@ -480,8 +470,8 @@ function onProjectDrop(): void {
           @click="act(() => emit('open-archive'))"
         >
           <GlassIcon name="archive" :size="18" />
-          <span class="min-w-0 flex-1 truncate">Архив</span>
-          <span class="text-xs text-muted-foreground" :title="`Закрытых досок: ${archivedCount}`">{{ archivedCount }}</span>
+          <span class="min-w-0 flex-1 truncate">{{ tr('Архив') }}</span>
+          <span class="text-xs text-muted-foreground" :title="tr('Закрытых досок: {v0}', { v0: archivedCount })">{{ archivedCount }}</span>
         </Button>
       </div>
       </div>

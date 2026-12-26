@@ -10,6 +10,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { folderMeta } from './mail-types';
 import { moveTargetsExcept } from './mail-labels';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   current?: MailFolderKey | null;
@@ -27,7 +28,7 @@ const targets = () => moveTargetsExcept(props.current);
       <slot />
     </DropdownMenuTrigger>
     <DropdownMenuContent :align="align ?? 'end'" class="w-48">
-      <DropdownMenuLabel>Переместить в</DropdownMenuLabel>
+      <DropdownMenuLabel>{{ t('Переместить в') }}</DropdownMenuLabel>
       <DropdownMenuSeparator />
       <DropdownMenuItem
         v-for="t in targets()"

@@ -5,6 +5,7 @@ import { api } from '../api';
 import { confirmAction } from '@/lib/action-help';
 import { toast } from '@/components/ui/sonner';
 import { CLOSE_WITH_CHILDREN_HELP, withOpenChildrenConsent } from '../records/open-children-consent';
+import { t } from '@/i18n';
 
 interface AskDialog { ask: (id: number) => Promise<boolean> }
 
@@ -29,7 +30,7 @@ export function useCompleteTask(dialog: Ref<AskDialog | null>, done: () => Promi
       );
       if (closed) await done();
     } catch (e) {
-      if (asked === dialog.value) toast.error(e instanceof Error ? e.message : 'Не удалось завершить задачу');
+      if (asked === dialog.value) toast.error(e instanceof Error ? e.message : t('Не удалось завершить задачу'));
     } finally {
       completing.value = false;
       await nextTick();

@@ -1,6 +1,7 @@
 import { api, type MailConvertInput, type MailConvertResult } from '../api';
 import { currentUser } from '../auth';
 import { newIdempotencyKey } from '../records/single-flight';
+import { t } from '@/i18n';
 
 const STORAGE_KEY = 'avateam.mail.conversions.v1';
 const DAY = 24 * 60 * 60 * 1000;
@@ -53,7 +54,7 @@ export function conversionRequest() {
     const userId = currentUser.value?.id;
     const signature = JSON.stringify([userId, messageId, input], Object.keys(input).sort());
     const hash = await fingerprint(signature);
-    if (!userId || currentUser.value?.id !== userId) throw new Error('Пользователь изменился. Откройте письмо заново.');
+    if (!userId || currentUser.value?.id !== userId) throw new Error(t('Пользователь изменился. Откройте письмо заново.'));
     const commands = hash ? pending : local;
     const id = hash ?? signature;
     const now = Date.now();

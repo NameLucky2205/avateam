@@ -1,7 +1,7 @@
 import { createHash, randomBytes } from 'node:crypto';
 import { bypassQuery, type Db } from '../db.js';
 import { avatarMetadata } from '../user-avatar-meta.js';
-import type { AvatarDisplaySize } from '@avateam/shared';
+import { normalizeLocale, type AvatarDisplaySize, type Locale } from '@avateam/shared';
 
 // Серверные сессии. Клиент получает «сырой» токен один раз (при логине), в БД
 // лежит только его sha256 — поиск идёт по хешу. Срок жизни — SESSION_TTL_DAYS.
@@ -46,6 +46,7 @@ export interface SessionUser {
   permissionRoleId?: number | null;
   permissionRoleKey?: string | null;
   permissionRoleName?: string | null;
+  locale?: Locale | null;
 }
 
 /** sha256 токена в hex — то, что хранится и ищется в sessions.token_hash. */
@@ -85,7 +86,8 @@ export async function findSession(raw: string): Promise<SessionUser | null> {
       `SELECT s.id AS session_id, s.account_id, s.user_id, s.expires_at, s.last_seen_at,
               u.login, (u.name || ' ' || u.surname) AS name, u.status, u.role, u.is_staff,
               u.avatar_hash, u.avatar_version, u.avatar_display_size,
-              u.permission_role_id, pr.key AS permission_role_key, pr.name AS permission_role_name
+              u.permission_role_id, pr.key AS permission_role_key, pr.name AS permission_role_name,
+              u.locale
          FROM sessions s
          JOIN users u ON u.id = s.user_id
          LEFT JOIN permission_roles pr ON pr.id = u.permission_role_id AND pr.account_id = u.account_id
@@ -98,6 +100,7 @@ export async function findSession(raw: string): Promise<SessionUser | null> {
       login: string; name: string; status: string; role: Role; is_staff: boolean;
       avatar_hash?: string | null; avatar_version?: number; avatar_display_size?: AvatarDisplaySize;
       permission_role_id?: number | null; permission_role_key?: string | null; permission_role_name?: string | null;
+      locale?: string | null;
     }
     | undefined;
 
@@ -131,6 +134,7 @@ export async function findSession(raw: string): Promise<SessionUser | null> {
     permissionRoleId: row.permission_role_id != null ? Number(row.permission_role_id) : null,
     permissionRoleKey: row.permission_role_key ?? null,
     permissionRoleName: row.permission_role_name ?? null,
+    locale: normalizeLocale(row.locale),
   };
 }
 

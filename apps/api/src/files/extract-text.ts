@@ -6,6 +6,7 @@
 // возвращаем пустую строку, и разбор честно ничего не найдёт.
 
 import { inflateRawSync } from 'node:zlib';
+import { t } from '@avateam/shared';
 
 /*
  * Предел распаковки DOCX — на все части документа вместе.
@@ -142,7 +143,7 @@ export async function textFromPdf(buf: Buffer, options: { maxPages?: number } = 
   // Предел — до чтения страниц: сверка ждёт ответа синхронно (compare/types.ts).
   if (options.maxPages !== undefined && doc.numPages > options.maxPages) {
     await doc.destroy();
-    throw Object.assign(new Error(`В PDF ${doc.numPages} страниц — больше ${options.maxPages}`), { name: PDF_PAGE_LIMIT_ERROR });
+    throw Object.assign(new Error(t('В PDF {v0} страниц — больше {v1}', { v0: doc.numPages, v1: options.maxPages })), { name: PDF_PAGE_LIMIT_ERROR });
   }
 
   const pages: string[] = [];

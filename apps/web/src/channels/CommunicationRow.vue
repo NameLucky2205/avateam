@@ -10,6 +10,7 @@ import {
   COMMUNICATION_CHANNELS, communicationAnsweredBy, communicationClientName, communicationHasRecording, communicationRecordCaption, communicationRecordLabels,
   communicationSummary, exactCommunicationTime, processingLabel, shortCommunicationTime, visibleCommunicationResult,
 } from './communication-view';
+import { t } from '@/i18n';
 
 const props = defineProps<{ entry: CommunicationQueueEntry; busy?: boolean; showProcessing?: boolean }>();
 const emit = defineEmits<{
@@ -22,7 +23,7 @@ const emit = defineEmits<{
 
 const channel = computed(() => COMMUNICATION_CHANNELS.find((item) => item.key === props.entry.channel));
 const channelIcon = computed(() => CHANNEL_ICONS[props.entry.channel] ?? MessageSquare);
-const channelText = computed(() => `${channel.value?.label ?? 'Обращение'}, ${props.entry.direction === 'in' ? 'входящее' : 'исходящее'}`);
+const channelText = computed(() => `${channel.value ? t(channel.value.label) : t('Обращение')}, ${props.entry.direction === 'in' ? t('входящее') : t('исходящее')}`);
 const client = computed(() => communicationClientName(props.entry));
 const clientDetails = computed(() => [props.entry.companyTitle, props.entry.bot?.title].filter(Boolean).join(' · '));
 const summary = computed(() => communicationSummary(props.entry));
@@ -73,7 +74,7 @@ function openFromRow(): void {
         <Badge v-if="showProcessing" variant="secondary" class="shrink-0 whitespace-nowrap text-xs">{{ processingLabel(entry.processing.status) }}</Badge>
         <span v-if="result" class="shrink-0 whitespace-nowrap rounded-md border px-1.5 py-px text-xs font-medium" :class="result.tone">{{ result.label }}</span>
         <span class="truncate" :title="entry.text">{{ summary }}</span>
-        <span v-if="hasRecording" class="shrink-0 whitespace-nowrap rounded-md border border-border px-1.5 py-px text-xs text-muted-foreground" title="Запись разговора сохранена — откройте подробности, чтобы прослушать" data-test="row-has-recording">есть запись</span>
+        <span v-if="hasRecording" class="shrink-0 whitespace-nowrap rounded-md border border-border px-1.5 py-px text-xs text-muted-foreground" :title="t('Запись разговора сохранена — откройте подробности, чтобы прослушать')" data-test="row-has-recording">{{ t('есть запись') }}</span>
       </p>
       <p class="mt-1 flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground lg:flex-nowrap">
         <Button
@@ -85,11 +86,11 @@ function openFromRow(): void {
         >{{ recordLabel }}</Button>
         <span v-if="caption" class="min-w-0 shrink-[10] truncate" :title="caption">· {{ caption }}</span>
         <span v-if="entry.ticketStatus" class="shrink-0">· {{ entry.ticketStatus.title }}</span>
-        <span class="inline-flex min-w-0 max-w-48 items-center gap-1 lg:shrink-0" :title="assignees ? `Ответственный: ${assignees}` : 'Ответственный не назначен'">
-          · <UserRound class="size-3 shrink-0" aria-hidden="true" /><span class="truncate">{{ assignees || 'Не назначен' }}</span>
+        <span class="inline-flex min-w-0 max-w-48 items-center gap-1 lg:shrink-0" :title="assignees ? t('Ответственный: {v0}', { v0: assignees }) : t('Ответственный не назначен')">
+          · <UserRound class="size-3 shrink-0" aria-hidden="true" /><span class="truncate">{{ assignees || t('Не назначен') }}</span>
         </span>
         <span v-if="answeredBy" class="shrink-0">· {{ answeredBy }}</span>
-        <span v-if="showProcessing && entry.processing.handledBy" class="shrink-0">· обработал {{ entry.processing.handledBy.name }}</span>
+        <span v-if="showProcessing && entry.processing.handledBy" class="shrink-0">{{ t('· обработал') }} {{ entry.processing.handledBy.name }}</span>
       </p>
     </div>
 

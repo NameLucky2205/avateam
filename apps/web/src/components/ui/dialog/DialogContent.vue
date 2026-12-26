@@ -13,6 +13,7 @@ import {
 import { BrandEdge } from '@avateam/design-kit/vue';
 import { X } from '@/components/icons';
 import { cn } from '@/lib/utils';
+import { t } from '@/i18n';
 
 // description — скрытое описание для скринридеров (убирает a11y-warning reka,
 // когда явного DialogDescription нет). Можно переопределить осмысленным текстом.
@@ -53,13 +54,13 @@ const forwarded = useForwardPropsEmits(delegated, emits);
       )"
     >
       <BrandEdge class="pointer-events-none absolute inset-x-0 top-0" />
-      <DialogDescription class="sr-only">{{ props.description ?? 'Диалоговое окно' }}</DialogDescription>
+      <DialogDescription class="sr-only">{{ props.description ?? t('Диалоговое окно') }}</DialogDescription>
       <slot />
       <DialogClose
         class="absolute right-3.5 top-3.5 rounded-lg p-1.5 text-muted-foreground transition-colors motion-hover hover:bg-muted hover:text-foreground outline-none focus-visible:focus-ring disabled:pointer-events-none cursor-pointer"
       >
         <X class="size-4" />
-        <span class="sr-only">Закрыть</span>
+        <span class="sr-only">{{ t('Закрыть') }}</span>
       </DialogClose>
     </DialogContent>
   </DialogPortal>

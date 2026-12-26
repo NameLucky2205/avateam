@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import type { BoardCard, BoardSprint } from '../api';
 import { boardCardKey } from './board-cards';
 import { decisionText } from './sprint-close-plan';
+import { t } from '@/i18n';
 
 const props = defineProps<{ sprint: BoardSprint; sprints: readonly BoardSprint[]; cards: readonly BoardCard[]; taskKey: string | null }>();
 
@@ -19,8 +20,7 @@ const rows = computed(() => {
 
 <template>
   <details class="basis-full" :data-test="`sprint-decisions-${sprint.id}`">
-    <summary class="inline-flex min-h-6 cursor-pointer items-center rounded text-muted-foreground outline-none hover:text-foreground focus-visible:focus-ring">
-      Решения по задачам · {{ rows.length }}
+    <summary class="inline-flex min-h-6 cursor-pointer items-center rounded text-muted-foreground outline-none hover:text-foreground focus-visible:focus-ring"> {{ t('Решения по задачам ·') }} {{ rows.length }}
     </summary>
     <ul class="mt-1 flex flex-col gap-1">
       <li v-for="r in rows" :key="r.id" class="flex flex-wrap gap-x-2">

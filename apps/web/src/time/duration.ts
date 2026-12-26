@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 // Ввод длительности одной строкой: «1:30», «1ч30м», «90», «1,5ч».
 //
 // Два числовых поля со стрелочками человек заполняет в четыре действия — клик,
@@ -11,8 +12,10 @@
 export const MAX_DURATION_MINUTES = 7 * 24 * 60;
 
 /** Часы: ч, час, часа, часов, h, hour, hours. */
+// i18n-ignore: duration parser unit regex fragment (RU + EN)
 const HOURS_UNIT = '(?:ч(?:ас(?:а|ов)?)?|h(?:ours?)?)';
 /** Минуты: м, мин, минут(а/ы/у), m, min, minute(s). */
+// i18n-ignore: duration parser unit regex fragment (RU + EN)
 const MINUTES_UNIT = '(?:м(?:ин(?:ут(?:а|ы|у)?)?)?|m(?:in(?:utes?)?)?)';
 const NUMBER = '(\\d+(?:\\.\\d+)?)';
 
@@ -80,13 +83,13 @@ export function parseDuration(input: string): number | null {
  * ней человек сверяет, что его поняли.
  */
 export function formatMinutes(minutes: number): string {
-  if (!Number.isFinite(minutes) || minutes <= 0) return '0 мин';
+  if (!Number.isFinite(minutes) || minutes <= 0) return t('0 мин');
   const whole = Math.round(minutes);
   const hours = Math.floor(whole / 60);
   const rest = whole % 60;
-  if (hours && rest) return `${hours} ч ${rest} мин`;
-  if (hours) return `${hours} ч`;
-  return `${rest} мин`;
+  if (hours && rest) return t('{v0} ч {v1} мин', { v0: hours, v1: rest });
+  if (hours) return t('{v0} ч', { v0: hours });
+  return t('{v0} мин', { v0: rest });
 }
 
 /** Предел примечания к времени — как MAX_TIME_NOTE на сервере (time-rules.ts). */

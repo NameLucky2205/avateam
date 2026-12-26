@@ -14,6 +14,7 @@ import { AlertTriangle, ArrowLeft, Bot, Check, ExternalLink, ListFilter, Loader2
 import DevSelect from './DevSelect.vue';
 import DevTag from './DevTag.vue';
 import { severityTone, typeMark } from './dev-tones';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   runId: number;
@@ -51,7 +52,7 @@ async function load(): Promise<void> {
     const res = await api.devAgentRuns.get(props.runId);
     if (seq === loadSeq) run.value = res.run;
   } catch (e) {
-    if (seq === loadSeq) error.value = e instanceof Error ? e.message : 'Не удалось загрузить прогон агента';
+    if (seq === loadSeq) error.value = e instanceof Error ? e.message : t('Не удалось загрузить прогон агента');
   } finally {
     if (seq === loadSeq) loading.value = false;
   }
@@ -75,11 +76,11 @@ const triagedItems = computed(() => filtered.value.filter((f) => f.verdict !== '
 const filterChips = computed(() => {
   const c = run.value?.counts ?? { total: 0, pending: 0, accepted: 0, rejected: 0, merged: 0 };
   return [
-    { key: 'all' as const, label: `Все · ${c.total}` },
-    { key: 'pending' as const, label: `Ждут разбора · ${c.pending}` },
-    { key: 'accepted' as const, label: `Приняты · ${c.accepted}` },
-    { key: 'rejected' as const, label: `Отклонены · ${c.rejected}` },
-    { key: 'merged' as const, label: `Склеены · ${c.merged}` },
+    { key: 'all' as const, label: t('Все · {v0}', { v0: c.total }) },
+    { key: 'pending' as const, label: t('Ждут разбора · {v0}', { v0: c.pending }) },
+    { key: 'accepted' as const, label: t('Приняты · {v0}', { v0: c.accepted }) },
+    { key: 'rejected' as const, label: t('Отклонены · {v0}', { v0: c.rejected }) },
+    { key: 'merged' as const, label: t('Склеены · {v0}', { v0: c.merged }) },
   ];
 });
 
@@ -95,15 +96,15 @@ function formatRunDate(iso: string): string {
 
 function formatDuration(sec: number | null): string {
   if (sec == null || sec <= 0) return '';
-  if (sec < 60) return `${sec} сек`;
+  if (sec < 60) return t('{v0} сек', { v0: sec });
   const mins = Math.round(sec / 60);
-  return `${mins} мин`;
+  return t('{v0} мин', { v0: mins });
 }
 
 function formatTokens(tokens: number): string {
   if (tokens <= 0) return '—';
-  if (tokens >= 1000) return `${Math.round(tokens / 1000)} тыс. токенов`;
-  return `${tokens} токенов`;
+  if (tokens >= 1000) return t('{v0} тыс. токенов', { v0: Math.round(tokens / 1000) });
+  return t('{v0} токенов', { v0: tokens });
 }
 
 const headerSubtitle = computed(() => {
@@ -113,9 +114,10 @@ const headerSubtitle = computed(() => {
   if (run.value.versionLabel) parts.push(run.value.versionLabel);
   if (run.value.screensChecked > 0) {
     const dur = formatDuration(run.value.durationSec);
-    parts.push(`проверено ${run.value.screensChecked} экранов${dur ? ` за ${dur}` : ''}`);
+    const durSuffix = dur ? t(' за {v0}', { v0: dur }) : '';
+    parts.push(t('проверено {v0} экранов{v1}', { v0: run.value.screensChecked, v1: durSuffix }));
   }
-  parts.push(`найдено ${run.value.counts.total} задач`);
+  parts.push(t('найдено {v0} задач', { v0: run.value.counts.total }));
   return parts.join(' · ');
 });
 
@@ -136,24 +138,24 @@ const safeRecordingUrl = computed(() => {
 });
 
 function findingStepText(f: AgentRunFinding): string {
-  const parts = [run.value?.agentName || 'QA-агент'];
+  const parts = [run.value?.agentName || t('QA-агент')];
   if (f.stepNumber != null) {
-    const total = run.value?.screensChecked ? ` из ${run.value.screensChecked}` : '';
-    parts.push(`шаг ${f.stepNumber}${total}`);
+    const total = run.value?.screensChecked ? t(' из {v0}', { v0: run.value.screensChecked }) : '';
+    parts.push(t('шаг {v0}{v1}', { v0: f.stepNumber, v1: total }));
   }
-  if (f.verdict === 'pending') parts.push('ждёт разбора');
-  else if (f.triagedByName) parts.push(`разобрал ${f.triagedByName}`);
+  if (f.verdict === 'pending') parts.push(t('ждёт разбора'));
+  else if (f.triagedByName) parts.push(t('разобрал {v0}', { v0: f.triagedByName }));
   return parts.join(' · ');
 }
 
 function verdictBadge(f: AgentRunFinding): { label: string; tone: 'success' | 'info' | 'neutral' } {
   if (f.verdict === 'accepted') {
-    return { label: `Принята → ${f.key}${f.inBacklog ? ' в бэклоге' : ''}`, tone: 'success' };
+    return { label: t('Принята → {v0}{v1}', { v0: f.key, v1: f.inBacklog ? t(' в бэклоге') : '' }), tone: 'success' };
   }
   if (f.verdict === 'merged') {
-    return { label: f.duplicateOfKey ? `Склеена с ${f.duplicateOfKey}` : 'Склеена с дублем', tone: 'info' };
+    return { label: f.duplicateOfKey ? t('Склеена с {v0}', { v0: f.duplicateOfKey }) : t('Склеена с дублем'), tone: 'info' };
   }
-  return { label: `Отклонена: ${f.rejectLabel || f.rejectReason || 'без причины'}`, tone: 'neutral' };
+  return { label: t('Отклонена: {v0}', { v0: f.rejectLabel || f.rejectReason || t('без причины') }), tone: 'neutral' };
 }
 
 async function acceptOne(f: AgentRunFinding): Promise<void> {
@@ -161,11 +163,11 @@ async function acceptOne(f: AgentRunFinding): Promise<void> {
   busyRecordId.value = f.recordId;
   try {
     await api.devIntake.accept(f.recordId, {});
-    toast.success(`Задача ${f.key} принята`);
+    toast.success(t('Задача {v0} принята', { v0: f.key }));
     emit('changed');
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось принять задачу');
+    toast.error(e instanceof Error ? e.message : t('Не удалось принять задачу'));
   } finally {
     busyRecordId.value = null;
   }
@@ -187,9 +189,9 @@ async function acceptAllPending(): Promise<void> {
       }
     }
     if (ok > 0) emit('changed');
-    if (ok > 0 && failed === 0) toast.success(`Принято задач: ${ok}`);
-    else if (ok > 0 && failed > 0) toast.error(`Принято ${ok}, не удалось принять ${failed}`);
-    else toast.error('Не удалось принять находки');
+    if (ok > 0 && failed === 0) toast.success(t('Принято задач: {v0}', { v0: ok }));
+    else if (ok > 0 && failed > 0) toast.error(t('Принято {v0}, не удалось принять {v1}', { v0: ok, v1: failed }));
+    else toast.error(t('Не удалось принять находки'));
     await load();
   } finally {
     bulkBusy.value = false;
@@ -226,9 +228,9 @@ async function rejectAllPending(): Promise<void> {
     }
     bulkRejectOpen.value = false;
     if (ok > 0) emit('changed');
-    if (ok > 0 && failed === 0) toast.success(`Отклонено задач: ${ok}`);
-    else if (ok > 0 && failed > 0) toast.error(`Отклонено ${ok}, не удалось отклонить ${failed}`);
-    else toast.error('Не удалось отклонить находки');
+    if (ok > 0 && failed === 0) toast.success(t('Отклонено задач: {v0}', { v0: ok }));
+    else if (ok > 0 && failed > 0) toast.error(t('Отклонено {v0}, не удалось отклонить {v1}', { v0: ok, v1: failed }));
+    else toast.error(t('Не удалось отклонить находки'));
     await load();
   } finally {
     bulkBusy.value = false;
@@ -242,15 +244,15 @@ async function repeatRun(): Promise<void> {
     const created = await api.devAgentRuns.create({
       projectId: run.value.projectId,
       agentUserId: run.value.agentUserId,
-      title: `Повторный прогон: ${run.value.title}`.slice(0, 240),
+      title: t('Повторный прогон: {v0}', { v0: run.value.title }).slice(0, 240),
       versionLabel: run.value.versionLabel,
       scopeSummary: run.value.scopeSummary,
       status: 'running',
     });
-    toast.success('Создан новый прогон агента');
+    toast.success(t('Создан новый прогон агента'));
     emit('open-run', created.id);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось запустить повторный прогон');
+    toast.error(e instanceof Error ? e.message : t('Не удалось запустить повторный прогон'));
   } finally {
     repeating.value = false;
   }
@@ -264,14 +266,13 @@ function focusScope(): void {
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-6 xl:flex-row xl:items-start xl:gap-6" data-test="dev-agent-run-view">
     <div v-if="loading && !run" class="flex items-center gap-2 py-8 text-sm text-muted-foreground">
-      <Loader2 class="size-4 animate-spin" /> Загружаем прогон агента…
-    </div>
+      <Loader2 class="size-4 animate-spin" /> {{ t('Загружаем прогон агента…') }} </div>
 
     <p v-else-if="error" role="alert" class="flex flex-1 items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
       <AlertTriangle class="size-4 shrink-0" />
       <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button type="button" size="sm" variant="outline" @click="load">Повторить</Button>
-      <Button type="button" size="sm" variant="ghost" @click="emit('back')">К разбору</Button>
+      <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
+      <Button type="button" size="sm" variant="ghost" @click="emit('back')">{{ t('К разбору') }}</Button>
     </p>
 
     <template v-else-if="run">
@@ -287,8 +288,7 @@ function focusScope(): void {
               data-test="agent-run-back"
               @click="emit('back')"
             >
-              <ArrowLeft class="size-3.5" /> Назад к разбору
-            </Button>
+              <ArrowLeft class="size-3.5" /> {{ t('Назад к разбору') }} </Button>
             <h2 class="text-2xl font-semibold tracking-tight text-foreground">
               {{ run.title }} · {{ formatRunDate(run.startedAt) }}
             </h2>
@@ -296,16 +296,14 @@ function focusScope(): void {
           </div>
           <div class="flex flex-wrap items-center gap-2">
             <Button type="button" size="sm" variant="ghost" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" @click="focusScope">
-              <ListFilter class="size-3.5" /> Что проверял
-            </Button>
+              <ListFilter class="size-3.5" /> {{ t('Что проверял') }} </Button>
             <Button type="button" size="sm" variant="default" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" :disabled="repeating" data-test="agent-run-repeat" @click="repeatRun">
-              <RefreshCw class="size-3.5" :class="repeating ? 'animate-spin' : ''" /> Повторить прогон
-            </Button>
+              <RefreshCw class="size-3.5" :class="repeating ? 'animate-spin' : ''" /> {{ t('Повторить прогон') }} </Button>
           </div>
         </div>
 
         <!-- Фильтры -->
-        <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Фильтр находок прогона">
+        <div class="flex flex-wrap items-center gap-2" role="group" :aria-label="t('Фильтр находок прогона')">
           <Button
             v-for="chip in filterChips"
             :key="chip.key"
@@ -324,17 +322,12 @@ function focusScope(): void {
         <div class="overflow-hidden rounded-xl border border-border bg-card">
           <template v-if="pendingItems.length">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-2">
-              <span class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Ждут разбора · {{ pendingItems.length }}
+              <span class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('Ждут разбора ·') }} {{ pendingItems.length }}
               </span>
               <div class="flex items-center gap-2">
-                <span class="text-xs text-muted-foreground max-sm:hidden">разберите пачкой или по одной</span>
-                <Button type="button" size="sm" variant="ghost" class="h-7 px-2 text-xs" :disabled="bulkBusy" data-test="agent-run-accept-all" @click="acceptAllPending">
-                  Принять все
-                </Button>
-                <Button type="button" size="sm" variant="ghost" class="h-7 px-2 text-xs" :disabled="bulkBusy" data-test="agent-run-reject-all" @click="openRejectAllDialog">
-                  Отклонить все
-                </Button>
+                <span class="text-xs text-muted-foreground max-sm:hidden">{{ t('разберите пачкой или по одной') }}</span>
+                <Button type="button" size="sm" variant="ghost" class="h-7 px-2 text-xs" :disabled="bulkBusy" data-test="agent-run-accept-all" @click="acceptAllPending"> {{ t('Принять все') }} </Button>
+                <Button type="button" size="sm" variant="ghost" class="h-7 px-2 text-xs" :disabled="bulkBusy" data-test="agent-run-reject-all" @click="openRejectAllDialog"> {{ t('Отклонить все') }} </Button>
               </div>
             </div>
             <div
@@ -370,14 +363,12 @@ function focusScope(): void {
                 :data-test="`agent-run-accept-${f.recordId}`"
                 @click="acceptOne(f)"
               >
-                <Check class="size-3.5" /> Принять
-              </Button>
+                <Check class="size-3.5" /> {{ t('Принять') }} </Button>
             </div>
           </template>
 
           <template v-if="triagedItems.length">
-            <div class="border-b border-border bg-muted/40 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              Разобраны · {{ triagedItems.length }}
+            <div class="border-b border-border bg-muted/40 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('Разобраны ·') }} {{ triagedItems.length }}
             </div>
             <div
               v-for="f in triagedItems"
@@ -407,33 +398,28 @@ function focusScope(): void {
             </div>
           </template>
 
-          <p v-if="!pendingItems.length && !triagedItems.length" class="px-4 py-8 text-center text-sm text-muted-foreground">
-            По выбранному фильтру находок нет.
-          </p>
+          <p v-if="!pendingItems.length && !triagedItems.length" class="px-4 py-8 text-center text-sm text-muted-foreground"> {{ t('По выбранному фильтру находок нет.') }} </p>
         </div>
 
-        <p class="text-xs text-muted-foreground">
-          Прогон создаёт агент в начале тестирования. Все его задачи попадают в «Разбор» проекта и разбираются человеком.
-        </p>
+        <p class="text-xs text-muted-foreground"> {{ t('Прогон создаёт агент в начале тестирования. Все его задачи попадают в «Разбор» проекта и разбираются человеком.') }} </p>
       </div>
 
       <!-- Правая колонка: Итог прогона -->
       <aside class="flex w-full shrink-0 flex-col gap-4 rounded-xl border border-border bg-card p-5 shadow-xs xl:w-[26rem]" data-test="agent-run-summary">
         <div class="text-xs text-muted-foreground">
-          {{ run.agentName }}<template v-if="run.initiatorName"> · запустил {{ run.initiatorName }}</template> · {{ timeRangeText }}
+          {{ run.agentName }}<template v-if="run.initiatorName"> {{ t('· запустил') }} {{ run.initiatorName }}</template> · {{ timeRangeText }}
         </div>
-        <h3 class="text-xl font-semibold tracking-tight text-foreground">
-          Найдено {{ run.counts.total }} задач, принято {{ run.counts.accepted }}
+        <h3 class="text-xl font-semibold tracking-tight text-foreground"> {{ t('Найдено') }} {{ run.counts.total }} {{ t('задач, принято') }} {{ run.counts.accepted }}
         </h3>
         <div class="flex flex-wrap gap-1.5">
-          <DevTag tone="success" small>Принято {{ run.counts.accepted }}</DevTag>
-          <DevTag tone="neutral" small>Отклонено {{ run.counts.rejected }}</DevTag>
-          <DevTag v-if="run.counts.pending > 0" tone="warning" small>Ждут {{ run.counts.pending }}</DevTag>
+          <DevTag tone="success" small>{{ t('Принято') }} {{ run.counts.accepted }}</DevTag>
+          <DevTag tone="neutral" small>{{ t('Отклонено') }} {{ run.counts.rejected }}</DevTag>
+          <DevTag v-if="run.counts.pending > 0" tone="warning" small>{{ t('Ждут') }} {{ run.counts.pending }}</DevTag>
         </div>
 
         <!-- Что проверял -->
         <section ref="scopeRef" class="flex flex-col gap-2">
-          <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Что проверял</div>
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{{ t('Что проверял') }}</div>
           <div class="flex items-start gap-3">
             <a
               v-if="safeRecordingUrl"
@@ -443,19 +429,17 @@ function focusScope(): void {
               class="flex h-16 w-24 shrink-0 flex-col items-center justify-center gap-1 rounded-md border border-border bg-muted/40 px-2 text-center text-xs text-primary hover:bg-muted"
             >
               <ExternalLink class="size-3.5" />
-              <span>запись</span>
+              <span>{{ t('запись') }}</span>
             </a>
-            <div v-else class="flex h-16 w-24 shrink-0 items-center justify-center rounded-md border border-border bg-muted/40 px-2 text-center text-xs text-muted-foreground">
-              запись прогона
-            </div>
+            <div v-else class="flex h-16 w-24 shrink-0 items-center justify-center rounded-md border border-border bg-muted/40 px-2 text-center text-xs text-muted-foreground"> {{ t('запись прогона') }} </div>
             <div class="min-w-0 flex-1 text-xs leading-relaxed text-muted-foreground">
               <p v-if="run.scopeSummary">{{ run.scopeSummary }}</p>
               <p class="mt-0.5">
                 {{ [
-                  run.screensChecked ? `${run.screensChecked} экранов` : '',
-                  run.actionsCount ? `${run.actionsCount} действий` : '',
+                  run.screensChecked ? t('{v0} экранов', { v0: run.screensChecked }) : '',
+                  run.actionsCount ? t('{v0} действий', { v0: run.actionsCount }) : '',
                   formatDuration(run.durationSec),
-                ].filter(Boolean).join(', ') || 'Параметры охвата не переданы' }}
+                ].filter(Boolean).join(', ') || t('Параметры охвата не переданы') }}
               </p>
             </div>
           </div>
@@ -463,28 +447,28 @@ function focusScope(): void {
 
         <!-- Качество прогона -->
         <section class="flex flex-col gap-2">
-          <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Качество прогона</div>
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{{ t('Качество прогона') }}</div>
           <dl class="space-y-2 text-sm">
             <div class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2">
-              <dt class="text-muted-foreground">Принято</dt>
+              <dt class="text-muted-foreground">{{ t('Принято') }}</dt>
               <dd class="text-foreground">
-                {{ run.quality.accepted }} из {{ run.quality.total }}<template v-if="run.quality.acceptancePct != null"> · {{ run.quality.acceptancePct }} %</template>
+                {{ run.quality.accepted }} {{ t('из') }} {{ run.quality.total }}<template v-if="run.quality.acceptancePct != null"> · {{ run.quality.acceptancePct }} %</template>
               </dd>
             </div>
             <div class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2">
-              <dt class="text-muted-foreground">Дубли</dt>
+              <dt class="text-muted-foreground">{{ t('Дубли') }}</dt>
               <dd class="text-foreground">
-                {{ run.quality.merged }} склеено<template v-if="run.duplicatesSkipped > 0"> · ещё {{ run.duplicatesSkipped }} агент отсеял сам</template>
+                {{ run.quality.merged }} {{ t('склеено') }}<template v-if="run.duplicatesSkipped > 0"> {{ t('· ещё') }} {{ run.duplicatesSkipped }} {{ t('агент отсеял сам') }}</template>
               </dd>
             </div>
             <div class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2">
-              <dt class="text-muted-foreground">Отклонено</dt>
+              <dt class="text-muted-foreground">{{ t('Отклонено') }}</dt>
               <dd class="text-foreground">
                 {{ run.quality.rejected }}<template v-if="run.quality.rejectionReasons.length">: {{ run.quality.rejectionReasons.map((r) => `${r.label} — ${r.count}`).join(', ') }}</template>
               </dd>
             </div>
             <div class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2">
-              <dt class="text-muted-foreground">Расход</dt>
+              <dt class="text-muted-foreground">{{ t('Расход') }}</dt>
               <dd class="text-foreground">
                 {{ [formatTokens(run.tokensUsed), formatDuration(run.durationSec)].filter(Boolean).join(' · ') }}
               </dd>
@@ -494,7 +478,7 @@ function focusScope(): void {
 
         <!-- Что поправить у агента -->
         <section v-if="run.quality.advice" class="flex flex-col gap-1.5" data-test="agent-run-advice">
-          <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Что поправить у агента</div>
+          <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{{ t('Что поправить у агента') }}</div>
           <div class="rounded-lg bg-status-warning-bg p-3 text-xs">
             <p class="font-medium text-status-warning-fg">{{ run.quality.advice.title }}</p>
             <p class="mt-1 text-muted-foreground">{{ run.quality.advice.body }}</p>
@@ -503,7 +487,7 @@ function focusScope(): void {
 
         <div class="flex flex-wrap gap-2">
           <Button v-if="run.counts.pending > 0" type="button" variant="default" size="sm" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" @click="filter = 'pending'">
-            <Check class="size-3.5" /> Разобрать оставшиеся {{ run.counts.pending }}
+            <Check class="size-3.5" /> {{ t('Разобрать оставшиеся') }} {{ run.counts.pending }}
           </Button>
           <Button
             v-if="run.projectId != null"
@@ -511,34 +495,32 @@ function focusScope(): void {
             size="sm"
             variant="outline"
             @click="emit('open-settings', run.projectId)"
-          >Настроить агента</Button>
+          >{{ t('Настроить агента') }}</Button>
         </div>
 
-        <p class="text-xs text-muted-foreground">
-          Прогон хранит всё, что агент нашёл за один запуск.
-        </p>
+        <p class="text-xs text-muted-foreground"> {{ t('Прогон хранит всё, что агент нашёл за один запуск.') }} </p>
       </aside>
     </template>
 
     <Dialog v-model:open="bulkRejectOpen">
       <DialogContent class="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Отклонить оставшиеся находки ({{ pendingItems.length }})</DialogTitle>
-          <DialogDescription>Выберите причину — она попадёт в статистику качества прогона и советы по настройке агента.</DialogDescription>
+          <DialogTitle>{{ t('Отклонить оставшиеся находки (') }}{{ pendingItems.length }})</DialogTitle>
+          <DialogDescription>{{ t('Выберите причину — она попадёт в статистику качества прогона и советы по настройке агента.') }}</DialogDescription>
         </DialogHeader>
         <form class="flex flex-col gap-3" @submit.prevent="rejectAllPending">
           <div class="flex flex-col gap-1">
-            <label class="text-xs font-medium text-muted-foreground">Причина отклонения</label>
-            <DevSelect v-model="bulkRejectKey" :options="rejectReasonOptions" aria-label="Причина отклонения" />
+            <label class="text-xs font-medium text-muted-foreground">{{ t('Причина отклонения') }}</label>
+            <DevSelect v-model="bulkRejectKey" :options="rejectReasonOptions" :aria-label="t('Причина отклонения')" />
           </div>
           <div class="flex flex-col gap-1">
-            <label class="text-xs font-medium text-muted-foreground">Пояснение (по желанию)</label>
-            <Input v-model="bulkRejectNote" maxlength="300" placeholder="Например: уже исправлено в текущем релизе" />
+            <label class="text-xs font-medium text-muted-foreground">{{ t('Пояснение (по желанию)') }}</label>
+            <Input v-model="bulkRejectNote" maxlength="300" :placeholder="t('Например: уже исправлено в текущем релизе')" />
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" size="default" :disabled="bulkBusy" @click="bulkRejectOpen = false">Отмена</Button>
+            <Button type="button" variant="outline" size="default" :disabled="bulkBusy" @click="bulkRejectOpen = false">{{ t('Отмена') }}</Button>
             <Button type="submit" variant="destructive" size="default" :disabled="bulkBusy" data-test="agent-run-reject-confirm">
-              {{ bulkBusy ? 'Отклоняем…' : `Отклонить (${pendingItems.length})` }}
+              {{ bulkBusy ? t('Отклоняем…') : t('Отклонить ({v0})', { v0: pendingItems.length }) }}
             </Button>
           </DialogFooter>
         </form>

@@ -10,6 +10,7 @@
 import { computed } from 'vue';
 import type { BoardResult } from '../api';
 import { velocityBy } from './report-labels';
+import { t } from '@/i18n';
 
 const props = defineProps<{ results: BoardResult[] }>();
 
@@ -57,21 +58,14 @@ const goalStats = computed<{ done: number; total: number } | null>(() => {
     v-if="results.length === 0"
     class="rounded-lg border border-dashed border-border bg-background p-3 text-sm text-muted-foreground"
   >
-    <span class="font-semibold text-foreground">Скорость команды</span>
-    — считается по закрытым спринтам: сколько очков команда довела до конца.
-    Закрытых спринтов пока нет, поэтому считать не по чему. Закройте спринт
-    кнопкой «Закрыть спринт» — его итог зафиксируется и появится здесь.
-  </section>
+    <span class="font-semibold text-foreground">{{ t('Скорость команды') }}</span> {{ t('— считается по закрытым спринтам: сколько очков команда довела до конца. Закрытых спринтов пока нет, поэтому считать не по чему. Закройте спринт кнопкой «Закрыть спринт» — его итог зафиксируется и появится здесь.') }} </section>
 
   <section v-else class="rounded-lg border border-border bg-background p-3">
     <div class="mb-2 flex flex-wrap items-baseline gap-x-2 text-sm">
-      <span class="font-semibold">Скорость команды</span>
-      <span class="text-muted-foreground">
-        в среднем {{ average }} {{ velocity.unit }} за спринт<template v-if="results.length < AVERAGE_OVER">
-          — всего по {{ results.length }} закрытому спринту, для планирования этого мало</template>
+      <span class="font-semibold">{{ t('Скорость команды') }}</span>
+      <span class="text-muted-foreground"> {{ t('в среднем') }} {{ average }} {{ velocity.unit }} {{ t('за спринт') }}<template v-if="results.length < AVERAGE_OVER"> {{ t('— всего по') }} {{ results.length }} {{ t('закрытому спринту, для планирования этого мало') }}</template>
       </span>
-      <span v-if="goalStats" class="text-muted-foreground">
-        · цель достигнута в {{ goalStats.done }} из {{ goalStats.total }}
+      <span v-if="goalStats" class="text-muted-foreground"> {{ t('· цель достигнута в') }} {{ goalStats.done }} {{ t('из') }} {{ goalStats.total }}
         ({{ Math.round((goalStats.done / goalStats.total) * 100) }}%)
       </span>
     </div>
@@ -85,7 +79,7 @@ const goalStats = computed<{ done: number; total: number } | null>(() => {
         v-for="r in ordered"
         :key="r.boardId"
         class="flex min-w-0 flex-1 flex-col items-center gap-1"
-        :title="`${r.name}: закрыто ${r.done} из ${r.planned} ${velocity.unit}`"
+        :title="t('{v0}: закрыто {v1} из {v2} {v3}', { v0: r.name, v1: r.done, v2: r.planned, v3: velocity.unit })"
       >
         <span class="text-[11px] tabular-nums text-muted-foreground">{{ r.done }}</span>
         <div class="flex min-h-0 w-full flex-1 items-end">

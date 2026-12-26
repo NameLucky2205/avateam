@@ -8,7 +8,7 @@
  * полей, даты — в поясе пользователя «ДД.ММ.ГГГГ ЧЧ:ММ», разделитель «;»,
  * дробь через запятую. Импорт понимает и такой файл, и прежний с ключами.
  */
-import { decimalOrNull, zonedParts, zonedTimeToInstant } from '@avateam/shared';
+import { decimalOrNull, i18n, t, zonedParts, zonedTimeToInstant } from '@avateam/shared';
 import type { FieldRow } from './metamodel.js';
 
 /** Разделитель выгрузки: по нему делит колонки русский Excel. */
@@ -16,9 +16,15 @@ export const CSV_DELIMITER = ';';
 
 /** Служебные колонки: ключ (как в старом файле) → заголовок для человека. */
 export const BUILTIN_COLUMNS = {
-  id: '№', title: 'Название', status: 'Статус', counterparty: 'Контрагент', project: 'Проект',
-  assignees: 'Исполнители', createdAt: 'Создана', dueAt: 'Срок',
+  id: i18n('№'), title: i18n('Название'), status: i18n('Статус'),
+  counterparty: i18n('Контрагент'), project: i18n('Проект'),
+  assignees: i18n('Исполнители'), createdAt: i18n('Создана'), dueAt: i18n('Срок'),
 } as const;
+
+/** Локализованный заголовок служебной колонки CSV для текущей локали запроса. */
+export function localizedBuiltinColumn(key: keyof typeof BUILTIN_COLUMNS): string {
+  return t(BUILTIN_COLUMNS[key]);
+}
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
@@ -46,7 +52,7 @@ export function fieldCell(field: Pick<FieldRow, 'type'>, value: unknown, tz: str
     case 'money':
       return typeof value === 'number' ? String(value).replace('.', ',') : String(value);
     case 'checkbox':
-      return value === true ? 'да' : value === false ? 'нет' : String(value);
+      return value === true ? t('да') : value === false ? t('нет') : String(value);
     case 'date':
       return csvDate(value);
     case 'datetime':
@@ -82,15 +88,22 @@ export function parseFieldCell(field: Pick<FieldRow, 'type'>, raw: string, tz: s
 
 /**
  * Колонка файла → что в неё положено: служебная колонка или поле типа. Узнаём
- * и заголовок для человека («Название», «Сумма сделки»), и ключ из старых
- * выгрузок (title, amount). null — колонка не наша.
+ * и заголовок для человека («Название», «Сумма сделки» или его EN-перевод), и
+ * ключ из старых выгрузок (title, amount). null — колонка не наша.
  */
 export function columnTarget(header: string, fields: readonly Pick<FieldRow, 'key' | 'name'>[]):
   { kind: 'builtin'; key: keyof typeof BUILTIN_COLUMNS } | { kind: 'field'; key: string } | null {
   const h = header.trim();
   const lower = h.toLowerCase();
   for (const [key, label] of Object.entries(BUILTIN_COLUMNS) as Array<[keyof typeof BUILTIN_COLUMNS, string]>) {
-    if (h === key || lower === label.toLowerCase()) return { kind: 'builtin', key };
+    if (
+      h === key ||
+      lower === label.toLowerCase() ||
+      lower === t(label).toLowerCase() ||
+      lower === t(label, undefined, 'en').toLowerCase()
+    ) {
+      return { kind: 'builtin', key };
+    }
   }
   if (h === 'statusName') return { kind: 'builtin', key: 'status' };
   const byKey = fields.find((f) => f.key === h);

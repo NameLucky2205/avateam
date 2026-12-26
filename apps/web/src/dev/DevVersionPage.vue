@@ -8,7 +8,6 @@ import type { VersionKey, VersionPageData, VersionRatingValue } from '../api/dev
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/sonner';
 import DevTag from './DevTag.vue';
-import { plural } from './intake-rows';
 import {
   envBadgeText,
   envTone,
@@ -20,6 +19,7 @@ import {
   safeExternalUrl,
 } from './product-versions';
 import { forecastDay, shortDay } from './release-list';
+import { t, tp } from '@/i18n';
 
 const props = defineProps<{
   productId: number;
@@ -66,7 +66,7 @@ async function load(): Promise<void> {
     ratingComment.value = '';
     ratingProjectId.value = res.version.projects[0]?.id ?? res.version.productId;
   } catch (e) {
-    if (current === request) error.value = e instanceof Error ? e.message : 'Не удалось загрузить страницу версии';
+    if (current === request) error.value = e instanceof Error ? e.message : t('Не удалось загрузить страницу версии');
   } finally {
     if (current === request) loading.value = false;
   }
@@ -98,7 +98,7 @@ async function submitRating(): Promise<void> {
   if (!page.value || !selectedRating.value || savingRating.value) return;
   const trimmed = ratingComment.value.trim();
   if (needsComment.value && !trimmed) {
-    toast.error('Опишите проблему — по ней заведётся задача в «Разбор»');
+    toast.error(t('Опишите проблему — по ней заведётся задача в «Разбор»'));
     return;
   }
   savingRating.value = true;
@@ -120,12 +120,12 @@ async function submitRating(): Promise<void> {
     selectedRating.value = null;
     ratingComment.value = '';
     if (res.createdTask) {
-      toast.success(`Оценка сохранена · заведена задача ${res.createdTask.key} в «Разбор»`);
+      toast.success(t('Оценка сохранена · заведена задача {v0} в «Разбор»', { v0: res.createdTask.key }));
     } else {
-      toast.success('Оценка сборки сохранена');
+      toast.success(t('Оценка сборки сохранена'));
     }
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить оценку');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить оценку'));
   } finally {
     savingRating.value = false;
   }
@@ -145,7 +145,7 @@ async function submitComment(): Promise<void> {
     commentDraft.value = '';
     composerOpen.value = false;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось отправить сообщение');
+    toast.error(e instanceof Error ? e.message : t('Не удалось отправить сообщение'));
   } finally {
     savingComment.value = false;
   }
@@ -158,9 +158,9 @@ async function toggleSubscription(): Promise<void> {
   try {
     const res = await api.devProductVersions.setSubscriptions([page.value.productId], next);
     page.value = { ...page.value, subscribed: res.subscribedProductIds.includes(page.value.productId) };
-    toast.success(next ? `Подписка на выпуски «${page.value.productName}» включена` : 'Подписка отключена');
+    toast.success(next ? t('Подписка на выпуски «{v0}» включена', { v0: page.value.productName }) : t('Подписка отключена'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось изменить подписку');
+    toast.error(e instanceof Error ? e.message : t('Не удалось изменить подписку'));
   } finally {
     busySub.value = false;
   }
@@ -182,15 +182,15 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
   <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-8" data-test="version-page">
     <p v-if="error" role="alert" class="flex items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
       <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button type="button" size="sm" variant="outline" @click="load">Повторить</Button>
-      <Button type="button" size="sm" variant="ghost" @click="emit('back')">К версиям</Button>
+      <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
+      <Button type="button" size="sm" variant="ghost" @click="emit('back')">{{ t('К версиям') }}</Button>
     </p>
 
-    <p v-if="loading && !page" role="status" class="py-10 text-center text-sm text-muted-foreground">Загружаем страницу версии…</p>
+    <p v-if="loading && !page" role="status" class="py-10 text-center text-sm text-muted-foreground">{{ t('Загружаем страницу версии…') }}</p>
 
     <template v-if="page">
       <!-- Хлебные крошки -->
-      <nav class="flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground" aria-label="Навигация по версиям" data-test="version-breadcrumbs">
+      <nav class="flex flex-wrap items-center gap-1.5 text-[13px] text-muted-foreground" :aria-label="t('Навигация по версиям')" data-test="version-breadcrumbs">
         <Button
           type="button"
           variant="link"
@@ -198,9 +198,7 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
           class="h-auto border-0 rounded p-0 text-[13px] font-normal text-muted-foreground hover:text-foreground"
           data-test="version-back"
           @click="emit('back')"
-        >
-          Версии
-        </Button>
+        > {{ t('Версии') }} </Button>
         <span aria-hidden="true">/</span>
         <template v-if="page.release">
           <Button
@@ -238,11 +236,9 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
                   {{ heroVersionHeading(page.version) }}
                 </h2>
                 <p class="text-[13px] text-muted-foreground">
-                  {{ page.source === 'deploy' ? `выложена на ${page.stageName.toLowerCase()}` : 'выпущена' }}
+                  {{ page.source === 'deploy' ? t('выложена на {v0}', { v0: page.stageName.toLowerCase() }) : t('выпущена') }}
                   {{ formatDeployedAt(page.at) }}
-                  <template v-if="page.replaces">
-                    · заменяет
-                    <Button
+                  <template v-if="page.replaces"> {{ t('· заменяет') }} <Button
                       type="button"
                       variant="link"
                       size="xs"
@@ -250,46 +246,39 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
                       @click="emit('open-version', page.productId, page.replaces.versionKey)"
                     >{{ page.replaces.version }}</Button>
                   </template>
-                  <template v-if="page.deployedBy"> · выложил {{ page.deployedBy }}</template>
+                  <template v-if="page.deployedBy"> {{ t('· выложил') }} {{ page.deployedBy }}</template>
                 </p>
                 <div v-if="page.currentProd" class="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground" data-test="version-current-prod">
-                  <DevTag tone="success" small>ПРОД</DevTag>
-                  <span>
-                    сейчас на проде
-                    <Button
+                  <DevTag tone="success" small>{{ t('ПРОД') }}</DevTag>
+                  <span> {{ t('сейчас на проде') }} <Button
                       type="button"
                       variant="link"
                       size="xs"
                       class="inline h-auto border-0 rounded p-0 text-[13px] font-medium text-foreground underline-offset-2 hover:text-primary"
                       @click="emit('open-version', page.productId, page.currentProd.versionKey)"
                     >{{ page.currentProd.version }}</Button>
-                    ({{ shortDay(page.currentProd.at, now) }}) · эта сборка пока не на проде
-                  </span>
+                    ({{ shortDay(page.currentProd.at, now) }}{{ t(') · эта сборка пока не на проде') }} </span>
                 </div>
               </div>
 
               <div class="flex flex-col items-stretch gap-2 sm:items-end">
-                <Button v-if="page.release" type="button" variant="default" size="sm" data-test="version-open-release" @click="emit('open-release', page.release.boardId)">
-                  Открыть релиз
-                </Button>
-                <Button type="button" size="sm" variant="outline" data-test="version-all-versions" @click="emit('back')">
-                  Вся история версий
-                </Button>
+                <Button v-if="page.release" type="button" variant="default" size="sm" data-test="version-open-release" @click="emit('open-release', page.release.boardId)"> {{ t('Открыть релиз') }} </Button>
+                <Button type="button" size="sm" variant="outline" data-test="version-all-versions" @click="emit('back')"> {{ t('Вся история версий') }} </Button>
                 <Button type="button" size="sm" variant="ghost" :disabled="busySub" data-test="version-subscribe" @click="toggleSubscription">
-                  {{ page.subscribed ? 'Отписаться от выпусков' : 'Подписаться на выпуски' }}
+                  {{ page.subscribed ? t('Отписаться от выпусков') : t('Подписаться на выпуски') }}
                 </Button>
               </div>
             </div>
           </section>
 
           <!-- Шкала выпусков точками -->
-          <section :class="sectionCard" aria-label="Последние выпуски" data-test="version-timeline">
+          <section :class="sectionCard" :aria-label="t('Последние выпуски')" data-test="version-timeline">
             <div :class="sectionHead">
-              <span>Последние выпуски {{ page.productName }}</span>
+              <span>{{ t('Последние выпуски') }} {{ page.productName }}</span>
               <span class="flex items-center gap-3 font-normal normal-case tracking-normal text-xs">
-                <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-status-success-icon" />прод</span>
-                <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-status-warning-icon" />тест</span>
-                <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-status-danger-icon" />откат</span>
+                <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-status-success-icon" />{{ t('прод') }}</span>
+                <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-status-warning-icon" />{{ t('тест') }}</span>
+                <span class="inline-flex items-center gap-1"><span class="size-2 rounded-full bg-status-danger-icon" />{{ t('откат') }}</span>
               </span>
             </div>
 
@@ -321,14 +310,14 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
                 :style="{ left: `calc(1.5rem + (100% - 3rem) * ${pt.percent / 100})` }"
                 :aria-label="`${pt.label} · ${pt.envLabel} · ${shortDay(pt.at, now)}`"
                 :aria-current="pt.versionKey === page.versionKey || undefined"
-                :title="`${pt.label} (${pt.rollback ? 'откат' : pt.envLabel.toLowerCase()}) · ${shortDay(pt.at, now)}`"
+                :title="`${pt.label} (${pt.rollback ? t('откат') : pt.envLabel.toLowerCase()}) · ${shortDay(pt.at, now)}`"
                 @click="emit('open-version', page.productId, pt.versionKey)"
               >
                 <span
                   v-if="pt.versionKey === page.versionKey || pt.rollback"
                   class="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
                 >
-                  {{ pt.rollback ? `${pt.label} · откат` : pt.label }}
+                  {{ pt.rollback ? t('{v0} · откат', { v0: pt.label }) : pt.label }}
                 </span>
               </Button>
             </div>
@@ -343,59 +332,56 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
                 class="h-6 rounded-full border-border bg-muted/50 px-2.5 text-xs font-normal shadow-none hover:border-primary/40 hover:bg-accent motion-safe:active:translate-y-0"
                 @click="emit('open-version', page.productId, chip.versionKey)"
               >
-                {{ chip.version }} · {{ shortDay(chip.at, now) }} · {{ chip.rollback ? 'откат' : chip.envLabel.toLowerCase() }}
+                {{ chip.version }} · {{ shortDay(chip.at, now) }} · {{ chip.rollback ? t('откат') : chip.envLabel.toLowerCase() }}
               </Button>
-              <Button type="button" size="sm" variant="ghost" class="ml-auto h-6 px-2 text-xs" @click="emit('back')">Все выпуски →</Button>
+              <Button type="button" size="sm" variant="ghost" class="ml-auto h-6 px-2 text-xs" @click="emit('back')">{{ t('Все выпуски →') }}</Button>
             </div>
           </section>
 
           <!-- Что изменилось -->
           <section class="flex flex-col gap-3" data-test="version-changes">
             <div>
-              <h3 class="text-xl font-semibold tracking-tight text-foreground">Что изменилось в {{ page.version }}</h3>
+              <h3 class="text-xl font-semibold tracking-tight text-foreground">{{ t('Что изменилось в') }} {{ page.version }}</h3>
               <p class="mt-0.5 text-[13px] text-muted-foreground">
                 <template v-if="page.changes.total">
-                  {{ page.changes.total }} {{ plural(page.changes.total, 'изменение', 'изменения', 'изменений') }}
-                  · {{ page.changes.added.length }} нового
-                  · {{ page.changes.fixed.length }} {{ plural(page.changes.fixed.length, 'исправление', 'исправления', 'исправлений') }}
+                  {{ page.changes.total }} {{ tp(page.changes.total, ['изменение', 'изменения', 'изменений'], ['change', 'changes']) }}
+                  · {{ page.changes.added.length }} {{ t('нового ·') }} {{ page.changes.fixed.length }} {{ tp(page.changes.fixed.length, ['исправление', 'исправления', 'исправлений'], ['fix', 'fixes']) }}
                   · {{ page.changes.sourceNote }}
                 </template>
-                <template v-else>
-                  Связанных с этой сборкой задач пока не найдено — они появятся автоматически, когда коммиты или MR будут привязаны к задачам.
-                </template>
+                <template v-else> {{ t('Связанных с этой сборкой задач пока не найдено — они появятся автоматически, когда коммиты или MR будут привязаны к задачам.') }} </template>
               </p>
             </div>
 
             <!-- Новое -->
             <div v-if="page.changes.added.length" :class="sectionCard" data-test="version-changes-added">
-              <div :class="sectionHead"><span>Новое · {{ page.changes.added.length }}</span></div>
+              <div :class="sectionHead"><span>{{ t('Новое ·') }} {{ page.changes.added.length }}</span></div>
               <ul class="divide-y divide-border">
-                <li v-for="t in page.changes.added" :key="t.id" class="flex items-center gap-3 px-4 py-3">
+                <li v-for="task in page.changes.added" :key="task.id" class="flex items-center gap-3 px-4 py-3">
                   <div class="min-w-0 flex-1">
-                    <p class="text-[13px] text-foreground">{{ t.title }}</p>
+                    <p class="text-[13px] text-foreground">{{ task.title }}</p>
                     <p class="mt-0.5 text-xs text-muted-foreground">
-                      {{ t.key }}<template v-if="t.mrIids.length"> · {{ t.mrIids.map((n) => `MR ${n}`).join(', ') }}</template>
+                      {{ task.key }}<template v-if="task.mrIids.length"> · {{ task.mrIids.map((n) => `MR ${n}`).join(', ') }}</template>
                     </p>
                   </div>
-                  <DevTag v-if="t.waitingCheck" tone="neutral" small>ждёт проверки</DevTag>
-                  <Button type="button" size="sm" variant="outline" @click="emit('open-record', t.id)">Задача</Button>
+                  <DevTag v-if="task.waitingCheck" tone="neutral" small>{{ t('ждёт проверки') }}</DevTag>
+                  <Button type="button" size="sm" variant="outline" @click="emit('open-record', task.id)">{{ t('Задача') }}</Button>
                 </li>
               </ul>
             </div>
 
             <!-- Исправлено -->
             <div v-if="page.changes.fixed.length" :class="sectionCard" data-test="version-changes-fixed">
-              <div :class="sectionHead"><span>Исправлено · {{ page.changes.fixed.length }}</span></div>
+              <div :class="sectionHead"><span>{{ t('Исправлено ·') }} {{ page.changes.fixed.length }}</span></div>
               <ul class="divide-y divide-border">
-                <li v-for="t in page.changes.fixed" :key="t.id" class="flex items-center gap-3 px-4 py-3">
+                <li v-for="task in page.changes.fixed" :key="task.id" class="flex items-center gap-3 px-4 py-3">
                   <div class="min-w-0 flex-1">
-                    <p class="text-[13px] text-foreground">{{ t.title }}</p>
+                    <p class="text-[13px] text-foreground">{{ task.title }}</p>
                     <p class="mt-0.5 text-xs text-muted-foreground">
-                      {{ t.key }}<template v-if="t.mrIids.length"> · {{ t.mrIids.map((n) => `MR ${n}`).join(', ') }}</template>
+                      {{ task.key }}<template v-if="task.mrIids.length"> · {{ task.mrIids.map((n) => `MR ${n}`).join(', ') }}</template>
                     </p>
                   </div>
-                  <DevTag v-if="t.waitingCheck" tone="neutral" small>ждёт проверки</DevTag>
-                  <Button type="button" size="sm" variant="outline" @click="emit('open-record', t.id)">Задача</Button>
+                  <DevTag v-if="task.waitingCheck" tone="neutral" small>{{ t('ждёт проверки') }}</DevTag>
+                  <Button type="button" size="sm" variant="outline" @click="emit('open-record', task.id)">{{ t('Задача') }}</Button>
                 </li>
               </ul>
             </div>
@@ -405,11 +391,9 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
           <section class="overflow-hidden rounded-xl border border-status-success-icon/50 bg-card" data-test="version-rating-box">
             <div class="flex flex-col gap-3 p-4">
               <div>
-                <h3 class="text-sm font-medium text-foreground">Как работает сборка {{ page.version }}?</h3>
+                <h3 class="text-sm font-medium text-foreground">{{ t('Как работает сборка') }} {{ page.version }}?</h3>
                 <p class="mt-0.5 text-xs text-muted-foreground">
-                  {{ page.ratings.summary.total }} {{ plural(page.ratings.summary.total, 'оценка', 'оценки', 'оценок') }} от команды ·
-                  оценка «проблема» сразу заводит задачу в «Разбор» со ссылкой на эту версию
-                </p>
+                  {{ page.ratings.summary.total }} {{ tp(page.ratings.summary.total, ['оценка', 'оценки', 'оценок'], ['rating', 'ratings']) }} {{ t('от команды · оценка «проблема» сразу заводит задачу в «Разбор» со ссылкой на эту версию') }} </p>
               </div>
 
               <div class="grid gap-2 sm:grid-cols-3">
@@ -422,7 +406,7 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
                   data-test="rate-btn-ok"
                   @click="pickRating('ok')"
                 >
-                  <DevTag tone="success">Работает хорошо · {{ page.ratings.summary.ok }}</DevTag>
+                  <DevTag tone="success">{{ t('Работает хорошо ·') }} {{ page.ratings.summary.ok }}</DevTag>
                 </Button>
                 <Button
                   type="button"
@@ -433,7 +417,7 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
                   data-test="rate-btn-minor"
                   @click="pickRating('minor')"
                 >
-                  <DevTag tone="warning">Мелкие проблемы · {{ page.ratings.summary.minor }}</DevTag>
+                  <DevTag tone="warning">{{ t('Мелкие проблемы ·') }} {{ page.ratings.summary.minor }}</DevTag>
                 </Button>
                 <Button
                   type="button"
@@ -444,25 +428,25 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
                   data-test="rate-btn-major"
                   @click="pickRating('major')"
                 >
-                  <DevTag tone="danger">Серьёзные проблемы · {{ page.ratings.summary.major }}</DevTag>
+                  <DevTag tone="danger">{{ t('Серьёзные проблемы ·') }} {{ page.ratings.summary.major }}</DevTag>
                 </Button>
               </div>
 
               <!-- Форма подтверждения оценки -->
               <form v-if="selectedRating" class="flex flex-col gap-2.5 rounded-lg border border-border bg-muted/30 p-3" data-test="rate-form" @submit.prevent="submitRating">
                 <label class="text-xs font-medium text-foreground">
-                  {{ needsComment ? 'Опишите проблему — заведём задачу в «Разбор»' : 'Комментарий к оценке (необязательно)' }}
+                  {{ needsComment ? t('Опишите проблему — заведём задачу в «Разбор»') : t('Комментарий к оценке (необязательно)') }}
                   <textarea
                     v-model="ratingComment"
                     rows="2"
                     :required="needsComment"
                     class="mt-1 block w-full rounded-md border border-control bg-background px-2.5 py-1.5 text-[13px] text-foreground outline-none focus:border-primary"
-                    :placeholder="needsComment ? 'Например: на доске спринта фильтр сбрасывается после переноса карточки' : 'Что проверили и как прошло'"
+                    :placeholder="needsComment ? t('Например: на доске спринта фильтр сбрасывается после переноса карточки') : t('Что проверили и как прошло')"
                     data-test="rate-comment-input"
                   />
                 </label>
                 <label v-if="needsComment && page.projects.length > 1" class="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span>Проект для «Разбора»:</span>
+                  <span>{{ t('Проект для «Разбора»:') }}</span>
                   <select
                     v-model.number="ratingProjectId"
                     class="h-7 rounded-md border border-control bg-background px-2 text-xs text-foreground"
@@ -473,9 +457,9 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
                 </label>
                 <div class="flex flex-wrap items-center gap-2">
                   <Button type="submit" variant="default" size="sm" :disabled="savingRating" data-test="rate-submit">
-                    {{ needsComment ? 'Отправить и завести задачу' : 'Сохранить оценку' }}
+                    {{ needsComment ? t('Отправить и завести задачу') : t('Сохранить оценку') }}
                   </Button>
-                  <Button type="button" size="sm" variant="ghost" @click="selectedRating = null">Отмена</Button>
+                  <Button type="button" size="sm" variant="ghost" @click="selectedRating = null">{{ t('Отмена') }}</Button>
                 </div>
               </form>
             </div>
@@ -488,14 +472,14 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
                     {{ item.userName }} · <span class="font-normal text-muted-foreground">{{ ratingText(item.rating) }}</span>
                   </p>
                   <p v-if="item.comment" class="mt-0.5 text-muted-foreground">
-                    {{ item.comment }}<template v-if="item.taskKey"> → заведена {{ item.taskKey }} в «Разбор»</template>
+                    {{ item.comment }}<template v-if="item.taskKey"> {{ t('→ заведена') }} {{ item.taskKey }} {{ t('в «Разбор»') }}</template>
                   </p>
                 </div>
                 <span class="shrink-0 text-xs text-muted-foreground">{{ shortDay(item.updatedAt, now) }}</span>
-                <DevTag v-if="item.isAgent && item.rating === 'ok'" tone="success" small>прогон</DevTag>
+                <DevTag v-if="item.isAgent && item.rating === 'ok'" tone="success" small>{{ t('прогон') }}</DevTag>
                 <template v-if="item.taskId !== null && item.taskKey">
                   <DevTag :tone="ratingTone(item.rating)" small>{{ item.taskKey }}</DevTag>
-                  <Button type="button" size="sm" variant="outline" @click="emit('open-record', item.taskId)">Открыть</Button>
+                  <Button type="button" size="sm" variant="outline" @click="emit('open-record', item.taskId)">{{ t('Открыть') }}</Button>
                 </template>
               </li>
             </ul>
@@ -504,10 +488,8 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
           <!-- Обсуждение -->
           <section :class="sectionCard" data-test="version-comments">
             <div :class="sectionHead">
-              <span>Обсуждение · {{ page.comments.length }}</span>
-              <Button type="button" size="sm" variant="ghost" class="h-6 px-2 text-xs normal-case" data-test="version-comment-open" @click="composerOpen = !composerOpen">
-                Написать
-              </Button>
+              <span>{{ t('Обсуждение ·') }} {{ page.comments.length }}</span>
+              <Button type="button" size="sm" variant="ghost" class="h-6 px-2 text-xs normal-case" data-test="version-comment-open" @click="composerOpen = !composerOpen"> {{ t('Написать') }} </Button>
             </div>
 
             <form v-if="composerOpen" class="flex flex-col gap-2 border-t border-border p-4" data-test="version-comment-form" @submit.prevent="submitComment">
@@ -516,12 +498,12 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
                 rows="3"
                 required
                 class="block w-full rounded-md border border-control bg-background px-2.5 py-1.5 text-[13px] text-foreground outline-none focus:border-primary"
-                placeholder="Замечание к сборке, план следующей сборки или условие выпуска на прод…"
+                :placeholder="t('Замечание к сборке, план следующей сборки или условие выпуска на прод…')"
                 data-test="version-comment-input"
               />
               <div class="flex items-center gap-2">
-                <Button type="submit" variant="default" size="sm" :disabled="savingComment" data-test="version-comment-submit">Отправить</Button>
-                <Button type="button" size="sm" variant="ghost" @click="composerOpen = false">Отмена</Button>
+                <Button type="submit" variant="default" size="sm" :disabled="savingComment" data-test="version-comment-submit">{{ t('Отправить') }}</Button>
+                <Button type="button" size="sm" variant="ghost" @click="composerOpen = false">{{ t('Отмена') }}</Button>
               </div>
             </form>
 
@@ -534,9 +516,7 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
                 <span class="shrink-0 text-xs text-muted-foreground">{{ shortDay(c.createdAt, now) }}</span>
               </li>
             </ul>
-            <p v-else-if="!composerOpen" class="border-t border-border px-4 py-4 text-xs text-muted-foreground">
-              Комментариев пока нет. Нажмите «Написать», чтобы оставить заметку команде.
-            </p>
+            <p v-else-if="!composerOpen" class="border-t border-border px-4 py-4 text-xs text-muted-foreground"> {{ t('Комментариев пока нет. Нажмите «Написать», чтобы оставить заметку команде.') }} </p>
           </section>
         </div>
 
@@ -544,23 +524,23 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
         <aside class="flex min-w-0 flex-col gap-4">
           <!-- Об этой сборке -->
           <section :class="sectionCard" data-test="version-meta">
-            <div :class="sectionHead"><span>Об этой сборке</span></div>
+            <div :class="sectionHead"><span>{{ t('Об этой сборке') }}</span></div>
             <dl class="divide-y divide-border text-[13px]">
               <div class="px-4 py-2.5">
                 <dd class="font-medium text-foreground">{{ page.meta.productName }}</dd>
-                <dt class="text-xs text-muted-foreground">Продукт</dt>
+                <dt class="text-xs text-muted-foreground">{{ t('Продукт') }}</dt>
               </div>
               <div class="px-4 py-2.5">
                 <dd class="font-medium tabular-nums text-foreground">{{ page.meta.version }}</dd>
-                <dt class="text-xs text-muted-foreground">Версия</dt>
+                <dt class="text-xs text-muted-foreground">{{ t('Версия') }}</dt>
               </div>
               <div class="px-4 py-2.5">
                 <dd class="text-foreground">{{ page.meta.buildType }}</dd>
-                <dt class="text-xs text-muted-foreground">Тип</dt>
+                <dt class="text-xs text-muted-foreground">{{ t('Тип') }}</dt>
               </div>
               <div class="px-4 py-2.5">
                 <dd class="tabular-nums text-foreground">{{ formatDateTimeCompact(page.meta.deployedAt) }}</dd>
-                <dt class="text-xs text-muted-foreground">{{ page.source === 'deploy' ? 'Выложена' : 'Выпущена' }}</dt>
+                <dt class="text-xs text-muted-foreground">{{ page.source === 'deploy' ? t('Выложена') : t('Выпущена') }}</dt>
               </div>
               <div v-if="page.meta.releaseLabel && page.release" class="px-4 py-2.5">
                 <dd>
@@ -574,18 +554,18 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
                     {{ page.meta.releaseLabel }}
                   </Button>
                 </dd>
-                <dt class="text-xs text-muted-foreground">Релиз</dt>
+                <dt class="text-xs text-muted-foreground">{{ t('Релиз') }}</dt>
               </div>
               <div class="px-4 py-2.5">
                 <dd class="text-foreground">
-                  {{ page.meta.tasksCount }} {{ plural(page.meta.tasksCount, 'задача', 'задачи', 'задач') }}
-                  <template v-if="page.meta.mrCount"> · {{ page.meta.mrCount }} {{ plural(page.meta.mrCount, 'запрос на вливание', 'запроса на вливание', 'запросов на вливание') }}</template>
+                  {{ page.meta.tasksCount }} {{ tp(page.meta.tasksCount, ['задача', 'задачи', 'задач'], ['task', 'tasks']) }}
+                  <template v-if="page.meta.mrCount"> · {{ page.meta.mrCount }} {{ tp(page.meta.mrCount, ['запрос на вливание', 'запроса на вливание', 'запросов на вливание'], ['merge request', 'merge requests']) }}</template>
                 </dd>
-                <dt class="text-xs text-muted-foreground">Состав</dt>
+                <dt class="text-xs text-muted-foreground">{{ t('Состав') }}</dt>
               </div>
               <div v-if="page.meta.branch" class="px-4 py-2.5">
                 <dd class="font-mono text-xs text-foreground">{{ page.meta.branch }}</dd>
-                <dt class="text-xs text-muted-foreground">Ветка / тег</dt>
+                <dt class="text-xs text-muted-foreground">{{ t('Ветка / тег') }}</dt>
               </div>
               <div v-if="page.meta.sha" class="px-4 py-2.5">
                 <dd class="font-mono text-xs text-foreground">
@@ -595,14 +575,14 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
                   <span v-else>{{ page.meta.sha }}</span>
                   <template v-if="page.meta.repoName"> · {{ page.meta.repoName }}</template>
                 </dd>
-                <dt class="text-xs text-muted-foreground">Коммит</dt>
+                <dt class="text-xs text-muted-foreground">{{ t('Коммит') }}</dt>
               </div>
             </dl>
           </section>
 
           <!-- Что дальше -->
           <section v-if="page.next" :class="sectionCard" data-test="version-next">
-            <div :class="sectionHead"><span>Что дальше</span></div>
+            <div :class="sectionHead"><span>{{ t('Что дальше') }}</span></div>
             <dl class="divide-y divide-border text-[13px]">
               <div class="px-4 py-2.5">
                 <dd>
@@ -613,20 +593,18 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
                     class="h-auto justify-start border-0 rounded p-0 text-left text-[13px] font-medium whitespace-normal text-foreground hover:text-primary"
                     @click="emit('open-release', page.next.releaseBoardId)"
                   >
-                    {{ page.next.releaseVersion ? `${page.next.releaseVersion} на прод` : page.next.releaseName }}
+                    {{ page.next.releaseVersion ? t('{v0} на прод', { v0: page.next.releaseVersion }) : page.next.releaseName }}
                   </Button>
                 </dd>
-                <dt class="text-xs text-muted-foreground">
-                  после закрытия релиза
-                  <template v-if="forecastDay(page.next.forecast, now)"> · прогноз {{ forecastDay(page.next.forecast, now) }}</template>
-                  <template v-if="page.next.endsOn"> · срок {{ shortDay(page.next.endsOn, now) }}</template>
+                <dt class="text-xs text-muted-foreground"> {{ t('после закрытия релиза') }} <template v-if="forecastDay(page.next.forecast, now)"> {{ t('· прогноз') }} {{ forecastDay(page.next.forecast, now) }}</template>
+                  <template v-if="page.next.endsOn"> {{ t('· срок') }} {{ shortDay(page.next.endsOn, now) }}</template>
                 </dt>
               </div>
               <div class="px-4 py-2.5">
-                <dd class="font-medium text-foreground">До прода осталось</dd>
+                <dd class="font-medium text-foreground">{{ t('До прода осталось') }}</dd>
                 <dt class="text-xs text-muted-foreground">
-                  {{ page.next.openTasks }} {{ plural(page.next.openTasks, 'задача', 'задачи', 'задач') }} из {{ page.next.totalTasks }}
-                  <template v-if="page.next.waitingReview"> · {{ page.next.waitingReview }} ждут проверки</template>
+                  {{ page.next.openTasks }} {{ tp(page.next.openTasks, ['задача', 'задачи', 'задач'], ['task', 'tasks']) }} {{ t('из') }} {{ page.next.totalTasks }}
+                  <template v-if="page.next.waitingReview"> · {{ page.next.waitingReview }} {{ t('ждут проверки') }}</template>
                 </dt>
               </div>
             </dl>
@@ -635,8 +613,8 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
           <!-- Другие выпуски -->
           <section v-if="page.others.length" :class="sectionCard" data-test="version-others">
             <div :class="sectionHead">
-              <span>Другие выпуски {{ page.productName }}</span>
-              <Button type="button" size="sm" variant="ghost" class="h-6 px-2 text-xs normal-case" @click="emit('back')">Все</Button>
+              <span>{{ t('Другие выпуски') }} {{ page.productName }}</span>
+              <Button type="button" size="sm" variant="ghost" class="h-6 px-2 text-xs normal-case" @click="emit('back')">{{ t('Все') }}</Button>
             </div>
             <ul class="divide-y divide-border">
               <li v-for="o in page.others" :key="o.versionKey">
@@ -647,7 +625,7 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
                   class="block h-auto w-full rounded-none border-0 px-4 py-2.5 text-left text-[13px] font-normal whitespace-normal hover:bg-muted/40 focus-visible:focus-ring-inset motion-safe:active:translate-y-0"
                   @click="emit('open-version', page.productId, o.versionKey)"
                 >
-                  <span class="block font-medium text-foreground">{{ o.version }} · {{ o.rollback ? 'откат' : o.envLabel.toLowerCase() }}</span>
+                  <span class="block font-medium text-foreground">{{ o.version }} · {{ o.rollback ? t('откат') : o.envLabel.toLowerCase() }}</span>
                   <span class="block text-xs text-muted-foreground">
                     {{ shortDay(o.at, now) }}<template v-if="o.subtitle"> · {{ o.subtitle }}</template>
                   </span>
@@ -658,21 +636,21 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
 
           <!-- Связано -->
           <section :class="sectionCard" data-test="version-related">
-            <div :class="sectionHead"><span>Связано</span></div>
+            <div :class="sectionHead"><span>{{ t('Связано') }}</span></div>
             <ul class="divide-y divide-border text-[13px]">
               <li v-if="page.release" class="flex items-center justify-between gap-2 px-4 py-2.5">
                 <div class="min-w-0">
-                  <p class="font-medium text-foreground">Карточка релиза</p>
+                  <p class="font-medium text-foreground">{{ t('Карточка релиза') }}</p>
                   <p class="truncate text-xs text-muted-foreground">{{ page.release.name }}</p>
                 </div>
-                <Button type="button" size="sm" variant="outline" @click="emit('open-release', page.release.boardId)">Открыть</Button>
+                <Button type="button" size="sm" variant="outline" @click="emit('open-release', page.release.boardId)">{{ t('Открыть') }}</Button>
               </li>
               <li class="flex items-center justify-between gap-2 px-4 py-2.5">
                 <div class="min-w-0">
-                  <p class="font-medium text-foreground">Все релизы продукта</p>
-                  <p class="truncate text-xs text-muted-foreground">состав, прогноз и история</p>
+                  <p class="font-medium text-foreground">{{ t('Все релизы продукта') }}</p>
+                  <p class="truncate text-xs text-muted-foreground">{{ t('состав, прогноз и история') }}</p>
                 </div>
-                <Button type="button" size="sm" variant="outline" @click="emit('open-history')">Открыть</Button>
+                <Button type="button" size="sm" variant="outline" @click="emit('open-history')">{{ t('Открыть') }}</Button>
               </li>
             </ul>
           </section>

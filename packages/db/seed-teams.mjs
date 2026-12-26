@@ -2,8 +2,10 @@
 // все пользователи в неё, все «бескомандные» записи → команда по умолчанию.
 // Безопасно запускать многократно (db:reset и для существующей БД).
 import { withClient } from './lib.mjs';
+import { pickL, resolveSeedLocale } from './seed-locale.mjs';
 
-const DEFAULT_TEAM = process.env.DEFAULT_TEAM_NAME || 'Основная команда';
+const seedLocale = resolveSeedLocale();
+const DEFAULT_TEAM = process.env.DEFAULT_TEAM_NAME?.trim() || pickL(seedLocale, 'Основная команда', 'Main Team');
 
 await withClient(async (c) => {
   await c.query('BEGIN');

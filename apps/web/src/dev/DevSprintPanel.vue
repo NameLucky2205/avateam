@@ -14,6 +14,7 @@ import { AlertTriangle } from '@/components/icons';
 import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
 import { burnDomain, burnPath, idealPath, type BurnMetric } from './burn-chart';
 import { dayWithYear } from './dev-dates';
+import { t, intlLocale } from '@/i18n';
 
 const props = defineProps<{ summary: BoardSummary }>();
 
@@ -36,8 +37,8 @@ const daysLeft = computed<number | null>(() => {
 // в burn-chart.ts, там же разбор (аудит QA 16.10.2026, M13).
 const SIZE = { width: CHART_W, height: CHART_H } as const;
 const METRIC_OPTIONS: ReadonlyArray<SegmentedOption<BurnMetric>> = [
-  { value: 'remaining', label: 'Осталось' },
-  { value: 'done', label: 'Выполнено' },
+  { value: 'remaining', label: t('Осталось') },
+  { value: 'done', label: t('Выполнено') },
 ];
 const metric = ref<BurnMetric>('remaining');
 // Срез по статусам в сводке включает закрытия без смены колонки.
@@ -59,16 +60,12 @@ const edges = computed(() => {
   <section class="rounded-lg border border-border bg-background p-3">
     <div class="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-sm">
       <span v-if="summary.totalPoints > 0" class="font-semibold">
-        {{ summary.donePoints }} из {{ summary.totalPoints }} очков
-      </span>
-      <span v-else class="text-muted-foreground">
-        Оценок пока нет — поставьте очки через «?» на карточке, и спринт начнёт считаться
-      </span>
+        {{ summary.donePoints }} {{ t('из') }} {{ summary.totalPoints }} {{ t('очков') }} </span>
+      <span v-else class="text-muted-foreground"> {{ t('Оценок пока нет — поставьте очки через «?» на карточке, и спринт начнёт считаться') }} </span>
       <span class="text-muted-foreground">
-        {{ summary.doneCards }} из {{ summary.totalCards }} задач
-      </span>
+        {{ summary.doneCards }} {{ t('из') }} {{ summary.totalCards }} {{ t('задач') }} </span>
       <span v-if="daysLeft !== null" class="text-muted-foreground">
-        {{ daysLeft > 0 ? `осталось дней: ${daysLeft}` : daysLeft === 0 ? 'последний день' : `просрочен на ${-daysLeft} дн.` }}
+        {{ daysLeft > 0 ? t('осталось дней: {v0}', { v0: daysLeft }) : daysLeft === 0 ? t('последний день') : t('просрочен на {v0} дн.', { v0: -daysLeft }) }}
       </span>
       <span class="flex-1"></span>
       <span class="text-lg font-semibold tabular-nums">{{ percent }}%</span>
@@ -82,29 +79,27 @@ const edges = computed(() => {
       v-if="summary.unestimated > 0"
       class="mt-2 inline-flex items-center gap-1.5 text-xs text-muted-foreground"
     >
-      <AlertTriangle class="size-3.5" />
-      Без оценки задач: {{ summary.unestimated }} — они не попадают в очки
-    </p>
+      <AlertTriangle class="size-3.5" /> {{ t('Без оценки задач:') }} {{ summary.unestimated }} {{ t('— они не попадают в очки') }} </p>
 
     <div v-if="summary.totalPoints > 0 && summary.burn.length > 1" class="mt-3">
       <div class="mb-2 flex flex-wrap items-center gap-2 text-xs">
-        <strong>Сгорание спринта</strong>
+        <strong>{{ t('Сгорание спринта') }}</strong>
         <SegmentedControl
           v-model="metric"
           :options="METRIC_OPTIONS"
           mode="toggle"
           size="xs"
-          aria-label="График спринта"
+          :aria-label="t('График спринта')"
         />
-        <span>По журналу переносов · {{ chartPoints.toLocaleString('ru-RU') }} оч.</span>
-        <span v-if="idealPathD" class="text-muted-foreground">Пунктиром показан план</span>
+        <span>{{ t('По журналу переносов ·') }} {{ chartPoints.toLocaleString(intlLocale()) }} {{ t('оч.') }}</span>
+        <span v-if="idealPathD" class="text-muted-foreground">{{ t('Пунктиром показан план') }}</span>
       </div>
       <svg
         :viewBox="`0 0 ${CHART_W} ${CHART_H}`"
         class="h-24 w-full"
         preserveAspectRatio="none"
         role="img"
-        :aria-label="metric === 'remaining' ? 'Оставшиеся очки спринта по дням' : 'Выполненные очки спринта по дням'"
+        :aria-label="metric === 'remaining' ? t('Оставшиеся очки спринта по дням') : t('Выполненные очки спринта по дням')"
       >
         <path
           v-if="idealPathD"
@@ -128,8 +123,6 @@ const edges = computed(() => {
         <span>{{ edges.to }}</span>
       </div>
     </div>
-    <p v-else-if="summary.totalPoints > 0" class="mt-2 text-xs text-muted-foreground">
-      График сгорания появится, когда будет история за два дня.
-    </p>
+    <p v-else-if="summary.totalPoints > 0" class="mt-2 text-xs text-muted-foreground"> {{ t('График сгорания появится, когда будет история за два дня.') }} </p>
   </section>
 </template>

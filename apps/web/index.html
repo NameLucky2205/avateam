@@ -1,8 +1,9 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="%VITE_DEFAULT_LOCALE%">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="avateam-default-locale" content="%VITE_DEFAULT_LOCALE%" />
   <link rel="icon" type="image/png" sizes="96x96" href="/favicon-96x96.png" />
   <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
   <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
@@ -26,7 +27,7 @@
     }
     /* Знак AvaERP V4 (Figma 159:2) над подписью; тёмная тема — /logo-dark.svg. */
     #app:empty::after {
-      content: 'Team ERP · Загрузка…';
+      content: 'Team ERP · Loading…';
       position: fixed;
       left: 50%;
       top: 50%;
@@ -37,6 +38,7 @@
       font: 14px/1.4 -apple-system, "Segoe UI", Roboto, sans-serif;
       color: rgba(127, 127, 127, .7);
     }
+    html[lang="ru"] #app:empty::after { content: 'Team ERP · Загрузка…'; }
     html.dark #app:empty::after { background-image: url('/logo-dark.svg'); }
   </style>
 </head>

@@ -12,6 +12,8 @@ x-api-env: &api-env
   API_PORT: "4000"
   FILES_DIR: /data/files
   TRUST_PROXY: ${TRUST_PROXY:-1}
+  AVATEAM_DEFAULT_LOCALE: ${AVATEAM_DEFAULT_LOCALE:-en}
+  AVATEAM_DEFAULT_CURRENCY: ${AVATEAM_DEFAULT_CURRENCY:-USD}
   DATABASE_URL: postgres://${POSTGRES_USER:-avateam}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-avateam}
   APP_DATABASE_URL: postgres://avateam_app:${APP_DB_PASSWORD:?APP_DB_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-avateam}
 
@@ -45,6 +47,8 @@ services:
       disable: true
     environment:
       NODE_ENV: production
+      AVATEAM_DEFAULT_LOCALE: ${AVATEAM_DEFAULT_LOCALE:-en}
+      AVATEAM_DEFAULT_CURRENCY: ${AVATEAM_DEFAULT_CURRENCY:-USD}
       DATABASE_URL: postgres://${POSTGRES_USER:-avateam}:${POSTGRES_PASSWORD:?POSTGRES_PASSWORD is required}@postgres:5432/${POSTGRES_DB:-avateam}
       APP_DB_PASSWORD: ${APP_DB_PASSWORD:?APP_DB_PASSWORD is required}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:?ADMIN_PASSWORD is required}
@@ -111,6 +115,7 @@ services:
       target: web
       args:
         AVATEAM_EDITION: ${AVATEAM_EDITION:-community}
+        AVATEAM_DEFAULT_LOCALE: ${AVATEAM_DEFAULT_LOCALE:-en}
     image: avateam-web:${AVATEAM_TAG:-local}
     restart: unless-stopped
     depends_on:

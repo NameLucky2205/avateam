@@ -3,7 +3,7 @@
 import type { ReportMain, ReportPeriod, ReportRelease, ReportSpeed, ReportStep, ReportStepKey, ReportTaskDays } from '../api/dev-reports';
 import { ddmm, points, pointsText, tasksText } from './backlog-rows';
 import type { DevTone } from './dev-tones';
-import { plural } from './intake-rows';
+import { t as tr, tp } from '@/i18n';
 
 /** Задачи под числом: заголовок панели, номера и — где есть — дни каждой. */
 export interface ReportPick {
@@ -17,21 +17,23 @@ export interface ReportPick {
 
 export const daysText = (n: number): string => {
   const whole = Math.round(n * 10) / 10;
-  return `${points(n)} ${Number.isInteger(whole) ? plural(whole, 'день', 'дня', 'дней') : 'дня'}`;
+  return `${points(n)} ${Number.isInteger(whole) ? tp(whole, ['день', 'дня', 'дней'], ['day', 'days']) : tr('дня')}`;
 };
 /** Среднее меньше двух с половиной часов — не «0 дней». */
 export const shortDays = (n: number): string => (n < 0.1 ? '< 0,1' : points(n));
-const times = (n: number): string => `${n} ${plural(n, 'раз', 'раза', 'раз')}`;
+const times = (n: number): string => `${n} ${tp(n, ['раз', 'раза', 'раз'], ['time', 'times'])}`;
 
 // --- Спринты и недели ---
 
 export function periodWord(mode: ReportMain['mode'], n: number): string {
-  return mode === 'sprints' ? plural(n, 'спринт', 'спринта', 'спринтов') : plural(n, 'неделя', 'недели', 'недель');
+  return mode === 'sprints'
+    ? tp(n, ['спринт', 'спринта', 'спринтов'], ['sprint', 'sprints'])
+    : tp(n, ['неделя', 'недели', 'недель'], ['week', 'weeks']);
 }
 /** «последние 6 спринтов», «последний спринт». */
 export function spanText(mode: ReportMain['mode'], n: number): string {
-  if (n === 1) return mode === 'sprints' ? 'последний спринт' : 'последняя неделя';
-  return `последние ${n} ${periodWord(mode, n)}`;
+  if (n === 1) return mode === 'sprints' ? tr('последний спринт') : tr('последняя неделя');
+  return tr('последние {v0} {v1}', { v0: n, v1: periodWord(mode, n) });
 }
 /** Под столбиком места мало: у «Спринт 24» оставляем номер, у недели — её понедельник. */
 export function periodLabel(p: Pick<ReportPeriod, 'name' | 'startsOn'>): string {
@@ -40,7 +42,7 @@ export function periodLabel(p: Pick<ReportPeriod, 'name' | 'startsOn'>): string 
 }
 export function periodTitle(p: Pick<ReportPeriod, 'name' | 'startsOn' | 'endsOn'>): string {
   const dates = p.startsOn && p.endsOn ? `${ddmm(p.startsOn)}–${ddmm(p.endsOn)}` : '';
-  return p.name == null ? `Неделя ${dates}` : dates ? `${p.name}, ${dates}` : p.name;
+  return p.name == null ? tr('Неделя {v0}', { v0: dates }) : dates ? `${p.name}, ${dates}` : p.name;
 }
 
 // --- Скорость ---
@@ -48,22 +50,22 @@ export function periodTitle(p: Pick<ReportPeriod, 'name' | 'startsOn' | 'endsOn'
 export const speedValue = (n: number, unit: ReportSpeed['unit']): string => {
   if (unit === 'points') return pointsText(n);
   const whole = Math.round(n * 10) / 10;
-  return Number.isInteger(whole) ? tasksText(whole) : `${points(n)} задачи`;
+  return Number.isInteger(whole) ? tasksText(whole) : tr('{v0} задачи', { v0: points(n) });
 };
 
 /** Почему скорость в задачах. null — считаем очками, объяснять нечего. */
 export function speedNote(speed: ReportSpeed): string | null {
   if (speed.unit === 'points') return null;
   return speed.estimated === 'none'
-    ? 'Считаем задачами: оценок в очках у сделанного нет.'
-    : 'Считаем задачами: оценки стоят у меньшей части сделанного, и очки сравнивать нельзя.';
+    ? tr('Считаем задачами: оценок в очках у сделанного нет.')
+    : tr('Считаем задачами: оценки стоят у меньшей части сделанного, и очки сравнивать нельзя.');
 }
 
 export function paceText(main: ReportMain): string | null {
   const current = main.periods.filter((p) => p.state === 'active');
   if (main.speed?.pace == null || current.length !== 1 || !current[0]!.endsOn) return null;
-  const name = /^\d+$/.test(periodLabel(current[0]!)) ? `Спринт ${periodLabel(current[0]!)}` : `«${current[0]!.name}»`;
-  return `${name} закончится ${ddmm(current[0]!.endsOn)}, по темпу выйдет около ${points(main.speed.pace)}.`;
+  const name = /^\d+$/.test(periodLabel(current[0]!)) ? tr('Спринт {v0}', { v0: periodLabel(current[0]!) }) : `«${current[0]!.name}»`;
+  return tr('{v0} закончится {v1}, по темпу выйдет около {v2}.', { v0: name, v1: ddmm(current[0]!.endsOn), v2: points(main.speed.pace) });
 }
 
 // --- Столбики ---
@@ -102,40 +104,40 @@ const dayNumber = (iso: string): number => Date.parse(`${iso}T00:00:00Z`) / 86_4
 export function releaseVerdict(r: ReportRelease): { tone: DevTone; label: string; spare: string } | null {
   if (!r.endsOn || !r.p85) return null;
   const spare = dayNumber(r.endsOn) - dayNumber(r.p85);
-  const late = `${-spare} ${plural(-spare, 'день', 'дня', 'дней')}`;
-  if (spare >= 0) return { tone: 'success', label: 'срок, успеваем', spare: spare ? `запас ${spare} ${plural(spare, 'день', 'дня', 'дней')}` : 'без запаса' };
-  if (r.p50 && r.p50 <= r.endsOn) return { tone: 'warning', label: 'срок впритык', spare: `можем опоздать на ${late}` };
-  return { tone: 'danger', label: 'срок, не успеваем', spare: `позже срока на ${late}` };
+  const late = `${-spare} ${tp(-spare, ['день', 'дня', 'дней'], ['day', 'days'])}`;
+  if (spare >= 0) return { tone: 'success', label: tr('срок, успеваем'), spare: spare ? tr('запас {v0} {v1}', { v0: spare, v1: tp(spare, ['день', 'дня', 'дней'], ['day', 'days']) }) : tr('без запаса') };
+  if (r.p50 && r.p50 <= r.endsOn) return { tone: 'warning', label: tr('срок впритык'), spare: tr('можем опоздать на {v0}', { v0: late }) };
+  return { tone: 'danger', label: tr('срок, не успеваем'), spare: tr('позже срока на {v0}', { v0: late }) };
 }
 /** Почему прогноза нет; null — он есть. */
 export function noForecast(r: ReportRelease): string | null {
   if (r.p85) return null;
-  if (r.total === 0) return 'В релизе пока нет задач — прогнозировать нечего.';
+  if (r.total === 0) return tr('В релизе пока нет задач — прогнозировать нечего.');
   if (r.historyWeeks < r.minWeeks) {
-    return `Для прогноза нужна история закрытых задач за ${r.minWeeks} недель, а есть за ${r.historyWeeks}.`;
+    return tr('Для прогноза нужна история закрытых задач за {v0} недель, а есть за {v1}.', { v0: r.minWeeks, v1: r.historyWeeks });
   }
   return r.weeklyThroughput === 0
-    ? 'За последние 12 недель продукт не закрыл ни одной задачи — темпа для прогноза нет.'
-    : 'При нынешнем темпе релиз займёт больше двух лет — дату не называем.';
+    ? tr('За последние 12 недель продукт не закрыл ни одной задачи — темпа для прогноза нет.')
+    : tr('При нынешнем темпе релиз займёт больше двух лет — дату не называем.');
 }
 
 // --- Путь задачи ---
 
 export function stepName(key: ReportStepKey, mode: ReportMain['mode']): string {
   switch (key) {
-    case 'triage': return 'Разбор';
-    case 'backlog': return mode === 'sprints' ? 'Бэклог → спринт' : 'Бэклог → работа';
-    case 'work': return 'В работе';
-    case 'review': return 'Проверка и ревью';
-    default: return 'Тест → прод';
+    case 'triage': return tr('Разбор');
+    case 'backlog': return mode === 'sprints' ? tr('Бэклог → спринт') : tr('Бэклог → работа');
+    case 'work': return tr('В работе');
+    case 'review': return tr('Проверка и ревью');
+    default: return tr('Тест → прод');
   }
 }
 
 export function stepMark(step: ReportStep, bottleneck: ReportStepKey | null): { tone: DevTone; label: string } {
-  if (step.key === bottleneck) return { tone: 'warning', label: 'узкое место' };
-  if (step.avgDays == null) return { tone: 'neutral', label: 'нет данных' };
-  if (step.normDays == null) return { tone: 'neutral', label: 'ожидаемо' };
-  return step.avgDays <= step.normDays ? { tone: 'neutral', label: 'норма' } : { tone: 'amber', label: 'дольше цели' };
+  if (step.key === bottleneck) return { tone: 'warning', label: tr('узкое место') };
+  if (step.avgDays == null) return { tone: 'neutral', label: tr('нет данных') };
+  if (step.normDays == null) return { tone: 'neutral', label: tr('ожидаемо') };
+  return step.avgDays <= step.normDays ? { tone: 'neutral', label: tr('норма') } : { tone: 'amber', label: tr('дольше цели') };
 }
 
 export interface StepReason {
@@ -151,54 +153,54 @@ export function stepReason(step: ReportStep, main: ReportMain): StepReason {
   const first = step.standingTasks[0];
   const task = first && main.longest.find((t) => t.id === first.id);
   const longest = first && task && first.days > (step.normDays ?? Infinity)
-    ? { ...task, text: `ждёт уже ${daysText(Math.floor(first.days))}` } : null;
-  const goal = over ? `цель — ${daysText(step.normDays!)}` : '';
+    ? { ...task, text: tr('ждёт уже {v0}', { v0: daysText(Math.floor(first.days)) }) } : null;
+  const goal = over ? tr('цель — {v0}', { v0: daysText(step.normDays!) }) : '';
   const why = (): string => {
     switch (step.key) {
-      case 'triage': return step.avgDays == null ? 'за это время ничего не разбирали' : '';
-      case 'backlog': return step.avgDays == null ? 'из бэклога пока ничего не брали' : 'ждёт следующего планирования';
+      case 'triage': return step.avgDays == null ? tr('за это время ничего не разбирали') : '';
+      case 'backlog': return step.avgDays == null ? tr('из бэклога пока ничего не брали') : tr('ждёт следующего планирования');
       case 'work': return '';
-      case 'review': return main.returns.total > 0 && over ? `${times(main.returns.total)} возвращали` : '';
+      case 'review': return main.returns.total > 0 && over ? tr('{v0} возвращали', { v0: times(main.returns.total) }) : '';
       default:
-        if (!main.deliveries.tracked) return 'выкладок на прод не видно';
-        return main.deliveries.times ? `на прод выкладывали ${times(main.deliveries.times)}` : 'на прод не выкладывали';
+        if (!main.deliveries.tracked) return tr('выкладок на прод не видно');
+        return main.deliveries.times ? tr('на прод выкладывали {v0}', { v0: times(main.deliveries.times) }) : tr('на прод не выкладывали');
     }
   };
-  const passed = step.avgDays == null || step.key === 'backlog' ? '' : `по ${step.passed.length} ${plural(step.passed.length, 'задаче', 'задачам', 'задачам')}`;
+  const passed = step.avgDays == null || step.key === 'backlog' ? '' : tr('по {v0} {v1}', { v0: step.passed.length, v1: tp(step.passed.length, ['задаче', 'задачам', 'задачам'], ['task', 'tasks']) });
   const parts = [goal, why()].filter(Boolean);
   if (passed && !why()) parts.push(passed);
-  if (!parts.length) parts.push('за это время шаг никто не прошёл');
+  if (!parts.length) parts.push(tr('за это время шаг никто не прошёл'));
   return { text: parts.join(' · '), longest };
 }
 
 /** Одной строкой над таблицей: где застревает работа. */
 export function bottleneckText(main: ReportMain): string {
   const step = main.path.steps.find((s) => s.key === main.path.bottleneck);
-  if (step) return `Узкое место — «${stepName(step.key, main.mode)}»: ${shortDays(step.avgDays!)} ${Number.isInteger(step.avgDays) ? plural(step.avgDays!, 'день', 'дня', 'дней') : 'дня'} при цели ${points(step.normDays!)}.`;
+  if (step) return tr('Узкое место — «{v0}»: {v1} {v2} при цели {v3}.', { v0: stepName(step.key, main.mode), v1: shortDays(step.avgDays!), v2: Number.isInteger(step.avgDays) ? tp(step.avgDays!, ['день', 'дня', 'дней'], ['day', 'days']) : tr('дня'), v3: points(step.normDays!) });
   return main.path.steps.some((s) => s.normDays != null && s.avgDays != null)
-    ? 'Узкого места не видно: ни один шаг заметно не дольше своей цели.'
-    : 'Узкое место назовём, когда задачи пройдут несколько шагов.';
+    ? tr('Узкого места не видно: ни один шаг заметно не дольше своей цели.')
+    : tr('Узкое место назовём, когда задачи пройдут несколько шагов.');
 }
 
 const daysMap = (list: readonly ReportTaskDays[]): Map<number, number> => new Map(list.map((t) => [t.id, t.days]));
 
 export function passedPick(step: ReportStep, main: ReportMain): ReportPick {
-  return { title: `${stepName(step.key, main.mode)}: прошли шаг`, ids: step.passed.map((t) => t.id), days: daysMap(step.passed), daysHint: 'на шаге' };
+  return { title: tr('{v0}: прошли шаг', { v0: stepName(step.key, main.mode) }), ids: step.passed.map((t) => t.id), days: daysMap(step.passed), daysHint: tr('на шаге') };
 }
 export function standingPick(step: ReportStep, main: ReportMain): ReportPick {
   return {
-    title: `${stepName(step.key, main.mode)}: стоят сейчас`, ids: step.standingTasks.map((t) => t.id), days: daysMap(step.standingTasks),
-    daysHint: 'ждёт', total: step.standing,
+    title: tr('{v0}: стоят сейчас', { v0: stepName(step.key, main.mode) }), ids: step.standingTasks.map((t) => t.id), days: daysMap(step.standingTasks),
+    daysHint: tr('ждёт'), total: step.standing,
   };
 }
 export function cyclePick(main: ReportMain): ReportPick {
   const { cycle } = main.path;
-  return { title: cycle.toProd ? 'От «в работе» до прода' : 'От «в работе» до «Готово»', ids: cycle.tasks.map((t) => t.id), days: daysMap(cycle.tasks), daysHint: 'всего' };
+  return { title: cycle.toProd ? tr('От «в работе» до прода') : tr('От «в работе» до «Готово»'), ids: cycle.tasks.map((t) => t.id), days: daysMap(cycle.tasks), daysHint: tr('всего') };
 }
 
 export function donePick(main: ReportMain): ReportPick {
   const closed = main.periods.filter((p) => p.state === 'closed');
-  return { title: `Сделано за ${closed.length} ${periodWord(main.mode, closed.length)}`, ids: [...new Set(closed.flatMap((p) => p.doneIds))] };
+  return { title: tr('Сделано за {v0} {v1}', { v0: closed.length, v1: periodWord(main.mode, closed.length) }), ids: [...new Set(closed.flatMap((p) => p.doneIds))] };
 }
 
 /** Считать совсем не по чему: ни закрытых, ни возвратов, ни времени на шагах, ни релиза. */

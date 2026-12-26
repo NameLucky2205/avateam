@@ -5,7 +5,7 @@ import { getOwnProfile, ownProfilePatchSchema, patchOwnProfile } from './user-pr
 
 const owner = { accountId: 3, userId: 7, sessionId: 42, login: 'unchanged' };
 const profile = { id: 7, login: 'unchanged', name: 'Иван', surname: 'Соколов', email: 'old@example.test',
-  description: '', phone: '', jobTitle: '', department: '', avatarDisplaySize: 'normal', avatarUrl: null, avatarVersion: 0 };
+  description: '', phone: '', jobTitle: '', department: '', avatarDisplaySize: 'normal', avatarUrl: null, avatarVersion: 0, locale: null };
 const meta = { ip: '198.51.100.5', userAgent: 'Vitest/1.0' };
 const VALID_PASSWORD = 'correct-horse-password';
 let passwordHash = '';
@@ -26,6 +26,8 @@ describe('личный профиль принимает только огран
       .toEqual({ name: 'Иван', surname: 'Соколов', email: 'a@example.test', description: 'Работа', phone: '+7 900',
         jobTitle: 'Инженер', department: 'Разработка', avatarDisplaySize: 'large' });
     expect(ownProfilePatchSchema.parse({ email: ' ' })).toEqual({ email: null });
+    expect(ownProfilePatchSchema.parse({ locale: 'en' })).toEqual({ locale: 'en' });
+    expect(ownProfilePatchSchema.parse({ locale: null })).toEqual({ locale: null });
     expect(ownProfilePatchSchema.parse({ email: 'a@example.test', currentPassword: 'secret' }))
       .toEqual({ email: 'a@example.test', currentPassword: 'secret' });
   });
@@ -35,7 +37,7 @@ describe('личный профиль принимает только огран
     }
     for (const input of [{}, { currentPassword: 'only-password' }, { name: ' ' }, { email: 'not-an-email' }, { name: 'n'.repeat(101) },
       { surname: 's'.repeat(101) }, { phone: 'p'.repeat(51) }, { jobTitle: 'j'.repeat(201) }, { department: 'd'.repeat(201) },
-      { description: 'd'.repeat(2001) }, { avatarDisplaySize: 'huge' }, { email: undefined }]) {
+      { description: 'd'.repeat(2001) }, { avatarDisplaySize: 'huge' }, { locale: 'de' }, { email: undefined }]) {
       expect(ownProfilePatchSchema.safeParse(input).success).toBe(false);
     }
   });
@@ -131,6 +133,17 @@ describe('личный профиль принимает только огран
       expect(updated.email).toBeNull();
       expect(identity.query).toHaveBeenNthCalledWith(1, 'DELETE FROM sessions WHERE account_id=$1 AND user_id=$2 AND id<>$3', [3, 7, 42]);
     }
+  });
+  it('сохраняет и сбрасывает личный язык интерфейса (locale) без пароля', async () => {
+    const { query, db } = database(); const identity = database();
+    query.mockResolvedValueOnce({ rows: [{ ...profile, password_hash: passwordHash }] })
+      .mockResolvedValueOnce({ rows: [{ id: 7 }] })
+      .mockResolvedValueOnce({ rows: [{ ...profile, locale: 'en' }] });
+    const updated = await patchOwnProfile(owner, { locale: 'en' }, db, identity.db, meta);
+    expect(updated.locale).toBe('en');
+    expect(query.mock.calls[1]?.[0]).toContain('locale=$1');
+    expect(query.mock.calls[1]?.[1]).toEqual(['en', 3, 7]);
+    expect(identity.query).not.toHaveBeenCalled();
   });
   it('отсутствующий собственный профиль не создаёт запись и не запускает глобальный поиск', async () => {
     const { query, db } = database(); const identity = database(); query.mockResolvedValue({ rows: [] });

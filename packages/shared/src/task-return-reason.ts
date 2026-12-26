@@ -1,12 +1,13 @@
 import { z } from 'zod';
+import { i18n, t } from './i18n/core.js';
 
 /** Канонические причины возврата задачи с проверки или из закрытых (GitLab #404). */
 export const TASK_RETURN_REASONS = [
-  { key: 'not_working', label: 'Не работает', requiresNote: false },
-  { key: 'wrong_result', label: 'Сделано не то', requiresNote: false },
-  { key: 'off_mockup', label: 'Не по макету', requiresNote: false },
-  { key: 'no_tests', label: 'Нет тестов', requiresNote: false },
-  { key: 'other', label: 'Другое', requiresNote: true },
+  { key: 'not_working', label: i18n('Не работает'), requiresNote: false },
+  { key: 'wrong_result', label: i18n('Сделано не то'), requiresNote: false },
+  { key: 'off_mockup', label: i18n('Не по макету'), requiresNote: false },
+  { key: 'no_tests', label: i18n('Нет тестов'), requiresNote: false },
+  { key: 'other', label: i18n('Другое'), requiresNote: true },
 ] as const;
 
 export type TaskReturnReason = (typeof TASK_RETURN_REASONS)[number]['key'];
@@ -29,7 +30,7 @@ export function isTaskReturnReason(value: unknown): value is TaskReturnReason {
 }
 
 export function taskReturnReasonLabel(reason: TaskReturnReason): string {
-  return TASK_RETURN_REASONS.find((r) => r.key === reason)!.label;
+  return t(TASK_RETURN_REASONS.find((r) => r.key === reason)!.label);
 }
 
 export function returnReasonRequiresNote(reason: TaskReturnReason): boolean {

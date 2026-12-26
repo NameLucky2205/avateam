@@ -2,6 +2,7 @@
 // тип и метки задачи, возраст, значения формы «Принять».
 import type { Board, IntakeAgentStat, IntakeDuplicateHint, IntakeItem } from '../api';
 import { pluralRu as plural } from '../lib/format';
+import { i18n, intlLocale, t, tp } from '@/i18n';
 
 export { plural };
 
@@ -50,7 +51,7 @@ export function groupIntake(
 
   const groups: IntakeGroup[] = [];
   if (people.length > 0) {
-    groups.push({ key: 'people', kind: 'people', title: `От людей · ${people.length}`, items: people, acceptedPct: null });
+    groups.push({ key: 'people', kind: 'people', title: t('От людей · {v0}', { v0: people.length }), items: people, acceptedPct: null });
   }
 
   const runs: IntakeItem[][] = [];
@@ -74,7 +75,7 @@ export function groupIntake(
     groups.push({
       key: `run:${first.authorId ?? 0}:${earliest.createdAt}`,
       kind: 'run',
-      title: `Прогон: ${first.authorName ?? 'агент'} · ${runStamp(earliest.createdAt)} · ${n} ${plural(n, 'задача', 'задачи', 'задач')}`,
+      title: t('Прогон: {v0} · {v1} · {v2} {v3}', { v0: first.authorName ?? t('агент'), v1: runStamp(earliest.createdAt), v2: n, v3: tp(n, ['задача', 'задачи', 'задач'], ['task', 'tasks']) }),
       items: run,
       acceptedPct: acceptedPct(stat),
     });
@@ -84,7 +85,7 @@ export function groupIntake(
     groups.push({
       key: 'integration',
       kind: 'integration',
-      title: `Из GitLab, автор не найден в ERP · ${integration.length}`,
+      title: t('Из GitLab, автор не найден в ERP · {v0}', { v0: integration.length }),
       items: integration,
       acceptedPct: null,
     });
@@ -118,8 +119,8 @@ const FEATURE_RE = /^(?:(?:type|тип)::)?(?:предложение|улучш�
 const SHOWN_ELSEWHERE_RE = /^(?:(?:severity|priority|приоритет|серь[её]зность|критичность|area|область|модуль|module)::.*|p[0-3])$/i;
 
 export function intakeType(labels: readonly string[]): IntakeType | null {
-  if (labels.some((l) => BUG_RE.test(l.trim()))) return { label: 'Баг', tone: 'bug' };
-  if (labels.some((l) => FEATURE_RE.test(l.trim()))) return { label: 'Предложение', tone: 'feature' };
+  if (labels.some((l) => BUG_RE.test(l.trim()))) return { label: t('Баг'), tone: 'bug' };
+  if (labels.some((l) => FEATURE_RE.test(l.trim()))) return { label: t('Предложение'), tone: 'feature' };
   return null;
 }
 
@@ -134,11 +135,11 @@ export function extraLabels(labels: readonly string[], max = 3): string[] {
 // --- Серьёзность ---
 
 export const SEVERITY_OPTIONS = [
-  { value: '', label: 'Не указана' },
-  { value: 'critical', label: 'P0 · блокер' },
-  { value: 'high', label: 'P1 — Высокий' },
-  { value: 'medium', label: 'P2 · средняя' },
-  { value: 'low', label: 'P3 · низкая' },
+  { value: '', label: i18n('Не указана') },
+  { value: 'critical', label: i18n('P0 · блокер') },
+  { value: 'high', label: i18n('P1 — Высокий') },
+  { value: 'medium', label: i18n('P2 · средняя') },
+  { value: 'low', label: i18n('P3 · низкая') },
 ] as const;
 
 const SEVERITY_ALIAS: Readonly<Record<string, string>> = { p0: 'critical', p1: 'high', p2: 'medium', p3: 'low' };
@@ -151,7 +152,8 @@ export function severityKey(raw: string | null | undefined): string {
 export function severityLabel(raw: string | null | undefined): string | null {
   const key = severityKey(raw);
   if (!key) return null;
-  return SEVERITY_OPTIONS.find((o) => o.value === key)?.label ?? raw ?? null;
+  const found = SEVERITY_OPTIONS.find((o) => o.value === key)?.label;
+  return found ? t(found) : (raw ?? null);
 }
 
 // --- Возраст и даты ---
@@ -160,19 +162,19 @@ export function relativeAge(iso: string, now: Date = new Date()): string {
   const then = new Date(iso);
   const diffMs = now.getTime() - then.getTime();
   const minutes = Math.max(0, Math.floor(diffMs / 60_000));
-  if (minutes < 1) return 'только что';
-  if (minutes < 60) return `${minutes} мин`;
+  if (minutes < 1) return t('только что');
+  if (minutes < 60) return t('{v0} мин', { v0: minutes });
   const hours = Math.floor(minutes / 60);
   const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
-  if (then.getTime() >= startOfToday || hours < 12) return `${hours} ч`;
+  if (then.getTime() >= startOfToday || hours < 12) return t('{v0} ч', { v0: hours });
   const days = Math.floor((startOfToday - new Date(then.getFullYear(), then.getMonth(), then.getDate()).getTime()) / 86_400_000);
-  if (days <= 1) return 'вчера';
-  if (days <= 30) return `${days} дн`;
-  return then.toLocaleDateString('ru-RU', { day: '2-digit', month: 'short', year: 'numeric' });
+  if (days <= 1) return t('вчера');
+  if (days <= 30) return t('{v0} дн', { v0: days });
+  return then.toLocaleDateString(intlLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 export function shortDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short', year: 'numeric' });
+  return new Date(iso).toLocaleDateString(intlLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 /** Дата «через N дней» в виде ГГГГ-ММ-ДД — для поля даты. */

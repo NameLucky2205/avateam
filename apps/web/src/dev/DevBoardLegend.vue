@@ -12,6 +12,7 @@ import { legendGroups, type LegendOptions } from './board-legend';
 import DevTag from './DevTag.vue';
 import PersonAvatar from './PersonAvatar.vue';
 import PriorityMark from './PriorityMark.vue';
+import { t } from '@/i18n';
 
 const props = defineProps<LegendOptions>();
 
@@ -42,8 +43,8 @@ const ICONS = { done: CheckCircle2, todo: Circle, call: Phone, meet: Users2, dat
     size="icon-xs"
     data-test="board-legend-toggle"
     :aria-expanded="false"
-    aria-label="Легенда обозначений"
-    title="Легенда обозначений"
+    :aria-label="t('Легенда обозначений')"
+    :title="t('Легенда обозначений')"
     class="absolute bottom-2 right-2 z-10 rounded-full border-border/80 bg-background/95 text-muted-foreground shadow-sm backdrop-blur-sm hover:border-border hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
     @click="toggle"
   >
@@ -67,36 +68,36 @@ const ICONS = { done: CheckCircle2, todo: Circle, call: Phone, meet: Users2, dat
       >
         <ChevronDown class="size-3.5" aria-hidden="true" />
         <Info class="!size-3" aria-hidden="true" />
-        <span>Легенда</span>
+        <span>{{ t('Легенда') }}</span>
       </Button>
 
       <!-- Серьёзность: цвет только у P0 и P1 -->
       <span class="inline-flex flex-wrap items-center gap-1.5" data-test="legend-severity">
-        <span class="font-medium text-foreground/70">Серьёзность:</span>
+        <span class="font-medium text-foreground/70">{{ t('Серьёзность:') }}</span>
         <span class="inline-flex items-center gap-1">
           <span class="rounded border px-1 py-px text-xs" :class="severityBadgeClass('P0')">P0</span>
-          <span>критичный</span>
+          <span>{{ t('критичный') }}</span>
         </span>
         <span class="inline-flex items-center gap-1">
           <span class="rounded border px-1 py-px text-xs" :class="severityBadgeClass('P1')">P1</span>
-          <span>высокий</span>
+          <span>{{ t('высокий') }}</span>
         </span>
         <span class="inline-flex items-center gap-1">
           <span class="rounded border px-1 py-px text-xs" :class="severityBadgeClass('P2')">P2–P3</span>
-          <span>средний / низкий</span>
+          <span>{{ t('средний / низкий') }}</span>
         </span>
       </span>
 
       <!-- Связи блокировки -->
       <span class="inline-flex flex-wrap items-center gap-1.5" data-test="legend-blockers">
-        <span class="font-medium text-foreground/70">Связи:</span>
+        <span class="font-medium text-foreground/70">{{ t('Связи:') }}</span>
         <span class="inline-flex items-center gap-1">
-          <DevTag small tone="danger">Ждёт AVA-…</DevTag>
-          <span>заблокирована</span>
+          <DevTag small tone="danger">{{ t('Ждёт AVA-…') }}</DevTag>
+          <span>{{ t('заблокирована') }}</span>
         </span>
         <span class="inline-flex items-center gap-1">
-          <DevTag small tone="warning">Блокирует N</DevTag>
-          <span>держит задачи</span>
+          <DevTag small tone="warning">{{ t('Блокирует N') }}</DevTag>
+          <span>{{ t('держит задачи') }}</span>
         </span>
       </span>
 
@@ -106,7 +107,7 @@ const ICONS = { done: CheckCircle2, todo: Circle, call: Phone, meet: Users2, dat
         <span class="inline-flex items-center gap-1">
           <span class="rounded bg-status-info-bg px-1 py-px text-xs font-medium text-status-info-fg">MR</span>
           <span>/</span>
-          <span class="rounded bg-status-success-bg px-1 py-px text-xs font-medium text-status-success-fg">MR влит</span>
+          <span class="rounded bg-status-success-bg px-1 py-px text-xs font-medium text-status-success-fg">{{ t('MR влит') }}</span>
         </span>
         <span class="inline-flex items-center gap-1">
           <span class="rounded bg-status-success-bg px-1 py-px text-xs font-medium text-status-success-fg">●</span>
@@ -116,10 +117,10 @@ const ICONS = { done: CheckCircle2, todo: Circle, call: Phone, meet: Users2, dat
           <span class="rounded bg-status-info-bg px-1 py-px text-xs font-medium text-status-info-fg">test</span>
           <span>/</span>
           <span class="rounded bg-status-success-bg px-1 py-px text-xs font-medium text-status-success-fg">prod</span>
-          <span>выложено</span>
+          <span>{{ t('выложено') }}</span>
         </span>
         <span class="inline-flex items-center gap-1">
-          <span class="rounded bg-status-danger-bg px-1 py-px text-xs font-medium text-status-danger-fg">Сбой выкладки</span>
+          <span class="rounded bg-status-danger-bg px-1 py-px text-xs font-medium text-status-danger-fg">{{ t('Сбой выкладки') }}</span>
         </span>
       </span>
 
@@ -136,14 +137,14 @@ const ICONS = { done: CheckCircle2, todo: Circle, call: Phone, meet: Users2, dat
         >
           <ChevronDown v-if="details" class="size-3.5" aria-hidden="true" />
           <ChevronRight v-else class="size-3.5" aria-hidden="true" />
-          <span>Все обозначения</span>
+          <span>{{ t('Все обозначения') }}</span>
         </Button>
         <Button
           type="button"
           variant="ghost"
           size="icon-xs"
-          aria-label="Скрыть легенду"
-          title="Скрыть легенду"
+          :aria-label="t('Скрыть легенду')"
+          :title="t('Скрыть легенду')"
           class="size-6 rounded text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
           @click="toggle"
         >

@@ -1,7 +1,11 @@
+import { i18n, t } from '@/i18n';
 // Подписи и периоды вкладок «Финансов». Месяцы — ключи ГГГГ-ММ, как в API.
 // Чистые функции — проверяются тестами без браузера.
 
-const MONTH_SHORT = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+const MONTH_SHORT = [
+  i18n('янв'), i18n('фев'), i18n('мар'), i18n('апр'), i18n('май'), i18n('июн'),
+  i18n('июл'), i18n('авг'), i18n('сен'), i18n('окт'), i18n('ноя'), i18n('дек'),
+];
 const MONTH_KEY = /^(20\d{2}|2100)-(0[1-9]|1[0-2])$/;
 
 export type PeriodPreset = 'year' | 'last12' | 'prevYear';
@@ -19,13 +23,15 @@ export function shiftMonth(key: string, delta: number): string {
 /** «янв 26» — для шапки таблицы. */
 export function columnLabel(key: string): string {
   const [y, m] = key.split('-');
-  return `${MONTH_SHORT[Number(m) - 1] ?? m} ${String(y).slice(2)}`;
+  const raw = MONTH_SHORT[Number(m) - 1];
+  return `${raw ? t(raw) : m} ${String(y).slice(2)}`;
 }
 
 /** «окт 2026» — для подписей и расшифровки. */
 export function monthTitle(key: string): string {
   const [y, m] = key.split('-');
-  return `${MONTH_SHORT[Number(m) - 1] ?? m} ${y}`;
+  const raw = MONTH_SHORT[Number(m) - 1];
+  return `${raw ? t(raw) : m} ${y}`;
 }
 
 /** «янв – окт 2026» внутри года, «ноя 2025 – окт 2026» через его границу. */
@@ -57,6 +63,6 @@ export function periodLength(p: Period): number {
  */
 export function staleHint(lastMonth: string | null, period: Period, todayKey: string): string {
   if (period.to < todayKey) return '';
-  if (lastMonth === null) return 'за период движения нет';
-  return lastMonth < shiftMonth(todayKey, -1) ? `движения нет с ${monthTitle(lastMonth)}` : '';
+  if (lastMonth === null) return t('за период движения нет');
+  return lastMonth < shiftMonth(todayKey, -1) ? t('движения нет с {v0}', { v0: monthTitle(lastMonth) }) : '';
 }

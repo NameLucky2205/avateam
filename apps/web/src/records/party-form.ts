@@ -6,13 +6,14 @@
 // защита, здесь — подсказка у поля, пока человек ещё в форме.
 
 import { isEmail, phoneError, requisiteError } from '@avateam/shared';
+import { t } from '@/i18n';
 
 /** Ошибка значения поля формы контрагента или null. */
 export function partyFieldError(key: string, raw: string): string | null {
   const value = raw.trim();
   if (!value) return null;
   if (key === 'phone') return phoneError(value);
-  if (key === 'email') return isEmail(value) ? null : 'Email: укажите адрес вида name@example.ru';
+  if (key === 'email') return isEmail(value) ? null : t('Email: укажите адрес вида name@example.ru');
   return requisiteError(key, value);
 }
 

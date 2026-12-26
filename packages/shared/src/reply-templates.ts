@@ -12,10 +12,18 @@ export const MAX_REPLY_TEMPLATES = 50;
 const MAX_TITLE = 80;
 const MAX_TEXT = 4000;
 
-/** {{клиент}}, {{номер}}, {{оператор}}; неизвестное и пустое — пусто, а не скобки у клиента. */
+/** {{клиент}}/{{client}}, {{номер}}/{{number}}, {{оператор}}/{{operator}}; неизвестное и пустое — пусто, а не скобки у клиента. */
 export function fillReplyTemplate(text: string, ctx: ReplyContext): string {
+  const client = ctx.clientName ?? '';
+  const num = ctx.ticketNumber != null ? String(ctx.ticketNumber) : '';
+  const operator = ctx.operatorName ?? '';
   const values: Record<string, string> = {
-    клиент: ctx.clientName ?? '', номер: ctx.ticketNumber != null ? String(ctx.ticketNumber) : '', оператор: ctx.operatorName ?? '',
+    клиент: client,
+    номер: num,
+    оператор: operator,
+    client,
+    number: num,
+    operator,
   };
   return text.replace(/\{\{\s*([^{}]{1,40}?)\s*\}\}/g, (_m, key: string) => values[key.toLowerCase()] ?? '');
 }

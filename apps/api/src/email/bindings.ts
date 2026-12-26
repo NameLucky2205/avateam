@@ -2,6 +2,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { requireRole } from '../auth/middleware.js';
 import { pool } from '../db.js';
 import { accountId } from '../metamodel.js';
+import { t } from '@avateam/shared';
 
 /**
  * Email-привязки (§8.6/§6.23): произвольный входящий адрес → объект системы.
@@ -430,16 +431,16 @@ bindingsRouter.post('/email-bindings', onlyAdmins, wrap(async (req, res) => {
   const targetType = readString(req.body, 'targetType');
   const targetId = readPositiveInt(req.body, 'targetId');
   const address = readString(req.body, 'address');
-  if (!targetType) return res.status(400).json({ error: 'Нужен тип цели' });
-  if (targetId == null) return res.status(400).json({ error: 'Нужен id цели' });
-  if (!address) return res.status(400).json({ error: 'Нужен адрес' });
+  if (!targetType) return res.status(400).json({ error: t('Нужен тип цели') });
+  if (targetId == null) return res.status(400).json({ error: t('Нужен id цели') });
+  if (!address) return res.status(400).json({ error: t('Нужен адрес') });
 
   const config = readBodyConfig(req.body);
   // Авто-ответ уходит с адреса самой привязки. Если такого ящика нет, отвечать
   // не с чего — принять настройку значило бы пообещать письмо, которого не будет.
   if (config.autoReply && (await mailboxIdForAddress(address)) == null) {
     return res.status(400).json({
-      error: `Авто-ответ уходит с адреса привязки, а ящика «${address}» нет — заведите его или отключите авто-ответ`,
+      error: t('Авто-ответ уходит с адреса привязки, а ящика «{v0}» нет — заведите его или отключите авто-ответ', { v0: address }),
     });
   }
 
@@ -450,7 +451,7 @@ bindingsRouter.post('/email-bindings', onlyAdmins, wrap(async (req, res) => {
 // Изменить привязку (owner/admin): адрес, цель, настройки приёма, активность.
 bindingsRouter.patch('/email-bindings/:id', onlyAdmins, wrap(async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Неверный id' });
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: t('Неверный id') });
 
   const body = (req.body ?? {}) as Record<string, unknown>;
   const patch: UpdateBindingInput = {};
@@ -467,10 +468,10 @@ bindingsRouter.patch('/email-bindings/:id', onlyAdmins, wrap(async (req, res) =>
   // и включать его для адреса без ящика — обещать письмо, которого не будет.
   if (patch.config?.autoReply) {
     const target = patch.address ?? (await bindingAddress(id));
-    if (target == null) return res.status(404).json({ error: 'Привязка не найдена' });
+    if (target == null) return res.status(404).json({ error: t('Привязка не найдена') });
     if ((await mailboxIdForAddress(target)) == null) {
       return res.status(400).json({
-        error: `Авто-ответ уходит с адреса привязки, а ящика «${target}» нет — заведите его или отключите авто-ответ`,
+        error: t('Авто-ответ уходит с адреса привязки, а ящика «{v0}» нет — заведите его или отключите авто-ответ', { v0: target }),
       });
     }
   }
@@ -481,8 +482,8 @@ bindingsRouter.patch('/email-bindings/:id', onlyAdmins, wrap(async (req, res) =>
 // Удалить привязку (owner/admin).
 bindingsRouter.delete('/email-bindings/:id', onlyAdmins, wrap(async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Неверный id' });
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: t('Неверный id') });
   const removed = await deleteBinding(id);
-  if (!removed) return res.status(404).json({ error: 'Привязка не найдена' });
+  if (!removed) return res.status(404).json({ error: t('Привязка не найдена') });
   res.json({ ok: true });
 }));

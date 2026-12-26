@@ -22,6 +22,7 @@ import {
   DEFAULT_KEY_TTL, expiryClass, expiryLabel, formatKeyDate, ttlBody,
   type KeyExpiryState, type KeyTtlChoice,
 } from './key-expiry';
+import { t } from '@/i18n';
 
 // Вкладка «MCP-доступ»: внешние AI (Claude Desktop / Cursor) подключаются к
 // AVATEAM по протоколу MCP через POST {origin}/api/mcp с Bearer-токеном (API-ключ).
@@ -81,7 +82,7 @@ async function loadTools(): Promise<void> {
   } catch (e) { toolsError.value=message(e); }
 }
 function roleLabel(role:'member'|'admin'|null):string {
-  return role==='member' ? 'Участник' : role==='admin' ? 'Администратор' : 'По правам владельца';
+  return role==='member' ? t('Участник') : role==='admin' ? t('Администратор') : t('По правам владельца');
 }
 // Срок нового ключа: обязателен, по умолчанию 90 дней (№60679).
 const newKeyTtl = ref<KeyTtlChoice>(DEFAULT_KEY_TTL);
@@ -93,7 +94,7 @@ const freshToken = ref<CreatedApiKey | null>(null);
 const revealToken = ref(false);
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : t('Непредвиденная ошибка');
 }
 
 function formatDate(iso: string | null): string {
@@ -127,7 +128,7 @@ async function createKey(): Promise<void> {
     freshToken.value = created;
     newKeyName.value = '';
     await loadKeys();
-    toast.success(`Ключ «${created.name}» создан`);
+    toast.success(t('Ключ «{v0}» создан', { v0: created.name }));
   } catch (e) {
     toast.error(message(e));
   } finally {
@@ -136,17 +137,17 @@ async function createKey(): Promise<void> {
 }
 
 async function revokeKey(key: ApiKeyInfo): Promise<void> {
-  if (!(await confirmAction(`Отозвать ключ «${key.name}»?`, {
-    effect: 'Ключ перестанет давать доступ к платформе.',
-    scope: 'Все приложения и агенты, использующие этот ключ.',
-    undo: 'Создайте новый ключ и обновите его в подключённых приложениях.',
-  }, { destructive: true, confirmLabel: 'Отозвать' }))) return;
+  if (!(await confirmAction(t('Отозвать ключ «{v0}»?', { v0: key.name }), {
+    effect: t('Ключ перестанет давать доступ к платформе.'),
+    scope: t('Все приложения и агенты, использующие этот ключ.'),
+    undo: t('Создайте новый ключ и обновите его в подключённых приложениях.'),
+  }, { destructive: true, confirmLabel: t('Отозвать') }))) return;
   try {
     await req<{ ok: boolean }>(`/api/mcp/keys/${key.id}`, { method: 'DELETE' });
     keys.value = keys.value.filter((k) => k.id !== key.id);
     if (historyKey.value === String(key.id)) historyKey.value = 'all';
     if (freshToken.value?.id === key.id) freshToken.value = null;
-    toast.success('Ключ отозван');
+    toast.success(t('Ключ отозван'));
   } catch (e) {
     toast.error(message(e));
   }
@@ -177,7 +178,7 @@ async function extendKey(key: ApiKeyInfo): Promise<void> {
     });
     keys.value = keys.value.map((k) => (k.id === updated.id ? updated : k));
     extendingId.value = null;
-    toast.success(`Ключ «${updated.name}» действует до ${formatKeyDate(updated.expiresAt)}`);
+    toast.success(t('Ключ «{v0}» действует до {v1}', { v0: updated.name, v1: formatKeyDate(updated.expiresAt) }));
   } catch (e) {
     toast.error(message(e));
   } finally {
@@ -195,11 +196,11 @@ const canSaveTools = computed(() => toolsAvailable.value && !savingTools.value &
   && !sameKeyTools(toolsEditSelected.value, toolsEditInitial.value));
 
 function toolsSummary(key: ApiKeyInfo): string {
-  if (!toolsLoaded.value) return 'Нет данных о доступе';
-  if (denied.value) return 'Доступ ограничен';
-  if (key.allowedTools == null) return 'Все инструменты в пределах политики, кроме почты и журнала посещений';
+  if (!toolsLoaded.value) return t('Нет данных о доступе');
+  if (denied.value) return t('Доступ ограничен');
+  if (key.allowedTools == null) return t('Все инструменты в пределах политики, кроме почты и журнала посещений');
   const count = currentKeyTools(key.allowedTools, keyTools.value).length;
-  return count === key.allowedTools.length ? `Инструментов: ${count}` : `Доступно инструментов: ${count} из ${key.allowedTools.length}`;
+  return count === key.allowedTools.length ? t('Инструментов: {v0}', { v0: count }) : t('Доступно инструментов: {v0} из {v1}', { v0: count, v1: key.allowedTools.length });
 }
 
 function startToolsEdit(key: ApiKeyInfo): void {
@@ -219,7 +220,7 @@ async function saveKeyTools(key: ApiKeyInfo): Promise<void> {
     });
     keys.value = keys.value.map((k) => (k.id === updated.id ? updated : k));
     toolsEditId.value = null;
-    toast.success(`Ключ «${updated.name}»: инструментов ${updated.allowedTools?.length ?? 0}`);
+    toast.success(t('Ключ «{v0}»: инструментов {v1}', { v0: updated.name, v1: updated.allowedTools?.length ?? 0 }));
   } catch (e) {
     toast.error(message(e));
   } finally {
@@ -230,9 +231,9 @@ async function saveKeyTools(key: ApiKeyInfo): Promise<void> {
 async function copyText(text: string, label: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
-    toast.success(`${label} скопирован`);
+    toast.success(t('{v0} скопирован', { v0: label }));
   } catch {
-    toast.error('Не удалось скопировать');
+    toast.error(t('Не удалось скопировать'));
   }
 }
 
@@ -288,7 +289,7 @@ async function saveRules(): Promise<void> {
         body: JSON.stringify({ enabled: rulesEnabled.value, text: rulesText.value }),
       })
     );
-    toast.success('Правила сохранены — новые агенты получат их при подключении');
+    toast.success(t('Правила сохранены — новые агенты получат их при подключении'));
   } catch (e) {
     toast.error(message(e));
   } finally {
@@ -299,13 +300,13 @@ async function saveRules(): Promise<void> {
 /** Пустой текст на сервере означает возврат к умолчанию — им и сбрасываем. */
 async function resetRules(): Promise<void> {
   if (savingRules.value || !canEditRules.value) return;
-  if (!(await confirmAction('Вернуть правила по умолчанию? Ваш текст будет заменён.', {'effect': 'Ваш текст правил заменится стандартным.', 'scope': 'Правила оформления для агентов.', 'undo': 'Скопируйте свой текст заранее; для возврата вставьте его и сохраните.'}))) return;
+  if (!(await confirmAction(t('Вернуть правила по умолчанию? Ваш текст будет заменён.'), {'effect': t('Ваш текст правил заменится стандартным.'), 'scope': t('Правила оформления для агентов.'), 'undo': t('Скопируйте свой текст заранее; для возврата вставьте его и сохраните.')}))) return;
   savingRules.value = true;
   try {
     applyRules(
       await req<AgentRules>('/api/mcp/agent-rules', { method: 'PUT', body: JSON.stringify({ text: '' }) })
     );
-    toast.success('Правила возвращены к умолчанию');
+    toast.success(t('Правила возвращены к умолчанию'));
   } catch (e) {
     toast.error(message(e));
   } finally {
@@ -325,31 +326,27 @@ onMounted(() => {
 
 <template>
   <template v-if="rulesOnly">
-    <Banner v-if="rulesFailed" tone="danger">
-      Не удалось загрузить правила оформления.
-      <template #actions>
-        <Button type="button" variant="outline" size="xs" @click="loadRules">Повторить</Button>
+    <Banner v-if="rulesFailed" tone="danger"> {{ t('Не удалось загрузить правила оформления.') }} <template #actions>
+        <Button type="button" variant="outline" size="xs" @click="loadRules">{{ t('Повторить') }}</Button>
       </template>
     </Banner>
     <Card v-else-if="rules">
       <CardHeader class="flex flex-row items-center gap-2 space-y-0">
         <ScrollText class="size-5 text-primary" />
-        <CardTitle class="text-base">Правила оформления для агентов</CardTitle>
+        <CardTitle class="text-base">{{ t('Правила оформления для агентов') }}</CardTitle>
       </CardHeader>
       <CardContent class="flex flex-col gap-4">
         <label class="flex items-start gap-2.5">
           <Checkbox
             :model-value="rulesEnabled"
             :disabled="!canEditRules"
-            aria-label="Применять правила ко всем агентам"
+            :aria-label="t('Применять правила ко всем агентам')"
             class="mt-0.5"
             @update:model-value="rulesEnabled = $event === true"
           />
           <span class="text-sm">
-            <span class="font-medium text-foreground">Применять ко всем агентам</span>
-            <span class="block text-xs text-muted-foreground">
-              Агенты получают эти правила при подключении и в подсказках инструментов.
-            </span>
+            <span class="font-medium text-foreground">{{ t('Применять ко всем агентам') }}</span>
+            <span class="block text-xs text-muted-foreground"> {{ t('Агенты получают эти правила при подключении и в подсказках инструментов.') }} </span>
           </span>
         </label>
 
@@ -359,19 +356,15 @@ onMounted(() => {
           :disabled="!canEditRules"
           spellcheck="false"
           class="font-mono text-xs leading-relaxed"
-          aria-label="Текст правил оформления"
+          :aria-label="t('Текст правил оформления')"
         />
 
         <div class="flex flex-wrap items-center gap-2">
-          <Button type="button" variant="default" size="sm" :disabled="!canEditRules || !rulesChanged || savingRules" @click="saveRules">
-            Сохранить
-          </Button>
-          <Button type="button" variant="outline" size="sm" :disabled="!canEditRules || savingRules" @click="resetRules">
-            Вернуть умолчание
-          </Button>
+          <Button type="button" variant="default" size="sm" :disabled="!canEditRules || !rulesChanged || savingRules" @click="saveRules"> {{ t('Сохранить') }} </Button>
+          <Button type="button" variant="outline" size="sm" :disabled="!canEditRules || savingRules" @click="resetRules"> {{ t('Вернуть умолчание') }} </Button>
           <span class="text-xs text-muted-foreground">
-            <template v-if="rules.updatedAt">Изменены {{ formatDate(rules.updatedAt) }}.</template>
-            <template v-else>Действуют правила по умолчанию.</template>
+            <template v-if="rules.updatedAt">{{ t('Изменены') }} {{ formatDate(rules.updatedAt) }}.</template>
+            <template v-else>{{ t('Действуют правила по умолчанию.') }}</template>
           </span>
         </div>
       </CardContent>
@@ -384,17 +377,14 @@ onMounted(() => {
       <Card v-if="!denied">
         <CardHeader class="flex flex-row items-center gap-2 space-y-0">
           <Plug class="size-5 text-primary" />
-          <CardTitle class="text-base">Адрес MCP-сервера</CardTitle>
+          <CardTitle class="text-base">{{ t('Адрес MCP-сервера') }}</CardTitle>
         </CardHeader>
         <CardContent class="flex flex-col gap-2">
-          <p class="text-sm text-muted-foreground">
-            Скопируйте этот адрес в настройки MCP вашего приложения.
-          </p>
+          <p class="text-sm text-muted-foreground"> {{ t('Скопируйте этот адрес в настройки MCP вашего приложения.') }} </p>
           <div class="flex items-center gap-2">
-            <Input :model-value="mcpUrl" aria-label="Адрес MCP-сервера" readonly class="h-9 font-mono text-sm" />
+            <Input :model-value="mcpUrl" :aria-label="t('Адрес MCP-сервера')" readonly class="h-9 font-mono text-sm" />
             <Button type="button" variant="outline" size="sm" class="shrink-0" @click="copyText(mcpUrl, 'URL')">
-              <Copy class="size-4" /> Копировать
-            </Button>
+              <Copy class="size-4" /> {{ t('Копировать') }} </Button>
           </div>
         </CardContent>
       </Card>
@@ -403,25 +393,21 @@ onMounted(() => {
       <Card v-if="freshToken" role="status" class="border-status-warning-border bg-status-warning-bg">
         <CardHeader class="flex flex-row items-center gap-2 space-y-0">
           <AlertTriangle class="size-5 text-status-warning-fg" />
-          <CardTitle class="text-base">Токен ключа «{{ freshToken.name }}»</CardTitle>
+          <CardTitle class="text-base">{{ t('Токен ключа «') }}{{ freshToken.name }}»</CardTitle>
         </CardHeader>
         <CardContent class="flex flex-col gap-2">
-          <p class="text-sm text-status-warning-fg">
-            Скопируйте токен сейчас — он показывается <strong>один раз</strong> и больше не будет доступен.
-            Ключ действует до {{ formatKeyDate(freshToken.expiresAt) }}.
-            Роль «{{ roleLabel(freshToken.roleLimit) }}», выбрано инструментов — {{ freshToken.allowedTools.length }}.
+          <p class="text-sm text-status-warning-fg"> {{ t('Скопируйте токен сейчас — он показывается') }} <strong>{{ t('один раз') }}</strong> {{ t('и больше не будет доступен. Ключ действует до') }} {{ formatKeyDate(freshToken.expiresAt) }}{{ t('. Роль «') }}{{ roleLabel(freshToken.roleLimit) }}{{ t('», выбрано инструментов —') }} {{ freshToken.allowedTools.length }}.
           </p>
           <div class="flex flex-wrap items-center gap-2">
-            <Input :model-value="freshToken.token" :type="revealToken ? 'text' : 'password'" aria-label="Одноразовый показ токена" readonly autocomplete="off" class="h-9 min-w-[160px] flex-1 font-mono text-sm" />
+            <Input :model-value="freshToken.token" :type="revealToken ? 'text' : 'password'" :aria-label="t('Одноразовый показ токена')" readonly autocomplete="off" class="h-9 min-w-[160px] flex-1 font-mono text-sm" />
             <Button type="button" variant="outline" size="sm" :aria-pressed="revealToken" @click="revealToken = !revealToken">
-              {{ revealToken ? 'Скрыть токен' : 'Показать токен' }}
+              {{ revealToken ? t('Скрыть токен') : t('Показать токен') }}
             </Button>
-            <Button type="button" variant="default" size="sm" class="shrink-0" @click="copyText(freshToken.token, 'Токен')">
-              <Copy class="size-4" /> Копировать
-            </Button>
+            <Button type="button" variant="default" size="sm" class="shrink-0" @click="copyText(freshToken.token, t('Токен'))">
+              <Copy class="size-4" /> {{ t('Копировать') }} </Button>
           </div>
           <div>
-            <Button type="button" variant="ghost" size="sm" @click="dismissFresh">Я сохранил токен</Button>
+            <Button type="button" variant="ghost" size="sm" @click="dismissFresh">{{ t('Я сохранил токен') }}</Button>
           </div>
         </CardContent>
       </Card>
@@ -430,14 +416,11 @@ onMounted(() => {
       <Card>
         <CardHeader class="flex flex-row items-center gap-2 space-y-0">
           <KeyRound class="size-5 text-primary" />
-          <CardTitle class="text-base">Личные API-ключи</CardTitle>
+          <CardTitle class="text-base">{{ t('Личные API-ключи') }}</CardTitle>
         </CardHeader>
         <CardContent class="flex flex-col gap-4">
-          <Banner v-if="denied" tone="info">
-            Доступ к MCP ограничен. Обратитесь к администратору, чтобы получить разрешение.
-            Вы можете отозвать старые ключи и посмотреть журнал.
-            <template #actions>
-              <Button type="button" variant="outline" size="xs" @click="loadTools">Проверить доступ</Button>
+          <Banner v-if="denied" tone="info"> {{ t('Доступ к MCP ограничен. Обратитесь к администратору, чтобы получить разрешение. Вы можете отозвать старые ключи и посмотреть журнал.') }} <template #actions>
+              <Button type="button" variant="outline" size="xs" @click="loadTools">{{ t('Проверить доступ') }}</Button>
             </template>
           </Banner>
           <template v-else>
@@ -445,62 +428,56 @@ onMounted(() => {
             <div class="flex flex-wrap gap-2">
               <Input
                 v-model="newKeyName"
-                aria-label="Название ключа"
+                :aria-label="t('Название ключа')"
                 :maxlength="200"
                 :disabled="creating"
-                placeholder="Название ключа (напр. Claude Desktop)"
+                :placeholder="t('Название ключа (напр. Claude Desktop)')"
                 class="h-9 min-w-[160px] flex-1"
                 @keyup.enter="createKey"
               />
               <KeyTtlPicker v-model:choice="newKeyTtl" v-model:date="newKeyDate" id-prefix="mcp-new" :disabled="creating" />
               <Button type="button" variant="default" size="sm" class="shrink-0" :disabled="!canCreateKey" @click="createKey">
-                <Plus class="size-4" /> Создать ключ
-              </Button>
+                <Plus class="size-4" /> {{ t('Создать ключ') }} </Button>
             </div>
             <div class="flex flex-wrap items-center gap-2 text-sm">
-              <span>Роль нового ключа</span>
+              <span>{{ t('Роль нового ключа') }}</span>
               <Select
                 :model-value="newKeyRoleLimit"
                 :disabled="creating"
                 @update:model-value="newKeyRoleLimit = $event === 'admin' ? 'admin' : 'member'"
               >
-                <SelectTrigger class="h-9 w-44" aria-label="Роль нового ключа">
+                <SelectTrigger class="h-9 w-44" :aria-label="t('Роль нового ключа')">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="member">Участник</SelectItem>
-                  <SelectItem v-if="canChooseAdmin" value="admin">Администратор</SelectItem>
+                  <SelectItem value="member">{{ t('Участник') }}</SelectItem>
+                  <SelectItem v-if="canChooseAdmin" value="admin">{{ t('Администратор') }}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <Banner v-if="toolsError" tone="danger">
               {{ toolsError }}
               <template #actions>
-                <Button type="button" variant="outline" size="xs" @click="loadTools">Повторить</Button>
+                <Button type="button" variant="outline" size="xs" @click="loadTools">{{ t('Повторить') }}</Button>
               </template>
             </Banner>
             <details v-else class="rounded-md border p-3">
-              <summary class="cursor-pointer text-sm font-medium">Разрешённые инструменты · {{ selectedTools.length }} из {{ keyTools.length }}</summary>
-              <p class="mt-2 text-xs text-muted-foreground">Список ограничивает действия ключа. Выбранная роль и права на записи продолжают действовать.</p>
-              <ButtonGroup :attached="false" aria-label="Быстрый выбор инструментов" class="my-2 flex-wrap gap-2">
-                <Button type="button" size="sm" variant="outline" :disabled="creating || !toolsLoaded" @click="selectedTools=defaultKeyTools(keyTools)">Только чтение</Button>
-                <Button type="button" size="sm" variant="outline" :disabled="creating || !toolsLoaded" @click="selectedTools=keyTools.map(t => t.name)">Все текущие</Button>
-                <Button type="button" size="sm" variant="ghost" :disabled="creating || !toolsLoaded" @click="selectedTools=[]">Снять все</Button>
+              <summary class="cursor-pointer text-sm font-medium">{{ t('Разрешённые инструменты ·') }} {{ selectedTools.length }} {{ t('из') }} {{ keyTools.length }}</summary>
+              <p class="mt-2 text-xs text-muted-foreground">{{ t('Список ограничивает действия ключа. Выбранная роль и права на записи продолжают действовать.') }}</p>
+              <ButtonGroup :attached="false" :aria-label="t('Быстрый выбор инструментов')" class="my-2 flex-wrap gap-2">
+                <Button type="button" size="sm" variant="outline" :disabled="creating || !toolsLoaded" @click="selectedTools=defaultKeyTools(keyTools)">{{ t('Только чтение') }}</Button>
+                <Button type="button" size="sm" variant="outline" :disabled="creating || !toolsLoaded" @click="selectedTools=keyTools.map(t => t.name)">{{ t('Все текущие') }}</Button>
+                <Button type="button" size="sm" variant="ghost" :disabled="creating || !toolsLoaded" @click="selectedTools=[]">{{ t('Снять все') }}</Button>
               </ButtonGroup>
-              <p class="mb-2 text-xs text-muted-foreground">Разрешайте только необходимые действия. Инструменты почты дают агенту доступ к вашей переписке.</p>
+              <p class="mb-2 text-xs text-muted-foreground">{{ t('Разрешайте только необходимые действия. Инструменты почты дают агенту доступ к вашей переписке.') }}</p>
               <KeyToolPicker v-model="selectedTools" :tools="keyTools" :disabled="creating" />
             </details>
-            <p v-if="toolsAvailable && !selectedTools.length" role="status" class="text-xs text-status-warning-fg">
-              Для создания ключа выберите хотя бы одно действие в разделе «Разрешённые инструменты».
-            </p>
-            <p class="-mt-2 text-xs text-muted-foreground">
-              Ключ можно продлить. За 7 дней до окончания срока придёт уведомление.
-            </p>
+            <p v-if="toolsAvailable && !selectedTools.length" role="status" class="text-xs text-status-warning-fg"> {{ t('Для создания ключа выберите хотя бы одно действие в разделе «Разрешённые инструменты».') }} </p>
+            <p class="-mt-2 text-xs text-muted-foreground"> {{ t('Ключ можно продлить. За 7 дней до окончания срока придёт уведомление.') }} </p>
           </template>
-          <Banner v-if="error" tone="danger">
-            Не удалось загрузить список ключей. {{ error }}
+          <Banner v-if="error" tone="danger"> {{ t('Не удалось загрузить список ключей.') }} {{ error }}
             <template #actions>
-              <Button type="button" variant="outline" size="xs" @click="loadKeys">Повторить</Button>
+              <Button type="button" variant="outline" size="xs" @click="loadKeys">{{ t('Повторить') }}</Button>
             </template>
           </Banner>
           <!-- таблица ключей -->
@@ -509,70 +486,63 @@ onMounted(() => {
               <div class="flex flex-wrap items-center gap-3">
                 <div class="min-w-0 flex-1 basis-56">
                   <div class="truncate text-sm font-medium text-foreground">№{{ k.id }} · {{ k.name }}</div>
-                  <div class="text-xs text-muted-foreground">
-                    Создан {{ formatDate(k.createdAt) }} · Использован {{ formatDate(k.lastUsedAt) }}
+                  <div class="text-xs text-muted-foreground"> {{ t('Создан') }} {{ formatDate(k.createdAt) }} {{ t('· Использован') }} {{ formatDate(k.lastUsedAt) }}
                   </div>
                   <div class="text-xs" :class="expiryClass(k.expiryState)">
                     {{ expiryLabel(k.expiresAt, k.expiryState) }}
                   </div>
                   <p class="text-xs text-muted-foreground">{{ roleLabel(k.roleLimit) }} · {{ toolsSummary(k) }}</p>
                 </div>
-                <ButtonGroup :attached="false" class="min-w-0 flex-wrap gap-1" :aria-label="`Действия с ключом ${k.name}`">
+                <ButtonGroup :attached="false" class="min-w-0 flex-wrap gap-1" :aria-label="t('Действия с ключом {v0}', { v0: k.name })">
                   <Button
                     v-if="toolsAvailable && toolsEditId !== k.id"
                     type="button"
                     variant="ghost" size="sm" class="shrink-0"
                     @click="startToolsEdit(k)"
                   >
-                    <Wrench class="size-4" /> Инструменты
-                  </Button>
+                    <Wrench class="size-4" /> {{ t('Инструменты') }} </Button>
                   <Button
                     v-if="toolsAvailable && extendingId !== k.id"
                     type="button"
                     variant="ghost" size="sm" class="shrink-0"
                     @click="startExtend(k)"
                   >
-                    <CalendarClock class="size-4" /> Продлить
-                  </Button>
+                    <CalendarClock class="size-4" /> {{ t('Продлить') }} </Button>
                   <Button
                     type="button"
                     variant="destructive-soft" size="sm"
                     class="shrink-0"
                     @click="revokeKey(k)"
                   >
-                    <Trash2 class="size-4" /> Отозвать
-                  </Button>
+                    <Trash2 class="size-4" /> {{ t('Отозвать') }} </Button>
                 </ButtonGroup>
               </div>
               <!-- продление: срок считается от сегодняшнего дня -->
               <div v-if="toolsAvailable && extendingId === k.id" class="flex flex-wrap items-center gap-2 rounded-md border bg-muted/30 p-2">
-                <span class="text-xs text-muted-foreground">Продлить с сегодняшнего дня на</span>
+                <span class="text-xs text-muted-foreground">{{ t('Продлить с сегодняшнего дня на') }}</span>
                 <KeyTtlPicker v-model:choice="extendTtl" v-model:date="extendDate" :id-prefix="`mcp-ext-${k.id}`" :disabled="extending" />
-                <Button type="button" variant="default" size="sm" :disabled="!extendBody || extending" @click="extendKey(k)">Продлить</Button>
-                <Button type="button" variant="ghost" size="sm" :disabled="extending" @click="extendingId = null">Отмена</Button>
+                <Button type="button" variant="default" size="sm" :disabled="!extendBody || extending" @click="extendKey(k)">{{ t('Продлить') }}</Button>
+                <Button type="button" variant="ghost" size="sm" :disabled="extending" @click="extendingId = null">{{ t('Отмена') }}</Button>
               </div>
               <!-- инструменты выданного ключа: токен прежний, меняется только список -->
               <div
                 v-if="toolsAvailable && toolsEditId === k.id"
                 role="group"
-                :aria-label="`Инструменты ключа «${k.name}»`"
+                :aria-label="t('Инструменты ключа «{v0}»', { v0: k.name })"
                 :data-key-tools="k.id"
                 class="flex flex-col gap-2 rounded-md border bg-muted/30 p-2"
               >
-                <p class="text-xs text-muted-foreground">
-                  Выбрано {{ toolsEditSelected.length }} из {{ keyTools.length }}. Токен останется прежним.
-                  <template v-if="k.allowedTools == null">После сохранения у ключа будет явный список разрешений.</template>
-                  <template v-else-if="k.allowedTools.length > currentKeyTools(k.allowedTools, keyTools).length">После сохранения заблокированные администратором инструменты исчезнут из списка ключа.</template>
+                <p class="text-xs text-muted-foreground"> {{ t('Выбрано') }} {{ toolsEditSelected.length }} {{ t('из') }} {{ keyTools.length }}{{ t('. Токен останется прежним.') }} <template v-if="k.allowedTools == null">{{ t('После сохранения у ключа будет явный список разрешений.') }}</template>
+                  <template v-else-if="k.allowedTools.length > currentKeyTools(k.allowedTools, keyTools).length">{{ t('После сохранения заблокированные администратором инструменты исчезнут из списка ключа.') }}</template>
                 </p>
                 <KeyToolPicker v-model="toolsEditSelected" :tools="keyTools" :disabled="savingTools" />
                 <div class="flex flex-wrap gap-2">
-                  <Button type="button" variant="default" size="sm" :disabled="!canSaveTools" @click="saveKeyTools(k)">Сохранить</Button>
-                  <Button type="button" variant="ghost" size="sm" :disabled="savingTools" @click="toolsEditId = null">Отмена</Button>
+                  <Button type="button" variant="default" size="sm" :disabled="!canSaveTools" @click="saveKeyTools(k)">{{ t('Сохранить') }}</Button>
+                  <Button type="button" variant="ghost" size="sm" :disabled="savingTools" @click="toolsEditId = null">{{ t('Отмена') }}</Button>
                 </div>
               </div>
             </li>
-            <li v-if="!keys.length && !loading && !error" class="py-8 text-center text-sm text-muted-foreground">
-              Ключей пока нет.<template v-if="toolsAvailable"> Создайте первый, чтобы подключить приложение.</template>
+            <li v-if="!keys.length && !loading && !error" class="py-8 text-center text-sm text-muted-foreground"> {{ t('Ключей пока нет.') }}<template v-if="toolsAvailable"> {{ t('Создайте первый, чтобы подключить приложение.') }}</template>
             </li>
           </ul>
         </CardContent>
@@ -581,12 +551,12 @@ onMounted(() => {
       <McpActionHistory :api-key-id="historyKey === 'all' ? undefined : Number(historyKey)">
         <template #filters>
           <Select v-if="keys.length" v-model="historyKey">
-            <SelectTrigger class="h-8 w-40" aria-label="Ключ в журнале">
+            <SelectTrigger class="h-8 w-40" :aria-label="t('Ключ в журнале')">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Все ключи</SelectItem>
-              <SelectItem v-for="key in keys" :key="key.id" :value="String(key.id)">Ключ №{{ key.id }}</SelectItem>
+              <SelectItem value="all">{{ t('Все ключи') }}</SelectItem>
+              <SelectItem v-for="key in keys" :key="key.id" :value="String(key.id)">{{ t('Ключ №') }}{{ key.id }}</SelectItem>
             </SelectContent>
           </Select>
         </template>
@@ -595,37 +565,37 @@ onMounted(() => {
 
     <Card v-if="!denied" class="min-w-0">
       <CardHeader>
-        <CardTitle class="text-base">Как подключить агента</CardTitle>
+        <CardTitle class="text-base">{{ t('Как подключить агента') }}</CardTitle>
       </CardHeader>
       <CardContent class="space-y-4 text-sm text-muted-foreground">
-        <p>Используйте только согласованные с организацией приложения. Ответы сервера могут содержать рабочие данные.</p>
+        <p>{{ t('Используйте только согласованные с организацией приложения. Ответы сервера могут содержать рабочие данные.') }}</p>
         <div>
-          <h3 class="font-medium text-foreground">1. Создайте отдельный ключ</h3>
-          <p>Укажите название приложения и срок. Для начала выберите только нужные инструменты чтения. Агент действует от вашего имени в пределах ваших прав и ограничений организации.</p>
+          <h3 class="font-medium text-foreground">{{ t('1. Создайте отдельный ключ') }}</h3>
+          <p>{{ t('Укажите название приложения и срок. Для начала выберите только нужные инструменты чтения. Агент действует от вашего имени в пределах ваших прав и ограничений организации.') }}</p>
         </div>
         <div class="space-y-2">
-          <h3 class="font-medium text-foreground">2. Настройте приложение</h3>
-          <p>Требуется MCP-клиент с поддержкой POST по HTTP, JSON-RPC 2.0 и Bearer-токена. Храните токен в защищённых настройках. Не вставляйте его в чат или адрес сервера.</p>
+          <h3 class="font-medium text-foreground">{{ t('2. Настройте приложение') }}</h3>
+          <p>{{ t('Требуется MCP-клиент с поддержкой POST по HTTP, JSON-RPC 2.0 и Bearer-токена. Храните токен в защищённых настройках. Не вставляйте его в чат или адрес сервера.') }}</p>
           <details>
             <summary class="cursor-pointer font-medium text-foreground">Codex</summary>
-            <p class="mt-1">Задайте секрет TEAMERP_MCP_TOKEN в окружении приложения. Добавьте в config.toml и перезапустите клиент.</p>
+            <p class="mt-1">{{ t('Задайте секрет TEAMERP_MCP_TOKEN в окружении приложения. Добавьте в config.toml и перезапустите клиент.') }}</p>
             <pre class="mt-2 overflow-x-auto rounded-md border bg-muted p-2 text-xs text-foreground">{{ `[mcp_servers.teamerp]
 url = "${mcpUrl}"
 bearer_token_env_var = "TEAMERP_MCP_TOKEN"` }}</pre>
           </details>
           <details>
-            <summary class="cursor-pointer font-medium text-foreground">Claude Code, Cursor и другие клиенты</summary>
-            <p class="mt-1">В настройках MCP добавьте HTTP-сервер с адресом Team ERP. Укажите секрет в заголовке авторизации через защищённую настройку клиента.</p>
-            <code class="mt-1 block break-all text-xs text-foreground">Authorization: Bearer &lt;токен&gt;</code>
+            <summary class="cursor-pointer font-medium text-foreground">{{ t('Claude Code, Cursor и другие клиенты') }}</summary>
+            <p class="mt-1">{{ t('В настройках MCP добавьте HTTP-сервер с адресом Team ERP. Укажите секрет в заголовке авторизации через защищённую настройку клиента.') }}</p>
+            <code class="mt-1 block break-all text-xs text-foreground">{{ t('Authorization: Bearer <токен>') }}</code>
           </details>
           <details>
-            <summary class="cursor-pointer font-medium text-foreground">ChatGPT в браузере</summary>
-            <p class="mt-1">Без поддержки Bearer-токена напрямую подключиться нельзя. Попросите администратора предоставить адрес одобренного OAuth-шлюза и подключите его как приложение MCP. Не отключайте авторизацию.</p>
+            <summary class="cursor-pointer font-medium text-foreground">{{ t('ChatGPT в браузере') }}</summary>
+            <p class="mt-1">{{ t('Без поддержки Bearer-токена напрямую подключиться нельзя. Попросите администратора предоставить адрес одобренного OAuth-шлюза и подключите его как приложение MCP. Не отключайте авторизацию.') }}</p>
           </details>
         </div>
         <div>
-          <h3 class="font-medium text-foreground">3. Проверьте подключение</h3>
-          <p>Обновите список инструментов в клиенте. Запустите разрешённое действие чтения и обновите журнал на этой странице.</p>
+          <h3 class="font-medium text-foreground">{{ t('3. Проверьте подключение') }}</h3>
+          <p>{{ t('Обновите список инструментов в клиенте. Запустите разрешённое действие чтения и обновите журнал на этой странице.') }}</p>
         </div>
       </CardContent>
     </Card>

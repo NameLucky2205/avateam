@@ -15,6 +15,7 @@ import { chatUpdatedAt } from './chat-time';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/sonner';
 import { Loader2, MessageSquarePlus, Trash2, Pencil, GlassIcon } from '@/components/icons';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   /** Разговор, развёрнутый из панели ✦ (AiAskPanel): открыть сразу его. */
@@ -34,7 +35,7 @@ async function loadChats(): Promise<void> {
   try {
     chats.value = await api.aiChats();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось загрузить разговоры');
+    toast.error(e instanceof Error ? e.message : t('Не удалось загрузить разговоры'));
   } finally {
     loading.value = false;
   }
@@ -47,23 +48,23 @@ function startNew(): void {
 }
 
 async function removeChat(chat: AiChatListItem): Promise<void> {
-  if (!(await confirmAction(`Удалить разговор «${chat.title}»?`, {'effect': 'Разговор и его сообщения будут удалены.', 'scope': 'Только выбранный разговор. Уже выполненные действия ассистента не отменяются.', 'undo': 'Восстановления переписки нет.'}))) return;
+  if (!(await confirmAction(t('Удалить разговор «{v0}»?', { v0: chat.title }), {'effect': t('Разговор и его сообщения будут удалены.'), 'scope': t('Только выбранный разговор. Уже выполненные действия ассистента не отменяются.'), 'undo': t('Восстановления переписки нет.')}))) return;
   try {
     await api.deleteAiChat(chat.id);
     if (activeId.value === chat.id) activeId.value = null;
     await loadChats();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить разговор');
+    toast.error(e instanceof Error ? e.message : t('Не удалось удалить разговор'));
   }
 }
 
 async function renameChat(chat: AiChatListItem): Promise<void> {
   const next = await openPromptDialog({
-    title: 'Переименовать разговор',
-    message: 'Новое название разговора:',
+    title: t('Переименовать разговор'),
+    message: t('Новое название разговора:'),
     defaultValue: chat.title,
     required: true,
-    confirmLabel: 'Сохранить',
+    confirmLabel: t('Сохранить'),
   });
   if (next == null) return;
   const title = next.trim();
@@ -72,7 +73,7 @@ async function renameChat(chat: AiChatListItem): Promise<void> {
     await api.renameAiChat(chat.id, title);
     await loadChats();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось переименовать разговор');
+    toast.error(e instanceof Error ? e.message : t('Не удалось переименовать разговор'));
   }
 }
 
@@ -84,15 +85,11 @@ onMounted(loadChats);
     <!-- Список разговоров: как в почте — слева, самый свежий сверху. -->
     <aside class="flex w-64 shrink-0 flex-col rounded-lg border border-border bg-muted/30 p-2">
       <Button type="button" variant="secondary" size="sm" class="mb-2 w-full justify-start gap-2" @click="startNew">
-        <MessageSquarePlus class="size-4" /> Новый разговор
-      </Button>
+        <MessageSquarePlus class="size-4" /> {{ t('Новый разговор') }} </Button>
 
       <div v-if="loading" class="flex items-center gap-2 px-2 py-4 text-sm text-muted-foreground">
-        <Loader2 class="size-4 animate-spin" /> Загружаю…
-      </div>
-      <p v-else-if="!chats.length" class="px-2 py-4 text-xs text-muted-foreground">
-        Разговоров пока нет. Задайте первый вопрос — он и станет началом.
-      </p>
+        <Loader2 class="size-4 animate-spin" /> {{ t('Загружаю…') }} </div>
+      <p v-else-if="!chats.length" class="px-2 py-4 text-xs text-muted-foreground"> {{ t('Разговоров пока нет. Задайте первый вопрос — он и станет началом.') }} </p>
 
       <div class="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
         <div v-for="c in chats" :key="c.id" class="group/chat relative">
@@ -108,7 +105,7 @@ onMounted(loadChats);
           >
             <span class="block truncate">{{ c.title }}</span>
             <span class="mt-0.5 block text-[11px] text-muted-foreground">{{ chatUpdatedAt(c.updatedAt) }}</span>
-            <span v-if="c.hasReply === false" class="mt-0.5 block text-[11px] text-status-warning-fg">Ответ не получен</span>
+            <span v-if="c.hasReply === false" class="mt-0.5 block text-[11px] text-status-warning-fg">{{ t('Ответ не получен') }}</span>
           </Button>
           <div class="absolute right-1 top-1/2 flex -translate-y-1/2 gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/chat:opacity-100">
             <Button
@@ -116,8 +113,8 @@ onMounted(loadChats);
               variant="ghost"
               size="icon-xs"
               class="size-6 rounded text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3"
-              title="Переименовать"
-              aria-label="Переименовать"
+              :title="t('Переименовать')"
+              :aria-label="t('Переименовать')"
               @click.stop="renameChat(c)"
             >
               <Pencil class="size-3" />
@@ -127,8 +124,8 @@ onMounted(loadChats);
               variant="destructive-soft"
               size="icon-xs"
               class="size-6 rounded [&_svg:not(.v5b-glass-icon)]:size-3"
-              title="Удалить разговор"
-              aria-label="Удалить разговор"
+              :title="t('Удалить разговор')"
+              :aria-label="t('Удалить разговор')"
               @click.stop="removeChat(c)"
             >
               <Trash2 class="size-3" />
@@ -143,11 +140,9 @@ onMounted(loadChats);
         <GlassIcon name="ai" :size="28" />
         <div class="min-w-0">
           <h2 class="truncate text-sm font-semibold">
-            {{ chats.find((c) => c.id === activeId)?.title ?? 'Новый разговор' }}
+            {{ chats.find((c) => c.id === activeId)?.title ?? t('Новый разговор') }}
           </h2>
-          <p class="truncate text-xs text-muted-foreground">
-            Ищет и меняет данные под вашими правами; изменения — только после подтверждения
-          </p>
+          <p class="truncate text-xs text-muted-foreground"> {{ t('Ищет и меняет данные под вашими правами; изменения — только после подтверждения') }} </p>
         </div>
       </header>
 

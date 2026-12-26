@@ -17,6 +17,7 @@ import { boardMilestoneProgress, milestonesOf, type Milestone } from './mileston
 import { Button } from '@/components/ui/button';
 import DevReleaseCard from './DevReleaseCard.vue';
 import DevReleaseCloseDialog from './DevReleaseCloseDialog.vue';
+import { t, intlLocale } from '@/i18n';
 
 type Child = Awaited<ReturnType<typeof api.recordChildren>>[number];
 
@@ -66,7 +67,7 @@ async function loadChildren(id: number): Promise<void> {
     const list = await api.recordChildren(id);
     children.value = new Map([...children.value, [id, list]]);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось загрузить задачи вехи');
+    toast.error(e instanceof Error ? e.message : t('Не удалось загрузить задачи вехи'));
   } finally {
     loadingIds.value = withId(loadingIds.value, id, false);
   }
@@ -98,13 +99,13 @@ async function addTask(m: Milestone): Promise<void> {
     const first = props.board.columns[0];
     if (first) {
       await api.boards.move(created.id, first.id).catch(() => {
-        toast.info('Задача добавлена в веху, но на доску не встала — положите её вручную');
+        toast.info(t('Задача добавлена в веху, но на доску не встала — положите её вручную'));
       });
     }
     await loadChildren(m.card.id);
     emit('changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось добавить задачу');
+    toast.error(e instanceof Error ? e.message : t('Не удалось добавить задачу'));
   } finally {
     savingId.value = null;
   }
@@ -115,12 +116,12 @@ function setDraft(id: number, value: string): void {
 }
 
 function shortDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short', year: 'numeric' });
+  return new Date(iso).toLocaleDateString(intlLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 function progressLabel(m: Milestone): string {
-  if (m.total === 0) return m.complete ? 'закрыта' : 'задач нет';
-  return `${m.done} из ${m.total} · ${m.percent} %`;
+  if (m.total === 0) return m.complete ? t('закрыта') : t('задач нет');
+  return t('{v0} из {v1} · {v2} %', { v0: m.done, v1: m.total, v2: m.percent });
 }
 </script>
 
@@ -128,20 +129,20 @@ function progressLabel(m: Milestone): string {
   <div class="flex min-h-0 flex-1 flex-col gap-3 overflow-auto">
     <!-- Карточка релиза живёт на экране «Релизы» (GitLab #392); здесь — его вехи. -->
     <div v-if="board.release" class="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-2 rounded-lg border border-border px-3 py-2.5 text-sm" data-test="milestones-release">
-      <p class="min-w-0 flex-1 basis-60 text-muted-foreground">Вехи релиза «{{ board.release.version ? `${board.name} · ${board.release.version}` : board.name }}». Ход, все задачи и закрытие — в его карточке.</p>
-      <Button type="button" size="sm" variant="outline" data-test="milestones-open-release" @click="emit('open-release')">Карточка релиза</Button>
+      <p class="min-w-0 flex-1 basis-60 text-muted-foreground">{{ t('Вехи релиза «') }}{{ board.release.version ? `${board.name} · ${board.release.version}` : board.name }}{{ t('». Ход, все задачи и закрытие — в его карточке.') }}</p>
+      <Button type="button" size="sm" variant="outline" data-test="milestones-open-release" @click="emit('open-release')">{{ t('Карточка релиза') }}</Button>
     </div>
     <DevReleaseCard v-else-if="board.projectIsProduct" class="shrink-0" :board="board" :cards="cards" @changed="emit('release-changed')" />
 
     <!-- Сводка доски: ход всех вех сразу -->
     <section
       v-if="milestones.length"
-      aria-label="Ход вех"
+      :aria-label="t('Ход вех')"
       class="rounded-lg border border-border px-3 py-2"
     >
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
-        <span class="font-semibold">Вехи: {{ total.milestonesDone }} из {{ total.milestones }} закрыты</span>
-        <span class="text-muted-foreground">задачи {{ total.tasksDone }} из {{ total.tasks }} · {{ total.percent }} %</span>
+        <span class="font-semibold">{{ t('Вехи:') }} {{ total.milestonesDone }} {{ t('из') }} {{ total.milestones }} {{ t('закрыты') }}</span>
+        <span class="text-muted-foreground">{{ t('задачи') }} {{ total.tasksDone }} {{ t('из') }} {{ total.tasks }} · {{ total.percent }} %</span>
         <Button
           v-if="canCloseRelease"
           type="button"
@@ -151,21 +152,18 @@ function progressLabel(m: Milestone): string {
           class="ml-auto h-auto gap-1 rounded-md px-2 py-0.5 text-xs shadow-none [&_svg:not(.v5b-glass-icon)]:size-3"
           @click="closeDialogOpen = true"
         >
-          <Lock class="size-3" /> Закрыть релиз
-        </Button>
+          <Lock class="size-3" /> {{ t('Закрыть релиз') }} </Button>
       </div>
       <div
         class="mt-1.5 h-1.5 overflow-hidden rounded-full bg-muted"
         role="progressbar" :aria-valuenow="total.percent" aria-valuemin="0" aria-valuemax="100"
-        aria-label="Закрыто задач всех вех"
+        :aria-label="t('Закрыто задач всех вех')"
       >
         <div class="h-full rounded-full bg-primary" :style="{ width: `${total.percent}%` }"></div>
       </div>
     </section>
 
-    <p v-if="state === 'ready' && !milestones.length" class="px-2 py-6 text-center text-sm text-muted-foreground">
-      Вех пока нет. Добавьте на доску задачу — она станет вехой, а её подзадачи — задачами вехи.
-    </p>
+    <p v-if="state === 'ready' && !milestones.length" class="px-2 py-6 text-center text-sm text-muted-foreground"> {{ t('Вех пока нет. Добавьте на доску задачу — она станет вехой, а её подзадачи — задачами вехи.') }} </p>
 
     <ul class="flex flex-col gap-2">
       <li
@@ -181,7 +179,7 @@ function progressLabel(m: Milestone): string {
             size="icon-xs"
             class="mt-0.5 size-5 shrink-0 rounded text-muted-foreground hover:bg-muted"
             :aria-expanded="open.has(m.card.id)"
-            :aria-label="open.has(m.card.id) ? 'Свернуть задачи вехи' : 'Показать задачи вехи'"
+            :aria-label="open.has(m.card.id) ? t('Свернуть задачи вехи') : t('Показать задачи вехи')"
             @click="toggle(m)"
           >
             <ChevronDown v-if="open.has(m.card.id)" class="size-4" />
@@ -206,7 +204,7 @@ function progressLabel(m: Milestone): string {
                 :class="m.overdue ? 'font-medium text-status-danger-fg' : 'text-muted-foreground'"
               >
                 <CalendarClock class="size-3" />
-                {{ shortDate(m.card.dueAt) }}<template v-if="m.overdue"> · просрочена</template>
+                {{ shortDate(m.card.dueAt) }}<template v-if="m.overdue"> {{ t('· просрочена') }}</template>
               </span>
             </div>
 
@@ -214,7 +212,7 @@ function progressLabel(m: Milestone): string {
               <div
                 class="h-1.5 min-w-0 flex-1 overflow-hidden rounded-full bg-muted"
                 role="progressbar" :aria-valuenow="m.percent" aria-valuemin="0" aria-valuemax="100"
-                :aria-label="`Ход вехи «${m.card.title}»`"
+                :aria-label="t('Ход вехи «{v0}»', { v0: m.card.title })"
               >
                 <div
                   class="h-full rounded-full"
@@ -230,8 +228,7 @@ function progressLabel(m: Milestone): string {
         <!-- Задачи вехи -->
         <div v-if="open.has(m.card.id)" class="border-t border-border/60 px-3 py-2 pl-10">
           <p v-if="loadingIds.has(m.card.id) && !children.get(m.card.id)" class="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Loader2 class="size-3.5 animate-spin" /> Загружаю задачи вехи…
-          </p>
+            <Loader2 class="size-3.5 animate-spin" /> {{ t('Загружаю задачи вехи…') }} </p>
           <ul v-else class="flex flex-col">
             <li v-for="ch in children.get(m.card.id) ?? []" :key="ch.id">
               <Button
@@ -250,9 +247,7 @@ function progressLabel(m: Milestone): string {
                 </span>
               </Button>
             </li>
-            <li v-if="!(children.get(m.card.id) ?? []).length" class="px-1 py-1 text-xs text-muted-foreground">
-              В вехе пока нет задач.
-            </li>
+            <li v-if="!(children.get(m.card.id) ?? []).length" class="px-1 py-1 text-xs text-muted-foreground"> {{ t('В вехе пока нет задач.') }} </li>
           </ul>
 
           <form v-if="canAdd" class="mt-1 flex items-center gap-1.5" @submit.prevent="addTask(m)">
@@ -260,8 +255,8 @@ function progressLabel(m: Milestone): string {
             <input
               :value="drafts[m.card.id] ?? ''"
               class="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-sm outline-none placeholder:text-muted-foreground focus:border-primary"
-              placeholder="Задача в веху — Enter, чтобы добавить"
-              :aria-label="`Новая задача в веху «${m.card.title}»`"
+              :placeholder="t('Задача в веху — Enter, чтобы добавить')"
+              :aria-label="t('Новая задача в веху «{v0}»', { v0: m.card.title })"
               :disabled="savingId === m.card.id"
               maxlength="500"
               @input="setDraft(m.card.id, ($event.target as HTMLInputElement).value)"

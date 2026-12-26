@@ -3,6 +3,7 @@ import { pool, tx } from './db.js';
 import { accountId } from './metamodel.js';
 import { assertBoardAccess } from './dev/boards.js';
 import type { Viewer } from './records/scope.js';
+import { t } from '@avateam/shared';
 
 // «Планировщики» Planfix и сохранённые виды досок «Разработки» (GitLab #154):
 // - обычные фильтры списков: scope IS NULL, личные (user_id = viewer.userId);
@@ -209,7 +210,7 @@ export async function createView(
         [acc, scope, isShared, userId, name, input.replaces ?? null]
       )).rowCount;
       if (dup) {
-        throw Object.assign(new Error(`Вид «${name}» уже есть — выберите другое название`), { status: 409 });
+        throw Object.assign(new Error(t('Вид «{v0}» уже есть — выберите другое название', { v0: name })), { status: 409 });
       }
       const created = (await c.query(
         `INSERT INTO saved_views (account_id, user_id, object_type_id, name, conditions, view, scope, is_shared)
@@ -248,7 +249,7 @@ export async function createView(
       [acc, userId, objectTypeId, name, input.replaces ?? null]
     )).rowCount;
     if (dup) {
-      throw Object.assign(new Error(`Фильтр «${name}» уже есть — выберите другое название`), { status: 409 });
+      throw Object.assign(new Error(t('Фильтр «{v0}» уже есть — выберите другое название', { v0: name })), { status: 409 });
     }
     const created = (await c.query(
       `INSERT INTO saved_views (account_id, user_id, object_type_id, name, conditions, view)
@@ -319,7 +320,7 @@ export async function updateView(
         [acc, existing.scope, nextShared, existing.userId, nextName, id]
       )).rowCount;
       if (dup) {
-        throw Object.assign(new Error(`Вид «${nextName}» уже есть — выберите другое название`), { status: 409 });
+        throw Object.assign(new Error(t('Вид «{v0}» уже есть — выберите другое название', { v0: nextName })), { status: 409 });
       }
     }
     return (await c.query(

@@ -19,9 +19,9 @@ import {
   type ReleaseTargetOption,
 } from '../api';
 import { RELEASE_SCOPE_NOTE, releaseTitle } from './product-release';
-import { plural } from './intake-rows';
 import DevSelect from './DevSelect.vue';
 import DevTag from './DevTag.vue';
+import { t as tr, intlLocale, tp } from '@/i18n';
 
 const props = defineProps<{
   open: boolean;
@@ -75,7 +75,7 @@ const fallbackTargets = computed<ReleaseTargetOption[]>(() =>
       const sameB = props.board.projectId != null && b.projectId === props.board.projectId ? 0 : 1;
       if (sameA !== sameB) return sameA - sameB;
       if ((a.kind === 'milestones') !== (b.kind === 'milestones')) return a.kind === 'milestones' ? -1 : 1;
-      return a.name.localeCompare(b.name, 'ru');
+      return a.name.localeCompare(b.name, intlLocale());
     })
     .map(({ id, name, kind, projectId, projectName }) => ({ id, name, kind, projectId, projectName })),
 );
@@ -153,10 +153,10 @@ const missingDropReasonCount = computed(() =>
 const problem = computed<string | null>(() => {
   if (loading.value) return null;
   // Предпросмотр релиза не пришёл: закрывать, не задав вопроса, нельзя.
-  if (props.board.release && !release.value) return 'Не удалось загрузить состав релиза';
+  if (props.board.release && !release.value) return tr('Не удалось загрузить состав релиза');
   if (missingDropReasonCount.value > 0) {
     const n = missingDropReasonCount.value;
-    return `Укажите, почему не делаем: ${n} ${plural(n, 'задача', 'задачи', 'задач')}`;
+    return tr('Укажите, почему не делаем: {v0} {v1}', { v0: n, v1: tp(n, ['задача', 'задачи', 'задач'], ['task', 'tasks']) });
   }
   if (tasks.value.length > 0) {
     if (release.value) {
@@ -165,18 +165,18 @@ const problem = computed<string | null>(() => {
           const c = choiceOf(t.id);
           return c.action === 'next_release' && (c.targetReleaseId ?? defaultNextReleaseId.value) == null;
         });
-        if (unresolved) return 'Выберите следующий релиз для переноса задач';
+        if (unresolved) return tr('Выберите следующий релиз для переноса задач');
       }
     } else if (needsBoardCarryover.value && targetBoardId.value == null) {
-      return 'Нет открытых релизов или досок для переноса';
+      return tr('Нет открытых релизов или досок для переноса');
     }
     return null;
   }
   if (openCount.value > 0 && targetBoardId.value == null) {
-    return 'Нет открытых релизов или досок для переноса';
+    return tr('Нет открытых релизов или досок для переноса');
   }
   if (release.value && nextRelease.value === '') {
-    return 'Выберите, куда перейдут незакрытые задачи проектов';
+    return tr('Выберите, куда перейдут незакрытые задачи проектов');
   }
   return null;
 });
@@ -222,7 +222,7 @@ async function loadPreview(): Promise<void> {
     initChoices();
   } catch (e) {
     if (current !== generation) return;
-    error.value = e instanceof Error ? e.message : 'Не удалось проверить открытые задачи релиза';
+    error.value = e instanceof Error ? e.message : tr('Не удалось проверить открытые задачи релиза');
     openCount.value = props.board.cardCount ?? 0;
     boardOpenTasks.value = [];
     targetOptions.value = [];
@@ -306,22 +306,22 @@ async function submit(): Promise<void> {
     });
 
     if (res.carriedCards > 0) {
-      toast.success(`Релиз закрыт, перенесено задач: ${res.carriedCards}`);
+      toast.success(tr('Релиз закрыт, перенесено задач: {v0}', { v0: res.carriedCards }));
     } else if (hasTaskRows) {
       const { nextCount, backlogCount, dropCount } = summaryCounts.value;
       const parts = [
-        nextCount > 0 ? `перенесено: ${nextCount}` : '',
-        backlogCount > 0 ? `в бэклог: ${backlogCount}` : '',
-        dropCount > 0 ? `отменено: ${dropCount}` : '',
+        nextCount > 0 ? tr('перенесено: {v0}', { v0: nextCount }) : '',
+        backlogCount > 0 ? tr('в бэклог: {v0}', { v0: backlogCount }) : '',
+        dropCount > 0 ? tr('отменено: {v0}', { v0: dropCount }) : '',
       ].filter(Boolean);
-      toast.success(parts.length ? `Релиз закрыт (${parts.join(', ')})` : 'Релиз закрыт');
+      toast.success(parts.length ? tr('Релиз закрыт ({v0})', { v0: parts.join(', ') }) : tr('Релиз закрыт'));
     } else {
-      toast.success('Релиз закрыт');
+      toast.success(tr('Релиз закрыт'));
     }
     emit('closed');
     emit('update:open', false);
   } catch (e) {
-    const msg = e instanceof Error ? e.message : 'Не удалось закрыть релиз';
+    const msg = e instanceof Error ? e.message : tr('Не удалось закрыть релиз');
     error.value = msg;
     toast.error(msg);
   } finally {
@@ -331,7 +331,7 @@ async function submit(): Promise<void> {
 
 function optionLabel(opt: ReleaseTargetOption): string {
   const prefix = opt.projectName ? `${opt.projectName} · ` : '';
-  const kind = opt.kind === 'milestones' ? ' (релиз)' : ' (бэклог/доска)';
+  const kind = opt.kind === 'milestones' ? tr(' (релиз)') : tr(' (бэклог/доска)');
   return `${prefix}${opt.name}${kind}`;
 }
 
@@ -341,7 +341,7 @@ const targetSelectOptions = computed<Array<{ value: number | null; label: string
 
 const releaseTargetSelectOptions = computed<Array<{ value: number | 'backlog'; label: string }>>(() => [
   ...releaseTargets.value.map((t) => ({ value: t.id as number | 'backlog', label: releaseTitle(t) })),
-  { value: 'backlog' as const, label: 'В бэклог проектов (по умолчанию)' },
+  { value: 'backlog' as const, label: tr('В бэклог проектов (по умолчанию)') },
 ]);
 
 const perTaskReleaseOptions = computed<Array<{ value: number | null; label: string }>>(() =>
@@ -349,9 +349,9 @@ const perTaskReleaseOptions = computed<Array<{ value: number | null; label: stri
 );
 
 const ACTION_OPTIONS: ReadonlyArray<{ action: ReleaseCloseDecisionAction; label: string }> = [
-  { action: 'next_release', label: 'В следующий релиз' },
-  { action: 'backlog', label: 'В бэклог' },
-  { action: 'drop', label: 'Не делаем' },
+  { action: 'next_release', label: tr('В следующий релиз') },
+  { action: 'backlog', label: tr('В бэклог') },
+  { action: 'drop', label: tr('Не делаем') },
 ];
 
 function taskMeta(t: ReleaseOpenTask): string {
@@ -361,14 +361,13 @@ function taskMeta(t: ReleaseOpenTask): string {
 
 <template>
   <Dialog :open="open" @update:open="(v) => emit('update:open', v)">
-    <DialogContent class="sm:max-w-[820px]" description="Решение по каждой незакрытой задаче при закрытии релиза" data-test="release-close-dialog">
+    <DialogContent class="sm:max-w-[820px]" :description="tr('Решение по каждой незакрытой задаче при закрытии релиза')" data-test="release-close-dialog">
       <DialogHeader>
-        <DialogTitle>Закрыть релиз «{{ board.name }}»</DialogTitle>
+        <DialogTitle>{{ tr('Закрыть релиз «') }}{{ board.name }}»</DialogTitle>
       </DialogHeader>
 
       <div v-if="loading" class="flex items-center gap-2 py-4 text-sm text-muted-foreground" role="status">
-        <Loader2 class="size-4 animate-spin" /> Проверяю открытые задачи релиза…
-      </div>
+        <Loader2 class="size-4 animate-spin" /> {{ tr('Проверяю открытые задачи релиза…') }} </div>
 
       <div v-else class="flex flex-col gap-3.5 text-sm">
         <p v-if="error" role="alert" class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
@@ -378,47 +377,41 @@ function taskMeta(t: ReleaseOpenTask): string {
         <template v-if="tasks.length > 0">
           <div class="flex items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning-fg">
             <AlertTriangle class="mt-0.5 size-4 shrink-0 text-status-warning-icon" />
-            <span>
-              В релизе осталось {{ tasks.length }} {{ plural(tasks.length, 'открытая задача', 'открытых задачи', 'открытых задач') }} — выберите решение по каждой: перенести в следующий релиз, вернуть в бэклог или отменить.
-            </span>
+            <span> {{ tr('В релизе осталось') }} {{ tasks.length }} {{ tp(tasks.length, ['открытая задача', 'открытых задачи', 'открытых задач'], ['open task', 'open tasks']) }} {{ tr('— выберите решение по каждой: перенести в следующий релиз, вернуть в бэклог или отменить.') }} </span>
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex flex-wrap items-center gap-2">
               <template v-if="release">
-                <span class="text-xs text-muted-foreground">Следующий релиз</span>
+                <span class="text-xs text-muted-foreground">{{ tr('Следующий релиз') }}</span>
                 <DevSelect
                   v-if="releaseTargets.length > 0"
                   :model-value="nextRelease === '' ? 'backlog' : nextRelease"
                   :options="releaseTargetSelectOptions"
-                  aria-label="Следующий релиз"
+                  :aria-label="tr('Следующий релиз')"
                   data-test="release-next-select"
                   class="h-8 w-auto max-w-64 text-sm"
                   @update:model-value="(v) => { nextRelease = v; }"
                 />
-                <span v-else class="text-xs text-muted-foreground">других открытых релизов нет</span>
+                <span v-else class="text-xs text-muted-foreground">{{ tr('других открытых релизов нет') }}</span>
               </template>
               <template v-else-if="needsBoardCarryover">
-                <label for="release-carryover-target" class="text-xs font-medium text-muted-foreground">
-                  Перенести в
-                </label>
+                <label for="release-carryover-target" class="text-xs font-medium text-muted-foreground"> {{ tr('Перенести в') }} </label>
                 <DevSelect
                   v-if="options.length > 0"
                   id="release-carryover-target"
                   v-model="targetBoardId"
                   :options="targetSelectOptions"
-                  aria-label="Перенести открытые задачи в"
+                  :aria-label="tr('Перенести открытые задачи в')"
                   data-test="release-carryover-select"
                   class="h-8 w-auto max-w-72 text-sm"
                 />
-                <p v-else class="text-xs text-destructive">
-                  Нет открытых релизов или досок для переноса. Создайте следующий релиз или выберите «В бэклог» / «Не делаем».
-                </p>
+                <p v-else class="text-xs text-destructive"> {{ tr('Нет открытых релизов или досок для переноса. Создайте следующий релиз или выберите «В бэклог» / «Не делаем».') }} </p>
               </template>
             </div>
 
-            <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Массовое решение">
-              <span class="text-xs text-muted-foreground">Всем сразу:</span>
+            <div class="flex flex-wrap items-center gap-1.5" role="group" :aria-label="tr('Массовое решение')">
+              <span class="text-xs text-muted-foreground">{{ tr('Всем сразу:') }}</span>
               <Button
                 type="button"
                 size="sm"
@@ -427,9 +420,7 @@ function taskMeta(t: ReleaseOpenTask): string {
                 :disabled="!hasNextTarget"
                 data-test="release-close-all-next"
                 @click="setAll('next_release')"
-              >
-                В следующий релиз
-              </Button>
+              > {{ tr('В следующий релиз') }} </Button>
               <Button
                 type="button"
                 size="sm"
@@ -437,9 +428,7 @@ function taskMeta(t: ReleaseOpenTask): string {
                 class="min-h-7 px-2 text-xs"
                 data-test="release-close-all-backlog"
                 @click="setAll('backlog')"
-              >
-                В бэклог
-              </Button>
+              > {{ tr('В бэклог') }} </Button>
               <Button
                 type="button"
                 size="sm"
@@ -447,9 +436,7 @@ function taskMeta(t: ReleaseOpenTask): string {
                 class="min-h-7 px-2 text-xs"
                 data-test="release-close-all-drop"
                 @click="setAll('drop')"
-              >
-                Не делаем
-              </Button>
+              > {{ tr('Не делаем') }} </Button>
             </div>
           </div>
 
@@ -466,7 +453,7 @@ function taskMeta(t: ReleaseOpenTask): string {
                   <p class="text-xs text-muted-foreground">{{ taskMeta(t) }}</p>
                 </div>
 
-                <div role="group" :aria-label="`Решение по задаче: ${t.title}`" class="flex flex-wrap items-center gap-1.5">
+                <div role="group" :aria-label="tr('Решение по задаче: {v0}', { v0: t.title })" class="flex flex-wrap items-center gap-1.5">
                   <Button
                     v-for="opt in ACTION_OPTIONS"
                     :key="opt.action"
@@ -476,7 +463,7 @@ function taskMeta(t: ReleaseOpenTask): string {
                     :selected="choiceOf(t.id).action === opt.action"
                     :aria-pressed="choiceOf(t.id).action === opt.action"
                     :disabled="(opt.action === 'drop' && t.canChange === false) || (opt.action === 'next_release' && release != null && !hasNextTarget)"
-                    :title="opt.action === 'drop' && t.canChange === false ? 'Нет права отменять эту задачу' : undefined"
+                    :title="opt.action === 'drop' && t.canChange === false ? tr('Нет права отменять эту задачу') : undefined"
                     class="h-auto min-h-7 rounded-full px-2.5 py-0.5 text-xs shadow-none motion-safe:active:translate-y-0 disabled:pointer-events-auto disabled:cursor-not-allowed"
                     :class="choiceOf(t.id).action === opt.action ? 'font-medium' : 'font-normal'"
                     :data-test="`release-close-${opt.action}-${t.id}`"
@@ -491,11 +478,11 @@ function taskMeta(t: ReleaseOpenTask): string {
                 v-if="choiceOf(t.id).action === 'next_release' && release && releaseTargets.length > 1"
                 class="mt-2 flex flex-wrap items-center gap-2 rounded-md bg-muted/50 px-2.5 py-1.5"
               >
-                <span class="text-xs text-muted-foreground">Целевой релиз:</span>
+                <span class="text-xs text-muted-foreground">{{ tr('Целевой релиз:') }}</span>
                 <DevSelect
                   :model-value="choiceOf(t.id).targetReleaseId ?? defaultNextReleaseId"
                   :options="perTaskReleaseOptions"
-                  :aria-label="`Целевой релиз для ${t.title}`"
+                  :aria-label="tr('Целевой релиз для {v0}', { v0: t.title })"
                   :data-test="`release-close-target-${t.id}`"
                   class="h-7 w-auto max-w-64 text-xs"
                   @update:model-value="(v) => patchChoice(t.id, { targetReleaseId: v })"
@@ -507,8 +494,8 @@ function taskMeta(t: ReleaseOpenTask): string {
                 class="mt-2 flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-md bg-muted/60 px-3 py-2"
                 :data-test="`release-close-drop-panel-${t.id}`"
               >
-                <div role="group" :aria-label="`Почему не делаем: ${t.title}`" class="flex flex-wrap items-center gap-1.5">
-                  <span class="mr-0.5 text-xs font-medium text-foreground">Причина:</span>
+                <div role="group" :aria-label="tr('Почему не делаем: {v0}', { v0: t.title })" class="flex flex-wrap items-center gap-1.5">
+                  <span class="mr-0.5 text-xs font-medium text-foreground">{{ tr('Причина:') }}</span>
                   <Button
                     v-for="r in SPRINT_DROP_REASONS"
                     :key="r.key"
@@ -528,70 +515,61 @@ function taskMeta(t: ReleaseOpenTask): string {
                 <Input
                   :model-value="choiceOf(t.id).dropNote"
                   maxlength="500"
-                  :aria-label="`Пояснение: ${t.title}`"
-                  placeholder="Пояснение (необязательно)"
+                  :aria-label="tr('Пояснение: {v0}', { v0: t.title })"
+                  :placeholder="tr('Пояснение (необязательно)')"
                   class="h-8 min-w-44 flex-1 text-xs"
                   :data-test="`release-close-note-${t.id}`"
                   @update:model-value="patchChoice(t.id, { dropNote: String($event) })"
                 />
-                <p v-if="(t.openChildren ?? 0) > 0" class="w-full text-xs text-muted-foreground">
-                  Будет отменена вместе с открытыми подзадачами ({{ t.openChildren }}). Вернуть из архива можно в любой момент.
-                </p>
+                <p v-if="(t.openChildren ?? 0) > 0" class="w-full text-xs text-muted-foreground"> {{ tr('Будет отменена вместе с открытыми подзадачами (') }}{{ t.openChildren }}{{ tr('). Вернуть из архива можно в любой момент.') }} </p>
               </div>
             </li>
           </ul>
 
           <div class="flex flex-wrap items-center gap-2 rounded-md bg-muted/50 px-3 py-2 text-xs" data-test="release-close-summary">
-            <span class="font-medium text-foreground">Итого по незакрытым:</span>
-            <DevTag tone="info">В следующий релиз: {{ summaryCounts.nextCount }}</DevTag>
-            <DevTag tone="neutral">В бэклог: {{ summaryCounts.backlogCount }}</DevTag>
-            <DevTag :tone="summaryCounts.dropCount > 0 ? 'warning' : 'neutral'">Не делаем: {{ summaryCounts.dropCount }}</DevTag>
+            <span class="font-medium text-foreground">{{ tr('Итого по незакрытым:') }}</span>
+            <DevTag tone="info">{{ tr('В следующий релиз:') }} {{ summaryCounts.nextCount }}</DevTag>
+            <DevTag tone="neutral">{{ tr('В бэклог:') }} {{ summaryCounts.backlogCount }}</DevTag>
+            <DevTag :tone="summaryCounts.dropCount > 0 ? 'warning' : 'neutral'">{{ tr('Не делаем:') }} {{ summaryCounts.dropCount }}</DevTag>
           </div>
 
-          <p v-if="release" class="text-xs text-muted-foreground">
-            Незакрытых в релизе: {{ release.openVisible }} {{ RELEASE_SCOPE_NOTE }}. Решения зафиксируются в карточке закрытого релиза.
-          </p>
+          <p v-if="release" class="text-xs text-muted-foreground"> {{ tr('Незакрытых в релизе:') }} {{ release.openVisible }} {{ tr(RELEASE_SCOPE_NOTE) }}{{ tr('. Решения зафиксируются в карточке закрытого релиза.') }} </p>
         </template>
 
         <template v-else-if="openCount > 0">
           <div class="flex items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning-fg">
             <AlertTriangle class="mt-0.5 size-4 shrink-0 text-status-warning-icon" />
-            <span>В релизе осталось {{ openCount }} открытых задач — перенести их в другой релиз или бэклог</span>
+            <span>{{ tr('В релизе осталось') }} {{ openCount }} {{ tr('открытых задач — перенести их в другой релиз или бэклог') }}</span>
           </div>
           <div class="space-y-1">
-            <label for="release-carryover-target" class="block text-xs font-medium">
-              Перенести открытые задачи в
-            </label>
+            <label for="release-carryover-target" class="block text-xs font-medium"> {{ tr('Перенести открытые задачи в') }} </label>
             <DevSelect
               v-if="options.length > 0"
               id="release-carryover-target"
               v-model="targetBoardId"
               :options="targetSelectOptions"
-              aria-label="Перенести открытые задачи в"
+              :aria-label="tr('Перенести открытые задачи в')"
               data-test="release-carryover-select"
               class="h-9 w-full text-sm"
             />
-            <p v-else class="text-xs text-destructive">
-              Нет открытых релизов или досок для переноса. Создайте следующий релиз или доску бэклога заранее.
-            </p>
+            <p v-else class="text-xs text-destructive"> {{ tr('Нет открытых релизов или досок для переноса. Создайте следующий релиз или доску бэклога заранее.') }} </p>
           </div>
         </template>
 
         <p v-else class="text-muted-foreground">
-          {{ release ? 'На доске релиза незакрытых карточек нет.' : 'Все задачи релиза закрыты.' }} После закрытия итог зафиксируется, и редактирование доски станет недоступно.
-        </p>
+          {{ release ? tr('На доске релиза незакрытых карточек нет.') : tr('Все задачи релиза закрыты.') }} {{ tr('После закрытия итог зафиксируется, и редактирование доски станет недоступно.') }} </p>
 
         <fieldset v-if="release && tasks.length === 0" class="space-y-1.5 border-t border-border pt-3" data-test="release-next">
-          <legend class="float-left mb-1.5 w-full text-xs font-medium">Куда перейдут незакрытые задачи проектов</legend>
+          <legend class="float-left mb-1.5 w-full text-xs font-medium">{{ tr('Куда перейдут незакрытые задачи проектов') }}</legend>
           <label v-for="t in release.targets" :key="t.id" class="clear-left flex min-h-6 cursor-pointer items-center gap-2">
             <input v-model="nextRelease" type="radio" name="release-next" class="accent-primary" :value="t.id" :data-test="`release-next-${t.id}`" />
-            <span class="min-w-0 truncate">В релиз «{{ releaseTitle(t) }}»</span>
+            <span class="min-w-0 truncate">{{ tr('В релиз «') }}{{ releaseTitle(t) }}»</span>
           </label>
           <label class="clear-left flex min-h-6 cursor-pointer items-center gap-2">
             <input v-model="nextRelease" type="radio" name="release-next" class="accent-primary" value="backlog" data-test="release-next-backlog" />
-            <span>В бэклог своих проектов</span>
+            <span>{{ tr('В бэклог своих проектов') }}</span>
           </label>
-          <p class="text-xs text-muted-foreground">Незакрытых в релизе: {{ release.openVisible }} {{ RELEASE_SCOPE_NOTE }}. Сами задачи не меняются.</p>
+          <p class="text-xs text-muted-foreground">{{ tr('Незакрытых в релизе:') }} {{ release.openVisible }} {{ tr(RELEASE_SCOPE_NOTE) }}{{ tr('. Сами задачи не меняются.') }}</p>
         </fieldset>
       </div>
 
@@ -599,9 +577,9 @@ function taskMeta(t: ReleaseOpenTask): string {
         <p v-if="problem && !loading" class="mr-auto text-xs text-muted-foreground" role="status" data-test="release-close-problem">
           {{ problem }}
         </p>
-        <Button type="button" variant="ghost" size="default" :disabled="saving" @click="emit('update:open', false)">Отмена</Button>
+        <Button type="button" variant="ghost" size="default" :disabled="saving" @click="emit('update:open', false)">{{ tr('Отмена') }}</Button>
         <Button type="button" variant="default" size="default" data-test="release-close-submit" :disabled="!canSubmit" @click="submit">
-          {{ saving ? 'Закрываем…' : (summaryCounts.nextCount > 0 || (tasks.length === 0 && openCount > 0) ? 'Перенести и закрыть релиз' : 'Закрыть релиз') }}
+          {{ saving ? tr('Закрываем…') : (summaryCounts.nextCount > 0 || (tasks.length === 0 && openCount > 0) ? tr('Перенести и закрыть релиз') : tr('Закрыть релиз')) }}
         </Button>
       </DialogFooter>
     </DialogContent>

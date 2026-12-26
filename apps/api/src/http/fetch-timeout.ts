@@ -1,3 +1,4 @@
+import { t } from '@avateam/shared';
 // fetch с пределом ожидания для ИСХОДЯЩИХ вызовов к внешним сервисам.
 //
 // Внешний сервис (Microsoft Graph, OAuth-эндпоинт почты) может принять
@@ -45,7 +46,7 @@ export async function fetchWithTimeout(
     // Отменил сам вызывающий — это не таймаут, отдаём его отмену как есть.
     if (!isAbortLike(e) || init.signal?.aborted) throw e;
     throw Object.assign(
-      new Error(`${opts.what ?? 'Внешний сервис'}: превышено время ожидания (${Math.max(1, Math.round(timeoutMs / 1000))} с)`),
+      new Error(t('{v0}: превышено время ожидания ({v1} с)', { v0: opts.what ?? 'Внешний сервис', v1: Math.max(1, Math.round(timeoutMs / 1000)) })),
       { status: 504, cause: e },
     );
   }

@@ -3,8 +3,9 @@
 import type { ReleaseCard, ReleaseGoneTask, ReleaseTask, ReleaseTasks } from '../api/dev-product-releases';
 import { ddmm, ofPoints, points, pointsText, tasksText } from './backlog-rows';
 import type { DevTone } from './dev-tones';
-import { intakeType, plural } from './intake-rows';
+import { intakeType } from './intake-rows';
 import { daysText, forecastBest, forecastDay, forecastGap, shortDay } from './release-list';
+import { i18n, intlLocale, t as tr, tp } from '@/i18n';
 
 const DAY_MS = 86_400_000;
 /** С какой доли оценённых задач ход считаем в очках: иначе неоценённая работа из хода выпала бы. */
@@ -34,17 +35,17 @@ const byAttention = (a: ReleaseTask, b: ReleaseTask): number =>
 
 const carriedNames = (tasks: readonly ReleaseTask[]): string[] =>
   [...new Set(tasks.flatMap((t) => (t.carriedFrom?.name ? [t.carriedFrom.name] : [])))];
-const closedText = (n: number): string => `${n} ${plural(n, 'закрыта', 'закрыты', 'закрыто')}`;
+const closedText = (n: number): string => `${n} ${tp(n, ['закрыта', 'закрыты', 'закрыто'], ['closed', 'closed'])}`;
 
 export function groupReleaseTasks(tasks: readonly ReleaseTask[], started: boolean): ReleaseGroup[] {
   const inPoints = usesPoints(tasks);
   const names = carriedNames(tasks);
   const title: Record<ReleaseGroupKey, string> = {
-    plan: started ? 'По плану' : 'Состав', carried: names.length === 1 ? `Перенесено из ${names[0]}` : 'Перенесено',
-    extra: 'Вне плана', found: 'Найдено в релизе',
+    plan: started ? tr('По плану') : tr('Состав'), carried: names.length === 1 ? tr('Перенесено из {v0}', { v0: names[0] }) : tr('Перенесено'),
+    extra: tr('Вне плана'), found: tr('Найдено в релизе'),
   };
   const note: Record<ReleaseGroupKey, string> = {
-    plan: '', carried: 'не успели в прошлый раз', extra: 'добавлено после старта', found: 'баги, добавленные после старта',
+    plan: '', carried: tr('не успели в прошлый раз'), extra: tr('добавлено после старта'), found: tr('баги, добавленные после старта'),
   };
   return (['plan', 'carried', 'extra', 'found'] as const).flatMap((key) => {
     const own = tasks.filter((t) => groupOf(t, started) === key).sort(byAttention);
@@ -52,7 +53,7 @@ export function groupReleaseTasks(tasks: readonly ReleaseTask[], started: boolea
     const closed = own.filter((t) => t.closed);
     return [{
       key, title: title[key], tasks: own, summary: `${tasksText(own.length)} · ${closedText(closed.length)}`,
-      note: inPoints ? [`${points(sum(closed))} из ${ofPoints(sum(own))}`, note[key]].filter(Boolean).join(' · ') : note[key],
+      note: inPoints ? [tr('{v0} из {v1}', { v0: points(sum(closed)), v1: ofPoints(sum(own)) }), note[key]].filter(Boolean).join(' · ') : note[key],
     }];
   });
 }
@@ -61,9 +62,9 @@ export function filterChips(tasks: readonly ReleaseTask[], started: boolean): Ar
   const groups = groupReleaseTasks(tasks, started);
   const returned = tasks.filter((t) => t.returns > 0).length;
   return [
-    { key: 'all', label: 'Все задачи', count: tasks.length },
+    { key: 'all', label: tr('Все задачи'), count: tasks.length },
     ...(groups.length > 1 ? groups.map((g) => ({ key: g.key, label: g.title, count: g.tasks.length })) : []),
-    ...(returned ? [{ key: 'returns' as const, label: 'Возвраты', count: returned }] : []),
+    ...(returned ? [{ key: 'returns' as const, label: tr('Возвраты'), count: returned }] : []),
   ];
 }
 
@@ -88,26 +89,26 @@ export interface ReleaseProgress { headline: string; percent: number; time: stri
 function timeText(r: ReleaseCard, now: Date): { time: string; late: boolean } {
   if (r.releasedAt) {
     const spare = r.endsOn ? daysBetween(r.releasedAt, r.endsOn) : null;
-    return { late: false, time: spare === null ? '' : spare === 0 ? 'вышел в срок' : spare > 0 ? `раньше срока на ${daysText(spare)}` : `позже срока на ${daysText(-spare)}` };
+    return { late: false, time: spare === null ? '' : spare === 0 ? tr('вышел в срок') : spare > 0 ? tr('раньше срока на {v0}', { v0: daysText(spare) }) : tr('позже срока на {v0}', { v0: daysText(-spare) }) };
   }
   if (!r.endsOn || r.closedAt) return { time: '', late: false };
   const left = daysBetween(now, r.endsOn);
-  const until = left > 0 ? `до срока ${daysText(left)}` : left === 0 ? 'срок сегодня' : `срок прошёл ${daysText(-left)} назад`;
+  const until = left > 0 ? tr('до срока {v0}', { v0: daysText(left) }) : left === 0 ? tr('срок сегодня') : tr('срок прошёл {v0} назад', { v0: daysText(-left) });
   const whole = r.startedAt ? daysBetween(r.startedAt, r.endsOn) : 0;
   const gone = r.startedAt ? daysBetween(r.startedAt, now) : 0;
-  return { late: left < 0, time: whole > 0 && left >= 0 ? `прошло ${daysText(gone)} из ${whole} · ${until}` : until };
+  return { late: left < 0, time: whole > 0 && left >= 0 ? tr('прошло {v0} из {v1} · {v2}', { v0: daysText(gone), v1: whole, v2: until }) : until };
 }
 
 /** Прогноз считает сервер по темпу всего продукта — тот же, что в списке релизов и на «Проектах». */
 function forecastTile(r: ReleaseCard, tasks: readonly ReleaseTask[], now: Date): ReleaseTile {
-  if (!tasks.length) return { key: 'forecast', value: '—', label: 'прогноза нет: в релизе пусто' };
-  if (tasks.every((t) => t.closed)) return { key: 'forecast', value: '—', label: 'всё закрыто, можно выпускать' };
+  if (!tasks.length) return { key: 'forecast', value: '—', label: tr('прогноза нет: в релизе пусто') };
+  if (tasks.every((t) => t.closed)) return { key: 'forecast', value: '—', label: tr('всё закрыто, можно выпускать') };
   const { p50 = null, p85 = null } = r.forecast ?? {};
   if (!p50) return { key: 'forecast', value: '—', label: forecastGap(r.forecast) };
   const late = r.endsOn ? daysBetween(r.endsOn, p85 ?? p50) : 0;
   return {
     key: 'forecast', value: forecastDay(r.forecast, now), tone: late > 0 || (r.endsOn && !p85) ? 'warn' : 'ok',
-    label: [late > 0 ? `прогноз · позже срока на ${daysText(late)}` : 'прогноз', forecastBest(r.forecast, now)].filter(Boolean).join(' · '),
+    label: [late > 0 ? tr('прогноз · позже срока на {v0}', { v0: daysText(late) }) : tr('прогноз'), forecastBest(r.forecast, now)].filter(Boolean).join(' · '),
   };
 }
 
@@ -120,16 +121,16 @@ export function releaseProgress(r: ReleaseCard, data: ReleaseTasks, now: Date): 
   const total = inPoints ? sum(tasks) : tasks.length;
   const done = inPoints ? sum(closed) : closed.length;
   const percent = total ? Math.floor((done / total) * 100) : 0;
-  const headline = !tasks.length ? 'задач пока нет' : inPoints
-    ? `сделано ${points(done)} из ${ofPoints(total)} · ${percent}%`
-    : `закрыто ${done} из ${total} ${plural(total, 'задачи', 'задач', 'задач')} · ${percent}%`;
+  const headline = !tasks.length ? tr('задач пока нет') : inPoints
+    ? tr('сделано {v0} из {v1} · {v2}%', { v0: points(done), v1: ofPoints(total), v2: percent })
+    : tr('закрыто {v0} из {v1} {v2} · {v3}%', { v0: done, v1: total, v2: tp(total, ['задачи', 'задач', 'задач'], ['task', 'tasks']), v3: percent });
 
   const bare = tasks.filter((t) => t.estimate === null).length;
-  const tiles: ReleaseTile[] = [{ key: 'tasks', value: `${closed.length} из ${tasks.length}`, label: 'задач закрыто' }];
+  const tiles: ReleaseTile[] = [{ key: 'tasks', value: tr('{v0} из {v1}', { v0: closed.length, v1: tasks.length }), label: tr('задач закрыто') }];
   if (!r.startedAt) {
     const free = tasks.filter((t) => !t.closed && !t.assignee).length;
-    tiles.push({ key: 'free', value: String(free), label: 'открытых без исполнителя', ...(free ? { tone: 'warn' as const } : {}) });
-    tiles.push({ key: 'bare', value: String(bare), label: 'задач без оценки' });
+    tiles.push({ key: 'free', value: String(free), label: tr('открытых без исполнителя'), ...(free ? { tone: 'warn' as const } : {}) });
+    tiles.push({ key: 'bare', value: String(bare), label: tr('задач без оценки') });
     return { headline, percent, time, late, tiles };
   }
   if (!r.closedAt) {
@@ -137,10 +138,10 @@ export function releaseProgress(r: ReleaseCard, data: ReleaseTasks, now: Date): 
     const size = releaseSize(data);
     const growth = size.was ? Math.round(((size.now - size.was) / size.was) * 100) : null;
     tiles.push({ key: 'growth', value: growth === null ? '—' : growth > 0 ? `+${growth}%` : growth < 0 ? `−${-growth}%` : '0%',
-      label: growth === null ? 'на старте задач не было' : growth > 0 ? 'объём вырос после старта' : growth < 0 ? 'объём уменьшился после старта' : 'объём после старта тот же' });
+      label: growth === null ? tr('на старте задач не было') : growth > 0 ? tr('объём вырос после старта') : growth < 0 ? tr('объём уменьшился после старта') : tr('объём после старта тот же') });
   }
   const returns = tasks.reduce((n, t) => n + t.returns, 0);
-  tiles.push({ key: 'returns', value: String(returns), label: `${plural(returns, 'возврат', 'возврата', 'возвратов')} с проверки` });
+  tiles.push({ key: 'returns', value: String(returns), label: tr('{v0} с проверки', { v0: tp(returns, ['возврат', 'возврата', 'возвратов'], ['return', 'returns']) }) });
   return { headline, percent, time, late, tiles };
 }
 
@@ -156,21 +157,22 @@ export function releaseSize({ tasks, gone }: ReleaseTasks): { was: number; now: 
 }
 export function sizeText(data: ReleaseTasks): string {
   const { was, now, inPoints } = releaseSize(data);
-  return `было ${inPoints ? pointsText(was) : tasksText(was)} · стало ${inPoints ? points(now) : now}`;
+  return tr('было {v0} · стало {v1}', { v0: inPoints ? pointsText(was) : tasksText(was), v1: inPoints ? points(now) : now });
 }
 
 export interface ReleaseChangeLine { key: string; sign: '+' | '−'; text: string; detail: string }
 export interface ReleaseChangeItem { id: number; sign: '+' | '−'; key: string; title: string; detail: string; at: string | null }
 
-export const NO_REASON = 'причина не указана';
-const WHY_GONE: Record<ReleaseGoneTask['why'], string> = { moved: 'перенесена', removed: 'убрана из релиза', deleted: 'удалена', duplicate: 'отмечена дублем' };
-const goneText = (t: ReleaseGoneTask): string => (t.why === 'moved' ? `перенесена в ${t.movedTo}` : WHY_GONE[t.why]);
-const addedText = (t: ReleaseTask): string => t.reason ?? (t.carriedFrom ? `перенесена из ${t.carriedFrom.name ?? 'другого релиза'}` : NO_REASON);
+export const NO_REASON = i18n('причина не указана');
+const WHY_GONE: Record<ReleaseGoneTask['why'], string> = { moved: i18n('перенесена'), removed: i18n('убрана из релиза'), deleted: i18n('удалена'), duplicate: i18n('отмечена дублем') };
+const goneText = (t: ReleaseGoneTask): string => (t.why === 'moved' ? tr('перенесена в {v0}', { v0: t.movedTo }) : tr(WHY_GONE[t.why]));
+const addedText = (t: ReleaseTask): string => t.reason ?? (t.carriedFrom ? tr('перенесена из {v0}', { v0: t.carriedFrom.name ?? tr('другого релиза') }) : tr(NO_REASON));
 
 /** До двух разных пояснений в строке; остальное — во «Всей истории». */
 function brief(texts: readonly string[]): string {
-  const unique = [...new Set(texts)].sort((a, b) => Number(a === NO_REASON) - Number(b === NO_REASON));
-  return unique.length > 2 ? `${unique.slice(0, 2).join('; ')} и ещё ${unique.length - 2}` : unique.join('; ');
+  const noReason = tr(NO_REASON);
+  const unique = [...new Set(texts)].sort((a, b) => Number(a === noReason) - Number(b === noReason));
+  return unique.length > 2 ? tr('{v0} и ещё {v1}', { v0: unique.slice(0, 2).join('; '), v1: unique.length - 2 }) : unique.join('; ');
 }
 
 export function changeLines(data: ReleaseTasks): ReleaseChangeLine[] {
@@ -178,9 +180,9 @@ export function changeLines(data: ReleaseTasks): ReleaseChangeLine[] {
   const size = (tasks: readonly ReleaseTask[]): string => (usesPoints(data.tasks) && sum(tasks) ? ` · ${pointsText(sum(tasks))}` : '');
   const texts: Record<ReleaseGroupKey, (n: number) => string> = {
     plan: tasksText,
-    carried: (n) => `${tasksText(n)} из прошлого релиза`,
-    extra: (n) => `${tasksText(n)} вне плана`,
-    found: (n) => `${n} ${plural(n, 'баг найден', 'бага найдено', 'багов найдено')} в релизе`,
+    carried: (n) => tr('{v0} из прошлого релиза', { v0: tasksText(n) }),
+    extra: (n) => tr('{v0} вне плана', { v0: tasksText(n) }),
+    found: (n) => tr('{v0} {v1} в релизе', { v0: n, v1: tp(n, ['баг найден', 'бага найдено', 'багов найдено'], ['bug found', 'bugs found']) }),
   };
   const lines: ReleaseChangeLine[] = (['extra', 'found', 'carried'] as const).flatMap((key) => {
     const own = added.filter((t) => groupOf(t, true) === key);
@@ -190,8 +192,8 @@ export function changeLines(data: ReleaseTasks): ReleaseChangeLine[] {
     const n = data.gone.length;
     const moved = [...new Set(data.gone.flatMap((t) => (t.movedTo ? [t.movedTo] : [])))];
     lines.push(moved.length === 1 && data.gone.every((t) => t.why === 'moved')
-      ? { key: 'gone', sign: '−', text: `${tasksText(n)} ${plural(n, 'перенесена', 'перенесены', 'перенесено')} в ${moved[0]}`, detail: '' }
-      : { key: 'gone', sign: '−', text: `${tasksText(n)} ${plural(n, 'ушла', 'ушли', 'ушло')} из релиза`, detail: brief(data.gone.map(goneText)) });
+      ? { key: 'gone', sign: '−', text: tr('{v0} {v1} в {v2}', { v0: tasksText(n), v1: tp(n, ['перенесена', 'перенесены', 'перенесено'], ['moved', 'moved']), v2: moved[0] }), detail: '' }
+      : { key: 'gone', sign: '−', text: tr('{v0} {v1} из релиза', { v0: tasksText(n), v1: tp(n, ['ушла', 'ушли', 'ушло'], ['left', 'left']) }), detail: brief(data.gone.map(goneText)) });
   }
   return lines;
 }
@@ -222,31 +224,31 @@ export function releaseStages(tasks: readonly ReleaseTask[]): ReleaseStage[] {
   }
   const unshipped = coded.filter((c) => !c.live && !c.reached).length;
   return [
-    ...(unshipped ? [{ name: 'Ещё не выложено', text: tasksText(unshipped), detail: 'код есть, на стендах его нет', done: false }] : []),
-    ...[...waiting].map(([name, n]) => ({ name, text: tasksText(n), detail: 'ждут следующего этапа', done: false })),
+    ...(unshipped ? [{ name: tr('Ещё не выложено'), text: tasksText(unshipped), detail: tr('код есть, на стендах его нет'), done: false }] : []),
+    ...[...waiting].map(([name, n]) => ({ name, text: tasksText(n), detail: tr('ждут следующего этапа'), done: false })),
     ...[...last].map(([name, s]) => ({
-      name, text: `${s.live} из ${s.all} ${plural(s.all, 'задачи', 'задач', 'задач')}`, detail: s.since ? `последняя выкладка ${ddmm(s.since)}` : 'пока ничего', done: s.live > 0,
+      name, text: tr('{v0} из {v1} {v2}', { v0: s.live, v1: s.all, v2: tp(s.all, ['задачи', 'задач', 'задач'], ['task', 'tasks']) }), detail: s.since ? tr('последняя выкладка {v0}', { v0: ddmm(s.since) }) : tr('пока ничего'), done: s.live > 0,
     })),
   ];
 }
 
 export function taskStatus(t: ReleaseTask): { label: string; tone: DevTone } {
-  const name = t.statusName ?? 'без статуса';
+  const name = t.statusName ?? tr('без статуса');
   if (t.closed) return { label: name, tone: 'success' };
-  if (t.returns) return { label: `${name} · возврат${t.returns > 1 ? ` ${t.returns}` : ''}`, tone: 'warning' };
+  if (t.returns) return { label: t.returns > 1 ? tr('{v0} · возврат {v1}', { v0: name, v1: t.returns }) : tr('{v0} · возврат', { v0: name }), tone: 'warning' };
   return { label: name, tone: t.statusKey === 'review' ? 'warning' : t.statusKey === 'in_progress' ? 'info' : 'neutral' };
 }
 
 export function taskMeta(t: ReleaseTask, productName: string): string {
-  return [t.key, t.projectName && t.projectName !== productName ? t.projectName : '', t.sprintName ?? '', t.assignee?.name ?? 'без исполнителя']
+  return [t.key, t.projectName && t.projectName !== productName ? t.projectName : '', t.sprintName ?? '', t.assignee?.name ?? tr('без исполнителя')]
     .filter(Boolean).join(' · ');
 }
 
 /** Спринты, в которых идут задачи релиза, — для подписи под названием. */
 export function sprintsText(tasks: readonly ReleaseTask[]): string {
-  const names = [...new Set(tasks.flatMap((t) => (t.sprintName ? [t.sprintName] : [])))].sort((a, b) => a.localeCompare(b, 'ru', { numeric: true }));
+  const names = [...new Set(tasks.flatMap((t) => (t.sprintName ? [t.sprintName] : [])))].sort((a, b) => a.localeCompare(b, intlLocale(), { numeric: true }));
   if (!names.length) return '';
-  return names.length <= 2 ? names.join(', ') : `${names.length} ${plural(names.length, 'спринт', 'спринта', 'спринтов')}`;
+  return names.length <= 2 ? names.join(', ') : `${names.length} ${tp(names.length, ['спринт', 'спринта', 'спринтов'], ['sprint', 'sprints'])}`;
 }
 
 export const openLeft = (tasks: readonly ReleaseTask[]): number => tasks.filter((t) => !t.closed).length;

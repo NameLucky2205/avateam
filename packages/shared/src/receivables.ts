@@ -1,4 +1,5 @@
 import { isLegacyOnecInvoice, type WorkflowHomeInvoice } from './document-workflows.js';
+import { t } from './i18n/core.js';
 
 /** Списание — отдельная корректировка ERP, никогда не выдаётся за оплату 1С. */
 export function remainingReceivable(amount: number | null, paid: number | null, writtenOff = 0): number | null {
@@ -29,7 +30,7 @@ export interface AgingCurrency {
 }
 
 export function receivablePosition(invoice: WorkflowHomeInvoice, today: string) {
-  const currency = invoice.currency?.trim().toUpperCase() || 'Не указана';
+  const currency = invoice.currency?.trim().toUpperCase() || t('Не указана');
   const rest = remainingReceivable(invoice.amount, invoice.paid, invoice.writtenOffAmount);
   const age = receivableAge(invoice.dueAt, today);
   const bucket: Band | null | 'unknown' | 'reconcile' = rest != null && rest < 0.5 ? null

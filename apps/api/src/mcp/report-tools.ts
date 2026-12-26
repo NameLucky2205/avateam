@@ -5,7 +5,7 @@
 //     (people-load.ts): ёмкость, взятая нагрузка, перегруз и запас;
 //   * dev_project_overview — те же данные, что и экран «Обзор проекта» (overview.ts
 //     + code-path.ts): путь до прода, внимание, недавние события, команда, решения.
-import { TASK_DISCIPLINES, type ProjectRole } from '@avateam/shared';
+import { TASK_DISCIPLINES, type ProjectRole, t as tr } from '@avateam/shared';
 import { readCodePath } from '../dev/code-path.js';
 import { readOverview } from '../dev/overview.js';
 import {
@@ -370,9 +370,9 @@ export const reportTools: McpTool[] = [
       let periods = DEFAULT_PERIODS;
       if (rawPeriods !== undefined) {
         if (!Number.isInteger(rawPeriods) || rawPeriods < MIN_PERIODS || rawPeriods > MAX_PERIODS) {
-          throw new InvalidToolArgs(`Поле "periods" должно быть целым числом от ${MIN_PERIODS} до ${MAX_PERIODS}`, {
+          throw new InvalidToolArgs(tr('Поле "periods" должно быть целым числом от {v0} до {v1}', { v0: MIN_PERIODS, v1: MAX_PERIODS }), {
             code: 'invalid_args',
-            hint: `Укажите periods в диапазоне ${MIN_PERIODS}..${MAX_PERIODS}.`,
+            hint: tr('Укажите periods в диапазоне {v0}..{v1}.', { v0: MIN_PERIODS, v1: MAX_PERIODS }),
           });
         }
         periods = rawPeriods;

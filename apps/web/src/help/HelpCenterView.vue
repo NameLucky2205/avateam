@@ -1,9 +1,10 @@
 <script setup lang="ts">
-// Полноэкранный Справочный центр Team ERP (#view=help&topic=<slug>):
-// дерево разделов слева (как в Planfix), статья с пошаговыми инструкциями и
-// последними обновлениями по центру, оглавление «На этой странице» справа.
+// Полноэкранный Справочный центр (#view=help&topic=<slug>):
+// дерево разделов слева, статья с пошаговыми инструкциями и последними
+// обновлениями по центру, оглавление «На этой странице» справа.
 
 import { computed, onMounted, ref, watch } from 'vue';
+import { getLocale } from '@avateam/shared';
 import { ArrowRight, GlassIcon, Search, X } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,8 @@ import { Separator } from '@/components/ui/separator';
 import { Toolbar, ToolbarGroup } from '@/components/ui/toolbar';
 import type { ChangelogHistory } from '../api';
 import HelpArticleBody from './HelpArticleBody.vue';
-import { ALL_HELP_ARTICLES, loadHelpChangelog } from './help-catalog';
+import { getHelpArticles, loadHelpChangelog } from './help-catalog';
+import { ht } from './help-i18n';
 import {
   filterAccessibleHelp,
   groupHelpByCategory,
@@ -42,8 +44,11 @@ const emit = defineEmits<{
   (e: 'open-screen', screenKey: string): void;
 }>();
 
-const accessibleArticles = computed(() => filterAccessibleHelp(ALL_HELP_ARTICLES, props.isSectionOpen));
-const categories = computed(() => groupHelpByCategory(accessibleArticles.value));
+const locale = computed(() => getLocale());
+const accessibleArticles = computed(() =>
+  filterAccessibleHelp(getHelpArticles(locale.value), props.isSectionOpen),
+);
+const categories = computed(() => groupHelpByCategory(accessibleArticles.value, locale.value));
 
 function resolveInitialSlug(topic: string | null | undefined): string {
   if (topic && accessibleArticles.value.some((a) => a.slug === topic)) return topic;
@@ -89,12 +94,14 @@ const activeArticle = computed(() =>
 );
 
 const activeUpdates = computed(() =>
-  activeArticle.value ? recentUpdatesForSection(changelog.value, activeArticle.value.changelog, 5) : [],
+  activeArticle.value
+    ? recentUpdatesForSection(changelog.value, activeArticle.value.changelog, 5, locale.value)
+    : [],
 );
 
 const searchHits = computed(() => searchHelpArticles(accessibleArticles.value, query.value));
 
-/** Первичный экран Team ERP, доступный пользователю для кнопки «Открыть раздел». */
+/** Первичный экран, доступный пользователю для кнопки «Открыть раздел». */
 const primaryNavScreen = computed<string | null>(() => {
   const art = activeArticle.value;
   if (!art) return null;
@@ -125,17 +132,17 @@ function scrollToHeading(id: string): void {
     <!-- Верхняя панель Справочного центра -->
     <Toolbar
       variant="plain"
-      aria-label="Справочный центр Team ERP"
+      :aria-label="ht('Справочный центр Team ERP')"
       class="shrink-0 justify-between border-b border-border bg-surface-card px-5 py-2.5"
     >
       <ToolbarGroup class="min-w-0 gap-2.5">
         <GlassIcon name="circle-question-mark" :size="26" class="shrink-0" />
         <div class="min-w-0">
           <h1 class="truncate text-sm font-semibold text-foreground">
-            Справочный центр Team ERP
+            {{ ht('Справочный центр Team ERP') }}
           </h1>
           <p class="truncate text-xs text-muted-foreground">
-            Инструкции по всем разделам, горячие клавиши и обновления
+            {{ ht('Инструкции по всем разделам, горячие клавиши и обновления') }}
           </p>
         </div>
       </ToolbarGroup>
@@ -149,7 +156,7 @@ function scrollToHeading(id: string): void {
           data-test="help-center-go-section"
           @click="emit('open-screen', primaryNavScreen)"
         >
-          Открыть раздел
+          {{ ht('Открыть раздел') }}
           <ArrowRight class="size-3.5" />
         </Button>
         <Button
@@ -160,7 +167,7 @@ function scrollToHeading(id: string): void {
           @click="emit('open-about')"
         >
           <GlassIcon name="sparkles" :size="15" />
-          Что нового / Версии
+          {{ ht('Что нового / Версии') }}
         </Button>
       </ToolbarGroup>
     </Toolbar>
@@ -169,7 +176,7 @@ function scrollToHeading(id: string): void {
     <div class="flex min-h-0 flex-1 flex-col md:flex-row">
       <!-- Левая колонка: поиск + дерево -->
       <aside
-        aria-label="Разделы справки"
+        :aria-label="ht('Разделы справки')"
         class="flex max-h-60 shrink-0 flex-col border-b border-border bg-sidebar md:max-h-none md:w-72 md:border-b-0 md:border-r"
       >
         <div class="border-b border-border p-3">
@@ -178,8 +185,8 @@ function scrollToHeading(id: string): void {
             <Input
               v-model="query"
               type="search"
-              placeholder="Поиск по справке…"
-              aria-label="Поиск по Справочному центру"
+              :placeholder="ht('Поиск по справке…')"
+              :aria-label="ht('Поиск по Справочному центру')"
               data-test="help-center-search"
               class="h-8 pl-8 pr-8 text-xs [&::-webkit-search-cancel-button]:hidden"
             />
@@ -188,7 +195,7 @@ function scrollToHeading(id: string): void {
               type="button"
               variant="ghost"
               size="icon-xs"
-              aria-label="Очистить поиск"
+              :aria-label="ht('Очистить поиск')"
               class="absolute right-1 top-1/2 size-6 -translate-y-1/2 text-muted-foreground hover:text-foreground motion-safe:active:-translate-y-1/2 [&_svg:not(.v5b-glass-icon)]:size-3.5"
               @click="query = ''"
             >
@@ -201,10 +208,10 @@ function scrollToHeading(id: string): void {
           <!-- Результаты поиска в сайдбаре -->
           <div v-if="query.trim()" class="space-y-1" data-test="help-center-search-results">
             <p class="px-2 pb-1 text-[11px] font-medium text-muted-foreground">
-              Найдено: {{ searchHits.length }}
+              {{ ht('Найдено: {count}', { count: searchHits.length }) }}
             </p>
             <p v-if="searchHits.length === 0" class="px-2 py-4 text-center text-xs text-muted-foreground">
-              Ничего не найдено
+              {{ ht('Ничего не найдено') }}
             </p>
             <Button
               v-for="hit in searchHits"
@@ -253,13 +260,13 @@ function scrollToHeading(id: string): void {
         <Separator />
 
         <div class="flex items-center justify-between gap-2 px-3 py-2 text-[11px] text-muted-foreground">
-          <span>Быстрый вызов откуда угодно</span>
+          <span>{{ ht('Быстрый вызов откуда угодно') }}</span>
           <Badge variant="outline" class="font-mono text-[10px]">F1</Badge>
         </div>
       </aside>
 
       <!-- Центр: чтение статьи (без вложенного <main>, так как оболочка App.vue уже рендерит <main>) -->
-      <section ref="readerRef" aria-label="Статья справки" class="min-h-0 flex-1 overflow-y-auto px-6 py-6 md:px-10">
+      <section ref="readerRef" :aria-label="ht('Статья справки')" class="min-h-0 flex-1 overflow-y-auto px-6 py-6 md:px-10">
         <div v-if="activeArticle" class="mx-auto max-w-3xl">
           <HelpArticleBody
             :article="activeArticle"
@@ -280,11 +287,11 @@ function scrollToHeading(id: string): void {
       <!-- Правая колонка: «На этой странице» -->
       <aside
         v-if="activeArticle && activeArticle.headings.length > 1"
-        aria-label="На этой странице"
+        :aria-label="ht('На этой странице')"
         class="hidden w-56 shrink-0 overflow-y-auto border-l border-border/60 px-4 py-6 xl:block"
       >
         <p class="mb-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-          На этой странице
+          {{ ht('На этой странице') }}
         </p>
         <nav class="space-y-1">
           <Button

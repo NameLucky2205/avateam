@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import type { Request } from 'express';
+import { i18n, normalizeLocale, type Locale } from '@avateam/shared';
 import { bypassQuery } from '../db.js';
 import type { Role } from '../auth/sessions.js';
 import type { Viewer } from '../records.js';
@@ -18,6 +19,7 @@ export interface ApiKeyAuth {
   viewer: Viewer;
   accountId: number;
   allowedTools: string[];
+  locale?: Locale | null;
 }
 
 /**
@@ -31,7 +33,7 @@ export type ApiKeyCheck =
   | { ok: false; reason: 'expired'; expiresAt: string };
 
 /** Текст отказа для просроченного ключа — один на сервер и тесты. */
-export const KEY_EXPIRED_MESSAGE = 'Срок действия ключа истёк';
+export const KEY_EXPIRED_MESSAGE = i18n('Срок действия ключа истёк');
 
 /** Дочерний логгер MCP-модуля. */
 const lg = log('mcp');
@@ -73,14 +75,14 @@ export async function authenticateApiKey(req: Request, now: Date = new Date()): 
     await bypassQuery(
       `SELECT k.id, k.account_id AS "accountId", k.user_id AS "userId", k.expires_at AS "expiresAt",
               k.role_limit AS "roleLimit",k.allowed_tools AS "allowedTools",
-              ${MCP_ROLE_SQL} AS role, u.status, u.is_staff AS "isStaff"
+              ${MCP_ROLE_SQL} AS role, u.status, u.is_staff AS "isStaff", u.locale
          FROM api_keys k JOIN users u ON u.id = k.user_id AND u.account_id = k.account_id
         WHERE k.token_hash = $1`,
       [keyHash(raw)]
     )
   ).rows[0] as
     | { id: number; accountId: number; userId: number; expiresAt: Date | null; role: Role; status: string; isStaff: boolean;
-        roleLimit?: string | null; allowedTools?: unknown }
+        locale?: string | null; roleLimit?: string | null; allowedTools?: unknown }
     | undefined;
 
   if (!row) return { ok: false, reason: 'invalid' };
@@ -115,6 +117,7 @@ export async function authenticateApiKey(req: Request, now: Date = new Date()): 
       viewer: { userId: row.userId, role: row.roleLimit==null ? row.role : lowerRole(row.role,row.roleLimit), isStaff: row.isStaff !== false },
       accountId: row.accountId,
       allowedTools,
+      locale: normalizeLocale(row.locale),
     },
   };
 }

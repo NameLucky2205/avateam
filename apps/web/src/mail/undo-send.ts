@@ -11,6 +11,7 @@
 // Закрытая вкладка отправке не мешает.
 import { api, type MailSendInput } from '../api';
 import { toast } from '@/components/ui/sonner';
+import { t } from '@/i18n';
 
 export interface QueuedSendHooks {
   /** Письмо легло в «Исходящие» или вернулось из них: перечитать и следить за папкой. */
@@ -29,13 +30,13 @@ function rejectionStatus(error: unknown): number | null {
 export function notifySendFailure(error: unknown, hooks: Pick<QueuedSendHooks, 'refresh'>, draftId?: number | null): void {
   const status = rejectionStatus(error);
   if (status == null) {
-    toast.error('Не удалось подтвердить отправку. Перед повтором проверьте «Исходящие» и «Отправленные».');
+    toast.error(t('Не удалось подтвердить отправку. Перед повтором проверьте «Исходящие» и «Отправленные».'));
     void hooks.refresh();
     return;
   }
-  const reason = error instanceof Error ? error.message : 'Не удалось отправить письмо';
+  const reason = error instanceof Error ? error.message : t('Не удалось отправить письмо');
   toast.error(draftId != null && (status === 400 || status === 422)
-    ? `${reason}. Письмо осталось в «Черновиках».` : reason);
+    ? t('{v0}. Письмо осталось в «Черновиках».', { v0: reason }) : reason);
 }
 
 async function enqueue(body: MailSendInput, hooks: QueuedSendHooks): Promise<number | null> {
@@ -57,11 +58,11 @@ export async function stopQueuedMessage(id: number, hooks: QueuedSendHooks): Pro
     await api.mail.stopSend(id);
   } catch (e) {
     toast.error(rejectionStatus(e) != null && e instanceof Error
-      ? e.message : 'Остановка не подтверждена. Проверьте «Черновики», «Исходящие» и «Отправленные».');
+      ? e.message : t('Остановка не подтверждена. Проверьте «Черновики», «Исходящие» и «Отправленные».'));
     void hooks.refresh();
     return false;
   }
-  toast.info('Отправка остановлена — письмо снова открыто');
+  toast.info(t('Отправка остановлена — письмо снова открыто'));
   void hooks.refresh();
   await hooks.reopen(id);
   return true;
@@ -78,13 +79,13 @@ export async function sendWithHold(
   if (id == null) return false;
   void hooks.refresh();
   if (seconds <= 0) {
-    toast.success('Письмо в «Исходящих» — отправится автоматически');
+    toast.success(t('Письмо в «Исходящих» — отправится автоматически'));
     return true;
   }
-  toast('Письмо в «Исходящих»', {
-    description: `Уйдёт через ${seconds} сек. — до этого его можно остановить.`,
+  toast(t('Письмо в «Исходящих»'), {
+    description: t('Уйдёт через {v0} сек. — до этого его можно остановить.', { v0: seconds }),
     duration: seconds * 1000,
-    action: { label: 'Остановить', onClick: () => { void stopQueuedMessage(id, hooks); } },
+    action: { label: t('Остановить'), onClick: () => { void stopQueuedMessage(id, hooks); } },
   });
   return true;
 }

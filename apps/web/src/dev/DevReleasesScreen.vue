@@ -21,6 +21,7 @@ import { parseLinkId } from './board-start';
 import { PHONE_ROW } from './phone-row';
 import { parseVersionKeyParam, VERSION_ID_KEY, VERSION_PRODUCT_KEY } from './product-versions';
 import { parseReleaseLink, parseReleasesView, RELEASE_KEY, releaseGroups, RELEASES_VIEW_KEY, type ReleasesView } from './release-list';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   /** Открытый проект; null — релизы всех продуктов. */
@@ -48,7 +49,7 @@ async function load(): Promise<void> {
     const result = await api.devProductReleases.list(props.projectId);
     if (current === request) data.value = result;
   } catch (e) {
-    if (current === request) error.value = e instanceof Error ? e.message : 'Не удалось загрузить релизы';
+    if (current === request) error.value = e instanceof Error ? e.message : t('Не удалось загрузить релизы');
   }
 }
 
@@ -66,7 +67,7 @@ const noProduct = computed(() => data.value?.product == null && !items.value.len
 const candidate = computed(() => {
   const from = props.projectId === null ? plainBoards.value : props.boards;
   const found = from.find((b) => b.projectId !== null && b.canManage && (props.projectId === null || b.projectId === props.projectId));
-  return found ? { id: found.projectId!, name: found.projectName ?? 'проекта' } : null;
+  return found ? { id: found.projectId!, name: found.projectName ?? t('проекта') } : null;
 });
 
 // ——— Вид и открытый релиз — из адреса: ссылкой можно поделиться, «Назад» возвращает прежний.
@@ -145,15 +146,15 @@ function changed(): void {
 /** Сборка — часть «Релизов», страница версии — часть «Версий». */
 const tab = computed(() => (view.value === 'timeline' ? 'timeline' : view.value === 'versions' || view.value === 'version' ? 'versions' : 'list'));
 const VIEWS = [
-  { key: 'versions', label: 'Версии' },
-  { key: 'list', label: 'Релизы' },
-  { key: 'timeline', label: 'План по месяцам' },
+  { key: 'versions', label: t('Версии') },
+  { key: 'list', label: t('Релизы') },
+  { key: 'timeline', label: t('План по месяцам') },
 ] as const;
 </script>
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-3">
-    <div class="flex flex-wrap items-center gap-2" :class="PHONE_ROW" role="group" aria-label="Вид экрана">
+    <div class="flex flex-wrap items-center gap-2" :class="PHONE_ROW" role="group" :aria-label="t('Вид экрана')">
       <Button
         v-for="v in VIEWS" :key="v.key" type="button" variant="outline" size="sm"
         :selected="tab === v.key" :aria-pressed="tab === v.key" :data-test="`releases-view-${v.key}`"
@@ -195,31 +196,31 @@ const VIEWS = [
     <div v-else class="grid min-h-0 flex-1 content-start items-start gap-4 overflow-y-auto pb-5 lg:grid-cols-[20rem_minmax(0,1fr)] xl:grid-cols-[23rem_minmax(0,1fr)]">
       <p v-if="error" role="alert" class="col-span-full flex items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
         <span class="min-w-0 flex-1">{{ error }}</span>
-        <Button size="sm" variant="outline" @click="load">Повторить</Button>
+        <Button size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
       </p>
-      <p v-if="!data && !error" role="status" class="col-span-full py-8 text-center text-sm text-muted-foreground">Загружаем релизы…</p>
+      <p v-if="!data && !error" role="status" class="col-span-full py-8 text-center text-sm text-muted-foreground">{{ t('Загружаем релизы…') }}</p>
       <template v-if="data">
         <DevReleaseList
           :class="askedBoard !== null && 'max-lg:hidden'" :items="items" :product-name="data.product?.title ?? null" :selected="selected"
           :plain-boards="plainBoards" :can-create="creatable.length > 0" @create="creating = true" @pick="pick" @open-board="emit('open-board', $event)"
         />
         <div class="min-w-0" :class="askedBoard === null && selected !== null && 'max-lg:hidden'" data-test="release-pane">
-          <Button v-if="selected !== null" size="sm" variant="ghost" class="mb-2 lg:hidden" data-test="release-back" @click="pick(null)"><ArrowLeft class="size-4" /> К списку релизов</Button>
+          <Button v-if="selected !== null" size="sm" variant="ghost" class="mb-2 lg:hidden" data-test="release-back" @click="pick(null)"><ArrowLeft class="size-4" /> {{ t('К списку релизов') }}</Button>
           <DevReleaseCard
             v-if="board" :board="board" :cards="cardKey" :boards="boards" show-board @build="open(board.id, 'build')"
             @changed="changed" @closed="changed" @open-record="emit('open-record', $event)" @open-board="emit('open-board', board.id)"
             @open-version="openVersion" @open-qa="emit('open-qa', $event)"
           />
           <div v-else-if="noProduct && selected === null" class="flex flex-col items-center gap-3 rounded-lg border border-border px-4 py-8 text-center text-sm" data-test="releases-no-product">
-            <p class="font-medium text-foreground">{{ projectId === null ? 'Релизы выпускает продукт, а продукт ещё не отмечен' : 'Проект не входит в продукт, а релизы выпускает продукт' }}</p>
-            <p class="max-w-prose text-muted-foreground">В настройках проекта, в разделе «Основное», включите «Сам продукт»{{ projectId === null ? '' : ' или укажите, в какой продукт он входит' }}. У продукта должен быть ответственный — его назначают в «Команде и ролях». После этого здесь можно будет завести релиз.</p>
-            <Button v-if="candidate" size="sm" data-test="releases-mark-product" @click="emit('open-settings', candidate.id, 'about')">Открыть настройки «{{ candidate.name }}»</Button>
+            <p class="font-medium text-foreground">{{ projectId === null ? t('Релизы выпускает продукт, а продукт ещё не отмечен') : t('Проект не входит в продукт, а релизы выпускает продукт') }}</p>
+            <p class="max-w-prose text-muted-foreground">{{ t('В настройках проекта, в разделе «Основное», включите «Сам продукт»') }}{{ projectId === null ? '' : t(' или укажите, в какой продукт он входит') }}{{ t('. У продукта должен быть ответственный — его назначают в «Команде и ролях». После этого здесь можно будет завести релиз.') }}</p>
+            <Button v-if="candidate" size="sm" data-test="releases-mark-product" @click="emit('open-settings', candidate.id, 'about')">{{ t('Открыть настройки «') }}{{ candidate.name }}»</Button>
           </div>
           <p v-else class="rounded-lg border border-border px-4 py-8 text-center text-sm text-muted-foreground">
-            <template v-if="selected !== null && selected === fresh">Открываем новый релиз…</template>
-            <template v-else-if="selected !== null">Релиз не найден: его убрали в архив, или вам не видна его доска.</template>
-            <template v-else-if="creatable.length">Релизов пока нет. Нажмите «Новый релиз» — или откройте доску вех продукта и сделайте релизом её.</template>
-            <template v-else>Релизов пока нет. Релизом становится доска вех продукта: откройте её и нажмите «Сделать релизом продукта».</template>
+            <template v-if="selected !== null && selected === fresh">{{ t('Открываем новый релиз…') }}</template>
+            <template v-else-if="selected !== null">{{ t('Релиз не найден: его убрали в архив, или вам не видна его доска.') }}</template>
+            <template v-else-if="creatable.length">{{ t('Релизов пока нет. Нажмите «Новый релиз» — или откройте доску вех продукта и сделайте релизом её.') }}</template>
+            <template v-else>{{ t('Релизов пока нет. Релизом становится доска вех продукта: откройте её и нажмите «Сделать релизом продукта».') }}</template>
           </p>
         </div>
       </template>

@@ -5,6 +5,7 @@
 // платформа — Telegram/Meta/MAX/почтовый шлюз) либо заголовком X-Webhook-Secret.
 import type { Request, Response, NextFunction } from 'express';
 import { timingSafeEqual } from 'node:crypto';
+import { t } from '@avateam/shared';
 
 const IS_PROD = process.env.NODE_ENV === 'production';
 let warnedMissing = false;
@@ -30,7 +31,7 @@ export function inboundGuard(req: Request, res: Response, next: NextFunction): v
   const secret = (process.env.INBOUND_WEBHOOK_SECRET || '').trim();
   if (!secret) {
     if (IS_PROD) {
-      res.status(503).json({ error: 'Входящие вебхуки не настроены: задайте INBOUND_WEBHOOK_SECRET' });
+      res.status(503).json({ error: t('Входящие вебхуки не настроены: задайте INBOUND_WEBHOOK_SECRET') });
       return;
     }
     if (!warnedMissing) {
@@ -47,5 +48,5 @@ export function inboundGuard(req: Request, res: Response, next: NextFunction): v
     next();
     return;
   }
-  res.status(401).json({ error: 'Неверный секрет вебхука' });
+  res.status(401).json({ error: t('Неверный секрет вебхука') });
 }

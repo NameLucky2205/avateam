@@ -2,16 +2,17 @@
 // безопасный показ HTML (экранирование) и скачивание содержимого как файла.
 import { WORKFLOW_TEMPLATE_FIELDS } from '@avateam/shared';
 import type { DocumentFormat } from '../api';
+import { i18n, intlLocale } from '@/i18n';
 
 // Подписи форматов для UI (бейджи/селекты).
 export const FORMAT_LABELS: Record<DocumentFormat, string> = {
-  text: 'Текст',
+  text: i18n('Текст'),
   markdown: 'Markdown',
   html: 'HTML',
   docx: 'Word',
 };
 export const FORMAT_OPTIONS: { value: DocumentFormat; label: string }[] = [
-  { value: 'text', label: 'Текст' },
+  { value: 'text', label: i18n('Текст') },
   { value: 'markdown', label: 'Markdown' },
   { value: 'html', label: 'HTML' },
 ];
@@ -42,15 +43,15 @@ export function documentFileName(name: string, format: DocumentFormat): string {
 // Подсказка по доступным плейсхолдерам тела шаблона (показывается в конструкторе).
 // value — текст вставки в курсор; label — короткое пояснение.
 export const PLACEHOLDERS: { value: string; label: string }[] = [
-  { value: '{{title}}', label: 'название записи' },
-  { value: '{{id}}', label: 'ID записи' },
-  { value: '{{status}}', label: 'статус (имя)' },
-  { value: '{{statusKey}}', label: 'ключ статуса' },
-  { value: '{{objectType}}', label: 'тип объекта' },
-  { value: '{{createdAt}}', label: 'дата создания' },
-  { value: '{{dueAt}}', label: 'срок' },
-  { value: '{{startAt}}', label: 'старт' },
-  { value: '{{data.amount}}', label: 'поле записи (data.<ключ>)' },
+  { value: '{{title}}', label: i18n('название записи') },
+  { value: '{{id}}', label: i18n('ID записи') },
+  { value: '{{status}}', label: i18n('статус (имя)') },
+  { value: '{{statusKey}}', label: i18n('ключ статуса') },
+  { value: '{{objectType}}', label: i18n('тип объекта') },
+  { value: '{{createdAt}}', label: i18n('дата создания') },
+  { value: '{{dueAt}}', label: i18n('срок') },
+  { value: '{{startAt}}', label: i18n('старт') },
+  { value: '{{data.amount}}', label: i18n('поле записи (data.<ключ>)') },
 ];
 
 // Плейсхолдеры договора Word из «Документооборота» — сверх полей записи. Список
@@ -64,16 +65,15 @@ export const WORKFLOW_PLACEHOLDERS: { value: string; label: string }[] =
  * Word в «Документообороте» с пустым полем не формируется — для юридического
  * документа пропущенный реквизит опаснее отказа — и называет, что заполнить.
  */
-export const EMPTY_PLACEHOLDER_HINT =
-  'В документе из карточки записи пустой или неизвестный плейсхолдер останется пустым местом. '
-  + 'Договор Word в «Документообороте» с таким плейсхолдером не сформируется: система перечислит поля, '
-  + 'которые нужно заполнить, — реквизиты клиента в карточке контрагента, сумму и условия оплаты в окне сделки.';
+export const EMPTY_PLACEHOLDER_HINT = i18n(
+  'В документе из карточки записи пустой или неизвестный плейсхолдер останется пустым местом. Договор Word в «Документообороте» с таким плейсхолдером не сформируется: система перечислит поля, которые нужно заполнить, — реквизиты клиента в карточке контрагента, сумму и условия оплаты в окне сделки.',
+);
 
 /** Локальный формат даты/времени («ДД.ММ.ГГГГ, ЧЧ:ММ»); пустое при невалидном ISO. */
 export function formatDateTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString('ru-RU', {
+  return d.toLocaleString(intlLocale(), {
     day: '2-digit', month: '2-digit', year: 'numeric',
     hour: '2-digit', minute: '2-digit',
   });

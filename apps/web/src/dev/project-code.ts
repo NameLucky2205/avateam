@@ -1,26 +1,27 @@
 // Продукт и код проекта (GitLab #358): подписи и чистые правила формы.
 import type { ProjectCode, ProjectCodeInput, ProjectCodeMode, ProjectKind } from '../api/boards';
+import { i18n, intlLocale, t } from '@/i18n';
 
 export const CODE_MODE_OPTIONS: ReadonlyArray<{ value: ProjectCodeMode | ''; label: string }> = [
-  { value: '', label: 'Не указано' },
-  { value: 'gitlab', label: 'В нашем GitLab' },
-  { value: 'external', label: 'Во внешнем репозитории' },
-  { value: 'none', label: 'Кода нет' },
+  { value: '', label: i18n('Не указано') },
+  { value: 'gitlab', label: i18n('В нашем GitLab') },
+  { value: 'external', label: i18n('Во внешнем репозитории') },
+  { value: 'none', label: i18n('Кода нет') },
 ];
 
 /** Короткая подпись для списка проектов; «не указано» не показываем. */
 export function codeModeBadge(mode: ProjectCodeMode | null | undefined): string | null {
-  if (mode === 'gitlab') return 'код в GitLab';
-  if (mode === 'external') return 'код снаружи';
-  if (mode === 'none') return 'без кода';
+  if (mode === 'gitlab') return t('код в GitLab');
+  if (mode === 'external') return t('код снаружи');
+  if (mode === 'none') return t('без кода');
   return null;
 }
 
 /** Что показать на вкладке кода, когда репозиториев нет. */
 export function emptyCodeText(mode: ProjectCodeMode | null | undefined): string {
-  if (mode === 'none') return 'У проекта нет кода: задачи ведутся без репозитория.';
-  if (mode === 'external') return 'Код проекта ведётся во внешнем репозитории.';
-  return 'Нет доступных репозиториев.';
+  if (mode === 'none') return t('У проекта нет кода: задачи ведутся без репозитория.');
+  if (mode === 'external') return t('Код проекта ведётся во внешнем репозитории.');
+  return t('Нет доступных репозиториев.');
 }
 
 export function toInput(code: ProjectCode): ProjectCodeInput {
@@ -54,11 +55,11 @@ export function payloadOf(raw: ProjectCodeInput): ProjectCodeInput {
 export function formProblem(form: ProjectCodeInput): string | null {
   const keyProblem = taskKeyProblem(form.taskKey);
   if (keyProblem) return keyProblem;
-  if (form.isProductRoot && form.parentId !== null) return 'Продукт не входит в другой проект: выберите верхний уровень или снимите отметку';
+  if (form.isProductRoot && form.parentId !== null) return t('Продукт не входит в другой проект: выберите верхний уровень или снимите отметку');
   const url = form.externalUrl.trim();
-  if (form.codeMode === 'external' && !url) return 'Укажите ссылку на внешний репозиторий';
+  if (form.codeMode === 'external' && !url) return t('Укажите ссылку на внешний репозиторий');
   if (url && form.codeMode !== 'gitlab' && form.codeMode !== 'none' && !/^https?:\/\/[^/?#@\s]+/i.test(url)) {
-    return 'Ссылка должна начинаться с http:// или https://';
+    return t('Ссылка должна начинаться с http:// или https://');
   }
   return null;
 }
@@ -71,11 +72,12 @@ export function sameInput(a: ProjectCodeInput, b: ProjectCodeInput): boolean {
 
 /** Тип проекта в выборе и в пометках. */
 export const PROJECT_KIND_OPTIONS: ReadonlyArray<{ value: ProjectKind; label: string; hint: string }> = [
-  { value: 'internal', label: 'Внутренний', hint: 'Делаем для себя: свой продукт или своя внутренняя работа' },
-  { value: 'external', label: 'Внешний', hint: 'Делаем для заказчика: пилот нашего продукта или чужой продукт на заказ' },
+  { value: 'internal', label: i18n('Внутренний'), hint: i18n('Делаем для себя: свой продукт или своя внутренняя работа') },
+  { value: 'external', label: i18n('Внешний'), hint: i18n('Делаем для заказчика: пилот нашего продукта или чужой продукт на заказ') },
 ];
 export function projectKindLabel(kind: ProjectKind | null | undefined): string | null {
-  return PROJECT_KIND_OPTIONS.find((o) => o.value === kind)?.label ?? null;
+  const raw = PROJECT_KIND_OPTIONS.find((o) => o.value === kind)?.label;
+  return raw ? t(raw) : null;
 }
 
 /** Ключ задач как его хранит сервер: заглавными, без пробелов; пусто — null. */
@@ -87,8 +89,8 @@ export function normalizeTaskKey(value: string | null | undefined): string | nul
 export function taskKeyProblem(value: string | null | undefined): string | null {
   const key = normalizeTaskKey(value);
   if (key === null) return null;
-  if (!/^[A-Z][A-Z0-9]{1,5}$/.test(key)) return 'Ключ — от 2 до 6 латинских букв и цифр, первая — буква';
-  if (key === 'AVA' || key === 'TASK') return `Ключ ${key} занят системой`;
+  if (!/^[A-Z][A-Z0-9]{1,5}$/.test(key)) return t('Ключ — от 2 до 6 латинских букв и цифр, первая — буква');
+  if (key === 'AVA' || key === 'TASK') return t('Ключ {v0} занят системой', { v0: key });
   return null;
 }
 
@@ -115,12 +117,12 @@ export function descendantIds(projectId: number, all: readonly ProjectNode[]): S
 export function parentOptions(projectId: number, all: readonly ProjectNode[]): ProjectNode[] {
   const banned = descendantIds(projectId, all);
   return all.filter((p) => p.projectId !== projectId && !banned.has(p.projectId))
-    .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    .sort((a, b) => a.name.localeCompare(b.name, intlLocale()));
 }
 
 /** Проекты, вложенные прямо в этот. */
 export function childProjects(projectId: number, all: readonly ProjectNode[]): ProjectNode[] {
-  return all.filter((p) => p.parentId === projectId).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  return all.filter((p) => p.parentId === projectId).sort((a, b) => a.name.localeCompare(b.name, intlLocale()));
 }
 
 const TRANSLIT: Record<string, string> = {
@@ -192,7 +194,7 @@ export function projectFamily(
       tasks: { open: node.tasks?.open ?? 0, closed: node.tasks?.closed ?? 0, overdue: node.tasks?.overdue ?? 0 },
     });
     for (const child of all.filter((p) => p.parentId === node.projectId)
-      .sort((a, b) => a.name.localeCompare(b.name, 'ru'))) walk(child, depth + 1);
+      .sort((a, b) => a.name.localeCompare(b.name, intlLocale()))) walk(child, depth + 1);
   };
   walk(self, 0);
   if (members.length < 2) return null;

@@ -31,6 +31,7 @@ import { toast } from '@/components/ui/sonner';
 import DevSelect from './DevSelect.vue';
 import DevTag from './DevTag.vue';
 import { dayWithYear } from './dev-dates';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   meetingId?: number | null;
@@ -46,20 +47,20 @@ const emit = defineEmits<{
 const isMeetingMode = computed(() => props.meetingId != null);
 
 const DOMAIN_OPTIONS: ReadonlyArray<{ value: MeetingAgendaDomain; label: string }> = [
-  { value: 'project', label: 'Проекты' },
-  { value: 'sales', label: 'Продажи' },
-  { value: 'support', label: 'Поддержка' },
+  { value: 'project', label: t('Проекты') },
+  { value: 'sales', label: t('Продажи') },
+  { value: 'support', label: t('Поддержка') },
 ];
 
 const KIND_OPTIONS: ReadonlyArray<{ value: MeetingOutcomeKind; label: string }> = [
-  { value: 'action_item', label: 'Поручение' },
-  { value: 'decision', label: 'Решение' },
+  { value: 'action_item', label: t('Поручение') },
+  { value: 'decision', label: t('Решение') },
 ];
 
 const DOMAIN_LABELS: Record<MeetingAgendaDomain, string> = {
-  project: 'Проекты',
-  sales: 'Продажи',
-  support: 'Поддержка',
+  project: t('Проекты'),
+  sales: t('Продажи'),
+  support: t('Поддержка'),
 };
 
 const bundle = ref<MeetingOutcomesBundle | null>(null);
@@ -132,7 +133,7 @@ async function load(): Promise<void> {
       if (gen === loadGen) bundle.value = data;
     } catch (e) {
       if (gen === loadGen) {
-        error.value = e instanceof Error ? e.message : 'Не удалось загрузить материалы совещания';
+        error.value = e instanceof Error ? e.message : t('Не удалось загрузить материалы совещания');
       }
     } finally {
       if (gen === loadGen) loading.value = false;
@@ -158,7 +159,7 @@ async function load(): Promise<void> {
       }
     } catch (e) {
       if (gen === loadGen) {
-        error.value = e instanceof Error ? e.message : 'Не удалось загрузить итоги совещаний по проекту';
+        error.value = e instanceof Error ? e.message : t('Не удалось загрузить итоги совещаний по проекту');
       }
     } finally {
       if (gen === loadGen) loading.value = false;
@@ -169,12 +170,12 @@ async function load(): Promise<void> {
 watch([() => props.meetingId, () => props.projectId], () => { void load(); }, { immediate: true });
 
 const projectOptions = computed<Array<{ value: number | null; label: string }>>(() => [
-  { value: null, label: 'Без проекта' },
+  { value: null, label: t('Без проекта') },
   ...projects.value.map((p) => ({ value: p.id, label: p.title })),
 ]);
 
 const agendaSelectOptions = computed<Array<{ value: number | null; label: string }>>(() => [
-  { value: null, label: 'Без пункта повестки' },
+  { value: null, label: t('Без пункта повестки') },
   ...(bundle.value?.agendaItems ?? []).map((a) => ({
     value: a.id,
     label: `${DOMAIN_LABELS[a.domain]}: ${a.title}`,
@@ -182,7 +183,7 @@ const agendaSelectOptions = computed<Array<{ value: number | null; label: string
 ]);
 
 const assigneeOptions = computed<Array<{ value: number | null; label: string }>>(() => [
-  { value: null, label: 'Исполнитель не выбран' },
+  { value: null, label: t('Исполнитель не выбран') },
   ...(props.users ?? []).map((u) => ({ value: u.id, label: u.name })),
 ]);
 
@@ -210,11 +211,11 @@ async function submitAgenda(): Promise<void> {
     agendaDraft.title = '';
     agendaDraft.notes = '';
     agendaFormOpen.value = false;
-    toast.success('Пункт повестки добавлен');
+    toast.success(t('Пункт повестки добавлен'));
     await load();
     emit('changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось добавить пункт повестки');
+    toast.error(e instanceof Error ? e.message : t('Не удалось добавить пункт повестки'));
   } finally {
     busyId.value = null;
   }
@@ -225,10 +226,10 @@ async function removeAgenda(itemId: number): Promise<void> {
   busyId.value = `agenda:del:${itemId}`;
   try {
     await api.meetingOutcomes.deleteAgenda(itemId);
-    toast.success('Пункт повестки удалён');
+    toast.success(t('Пункт повестки удалён'));
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить пункт повестки');
+    toast.error(e instanceof Error ? e.message : t('Не удалось удалить пункт повестки'));
   } finally {
     busyId.value = null;
   }
@@ -249,11 +250,11 @@ async function submitOutcome(): Promise<void> {
     outcomeDraft.title = '';
     outcomeDraft.dueDate = '';
     outcomeFormOpen.value = false;
-    toast.success(outcomeDraft.kind === 'decision' ? 'Решение добавлено' : 'Поручение добавлено');
+    toast.success(outcomeDraft.kind === 'decision' ? t('Решение добавлено') : t('Поручение добавлено'));
     await load();
     emit('changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить итог совещания');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить итог совещания'));
   } finally {
     busyId.value = null;
   }
@@ -264,10 +265,10 @@ async function removeOutcome(outcomeId: number): Promise<void> {
   busyId.value = `outcome:del:${outcomeId}`;
   try {
     await api.meetingOutcomes.deleteOutcome(outcomeId);
-    toast.success('Запись удалена');
+    toast.success(t('Запись удалена'));
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить запись');
+    toast.error(e instanceof Error ? e.message : t('Не удалось удалить запись'));
   } finally {
     busyId.value = null;
   }
@@ -278,11 +279,11 @@ async function promoteTask(outcome: MeetingOutcomeItem): Promise<void> {
   busyId.value = `task:${outcome.id}`;
   try {
     const res = await api.meetingOutcomes.promoteToTask(outcome.id);
-    toast.success(res.alreadyCreated ? 'Задача уже создана ранее' : 'Задача создана в «Разборе»');
+    toast.success(res.alreadyCreated ? t('Задача уже создана ранее') : t('Задача создана в «Разборе»'));
     await load();
     emit('changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось создать задачу');
+    toast.error(e instanceof Error ? e.message : t('Не удалось создать задачу'));
   } finally {
     busyId.value = null;
   }
@@ -293,11 +294,11 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
   busyId.value = `decision:${outcome.id}`;
   try {
     const res = await api.meetingOutcomes.promoteToDecision(outcome.id);
-    toast.success(res.alreadyCreated ? 'Решение уже перенесено в журнал ADR' : 'Решение добавлено в журнал ADR');
+    toast.success(res.alreadyCreated ? t('Решение уже перенесено в журнал ADR') : t('Решение добавлено в журнал ADR'));
     await load();
     emit('changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось перенести решение в журнал ADR');
+    toast.error(e instanceof Error ? e.message : t('Не удалось перенести решение в журнал ADR'));
   } finally {
     busyId.value = null;
   }
@@ -310,9 +311,7 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-muted/50 px-4 py-2.5">
       <div class="flex items-center gap-2">
         <ListChecks class="size-4 text-muted-foreground" aria-hidden="true" />
-        <h3 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Повестка, решения и поручения
-        </h3>
+        <h3 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Повестка, решения и поручения') }} </h3>
       </div>
       <div v-if="bundle?.canManage" class="flex flex-wrap items-center gap-1.5">
         <Button
@@ -323,8 +322,7 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
           data-test="meeting-add-agenda-btn"
           @click="agendaFormOpen = !agendaFormOpen"
         >
-          <Plus class="size-3.5" aria-hidden="true" /> Пункт повестки
-        </Button>
+          <Plus class="size-3.5" aria-hidden="true" /> {{ t('Пункт повестки') }} </Button>
         <Button
           type="button"
           size="sm"
@@ -333,8 +331,7 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
           data-test="meeting-add-outcome-btn"
           @click="outcomeFormOpen = !outcomeFormOpen"
         >
-          <Plus class="size-3.5" aria-hidden="true" /> Решение / поручение
-        </Button>
+          <Plus class="size-3.5" aria-hidden="true" /> {{ t('Решение / поручение') }} </Button>
       </div>
     </div>
 
@@ -343,13 +340,12 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
         {{ error }}
       </p>
       <div v-else-if="loading && !bundle" class="flex items-center gap-2 text-xs text-muted-foreground">
-        <Loader2 class="size-4 animate-spin" aria-hidden="true" /> Загружаем материалы совещания…
-      </div>
+        <Loader2 class="size-4 animate-spin" aria-hidden="true" /> {{ t('Загружаем материалы совещания…') }} </div>
 
       <template v-else-if="bundle">
         <!-- Повестка по направлениям -->
-        <section class="space-y-2.5" aria-label="Повестка совещания">
-          <div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Направления повестки">
+        <section class="space-y-2.5" :aria-label="t('Повестка совещания')">
+          <div class="flex flex-wrap items-center gap-1.5" role="tablist" :aria-label="t('Направления повестки')">
             <Button
               v-for="d in DOMAIN_OPTIONS"
               :key="d.value"
@@ -379,42 +375,38 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
               <DevSelect
                 v-model="agendaDraft.domain"
                 :options="DOMAIN_OPTIONS"
-                aria-label="Направление повестки"
+                :aria-label="t('Направление повестки')"
                 class="h-8 border-control bg-background text-xs"
               />
               <DevSelect
                 v-model="agendaDraft.projectId"
                 :options="projectOptions"
-                aria-label="Проект"
+                :aria-label="t('Проект')"
                 class="h-8 border-control bg-background text-xs"
               />
             </div>
             <Input
               v-model="agendaDraft.title"
-              placeholder="Тема обсуждения…"
+              :placeholder="t('Тема обсуждения…')"
               maxlength="300"
               class="h-8 text-sm"
               data-test="meeting-agenda-title"
             />
             <Textarea
               v-model="agendaDraft.notes"
-              placeholder="Краткие заметки или контекст (необязательно)…"
+              :placeholder="t('Краткие заметки или контекст (необязательно)…')"
               rows="2"
               class="text-xs"
             />
             <div class="flex justify-end gap-2">
-              <Button type="button" size="sm" variant="ghost" class="min-h-7 text-xs" @click="agendaFormOpen = false">
-                Отмена
-              </Button>
+              <Button type="button" size="sm" variant="ghost" class="min-h-7 text-xs" @click="agendaFormOpen = false"> {{ t('Отмена') }} </Button>
               <Button
                 type="submit"
                 variant="default"
                 size="sm"
                 class="min-h-7 text-xs"
                 :disabled="!agendaDraft.title.trim() || busyId === 'agenda:create'"
-              >
-                Добавить пункт
-              </Button>
+              > {{ t('Добавить пункт') }} </Button>
             </div>
           </form>
 
@@ -440,7 +432,7 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
                 variant="ghost"
                 size="icon-xs"
                 class="shrink-0 text-muted-foreground hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                aria-label="Удалить пункт повестки"
+                :aria-label="t('Удалить пункт повестки')"
                 :disabled="busyId === `agenda:del:${item.id}`"
                 @click="removeAgenda(item.id)"
               >
@@ -448,15 +440,12 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
               </Button>
             </li>
           </ul>
-          <p v-else class="text-xs text-muted-foreground">
-            В разделе «{{ DOMAIN_LABELS[activeDomain] }}» пунктов повестки пока нет.
-          </p>
+          <p v-else class="text-xs text-muted-foreground"> {{ t('В разделе «') }}{{ DOMAIN_LABELS[activeDomain] }}{{ t('» пунктов повестки пока нет.') }} </p>
         </section>
 
         <!-- Итоги: решения и поручения -->
-        <section class="space-y-2.5 border-t border-border/60 pt-3" aria-label="Решения и поручения">
-          <h4 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Решения и поручения ({{ bundle.outcomes.length }})
+        <section class="space-y-2.5 border-t border-border/60 pt-3" :aria-label="t('Решения и поручения')">
+          <h4 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Решения и поручения (') }}{{ bundle.outcomes.length }})
           </h4>
 
           <form
@@ -469,19 +458,19 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
               <DevSelect
                 v-model="outcomeDraft.kind"
                 :options="KIND_OPTIONS"
-                aria-label="Тип итога"
+                :aria-label="t('Тип итога')"
                 class="h-8 border-control bg-background text-xs"
               />
               <DevSelect
                 v-model="outcomeDraft.projectId"
                 :options="projectOptions"
-                aria-label="Проект"
+                :aria-label="t('Проект')"
                 class="h-8 border-control bg-background text-xs"
               />
             </div>
             <Input
               v-model="outcomeDraft.title"
-              :placeholder="outcomeDraft.kind === 'decision' ? 'Принятое решение…' : 'Что нужно сделать…'"
+              :placeholder="outcomeDraft.kind === 'decision' ? t('Принятое решение…') : t('Что нужно сделать…')"
               maxlength="300"
               class="h-8 text-sm"
               data-test="meeting-outcome-title"
@@ -490,35 +479,31 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
               <DevSelect
                 v-model="outcomeDraft.agendaItemId"
                 :options="agendaSelectOptions"
-                aria-label="Пункт повестки"
+                :aria-label="t('Пункт повестки')"
                 class="h-8 border-control bg-background text-xs"
               />
               <DevSelect
                 v-model="outcomeDraft.assigneeId"
                 :options="assigneeOptions"
-                aria-label="Ответственный"
+                :aria-label="t('Ответственный')"
                 class="h-8 border-control bg-background text-xs"
               />
               <Input
                 v-model="outcomeDraft.dueDate"
                 type="date"
-                aria-label="Срок"
+                :aria-label="t('Срок')"
                 class="h-8 text-xs"
               />
             </div>
             <div class="flex justify-end gap-2">
-              <Button type="button" size="sm" variant="ghost" class="min-h-7 text-xs" @click="outcomeFormOpen = false">
-                Отмена
-              </Button>
+              <Button type="button" size="sm" variant="ghost" class="min-h-7 text-xs" @click="outcomeFormOpen = false"> {{ t('Отмена') }} </Button>
               <Button
                 type="submit"
                 variant="default"
                 size="sm"
                 class="min-h-7 text-xs"
                 :disabled="!outcomeDraft.title.trim() || busyId === 'outcome:create'"
-              >
-                Сохранить
-              </Button>
+              > {{ t('Сохранить') }} </Button>
             </div>
           </form>
 
@@ -532,13 +517,13 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
               <div class="min-w-0 flex-1 basis-56">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <DevTag small :tone="o.kind === 'decision' ? 'success' : 'info'">
-                    {{ o.kind === 'decision' ? 'Решение' : 'Поручение' }}
+                    {{ o.kind === 'decision' ? t('Решение') : t('Поручение') }}
                   </DevTag>
                   <span class="font-medium text-foreground">{{ o.title }}</span>
                 </div>
                 <div class="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
                   <span v-if="o.projectName">{{ o.projectName }}</span>
-                  <span v-if="o.assigneeName">Ответственный: {{ o.assigneeName }}</span>
+                  <span v-if="o.assigneeName">{{ t('Ответственный:') }} {{ o.assigneeName }}</span>
                   <span v-if="o.dueAt" class="inline-flex items-center gap-1">
                     <CalendarClock class="size-3" aria-hidden="true" />
                     {{ dayWithYear(o.dueAt) }}
@@ -569,9 +554,7 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
                   :disabled="busyId === `task:${o.id}`"
                   :data-test="`meeting-outcome-promote-task-${o.id}`"
                   @click="promoteTask(o)"
-                >
-                  В задачу
-                </Button>
+                > {{ t('В задачу') }} </Button>
 
                 <DevTag
                   v-if="o.createdDecision"
@@ -590,8 +573,7 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
                   :data-test="`meeting-outcome-promote-decision-${o.id}`"
                   @click="promoteDecision(o)"
                 >
-                  <BookOpen class="size-3.5" aria-hidden="true" /> В журнал ADR
-                </Button>
+                  <BookOpen class="size-3.5" aria-hidden="true" /> {{ t('В журнал ADR') }} </Button>
 
                 <Button
                   v-if="bundle.canManage"
@@ -599,7 +581,7 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
                   variant="ghost"
                   size="icon-xs"
                   class="text-muted-foreground hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                  aria-label="Удалить итог"
+                  :aria-label="t('Удалить итог')"
                   :disabled="busyId === `outcome:del:${o.id}`"
                   @click="removeOutcome(o.id)"
                 >
@@ -608,9 +590,7 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
               </div>
             </li>
           </ul>
-          <p v-else class="text-xs text-muted-foreground">
-            Решений и поручений пока нет. Зафиксируйте их здесь, чтобы в один клик создать задачи в «Разборе» или записи ADR.
-          </p>
+          <p v-else class="text-xs text-muted-foreground"> {{ t('Решений и поручений пока нет. Зафиксируйте их здесь, чтобы в один клик создать задачи в «Разборе» или записи ADR.') }} </p>
         </section>
       </template>
     </div>
@@ -619,8 +599,7 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
   <!-- Режим обзора проекта (DevOverview.vue) — только пункты этого проекта -->
   <Card v-else-if="projectId != null && (projectBundle || error)" class="overflow-hidden" data-test="project-meeting-items">
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
-      <h2 class="min-w-0 grow truncate text-xs font-semibold uppercase tracking-wide">
-        Совещания по проекту<template v-if="projectTotalCount"> · {{ projectTotalCount }}</template>
+      <h2 class="min-w-0 grow truncate text-xs font-semibold uppercase tracking-wide"> {{ t('Совещания по проекту') }}<template v-if="projectTotalCount"> · {{ projectTotalCount }}</template>
       </h2>
       <div v-if="projectBundle && projectTotalCount > 0" class="flex flex-wrap items-center gap-1">
         <Button
@@ -633,8 +612,7 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
           :class="projectTab === 'action_item' ? '' : 'text-muted-foreground hover:bg-muted'"
           data-test="project-meeting-tab-actions"
           @click="projectTab = 'action_item'"
-        >
-          Поручения <span class="tabular-nums">{{ projectBundle.actionItems.length }}</span>
+        > {{ t('Поручения') }} <span class="tabular-nums">{{ projectBundle.actionItems.length }}</span>
         </Button>
         <Button
           type="button"
@@ -646,8 +624,7 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
           :class="projectTab === 'decision' ? '' : 'text-muted-foreground hover:bg-muted'"
           data-test="project-meeting-tab-decisions"
           @click="projectTab = 'decision'"
-        >
-          Решения <span class="tabular-nums">{{ projectBundle.decisions.length }}</span>
+        > {{ t('Решения') }} <span class="tabular-nums">{{ projectBundle.decisions.length }}</span>
         </Button>
         <Button
           type="button"
@@ -659,17 +636,14 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
           :class="projectTab === 'agenda' ? '' : 'text-muted-foreground hover:bg-muted'"
           data-test="project-meeting-tab-agenda"
           @click="projectTab = 'agenda'"
-        >
-          Повестка <span class="tabular-nums">{{ projectBundle.agendaItems.length }}</span>
+        > {{ t('Повестка') }} <span class="tabular-nums">{{ projectBundle.agendaItems.length }}</span>
         </Button>
       </div>
     </div>
 
     <p v-if="error" role="alert" class="px-4 py-3 text-xs text-status-danger-fg">{{ error }}</p>
     <template v-else-if="projectBundle">
-      <p v-if="projectTotalCount === 0" class="px-4 py-4 text-sm text-muted-foreground">
-        Решений и поручений со встреч по этому проекту пока нет.
-      </p>
+      <p v-if="projectTotalCount === 0" class="px-4 py-4 text-sm text-muted-foreground"> {{ t('Решений и поручений со встреч по этому проекту пока нет.') }} </p>
       <ul v-else-if="projectTab === 'action_item'" class="divide-y divide-border/60">
         <li
           v-for="item in projectBundle.actionItems"
@@ -686,10 +660,10 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
                 class="h-auto min-h-6 justify-start border-0 p-0 text-left text-xs font-normal whitespace-normal"
                 @click="emit('open-record', item.meetingRecordId)"
               >
-                {{ item.meetingTitle || `Совещание #${item.meetingRecordId}` }}
+                {{ item.meetingTitle || t('Совещание #{v0}', { v0: item.meetingRecordId }) }}
               </Button>
               <span v-if="item.assigneeName">· {{ item.assigneeName }}</span>
-              <span v-if="item.dueAt">· до {{ dayWithYear(item.dueAt) }}</span>
+              <span v-if="item.dueAt">{{ t('· до') }} {{ dayWithYear(item.dueAt) }}</span>
             </p>
           </div>
           <Button
@@ -710,13 +684,9 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
             class="min-h-7 text-xs"
             :disabled="busyId === `task:${item.id}`"
             @click="promoteTask(item)"
-          >
-            В задачу
-          </Button>
+          > {{ t('В задачу') }} </Button>
         </li>
-        <li v-if="!projectBundle.actionItems.length" class="px-4 py-3 text-xs text-muted-foreground">
-          Поручений по этому проекту пока нет.
-        </li>
+        <li v-if="!projectBundle.actionItems.length" class="px-4 py-3 text-xs text-muted-foreground"> {{ t('Поручений по этому проекту пока нет.') }} </li>
       </ul>
 
       <ul v-else-if="projectTab === 'decision'" class="divide-y divide-border/60">
@@ -735,7 +705,7 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
                 class="h-auto min-h-6 justify-start border-0 p-0 text-left text-xs font-normal whitespace-normal"
                 @click="emit('open-record', item.meetingRecordId)"
               >
-                {{ item.meetingTitle || `Совещание #${item.meetingRecordId}` }}
+                {{ item.meetingTitle || t('Совещание #{v0}', { v0: item.meetingRecordId }) }}
               </Button>
             </p>
           </div>
@@ -748,13 +718,9 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
             class="min-h-7 text-xs"
             :disabled="busyId === `decision:${item.id}`"
             @click="promoteDecision(item)"
-          >
-            В журнал ADR
-          </Button>
+          > {{ t('В журнал ADR') }} </Button>
         </li>
-        <li v-if="!projectBundle.decisions.length" class="px-4 py-3 text-xs text-muted-foreground">
-          Решений со встреч по этому проекту пока нет.
-        </li>
+        <li v-if="!projectBundle.decisions.length" class="px-4 py-3 text-xs text-muted-foreground"> {{ t('Решений со встреч по этому проекту пока нет.') }} </li>
       </ul>
 
       <ul v-else class="divide-y divide-border/60">
@@ -769,13 +735,11 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
               class="h-auto min-h-6 justify-start border-0 p-0 text-left text-xs font-normal whitespace-normal"
               @click="emit('open-record', a.meetingRecordId)"
             >
-              {{ a.meetingTitle || `Совещание #${a.meetingRecordId}` }}
+              {{ a.meetingTitle || t('Совещание #{v0}', { v0: a.meetingRecordId }) }}
             </Button>
           </p>
         </li>
-        <li v-if="!projectBundle.agendaItems.length" class="px-4 py-3 text-xs text-muted-foreground">
-          Пунктов повестки по этому проекту пока нет.
-        </li>
+        <li v-if="!projectBundle.agendaItems.length" class="px-4 py-3 text-xs text-muted-foreground"> {{ t('Пунктов повестки по этому проекту пока нет.') }} </li>
       </ul>
     </template>
   </Card>

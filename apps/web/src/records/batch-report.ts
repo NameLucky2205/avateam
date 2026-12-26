@@ -9,6 +9,7 @@
  */
 import { RETURN_REASON_REQUIRED_CODE } from '@avateam/shared';
 import type { BatchResult } from '../api';
+import { t } from '@/i18n';
 
 export interface BatchSummary {
   level: 'success' | 'warning' | 'error';
@@ -23,7 +24,7 @@ const OPEN_CHILDREN = 'open_children';
 /** «Статус изменён» → «Статус не изменён»: отрицание ставится перед сказуемым. */
 function negate(verb: string): string {
   const at = verb.lastIndexOf(' ');
-  return at === -1 ? `Не ${verb.toLowerCase()}` : `${verb.slice(0, at)} не ${verb.slice(at + 1)}`;
+  return at === -1 ? t('Не {v0}', { v0: verb.toLowerCase() }) : t('{v0} не {v1}', { v0: verb.slice(0, at), v1: verb.slice(at + 1) });
 }
 
 export function batchSummary(res: BatchResult, verb: string): BatchSummary {
@@ -32,7 +33,7 @@ export function batchSummary(res: BatchResult, verb: string): BatchSummary {
 
   const byReason = new Map<string, number[]>();
   for (const r of failed) {
-    const reason = r.error?.trim() || 'Причина не названа';
+    const reason = r.error?.trim() || t('Причина не названа');
     byReason.set(reason, [...(byReason.get(reason) ?? []), ...(r.id == null ? [] : [r.id])]);
   }
   const reasons = [...byReason.entries()].slice(0, MAX_REASONS)

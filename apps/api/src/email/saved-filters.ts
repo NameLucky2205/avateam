@@ -11,6 +11,7 @@
 import { z } from 'zod';
 import { pool } from '../db.js';
 import { accountId } from '../metamodel.js';
+import { t } from '@avateam/shared';
 
 export const FOLDER_KEYS = ['inbox', 'sent', 'drafts', 'starred', 'archive', 'trash'] as const;
 export const PERIODS = ['any', 'today', 'week', 'month', 'year', 'range'] as const;
@@ -99,7 +100,7 @@ export async function createMailFilter(userId: number, input: MailFilterInput): 
 
   if (!row) {
     throw Object.assign(
-      new Error(`Больше ${MAX_FILTERS} фильтров хранить нельзя — удалите ненужные`),
+      new Error(t('Больше {v0} фильтров хранить нельзя — удалите ненужные', { v0: MAX_FILTERS })),
       { status: 400 },
     );
   }

@@ -7,6 +7,7 @@
 // (apps/api/src/email/rule-schema.ts); сервер всё равно проверяет сам.
 
 import type { MailRule, MailRuleCategory, MailRuleFolder, MailRuleInput, MailRuleMatchType } from '../api';
+import { i18n, t } from '@/i18n';
 
 export const RULE_PATTERN_MIN = 2;
 export const RULE_PATTERN_MAX = 200;
@@ -14,22 +15,22 @@ export const RULE_PRIORITY_MAX = 10_000;
 export const RULE_PRIORITY_DEFAULT = 100;
 
 export const RULE_MATCH_OPTIONS: ReadonlyArray<{ value: MailRuleMatchType; label: string; short: string; placeholder: string }> = [
-  { value: 'from_email', label: 'Адрес отправителя', short: 'адрес отправителя', placeholder: 'news@example.com' },
-  { value: 'from_domain', label: 'Домен отправителя (с поддоменами)', short: 'домен отправителя', placeholder: 'example.com' },
-  { value: 'subject', label: 'Слово в теме письма', short: 'тема письма', placeholder: 'счёт на оплату' },
-  { value: 'to_email', label: 'Адрес получателя (Кому или Копия)', short: 'адрес получателя', placeholder: 'sales@company.ru' },
-  { value: 'list_id', label: 'Рассылка (заголовок List-Id)', short: 'рассылка (List-Id)', placeholder: 'weekly.example.com' },
+  { value: 'from_email', label: i18n('Адрес отправителя'), short: i18n('адрес отправителя'), placeholder: 'news@example.com' },
+  { value: 'from_domain', label: i18n('Домен отправителя (с поддоменами)'), short: i18n('домен отправителя'), placeholder: 'example.com' },
+  { value: 'subject', label: i18n('Слово в теме письма'), short: i18n('тема письма'), placeholder: i18n('счёт на оплату') },
+  { value: 'to_email', label: i18n('Адрес получателя (Кому или Копия)'), short: i18n('адрес получателя'), placeholder: 'sales@company.ru' },
+  { value: 'list_id', label: i18n('Рассылка (заголовок List-Id)'), short: i18n('рассылка (List-Id)'), placeholder: 'weekly.example.com' },
 ];
 
 export const RULE_FOLDER_OPTIONS: ReadonlyArray<{ value: MailRuleFolder; label: string }> = [
-  { value: 'inbox', label: 'Входящие' },
-  { value: 'archive', label: 'Архив' },
-  { value: 'spam', label: 'Спам' },
-  { value: 'trash', label: 'Корзина' },
+  { value: 'inbox', label: i18n('Входящие') },
+  { value: 'archive', label: i18n('Архив') },
+  { value: 'spam', label: i18n('Спам') },
+  { value: 'trash', label: i18n('Корзина') },
 ];
 
 const CATEGORY_NAMES: Readonly<Record<MailRuleCategory, string>> = {
-  personal: 'Переписка', social: 'Соцсети', newsletter: 'Рассылки', service: 'Уведомления',
+  personal: i18n('Переписка'), social: i18n('Соцсети'), newsletter: i18n('Рассылки'), service: i18n('Уведомления'),
 };
 
 /** Состояние формы. Полка и ящик — строками, как их отдаёт <select>. */
@@ -84,19 +85,19 @@ function priorityOf(value: number | string): number {
 /** Что не так с формой — словами для человека; null — можно сохранять. */
 export function ruleFormError(form: RuleForm): string | null {
   const pattern = form.pattern.trim();
-  if (pattern.length < RULE_PATTERN_MIN) return `Укажите значение условия — не короче ${RULE_PATTERN_MIN} символов`;
-  if (pattern.length > RULE_PATTERN_MAX) return `Значение условия — не длиннее ${RULE_PATTERN_MAX} символов`;
+  if (pattern.length < RULE_PATTERN_MIN) return t('Укажите значение условия — не короче {v0} символов', { v0: RULE_PATTERN_MIN });
+  if (pattern.length > RULE_PATTERN_MAX) return t('Значение условия — не длиннее {v0} символов', { v0: RULE_PATTERN_MAX });
   const { category, labelId } = shelfOf(form.shelf);
-  if (labelId != null && (!Number.isInteger(labelId) || labelId <= 0)) return 'Выберите полку заново';
+  if (labelId != null && (!Number.isInteger(labelId) || labelId <= 0)) return t('Выберите полку заново');
   if (category == null && labelId == null && form.folder === '' && !form.markRead) {
-    return 'Выберите хотя бы одно действие: полку, папку или «Пометить прочитанным»';
+    return t('Выберите хотя бы одно действие: полку, папку или «Пометить прочитанным»');
   }
   const priority = priorityOf(form.priority);
   if (!Number.isInteger(priority) || priority < 0 || priority > RULE_PRIORITY_MAX) {
-    return `Порядок — целое число от 0 до ${RULE_PRIORITY_MAX}`;
+    return t('Порядок — целое число от 0 до {v0}', { v0: RULE_PRIORITY_MAX });
   }
   if (form.mailbox !== 'all' && !(Number.isInteger(Number(form.mailbox)) && Number(form.mailbox) > 0)) {
-    return 'Выберите почтовый ящик заново';
+    return t('Выберите почтовый ящик заново');
   }
   return null;
 }
@@ -122,7 +123,8 @@ export function ruleFormPayload(form: RuleForm): Required<MailRuleInput> {
 }
 
 export function ruleMatchLabel(matchType: string): string {
-  return RULE_MATCH_OPTIONS.find((o) => o.value === matchType)?.short ?? matchType;
+  const raw = RULE_MATCH_OPTIONS.find((o) => o.value === matchType)?.short;
+  return raw ? t(raw) : matchType;
 }
 
 type RuleActions = Pick<MailRuleInput, 'category' | 'labelId' | 'folder' | 'markRead'>;
@@ -130,11 +132,12 @@ type RuleActions = Pick<MailRuleInput, 'category' | 'labelId' | 'folder' | 'mark
 /** Действия правила словами: «полка «Рассылки», в папку «Архив», пометить прочитанным». */
 export function ruleActionsText(rule: RuleActions, labelName: (id: number) => string | undefined): string {
   const parts: string[] = [];
-  if (rule.labelId != null) parts.push(`полка «${labelName(rule.labelId) ?? 'удалённая личная полка'}»`);
-  else if (rule.category != null) parts.push(`полка «${CATEGORY_NAMES[rule.category] ?? rule.category}»`);
+  if (rule.labelId != null) parts.push(t('полка «{v0}»', { v0: labelName(rule.labelId) ?? t('удалённая личная полка') }));
+  else if (rule.category != null) parts.push(t('полка «{v0}»', { v0: CATEGORY_NAMES[rule.category] ? t(CATEGORY_NAMES[rule.category]) : rule.category }));
   if (rule.folder != null) {
-    parts.push(`в папку «${RULE_FOLDER_OPTIONS.find((f) => f.value === rule.folder)?.label ?? rule.folder}»`);
+    const rawFolder = RULE_FOLDER_OPTIONS.find((f) => f.value === rule.folder)?.label;
+    parts.push(t('в папку «{v0}»', { v0: rawFolder ? t(rawFolder) : rule.folder }));
   }
-  if (rule.markRead) parts.push('пометить прочитанным');
-  return parts.length ? parts.join(', ') : 'без действий';
+  if (rule.markRead) parts.push(t('пометить прочитанным'));
+  return parts.length ? parts.join(', ') : t('без действий');
 }

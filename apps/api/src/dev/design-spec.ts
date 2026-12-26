@@ -9,6 +9,7 @@ import { displayNameSql } from '../user-name.js';
 import { httpError } from './intake-common.js';
 import { readScopeForRecords } from './project-access.js';
 import { projectKeysOfRecords, taskKeyFormatter } from './project-key.js';
+import { t } from '@avateam/shared';
 
 export const MAX_FIGMA_URL_LEN = 2000;
 const FIGMA_HOSTS = new Set(['figma.com', 'www.figma.com']);
@@ -70,7 +71,7 @@ export function normalizeFigmaUrl(raw: string | null | undefined): string | null
   const trimmed = raw.trim();
   if (!trimmed) return null;
   if (trimmed.length > MAX_FIGMA_URL_LEN) {
-    throw httpError(400, `Ссылка Figma длиннее ${MAX_FIGMA_URL_LEN} символов`);
+    throw httpError(400, t('Ссылка Figma длиннее {v0} символов', { v0: MAX_FIGMA_URL_LEN }));
   }
   let parsed: URL;
   try {

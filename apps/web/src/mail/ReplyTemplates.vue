@@ -5,6 +5,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { confirmAction } from '@/lib/action-help';
+import { t } from '@/i18n';
 
 const NO_TEMPLATE = '__none__';
 
@@ -21,7 +22,7 @@ const busy = ref(false);
 const error = ref('');
 async function load(): Promise<void> {
   try { templates.value = await req<ReplyTemplate[]>('/api/mail/reply-templates'); }
-  catch (cause) { error.value = cause instanceof Error ? cause.message : 'Не удалось загрузить шаблоны'; }
+  catch (cause) { error.value = cause instanceof Error ? cause.message : t('Не удалось загрузить шаблоны'); }
 }
 function edit(existing = false): void {
   const selected = existing ? templates.value.find((template) => template.id === Number(selectedId.value)) : null;
@@ -40,14 +41,14 @@ async function save(): Promise<void> {
     const saved = await req<ReplyTemplate>('/api/mail/reply-templates' + (editingId.value ? '/' + editingId.value : ''),
       { method: editingId.value ? 'PUT' : 'POST', body: JSON.stringify({ name: name.value, body: body.value }) });
     await load(); selectedId.value = String(saved.id); open.value = false;
-  } catch (cause) { error.value = cause instanceof Error ? cause.message : 'Не удалось сохранить шаблон'; }
+  } catch (cause) { error.value = cause instanceof Error ? cause.message : t('Не удалось сохранить шаблон'); }
   finally { busy.value = false; }
 }
 async function remove(): Promise<void> {
-  if (!editingId.value || !(await confirmAction('Удалить шаблон ответа?', { effect: 'Шаблон исчезнет из вашего списка.', scope: 'Только ваш шаблон. Письма и черновики не меняются.', undo: 'Создайте шаблон заново.' }))) return;
+  if (!editingId.value || !(await confirmAction(t('Удалить шаблон ответа?'), { effect: t('Шаблон исчезнет из вашего списка.'), scope: t('Только ваш шаблон. Письма и черновики не меняются.'), undo: t('Создайте шаблон заново.') }))) return;
   busy.value = true;
   try { await req('/api/mail/reply-templates/' + editingId.value, { method: 'DELETE' }); await load(); selectedId.value = ''; open.value = false; }
-  catch (cause) { error.value = cause instanceof Error ? cause.message : 'Не удалось удалить шаблон'; }
+  catch (cause) { error.value = cause instanceof Error ? cause.message : t('Не удалось удалить шаблон'); }
   finally { busy.value = false; }
 }
 function onSelectTemplate(v: unknown): void {
@@ -61,26 +62,26 @@ onMounted(load);
   <div class="space-y-1">
     <div class="flex flex-wrap items-center gap-2">
       <Select :model-value="selectedId || NO_TEMPLATE" :disabled="disabled || busy" @update:model-value="onSelectTemplate">
-        <SelectTrigger class="h-8 min-w-40 flex-1" aria-label="Шаблон ответа">
-          <SelectValue placeholder="Шаблон ответа" />
+        <SelectTrigger class="h-8 min-w-40 flex-1" :aria-label="t('Шаблон ответа')">
+          <SelectValue :placeholder="t('Шаблон ответа')" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem :value="NO_TEMPLATE">Шаблон ответа</SelectItem>
+          <SelectItem :value="NO_TEMPLATE">{{ t('Шаблон ответа') }}</SelectItem>
           <SelectItem v-for="template in templates" :key="template.id" :value="String(template.id)">{{ template.name }}</SelectItem>
         </SelectContent>
       </Select>
-      <Button variant="outline" size="sm" :disabled="disabled || !selectedId || busy" @click="insert">Вставить в начало</Button>
-      <Button variant="ghost" size="sm" :disabled="disabled || busy" @click="edit()">Новый</Button>
-      <Button v-if="selectedId" variant="ghost" size="sm" :disabled="disabled || busy" @click="edit(true)">Изменить</Button>
+      <Button variant="outline" size="sm" :disabled="disabled || !selectedId || busy" @click="insert">{{ t('Вставить в начало') }}</Button>
+      <Button variant="ghost" size="sm" :disabled="disabled || busy" @click="edit()">{{ t('Новый') }}</Button>
+      <Button v-if="selectedId" variant="ghost" size="sm" :disabled="disabled || busy" @click="edit(true)">{{ t('Изменить') }}</Button>
     </div>
-    <p v-if="error && !open" role="alert" class="text-xs text-destructive">{{ error }} <Button type="button" variant="link" size="xs" class="h-auto p-0 text-destructive underline" @click="load">Повторить</Button></p>
+    <p v-if="error && !open" role="alert" class="text-xs text-destructive">{{ error }} <Button type="button" variant="link" size="xs" class="h-auto p-0 text-destructive underline" @click="load">{{ t('Повторить') }}</Button></p>
     <Dialog v-model:open="open"><DialogContent class="max-w-2xl">
-      <DialogHeader><DialogTitle>{{ editingId ? 'Изменить шаблон ответа' : 'Новый шаблон ответа' }}</DialogTitle><DialogDescription>Шаблон виден только вам. При вставке текст добавляется к письму, отправка выполняется отдельно.</DialogDescription></DialogHeader>
-      <label class="space-y-1 text-sm"><span>Название</span><input v-model="name" maxlength="100" :disabled="busy" class="h-9 w-full rounded border bg-background px-2" /></label>
-      <label class="space-y-1 text-sm"><span>Текст ответа</span><textarea v-model="body" maxlength="20000" rows="10" :disabled="busy" class="w-full rounded border bg-background p-2" /></label>
+      <DialogHeader><DialogTitle>{{ editingId ? t('Изменить шаблон ответа') : t('Новый шаблон ответа') }}</DialogTitle><DialogDescription>{{ t('Шаблон виден только вам. При вставке текст добавляется к письму, отправка выполняется отдельно.') }}</DialogDescription></DialogHeader>
+      <label class="space-y-1 text-sm"><span>{{ t('Название') }}</span><input v-model="name" maxlength="100" :disabled="busy" class="h-9 w-full rounded border bg-background px-2" /></label>
+      <label class="space-y-1 text-sm"><span>{{ t('Текст ответа') }}</span><textarea v-model="body" maxlength="20000" rows="10" :disabled="busy" class="w-full rounded border bg-background p-2" /></label>
       <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
-      <div class="flex justify-between gap-2"><Button v-if="editingId" variant="destructive" :disabled="busy" @click="remove">Удалить</Button><span v-else />
-        <Button :disabled="busy || !name.trim() || !body.trim()" @click="save">Сохранить шаблон</Button></div>
+      <div class="flex justify-between gap-2"><Button v-if="editingId" variant="destructive" :disabled="busy" @click="remove">{{ t('Удалить') }}</Button><span v-else />
+        <Button :disabled="busy || !name.trim() || !body.trim()" @click="save">{{ t('Сохранить шаблон') }}</Button></div>
     </DialogContent></Dialog>
   </div>
 </template>

@@ -10,6 +10,7 @@ import { Loader2 } from '@/components/icons';
 import { toast } from '@/components/ui/sonner';
 import { avatarColor } from './board-avatars';
 import { payloadOf, toInput } from './project-code';
+import { t } from '@/i18n';
 
 const props = defineProps<{ project: { id: number; title: string } | null; products: ReadonlyArray<{ id: number; title: string }> }>();
 const emit = defineEmits<{ (e: 'close'): void; (e: 'saved'): void; (e: 'open-settings', id: number): void }>();
@@ -30,7 +31,7 @@ async function load(): Promise<void> {
     const result = await api.boards.projectCode(project.id);
     if (current === request) settings.value = result;
   } catch (e) {
-    if (current === request) error.value = e instanceof Error && e.message ? e.message : 'Не удалось открыть настройки проекта';
+    if (current === request) error.value = e instanceof Error && e.message ? e.message : t('Не удалось открыть настройки проекта');
   }
 }
 watch(() => props.project?.id, () => { void load(); }, { immediate: true });
@@ -46,11 +47,11 @@ async function save(): Promise<void> {
   try {
     const now = toInput(settings.value);
     await api.boards.saveProjectCode(project.id, payloadOf(picked.value === 'external' ? { ...now, kind: 'external', isProduct: false } : { ...now, parentId: picked.value }));
-    toast.success(picked.value === 'external' ? `«${project.title}» теперь внешний проект` : `«${project.title}» входит в продукт «${choices.value.find((p) => p.id === picked.value)?.title}»`);
+    toast.success(picked.value === 'external' ? t('«{v0}» теперь внешний проект', { v0: project.title }) : t('«{v0}» входит в продукт «{v1}»', { v0: project.title, v1: choices.value.find((p) => p.id === picked.value)?.title }));
     emit('saved');
     emit('close');
   } catch (e) {
-    error.value = e instanceof Error && e.message ? e.message : 'Не удалось сохранить';
+    error.value = e instanceof Error && e.message ? e.message : t('Не удалось сохранить');
   } finally {
     saving.value = false;
   }
@@ -62,13 +63,13 @@ const option = 'flex h-auto w-full justify-start gap-2.5 rounded-lg border px-3 
   <Dialog :open="project !== null" @update:open="(v) => { if (!v) emit('close'); }">
     <DialogContent class="max-w-md" data-test="assign-product">
       <DialogHeader>
-        <DialogTitle>Продукт для «{{ project?.title }}»</DialogTitle>
-        <DialogDescription>Задачи проекта смогут попадать в релизы этого продукта, а проект встанет под ним в списке.</DialogDescription>
+        <DialogTitle>{{ t('Продукт для «') }}{{ project?.title }}»</DialogTitle>
+        <DialogDescription>{{ t('Задачи проекта смогут попадать в релизы этого продукта, а проект встанет под ним в списке.') }}</DialogDescription>
       </DialogHeader>
 
-      <p v-if="locked" class="text-sm text-muted-foreground">Менять проект может его ответственный или администратор.</p>
-      <div v-else-if="!settings && !error" class="flex items-center gap-2 py-4 text-sm text-muted-foreground"><Loader2 class="size-4 animate-spin" /> Открываем настройки…</div>
-      <div v-else-if="settings" role="radiogroup" aria-label="Продукт" class="grid max-h-[50vh] gap-2 overflow-y-auto p-0.5">
+      <p v-if="locked" class="text-sm text-muted-foreground">{{ t('Менять проект может его ответственный или администратор.') }}</p>
+      <div v-else-if="!settings && !error" class="flex items-center gap-2 py-4 text-sm text-muted-foreground"><Loader2 class="size-4 animate-spin" /> {{ t('Открываем настройки…') }}</div>
+      <div v-else-if="settings" role="radiogroup" :aria-label="t('Продукт')" class="grid max-h-[50vh] gap-2 overflow-y-auto p-0.5">
         <Button
           v-for="p in choices"
           :key="p.id"
@@ -84,7 +85,7 @@ const option = 'flex h-auto w-full justify-start gap-2.5 rounded-lg border px-3 
         >
           <span class="size-2 shrink-0 rounded-full" :style="{ background: avatarColor(p.title) }" aria-hidden="true" /><span class="truncate">{{ p.title }}</span>
         </Button>
-        <p v-if="!choices.length" class="text-sm text-muted-foreground">Продуктов пока нет. Продукт — это проект с отметкой «Сам продукт» в настройках.</p>
+        <p v-if="!choices.length" class="text-sm text-muted-foreground">{{ t('Продуктов пока нет. Продукт — это проект с отметкой «Сам продукт» в настройках.') }}</p>
         <Button
           type="button"
           variant="outline"
@@ -96,7 +97,7 @@ const option = 'flex h-auto w-full justify-start gap-2.5 rounded-lg border px-3 
           :class="[option, 'whitespace-normal']"
           @click="picked = 'external'"
         >
-          <span class="min-w-0"><span class="block">Внешний проект</span><span class="block text-xs text-muted-foreground">Делаем для заказчика, в наш продукт не входит</span></span>
+          <span class="min-w-0"><span class="block">{{ t('Внешний проект') }}</span><span class="block text-xs text-muted-foreground">{{ t('Делаем для заказчика, в наш продукт не входит') }}</span></span>
         </Button>
         <Button
           type="button"
@@ -104,15 +105,13 @@ const option = 'flex h-auto w-full justify-start gap-2.5 rounded-lg border px-3 
           size="xs"
           class="h-auto justify-self-start whitespace-normal rounded p-0 text-left text-xs font-medium"
           @click="project && emit('open-settings', project.id)"
-        >
-          Это сам продукт — отметить в настройках
-        </Button>
+        > {{ t('Это сам продукт — отметить в настройках') }} </Button>
       </div>
       <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
 
       <DialogFooter>
-        <Button type="button" variant="outline" size="default" @click="emit('close')">Отмена</Button>
-        <Button v-if="!locked" type="button" variant="default" size="default" :disabled="picked === null || saving" data-test="assign-save" @click="save">{{ saving ? 'Сохраняем…' : 'Сохранить' }}</Button>
+        <Button type="button" variant="outline" size="default" @click="emit('close')">{{ t('Отмена') }}</Button>
+        <Button v-if="!locked" type="button" variant="default" size="default" :disabled="picked === null || saving" data-test="assign-save" @click="save">{{ saving ? t('Сохраняем…') : t('Сохранить') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

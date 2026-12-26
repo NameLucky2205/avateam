@@ -7,7 +7,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import type { HelpArticle, HelpChangelogItem } from './help-parser';
+import { ht } from './help-i18n';
+import {
+  localizeChangelogSection,
+  localizeHelpCategory,
+  type HelpArticle,
+  type HelpChangelogItem,
+} from './help-parser';
 import HelpInteractiveDemo from './demos/HelpInteractiveDemo.vue';
 
 const props = withDefaults(defineProps<{
@@ -57,10 +63,10 @@ function headingDomId(id: string): string {
         <div class="min-w-0 flex-1 space-y-1">
           <div class="flex flex-wrap items-center gap-1.5">
             <span class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
-              {{ article.category }}
+              {{ localizeHelpCategory(article.category) }}
             </span>
             <Badge v-if="isCurrentContext" variant="soft-info" class="text-[11px]">
-              Текущий раздел
+              {{ ht('Текущий раздел') }}
             </Badge>
           </div>
           <h2
@@ -216,7 +222,7 @@ function headingDomId(id: string): string {
       <CardHeader class="flex-row items-center justify-between gap-2 space-y-0 px-4 py-3">
         <CardTitle class="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           <GlassIcon name="sparkles" :size="16" />
-          Недавние обновления раздела «{{ article.changelog }}»
+          {{ ht('Недавние обновления раздела «{section}»', { section: article.changelog ? localizeChangelogSection(article.changelog) : '' }) }}
         </CardTitle>
         <Button
           type="button"
@@ -225,7 +231,7 @@ function headingDomId(id: string): string {
           class="h-auto p-0 text-xs"
           @click="emit('open-about')"
         >
-          Все версии
+          {{ ht('Все версии') }}
         </Button>
       </CardHeader>
       <CardContent class="space-y-2 px-4 pb-3 pt-0">
@@ -238,7 +244,7 @@ function headingDomId(id: string): string {
             :variant="item.entry.kind === 'new' ? 'soft-info' : 'outline'"
             class="mt-0.5 shrink-0 text-[10px]"
           >
-            {{ item.entry.kind === 'new' ? 'Новое' : 'Исправлено' }}
+            {{ item.entry.kind === 'new' ? ht('Новое') : ht('Исправлено') }}
           </Badge>
           <span class="min-w-0 flex-1">{{ item.entry.text }}</span>
           <span class="shrink-0 text-[11px] tabular-nums text-muted-foreground">
@@ -251,7 +257,7 @@ function headingDomId(id: string): string {
     <!-- Связанные темы -->
     <section v-if="relatedArticles.length" class="space-y-2" data-test="help-related">
       <h3 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Связанные темы
+        {{ ht('Связанные темы') }}
       </h3>
       <div class="flex flex-wrap gap-2">
         <Button
@@ -274,7 +280,7 @@ function headingDomId(id: string): string {
 
     <!-- Гибридные быстрые переходы: База знаний, ИИ-ассистент, Жучок -->
     <footer class="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-      <span class="text-xs text-muted-foreground">Не нашли ответ?</span>
+      <span class="text-xs text-muted-foreground">{{ ht('Не нашли ответ?') }}</span>
       <div class="flex flex-wrap items-center gap-1.5">
         <Button
           v-if="canOpenKnowledge"
@@ -285,7 +291,7 @@ function headingDomId(id: string): string {
           @click="emit('open-knowledge')"
         >
           <GlassIcon name="wiki" :size="15" />
-          База знаний компании
+          {{ ht('База знаний компании') }}
         </Button>
         <Button
           v-if="canOpenAi"
@@ -296,7 +302,7 @@ function headingDomId(id: string): string {
           @click="emit('open-ai')"
         >
           <GlassIcon name="ai" :size="15" />
-          Спросить ИИ
+          {{ ht('Спросить ИИ') }}
         </Button>
         <Button
           type="button"
@@ -306,7 +312,7 @@ function headingDomId(id: string): string {
           @click="emit('report-bug')"
         >
           <GlassIcon name="bug" :size="15" />
-          Сообщить о проблеме
+          {{ ht('Сообщить о проблеме') }}
         </Button>
       </div>
     </footer>

@@ -11,6 +11,7 @@ import { accountId } from './metamodel.js';
 import { getRecord, linkMentionedRecords, recordVisibleTo, type Viewer } from './records.js';
 import { sanitizeCommentHtml, extractMentions, htmlToPlainText } from './comments/rich-text.js';
 import type { Role } from './auth/sessions.js';
+import { t } from '@avateam/shared';
 
 const MAX_PINNED = 5;
 
@@ -159,7 +160,7 @@ export async function pinComment(
         'SELECT count(*)::int AS n FROM record_actions WHERE record_id=$1 AND is_pinned', [cm.recordId]
       )).rows[0].n as number;
       if (cnt >= MAX_PINNED) {
-        throw Object.assign(new Error(`Можно закрепить не более ${MAX_PINNED} комментариев`), { status: 400 });
+        throw Object.assign(new Error(t('Можно закрепить не более {v0} комментариев', { v0: MAX_PINNED })), { status: 400 });
       }
     }
     await c.query('UPDATE record_actions SET is_pinned=$1 WHERE id=$2', [pinned, actionId]);

@@ -17,6 +17,7 @@ import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/sonner';
 import { callStartedText, dialable } from './call-tools';
 import { useCallBack } from './use-call-back';
+import { t } from '@/i18n';
 
 const props = defineProps<{ recordId: number; phone: string; compact?: boolean; notify?: boolean }>();
 const { availability } = useCallBack();
@@ -39,7 +40,7 @@ async function call(): Promise<void> {
     timer = setTimeout(() => { busy.value = false; message.value = ''; }, COOLDOWN_MS);
   } catch (e) {
     failed.value = true; busy.value = false;
-    const text = e instanceof Error ? e.message : 'Не удалось начать звонок';
+    const text = e instanceof Error ? e.message : t('Не удалось начать звонок');
     if (props.notify) toast.error(text);
     else message.value = text;
   }
@@ -54,11 +55,11 @@ async function call(): Promise<void> {
       size="xs"
       class="h-auto shrink-0 gap-1 px-2 py-1 text-primary shadow-none disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
       :disabled="busy"
-      :title="`Позвонить через АТС с добавочного ${availability.extension ?? ''}`"
-      :aria-label="`Позвонить ${phone}`"
+      :title="t('Позвонить через АТС с добавочного {v0}', { v0: availability.extension ?? '' })"
+      :aria-label="t('Позвонить {v0}', { v0: phone })"
       data-test="call-button"
       @click="call"
-    ><Phone class="size-3.5" aria-hidden="true" /><span v-if="!compact">Позвонить</span></Button>
+    ><Phone class="size-3.5" aria-hidden="true" /><span v-if="!compact">{{ t('Позвонить') }}</span></Button>
     <span v-if="message" class="min-w-0 text-xs" :class="failed ? 'text-destructive' : 'text-muted-foreground'" :role="failed ? 'alert' : 'status'" data-test="call-button-message">{{ message }}</span>
   </span>
 </template>

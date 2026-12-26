@@ -4,6 +4,7 @@
  */
 import type { MailConvertInput, MailMessageDetail, MailNextStep } from '../api';
 import { counterpartOf } from './convert-mail';
+import { t, intlLocale } from '@/i18n';
 
 /** Завтра в виде YYYY-MM-DD по местному времени — срок по умолчанию. */
 export function tomorrowInput(now: Date = new Date()): string {
@@ -20,9 +21,9 @@ export interface NextStepForm { title: string; dueDate: string; assigneeId: numb
 
 /** Почему шаг нельзя сохранить; null — можно. */
 export function nextStepError(form: NextStepForm): string | null {
-  if (!form.title.trim()) return 'Напишите, что нужно сделать';
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(form.dueDate)) return 'Укажите срок';
-  if (form.assigneeId == null) return 'Выберите исполнителя';
+  if (!form.title.trim()) return t('Напишите, что нужно сделать');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(form.dueDate)) return t('Укажите срок');
+  if (form.assigneeId == null) return t('Выберите исполнителя');
   return null;
 }
 
@@ -43,8 +44,8 @@ export function nextStepBody(message: MailMessageDetail, form: NextStepForm, own
 export function nextStepLabel(step: Pick<MailNextStep, 'title' | 'dueAt' | 'assigneeName'>): string {
   const due = step.dueAt ? new Date(step.dueAt) : null;
   const date = due && !Number.isNaN(due.getTime())
-    ? `до ${due.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' })}` : 'без срока';
-  return ['ждёт: ' + (step.title || 'задача'), step.assigneeName, date].filter(Boolean).join(' · ');
+    ? t('до {v0}', { v0: due.toLocaleDateString(intlLocale(), { day: '2-digit', month: '2-digit', year: 'numeric' }) }) : t('без срока');
+  return [t('ждёт: ') + (step.title || t('задача')), step.assigneeName, date].filter(Boolean).join(' · ');
 }
 
 /** Шаг просрочен — отметка красная. */

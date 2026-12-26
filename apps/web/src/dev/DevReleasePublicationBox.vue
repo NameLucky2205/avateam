@@ -16,6 +16,7 @@ import { toast } from '@/components/ui/sonner';
 import DevSelect from './DevSelect.vue';
 import DevTag from './DevTag.vue';
 import { dayWithYear } from './dev-dates';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   boardId: number;
@@ -27,21 +28,21 @@ const emit = defineEmits<{
 }>();
 
 const SECTION_OPTIONS = [
-  { value: 'Разработка', label: 'Разработка' },
-  { value: 'Задачи и проекты', label: 'Задачи и проекты' },
-  { value: 'Обращения', label: 'Обращения' },
-  { value: 'Сделки и клиенты', label: 'Сделки и клиенты' },
-  { value: 'Договоры и документы', label: 'Договоры и документы' },
-  { value: 'Финансы', label: 'Финансы' },
-  { value: 'Почта', label: 'Почта' },
-  { value: 'Календарь', label: 'Календарь' },
-  { value: 'Отчёты', label: 'Отчёты' },
-  { value: 'Общее', label: 'Общее' },
+  { value: t('Разработка'), label: t('Разработка') },
+  { value: t('Задачи и проекты'), label: t('Задачи и проекты') },
+  { value: t('Обращения'), label: t('Обращения') },
+  { value: t('Сделки и клиенты'), label: t('Сделки и клиенты') },
+  { value: t('Договоры и документы'), label: t('Договоры и документы') },
+  { value: t('Финансы'), label: t('Финансы') },
+  { value: t('Почта'), label: t('Почта') },
+  { value: t('Календарь'), label: t('Календарь') },
+  { value: t('Отчёты'), label: t('Отчёты') },
+  { value: t('Общее'), label: t('Общее') },
 ];
 
 const KIND_OPTIONS: Array<{ value: 'new' | 'fix'; label: string }> = [
-  { value: 'new', label: 'Новое' },
-  { value: 'fix', label: 'Исправлено' },
+  { value: 'new', label: t('Новое') },
+  { value: 'fix', label: t('Исправлено') },
 ];
 
 const view = ref<ReleasePublicationView | null>(null);
@@ -53,7 +54,7 @@ const publishing = ref(false);
 
 const draftTitle = ref('');
 const draftBody = ref('');
-const section = ref('Разработка');
+const section = ref(t('Разработка'));
 const kind = ref<'new' | 'fix'>('new');
 
 const canManage = computed(() => Boolean(props.canEdit || view.value?.canManage));
@@ -79,7 +80,7 @@ async function load(): Promise<void> {
     syncDraftFields(res);
   } catch (e) {
     if (gen === reqGen) {
-      error.value = e instanceof Error ? e.message : 'Не удалось загрузить публикацию релиза';
+      error.value = e instanceof Error ? e.message : t('Не удалось загрузить публикацию релиза');
     }
   } finally {
     if (gen === reqGen) loading.value = false;
@@ -95,9 +96,9 @@ async function generate(): Promise<void> {
     const res = await api.devPublications.generateReleasePublication(props.boardId);
     view.value = res;
     syncDraftFields(res);
-    toast.success('Черновик «Что нового» и задачи обновления БЗ сформированы');
+    toast.success(t('Черновик «Что нового» и задачи обновления БЗ сформированы'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сформировать черновик');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сформировать черновик'));
   } finally {
     generating.value = false;
   }
@@ -113,9 +114,9 @@ async function saveDraft(): Promise<void> {
     });
     view.value = res;
     syncDraftFields(res);
-    toast.success('Черновик сохранён');
+    toast.success(t('Черновик сохранён'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить черновик');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить черновик'));
   } finally {
     saving.value = false;
   }
@@ -126,7 +127,7 @@ async function publish(): Promise<void> {
   const title = draftTitle.value.trim();
   const body = draftBody.value.trim();
   if (!title || !body) {
-    toast.error('Заполните заголовок и текст перед публикацией');
+    toast.error(t('Заполните заголовок и текст перед публикацией'));
     return;
   }
   publishing.value = true;
@@ -139,18 +140,18 @@ async function publish(): Promise<void> {
     });
     view.value = res;
     syncDraftFields(res);
-    toast.success('Опубликовано в «Что нового»');
+    toast.success(t('Опубликовано в «Что нового»'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось опубликовать в «Что нового»');
+    toast.error(e instanceof Error ? e.message : t('Не удалось опубликовать в «Что нового»'));
   } finally {
     publishing.value = false;
   }
 }
 
 const statusTag = computed<{ label: string; tone: 'success' | 'warning' | 'neutral' }>(() => {
-  if (view.value?.status === 'published') return { label: 'Опубликовано', tone: 'success' };
-  if (view.value?.status === 'draft') return { label: 'Черновик', tone: 'warning' };
-  return { label: 'Не сформировано', tone: 'neutral' };
+  if (view.value?.status === 'published') return { label: t('Опубликовано'), tone: 'success' };
+  if (view.value?.status === 'draft') return { label: t('Черновик'), tone: 'warning' };
+  return { label: t('Не сформировано'), tone: 'neutral' };
 });
 </script>
 
@@ -159,7 +160,7 @@ const statusTag = computed<{ label: string; tone: 'success' | 'warning' | 'neutr
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
       <div class="flex min-w-0 items-center gap-2">
         <Sparkles class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <h4 class="truncate text-xs font-semibold uppercase tracking-wide">Что нового и база знаний</h4>
+        <h4 class="truncate text-xs font-semibold uppercase tracking-wide">{{ t('Что нового и база знаний') }}</h4>
         <DevTag v-if="view" small :tone="statusTag.tone" data-test="release-pub-status">
           {{ statusTag.label }}
         </DevTag>
@@ -168,8 +169,7 @@ const statusTag = computed<{ label: string; tone: 'success' | 'warning' | 'neutr
           small
           :tone="view.kbStats.pending + view.kbStats.unscheduled === 0 ? 'success' : 'warning'"
           data-test="release-pub-kb-badge"
-        >
-          БЗ: {{ view.kbStats.done }}/{{ view.kbStats.total }}
+        > {{ t('БЗ:') }} {{ view.kbStats.done }}/{{ view.kbStats.total }}
         </DevTag>
       </div>
       <Button
@@ -183,23 +183,22 @@ const statusTag = computed<{ label: string; tone: 'success' | 'warning' | 'neutr
         @click="generate"
       >
         <RefreshCw :class="generating ? 'animate-spin' : ''" aria-hidden="true" />
-        {{ view.status === 'none' ? 'Сформировать черновик и задачи БЗ' : 'Пересобрать из задач' }}
+        {{ view.status === 'none' ? t('Сформировать черновик и задачи БЗ') : t('Пересобрать из задач') }}
       </Button>
     </div>
 
     <p v-if="error" role="alert" class="flex items-center gap-3 px-4 py-3 text-xs text-destructive">
       <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button type="button" size="sm" variant="outline" @click="load">Повторить</Button>
+      <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
     </p>
     <div v-else-if="loading && !view" class="flex items-center gap-2 px-4 py-4 text-xs text-muted-foreground">
-      <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> Загружаем статус публикации…
-    </div>
+      <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> {{ t('Загружаем статус публикации…') }} </div>
 
     <div v-else-if="view" class="grid gap-4 p-4 text-xs lg:grid-cols-2">
       <!-- Левая колонка: «Что нового» -->
       <div class="space-y-2.5">
         <div class="flex items-center justify-between gap-2">
-          <h5 class="font-semibold uppercase tracking-wide text-muted-foreground">Запись в «Что нового»</h5>
+          <h5 class="font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Запись в «Что нового»') }}</h5>
           <span v-if="view.publication?.publishedAt" class="text-muted-foreground" data-test="release-pub-meta">
             {{ dayWithYear(view.publication.publishedAt.slice(0, 10)) }}
             <template v-if="view.publication.publishedByName"> · {{ view.publication.publishedByName }}</template>
@@ -214,43 +213,39 @@ const statusTag = computed<{ label: string; tone: 'success' | 'warning' | 'neutr
         </template>
 
         <template v-else-if="view.status === 'draft' && canManage">
-          <label class="grid gap-1 text-muted-foreground">
-            Заголовок
-            <Input
+          <label class="grid gap-1 text-muted-foreground"> {{ t('Заголовок') }} <Input
               v-model="draftTitle"
               maxlength="300"
-              placeholder="Заголовок обновления"
+              :placeholder="t('Заголовок обновления')"
               class="text-sm text-foreground"
               data-test="release-pub-title-input"
             />
           </label>
-          <label class="grid gap-1 text-muted-foreground">
-            Описание изменений
-            <Textarea
+          <label class="grid gap-1 text-muted-foreground"> {{ t('Описание изменений') }} <Textarea
               v-model="draftBody"
               rows="5"
               maxlength="10000"
-              placeholder="Что появилось и что исправлено в релизе…"
+              :placeholder="t('Что появилось и что исправлено в релизе…')"
               class="text-sm text-foreground"
               data-test="release-pub-body-input"
             />
           </label>
           <div class="grid gap-2 sm:grid-cols-2">
             <div class="grid gap-1 text-muted-foreground">
-              <span>Раздел</span>
+              <span>{{ t('Раздел') }}</span>
               <DevSelect
                 v-model="section"
                 :options="SECTION_OPTIONS"
-                aria-label="Раздел «Что нового»"
+                :aria-label="t('Раздел «Что нового»')"
                 data-test="release-pub-section-select"
               />
             </div>
             <div class="grid gap-1 text-muted-foreground">
-              <span>Тип записи</span>
+              <span>{{ t('Тип записи') }}</span>
               <DevSelect
                 v-model="kind"
                 :options="KIND_OPTIONS"
-                aria-label="Тип записи «Что нового»"
+                :aria-label="t('Тип записи «Что нового»')"
                 data-test="release-pub-kind-select"
               />
             </div>
@@ -264,7 +259,7 @@ const statusTag = computed<{ label: string; tone: 'success' | 'warning' | 'neutr
               data-test="release-pub-save-btn"
               @click="saveDraft"
             >
-              {{ saving ? 'Сохраняем…' : 'Сохранить черновик' }}
+              {{ saving ? t('Сохраняем…') : t('Сохранить черновик') }}
             </Button>
             <Button
               type="button"
@@ -276,7 +271,7 @@ const statusTag = computed<{ label: string; tone: 'success' | 'warning' | 'neutr
               @click="publish"
             >
               <Send aria-hidden="true" />
-              {{ publishing ? 'Публикуем…' : 'Опубликовать в «Что нового»' }}
+              {{ publishing ? t('Публикуем…') : t('Опубликовать в «Что нового»') }}
             </Button>
           </div>
         </template>
@@ -286,17 +281,14 @@ const statusTag = computed<{ label: string; tone: 'success' | 'warning' | 'neutr
           <p class="mt-1 whitespace-pre-line break-words text-foreground">{{ view.publication.draftBody }}</p>
         </div>
 
-        <p v-else class="text-muted-foreground" data-test="release-pub-empty">
-          Черновик «Что нового» формируется автоматически при закрытии релиза или вручную кнопкой выше.
-        </p>
+        <p v-else class="text-muted-foreground" data-test="release-pub-empty"> {{ t('Черновик «Что нового» формируется автоматически при закрытии релиза или вручную кнопкой выше.') }} </p>
       </div>
 
       <!-- Правая колонка: чек-лист затронутых статей базы знаний -->
       <div class="space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <h5 class="flex items-center gap-1.5 font-semibold uppercase tracking-wide text-muted-foreground">
-            <BookOpen class="size-3.5" aria-hidden="true" />
-            Статьи базы знаний к обновлению ({{ view.kbStats.done }}/{{ view.kbStats.total }})
+            <BookOpen class="size-3.5" aria-hidden="true" /> {{ t('Статьи базы знаний к обновлению (') }}{{ view.kbStats.done }}/{{ view.kbStats.total }})
           </h5>
         </div>
 
@@ -312,11 +304,10 @@ const statusTag = computed<{ label: string; tone: 'success' | 'warning' | 'neutr
                 <CheckCircle2 v-if="kb.status === 'done'" class="size-4 shrink-0 text-status-success-fg" aria-hidden="true" />
                 <Clock v-else class="size-4 shrink-0 text-status-warning-fg" aria-hidden="true" />
                 <span class="font-medium text-foreground">{{ kb.title }}</span>
-                <DevTag small tone="neutral">{{ kb.space === 'helpdesk' ? 'БЗ' : 'Вики' }}</DevTag>
+                <DevTag small tone="neutral">{{ kb.space === 'helpdesk' ? t('БЗ') : t('Вики') }}</DevTag>
               </div>
               <p class="mt-0.5 text-muted-foreground">
-                <template v-if="kb.ownerName">Автор: {{ kb.ownerName }} · </template>
-                Затронуто задачами: {{ kb.tasks.map((t) => t.key).join(', ') }}
+                <template v-if="kb.ownerName">{{ t('Автор:') }} {{ kb.ownerName }} · </template> {{ t('Затронуто задачами:') }} {{ kb.tasks.map((t) => t.key).join(', ') }}
               </p>
             </div>
             <div class="flex shrink-0 items-center gap-1.5">
@@ -330,15 +321,13 @@ const statusTag = computed<{ label: string; tone: 'success' | 'warning' | 'neutr
                 @click="emit('open-record', kb.updateTask.id)"
               >
                 <span class="tabular-nums">{{ kb.updateTask.key }}</span>
-                <span>· {{ kb.status === 'done' ? 'Обновлено' : (kb.updateTask.statusName || 'Ждёт обновления') }}</span>
+                <span>· {{ kb.status === 'done' ? t('Обновлено') : (kb.updateTask.statusName || t('Ждёт обновления')) }}</span>
               </Button>
-              <DevTag v-else small tone="neutral">Задача не создана</DevTag>
+              <DevTag v-else small tone="neutral">{{ t('Задача не создана') }}</DevTag>
             </div>
           </li>
         </ul>
-        <p v-else class="rounded-md border border-dashed border-border px-3 py-3 text-muted-foreground" data-test="release-kb-empty">
-          В задачах этого релиза не отмечено затронутых статей вики или базы знаний. Отметьте статью в карточке задачи — после релиза автоматически создастся задача её автору.
-        </p>
+        <p v-else class="rounded-md border border-dashed border-border px-3 py-3 text-muted-foreground" data-test="release-kb-empty"> {{ t('В задачах этого релиза не отмечено затронутых статей вики или базы знаний. Отметьте статью в карточке задачи — после релиза автоматически создастся задача её автору.') }} </p>
       </div>
     </div>
   </Card>

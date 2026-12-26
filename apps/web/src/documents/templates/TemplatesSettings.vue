@@ -19,6 +19,7 @@ import { TEMPLATE_MAX_BYTES, templatesApi, type DocumentDefaults, type DocxTempl
 import { api } from '@/api';
 import { recordPath } from '../../records/record-link';
 import { appliesLabel, ownPartyRequisites, type RequisiteState } from './view';
+import { t as tr } from '@/i18n';
 
 const props = defineProps<{ canManage: boolean; objectTypes: Array<{ key: string; name: string }> }>();
 
@@ -41,12 +42,12 @@ const editing = ref<number | null>(null);
 
 /** Тег поля для показа: в шаблоне Vue двойные скобки внутри {{ }} не написать. */
 const tag = (key: string): string => `{{${key}}}`;
-const errorText = (e: unknown): string => (e instanceof Error ? e.message : 'Не получилось. Повторите попытку.');
+const errorText = (e: unknown): string => (e instanceof Error ? e.message : tr('Не получилось. Повторите попытку.'));
 const ANY_TYPE = '__any__';
 const UNSET_VAT = '__unset__';
-const ZERO_TAGS_WARNING = 'В загруженном .docx не найдено ни одного поля в двойных фигурных скобках {{…}} '
-  + '(например, {{party.inn}}). Если использовались одинарные скобки {inn}, замените их на двойные — '
-  + 'иначе реквизиты не подставятся.';
+const ZERO_TAGS_WARNING = tr('В загруженном .docx не найдено ни одного поля в двойных фигурных скобках {{…}} ')
+  + tr('(например, {{party.inn}}). Если использовались одинарные скобки {inn}, замените их на двойные — ')
+  + tr('иначе реквизиты не подставятся.');
 const typeChoice = computed<string>({
   get: () => type.value || ANY_TYPE,
   set: (v) => { type.value = v === ANY_TYPE ? '' : v; },
@@ -73,8 +74,8 @@ function picked(input: HTMLInputElement | null): File | null {
   const file = input?.files?.[0] ?? null;
   if (input) input.value = '';
   if (file && file.size > TEMPLATE_MAX_BYTES) {
-    error.value = `Файл «${file.name}» больше ${TEMPLATE_MAX_BYTES / 1024 / 1024} МБ. `
-      + 'Уменьшите или удалите крупные картинки в документе, сохраните его заново и загрузите.';
+    error.value = tr('Файл «{v0}» больше {v1} МБ. ', { v0: file.name, v1: TEMPLATE_MAX_BYTES / 1024 / 1024 })
+      + tr('Уменьшите или удалите крупные картинки в документе, сохраните его заново и загрузите.');
     notice.value = '';
     return null;
   }
@@ -90,7 +91,7 @@ async function create(): Promise<void> {
       type: type.value || null, isActive: !draft });
     templates.value = [...templates.value, created]; name.value = '';
     if (created.current && created.current.fields.length === 0) warning.value = ZERO_TAGS_WARNING;
-  }, draft ? 'Черновик сохранён. Он не используется в формировании до включения в настройках шаблона.' : 'Шаблон загружен.');
+  }, draft ? tr('Черновик сохранён. Он не используется в формировании до включения в настройках шаблона.') : tr('Шаблон загружен.'));
 }
 
 async function addVersion(): Promise<void> {
@@ -101,13 +102,13 @@ async function addVersion(): Promise<void> {
     const updated = await templatesApi.addVersion(id, file);
     templates.value = templates.value.map((t) => (t.id === id ? updated : t));
     if (updated.current && updated.current.fields.length === 0) warning.value = ZERO_TAGS_WARNING;
-  }, 'Новая версия загружена. Прежние договоры остаются со своей версией.');
+  }, tr('Новая версия загружена. Прежние договоры остаются со своей версией.'));
 }
 
 function settingsSaved(updated: DocxTemplate): void {
   templates.value = templates.value.map((t) => (t.id === updated.id ? updated : t));
   editing.value = null;
-  notice.value = 'Настройки шаблона сохранены.'; error.value = '';
+  notice.value = tr('Настройки шаблона сохранены.'); error.value = '';
 }
 
 /**
@@ -116,8 +117,8 @@ function settingsSaved(updated: DocxTemplate): void {
  * (жучок №202), и это должно быть видно здесь, а не угадываться.
  */
 function summary(t: DocxTemplate): string {
-  const parts = [appliesLabel(t.objectTypeKey, props.objectTypes), t.contractKind, `номер по правилу ${t.settings.numberRule}`,
-    t.settings.series ? `серия ${t.settings.series}` : ''];
+  const parts = [appliesLabel(t.objectTypeKey, props.objectTypes), t.contractKind, tr('номер по правилу {v0}', { v0: t.settings.numberRule }),
+    t.settings.series ? tr('серия {v0}', { v0: t.settings.series }) : ''];
   return parts.filter(Boolean).join(' · ');
 }
 
@@ -129,7 +130,7 @@ async function toggleVersions(id: number): Promise<void> {
 async function saveFile(path: string, filename: string): Promise<void> {
   await run(async () => {
     const response = await fetch(path, { headers: authHeader() });
-    if (!response.ok) throw new Error('Не удалось скачать файл. Повторите попытку.');
+    if (!response.ok) throw new Error(tr('Не удалось скачать файл. Повторите попытку.'));
     const url = URL.createObjectURL(await response.blob());
     const link = Object.assign(document.createElement('a'), { href: url, download: filename });
     link.click();
@@ -138,9 +139,9 @@ async function saveFile(path: string, filename: string): Promise<void> {
 }
 const download = (templateId: number, v: TemplateVersion): Promise<void> => saveFile(templatesApi.versionFileUrl(templateId, v.id), v.filename);
 /** Образец договора с готовыми полями: поправить в Word и загрузить как шаблон. */
-const downloadSample = (): Promise<void> => saveFile('/api/document-templates/sample', 'Образец шаблона договора.docx');
+const downloadSample = (): Promise<void> => saveFile('/api/document-templates/sample', tr('Образец шаблона договора.docx'));
 
-const saveDefaults = () => run(async () => { defaults.value = await templatesApi.saveDefaults(defaults.value); }, 'Сохранено.');
+const saveDefaults = () => run(async () => { defaults.value = await templatesApi.saveDefaults(defaults.value); }, tr('Сохранено.'));
 
 /*
  * Реквизиты выбранной карточки нашей организации — прямо здесь (GitLab #122).
@@ -158,7 +159,7 @@ watch(() => defaults.value.ownPartyId, async (id) => {
     const card = await api.record(id);
     if (mine === ownCardNo) ownRequisites.value = ownPartyRequisites({ title: card.title ?? null, data: card.data ?? null });
   } catch (e) {
-    if (mine === ownCardNo) ownCardError.value = `Карточку #${id} открыть не удалось: ${errorText(e)}`;
+    if (mine === ownCardNo) ownCardError.value = tr('Карточку #{v0} открыть не удалось: {v1}', { v0: id, v1: errorText(e) });
   }
 });
 const ownMissing = computed(() => (ownRequisites.value ?? []).filter((r) => !r.filled).map((r) => r.label));
@@ -170,15 +171,15 @@ const ownMissing = computed(() => (ownRequisites.value ?? []).filter((r) => !r.f
     <p v-if="notice" class="text-sm" role="status">{{ notice }}</p>
     <p v-if="warning" class="rounded-md border border-[var(--tone-warning-border)] bg-[var(--tone-warning-bg)] px-3 py-2 text-sm text-[var(--tone-warning-fg)]" role="status" data-test="zero-tags-warning">{{ warning }}</p>
     <div v-if="props.canManage" class="flex flex-wrap items-end gap-2 rounded-md border p-3">
-      <label class="grid gap-1 text-sm">Название<input v-model="name" class="h-9 rounded-lg border border-control bg-surface-card px-2.5" placeholder="Договор услуг"></label>
+      <label class="grid gap-1 text-sm">{{ tr('Название') }}<input v-model="name" class="h-9 rounded-lg border border-control bg-surface-card px-2.5" :placeholder="tr('Договор услуг')"></label>
       <div class="grid min-w-44 gap-1 text-sm">
-        <span>Для записей</span>
+        <span>{{ tr('Для записей') }}</span>
         <Select v-model="typeChoice">
-          <SelectTrigger class="w-full min-w-0" aria-label="Для записей">
+          <SelectTrigger class="w-full min-w-0" :aria-label="tr('Для записей')">
             <SelectValue class="truncate" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem :value="ANY_TYPE">любого типа</SelectItem>
+            <SelectItem :value="ANY_TYPE">{{ tr('любого типа') }}</SelectItem>
             <SelectItem v-for="t in objectTypes" :key="t.key" :value="t.key">{{ t.name }}</SelectItem>
           </SelectContent>
         </Select>
@@ -187,62 +188,55 @@ const ownMissing = computed(() => (ownRequisites.value ?? []).filter((r) => !r.f
         <Checkbox
           :model-value="saveAsDraft"
           :disabled="busy"
-          aria-label="Сохранить черновиком"
+          :aria-label="tr('Сохранить черновиком')"
           aria-describedby="template-draft-help"
           @update:model-value="saveAsDraft = $event === true"
         />
-        <span>Сохранить черновиком</span>
+        <span>{{ tr('Сохранить черновиком') }}</span>
       </label>
-      <Button :disabled="busy" @click="upload?.click()"><Upload class="size-4" />Загрузить .docx</Button>
-      <Button variant="outline" :disabled="busy" title="Договор услуг, где на местах реквизитов, сумм и дат уже стоят поля" @click="downloadSample">
-        <Download class="size-4" />Скачать образец
-      </Button>
-      <input ref="upload" type="file" class="hidden" accept=".docx" aria-label="Шаблон Word" @change="create">
-      <input ref="versionInput" type="file" class="hidden" accept=".docx" aria-label="Новая версия шаблона" @change="addVersion">
-      <p id="template-draft-help" class="basis-full text-xs text-muted-foreground">Черновик можно просмотреть в списке и скачать. Он не используется в формировании до включения в настройках шаблона.</p>
-      <p class="basis-full text-xs text-muted-foreground">Шаблон для договоров предлагается и в сделках: договор по сделке формируется из её карточки.</p>
+      <Button :disabled="busy" @click="upload?.click()"><Upload class="size-4" />{{ tr('Загрузить .docx') }}</Button>
+      <Button variant="outline" :disabled="busy" :title="tr('Договор услуг, где на местах реквизитов, сумм и дат уже стоят поля')" @click="downloadSample">
+        <Download class="size-4" />{{ tr('Скачать образец') }} </Button>
+      <input ref="upload" type="file" class="hidden" accept=".docx" :aria-label="tr('Шаблон Word')" @change="create">
+      <input ref="versionInput" type="file" class="hidden" accept=".docx" :aria-label="tr('Новая версия шаблона')" @change="addVersion">
+      <p id="template-draft-help" class="basis-full text-xs text-muted-foreground">{{ tr('Черновик можно просмотреть в списке и скачать. Он не используется в формировании до включения в настройках шаблона.') }}</p>
+      <p class="basis-full text-xs text-muted-foreground">{{ tr('Шаблон для договоров предлагается и в сделках: договор по сделке формируется из её карточки.') }}</p>
       <!-- Справка к образцу живёт здесь, а не в самом .docx: раздел «Как пользоваться
            образцом» попадал в сформированный договор (GitLab #124). -->
       <details class="basis-full text-xs text-muted-foreground">
-        <summary class="inline-flex min-h-6 cursor-pointer items-center">Как пользоваться образцом</summary>
-        <p class="mt-1">Поля в двойных фигурных скобках ERP заполнит сама из карточки договора или сделки и реквизитов сторон.
-          Знак «?» в конце поля — необязательное: если значения нет, место останется пустым, а договор всё равно сформируется.
-          Без «?» пустое поле остановит формирование и покажет, что и где заполнить.</p>
-        <p class="mt-1">Реквизиты сторон в образце стоят одним полем «Реквизиты одной строкой»: пустые реквизиты в него не попадают.
-          Меняйте текст и оформление как угодно, только не разрывайте сами поля.</p>
+        <summary class="inline-flex min-h-6 cursor-pointer items-center">{{ tr('Как пользоваться образцом') }}</summary>
+        <p class="mt-1">{{ tr('Поля в двойных фигурных скобках ERP заполнит сама из карточки договора или сделки и реквизитов сторон. Знак «?» в конце поля — необязательное: если значения нет, место останется пустым, а договор всё равно сформируется. Без «?» пустое поле остановит формирование и покажет, что и где заполнить.') }}</p>
+        <p class="mt-1">{{ tr('Реквизиты сторон в образце стоят одним полем «Реквизиты одной строкой»: пустые реквизиты в него не попадают. Меняйте текст и оформление как угодно, только не разрывайте сами поля.') }}</p>
       </details>
     </div>
-    <p v-if="!busy && !error && !templates.length" class="rounded-md border border-dashed p-3 text-sm text-muted-foreground">
-      Шаблонов договоров пока нет — договор не из чего сформировать ни в договоре, ни в сделке.
-      {{ props.canManage ? 'Скачайте образец, впишите в него текст вашего договора в Word и загрузите.' : 'Загрузить шаблон может владелец или администратор.' }}
+    <p v-if="!busy && !error && !templates.length" class="rounded-md border border-dashed p-3 text-sm text-muted-foreground"> {{ tr('Шаблонов договоров пока нет — договор не из чего сформировать ни в договоре, ни в сделке.') }} {{ props.canManage ? tr('Скачайте образец, впишите в него текст вашего договора в Word и загрузите.') : tr('Загрузить шаблон может владелец или администратор.') }}
     </p>
     <article v-for="t in templates" :key="t.id" class="rounded-md border p-3 text-sm">
       <div class="flex flex-wrap items-center gap-2">
         <strong class="mr-auto">{{ t.name }}
-          <span v-if="!t.isActive" class="ml-1 rounded bg-muted px-1.5 text-xs font-normal">выключен — не предлагается</span>
+          <span v-if="!t.isActive" class="ml-1 rounded bg-muted px-1.5 text-xs font-normal">{{ tr('выключен — не предлагается') }}</span>
         </strong>
         <span :class="t.current && t.current.fields.length === 0 ? 'text-[var(--tone-warning-fg)]' : 'text-muted-foreground'">
-          v{{ t.current?.version ?? '—' }} · полей: {{ t.current?.fields.length ?? 0 }}<template v-if="t.current && t.current.fields.length === 0"> (теги &#123;&#123;…&#125;&#125; не найдены)</template>
+          v{{ t.current?.version ?? '—' }} {{ tr('· полей:') }} {{ t.current?.fields.length ?? 0 }}<template v-if="t.current && t.current.fields.length === 0"> {{ tr('(теги \u007b\u007b…\u007d\u007d не найдены)') }}</template>
         </span>
         <Button v-if="props.canManage" size="sm" variant="ghost" :disabled="busy" :aria-expanded="editing === t.id"
-          @click="editing = editing === t.id ? null : t.id">Настройки</Button>
-        <Button v-if="props.canManage" size="sm" variant="ghost" :disabled="busy" @click="versionTarget = t.id; versionInput?.click()">Новая версия</Button>
-        <Button size="sm" variant="ghost" :aria-expanded="!!versions[t.id]" @click="toggleVersions(t.id)">Версии</Button>
+          @click="editing = editing === t.id ? null : t.id">{{ tr('Настройки') }}</Button>
+        <Button v-if="props.canManage" size="sm" variant="ghost" :disabled="busy" @click="versionTarget = t.id; versionInput?.click()">{{ tr('Новая версия') }}</Button>
+        <Button size="sm" variant="ghost" :aria-expanded="!!versions[t.id]" @click="toggleVersions(t.id)">{{ tr('Версии') }}</Button>
       </div>
       <p class="text-xs text-muted-foreground">{{ summary(t) }}</p>
       <TemplateSettingsForm v-if="editing === t.id" :template="t" @saved="settingsSaved" @cancel="editing = null" />
       <ul v-if="versions[t.id]" class="mt-2 space-y-1 border-t pt-2">
         <li v-for="v in versions[t.id]" :key="v.id" class="flex items-center gap-2">
           <span class="mr-auto">v{{ v.version }} · {{ v.filename }}</span>
-          <Button v-if="props.canManage || v.source !== 'attachment'" size="sm" variant="ghost" @click="download(t.id, v)"><Download class="size-4" />Скачать</Button>
-          <span v-else class="text-xs text-muted-foreground" title="Сделана из вложения записи: исходный файл скачивает администратор">из вложения записи</span>
+          <Button v-if="props.canManage || v.source !== 'attachment'" size="sm" variant="ghost" @click="download(t.id, v)"><Download class="size-4" />{{ tr('Скачать') }}</Button>
+          <span v-else class="text-xs text-muted-foreground" :title="tr('Сделана из вложения записи: исходный файл скачивает администратор')">{{ tr('из вложения записи') }}</span>
         </li>
       </ul>
     </article>
     <details class="rounded-md border p-3 text-sm">
-      <summary class="inline-flex min-h-6 cursor-pointer items-center font-medium">Поля для шаблона</summary>
-      <p class="my-2 text-muted-foreground">Вставьте в документ Word поле в двойных фигурных скобках, например
-        <code v-text="tag('party.inn')" />. Знак ? в конце — поле необязательное: <code v-text="tag('party.kpp?')" />.</p>
+      <summary class="inline-flex min-h-6 cursor-pointer items-center font-medium">{{ tr('Поля для шаблона') }}</summary>
+      <p class="my-2 text-muted-foreground">{{ tr('Вставьте в документ Word поле в двойных фигурных скобках, например') }} <code v-text="tag('party.inn')" />{{ tr('. Знак ? в конце — поле необязательное:') }} <code v-text="tag('party.kpp?')" />.</p>
       <div v-for="g in byGroup" :key="g.key" class="mt-2">
         <h3 class="font-medium">{{ g.label }}</h3>
         <table class="w-full">
@@ -256,37 +250,34 @@ const ownMissing = computed(() => (ownRequisites.value ?? []).filter((r) => !r.f
       </div>
     </details>
     <div class="grid items-start gap-3 rounded-md border p-3 text-sm sm:grid-cols-3">
-      <h3 class="font-medium sm:col-span-3">Наша сторона</h3>
-      <div class="grid min-w-0 gap-1">Наша организация (реквизиты в договоре)
-        <OwnPartyPicker v-model="defaults.ownPartyId" :disabled="!props.canManage" />
+      <h3 class="font-medium sm:col-span-3">{{ tr('Наша сторона') }}</h3>
+      <div class="grid min-w-0 gap-1">{{ tr('Наша организация (реквизиты в договоре)') }} <OwnPartyPicker v-model="defaults.ownPartyId" :disabled="!props.canManage" />
         <p v-if="ownCardError" class="text-xs text-destructive" role="alert">{{ ownCardError }}</p>
-        <p v-else-if="ownRequisites && ownMissing.length" class="text-xs text-destructive">
-          В карточке не заполнено: {{ ownMissing.join(', ') }}. Реквизиты берутся из карточки, а не из этих настроек.
-        </p>
-        <p v-else-if="ownRequisites" class="text-xs text-[var(--tone-success-fg)]">Реквизиты в карточке заполнены.</p>
+        <p v-else-if="ownRequisites && ownMissing.length" class="text-xs text-destructive"> {{ tr('В карточке не заполнено:') }} {{ ownMissing.join(', ') }}{{ tr('. Реквизиты берутся из карточки, а не из этих настроек.') }} </p>
+        <p v-else-if="ownRequisites" class="text-xs text-[var(--tone-success-fg)]">{{ tr('Реквизиты в карточке заполнены.') }}</p>
         <a v-if="defaults.ownPartyId" :href="recordPath(defaults.ownPartyId)" target="_blank" rel="noopener"
-          class="inline-flex min-h-6 items-center text-xs text-primary hover:underline">Открыть карточку нашей организации</a>
+          class="inline-flex min-h-6 items-center text-xs text-primary hover:underline">{{ tr('Открыть карточку нашей организации') }}</a>
       </div>
       <div class="grid min-w-0 gap-1">
-        <span>НДС</span>
+        <span>{{ tr('НДС') }}</span>
         <Select v-model="vatChoice" :disabled="!props.canManage">
-          <SelectTrigger class="w-full min-w-0" aria-label="НДС">
+          <SelectTrigger class="w-full min-w-0" :aria-label="tr('НДС')">
             <SelectValue class="truncate" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem :value="UNSET_VAT">не выбрано</SelectItem>
+            <SelectItem :value="UNSET_VAT">{{ tr('не выбрано') }}</SelectItem>
             <SelectItem value="22">22 %</SelectItem>
             <SelectItem value="20">20 %</SelectItem>
             <SelectItem value="10">10 %</SelectItem>
-            <SelectItem value="7">7 % (УСН)</SelectItem>
-            <SelectItem value="5">5 % (УСН)</SelectItem>
+            <SelectItem value="7">{{ tr('7 % (УСН)') }}</SelectItem>
+            <SelectItem value="5">{{ tr('5 % (УСН)') }}</SelectItem>
             <SelectItem value="0">0 %</SelectItem>
-            <SelectItem value="none">без НДС</SelectItem>
+            <SelectItem value="none">{{ tr('без НДС') }}</SelectItem>
           </SelectContent>
         </Select>
       </div>
-      <label class="grid min-w-0 gap-1">Город заключения<input v-model="defaults.city" class="h-9 rounded-lg border border-control bg-surface-card px-2.5" :disabled="!props.canManage"></label>
-      <div v-if="props.canManage" class="sm:col-span-3"><Button size="sm" :disabled="busy" @click="saveDefaults">Сохранить</Button></div>
+      <label class="grid min-w-0 gap-1">{{ tr('Город заключения') }}<input v-model="defaults.city" class="h-9 rounded-lg border border-control bg-surface-card px-2.5" :disabled="!props.canManage"></label>
+      <div v-if="props.canManage" class="sm:col-span-3"><Button size="sm" :disabled="busy" @click="saveDefaults">{{ tr('Сохранить') }}</Button></div>
     </div>
   </section>
 </template>

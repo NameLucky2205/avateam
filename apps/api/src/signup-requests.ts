@@ -13,6 +13,7 @@ import {
   type UserKind,
   type UserRole,
 } from './users.js';
+import { t } from '@avateam/shared';
 
 const PASSWORD_MIN_LEN = 10;
 const LIST_LIMIT = 200;
@@ -70,7 +71,7 @@ export async function createSignupRequest(input: SignupRequestInput): Promise<vo
   const name = input.name.trim();
   if (login.length < 2) throw httpError(400, 'Логин слишком короткий');
   if (input.password.length < PASSWORD_MIN_LEN) {
-    throw httpError(400, `Пароль должен быть не короче ${PASSWORD_MIN_LEN} символов`);
+    throw httpError(400, t('Пароль должен быть не короче {v0} символов', { v0: PASSWORD_MIN_LEN }));
   }
   if (name.length === 0) throw httpError(400, 'Не указано имя');
 

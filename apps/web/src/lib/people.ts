@@ -10,6 +10,8 @@
  * Чистые функции без Vue: их проверяют тестами (people.test.ts).
  */
 
+import { i18n, intlLocale, t } from '@/i18n';
+
 /** Пользователь в том виде, в каком его отдаёт GET /api/users. */
 export interface Person {
   id: number;
@@ -56,16 +58,16 @@ export interface PickerOptions {
 
 /** Порядок групп — он же приоритет показа: сначала те, кто чаще нужен. */
 const GROUPS: ReadonlyArray<{ key: PersonGroupKey; label: string }> = [
-  { key: 'agent', label: 'Агенты' },
-  { key: 'staff', label: 'Сотрудники' },
-  { key: 'client', label: 'Клиенты' },
+  { key: 'agent', label: i18n('Агенты') },
+  { key: 'staff', label: i18n('Сотрудники') },
+  { key: 'client', label: i18n('Клиенты') },
 ];
 
 /** Тот же набор групп, когда исполнитель обычно человек. */
 const GROUPS_PEOPLE_FIRST: ReadonlyArray<{ key: PersonGroupKey; label: string }> = [
-  { key: 'staff', label: 'Сотрудники' },
-  { key: 'agent', label: 'Агенты' },
-  { key: 'client', label: 'Клиенты' },
+  { key: 'staff', label: i18n('Сотрудники') },
+  { key: 'agent', label: i18n('Агенты') },
+  { key: 'client', label: i18n('Клиенты') },
 ];
 
 const ACTIVE = 'active';
@@ -105,7 +107,7 @@ export function pickerGroups(people: readonly Person[], opts: PickerOptions = {}
   return (opts.peopleFirst ? GROUPS_PEOPLE_FIRST : GROUPS)
     .map(({ key, label }) => ({
       key,
-      label,
+      label: t(label),
       people: candidates.filter((p) => groupOf(p) === key).sort(byLabel),
     }))
     .filter((group) => group.people.length > 0);
@@ -137,7 +139,7 @@ function groupOf(person: Person): PersonGroupKey {
 }
 
 function byLabel(a: Person, b: Person): number {
-  return personLabel(a).localeCompare(personLabel(b), 'ru');
+  return personLabel(a).localeCompare(personLabel(b), intlLocale());
 }
 
 /**

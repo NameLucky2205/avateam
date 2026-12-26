@@ -14,6 +14,8 @@
  * apps/api/src/email/mail-brand.ts.
  */
 
+import { i18n, t } from './i18n/core.js';
+
 export const MAIL_BRAND_KEYS = ['primary', 'secondary'] as const;
 export type MailBrandKey = (typeof MAIL_BRAND_KEYS)[number];
 
@@ -45,14 +47,14 @@ export interface MailBrand {
 const DEFAULT_MAIL_BRANDS: Readonly<Record<MailBrandKey, MailBrand>> = Object.freeze({
   primary: Object.freeze({
     key: 'primary',
-    name: 'Основной бренд',
-    tagline: 'Корпоративное оформление писем',
+    name: i18n('Основной бренд'),
+    tagline: i18n('Корпоративное оформление писем'),
     color: '#142dc8',
     site: 'https://example.com',
     siteLabel: 'example.com',
     phone: '+7 (000) 000-00-00',
     phoneHref: '+70000000000',
-    legal: 'ООО «Организация»',
+    legal: i18n('ООО «Организация»'),
     registry: null,
     logoWidth: 180,
     logoHeight: 44,
@@ -61,14 +63,14 @@ const DEFAULT_MAIL_BRANDS: Readonly<Record<MailBrandKey, MailBrand>> = Object.fr
   }),
   secondary: Object.freeze({
     key: 'secondary',
-    name: 'Продуктовый бренд',
-    tagline: 'Продуктовое оформление писем',
+    name: i18n('Продуктовый бренд'),
+    tagline: i18n('Продуктовое оформление писем'),
     color: '#5865f2',
     site: 'https://product.example.com',
     siteLabel: 'product.example.com',
     phone: '+7 (000) 000-00-00',
     phoneHref: '+70000000000',
-    legal: 'ООО «Организация»',
+    legal: i18n('ООО «Организация»'),
     registry: null,
     logoWidth: 180,
     logoHeight: 34,
@@ -169,8 +171,9 @@ export function mailBrandHeaderHtml(
 ): string {
   const b = brands[key];
   const logo = `${origin}${mailBrandLogoPath(key)}`;
+  const name = t(b.name);
   return `<div ${MAIL_BRAND_BLOCK_ATTR}="header" style="padding:0 0 12px 0;margin:0 0 16px 0;border-bottom:3px solid ${esc(b.color)};">`
-    + `<a href="${esc(b.site)}"><img src="${esc(logo)}" width="${b.logoWidth}" height="${b.logoHeight}" alt="${esc(b.name)}" style="display:block;border:0;"></a>`
+    + `<a href="${esc(b.site)}"><img src="${esc(logo)}" width="${b.logoWidth}" height="${b.logoHeight}" alt="${esc(name)}" style="display:block;border:0;"></a>`
     + '</div>';
 }
 
@@ -183,13 +186,16 @@ export function mailBrandFooterHtml(
   const b = brands[key];
   const logo = `${origin}${mailBrandLogoPath(key)}`;
   const link = `color:${esc(b.color)};text-decoration:none;`;
+  const name = t(b.name);
+  const tagline = t(b.tagline);
+  const legal = t(b.legal);
   const registry = b.registry
     ? ` · <a href="${esc(b.registry.url)}" style="${link}">${esc(b.registry.label)}</a>`
     : '';
   return `<div ${MAIL_BRAND_BLOCK_ATTR}="footer" style="margin:22px 0 0 0;padding:12px 0 0 0;border-top:1px solid #e5e7eb;font-size:12px;line-height:1.6;color:#6b7280;">`
-    + `<a href="${esc(b.site)}"><img src="${esc(logo)}" width="${b.footerLogoWidth}" height="${b.footerLogoHeight}" alt="${esc(b.name)}" style="display:block;border:0;margin:0 0 8px 0;"></a>`
-    + `<b style="color:${esc(b.color)};">${esc(b.name)}</b> — ${esc(b.tagline)}<br>`
+    + `<a href="${esc(b.site)}"><img src="${esc(logo)}" width="${b.footerLogoWidth}" height="${b.footerLogoHeight}" alt="${esc(name)}" style="display:block;border:0;margin:0 0 8px 0;"></a>`
+    + `<b style="color:${esc(b.color)};">${esc(name)}</b> — ${esc(tagline)}<br>`
     + `<a href="${esc(b.site)}" style="${link}">${esc(b.siteLabel)}</a> · <a href="tel:${esc(b.phoneHref)}" style="${link}">${esc(b.phone)}</a><br>`
-    + `${esc(b.legal)}${registry}`
+    + `${esc(legal)}${registry}`
     + '</div>';
 }

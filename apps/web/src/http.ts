@@ -1,4 +1,5 @@
 import { authHeader, clearAuth } from './auth';
+import { localeHeader, t } from './i18n';
 
 // Единая обёртка fetch для всего фронтенда: подставляет Bearer-токен и при 401
 // сбрасывает сессию (App покажет экран входа). Все вью обязаны ходить через неё —
@@ -134,7 +135,7 @@ function isRead(init?: RequestInit): boolean {
 export const DEFAULT_DEADLINE: RequestDeadline = { timeoutMs: 130_000 };
 
 export async function req<T>(url: string, init?: RequestInit, deadline: RequestDeadline = DEFAULT_DEADLINE, responseType: 'json' | 'blob' = 'json'): Promise<T> {
-  const headers = { 'Content-Type': 'application/json', ...authHeader(), ...(init?.headers || {}) };
+  const headers = { 'Content-Type': 'application/json', ...localeHeader(), ...authHeader(), ...(init?.headers || {}) };
   const controller = new AbortController();
   const signal = controller.signal;
   const cancel = () => controller.abort(init?.signal?.reason);
@@ -161,7 +162,7 @@ export async function req<T>(url: string, init?: RequestInit, deadline: RequestD
     }
     if (res.status === 401) {
       clearAuth();
-      throw new HttpError('Требуется вход', { status: 401 });
+      throw new HttpError(t('Требуется вход'), { status: 401 });
     }
     if (!res.ok) {
       // Тело ответа об ошибке может быть и не JSON (nginx 502) — тогда текста
@@ -195,7 +196,7 @@ export async function req<T>(url: string, init?: RequestInit, deadline: RequestD
     // await обязателен: дедлайн действует и пока читается тело ответа.
     return (responseType === 'blob' ? await res.blob() : await res.json()) as T;
   } catch (error) {
-    if (timedOut) throw new Error(deadline.timeoutMessage ?? 'Сервер долго не отвечает. Повторите попытку.');
+    if (timedOut) throw new Error(deadline.timeoutMessage ?? t('Сервер долго не отвечает. Повторите попытку.'));
     throw error;
   } finally {
     clearTimeout(timer);
@@ -228,7 +229,7 @@ export function reqKeepalive(url: string, method: 'POST' | 'PUT' | 'PATCH', body
     void fetch(url, {
       method,
       keepalive: true,
-      headers: { 'Content-Type': 'application/json', ...authHeader() },
+      headers: { 'Content-Type': 'application/json', ...localeHeader(), ...authHeader() },
       body: payload,
     });
     return true;
@@ -252,11 +253,11 @@ export async function reqText(url: string, init?: RequestInit, deadline: Request
     const res = await fetch(url, {
       ...init,
       signal: controller.signal,
-      headers: { ...authHeader(), ...(init?.headers || {}) }
+      headers: { ...localeHeader(), ...authHeader(), ...(init?.headers || {}) }
     });
     if (res.status === 401) {
       clearAuth();
-      throw new HttpError('Требуется вход', { status: 401 });
+      throw new HttpError(t('Требуется вход'), { status: 401 });
     }
     if (!res.ok) {
       const body = await res.text().catch(() => '');
@@ -282,7 +283,7 @@ export async function reqText(url: string, init?: RequestInit, deadline: Request
     // await обязателен: потолок действует и пока читается тело ответа.
     return await res.text();
   } catch (error) {
-    if (timedOut) throw new Error(deadline.timeoutMessage ?? 'Сервер долго не отвечает. Повторите попытку.');
+    if (timedOut) throw new Error(deadline.timeoutMessage ?? t('Сервер долго не отвечает. Повторите попытку.'));
     throw error;
   } finally {
     clearTimeout(timer);

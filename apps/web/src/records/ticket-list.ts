@@ -18,6 +18,7 @@ import { COMMUNICATION_CHANNELS } from '../channels/communication-view';
 import type { FilterConditions } from '../filters';
 import type { SortState } from './list-columns';
 import { CLOSED_TICKET_STATUSES, PAUSED_TICKET_STATUSES, ticketQueueState } from './ticket-queue';
+import { t, intlLocale } from '@/i18n';
 
 /** Обращение на паузе SLA (статус «Ждёт клиента» или явный флаг паузы). */
 export function isTicketSlaPaused(
@@ -75,8 +76,8 @@ export function waitingSince(row: RecordFull, now: Date = new Date()): string | 
 /** Сегодня — «14:32», иначе дата с годом и время (правило владельца 12.10.2026). */
 export function stampLabel(iso: string, now: Date = new Date()): string {
   const d = new Date(iso);
-  const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-  return d.toDateString() === now.toDateString() ? time : `${d.toLocaleDateString('ru-RU')} ${time}`;
+  const time = d.toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' });
+  return d.toDateString() === now.toDateString() ? time : `${d.toLocaleDateString(intlLocale())} ${time}`;
 }
 
 /** «2 ч 15 мин»; пустая строка — клиент ответа не ждёт. */
@@ -147,9 +148,9 @@ const MINUTE_MS = 60_000;
 /** «3 ч», «2 дн», «40 мин» — одной крупной единицей: в колонке 140 px место есть только на неё. */
 function roughDuration(ms: number): string {
   const minutes = Math.floor(ms / MINUTE_MS);
-  if (minutes < 60) return `${minutes} мин`;
-  if (minutes < 24 * 60) return `${Math.floor(minutes / 60)} ч`;
-  return `${Math.floor(minutes / (24 * 60))} дн`;
+  if (minutes < 60) return t('{v0} мин', { v0: minutes });
+  if (minutes < 24 * 60) return t('{v0} ч', { v0: Math.floor(minutes / 60) });
+  return t('{v0} дн', { v0: Math.floor(minutes / (24 * 60)) });
 }
 
 export interface TicketDeadline { text: string; tone: 'overdue' | 'soon' | 'normal' | 'paused' }
@@ -173,15 +174,15 @@ export const DEADLINE_TONE: Readonly<Record<TicketDeadline['tone'], string>> = {
 export function ticketDeadline(row: RecordFull, now: Date = new Date()): TicketDeadline | null {
   if (row.objectTypeKey !== 'ticket') return null;
   if (CLOSED_TICKET_STATUSES.has(row.statusKey ?? '')) return null;
-  if (isTicketSlaPaused(row)) return { text: 'На паузе', tone: 'paused' };
+  if (isTicketSlaPaused(row)) return { text: t('На паузе'), tone: 'paused' };
   if (!row.slaDeadlineAt) return null;
   const deadline = new Date(row.slaDeadlineAt).getTime();
   if (Number.isNaN(deadline)) return null;
   const left = deadline - now.getTime();
   if (left <= 0) {
-    return { text: -left < MINUTE_MS ? 'срок истёк' : `просрочен ${roughDuration(-left)}`, tone: 'overdue' };
+    return { text: -left < MINUTE_MS ? t('срок истёк') : t('просрочен {v0}', { v0: roughDuration(-left) }), tone: 'overdue' };
   }
   const warning = row.slaWarningAt ? new Date(row.slaWarningAt).getTime() : Number.NaN;
   const soon = !Number.isNaN(warning) && now.getTime() >= warning;
-  return { text: left < MINUTE_MS ? 'через минуту' : `через ${roughDuration(left)}`, tone: soon ? 'soon' : 'normal' };
+  return { text: left < MINUTE_MS ? t('через минуту') : t('через {v0}', { v0: roughDuration(left) }), tone: soon ? 'soon' : 'normal' };
 }

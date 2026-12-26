@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { ArrowDownLeft, ArrowUpRight, GlassIcon } from '@/components/icons';
+import { t } from '@/i18n';
 
 // teamId оставлен для единообразия с другими special-вью; бэк фильтрует ленту
 // по видимости viewer'а, поэтому в запрос его не пробрасываем.
@@ -23,15 +24,15 @@ const { visibleItems, loading, error, total, truncated, hasActiveFilters } = chr
 
 // Человекочитаемые подписи типов действий (Planfix-стиль).
 const TYPE_LABELS: Readonly<Record<string, string>> = {
-  comment: 'комментарий',
-  status_change: 'сменил статус',
-  status_changed: 'сменил статус',
-  message: 'сообщение',
-  email: 'письмо',
-  call: 'звонок',
-  field_change: 'изменил поле',
-  system: 'событие',
-  data_tag: 'метка данных',
+  comment: t('комментарий'),
+  status_change: t('сменил статус'),
+  status_changed: t('сменил статус'),
+  message: t('сообщение'),
+  email: t('письмо'),
+  call: t('звонок'),
+  field_change: t('изменил поле'),
+  system: t('событие'),
+  data_tag: t('метка данных'),
 };
 
 function typeLabel(type: string): string {
@@ -40,12 +41,12 @@ function typeLabel(type: string): string {
 
 /** Название типа записи в именительном падеже — для записей без заголовка. */
 const OBJECT_LABELS: Readonly<Record<string, string>> = {
-  task: 'Задача',
-  deal: 'Сделка',
-  contract: 'Договор',
-  contact: 'Контакт',
-  project: 'Проект',
-  ticket: 'Обращение',
+  task: t('Задача'),
+  deal: t('Сделка'),
+  contract: t('Договор'),
+  contact: t('Контакт'),
+  project: t('Проект'),
+  ticket: t('Обращение'),
 };
 
 /**
@@ -57,8 +58,8 @@ const OBJECT_LABELS: Readonly<Record<string, string>> = {
  */
 function recordLabel(it: ChronicleItem): string {
   if (it.recordTitle?.trim()) return it.recordTitle;
-  const kind = OBJECT_LABELS[it.objectTypeKey] ?? 'Запись';
-  return `${kind} без названия · #${it.recordId}`;
+  const kind = OBJECT_LABELS[it.objectTypeKey] ?? t('Запись');
+  return t('{v0} без названия · #{v1}', { v0: kind, v1: it.recordId });
 }
 
 /**
@@ -69,15 +70,15 @@ function recordLabel(it: ChronicleItem): string {
  * их сам, а здесь остаётся назвать поля по-человечески.
  */
 const FIELD_LABELS: Record<string, string> = {
-  title: 'Название', tags: 'Метки', priority: 'Приоритет', dueAt: 'Срок',
-  startAt: 'Старт', reminderAt: 'Напоминание', recurrence: 'Повтор',
-  teamId: 'Команда', projectId: 'Проект', parentId: 'Родитель',
-  counterpartyId: 'Контрагент', assignees: 'Исполнители',
+  title: t('Название'), tags: t('Метки'), priority: t('Приоритет'), dueAt: t('Срок'),
+  startAt: t('Старт'), reminderAt: t('Напоминание'), recurrence: t('Повтор'),
+  teamId: t('Команда'), projectId: t('Проект'), parentId: t('Родитель'),
+  counterpartyId: t('Контрагент'), assignees: t('Исполнители'),
 };
 const SYSTEM_KINDS: Record<string, string> = {
-  column_move: 'перенос на доске',
-  board_add: 'добавление на доску',
-  board_remove: 'снятие с доски',
+  column_move: t('перенос на доске'),
+  board_add: t('добавление на доску'),
+  board_remove: t('снятие с доски'),
 };
 
 function detailsLabel(it: ChronicleItem): string {
@@ -91,7 +92,7 @@ function detailsLabel(it: ChronicleItem): string {
 }
 
 function authorLabel(name: string | null): string {
-  return name?.trim() || 'Система';
+  return name?.trim() || t('Система');
 }
 
 // Аккуратный сниппет: схлопываем переводы строк для чистой обрезки.
@@ -116,12 +117,12 @@ onMounted(() => {
     <!-- заголовок + счётчик + обновить -->
     <div class="mb-4 flex items-center gap-3">
       <GlassIcon name="history" :size="26" />
-      <h2 class="text-lg font-semibold">Хроника</h2>
+      <h2 class="text-lg font-semibold">{{ t('Хроника') }}</h2>
       <Badge variant="secondary">{{ total }}</Badge>
       <div class="flex-1"></div>
       <Button variant="outline" size="sm" :disabled="loading" @click="chronicle.load()">
         <GlassIcon name="refresh" :size="17" :class="loading ? 'animate-spin' : ''" />
-        {{ loading ? 'Загрузка…' : 'Обновить' }}
+        {{ loading ? t('Загрузка…') : t('Обновить') }}
       </Button>
     </div>
 
@@ -138,10 +139,7 @@ onMounted(() => {
     <p
       v-if="!error && truncated"
       class="mb-2 text-xs text-muted-foreground"
-    >
-      Показаны последние {{ visibleItems.length }} из {{ total }} — сузьте период или фильтры,
-      чтобы увидеть остальные.
-    </p>
+    > {{ t('Показаны последние') }} {{ visibleItems.length }} {{ t('из') }} {{ total }} {{ t('— сузьте период или фильтры, чтобы увидеть остальные.') }} </p>
 
     <!-- лента событий -->
     <div v-if="!error" class="rounded-card border bg-card shadow-card">
@@ -188,18 +186,12 @@ onMounted(() => {
           </div>
         </li>
       </ul>
-      <div v-else-if="loading" class="p-10 text-center text-sm text-muted-foreground">
-        Загрузка…
-      </div>
+      <div v-else-if="loading" class="p-10 text-center text-sm text-muted-foreground"> {{ t('Загрузка…') }} </div>
       <div
         v-else-if="hasActiveFilters"
         class="p-10 text-center text-sm text-muted-foreground"
-      >
-        Ничего не найдено
-      </div>
-      <div v-else class="p-10 text-center text-sm text-muted-foreground">
-        Событий пока нет
-      </div>
+      > {{ t('Ничего не найдено') }} </div>
+      <div v-else class="p-10 text-center text-sm text-muted-foreground"> {{ t('Событий пока нет') }} </div>
     </div>
   </div>
 </template>

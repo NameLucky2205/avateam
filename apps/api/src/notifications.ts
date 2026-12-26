@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import { t } from '@avateam/shared';
 import { pool, type Db } from './db.js';
 import { accountId } from './metamodel.js';
 import { projectRecordScopeSql, readScopeOf, type ReadScope } from './dev/project-access.js';
@@ -19,7 +20,7 @@ async function withNotificationViewer<T>(userId: number, read: (viewer: Viewer) 
     const user = (await pool.query<Pick<Viewer, 'role' | 'isStaff'>>(
       'SELECT role,is_staff AS "isStaff" FROM users WHERE account_id=$1 AND id=$2 AND status=\'active\'', [await accountId(), userId],
     )).rows[0];
-    if (!user) throw Object.assign(new Error('Пользователь недоступен'), { status: 403 });
+    if (!user) throw Object.assign(new Error(t('Пользователь недоступен')), { status: 403 });
     return read({ userId, role: actingRole(userId, user.role), isStaff: user.isStaff });
   });
 }
@@ -277,19 +278,19 @@ export async function setPrefs(
    * сохранена, а сервер её выбрасывал.
    */
   if (patch.mutedTypes !== undefined && !Array.isArray(patch.mutedTypes)) {
-    throw Object.assign(new Error('mutedTypes должен быть массивом строк'), { status: 400 });
+    throw Object.assign(new Error(t('mutedTypes должен быть массивом строк')), { status: 400 });
   }
   if (patch.digestEnabled !== undefined && typeof patch.digestEnabled !== 'boolean') {
-    throw Object.assign(new Error('digestEnabled должен быть true или false'), { status: 400 });
+    throw Object.assign(new Error(t('digestEnabled должен быть true или false')), { status: 400 });
   }
   const mutedTypes = Array.isArray(patch.mutedTypes)
-    ? [...new Set(patch.mutedTypes.filter((t): t is string => typeof t === 'string' && t.length > 0 && t.length <= 64))]
+    ? [...new Set(patch.mutedTypes.filter((item): item is string => typeof item === 'string' && item.length > 0 && item.length <= 64))]
     : current.mutedTypes;
   const digestEnabled = patch.digestEnabled === undefined ? current.digestEnabled : !!patch.digestEnabled;
   const channels = patch.channels === undefined ? current.channels : notificationChannelsSchema.parse(patch.channels);
   if (Object.entries(channels).some(([type, value]) => value.email && !current.channels[type]?.email)
       && await notificationEmailStatus(userId) !== 'verified') {
-    throw Object.assign(new Error('Для почтовых уведомлений подтвердите адрес и проверьте доступность почты'), { status: 400 });
+    throw Object.assign(new Error(t('Для почтовых уведомлений подтвердите адрес и проверьте доступность почты')), { status: 400 });
   }
   const digestTime = patch.digestTime === undefined ? current.digestTime : digestTimeSchema.parse(patch.digestTime);
   const digestDays = patch.digestDays === undefined ? current.digestDays : digestDaysSchema.parse(patch.digestDays);

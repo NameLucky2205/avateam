@@ -9,6 +9,7 @@ import {
   saveTaskDocsReminder,
 } from '../dev/docs-reminder.js';
 import { createApiRouter, recordIdSchema, wrap } from './shared.js';
+import { t } from '@avateam/shared';
 
 export const devDocsReminderRouter = createApiRouter();
 
@@ -43,12 +44,12 @@ devDocsReminderRouter.get('/dev/releases/:boardId/docs-reminders', wrap(async (r
   const boardId = recordIdSchema.parse(req.params.boardId);
   const viewer = viewerOf(req);
   if (viewer.isStaff === false) {
-    res.status(403).json({ error: 'Доступно сотрудникам' });
+    res.status(403).json({ error: t('Доступно сотрудникам') });
     return;
   }
   const data = await readReleaseDocsReminders(viewer, boardId);
   if (!data) {
-    res.status(404).json({ error: 'Релиз не найден' });
+    res.status(404).json({ error: t('Релиз не найден') });
     return;
   }
   res.json(data);

@@ -7,6 +7,7 @@ import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import { plural, type OrphanSummary } from './home-model';
 import { compactMoney } from './home-view';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   summary: OrphanSummary;
@@ -22,20 +23,17 @@ const emit = defineEmits<{ show: []; parties: []; duplicates: [] }>();
 </script>
 
 <template>
-  <div class="wh-orphans" role="region" aria-label="Клиента нет в ERP">
+  <div class="wh-orphans" role="region" :aria-label="t('Клиента нет в ERP')">
     <p>
-      <b>Клиента нет в ERP</b>
-      · {{ plural(summary.invoices, 'счёт', 'счёта', 'счетов') }} · {{ plural(summary.clients, 'клиент', 'клиента', 'клиентов') }} из 1С
-      <template v-if="waiting"> · ждём {{ waiting }}</template>
-      <span class="wh-muted">
-        ИНН из 1С не нашёлся среди клиентов ERP или у него несколько карточек — кроме администратора, эти счета никто не видит.
-        <template v-if="onClientsTab">В этой вкладке только клиенты из ERP.</template>
+      <b>{{ t('Клиента нет в ERP') }}</b>
+      · {{ plural(summary.invoices, t('счёт'), t('счёта'), t('счетов')) }} · {{ plural(summary.clients, t('клиент'), t('клиента'), t('клиентов')) }} {{ t('из 1С') }} <template v-if="waiting"> {{ t('· ждём') }} {{ waiting }}</template>
+      <span class="wh-muted"> {{ t('ИНН из 1С не нашёлся среди клиентов ERP или у него несколько карточек — кроме администратора, эти счета никто не видит.') }} <template v-if="onClientsTab">{{ t('В этой вкладке только клиенты из ERP.') }}</template>
       </span>
     </p>
     <div class="acts">
-      <Button type="button" variant="outline" size="sm" @click="emit('show')">{{ onClientsTab ? 'Показать их счета' : 'Показать группу' }}</Button>
-      <Button v-if="onecConfigured" type="button" variant="outline" size="sm" @click="emit('parties')">Завести клиентов из 1С</Button>
-      <Button type="button" variant="outline" size="sm" @click="emit('duplicates')">Дубли клиентов</Button>
+      <Button type="button" variant="outline" size="sm" @click="emit('show')">{{ onClientsTab ? t('Показать их счета') : t('Показать группу') }}</Button>
+      <Button v-if="onecConfigured" type="button" variant="outline" size="sm" @click="emit('parties')">{{ t('Завести клиентов из 1С') }}</Button>
+      <Button type="button" variant="outline" size="sm" @click="emit('duplicates')">{{ t('Дубли клиентов') }}</Button>
     </div>
   </div>
 </template>

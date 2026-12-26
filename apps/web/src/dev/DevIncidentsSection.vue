@@ -25,6 +25,7 @@ import { toast } from '@/components/ui/sonner';
 import { confirmAction } from '@/lib/action-help';
 import ReportBlock from './ReportBlock.vue';
 import DevTag from './DevTag.vue';
+import { t, intlLocale } from '@/i18n';
 
 const props = defineProps<{
   projectId?: number | null;
@@ -108,7 +109,7 @@ function fromLocalDateTimeInput(val: string): string | null {
 function formatDateTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return iso;
-  return d.toLocaleString('ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleString(intlLocale(), { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 function statusTone(status: DevIncidentStatus): 'danger' | 'warning' | 'success' {
@@ -137,7 +138,7 @@ async function load(): Promise<void> {
     data.value = res;
   } catch (e) {
     if (gen !== listGen) return;
-    error.value = e instanceof Error ? e.message : 'Не удалось загрузить сбои';
+    error.value = e instanceof Error ? e.message : t('Не удалось загрузить сбои');
   } finally {
     if (gen === listGen) loading.value = false;
   }
@@ -225,9 +226,9 @@ async function submitForm(): Promise<void> {
   if (saving.value) return;
   const title = form.title.trim();
   const projectId = Number(form.projectId);
-  if (!title) { formError.value = 'Укажите, что не работало'; return; }
+  if (!title) { formError.value = t('Укажите, что не работало'); return; }
   if (!editingId.value && (!Number.isInteger(projectId) || projectId <= 0)) {
-    formError.value = 'Выберите проект';
+    formError.value = t('Выберите проект');
     return;
   }
 
@@ -257,7 +258,7 @@ async function submitForm(): Promise<void> {
         rootCause: form.rootCause.trim(),
         lesson: form.lesson.trim(),
       });
-      toast.success('Сбой записан');
+      toast.success(t('Сбой записан'));
     } else {
       await api.devIncidents.update(editingId.value, {
         title,
@@ -272,12 +273,12 @@ async function submitForm(): Promise<void> {
         rootCause: form.rootCause.trim(),
         lesson: form.lesson.trim(),
       });
-      toast.success('Запись о сбое обновлена');
+      toast.success(t('Запись о сбое обновлена'));
     }
     dialogOpen.value = false;
     await load();
   } catch (e) {
-    formError.value = e instanceof Error ? e.message : 'Не удалось сохранить сбой';
+    formError.value = e instanceof Error ? e.message : t('Не удалось сохранить сбой');
   } finally {
     saving.value = false;
   }
@@ -289,7 +290,7 @@ async function spawnTask(item: DevIncidentItem, kind: DevIncidentTaskKind): Prom
   spawningKey.value = key;
   try {
     const res = await api.devIncidents.spawnTask(item.id, kind);
-    toast.success(kind === 'fix' ? 'Создана задача исправления' : 'Создана задача разбора');
+    toast.success(kind === 'fix' ? t('Создана задача исправления') : t('Создана задача разбора'));
     if (data.value) {
       data.value = {
         ...data.value,
@@ -297,7 +298,7 @@ async function spawnTask(item: DevIncidentItem, kind: DevIncidentTaskKind): Prom
       };
     }
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось создать задачу');
+    toast.error(e instanceof Error ? e.message : t('Не удалось создать задачу'));
   } finally {
     spawningKey.value = null;
   }
@@ -305,19 +306,19 @@ async function spawnTask(item: DevIncidentItem, kind: DevIncidentTaskKind): Prom
 
 async function removeIncident(item: DevIncidentItem): Promise<void> {
   if (deletingId.value != null || !api.devIncidents?.remove) return;
-  const ok = await confirmAction(`Удалить запись о сбое «${item.title}»?`, {
-    effect: 'Запись о сбое и её вклад в статистику MTTR будут удалены.',
-    scope: 'Только запись сбоя; связанные задачи исправления и разбора останутся.',
-    undo: 'Отменить удаление нельзя.',
-  }, { confirmLabel: 'Удалить', destructive: true });
+  const ok = await confirmAction(t('Удалить запись о сбое «{v0}»?', { v0: item.title }), {
+    effect: t('Запись о сбое и её вклад в статистику MTTR будут удалены.'),
+    scope: t('Только запись сбоя; связанные задачи исправления и разбора останутся.'),
+    undo: t('Отменить удаление нельзя.'),
+  }, { confirmLabel: t('Удалить'), destructive: true });
   if (!ok) return;
   deletingId.value = item.id;
   try {
     await api.devIncidents.remove(item.id);
-    toast.success('Запись о сбое удалена');
+    toast.success(t('Запись о сбое удалена'));
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить сбой');
+    toast.error(e instanceof Error ? e.message : t('Не удалось удалить сбой'));
   } finally {
     deletingId.value = null;
   }
@@ -328,11 +329,11 @@ onMounted(() => { void load(); });
 </script>
 
 <template>
-  <ReportBlock title="Сбои на проде" hint="выкладка, причина, урок и время до починки" data-test="dev-incidents">
+  <ReportBlock :title="t('Сбои на проде')" :hint="t('выкладка, причина, урок и время до починки')" data-test="dev-incidents">
     <div class="space-y-4 px-4 pb-4 pt-3">
       <!-- Сводка и действия -->
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Фильтр по статусу сбоя">
+        <div class="flex flex-wrap items-center gap-1.5" role="group" :aria-label="t('Фильтр по статусу сбоя')">
           <Button
             type="button"
             variant="outline"
@@ -343,7 +344,7 @@ onMounted(() => { void load(); });
             class="h-auto min-h-7 rounded-full px-2.5 text-xs shadow-none motion-safe:active:translate-y-0"
             :class="statusFilter === '' ? 'font-medium' : 'font-normal text-muted-foreground hover:text-foreground'"
             @click="statusFilter = ''"
-          >Все</Button>
+          >{{ t('Все') }}</Button>
           <Button
             v-for="st in DEV_INCIDENT_STATUSES"
             :key="st"
@@ -368,8 +369,7 @@ onMounted(() => { void load(); });
           data-test="incident-create-btn"
           @click="openCreate"
         >
-          <Plus class="size-3.5" /> Записать сбой
-        </Button>
+          <Plus class="size-3.5" /> {{ t('Записать сбой') }} </Button>
       </div>
 
       <!-- Метрики для отчёта (#448) -->
@@ -379,23 +379,23 @@ onMounted(() => { void load(); });
         data-test="incidents-summary"
       >
         <div class="rounded-lg border border-border/70 bg-muted/30 px-3 py-2">
-          <p class="text-[11px] text-muted-foreground">Всего сбоев</p>
+          <p class="text-[11px] text-muted-foreground">{{ t('Всего сбоев') }}</p>
           <p class="mt-0.5 text-lg font-semibold tabular-nums">{{ data.summary.total }}</p>
         </div>
         <div class="rounded-lg border border-border/70 bg-muted/30 px-3 py-2">
-          <p class="text-[11px] text-muted-foreground">Открыты / локализованы</p>
+          <p class="text-[11px] text-muted-foreground">{{ t('Открыты / локализованы') }}</p>
           <p class="mt-0.5 text-lg font-semibold tabular-nums" :class="data.summary.open > 0 ? 'text-destructive' : ''">
             {{ data.summary.open + data.summary.mitigated }}
           </p>
         </div>
         <div class="rounded-lg border border-border/70 bg-muted/30 px-3 py-2">
-          <p class="text-[11px] text-muted-foreground">Среднее время починки</p>
+          <p class="text-[11px] text-muted-foreground">{{ t('Среднее время починки') }}</p>
           <p class="mt-0.5 text-lg font-semibold tabular-nums" data-test="incidents-avg-mttr">
             {{ formatMttrMinutes(data.summary.avgMttrMinutes) }}
           </p>
         </div>
         <div class="rounded-lg border border-border/70 bg-muted/30 px-3 py-2">
-          <p class="text-[11px] text-muted-foreground">Медиана починки</p>
+          <p class="text-[11px] text-muted-foreground">{{ t('Медиана починки') }}</p>
           <p class="mt-0.5 text-lg font-semibold tabular-nums" data-test="incidents-median-mttr">
             {{ formatMttrMinutes(data.summary.medianMttrMinutes) }}
           </p>
@@ -403,12 +403,9 @@ onMounted(() => { void load(); });
       </div>
 
       <div v-if="loading && !data" class="flex items-center gap-2 py-4 text-xs text-muted-foreground">
-        <Loader2 class="size-4 animate-spin" /> Загрузка сбоев…
-      </div>
+        <Loader2 class="size-4 animate-spin" /> {{ t('Загрузка сбоев…') }} </div>
       <p v-else-if="error" class="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive" role="alert">{{ error }}</p>
-      <p v-else-if="data && !data.items.length" class="text-sm text-muted-foreground">
-        Сбоев на проде за выбранный фильтр не зафиксировано.
-      </p>
+      <p v-else-if="data && !data.items.length" class="text-sm text-muted-foreground"> {{ t('Сбоев на проде за выбранный фильтр не зафиксировано.') }} </p>
 
       <!-- Карточки сбоев -->
       <ul v-else-if="data" class="space-y-3" data-test="incidents-list">
@@ -426,7 +423,7 @@ onMounted(() => { void load(); });
                 <span v-if="projectId == null" class="text-xs text-muted-foreground">{{ item.projectName }}</span>
                 <span class="text-xs text-muted-foreground">
                   {{ formatDateTime(item.startedAt) }}
-                  <template v-if="item.durationMinutes != null"> · починили за {{ formatMttrMinutes(item.durationMinutes) }}</template>
+                  <template v-if="item.durationMinutes != null"> {{ t('· починили за') }} {{ formatMttrMinutes(item.durationMinutes) }}</template>
                 </span>
               </div>
               <p class="font-medium text-foreground">{{ item.title }}</p>
@@ -440,7 +437,7 @@ onMounted(() => { void load(); });
                 class="h-7 px-2 text-xs"
                 data-test="incident-edit-btn"
                 @click="openEdit(item)"
-              >Изменить</Button>
+              >{{ t('Изменить') }}</Button>
               <Button
                 v-if="item.canDelete"
                 type="button"
@@ -448,7 +445,7 @@ onMounted(() => { void load(); });
                 variant="ghost"
                 class="h-7 w-auto px-1.5 text-xs text-muted-foreground hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
                 data-test="incident-delete-btn"
-                aria-label="Удалить сбой"
+                :aria-label="t('Удалить сбой')"
                 :disabled="deletingId === item.id"
                 @click="removeIncident(item)"
               ><Trash2 class="size-3.5" /></Button>
@@ -457,7 +454,7 @@ onMounted(() => { void load(); });
 
           <div class="grid gap-1.5 text-xs text-muted-foreground">
             <p v-if="item.deployment || item.deployRef">
-              <span class="font-medium text-foreground">Выкладка:</span>
+              <span class="font-medium text-foreground">{{ t('Выкладка:') }}</span>
               <span v-if="item.deployment">
                 {{ item.deployment.repoName }} · {{ item.deployment.environment }}
                 <template v-if="item.deployment.ref"> ({{ item.deployment.ref }})</template>
@@ -467,16 +464,16 @@ onMounted(() => { void load(); });
               <span v-if="item.deployRef">{{ item.deployRef }}</span>
             </p>
             <p v-if="item.affected">
-              <span class="font-medium text-foreground">Кого задело:</span> {{ item.affected }}
+              <span class="font-medium text-foreground">{{ t('Кого задело:') }}</span> {{ item.affected }}
             </p>
             <p v-if="item.impact">
-              <span class="font-medium text-foreground">Что не работало:</span> {{ item.impact }}
+              <span class="font-medium text-foreground">{{ t('Что не работало:') }}</span> {{ item.impact }}
             </p>
             <p v-if="item.rootCause">
-              <span class="font-medium text-foreground">Причина:</span> {{ item.rootCause }}
+              <span class="font-medium text-foreground">{{ t('Причина:') }}</span> {{ item.rootCause }}
             </p>
             <p v-if="item.lesson" class="rounded-md bg-muted/50 px-2.5 py-1.5 text-foreground">
-              <span class="font-medium">Вывод / урок:</span> {{ item.lesson }}
+              <span class="font-medium">{{ t('Вывод / урок:') }}</span> {{ item.lesson }}
             </p>
           </div>
 
@@ -492,7 +489,7 @@ onMounted(() => { void load(); });
               @click="emit('open-record', item.fixTask.id)"
             >
               <Wrench class="size-3 shrink-0" />
-              <span>Исправление: {{ item.fixTask.key }} · {{ item.fixTask.title }}</span>
+              <span>{{ t('Исправление:') }} {{ item.fixTask.key }} · {{ item.fixTask.title }}</span>
               <ExternalLink class="size-3 shrink-0 opacity-60" />
             </Button>
             <Button
@@ -506,8 +503,7 @@ onMounted(() => { void load(); });
               @click="spawnTask(item, 'fix')"
             >
               <Loader2 v-if="spawningKey === `${item.id}:fix`" class="size-3 animate-spin" />
-              <Plus v-else class="size-3" /> Задача исправления
-            </Button>
+              <Plus v-else class="size-3" /> {{ t('Задача исправления') }} </Button>
 
             <Button
               v-if="item.postmortemTask"
@@ -519,7 +515,7 @@ onMounted(() => { void load(); });
               @click="emit('open-record', item.postmortemTask.id)"
             >
               <AlertTriangle class="size-3 shrink-0" />
-              <span>Разбор: {{ item.postmortemTask.key }} · {{ item.postmortemTask.title }}</span>
+              <span>{{ t('Разбор:') }} {{ item.postmortemTask.key }} · {{ item.postmortemTask.title }}</span>
               <ExternalLink class="size-3 shrink-0 opacity-60" />
             </Button>
             <Button
@@ -533,48 +529,47 @@ onMounted(() => { void load(); });
               @click="spawnTask(item, 'postmortem')"
             >
               <Loader2 v-if="spawningKey === `${item.id}:postmortem`" class="size-3 animate-spin" />
-              <Plus v-else class="size-3" /> Задача разбора
-            </Button>
+              <Plus v-else class="size-3" /> {{ t('Задача разбора') }} </Button>
           </div>
         </li>
       </ul>
     </div>
 
     <Dialog v-model:open="dialogOpen">
-      <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-lg" description="Запись о сбое на проде">
+      <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-lg" :description="t('Запись о сбое на проде')">
         <DialogHeader>
-          <DialogTitle>{{ editingId == null ? 'Записать сбой на проде' : 'Редактировать сбой' }}</DialogTitle>
+          <DialogTitle>{{ editingId == null ? t('Записать сбой на проде') : t('Редактировать сбой') }}</DialogTitle>
         </DialogHeader>
 
         <form class="space-y-3 text-sm" @submit.prevent="submitForm">
           <p v-if="formError" role="alert" class="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">{{ formError }}</p>
 
           <div v-if="editingId == null && projectId == null" class="space-y-1">
-            <label class="text-xs font-medium text-muted-foreground" for="incident-project">Проект</label>
+            <label class="text-xs font-medium text-muted-foreground" for="incident-project">{{ t('Проект') }}</label>
             <select
               id="incident-project"
               v-model="form.projectId"
               class="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
             >
-              <option value="">Выберите проект…</option>
+              <option value="">{{ t('Выберите проект…') }}</option>
               <option v-for="p in availableProjects" :key="p.id" :value="String(p.id)">{{ p.name }}</option>
             </select>
           </div>
 
           <div class="space-y-1">
-            <label class="text-xs font-medium text-muted-foreground" for="incident-title">Что не работало *</label>
-            <Input id="incident-title" v-model="form.title" data-test="incident-title-input" placeholder="Например: 502 при открытии списка счетов" />
+            <label class="text-xs font-medium text-muted-foreground" for="incident-title">{{ t('Что не работало *') }}</label>
+            <Input id="incident-title" v-model="form.title" data-test="incident-title-input" :placeholder="t('Например: 502 при открытии списка счетов')" />
           </div>
 
           <div class="grid grid-cols-2 gap-2">
             <div class="space-y-1">
-              <label class="text-xs font-medium text-muted-foreground" for="incident-severity">Серьёзность</label>
+              <label class="text-xs font-medium text-muted-foreground" for="incident-severity">{{ t('Серьёзность') }}</label>
               <select id="incident-severity" v-model="form.severity" class="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm">
                 <option v-for="s in DEV_INCIDENT_SEVERITIES" :key="s" :value="s">{{ s }}</option>
               </select>
             </div>
             <div class="space-y-1">
-              <label class="text-xs font-medium text-muted-foreground" for="incident-status">Статус</label>
+              <label class="text-xs font-medium text-muted-foreground" for="incident-status">{{ t('Статус') }}</label>
               <select id="incident-status" v-model="form.status" data-test="incident-status-select" class="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm">
                 <option v-for="st in DEV_INCIDENT_STATUSES" :key="st" :value="st">{{ devIncidentStatusLabel(st) }}</option>
               </select>
@@ -583,57 +578,55 @@ onMounted(() => { void load(); });
 
           <div class="grid grid-cols-2 gap-2">
             <div class="space-y-1">
-              <label class="text-xs font-medium text-muted-foreground" for="incident-started">Начало сбоя</label>
+              <label class="text-xs font-medium text-muted-foreground" for="incident-started">{{ t('Начало сбоя') }}</label>
               <input id="incident-started" v-model="form.startedAt" type="datetime-local" class="h-9 w-full rounded-md border border-input bg-background px-2 text-xs" />
             </div>
             <div class="space-y-1">
-              <label class="text-xs font-medium text-muted-foreground" for="incident-resolved">Починено в</label>
+              <label class="text-xs font-medium text-muted-foreground" for="incident-resolved">{{ t('Починено в') }}</label>
               <input id="incident-resolved" v-model="form.resolvedAt" type="datetime-local" :disabled="form.status === 'open'" class="h-9 w-full rounded-md border border-input bg-background px-2 text-xs disabled:opacity-50" />
             </div>
           </div>
 
           <div class="space-y-1">
-            <label class="text-xs font-medium text-muted-foreground" for="incident-affected">Кого задело</label>
-            <Input id="incident-affected" v-model="form.affected" placeholder="Все клиенты / отдел продаж / только мобильная версия" />
+            <label class="text-xs font-medium text-muted-foreground" for="incident-affected">{{ t('Кого задело') }}</label>
+            <Input id="incident-affected" v-model="form.affected" :placeholder="t('Все клиенты / отдел продаж / только мобильная версия')" />
           </div>
 
           <div class="space-y-1">
-            <label class="text-xs font-medium text-muted-foreground" for="incident-impact">Симптомы и масштаб</label>
-            <Textarea id="incident-impact" v-model="form.impact" rows="2" placeholder="Что именно не открывалось или работало с ошибкой" />
+            <label class="text-xs font-medium text-muted-foreground" for="incident-impact">{{ t('Симптомы и масштаб') }}</label>
+            <Textarea id="incident-impact" v-model="form.impact" rows="2" :placeholder="t('Что именно не открывалось или работало с ошибкой')" />
           </div>
 
           <div class="grid gap-2 sm:grid-cols-2">
             <div class="space-y-1">
-              <label class="text-xs font-medium text-muted-foreground" for="incident-deployment">Выкладка GitLab</label>
+              <label class="text-xs font-medium text-muted-foreground" for="incident-deployment">{{ t('Выкладка GitLab') }}</label>
               <select id="incident-deployment" v-model="form.deploymentId" class="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
-                <option value="">Не выбрана</option>
+                <option value="">{{ t('Не выбрана') }}</option>
                 <option v-for="d in deploymentOptions" :key="d.id" :value="String(d.id)">
                   {{ d.repoName }} · {{ d.environment }} · {{ d.sha.slice(0, 7) }} ({{ formatDateTime(d.deployedAt) }})
                 </option>
               </select>
             </div>
             <div class="space-y-1">
-              <label class="text-xs font-medium text-muted-foreground" for="incident-deploy-ref">Тег / релиз вручную</label>
-              <Input id="incident-deploy-ref" v-model="form.deployRef" placeholder="v0.14.0 или ссылка на релиз" />
+              <label class="text-xs font-medium text-muted-foreground" for="incident-deploy-ref">{{ t('Тег / релиз вручную') }}</label>
+              <Input id="incident-deploy-ref" v-model="form.deployRef" :placeholder="t('v0.14.0 или ссылка на релиз')" />
             </div>
           </div>
 
           <div class="space-y-1">
-            <label class="text-xs font-medium text-muted-foreground" for="incident-root-cause">Причина</label>
-            <Textarea id="incident-root-cause" v-model="form.rootCause" rows="2" placeholder="Почему это произошло" />
+            <label class="text-xs font-medium text-muted-foreground" for="incident-root-cause">{{ t('Причина') }}</label>
+            <Textarea id="incident-root-cause" v-model="form.rootCause" rows="2" :placeholder="t('Почему это произошло')" />
           </div>
 
           <div class="space-y-1">
-            <label class="text-xs font-medium text-muted-foreground" for="incident-lesson">Вывод / урок</label>
-            <Textarea id="incident-lesson" v-model="form.lesson" rows="2" placeholder="Что поменяли в тестах, выкладке или мониторинге, чтобы не повторилось" />
+            <label class="text-xs font-medium text-muted-foreground" for="incident-lesson">{{ t('Вывод / урок') }}</label>
+            <Textarea id="incident-lesson" v-model="form.lesson" rows="2" :placeholder="t('Что поменяли в тестах, выкладке или мониторинге, чтобы не повторилось')" />
           </div>
 
           <DialogFooter>
-            <Button type="button" variant="ghost" size="default" @click="dialogOpen = false">Отмена</Button>
+            <Button type="button" variant="ghost" size="default" @click="dialogOpen = false">{{ t('Отмена') }}</Button>
             <Button type="submit" variant="default" size="default" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" :disabled="saving" data-test="incident-submit-btn">
-              <Loader2 v-if="saving" class="mr-1.5 size-3.5 animate-spin" />
-              Сохранить
-            </Button>
+              <Loader2 v-if="saving" class="mr-1.5 size-3.5 animate-spin" /> {{ t('Сохранить') }} </Button>
           </DialogFooter>
         </form>
       </DialogContent>

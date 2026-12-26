@@ -14,6 +14,7 @@ import { api, type Board } from '../api';
 import BoardKindPicker from './BoardKindPicker.vue';
 import type { BoardKindValue } from './board-kind';
 import { missingText, parseCapacity, sprintMissing } from './sprint-view';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   open: boolean;
@@ -39,13 +40,13 @@ const moveOnStatus = ref(true);
 const saving = ref(false);
 
 const problem = computed<string>(() => {
-  if (name.value.trim().length < 2) return 'Назовите доску';
+  if (name.value.trim().length < 2) return t('Назовите доску');
   if (kind.value !== 'sprint') return '';
-  if (startsOn.value && endsOn.value && endsOn.value < startsOn.value) return 'Окончание раньше начала';
+  if (startsOn.value && endsOn.value && endsOn.value < startsOn.value) return t('Окончание раньше начала');
   const points = parseCapacity(capacity.value);
-  if (points === undefined) return 'Ёмкость — число больше нуля, не больше 10 000';
+  if (points === undefined) return t('Ёмкость — число больше нуля, не больше 10 000');
   const missing = sprintMissing({ startsOn: startsOn.value || null, endsOn: endsOn.value || null, goal: goal.value, capacity: points });
-  return missing.length > 0 ? `Чтобы начать спринт, заполните: ${missingText(missing)}` : '';
+  return missing.length > 0 ? t('Чтобы начать спринт, заполните: {v0}', { v0: missingText(missing) }) : '';
 });
 
 watch(() => props.open, (v) => {
@@ -76,11 +77,11 @@ async function save(): Promise<void> {
       ...(kind.value === 'sprint' ? { capacity: parseCapacity(capacity.value) ?? null } : {}),
       moveOnStatus: moveOnStatus.value,
     });
-    toast.success('Доска создана');
+    toast.success(t('Доска создана'));
     emit('created', board);
     emit('update:open', false);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось создать доску');
+    toast.error(e instanceof Error ? e.message : t('Не удалось создать доску'));
   } finally {
     saving.value = false;
   }
@@ -90,44 +91,44 @@ async function save(): Promise<void> {
 <template>
   <Dialog :open="open" @update:open="(v) => emit('update:open', v)">
     <DialogContent class="sm:max-w-md">
-      <DialogHeader><DialogTitle>Новая доска</DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle>{{ t('Новая доска') }}</DialogTitle></DialogHeader>
 
       <div class="space-y-3">
         <div class="space-y-1.5">
-          <Label for="board-name">Название</Label>
-          <Input id="board-name" v-model="name" placeholder="Спринт 2" autofocus />
+          <Label for="board-name">{{ t('Название') }}</Label>
+          <Input id="board-name" v-model="name" :placeholder="t('Спринт 2')" autofocus />
           <!-- Куда попадёт доска, видно до создания: раньше это решал префикс
                в названии, и понять заранее было нельзя. -->
           <p class="text-xs text-muted-foreground">
-            {{ projectName ? `Проект: ${projectName}` : 'Без проекта — доска встанет в общую группу' }}
+            {{ projectName ? t('Проект: {v0}', { v0: projectName }) : t('Без проекта — доска встанет в общую группу') }}
           </p>
         </div>
 
         <div class="space-y-1.5">
-          <Label>Вид</Label>
+          <Label>{{ t('Вид') }}</Label>
           <BoardKindPicker v-model="kind" />
         </div>
 
         <div v-if="kind === 'sprint'" class="grid grid-cols-2 gap-3">
           <div class="space-y-1.5">
-            <Label for="board-from">Начало</Label>
+            <Label for="board-from">{{ t('Начало') }}</Label>
             <Input id="board-from" v-model="startsOn" type="date" />
           </div>
           <div class="space-y-1.5">
-            <Label for="board-to">Окончание</Label>
+            <Label for="board-to">{{ t('Окончание') }}</Label>
             <Input id="board-to" v-model="endsOn" type="date" />
           </div>
         </div>
 
         <div class="space-y-1.5">
-          <Label for="board-goal">Цель <span v-if="kind !== 'sprint'" class="text-muted-foreground">— необязательно</span></Label>
-          <Input id="board-goal" v-model="goal" placeholder="Что должно быть сделано к концу" />
+          <Label for="board-goal">{{ t('Цель') }} <span v-if="kind !== 'sprint'" class="text-muted-foreground">{{ t('— необязательно') }}</span></Label>
+          <Input id="board-goal" v-model="goal" :placeholder="t('Что должно быть сделано к концу')" />
         </div>
 
         <div v-if="kind === 'sprint'" class="space-y-1.5">
-          <Label for="board-capacity">Ёмкость, очков</Label>
+          <Label for="board-capacity">{{ t('Ёмкость, очков') }}</Label>
           <Input id="board-capacity" v-model="capacity" inputmode="decimal" placeholder="40" />
-          <p class="text-xs text-muted-foreground">Сколько очков команда может взять за весь спринт.</p>
+          <p class="text-xs text-muted-foreground">{{ t('Сколько очков команда может взять за весь спринт.') }}</p>
         </div>
 
         <label class="flex cursor-pointer items-start gap-2 rounded-md border border-border p-2.5 text-sm">
@@ -139,10 +140,8 @@ async function save(): Promise<void> {
             data-test="bc-move-on-status"
           />
           <span class="leading-snug">
-            <span class="block font-medium">Связь «статус ↔ колонка»</span>
-            <span class="block text-xs text-muted-foreground">
-              Переносить карточку в колонку статуса при смене статуса задачи.
-            </span>
+            <span class="block font-medium">{{ t('Связь «статус ↔ колонка»') }}</span>
+            <span class="block text-xs text-muted-foreground"> {{ t('Переносить карточку в колонку статуса при смене статуса задачи.') }} </span>
           </span>
         </label>
 
@@ -150,8 +149,8 @@ async function save(): Promise<void> {
       </div>
 
       <DialogFooter>
-        <Button variant="ghost" @click="emit('update:open', false)">Отмена</Button>
-        <Button :disabled="!!problem || saving" @click="save">Создать</Button>
+        <Button variant="ghost" @click="emit('update:open', false)">{{ t('Отмена') }}</Button>
+        <Button :disabled="!!problem || saving" @click="save">{{ t('Создать') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

@@ -6,6 +6,7 @@ import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { stepTypeMeta, type WorkflowRun, type WorkflowRunStatus } from './workflow-types';
 import { ChevronRight, CheckCircle2, XCircle, Loader2 } from '@/components/icons';
+import { t } from '@/i18n';
 
 defineProps<{
   runs: WorkflowRun[];
@@ -27,9 +28,9 @@ function formatDate(iso: string | null | undefined): string {
 }
 
 function statusLabel(status: WorkflowRunStatus): string {
-  if (status === 'success') return 'успех';
-  if (status === 'failed') return 'ошибка';
-  return 'выполняется';
+  if (status === 'success') return t('успех');
+  if (status === 'failed') return t('ошибка');
+  return t('выполняется');
 }
 
 function badgeClass(status: WorkflowRunStatus): string {
@@ -39,7 +40,7 @@ function badgeClass(status: WorkflowRunStatus): string {
 }
 
 function stepTypeLabel(type: string): string {
-  return type === 'notify' ? 'Уведомление' : stepTypeMeta(type as never)?.label ?? type;
+  return type === 'notify' ? t('Уведомление') : stepTypeMeta(type as never)?.label ?? type;
 }
 
 function stepStatusClass(status: string): string {
@@ -75,14 +76,14 @@ function stepStatusClass(status: string): string {
             <Loader2 v-else class="size-3! animate-spin" />
             {{ statusLabel(run.status) }}
           </span>
-          <span class="flex-1 truncate text-sm text-foreground">Запуск #{{ run.id }}</span>
+          <span class="flex-1 truncate text-sm text-foreground">{{ t('Запуск #') }}{{ run.id }}</span>
           <span class="shrink-0 text-xs text-muted-foreground">{{ formatDate(run.startedAt) }}</span>
         </Button>
 
         <div v-if="expanded.has(run.id)" class="border-t bg-muted/30 px-4 py-3">
           <div class="mb-2 grid gap-1 text-xs text-muted-foreground sm:grid-cols-2">
-            <span>Начало: {{ formatDate(run.startedAt) }}</span>
-            <span>Окончание: {{ formatDate(run.finishedAt) }}</span>
+            <span>{{ t('Начало:') }} {{ formatDate(run.startedAt) }}</span>
+            <span>{{ t('Окончание:') }} {{ formatDate(run.finishedAt) }}</span>
           </div>
 
           <Banner v-if="run.error" tone="danger" class="mb-2 px-2.5 py-1.5 text-xs">
@@ -101,14 +102,12 @@ function stepStatusClass(status: string): string {
               <span v-if="entry.detail" class="min-w-0 flex-1 break-words text-muted-foreground">{{ entry.detail }}</span>
             </div>
           </div>
-          <p v-else class="text-xs text-muted-foreground">Шаги не выполнялись.</p>
+          <p v-else class="text-xs text-muted-foreground">{{ t('Шаги не выполнялись.') }}</p>
         </div>
       </li>
 
-      <li v-if="!runs.length && !loading" class="px-4 py-10 text-center text-sm text-muted-foreground">
-        Запусков пока нет. Запустите сценарий вручную или дождитесь срабатывания триггера.
-      </li>
-      <li v-if="loading" class="px-4 py-10 text-center text-sm text-muted-foreground">Загрузка…</li>
+      <li v-if="!runs.length && !loading" class="px-4 py-10 text-center text-sm text-muted-foreground"> {{ t('Запусков пока нет. Запустите сценарий вручную или дождитесь срабатывания триггера.') }} </li>
+      <li v-if="loading" class="px-4 py-10 text-center text-sm text-muted-foreground">{{ t('Загрузка…') }}</li>
     </ul>
   </div>
 </template>

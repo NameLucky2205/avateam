@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 /*
  * Закрытая задача на доске: колонка и статус — две правды, и видны обе.
  *
@@ -56,7 +57,7 @@ export function closedStatusBadge(card: ClosableCard, column: StageColumn | null
     if (column.statusKey != null && column.statusKey === card.statusKey) return null;
     if (CLOSED_STAGES.has(column.stage) && column.stage === card.statusKey) return null;
   }
-  return card.statusName?.trim() || 'Закрыта';
+  return card.statusName?.trim() || t('Закрыта');
 }
 
 /**

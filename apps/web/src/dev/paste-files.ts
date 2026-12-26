@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 /**
  * Файлы из буфера обмена → то, что можно приложить к задаче.
  *
@@ -30,7 +31,7 @@ export function attachmentName(file: File, now: Date = new Date()): string {
   if (file.name) return file.name;
   const ext = (file.type.split('/')[1] ?? 'png').replace(/[^a-z0-9]/gi, '') || 'png';
   const time = now.toTimeString().slice(0, 8).replace(/:/g, '-');
-  return `снимок-${time}.${ext}`;
+  return t('снимок-{v0}.{v1}', { v0: time, v1: ext });
 }
 
 /** Разобрать вставленные файлы: что берём, что не проходит по размеру. */

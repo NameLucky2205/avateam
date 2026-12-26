@@ -8,31 +8,32 @@
 
 import type { MailAccountScope, MailFolderKey, MailFilterConditions } from '../api';
 import type { MailFilters } from './mail-sort';
+import { i18n, t } from '@/i18n';
 
 export type MailPeriod = MailFilterConditions['period'];
 
 /** Полки писем: по ним раскладывается входящая почта. */
 export const CATEGORY_LABELS: ReadonlyArray<{ value: NonNullable<MailFilterConditions['category']>; label: string }> = [
-  { value: 'personal', label: 'Переписка' },
-  { value: 'social', label: 'Соцсети' },
-  { value: 'newsletter', label: 'Рассылки' },
-  { value: 'service', label: 'Уведомления' },
+  { value: 'personal', label: i18n('Переписка') },
+  { value: 'social', label: i18n('Соцсети') },
+  { value: 'newsletter', label: i18n('Рассылки') },
+  { value: 'service', label: i18n('Уведомления') },
 ];
 
 /** Встроенные полки: «Клиенты» вычисляется по справочнику и не является целью правила. */
 export type MailShelf = NonNullable<MailFilterConditions['category']> | 'clients';
 export const SHELF_LABELS: ReadonlyArray<{ value: MailShelf; label: string }> = [
-  { value: 'clients', label: 'Клиенты' },
+  { value: 'clients', label: i18n('Клиенты') },
   ...CATEGORY_LABELS,
 ];
 
 export const PERIOD_LABELS: ReadonlyArray<{ value: MailPeriod; label: string }> = [
-  { value: 'any', label: 'за всё время' },
-  { value: 'today', label: 'сегодня' },
-  { value: 'week', label: 'за неделю' },
-  { value: 'month', label: 'за месяц' },
-  { value: 'year', label: 'за год' },
-  { value: 'range', label: 'свой период' },
+  { value: 'any', label: i18n('за всё время') },
+  { value: 'today', label: i18n('сегодня') },
+  { value: 'week', label: i18n('за неделю') },
+  { value: 'month', label: i18n('за месяц') },
+  { value: 'year', label: i18n('за год') },
+  { value: 'range', label: i18n('свой период') },
 ];
 
 /** Пустые условия: ничего не отобрано, папка — «Входящие». */
@@ -180,21 +181,22 @@ export function describeConditions(
   const parts: string[] = [folderLabel(c.folder)];
 
   if (c.account !== null) parts.push(accountLabel(c.account));
-  if (c.from) parts.push(`от «${c.from}»`);
-  if (c.subject) parts.push(`тема «${c.subject}»`);
-  if (c.query) parts.push(`слово «${c.query}»`);
-  if (c.labelName) parts.push(`метка «${c.labelName}»`);
-  if (c.unreadOnly) parts.push('непрочитанные');
-  if (c.withAttachments) parts.push('со вложением');
-  if (c.starredOnly) parts.push('избранные');
+  if (c.from) parts.push(t('от «{v0}»', { v0: c.from }));
+  if (c.subject) parts.push(t('тема «{v0}»', { v0: c.subject }));
+  if (c.query) parts.push(t('слово «{v0}»', { v0: c.query }));
+  if (c.labelName) parts.push(t('метка «{v0}»', { v0: c.labelName }));
+  if (c.unreadOnly) parts.push(t('непрочитанные'));
+  if (c.withAttachments) parts.push(t('со вложением'));
+  if (c.starredOnly) parts.push(t('избранные'));
 
   if (c.period === 'range') {
     // Незаполненный край — это «без ограничения», а не ошибка.
-    if (c.dateFrom && c.dateTo) parts.push(`с ${c.dateFrom} по ${c.dateTo}`);
-    else if (c.dateFrom) parts.push(`с ${c.dateFrom}`);
-    else if (c.dateTo) parts.push(`по ${c.dateTo}`);
+    if (c.dateFrom && c.dateTo) parts.push(t('с {v0} по {v1}', { v0: c.dateFrom, v1: c.dateTo }));
+    else if (c.dateFrom) parts.push(t('с {v0}', { v0: c.dateFrom }));
+    else if (c.dateTo) parts.push(t('по {v0}', { v0: c.dateTo }));
   } else if (c.period !== 'any') {
-    parts.push(PERIOD_LABELS.find((p) => p.value === c.period)?.label ?? '');
+    const rawPeriod = PERIOD_LABELS.find((p) => p.value === c.period)?.label;
+    parts.push(rawPeriod ? t(rawPeriod) : '');
   }
 
   return parts.filter(Boolean).join(' · ');

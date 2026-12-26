@@ -21,6 +21,7 @@ import {
   AtSign, Plus, Pencil, Trash2, Loader2, Power, Search, X, Reply,
   ShieldCheck, MessageSquare,
 } from '@/components/icons';
+import { t } from '@/i18n';
 
 interface AutoReply { subject?: string; text: string }
 interface BindingConfig {
@@ -49,7 +50,7 @@ async function load(): Promise<void> {
   try {
     bindings.value = await req<EmailBinding[]>('/api/email-bindings');
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось загрузить привязки';
+    error.value = e instanceof Error ? e.message : t('Не удалось загрузить привязки');
   } finally {
     loading.value = false;
   }
@@ -95,7 +96,7 @@ function openEdit(b: EmailBinding): void {
     id: b.id,
     address: b.address,
     targetId: b.targetId,
-    targetTitle: b.targetTitle ?? `запись №${b.targetId}`,
+    targetTitle: b.targetTitle ?? t('запись №{v0}', { v0: b.targetId }),
     senders: (b.config.allowedSenders ?? []).join(', '),
     asComment: b.config.createCommentsFromBody === true,
     autoReplyOn: b.config.autoReply != null,
@@ -182,17 +183,17 @@ async function save(): Promise<void> {
       await req<EmailBinding>(`/api/email-bindings/${form.id}`, {
         method: 'PATCH', body: JSON.stringify(body),
       });
-      toast.success('Привязка обновлена');
+      toast.success(t('Привязка обновлена'));
     } else {
       await req<EmailBinding>('/api/email-bindings', {
         method: 'POST', body: JSON.stringify(body),
       });
-      toast.success('Привязка создана');
+      toast.success(t('Привязка создана'));
     }
     dialogOpen.value = false;
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить'));
   } finally {
     saving.value = false;
   }
@@ -206,20 +207,20 @@ async function toggleActive(b: EmailBinding): Promise<void> {
     });
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось изменить');
+    toast.error(e instanceof Error ? e.message : t('Не удалось изменить'));
   } finally {
     pendingId.value = null;
   }
 }
 
 async function remove(b: EmailBinding): Promise<void> {
-  if (!(await confirmAction(`Удалить привязку «${b.address}»? Письма на этот адрес перестанут попадать в запись.`, {'effect': 'Новые письма на этот адрес перестанут попадать в запись.', 'scope': 'Выбранная привязка; ранее полученные письма останутся.', 'undo': 'Привязку можно настроить заново.'}))) return;
+  if (!(await confirmAction(t('Удалить привязку «{v0}»? Письма на этот адрес перестанут попадать в запись.', { v0: b.address }), {'effect': t('Новые письма на этот адрес перестанут попадать в запись.'), 'scope': t('Выбранная привязка; ранее полученные письма останутся.'), 'undo': t('Привязку можно настроить заново.')}))) return;
   pendingId.value = b.id;
   try {
     await req<{ ok: true }>(`/api/email-bindings/${b.id}`, { method: 'DELETE' });
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить');
+    toast.error(e instanceof Error ? e.message : t('Не удалось удалить'));
   } finally {
     pendingId.value = null;
   }
@@ -229,12 +230,9 @@ async function remove(b: EmailBinding): Promise<void> {
 <template>
   <div class="max-w-3xl space-y-4">
     <header class="flex items-center gap-2">
-      <p class="min-w-0 flex-1 text-xs text-muted-foreground">
-        Письмо на такой адрес попадает в ленту привязанной записи.
-      </p>
+      <p class="min-w-0 flex-1 text-xs text-muted-foreground"> {{ t('Письмо на такой адрес попадает в ленту привязанной записи.') }} </p>
       <Button type="button" variant="default" size="default" @click="openCreate">
-        <Plus class="size-4" /> Привязать адрес
-      </Button>
+        <Plus class="size-4" /> {{ t('Привязать адрес') }} </Button>
     </header>
 
     <div v-if="loading" class="grid place-items-center py-10 text-muted-foreground">
@@ -246,9 +244,7 @@ async function remove(b: EmailBinding): Promise<void> {
     <p
       v-else-if="bindings.length === 0"
       class="rounded-lg border border-dashed border-border px-3 py-8 text-center text-sm text-muted-foreground"
-    >
-      Привязок пока нет. Привяжите адрес — и переписка по нему будет собираться в одной записи.
-    </p>
+    > {{ t('Привязок пока нет. Привяжите адрес — и переписка по нему будет собираться в одной записи.') }} </p>
 
     <ul v-else class="space-y-1.5">
       <li
@@ -263,24 +259,21 @@ async function remove(b: EmailBinding): Promise<void> {
         <div class="min-w-0 flex-1">
           <p class="truncate text-sm font-medium text-foreground">{{ b.address }}</p>
           <p class="truncate text-xs text-muted-foreground">
-            → {{ b.targetTitle ?? `запись №${b.targetId}` }}
+            → {{ b.targetTitle ?? t('запись №{v0}', { v0: b.targetId }) }}
           </p>
           <!-- Что именно настроено, видно списком: иначе о поведении приёма
                приходится догадываться по самому факту существования привязки. -->
           <div class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
             <span v-if="b.config.allowedSenders?.length" class="inline-flex items-center gap-1">
-              <ShieldCheck class="size-3" />
-              только от: {{ b.config.allowedSenders.join(', ') }}
+              <ShieldCheck class="size-3" /> {{ t('только от:') }} {{ b.config.allowedSenders.join(', ') }}
             </span>
             <span v-if="b.config.createCommentsFromBody" class="inline-flex items-center gap-1">
-              <MessageSquare class="size-3" /> комментарием
-            </span>
+              <MessageSquare class="size-3" /> {{ t('комментарием') }} </span>
             <span v-if="b.config.autoReply" class="inline-flex items-center gap-1">
-              <Reply class="size-3" /> авто-ответ
-            </span>
+              <Reply class="size-3" /> {{ t('авто-ответ') }} </span>
           </div>
         </div>
-        <ButtonGroup :attached="false" class="shrink-0 gap-0.5" :aria-label="`Действия с привязкой ${b.address}`">
+        <ButtonGroup :attached="false" class="shrink-0 gap-0.5" :aria-label="t('Действия с привязкой {v0}', { v0: b.address })">
           <Button
             type="button"
             variant="ghost"
@@ -288,8 +281,8 @@ async function remove(b: EmailBinding): Promise<void> {
             class="shrink-0 text-muted-foreground hover:text-foreground"
             :class="b.isActive ? 'text-primary hover:text-primary' : ''"
             :disabled="pendingId === b.id"
-            :title="b.isActive ? 'Отключить приём' : 'Включить приём'"
-            :aria-label="b.isActive ? 'Отключить приём' : 'Включить приём'"
+            :title="b.isActive ? t('Отключить приём') : t('Включить приём')"
+            :aria-label="b.isActive ? t('Отключить приём') : t('Включить приём')"
             @click="toggleActive(b)"
           >
             <Loader2 v-if="pendingId === b.id" class="size-4 animate-spin" />
@@ -300,8 +293,8 @@ async function remove(b: EmailBinding): Promise<void> {
             variant="ghost"
             size="icon-xs"
             class="shrink-0 text-muted-foreground hover:text-foreground"
-            title="Настроить"
-            aria-label="Настроить"
+            :title="t('Настроить')"
+            :aria-label="t('Настроить')"
             @click="openEdit(b)"
           >
             <Pencil class="size-4" />
@@ -312,8 +305,8 @@ async function remove(b: EmailBinding): Promise<void> {
             size="icon-xs"
             class="shrink-0 text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)]"
             :disabled="pendingId === b.id"
-            title="Удалить"
-            aria-label="Удалить"
+            :title="t('Удалить')"
+            :aria-label="t('Удалить')"
             @click="remove(b)"
           >
             <Trash2 class="size-4" />
@@ -326,21 +319,19 @@ async function remove(b: EmailBinding): Promise<void> {
     <Dialog v-model:open="dialogOpen">
       <DialogContent class="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{{ isEdit ? 'Настроить привязку' : 'Привязать адрес' }}</DialogTitle>
-          <DialogDescription>
-            Письмо на этот адрес попадёт в ленту выбранной записи.
-          </DialogDescription>
+          <DialogTitle>{{ isEdit ? t('Настроить привязку') : t('Привязать адрес') }}</DialogTitle>
+          <DialogDescription> {{ t('Письмо на этот адрес попадёт в ленту выбранной записи.') }} </DialogDescription>
         </DialogHeader>
 
         <div class="space-y-4 py-1">
           <div class="space-y-1.5">
-            <Label for="bind-address" class="text-xs font-medium text-muted-foreground">Адрес</Label>
+            <Label for="bind-address" class="text-xs font-medium text-muted-foreground">{{ t('Адрес') }}</Label>
             <Input id="bind-address" v-model="form.address" placeholder="support@company.ru" />
           </div>
 
           <!-- Целевая запись -->
           <div class="space-y-1.5">
-            <Label class="text-xs font-medium text-muted-foreground">Запись</Label>
+            <Label class="text-xs font-medium text-muted-foreground">{{ t('Запись') }}</Label>
             <div
               v-if="form.targetId != null"
               class="flex items-center gap-2 rounded-md border border-border px-2.5 py-2"
@@ -351,8 +342,8 @@ async function remove(b: EmailBinding): Promise<void> {
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 shrink-0 text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Выбрать другую"
-                aria-label="Выбрать другую"
+                :title="t('Выбрать другую')"
+                :aria-label="t('Выбрать другую')"
                 @click="form.targetId = null; form.targetTitle = ''"
               >
                 <X class="size-3.5" />
@@ -363,7 +354,7 @@ async function remove(b: EmailBinding): Promise<void> {
                 <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                   class="pl-8"
-                  placeholder="Поиск записи по названию…"
+                  :placeholder="t('Поиск записи по названию…')"
                   :model-value="query"
                   @update:model-value="onQuery(String($event ?? ''))"
                 />
@@ -382,19 +373,15 @@ async function remove(b: EmailBinding): Promise<void> {
                   </Button>
                 </li>
               </ul>
-              <p v-else-if="searching" class="text-xs text-muted-foreground">Ищем…</p>
+              <p v-else-if="searching" class="text-xs text-muted-foreground">{{ t('Ищем…') }}</p>
             </template>
           </div>
 
           <!-- Белый список -->
           <div class="space-y-1.5">
-            <Label for="bind-senders" class="text-xs font-medium text-muted-foreground">
-              Принимать только от (через запятую)
-            </Label>
-            <Input id="bind-senders" v-model="form.senders" placeholder="Пусто — принимать от всех" />
-            <p class="text-xs text-muted-foreground">
-              Письмо от постороннего в запись не попадёт вовсе.
-            </p>
+            <Label for="bind-senders" class="text-xs font-medium text-muted-foreground"> {{ t('Принимать только от (через запятую)') }} </Label>
+            <Input id="bind-senders" v-model="form.senders" :placeholder="t('Пусто — принимать от всех')" />
+            <p class="text-xs text-muted-foreground"> {{ t('Письмо от постороннего в запись не попадёт вовсе.') }} </p>
           </div>
 
           <label class="flex items-start gap-2 text-sm text-foreground">
@@ -404,11 +391,7 @@ async function remove(b: EmailBinding): Promise<void> {
               :checked="form.asComment"
               @change="form.asComment = ($event.target as HTMLInputElement).checked"
             />
-            <span>
-              Класть тело комментарием
-              <span class="block text-xs text-muted-foreground">
-                В ленте будет тот же текст, но в фильтрах и хронике он пройдёт как комментарий, а не письмо.
-              </span>
+            <span> {{ t('Класть тело комментарием') }} <span class="block text-xs text-muted-foreground"> {{ t('В ленте будет тот же текст, но в фильтрах и хронике он пройдёт как комментарий, а не письмо.') }} </span>
             </span>
           </label>
 
@@ -421,35 +404,26 @@ async function remove(b: EmailBinding): Promise<void> {
                 :checked="form.autoReplyOn"
                 @change="form.autoReplyOn = ($event.target as HTMLInputElement).checked"
               />
-              <span>
-                Отвечать отправителю
-                <span class="block text-xs text-muted-foreground">
-                  Ответ уходит с адреса привязки — для него нужен заведённый почтовый ящик.
-                  Одному отправителю отвечаем не чаще раза в сутки.
-                </span>
+              <span> {{ t('Отвечать отправителю') }} <span class="block text-xs text-muted-foreground"> {{ t('Ответ уходит с адреса привязки — для него нужен заведённый почтовый ящик. Одному отправителю отвечаем не чаще раза в сутки.') }} </span>
               </span>
             </label>
             <template v-if="form.autoReplyOn">
-              <Input v-model="form.autoReplySubject" placeholder="Тема — пусто: «Re: тема входящего»" />
+              <Input v-model="form.autoReplySubject" :placeholder="t('Тема — пусто: «Re: тема входящего»')" />
               <textarea
                 v-model="form.autoReplyText"
                 rows="3"
                 class="w-full rounded-md border border-border bg-background px-3 py-2 text-sm"
-                placeholder="Текст ответа"
+                :placeholder="t('Текст ответа')"
               ></textarea>
-              <p v-if="!form.autoReplyText.trim()" class="text-xs text-destructive">
-                Без текста отвечать нечем.
-              </p>
+              <p v-if="!form.autoReplyText.trim()" class="text-xs text-destructive"> {{ t('Без текста отвечать нечем.') }} </p>
             </template>
           </div>
         </div>
 
         <DialogFooter>
-          <Button type="button" variant="outline" size="default" :disabled="saving" @click="dialogOpen = false">Отмена</Button>
+          <Button type="button" variant="outline" size="default" :disabled="saving" @click="dialogOpen = false">{{ t('Отмена') }}</Button>
           <Button type="button" variant="default" size="default" :disabled="!canSave || saving" @click="save">
-            <Loader2 v-if="saving" class="size-4 animate-spin" />
-            Сохранить
-          </Button>
+            <Loader2 v-if="saving" class="size-4 animate-spin" /> {{ t('Сохранить') }} </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

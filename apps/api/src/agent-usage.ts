@@ -1,5 +1,6 @@
 import { pool } from './db.js';
 import { accountId } from './metamodel.js';
+import { t } from '@avateam/shared';
 
 /**
  * Расход токенов агентами по записи.
@@ -65,7 +66,7 @@ function badRequest(message: string): Error {
 export function validateTokens(value: unknown, field: string, max = MAX_TOKENS_PER_ENTRY): number {
   if (value == null) return 0;
   if (typeof value !== 'number' || !Number.isInteger(value) || value < 0 || value > max) {
-    throw badRequest(`${field}: целое число от 0 до ${max}`);
+    throw badRequest(t('{v0}: целое число от 0 до {v1}', { v0: field, v1: max }));
   }
   return value;
 }
@@ -75,9 +76,9 @@ const MAX_NOTE_CHARS = 500;
 
 function trimmed(value: unknown, max: number, field: string): string {
   if (value == null) return '';
-  if (typeof value !== 'string') throw badRequest(`${field}: строка`);
+  if (typeof value !== 'string') throw badRequest(t('{v0}: строка', { v0: field }));
   const s = value.trim();
-  if (s.length > max) throw badRequest(`${field}: не длиннее ${max} символов`);
+  if (s.length > max) throw badRequest(t('{v0}: не длиннее {v1} символов', { v0: field, v1: max }));
   return s;
 }
 

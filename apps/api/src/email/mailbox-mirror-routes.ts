@@ -9,6 +9,7 @@ import {
   removeMailboxMirror, mirrorMessages, mirrorMessage, setMirrorRead, mirrorAttachment,
 } from './mailbox-mirrors.js';
 import { connectMailboxForViewing, imapServerHint } from './mailbox-mirror-connect.js';
+import { t } from '@avateam/shared';
 
 export const mailboxMirrorRouter: express.Router = express.Router();
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) =>
@@ -71,10 +72,10 @@ mailboxMirrorRouter.put('/mail/mirrors/:id/messages/:messageId/read', wrap(async
 mailboxMirrorRouter.get('/mail/mirrors/:id/messages/:messageId/attachments/:attachmentId/download', wrap(async (req,res) => {
   const a = await mirrorAttachment(viewerOf(req), idSchema.parse(req.params.id),
     idSchema.parse(req.params.messageId), idSchema.parse(req.params.attachmentId),auditOf(req));
-  if (!a.storageKey) { res.status(410).json({ error: 'Содержимое вложения недоступно' }); return; }
+  if (!a.storageKey) { res.status(410).json({ error: t('Содержимое вложения недоступно') }); return; }
   let body: Buffer;
   try { body = await readStored(a.storageKey); }
-  catch { res.status(410).json({ error: 'Содержимое вложения недоступно' }); return; }
+  catch { res.status(410).json({ error: t('Содержимое вложения недоступно') }); return; }
   res.setHeader('Content-Type','application/octet-stream');
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Content-Disposition',`attachment; filename*=UTF-8''${encodeURIComponent(a.filename)}`);

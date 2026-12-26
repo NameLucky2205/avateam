@@ -29,17 +29,18 @@ import { CATEGORY_LABELS } from './mail-filters';
 import { folderMeta } from './mail-types';
 import { moveTargetsExcept } from './mail-labels';
 import { openPromptDialog } from '@/lib/confirm-dialog';
+import { t } from '@/i18n';
 
 const props = defineProps<{ thread: MailThread; labels: MailLabel[] }>();
 const mail = useMail();
 
 async function createPersonalShelf(): Promise<void> {
   const raw = await openPromptDialog({
-    title: 'Новая метка',
-    message: 'Введите название новой метки:',
-    placeholder: 'Название метки',
+    title: t('Новая метка'),
+    message: t('Введите название новой метки:'),
+    placeholder: t('Название метки'),
     required: true,
-    confirmLabel: 'Создать',
+    confirmLabel: t('Создать'),
   });
   const name = raw?.trim();
   if (name) void mail.createLabel(name, '#3b82f6');
@@ -74,11 +75,9 @@ const senderEmail = (): string => props.thread.last.email;
         class="z-[var(--z-popover,70)] min-w-48 overflow-hidden rounded-popover border border-border bg-popover p-1 text-popover-foreground shadow-popover"
       >
         <ContextMenuItem class="ctx-item" @select="emit('open')">
-          <MailOpen class="size-4 opacity-70" /> Открыть
-        </ContextMenuItem>
+          <MailOpen class="size-4 opacity-70" /> {{ t('Открыть') }} </ContextMenuItem>
         <ContextMenuItem class="ctx-item" @select="emit('open-full')">
-          <ExternalLink class="size-4 opacity-70" /> Открыть в окне
-        </ContextMenuItem>
+          <ExternalLink class="size-4 opacity-70" /> {{ t('Открыть в окне') }} </ContextMenuItem>
 
         <ContextMenuSeparator class="ctx-sep" />
 
@@ -87,21 +86,17 @@ const senderEmail = (): string => props.thread.last.email;
           class="ctx-item"
           @select="emit('act', 'read')"
         >
-          <MailOpen class="size-4 opacity-70" /> Прочитано
-        </ContextMenuItem>
+          <MailOpen class="size-4 opacity-70" /> {{ t('Прочитано') }} </ContextMenuItem>
         <ContextMenuItem v-else class="ctx-item" @select="emit('act', 'unread')">
-          <Mail class="size-4 opacity-70" /> Непрочитано
-        </ContextMenuItem>
+          <Mail class="size-4 opacity-70" /> {{ t('Непрочитано') }} </ContextMenuItem>
         <ContextMenuItem
           v-if="!thread.starred"
           class="ctx-item"
           @select="emit('act', 'star')"
         >
-          <Star class="size-4 opacity-70" /> Закрепить сверху
-        </ContextMenuItem>
+          <Star class="size-4 opacity-70" /> {{ t('Закрепить сверху') }} </ContextMenuItem>
         <ContextMenuItem v-else class="ctx-item" @select="emit('act', 'unstar')">
-          <StarOff class="size-4 opacity-70" /> Открепить
-        </ContextMenuItem>
+          <StarOff class="size-4 opacity-70" /> {{ t('Открепить') }} </ContextMenuItem>
 
         <ContextMenuSeparator class="ctx-sep" />
 
@@ -109,7 +104,7 @@ const senderEmail = (): string => props.thread.last.email;
         <ContextMenuSub>
           <ContextMenuSubTrigger class="ctx-item">
             <Inbox class="size-4 opacity-70" />
-            <span class="flex-1">Положить на полку</span>
+            <span class="flex-1">{{ t('Положить на полку') }}</span>
             <ChevronRight class="size-3.5 opacity-60" />
           </ContextMenuSubTrigger>
           <ContextMenuPortal>
@@ -121,15 +116,14 @@ const senderEmail = (): string => props.thread.last.email;
                 :key="c.value"
                 class="ctx-item"
                 @select="emit('shelve', c.value)"
-              >{{ c.label }}</ContextMenuItem>
+              >{{ t(c.label) }}</ContextMenuItem>
               <ContextMenuSeparator v-if="labels.length" class="ctx-sep" />
-              <ContextMenuLabel v-if="labels.length" class="ctx-label">Метки</ContextMenuLabel>
+              <ContextMenuLabel v-if="labels.length" class="ctx-label">{{ t('Метки') }}</ContextMenuLabel>
               <ContextMenuItem v-for="l in labels" :key="`one-label-${l.id}`" class="ctx-item" @select="emit('label-one', l.id)">{{ l.name }}</ContextMenuItem>
-              <ContextMenuItem class="ctx-item" @select="createPersonalShelf">+ Создать метку</ContextMenuItem>
+              <ContextMenuItem class="ctx-item" @select="createPersonalShelf">{{ t('+ Создать метку') }}</ContextMenuItem>
               <ContextMenuSeparator class="ctx-sep" />
               <ContextMenuItem class="ctx-item" @select="emit('shelve', null)">
-                <Wand2 class="size-4 opacity-70" /> Определять автоматически
-              </ContextMenuItem>
+                <Wand2 class="size-4 opacity-70" /> {{ t('Определять автоматически') }} </ContextMenuItem>
             </ContextMenuSubContent>
           </ContextMenuPortal>
         </ContextMenuSub>
@@ -138,15 +132,14 @@ const senderEmail = (): string => props.thread.last.email;
         <ContextMenuSub>
           <ContextMenuSubTrigger class="ctx-item">
             <Filter class="size-4 opacity-70" />
-            <span class="flex-1">Всегда класть в полку</span>
+            <span class="flex-1">{{ t('Всегда класть в полку') }}</span>
             <ChevronRight class="size-3.5 opacity-60" />
           </ContextMenuSubTrigger>
           <ContextMenuPortal>
             <ContextMenuSubContent
               class="z-[var(--z-popover,70)] min-w-48 overflow-hidden rounded-popover border border-border bg-popover p-1 text-popover-foreground shadow-popover"
             >
-              <ContextMenuLabel class="ctx-label">
-                Все письма от {{ senderEmail() }}
+              <ContextMenuLabel class="ctx-label"> {{ t('Все письма от') }} {{ senderEmail() }}
               </ContextMenuLabel>
               <ContextMenuSeparator class="ctx-sep" />
               <ContextMenuItem
@@ -154,12 +147,12 @@ const senderEmail = (): string => props.thread.last.email;
                 :key="c.value"
                 class="ctx-item"
                 @select="emit('rule', { email: senderEmail(), category: c.value })"
-              >{{ c.label }}</ContextMenuItem>
+              >{{ t(c.label) }}</ContextMenuItem>
               <ContextMenuSeparator v-if="labels.length" class="ctx-sep" />
-              <ContextMenuLabel v-if="labels.length" class="ctx-label">Метки</ContextMenuLabel>
+              <ContextMenuLabel v-if="labels.length" class="ctx-label">{{ t('Метки') }}</ContextMenuLabel>
               <ContextMenuItem v-for="l in labels" :key="`rule-label-${l.id}`" class="ctx-item" @select="emit('label-rule', { email: senderEmail(), labelId: l.id })">{{ l.name }}</ContextMenuItem>
               <ContextMenuSeparator class="ctx-sep" />
-              <ContextMenuItem class="ctx-item" @select="createPersonalShelf">+ Создать метку</ContextMenuItem>
+              <ContextMenuItem class="ctx-item" @select="createPersonalShelf">{{ t('+ Создать метку') }}</ContextMenuItem>
             </ContextMenuSubContent>
           </ContextMenuPortal>
         </ContextMenuSub>
@@ -167,7 +160,7 @@ const senderEmail = (): string => props.thread.last.email;
         <ContextMenuSub>
           <ContextMenuSubTrigger class="ctx-item">
             <FolderInput class="size-4 opacity-70" />
-            <span class="flex-1">Переместить</span>
+            <span class="flex-1">{{ t('Переместить') }}</span>
             <ChevronRight class="size-3.5 opacity-60" />
           </ContextMenuSubTrigger>
           <ContextMenuPortal>
@@ -190,13 +183,12 @@ const senderEmail = (): string => props.thread.last.email;
         <ContextMenuSeparator class="ctx-sep" />
 
         <ContextMenuItem class="ctx-item" @select="emit('act', 'archive')">
-          <Archive class="size-4 opacity-70" /> В архив
-        </ContextMenuItem>
+          <Archive class="size-4 opacity-70" /> {{ t('В архив') }} </ContextMenuItem>
         <ContextMenuItem
           class="ctx-item text-destructive"
           @select="emit('act', 'trash')"
         >
-          <Trash2 class="size-4" /> {{ inTrash ? 'Удалить навсегда' : 'В корзину' }}
+          <Trash2 class="size-4" /> {{ inTrash ? t('Удалить навсегда') : t('В корзину') }}
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenuPortal>

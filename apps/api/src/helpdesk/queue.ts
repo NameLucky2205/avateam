@@ -8,10 +8,9 @@
  * оператору с наименьшей нагрузкой (distribution.ts).
  */
 import type pg from 'pg';
-import { formatReaction, reactionSeconds } from '@avateam/shared';
+import { formatReaction, isValidTimezone, reactionSeconds, t } from '@avateam/shared';
 import { tx } from '../db.js';
 import { log } from '../logger.js';
-import { isValidTimezone } from '@avateam/shared';
 import { accountId } from '../metamodel.js';
 import { notify, notifyMany } from '../notifications.js';
 import { setStatusInTransaction } from '../records.js';
@@ -117,7 +116,7 @@ async function autoAssign(c: pg.PoolClient, acc: number, ticket: TicketRef, oper
   );
   await logSystem(c, ticket.recordId, null, `назначен исполнитель: ${await userName(c, userId)} (автораспределение)`,
     { kind: 'assignee', action: 'added', userId, role: 'assignee', auto: true, routingRule: route.ruleId });
-  await notify(acc, userId, 'assigned', `Вам назначено обращение №${ticket.recordId}: «${ticket.title}»`, ticket.recordId, c);
+  await notify(acc, userId, 'assigned', t('Вам назначено обращение №{id}: «{title}»', { id: ticket.recordId, title: ticket.title }), ticket.recordId, c);
   return userId;
 }
 
@@ -165,7 +164,7 @@ export async function routeNewTicket(c: pg.PoolClient, acc: number, ticket: Tick
   if (mode === 'auto') {
     const assignee = await autoAssign(c, acc, ticket, operators);
     if (assignee != null) return assignee;
-    await notifyMany(acc, operators, 'ticket_new', `Новое обращение №${ticket.recordId}: «${ticket.title}»`,
+    await notifyMany(acc, operators, 'ticket_new', t('Новое обращение №{id}: «{title}»', { id: ticket.recordId, title: ticket.title }),
       ticket.recordId, c);
     return null;
   }
@@ -174,7 +173,7 @@ export async function routeNewTicket(c: pg.PoolClient, acc: number, ticket: Tick
   const route = context ? routingCandidates(settings, context, operators) : { ids: operators, ruleId: null, responsibleId: null };
   await applyRoutingResponsible(c, acc, ticket.recordId, route);
   const recipients = route.ids.length ? route.ids : operators;
-  await notifyMany(acc, recipients, 'ticket_new', `Новое обращение №${ticket.recordId}: «${ticket.title}»`,
+  await notifyMany(acc, recipients, 'ticket_new', t('Новое обращение №{id}: «{title}»', { id: ticket.recordId, title: ticket.title }),
     ticket.recordId, c);
   return null;
 }
@@ -232,7 +231,7 @@ export async function onClientMessage(c: pg.PoolClient, acc: number, recordId: n
   const assignees = await assigneeIdsOf(c, recordId);
   const recipients = assignees.length ? assignees : await lineOperators(c, acc, recordId);
   await notifyMany(acc, await withoutUnread(c, acc, recordId, recipients), 'client_message',
-    `Клиент написал в обращение №${recordId}: «${preview(text)}»`, recordId, c);
+    t('Клиент написал в обращение №{id}: «{preview}»', { id: recordId, preview: preview(text) }), recordId, c);
 }
 
 export interface TakeResult {

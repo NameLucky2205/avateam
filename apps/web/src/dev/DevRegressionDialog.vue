@@ -16,6 +16,7 @@ import { Bug, RotateCcw } from '@/components/icons';
 import DevSelect from './DevSelect.vue';
 import { releaseOption } from './product-release';
 import { SEVERITY_OPTIONS } from './intake-rows';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   open: boolean;
@@ -41,19 +42,19 @@ const loadingReleases = ref(false);
 const submitting = ref(false);
 
 const releaseOptions = computed<Array<{ value: number | null; label: string }>>(() => [
-  { value: null, label: 'Не указывать релиз' },
+  { value: null, label: t('Не указывать релиз') },
   ...releases.value.map((r) => ({ value: r.id, label: releaseOption(r) })),
 ]);
 
-const severitySelectOptions = SEVERITY_OPTIONS.filter((o) => o.value !== '');
+const severitySelectOptions = SEVERITY_OPTIONS.filter((o) => o.value !== '').map((o) => ({ ...o, label: t(o.label) }));
 const destinationOptions: ReadonlyArray<{ value: 'intake' | 'backlog'; label: string }> = [
-  { value: 'intake', label: 'В «Разбор» (входящие)' },
-  { value: 'backlog', label: 'Сразу в «Бэклог»' },
+  { value: 'intake', label: t('В «Разбор» (входящие)') },
+  { value: 'backlog', label: t('Сразу в «Бэклог»') },
 ];
 
 async function initForm(): Promise<void> {
   mode.value = 'create_bug';
-  title.value = `Регрессия: ${props.taskTitle}`.slice(0, 500);
+  title.value = t('Регрессия: {v0}', { v0: props.taskTitle }).slice(0, 500);
   description.value = '';
   severity.value = 'high';
   destination.value = 'intake';
@@ -112,18 +113,18 @@ async function submit(): Promise<void> {
     if (result.mode === 'reopen') {
       toast.success(
         result.brokenInReleaseName
-          ? `Задача переоткрыта (сломалось в релизе ${result.brokenInReleaseName})`
-          : 'Задача переоткрыта как регрессия',
+          ? t('Задача переоткрыта (сломалось в релизе {v0})', { v0: result.brokenInReleaseName })
+          : t('Задача переоткрыта как регрессия'),
       );
     } else {
       toast.success(
         result.brokenInReleaseName
-          ? `Заведён баг #${result.recordId} (сломалось в релизе ${result.brokenInReleaseName})`
-          : `Заведён баг #${result.recordId}`,
+          ? t('Заведён баг #{v0} (сломалось в релизе {v1})', { v0: result.recordId, v1: result.brokenInReleaseName })
+          : t('Заведён баг #{v0}', { v0: result.recordId }),
       );
     }
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось зафиксировать регрессию');
+    toast.error(e instanceof Error ? e.message : t('Не удалось зафиксировать регрессию'));
   } finally {
     submitting.value = false;
   }
@@ -134,14 +135,12 @@ async function submit(): Promise<void> {
   <Dialog :open="open" @update:open="(v) => emit('update:open', v)">
     <DialogContent class="sm:max-w-md">
       <DialogHeader>
-        <DialogTitle>Сломалось в релизе</DialogTitle>
-        <DialogDescription>
-          Зафиксируйте регрессию: новый баг запомнит релиз, который его сломал, и свяжется с этой задачей.
-        </DialogDescription>
+        <DialogTitle>{{ t('Сломалось в релизе') }}</DialogTitle>
+        <DialogDescription> {{ t('Зафиксируйте регрессию: новый баг запомнит релиз, который его сломал, и свяжется с этой задачей.') }} </DialogDescription>
       </DialogHeader>
 
       <form class="space-y-3" data-test="regression-dialog" @submit.prevent="submit">
-        <div class="grid grid-cols-2 gap-2" role="group" aria-label="Способ фиксации регрессии">
+        <div class="grid grid-cols-2 gap-2" role="group" :aria-label="t('Способ фиксации регрессии')">
           <Button
             type="button"
             variant="outline"
@@ -152,8 +151,7 @@ async function submit(): Promise<void> {
             class="gap-1.5 px-2.5 text-xs [&_svg:not(.v5b-glass-icon)]:size-3.5"
             @click="mode = 'create_bug'"
           >
-            <Bug class="size-3.5 shrink-0" aria-hidden="true" /> Завести новый баг
-          </Button>
+            <Bug class="size-3.5 shrink-0" aria-hidden="true" /> {{ t('Завести новый баг') }} </Button>
           <Button
             type="button"
             variant="outline"
@@ -164,20 +162,17 @@ async function submit(): Promise<void> {
             class="gap-1.5 px-2.5 text-xs [&_svg:not(.v5b-glass-icon)]:size-3.5"
             @click="mode = 'reopen'"
           >
-            <RotateCcw class="size-3.5 shrink-0" aria-hidden="true" /> Переоткрыть задачу
-          </Button>
+            <RotateCcw class="size-3.5 shrink-0" aria-hidden="true" /> {{ t('Переоткрыть задачу') }} </Button>
         </div>
 
         <div class="space-y-1.5">
-          <label class="block text-xs font-medium text-foreground">
-            Релиз, в котором сломалось
-            <span v-if="detectedReleaseName" class="font-normal text-muted-foreground"> · подставлен автоматически</span>
+          <label class="block text-xs font-medium text-foreground"> {{ t('Релиз, в котором сломалось') }} <span v-if="detectedReleaseName" class="font-normal text-muted-foreground"> {{ t('· подставлен автоматически') }}</span>
           </label>
           <DevSelect
             v-model="releaseId"
             :options="releaseOptions"
             :disabled="loadingReleases"
-            aria-label="Релиз, в котором сломалось"
+            :aria-label="t('Релиз, в котором сломалось')"
             data-test="regression-release-select"
             class="h-8 w-full border-control bg-background px-2.5 text-xs"
           />
@@ -185,33 +180,33 @@ async function submit(): Promise<void> {
 
         <template v-if="mode === 'create_bug'">
           <div class="space-y-1.5">
-            <label for="regression-title" class="block text-xs font-medium text-foreground">Заголовок бага</label>
+            <label for="regression-title" class="block text-xs font-medium text-foreground">{{ t('Заголовок бага') }}</label>
             <Input
               id="regression-title"
               v-model="title"
               maxlength="500"
-              placeholder="Что именно сломалось"
+              :placeholder="t('Что именно сломалось')"
               data-test="regression-title-input"
             />
           </div>
 
           <div class="grid grid-cols-2 gap-2">
             <div class="space-y-1.5">
-              <label class="block text-xs font-medium text-foreground">Серьёзность</label>
+              <label class="block text-xs font-medium text-foreground">{{ t('Серьёзность') }}</label>
               <DevSelect
                 v-model="severity"
                 :options="severitySelectOptions"
-                aria-label="Серьёзность бага"
+                :aria-label="t('Серьёзность бага')"
                 data-test="regression-severity-select"
                 class="h-8 w-full border-control bg-background px-2.5 text-xs"
               />
             </div>
             <div class="space-y-1.5">
-              <label class="block text-xs font-medium text-foreground">Куда положить</label>
+              <label class="block text-xs font-medium text-foreground">{{ t('Куда положить') }}</label>
               <DevSelect
                 v-model="destination"
                 :options="destinationOptions"
-                aria-label="Куда положить баг"
+                :aria-label="t('Куда положить баг')"
                 data-test="regression-dest-select"
                 class="h-8 w-full border-control bg-background px-2.5 text-xs"
               />
@@ -220,22 +215,22 @@ async function submit(): Promise<void> {
         </template>
 
         <div class="space-y-1.5">
-          <label for="regression-desc" class="block text-xs font-medium text-foreground">Описание / шаги воспроизведения</label>
+          <label for="regression-desc" class="block text-xs font-medium text-foreground">{{ t('Описание / шаги воспроизведения') }}</label>
           <textarea
             id="regression-desc"
             v-model="description"
             rows="3"
             maxlength="4000"
-            placeholder="Опишите, как проявляется поломка"
+            :placeholder="t('Опишите, как проявляется поломка')"
             data-test="regression-description-input"
             class="w-full rounded-md border border-control bg-background px-2.5 py-1.5 text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:focus-ring"
           />
         </div>
 
         <DialogFooter>
-          <Button type="button" variant="ghost" size="default" :disabled="submitting" @click="emit('update:open', false)">Отмена</Button>
+          <Button type="button" variant="ghost" size="default" :disabled="submitting" @click="emit('update:open', false)">{{ t('Отмена') }}</Button>
           <Button type="submit" variant="default" size="default" :disabled="submitting" data-test="regression-submit">
-            {{ submitting ? 'Сохраняем…' : (mode === 'reopen' ? 'Переоткрыть задачу' : 'Создать баг') }}
+            {{ submitting ? t('Сохраняем…') : (mode === 'reopen' ? t('Переоткрыть задачу') : t('Создать баг')) }}
           </Button>
         </DialogFooter>
       </form>

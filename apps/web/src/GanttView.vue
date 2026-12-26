@@ -14,6 +14,7 @@ import { Badge } from '@/components/ui/badge';
 import { RefreshCw, CalendarOff, GanttChartSquare } from '@/components/icons';
 import { priorityDef, priorityOf } from './tasks/task-meta';
 import { nestByParent, placeBar, type BarPlacement } from './gantt-model';
+import { t, intlLocale } from '@/i18n';
 
 // ---- props ----
 const props = defineProps<{ objectTypeKey: string; teamId?: number | null; filter?: FilterConditions }>();
@@ -30,10 +31,10 @@ const MAX_DAYS = 120; // верхняя граница окна; шире — к
 const PAD_DAYS = 3; // запас по краям диапазона
 const NAME_COL_WIDTH = 220; // px фиксированной левой колонки
 const MONTHS = [
-  'янв', 'фев', 'мар', 'апр', 'май', 'июн',
-  'июл', 'авг', 'сен', 'окт', 'ноя', 'дек',
+  t('янв'), t('фев'), t('мар'), t('апр'), t('май'), t('июн'),
+  t('июл'), t('авг'), t('сен'), t('окт'), t('ноя'), t('дек'),
 ] as const;
-const WEEKDAYS_SHORT = ['вс', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'] as const;
+const WEEKDAYS_SHORT = [t('вс'), t('пн'), t('вт'), t('ср'), t('чт'), t('пт'), t('сб')] as const;
 
 // ---- состояние ----
 const records = ref<RecordRow[]>([]);
@@ -287,7 +288,7 @@ function barSurfaceStyle(bar: GanttBar): Record<string, string> {
 
 /** «01.01.2020» — дата у стрелки «срок за краем шкалы». */
 function shortDay(d: Date): string {
-  return d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return d.toLocaleDateString(intlLocale(), { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
 // ---- оверлей стрелок-зависимостей ----
@@ -374,15 +375,15 @@ function subtitle(r: RecordRow): string {
   const who = r.assignees[0]?.name ?? '';
   const st = r.statusName ?? '';
   if (who && st) return `${who} · ${st}`;
-  return who || st || 'без исполнителя';
+  return who || st || t('без исполнителя');
 }
 
 // подсказка по полосе: диапазон дат
 function barTitle(bar: GanttBar): string {
   const fmt = (d: Date): string =>
     `${WEEKDAYS_SHORT[d.getDay()] ?? ''} ${d.getDate()} ${MONTHS[d.getMonth()] ?? ''}`;
-  const title = bar.record.title || '(без названия)';
-  if (!bar.hasDates) return `${title} · без срока`;
+  const title = bar.record.title || t('(без названия)');
+  if (!bar.hasDates) return t('{v0} · без срока', { v0: title });
   return `${title} · ${fmt(bar.start)} → ${fmt(bar.end)}`;
 }
 
@@ -397,7 +398,7 @@ async function load(): Promise<void> {
     // Без статусов фильтр «открытые/закрытые» уходит неполным, без связей не
     // видно стрелок зависимостей — экран рисуем, но говорим, чего на нём нет.
     const parts = partialLoad();
-    const meta = await parts.part(api.objectType(props.objectTypeKey), null, 'статусы для фильтра');
+    const meta = await parts.part(api.objectType(props.objectTypeKey), null, t('статусы для фильтра'));
     if (generation !== requestGeneration) return;
     statuses.value = meta?.statuses ?? [];
     const [recs, lns] = await Promise.all([
@@ -407,7 +408,7 @@ async function load(): Promise<void> {
         filter: props.filter,
         ctx: dslContextOf(currentUser.value?.id, statuses.value),
       })),
-      parts.part(api.ganttLinks(props.objectTypeKey), [] as GanttLink[], 'связи между задачами'),
+      parts.part(api.ganttLinks(props.objectTypeKey), [] as GanttLink[], t('связи между задачами')),
     ]);
     if (generation !== requestGeneration) return;
     const partsMessage = parts.message();
@@ -417,7 +418,7 @@ async function load(): Promise<void> {
     truncated.value = recs.truncated;
     links.value = lns;
   } catch (e) {
-    if (generation === requestGeneration) error.value = e instanceof Error ? e.message : 'Не удалось загрузить диаграмму';
+    if (generation === requestGeneration) error.value = e instanceof Error ? e.message : t('Не удалось загрузить диаграмму');
   } finally {
     if (generation === requestGeneration) loading.value = false;
   }
@@ -449,40 +450,33 @@ watch(taskScopeKey, () => {
         <span class="grid size-8 place-items-center rounded-lg bg-primary/10 text-primary">
           <GanttChartSquare class="size-4" />
         </span>
-        <h2 class="text-xl font-bold tracking-tight text-foreground">Диаграмма Ганта</h2>
+        <h2 class="text-xl font-bold tracking-tight text-foreground">{{ t('Диаграмма Ганта') }}</h2>
       </div>
 
-      <span v-if="loading" class="text-sm text-muted-foreground">загрузка…</span>
+      <span v-if="loading" class="text-sm text-muted-foreground">{{ t('загрузка…') }}</span>
       <Badge v-if="undatedCount" variant="secondary" class="gap-1 font-normal text-muted-foreground">
-        <CalendarOff class="size-3" /> {{ undatedCount }} без срока
-      </Badge>
+        <CalendarOff class="size-3" /> {{ undatedCount }} {{ t('без срока') }} </Badge>
       <!-- Набор упёрся в потолок догрузки: честно говорим, что показано не всё
            (та же подпись, что в календаре), иначе часть выдаётся за целое. -->
       <Badge
         v-if="truncated"
         variant="secondary"
         class="gap-1 font-normal text-status-warning-fg"
-        title="Фильтры и группировка на экране работают только по загруженным записям — сузьте выборку панелью слева."
-      >
-        показаны первые {{ records.length }} из {{ total }}
+        :title="t('Фильтры и группировка на экране работают только по загруженным записям — сузьте выборку панелью слева.')"
+      > {{ t('показаны первые') }} {{ records.length }} {{ t('из') }} {{ total }}
       </Badge>
 
       <!-- легенда видов зависимостей -->
       <div v-if="hasDependencyLinks" class="flex items-center gap-3 text-[11px] text-muted-foreground">
         <span class="flex items-center gap-1.5">
-          <span class="h-0.5 w-4 rounded-full" :style="{ background: LINK_COLORS.depends }"></span>
-          зависит от
-        </span>
+          <span class="h-0.5 w-4 rounded-full" :style="{ background: LINK_COLORS.depends }"></span> {{ t('зависит от') }} </span>
         <span class="flex items-center gap-1.5">
-          <span class="h-0.5 w-4 rounded-full" :style="{ background: LINK_COLORS.blocks }"></span>
-          блокирует
-        </span>
+          <span class="h-0.5 w-4 rounded-full" :style="{ background: LINK_COLORS.blocks }"></span> {{ t('блокирует') }} </span>
       </div>
 
       <div class="flex-1"></div>
       <Button variant="outline" size="sm" class="h-8" :disabled="loading" @click="load">
-        <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" /> Обновить
-      </Button>
+        <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" /> {{ t('Обновить') }} </Button>
     </header>
 
     <div
@@ -499,7 +493,7 @@ watch(taskScopeKey, () => {
     >
       <div class="flex flex-col items-center gap-2 text-muted-foreground">
         <GanttChartSquare class="size-8 opacity-40" />
-        <p class="text-sm">Нет записей для отображения</p>
+        <p class="text-sm">{{ t('Нет записей для отображения') }}</p>
       </div>
     </div>
 
@@ -516,9 +510,7 @@ watch(taskScopeKey, () => {
               class="sticky left-0 z-30 shrink-0 border-r border-border bg-sidebar px-3 py-2"
               :style="{ width: NAME_COL_WIDTH + 'px' }"
             >
-              <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                Запись
-              </div>
+              <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('Запись') }} </div>
             </div>
 
             <!-- даты -->
@@ -617,17 +609,17 @@ watch(taskScopeKey, () => {
                 size="sm"
                 class="sticky left-0 z-10 flex h-full shrink-0 flex-col items-stretch justify-center gap-0.5 rounded-none border-0 border-r border-border bg-card px-3 py-0 text-left font-normal transition-colors hover:bg-muted/40 group-hover:bg-muted/40 focus-visible:focus-ring-inset motion-safe:active:translate-y-0"
                 :style="{ width: NAME_COL_WIDTH + 'px', paddingLeft: `${12 + bar.depth * 14}px` }"
-                :title="bar.record.title || '(без названия)'"
+                :title="bar.record.title || t('(без названия)')"
                 @click="openRecord(bar.record)"
               >
                 <span class="flex items-center gap-1.5">
-                  <span v-if="bar.depth" class="shrink-0 text-[11px] text-muted-foreground" aria-label="Подзадача">↳</span>
+                  <span v-if="bar.depth" class="shrink-0 text-[11px] text-muted-foreground" :aria-label="t('Подзадача')">↳</span>
                   <span
                     class="size-2 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)]"
                     :style="{ background: bar.color }"
                   ></span>
                   <span class="min-w-0 flex-1 truncate text-sm font-medium leading-tight text-foreground">
-                    {{ bar.record.title || '(без названия)' }}
+                    {{ bar.record.title || t('(без названия)') }}
                   </span>
                 </span>
                 <span class="truncate pl-3.5 text-[11px] leading-tight text-muted-foreground">
@@ -658,12 +650,12 @@ watch(taskScopeKey, () => {
                   v-if="bar.hasDates && placementOf(bar).kind === 'before'"
                   class="absolute top-1/2 left-1 z-[1] -translate-y-1/2 select-none rounded bg-card/90 px-1 text-[11px] font-medium"
                   :class="bar.overdue ? 'text-destructive' : 'text-muted-foreground'"
-                  :title="`${barTitle(bar)} — раньше начала шкалы`"
-                >← срок {{ shortDay(bar.end) }}</div>
+                  :title="t('{v0} — раньше начала шкалы', { v0: barTitle(bar) })"
+                >{{ t('← срок') }} {{ shortDay(bar.end) }}</div>
                 <div
                   v-else-if="bar.hasDates && placementOf(bar).kind === 'after'"
                   class="absolute top-1/2 right-1 z-[1] -translate-y-1/2 select-none rounded bg-card/90 px-1 text-[11px] font-medium text-muted-foreground"
-                  :title="`${barTitle(bar)} — позже конца шкалы`"
+                  :title="t('{v0} — позже конца шкалы', { v0: barTitle(bar) })"
                 >{{ shortDay(bar.start) }} →</div>
 
                 <!-- полоса записи -->
@@ -679,7 +671,7 @@ watch(taskScopeKey, () => {
                   :title="barTitle(bar)"
                 >
                   <span class="truncate text-[11px] font-medium leading-none text-foreground">
-                    {{ bar.record.title || '(без названия)' }}
+                    {{ bar.record.title || t('(без названия)') }}
                   </span>
                 </div>
 
@@ -688,9 +680,7 @@ watch(taskScopeKey, () => {
                   v-else
                   class="absolute top-1/2 left-2 -translate-y-1/2 select-none text-[11px] italic text-muted-foreground"
                   :title="barTitle(bar)"
-                >
-                  без срока
-                </div>
+                > {{ t('без срока') }} </div>
               </div>
             </div>
           </div>

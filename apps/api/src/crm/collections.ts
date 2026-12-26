@@ -1,4 +1,4 @@
-import { isIssuedInvoice, isLegacyOnecInvoice, receivableAge, agingSummary, type ReceivableInvoice, type WorkflowHomeCase, remainingReceivable, zonedDateStart, zonedParts, type WorkflowHomeInvoice, type WorkflowInvoice } from '@avateam/shared';
+import { intlLocale, isIssuedInvoice, isLegacyOnecInvoice, receivableAge, agingSummary, type ReceivableInvoice, type WorkflowHomeCase, remainingReceivable, zonedDateStart, zonedParts, type WorkflowHomeInvoice, type WorkflowInvoice } from '@avateam/shared';
 import { pool, tx, type Db } from '../db.js';
 import { CAN_BE_ASSIGNEE_SQL } from '../assignee-validation.js';
 import { accountId, accountTimezone } from '../metamodel.js';
@@ -61,7 +61,7 @@ function deadline(raw: string | undefined, timezone: string): string {
   return new Date(zonedDateStart(timezone, nextDay.getUTCFullYear(), nextDay.getUTCMonth() + 1, nextDay.getUTCDate()).getTime() - 60000).toISOString();
 }
 export function collectionLetter(stage: string, number: string, remaining: number, currency: string): { subject: string; text: string } {
-  const amount = remaining.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+  const amount = remaining.toLocaleString(intlLocale(), { maximumFractionDigits: 2 });
   const subject = `${stage === 'claim' ? 'Претензия по оплате' : stage === 'court' ? 'Урегулирование задолженности' : 'Напоминание об оплате'} счёта № ${number}`;
   return { subject, text: `Добрый день!\n\nПо нашим данным, по счёту № ${number} остаётся задолженность ${amount} ${currency}. Просим проверить оплату и сообщить планируемую дату погашения. Если платёж уже выполнен, направьте подтверждение для сверки.\n\n${stage === 'claim' ? 'Просим письменно ответить на обращение. Условия и срок оплаты необходимо сверить с договором перед отправкой претензии.\n\n' : ''}Спасибо!` };
 }

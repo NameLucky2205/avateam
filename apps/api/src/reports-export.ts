@@ -3,6 +3,7 @@
 // Чистые функции над готовым ReportResult — считает по-прежнему runReport, а
 // здесь только раскладка. Поэтому и файл, и письмо показывают ровно те числа,
 // что и экран: второго места, где отчёт «пересчитывается», не появляется.
+import { formatNumber, t } from '@avateam/shared';
 import { toCsv } from './import-export.js';
 import { CSV_DELIMITER } from './record-csv.js';
 import type { ReportResult } from './reports.js';
@@ -13,8 +14,6 @@ export interface ReportExportTitles {
   /** Пусто у одномерного отчёта. */
   columnsTitle?: string;
 }
-
-const NF = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
 
 /**
  * Число в текст для файла: без разделителей групп — иначе Excel не разберёт.
@@ -27,7 +26,7 @@ function num(v: number | null): string {
 
 /** Число в текст для письма: человеку, с разделителями. */
 function pretty(v: number | null): string {
-  return v == null ? '—' : NF.format(v);
+  return v == null ? '—' : formatNumber(v, { maximumFractionDigits: 2 });
 }
 
 /**
@@ -37,22 +36,23 @@ function pretty(v: number | null): string {
 export function reportToRows(
   result: ReportResult, titles: ReportExportTitles, fmt: (v: number | null) => string
 ): string[][] {
+  const totalLabel = t('Итого');
   const pivot = result.pivot;
   if (!pivot) {
     return [
       [titles.rowsTitle, result.metricLabel],
       ...result.rows.map((r) => [r.label, fmt(r.value)]),
-      ['Итого', fmt(result.total)],
+      [totalLabel, fmt(result.total)],
     ];
   }
 
-  const header = [titles.rowsTitle, ...pivot.columns.map((c) => c.label), 'Итого'];
+  const header = [titles.rowsTitle, ...pivot.columns.map((c) => c.label), totalLabel];
   const body = pivot.rows.map((r) => [
     r.label,
     ...r.values.map((v) => fmt(v)),
     fmt(r.total),
   ]);
-  const footer = ['Итого', ...pivot.columns.map((c) => fmt(c.total)), fmt(pivot.grandTotal)];
+  const footer = [totalLabel, ...pivot.columns.map((c) => fmt(c.total)), fmt(pivot.grandTotal)];
   return [header, ...body, footer];
 }
 

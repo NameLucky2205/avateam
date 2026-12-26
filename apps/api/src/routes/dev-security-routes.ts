@@ -19,6 +19,7 @@ import { sectionAllowed, sectionsOfUser } from '../sections.js';
 import { safeEqual } from '../security/inbound-guard.js';
 import { makeLimiter } from '../security/rate-limit.js';
 import { createApiRouter, recordIdSchema, wrap } from './shared.js';
+import { t } from '@avateam/shared';
 
 export const devSecurityIngestRouter = createApiRouter();
 export const devSecurityRouter = createApiRouter();
@@ -150,7 +151,7 @@ devSecurityIngestRouter.post('/dev/security/vulnerabilities/ingest', ingestLimit
       res.status(401).json({ error: KEY_EXPIRED_MESSAGE });
       return;
     }
-    res.status(401).json({ error: 'Требуется вход, MCP-ключ или CI-токен' });
+    res.status(401).json({ error: t('Требуется вход, MCP-ключ или CI-токен') });
     return;
   }
 

@@ -4,6 +4,7 @@ import { Loader2 } from '@/components/icons';
 import { api, type OfficePreview, type RecordAttachment } from '../api';
 import { previewKind } from './attachment-browser';
 import AttachmentImage from './AttachmentImage.vue';
+import { t } from '@/i18n';
 
 const props = defineProps<{ attachment: RecordAttachment; recordId?: number; current?: boolean }>();
 const emit = defineEmits<{ (e: 'revised'): void; (e: 'commented'): void }>();
@@ -39,10 +40,10 @@ function clear(): void {
 watch(() => props.attachment, async (attachment) => {
   clear();
   if (!attachment) return;
-  if (!attachment.hasContent) { error.value = 'Содержимое файла не перенесено.'; return; }
-  if (!kind.value) { error.value = 'Для этого формата предпросмотр недоступен. Скачайте файл, чтобы открыть его.'; return; }
+  if (!attachment.hasContent) { error.value = t('Содержимое файла не перенесено.'); return; }
+  if (!kind.value) { error.value = t('Для этого формата предпросмотр недоступен. Скачайте файл, чтобы открыть его.'); return; }
   const maximum = kind.value === 'text' ? 2 * 1024 * 1024 : 20 * 1024 * 1024;
-  if (attachment.size > maximum) { error.value = 'Файл слишком большой для предпросмотра. Скачайте его, чтобы открыть.'; return; }
+  if (attachment.size > maximum) { error.value = t('Файл слишком большой для предпросмотра. Скачайте его, чтобы открыть.'); return; }
   const request = generation;
   loading.value = true;
   controller = new AbortController();
@@ -54,7 +55,7 @@ watch(() => props.attachment, async (attachment) => {
     }
     const blob = await api.downloadAttachment(attachment.id, attachment.version, controller.signal);
     if (request !== generation) return;
-    if (blob.size > maximum) throw new Error('Файл слишком большой для предпросмотра. Скачайте его, чтобы открыть.');
+    if (blob.size > maximum) throw new Error(t('Файл слишком большой для предпросмотра. Скачайте его, чтобы открыть.'));
     if (kind.value === 'text') {
       const content = await blob.text();
       if (request === generation) text.value = content;
@@ -64,15 +65,15 @@ watch(() => props.attachment, async (attachment) => {
         // URL сервера или произвольный MIME, только проверенный PDF в новом Blob.
         const header = await blob.slice(0, 8).text();
         if (request !== generation) return;
-        if (!/^%PDF-[12]\.\d$/.test(header)) throw new Error('Содержимое файла не соответствует формату PDF.');
-        if (navigator.pdfViewerEnabled === false) throw new Error('Браузер не поддерживает просмотр PDF. Скачайте файл, чтобы открыть его.');
+        if (!/^%PDF-[12]\.\d$/.test(header)) throw new Error(t('Содержимое файла не соответствует формату PDF.'));
+        if (navigator.pdfViewerEnabled === false) throw new Error(t('Браузер не поддерживает просмотр PDF. Скачайте файл, чтобы открыть его.'));
       }
       if (kind.value === 'image') image.value = blob;
       // MIME задаётся по разрешённому формату, а не по недоверенному ответу.
       url.value = URL.createObjectURL(new Blob([blob], { type: kind.value === 'pdf' ? 'application/pdf' : (attachment.mimeType ?? 'application/octet-stream').split(';')[0]!.trim() }));
     }
   } catch (cause) {
-    if (request === generation) error.value = cause instanceof Error ? cause.message : 'Не удалось открыть файл';
+    if (request === generation) error.value = cause instanceof Error ? cause.message : t('Не удалось открыть файл');
   } finally { if (request === generation) loading.value = false; }
 }, { immediate: true });
 onBeforeUnmount(clear);
@@ -80,7 +81,7 @@ onBeforeUnmount(clear);
 
 <template>
   <div class="min-h-0 min-w-0 flex-1 overflow-auto break-words">
-    <div v-if="loading" role="status" class="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 class="size-4 animate-spin" />Открываем файл…</div>
+    <div v-if="loading" role="status" class="flex items-center gap-2 py-10 text-sm text-muted-foreground"><Loader2 class="size-4 animate-spin" />{{ t('Открываем файл…') }}</div>
     <p v-else-if="error" role="alert" class="py-6 text-sm text-muted-foreground">{{ error }}</p>
     <AttachmentImage v-else-if="kind === 'image' && url && image && recordId"
       :key="`${recordId}:${attachment.id}:${attachment.version}`" :url="url" :blob="image" :attachment="attachment"
@@ -90,12 +91,12 @@ onBeforeUnmount(clear);
     <pre v-else-if="kind === 'text'" class="whitespace-pre-wrap break-words rounded bg-muted p-4 text-sm">{{ text }}</pre>
     <template v-else-if="office">
       <p class="mb-2 text-xs text-muted-foreground">
-        <template v-if="office.kind === 'docx'">Только текст, без оформления и изображений.</template>
-        <template v-else>Первый видимый лист «{{ office.sheet }}». Только сохранённые значения, без вычисления формул и форматирования.</template>
-        <strong v-if="office.truncated"> Показана часть документа. Скачайте файл для полного просмотра.</strong>
+        <template v-if="office.kind === 'docx'">{{ t('Только текст, без оформления и изображений.') }}</template>
+        <template v-else>{{ t('Первый видимый лист «') }}{{ office.sheet }}{{ t('». Только сохранённые значения, без вычисления формул и форматирования.') }}</template>
+        <strong v-if="office.truncated"> {{ t('Показана часть документа. Скачайте файл для полного просмотра.') }}</strong>
       </p>
-      <pre v-if="office.kind === 'docx'" class="whitespace-pre-wrap break-words rounded bg-muted p-4 text-sm">{{ office.text || 'Нет текста для просмотра.' }}</pre>
-      <p v-else-if="!office.rows.length" class="text-sm text-muted-foreground">На листе нет данных.</p>
+      <pre v-if="office.kind === 'docx'" class="whitespace-pre-wrap break-words rounded bg-muted p-4 text-sm">{{ office.text || t('Нет текста для просмотра.') }}</pre>
+      <p v-else-if="!office.rows.length" class="text-sm text-muted-foreground">{{ t('На листе нет данных.') }}</p>
       <div v-else class="max-h-[55vh] overflow-auto">
         <table class="w-full border-collapse text-sm" :aria-label="office.sheet">
           <tbody>

@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 /**
  * Список «Проекты»: что сказать, когда он пуст, и что изменит «с завершёнными».
  *
@@ -18,7 +19,7 @@ interface ProjectStatus { status?: string | null; statusKey?: string | null }
 
 /** При совпадении названий подсказываем, какой статус будет выбран. */
 export function projectStatusOptions(rows: readonly ProjectStatus[]) {
-  const labels = new Map(rows.map(r => [r.statusKey ?? null, r.status ?? 'Без статуса']));
+  const labels = new Map(rows.map(r => [r.statusKey ?? null, r.status ?? t('Без статуса')]));
   const counts = new Map<string, number>();
   for (const label of labels.values()) counts.set(label, (counts.get(label) ?? 0) + 1);
   return [...labels].map(([key, name]) => ({
@@ -49,13 +50,13 @@ export function projectsEmptyText(
 ): string | null {
   if (shown > 0) return null;
   if (rows.length === 0) {
-    return 'Вам не виден ни один проект: их нет или они скрыты настройками видимости. '
-      + 'Переключатель «с завершёнными» здесь ничего не добавит — попросите владельца проекта открыть к нему доступ.';
+    return t('Вам не виден ни один проект: их нет или они скрыты настройками видимости. ')
+      + t('Переключатель «с завершёнными» здесь ничего не добавит — попросите владельца проекта открыть к нему доступ.');
   }
   if (!withFinished) {
-    return `Проектов с открытыми задачами нет. Завершённых — ${finishedProjectCount(rows)}: включите «с завершёнными», чтобы их увидеть.`;
+    return t('Проектов с открытыми задачами нет. Завершённых — {v0}: включите «с завершёнными», чтобы их увидеть.', { v0: finishedProjectCount(rows) });
   }
-  return 'Проектов нет.';
+  return t('Проектов нет.');
 }
 
 /** Задачи проекта, нужные подписям ниже. */
@@ -73,9 +74,9 @@ export interface ProjectTaskCounts {
  * которого нет.
  */
 export function unsortedTitle(tasks: ProjectTaskCounts): string {
-  return `Не разобрано: ${tasks.unsorted} — перенесены из Planfix или Weeek с истёкшим сроком, `
-    + 'исполнителя в Team ERP нет. В «Просрочено» не входят; в «Задачах → Просроченные» они есть — '
-    + 'назначьте исполнителя или закройте.';
+  return t('Не разобрано: {v0} — перенесены из Planfix или Weeek с истёкшим сроком, ', { v0: tasks.unsorted })
+    + t('исполнителя в Team ERP нет. В «Просрочено» не входят; в «Задачах → Просроченные» они есть — ')
+    + t('назначьте исполнителя или закройте.');
 }
 
 /**
@@ -84,11 +85,11 @@ export function unsortedTitle(tasks: ProjectTaskCounts): string {
  */
 export function performersEmptyText(tasks: ProjectTaskCounts): string {
   const unassigned = tasks.unassigned ?? 0;
-  if (unassigned === 0) return 'Исполнителей нет: открытых задач без исполнителя тоже нет — закрытые считаются, когда исполнитель — сотрудник.';
+  if (unassigned === 0) return t('Исполнителей нет: открытых задач без исполнителя тоже нет — закрытые считаются, когда исполнитель — сотрудник.');
   const imported = tasks.unassignedImported ?? 0;
   const origin = imported === unassigned
-    ? 'все перенесены из Planfix или Weeek'
-    : imported > 0 ? `${imported} из них перенесены из Planfix или Weeek` : 'заведены здесь';
-  const why = imported > 0 ? ' Исполнители старых систем сотрудниками Team ERP не стали — назначьте их заново.' : '';
-  return `Исполнители не назначены: ${unassigned} открытых задач без исполнителя, ${origin}.${why}`;
+    ? t('все перенесены из Planfix или Weeek')
+    : imported > 0 ? t('{v0} из них перенесены из Planfix или Weeek', { v0: imported }) : t('заведены здесь');
+  const why = imported > 0 ? t(' Исполнители старых систем сотрудниками Team ERP не стали — назначьте их заново.') : '';
+  return t('Исполнители не назначены: {v0} открытых задач без исполнителя, {v1}.{v2}', { v0: unassigned, v1: origin, v2: why });
 }

@@ -3,6 +3,7 @@
 // БЕЗОПАСНОСТЬ: чистый посимвольный разбор, никакого eval/RegExp-инъекций.
 // Все распознаваемые символы — заранее перечисленный whitelist.
 
+import { t } from '../i18n/core.js';
 import { FormulaError, MAX_FORMULA_LENGTH, MAX_TOKENS } from './types.js';
 
 export type TokenType =
@@ -53,7 +54,10 @@ function isSpace(ch: string): boolean {
 export function tokenize(formula: string): Token[] {
   if (formula.length > MAX_FORMULA_LENGTH) {
     throw new FormulaError(
-      `Формула слишком длинная: ${formula.length} символов (макс ${MAX_FORMULA_LENGTH})`
+      t('Формула слишком длинная: {length} символов (макс {max})', {
+        length: formula.length,
+        max: MAX_FORMULA_LENGTH,
+      })
     );
   }
 
@@ -63,7 +67,7 @@ export function tokenize(formula: string): Token[] {
 
   const push = (token: Token): void => {
     if (tokens.length >= MAX_TOKENS) {
-      throw new FormulaError(`Слишком много токенов в формуле (макс ${MAX_TOKENS})`);
+      throw new FormulaError(t('Слишком много токенов в формуле (макс {max})', { max: MAX_TOKENS }));
     }
     tokens.push(token);
   };
@@ -115,7 +119,7 @@ export function tokenize(formula: string): Token[] {
         i += 1;
       }
       if (!closed) {
-        throw new FormulaError(`Незакрытая строка в позиции ${start}`);
+        throw new FormulaError(t('Незакрытая строка в позиции {pos}', { pos: start }));
       }
       push({ type: 'string', value: buf, pos: start });
       continue;
@@ -132,7 +136,7 @@ export function tokenize(formula: string): Token[] {
       const raw = formula.slice(start, i);
       const num = Number(raw);
       if (!Number.isFinite(num)) {
-        throw new FormulaError(`Некорректное число «${raw}» в позиции ${start}`);
+        throw new FormulaError(t('Некорректное число «{raw}» в позиции {pos}', { raw, pos: start }));
       }
       push({ type: 'number', value: raw, num, pos: start });
       continue;
@@ -144,7 +148,7 @@ export function tokenize(formula: string): Token[] {
       while (i < n && isIdentPart(formula[i] as string)) i += 1;
       const raw = formula.slice(start, i);
       if (raw.startsWith('.') || raw.endsWith('.') || raw.includes('..')) {
-        throw new FormulaError(`Некорректный идентификатор «${raw}» в позиции ${start}`);
+        throw new FormulaError(t('Некорректный идентификатор «{raw}» в позиции {pos}', { raw, pos: start }));
       }
       push({ type: 'ident', value: raw, pos: start });
       continue;
@@ -163,7 +167,7 @@ export function tokenize(formula: string): Token[] {
       continue;
     }
 
-    throw new FormulaError(`Недопустимый символ «${ch}» в позиции ${i}`);
+    throw new FormulaError(t('Недопустимый символ «{ch}» в позиции {pos}', { ch, pos: i }));
   }
 
   push({ type: 'eof', value: '', pos: n });

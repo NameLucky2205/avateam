@@ -10,6 +10,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from '@/components/ui/sonner';
 import { Plus, Pencil, Trash2, X } from '@/components/icons';
+import { t } from '@/i18n';
 
 const DEFAULT_COLOR = '#7f7f7f';
 
@@ -23,7 +24,7 @@ const error = ref('');
 const loading = ref(false);
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : t('Непредвиденная ошибка');
 }
 function fail(e: unknown): void {
   toast.error(message(e));
@@ -72,36 +73,36 @@ async function createDirectory(): Promise<void> {
     newDirName.value = '';
     await loadDirectories(false);
     await selectDir(d.id);
-    toast.success(`Справочник «${d.name}» создан`);
+    toast.success(t('Справочник «{v0}» создан', { v0: d.name }));
   } catch (e) { fail(e); }
 }
 
 async function renameDirectory(): Promise<void> {
   if (!selectedDir.value) return;
   const raw = await openPromptDialog({
-    title: 'Переименовать справочник',
-    message: 'Новое название справочника:',
+    title: t('Переименовать справочник'),
+    message: t('Новое название справочника:'),
     defaultValue: selectedDir.value.name,
     required: true,
-    confirmLabel: 'Сохранить',
+    confirmLabel: t('Сохранить'),
   });
   const name = raw?.trim();
   if (!name || name === selectedDir.value.name) return;
   try {
     await api.renameDirectory(selectedDir.value.id, name);
     await loadDirectories();
-    toast.success('Справочник переименован');
+    toast.success(t('Справочник переименован'));
   } catch (e) { fail(e); }
 }
 
 async function deleteDirectory(): Promise<void> {
   if (!selectedDir.value) return;
-  if (!(await confirmAction(`Удалить справочник «${selectedDir.value.name}» со всеми значениями?`, {'effect': 'Справочник и его значения будут удалены.', 'scope': 'Выбранный справочник; проверьте поля, которые его используют.', 'undo': 'Восстановления нет; сохраните нужные значения заранее.'}))) return;
+  if (!(await confirmAction(t('Удалить справочник «{v0}» со всеми значениями?', { v0: selectedDir.value.name }), {'effect': t('Справочник и его значения будут удалены.'), 'scope': t('Выбранный справочник; проверьте поля, которые его используют.'), 'undo': t('Восстановления нет; сохраните нужные значения заранее.')}))) return;
   try {
     await api.deleteDirectory(selectedDir.value.id);
     selectedId.value = null;
     await loadDirectories(false);
-    toast.success('Справочник удалён');
+    toast.success(t('Справочник удалён'));
   } catch (e) { fail(e); }
 }
 
@@ -164,7 +165,7 @@ onMounted(() => loadDirectories(false));
     <!-- список справочников -->
     <Card>
       <CardHeader class="flex flex-row items-center justify-between gap-2 space-y-0">
-        <CardTitle class="text-base">Справочники</CardTitle>
+        <CardTitle class="text-base">{{ t('Справочники') }}</CardTitle>
         <Badge variant="secondary">{{ directories.length }}</Badge>
       </CardHeader>
       <CardContent class="flex flex-col gap-3">
@@ -182,16 +183,13 @@ onMounted(() => loadDirectories(false));
             <span class="flex-1 truncate text-sm" :class="d.id === selectedId ? 'font-medium text-foreground' : 'text-foreground'">{{ d.name }}</span>
             <span class="min-w-5 text-right text-xs text-muted-foreground">{{ d.valueCount }}</span>
           </li>
-          <li v-if="!directories.length && !loading" class="px-3 py-6 text-center text-sm text-muted-foreground">
-            Справочников пока нет
-          </li>
+          <li v-if="!directories.length && !loading" class="px-3 py-6 text-center text-sm text-muted-foreground"> {{ t('Справочников пока нет') }} </li>
         </ul>
 
         <div class="flex gap-2 border-t pt-3">
-          <Input v-model="newDirName" placeholder="Новый справочник" class="h-9" @keyup.enter="createDirectory" />
+          <Input v-model="newDirName" :placeholder="t('Новый справочник')" class="h-9" @keyup.enter="createDirectory" />
           <Button size="sm" class="shrink-0" :disabled="!newDirName.trim()" @click="createDirectory">
-            <Plus class="size-4" /> Создать
-          </Button>
+            <Plus class="size-4" /> {{ t('Создать') }} </Button>
         </div>
       </CardContent>
     </Card>
@@ -203,11 +201,9 @@ onMounted(() => loadDirectories(false));
           <CardTitle class="truncate text-base">{{ selectedDir.name }}</CardTitle>
           <div class="flex shrink-0 items-center gap-2">
             <Button variant="outline" size="sm" @click="renameDirectory">
-              <Pencil class="size-4" /> Переименовать
-            </Button>
+              <Pencil class="size-4" /> {{ t('Переименовать') }} </Button>
             <Button variant="destructive" size="sm" @click="deleteDirectory">
-              <Trash2 class="size-4" /> Удалить
-            </Button>
+              <Trash2 class="size-4" /> {{ t('Удалить') }} </Button>
           </div>
         </CardHeader>
         <CardContent class="flex flex-col gap-4">
@@ -219,10 +215,9 @@ onMounted(() => loadDirectories(false));
               class="size-9 shrink-0 cursor-pointer rounded-md border bg-transparent p-0.5"
               @input="newColor = ($event.target as HTMLInputElement).value"
             />
-            <Input v-model="newValue" placeholder="Новое значение" class="h-9 flex-1" @keyup.enter="addValue" />
+            <Input v-model="newValue" :placeholder="t('Новое значение')" class="h-9 flex-1" @keyup.enter="addValue" />
             <Button size="sm" class="shrink-0" :disabled="!newValue.trim()" @click="addValue">
-              <Plus class="size-4" /> Значение
-            </Button>
+              <Plus class="size-4" /> {{ t('Значение') }} </Button>
           </div>
 
           <!-- список значений -->
@@ -241,18 +236,13 @@ onMounted(() => loadDirectories(false));
                 @keyup.enter="saveValueText(v)"
               />
               <Button variant="ghost" size="sm" class="shrink-0 text-muted-foreground hover:text-destructive" @click="deleteValue(v)">
-                <X class="size-4" /> Удалить
-              </Button>
+                <X class="size-4" /> {{ t('Удалить') }} </Button>
             </li>
-            <li v-if="!values.length" class="py-8 text-center text-sm text-muted-foreground">
-              В справочнике пока нет значений
-            </li>
+            <li v-if="!values.length" class="py-8 text-center text-sm text-muted-foreground"> {{ t('В справочнике пока нет значений') }} </li>
           </ul>
         </CardContent>
       </template>
-      <CardContent v-else class="py-16 text-center text-sm text-muted-foreground">
-        Выберите справочник слева или создайте новый
-      </CardContent>
+      <CardContent v-else class="py-16 text-center text-sm text-muted-foreground"> {{ t('Выберите справочник слева или создайте новый') }} </CardContent>
     </Card>
   </div>
 </template>

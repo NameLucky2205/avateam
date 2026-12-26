@@ -14,6 +14,7 @@ import {
   asObject, optionalId, optionalIsoDate, optionalLimit, optionalBoolean, optionalString,
   InvalidToolArgs, type McpTool,
 } from './args.js';
+import { t } from '@avateam/shared';
 
 const DEFAULT_DAYS = 7;
 
@@ -22,7 +23,7 @@ function optionalKinds(obj: Record<string, unknown>): JournalKind[] {
   if (raw === undefined || raw === null) return [...JOURNAL_KINDS];
   if (!Array.isArray(raw) || raw.length === 0
     || raw.some((v) => typeof v !== 'string' || !(JOURNAL_KINDS as readonly string[]).includes(v))) {
-    throw new InvalidToolArgs(`Поле "types" — непустой массив из: ${JOURNAL_KINDS.join(', ')}`);
+    throw new InvalidToolArgs(t('Поле "types" — непустой массив из: {v0}', { v0: JOURNAL_KINDS.join(', ') }));
   }
   return [...new Set(raw as JournalKind[])];
 }
@@ -71,7 +72,7 @@ export const activityTools: McpTool[] = [
       const from = fromIso ? new Date(fromIso) : new Date(to.getTime() - DEFAULT_DAYS * 86_400_000);
       if (!(from < to)) throw new InvalidToolArgs('Поле "from" должно быть раньше "to"');
       if (to.getTime() - from.getTime() > MAX_JOURNAL_DAYS * 86_400_000) {
-        throw new InvalidToolArgs(`Период — не больше ${MAX_JOURNAL_DAYS} дней`);
+        throw new InvalidToolArgs(t('Период — не больше {v0} дней', { v0: MAX_JOURNAL_DAYS }));
       }
       const kinds = optionalKinds(obj);
       const summary = optionalBoolean(obj, 'summary') ?? false;

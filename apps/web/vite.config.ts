@@ -30,14 +30,33 @@ export default defineConfig(({ mode }): UserConfig & { test: VitestInlineConfig 
   const env = loadEnv(mode, repoRoot, '');
   const apiPort = process.env.API_PORT || env.API_PORT || '4000';
   const requestedEdition = (process.env.AVATEAM_EDITION || env.AVATEAM_EDITION || '').trim().toLowerCase();
+  const rawDefaultLocale = (process.env.VITE_DEFAULT_LOCALE || env.VITE_DEFAULT_LOCALE || '').trim().toLowerCase();
+  const defaultLocale = rawDefaultLocale === 'en' || rawDefaultLocale === 'ru'
+    ? rawDefaultLocale
+    : (requestedEdition === 'community' ? 'en' : 'ru');
   const eeRegistryPath = fileURLToPath(new URL('./ee/registry.ts', import.meta.url));
   const editionRegistryPath = requestedEdition !== 'community' && existsSync(eeRegistryPath)
     ? eeRegistryPath
     : fileURLToPath(new URL('./src/edition/community-registry.ts', import.meta.url));
 
   return {
-    plugins: [vue(), tailwindcss()],
-    define: { __APP_VERSION__: JSON.stringify(appVersion) },
+    plugins: [
+      vue(),
+      tailwindcss(),
+      {
+        name: 'avateam-default-locale-html',
+        transformIndexHtml: {
+          order: 'pre',
+          handler(html) {
+            return html.replace(/%VITE_DEFAULT_LOCALE%/g, defaultLocale);
+          },
+        },
+      },
+    ],
+    define: {
+      __APP_VERSION__: JSON.stringify(appVersion),
+      ...(mode !== 'test' ? { 'import.meta.env.VITE_DEFAULT_LOCALE': JSON.stringify(defaultLocale) } : {}),
+    },
     resolve: {
       // В рабочей копии значки доступны сразу после установки, до выпуска пакета в dist.
       alias: [

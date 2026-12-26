@@ -13,6 +13,7 @@ import { log } from '../logger.js';
 import { graphAccessTokenFor } from './mail-oauth.js';
 import { fetchWithTimeout } from '../http/fetch-timeout.js';
 import type { MailAttachmentOpts, MailSendOpts } from './provider.js';
+import { t } from '@avateam/shared';
 
 const GRAPH_ME = 'https://graph.microsoft.com/v1.0/me';
 const GRAPH_MESSAGES = `${GRAPH_ME}/messages`;
@@ -165,7 +166,7 @@ async function addAttachment(token: string, draftId: string, a: MailAttachmentOp
       ...(a.cid ? { contentId: a.cid, isInline: true } : {}),
     } }),
   })).json()) as { uploadUrl?: string };
-  if (!session.uploadUrl) throw new Error(`Microsoft Graph: не удалось начать загрузку «${a.filename}»`);
+  if (!session.uploadUrl) throw new Error(t('Microsoft Graph: не удалось начать загрузку «{v0}»', { v0: a.filename }));
   for (let start = 0; start < content.length; start += GRAPH_UPLOAD_CHUNK) {
     const chunk = content.subarray(start, Math.min(start + GRAPH_UPLOAD_CHUNK, content.length));
     // Адрес сессии уже подписан — токен туда не передаём.
@@ -177,7 +178,7 @@ async function addAttachment(token: string, draftId: string, a: MailAttachmentOp
       },
       body: new Uint8Array(chunk),
     }, { timeoutMs: GRAPH_UPLOAD_TIMEOUT_MS, what: `Microsoft Graph: загрузка «${a.filename}»` });
-    if (!res.ok) throw new Error(`Microsoft Graph: загрузка «${a.filename}» прервалась (HTTP ${res.status})`);
+    if (!res.ok) throw new Error(t('Microsoft Graph: загрузка «{v0}» прервалась (HTTP {v1})', { v0: a.filename, v1: res.status }));
   }
 }
 

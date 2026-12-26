@@ -24,6 +24,7 @@ import { pickableStatuses } from '../records/status-pick';
 import { currentUser } from '../auth';
 import RecordPresence from '../records/RecordPresence.vue';
 import { useMediaQuery } from '@/composables/useMediaQuery';
+import { t as tr, intlLocale } from '@/i18n';
 
 const narrowScreen = useMediaQuery('(max-width: 767px)');
 
@@ -45,7 +46,7 @@ type FullTask = TaskRow & { actions?: FeedAction[]; rights?: RecordRights };
  * («field_change 16.10.2026») — без автора и значений (жучок №103).
  */
 function feedLine(a: FeedAction): string {
-  const who = a.authorName?.trim() || 'Система';
+  const who = a.authorName?.trim() || tr('Система');
   if (!isSystemAction(a as Parameters<typeof isSystemAction>[0])) return a.text?.trim() || '';
   const naming = {
     status: (_id: number | null, key: string | null) => props.statuses.find((s) => key != null && s.key === key)?.name ?? null,
@@ -94,13 +95,13 @@ async function loadTask(id: number): Promise<void> {
     if (!staff.value.length) {
       // Без сотрудников пустой выбор исполнителя читался как «назначить некого».
       const parts = partialLoad();
-      staff.value = await parts.part(api.users(), [] as Person[], 'список сотрудников');
+      staff.value = await parts.part(api.users(), [] as Person[], tr('список сотрудников'));
       const partsMessage = parts.message();
       if (partsMessage) toast.error(partsMessage, { id: 'task-sheet-staff' });
     }
   } catch (e) {
     if (!loadGuard.isCurrent(ticket)) return;
-    const msg = e instanceof Error ? e.message : 'Не удалось открыть задачу';
+    const msg = e instanceof Error ? e.message : tr('Не удалось открыть задачу');
     // Карточка уже на экране — хватит тоста; пустой — объясняем прямо в ней.
     if (task.value?.id === id) toast.error(msg);
     else loadError.value = msg;
@@ -153,7 +154,7 @@ async function patch(body: Record<string, unknown>): Promise<boolean> {
     emit('updated');
     return true;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить задачу');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось сохранить задачу'));
     return false;
   }
 }
@@ -162,7 +163,7 @@ async function toggleSomeday(): Promise<void> {
   if (!task.value || !mayEdit.value) return;
   const next = !someday.value;
   if (await patch({ data: { someday: next } })) {
-    toast.success(next ? 'Отложено в «Когда-нибудь»' : 'Возвращено в работу');
+    toast.success(next ? tr('Отложено в «Когда-нибудь»') : tr('Возвращено в работу'));
   }
 }
 
@@ -189,13 +190,13 @@ async function saveTitle() {
   const t = titleDraft.value.trim();
   if (t === (current.title ?? '')) return;
   if (!t) {
-    toast.error('У задачи должно быть название');
+    toast.error(tr('У задачи должно быть название'));
     titleDraft.value = current.title ?? '';
     return;
   }
   titleSaving = true;
   try {
-    if (await patch({ title: t })) toast.success('Название обновлено');
+    if (await patch({ title: t })) toast.success(tr('Название обновлено'));
     else if (task.value?.id === current.id) titleDraft.value = task.value.title ?? '';
   } finally {
     titleSaving = false;
@@ -338,11 +339,11 @@ async function toggleDone() {
 
 <template>
   <Sheet v-model:open="openProxy">
-    <SheetContent v-if="task" side="right" class="w-full sm:max-w-md flex flex-col gap-0 p-0" description="Карточка задачи">
+    <SheetContent v-if="task" side="right" class="w-full sm:max-w-md flex flex-col gap-0 p-0" :description="tr('Карточка задачи')">
       <SheetHeader class="border-b p-5">
-        <SheetTitle class="sr-only">Задача #{{ task.id }}</SheetTitle>
+        <SheetTitle class="sr-only">{{ tr('Задача #') }}{{ task.id }}</SheetTitle>
         <div class="mb-2 flex items-center justify-between gap-2 pr-7">
-          <span class="text-xs font-medium tabular-nums text-muted-foreground">Задача #{{ task.id }}</span>
+          <span class="text-xs font-medium tabular-nums text-muted-foreground">{{ tr('Задача #') }}{{ task.id }}</span>
           <Button
             type="button"
             variant="ghost"
@@ -350,9 +351,7 @@ async function toggleDone() {
             class="h-7 gap-1.5 px-2 text-xs text-muted-foreground hover:text-foreground"
             @click="openFullCard"
           >
-            <ExternalLink class="size-3.5" />
-            Открыть полную карточку
-          </Button>
+            <ExternalLink class="size-3.5" /> {{ tr('Открыть полную карточку') }} </Button>
         </div>
         <RecordPresence
           v-if="open && task.id === taskId && currentUser && currentUser.isStaff !== false"
@@ -371,7 +370,7 @@ async function toggleDone() {
               : 'border-muted-foreground/40 hover:border-primary hover:bg-transparent'"
             :disabled="!mayChange"
             :aria-pressed="isDone"
-            :aria-label="isDone ? 'Вернуть в работу' : 'Выполнить'"
+            :aria-label="isDone ? tr('Вернуть в работу') : tr('Выполнить')"
             :title="mayChange ? undefined : (rights?.readOnlyReason ?? undefined)"
             @click="toggleDone"
           >
@@ -379,7 +378,7 @@ async function toggleDone() {
           </Button>
           <textarea
             v-if="narrowScreen" v-model="titleDraft" :readonly="rights?.edit === false"
-            aria-label="Название задачи" placeholder="Название задачи"
+            :aria-label="tr('Название задачи')" :placeholder="tr('Название задачи')"
             class="field-sizing-content max-h-24 min-w-0 flex-1 resize-none rounded-md bg-transparent text-base font-semibold focus-visible:focus-ring"
             :class="isDone ? 'text-muted-foreground line-through' : ''" rows="2"
             @blur="saveTitle" @keydown.enter.prevent="($event.target as HTMLTextAreaElement).blur()"
@@ -390,7 +389,7 @@ async function toggleDone() {
             class="border-0 px-0 text-base font-semibold shadow-none focus-visible:ring-0"
             :class="isDone ? 'text-muted-foreground line-through' : ''"
             :readonly="rights?.edit === false"
-            placeholder="Название задачи"
+            :placeholder="tr('Название задачи')"
             @blur="saveTitle"
             @keyup.enter="($event.target as HTMLInputElement).blur()"
           />
@@ -405,11 +404,11 @@ async function toggleDone() {
           role="status"
           class="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning-fg"
         >
-          <span class="font-medium">Возврат с проверки: {{ taskReturnBanner.label }}</span>
+          <span class="font-medium">{{ tr('Возврат с проверки:') }} {{ taskReturnBanner.label }}</span>
           <span v-if="taskReturnBanner.note"> — {{ taskReturnBanner.note }}</span>
         </div>
         <div class="flex items-center gap-3">
-          <span class="w-24 shrink-0 text-xs font-medium text-muted-foreground">Статус</span>
+          <span class="w-24 shrink-0 text-xs font-medium text-muted-foreground">{{ tr('Статус') }}</span>
           <Select :model-value="task.statusKey ?? undefined" :disabled="!mayChange" @update:model-value="changeStatus">
             <SelectTrigger class="h-8"><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -421,7 +420,7 @@ async function toggleDone() {
 
         <!-- срок -->
         <div class="flex items-center gap-3">
-          <span class="flex w-24 shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground"><CalendarDays class="size-3.5" /> Срок</span>
+          <span class="flex w-24 shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground"><CalendarDays class="size-3.5" /> {{ tr('Срок') }}</span>
           <div class="flex flex-wrap items-center gap-1.5">
             <input
               type="date"
@@ -432,8 +431,8 @@ async function toggleDone() {
               @change="onDueChange"
               @blur="onDueBlur"
             />
-            <Button variant="ghost" size="sm" class="h-7 px-2 text-xs" :disabled="rights?.edit === false" @click="quickDue(0)">Сегодня</Button>
-            <Button variant="ghost" size="sm" class="h-7 px-2 text-xs" :disabled="rights?.edit === false" @click="quickDue(1)">Завтра</Button>
+            <Button variant="ghost" size="sm" class="h-7 px-2 text-xs" :disabled="rights?.edit === false" @click="quickDue(0)">{{ tr('Сегодня') }}</Button>
+            <Button variant="ghost" size="sm" class="h-7 px-2 text-xs" :disabled="rights?.edit === false" @click="quickDue(1)">{{ tr('Завтра') }}</Button>
             <Button
               v-if="!isDone"
               variant="ghost"
@@ -443,7 +442,7 @@ async function toggleDone() {
               :disabled="rights?.edit === false"
               :aria-pressed="someday"
               @click="toggleSomeday"
-            ><Clock class="size-3 shrink-0" /> Когда-нибудь</Button>
+            ><Clock class="size-3 shrink-0" /> {{ tr('Когда-нибудь') }}</Button>
             <!-- Снять срок можно только у задач «Разработки»: в остальных
                  разделах срок обязателен, и сервер такую правку отклоняет. -->
             <Button
@@ -451,13 +450,13 @@ async function toggleDone() {
               variant="ghost" size="sm" class="h-7 px-2 text-xs text-muted-foreground"
               :disabled="rights?.edit === false"
               @click="setDueFromInput('')"
-            >Убрать</Button>
+            >{{ tr('Убрать') }}</Button>
           </div>
         </div>
 
         <!-- приоритет -->
         <div class="flex items-center gap-3">
-          <span class="flex w-24 shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground"><Flag class="size-3.5" /> Приоритет</span>
+          <span class="flex w-24 shrink-0 items-center gap-1.5 text-xs font-medium text-muted-foreground"><Flag class="size-3.5" /> {{ tr('Приоритет') }}</span>
           <div class="flex flex-wrap gap-1.5">
             <Button
               v-for="p in PRIORITIES" :key="p.level"
@@ -470,13 +469,13 @@ async function toggleDone() {
                 : 'ring-border text-muted-foreground hover:bg-surface-hover'"
               :disabled="rights?.edit === false"
               @click="setPriority(p.level)"
-            >{{ p.label }}</Button>
+            >{{ tr(p.label) }}</Button>
           </div>
         </div>
 
         <!-- теги -->
         <div class="flex items-start gap-3">
-          <span class="flex w-24 shrink-0 items-center gap-1.5 pt-1.5 text-xs font-medium text-muted-foreground"><TagIcon class="size-3.5" /> Теги</span>
+          <span class="flex w-24 shrink-0 items-center gap-1.5 pt-1.5 text-xs font-medium text-muted-foreground"><TagIcon class="size-3.5" /> {{ tr('Теги') }}</span>
           <div class="flex flex-1 flex-wrap items-center gap-1.5">
             <span
               v-for="t in tags" :key="t"
@@ -490,14 +489,14 @@ async function toggleDone() {
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 rounded-full opacity-70 hover:bg-foreground/10 hover:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3"
-                :aria-label="`Убрать тег ${t}`"
+                :aria-label="tr('Убрать тег {v0}', { v0: t })"
                 @click="removeTag(t)"
               ><X class="size-3" /></Button>
             </span>
             <Input
               v-model="newTag"
               class="h-7 w-28 text-xs"
-              placeholder="+ тег"
+              :placeholder="tr('+ тег')"
               :disabled="rights?.edit === false"
               @keyup.enter="addTag"
             />
@@ -506,7 +505,7 @@ async function toggleDone() {
 
         <!-- исполнители: назначаются прямо в панели -->
         <div class="flex items-start gap-3">
-          <span class="w-24 shrink-0 pt-1 text-xs font-medium text-muted-foreground">Исполнители</span>
+          <span class="w-24 shrink-0 pt-1 text-xs font-medium text-muted-foreground">{{ tr('Исполнители') }}</span>
           <div class="flex flex-1 flex-wrap items-center gap-1.5">
             <span
               v-for="a in task.assignees" :key="a.id"
@@ -519,24 +518,24 @@ async function toggleDone() {
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 rounded-full opacity-70 hover:bg-foreground/10 hover:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3"
-                title="Снять с задачи"
-                :aria-label="`Снять ${a.name} с задачи`"
+                :title="tr('Снять с задачи')"
+                :aria-label="tr('Снять {v0} с задачи', { v0: a.name })"
                 @click="removeAssignee(a.id)"
               >
                 <X class="size-3" />
               </Button>
             </span>
-            <span v-if="!task.assignees.length" class="text-xs text-muted-foreground">не назначены</span>
+            <span v-if="!task.assignees.length" class="text-xs text-muted-foreground">{{ tr('не назначены') }}</span>
             <!-- Поиск по имени и сотрудники выше агентов — как в полной
                  карточке (жучок №181): в прежнем списке без поиска нужного
                  сотрудника искали прокруткой под ИИ-агентами. -->
-            <PersonPickMenu v-if="mayAddMembers" :people="staff" :exclude="task.assignees.map((a) => a.id)" title="Добавить исполнителя" @pick="addAssignee">
+            <PersonPickMenu v-if="mayAddMembers" :people="staff" :exclude="task.assignees.map((a) => a.id)" :title="tr('Добавить исполнителя')" @pick="addAssignee">
               <Button
                 type="button"
                 variant="outline"
                 size="xs"
                 class="h-auto min-h-6 rounded-full border-dashed px-2.5 py-0 text-xs font-normal text-muted-foreground hover:text-foreground"
-              >+ исполнитель</Button>
+              >{{ tr('+ исполнитель') }}</Button>
             </PersonPickMenu>
           </div>
         </div>
@@ -545,27 +544,26 @@ async function toggleDone() {
 
         <!-- лента -->
         <div>
-          <h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Лента</h4>
+          <h4 class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ tr('Лента') }}</h4>
           <div class="flex flex-col gap-3">
             <div v-for="a in feed" :key="a.id" class="text-sm">
-              <span class="text-muted-foreground">{{ feedLine(a) || 'Без текста' }}</span>
-              <span class="ml-2 text-xs text-muted-foreground/70">{{ new Date(a.createdAt).toLocaleString('ru-RU') }}</span>
+              <span class="text-muted-foreground">{{ feedLine(a) || tr('Без текста') }}</span>
+              <span class="ml-2 text-xs text-muted-foreground/70">{{ new Date(a.createdAt).toLocaleString(intlLocale()) }}</span>
             </div>
-            <div v-if="!feed.length" class="text-sm text-muted-foreground">Пока пусто</div>
+            <div v-if="!feed.length" class="text-sm text-muted-foreground">{{ tr('Пока пусто') }}</div>
           </div>
         </div>
       </div>
     </SheetContent>
     <!-- Карточки ещё (или уже) нет: панель не пустая, а говорит, что происходит. -->
-    <SheetContent v-else-if="open" side="right" class="w-full sm:max-w-md p-5" description="Карточка задачи">
-      <SheetHeader class="sr-only"><SheetTitle>Задача</SheetTitle></SheetHeader>
+    <SheetContent v-else-if="open" side="right" class="w-full sm:max-w-md p-5" :description="tr('Карточка задачи')">
+      <SheetHeader class="sr-only"><SheetTitle>{{ tr('Задача') }}</SheetTitle></SheetHeader>
       <div v-if="loadError" class="flex flex-col items-start gap-2 text-sm">
         <p class="text-destructive">{{ loadError }}</p>
-        <Button variant="outline" size="sm" @click="retryLoad">Повторить</Button>
+        <Button variant="outline" size="sm" @click="retryLoad">{{ tr('Повторить') }}</Button>
       </div>
       <div v-else class="flex items-center gap-2 text-sm text-muted-foreground">
-        <Loader2 class="size-4 animate-spin" /> Открываем…
-      </div>
+        <Loader2 class="size-4 animate-spin" /> {{ tr('Открываем…') }} </div>
     </SheetContent>
     <DevBlockedMoveDialog ref="blockerDialog" />
     <DevReturnReasonDialog ref="returnReasonDialog" />

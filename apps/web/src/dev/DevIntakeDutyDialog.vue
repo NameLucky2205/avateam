@@ -7,6 +7,7 @@ import { toast } from '@/components/ui/sonner';
 import { Button } from '@/components/ui/button';
 import { Loader2 } from '@/components/icons';
 import SettingsFrame from './SettingsFrame.vue';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   open: boolean;
@@ -45,7 +46,7 @@ async function loadDuty(): Promise<void> {
     cursorIndex.value = cfg.cursorIndex;
     canManage.value = cfg.canManage;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось загрузить список дежурных');
+    toast.error(e instanceof Error ? e.message : t('Не удалось загрузить список дежурных'));
   } finally {
     loading.value = false;
   }
@@ -78,10 +79,10 @@ async function save(): Promise<void> {
     const saved = await api.devIntake.saveDuty(ids, props.projectId ?? 0);
     userIds.value = [...saved.userIds];
     cursorIndex.value = saved.cursorIndex;
-    toast.success('Список дежурных сохранён');
+    toast.success(t('Список дежурных сохранён'));
     emit('update:open', false);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить дежурных');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить дежурных'));
   } finally {
     saving.value = false;
   }
@@ -90,18 +91,13 @@ async function save(): Promise<void> {
 
 <template>
   <SettingsFrame
-    :open="open" :inline="inline" title="Дежурные по разбору (по кругу)" content-class="sm:max-w-md"
+    :open="open" :inline="inline" :title="t('Дежурные по разбору (по кругу)')" content-class="sm:max-w-md"
     @update:open="(v) => emit('update:open', v)"
   >
       <div v-if="loading" class="flex items-center gap-2 py-4 text-sm text-muted-foreground">
-        <Loader2 class="size-4 animate-spin" /> Загружаем…
-      </div>
+        <Loader2 class="size-4 animate-spin" /> {{ t('Загружаем…') }} </div>
       <div v-else class="flex flex-col gap-3 text-sm">
-        <p class="text-xs text-muted-foreground">
-          Новые задачи из GitLab автоматически назначаются выбранным сотрудникам по очереди.
-          <span v-if="!canManage" class="block pt-1 text-amber-700 dark:text-amber-300">
-            Редактировать список может администратор, владелец или редактор доски.
-          </span>
+        <p class="text-xs text-muted-foreground"> {{ t('Новые задачи из GitLab автоматически назначаются выбранным сотрудникам по очереди.') }} <span v-if="!canManage" class="block pt-1 text-amber-700 dark:text-amber-300"> {{ t('Редактировать список может администратор, владелец или редактор доски.') }} </span>
         </p>
 
         <div class="flex max-h-64 flex-col gap-1 overflow-y-auto rounded-md border border-border p-2">
@@ -122,21 +118,19 @@ async function save(): Promise<void> {
             <span
               v-if="nextDutyId === u.id"
               class="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
-            >
-              следующий
-            </span>
+            > {{ t('следующий') }} </span>
           </label>
         </div>
       </div>
     <template #footer>
-        <Button v-if="!inline" variant="outline" @click="emit('update:open', false)">Закрыть</Button>
+        <Button v-if="!inline" variant="outline" @click="emit('update:open', false)">{{ t('Закрыть') }}</Button>
         <Button
           v-if="canManage"
           data-test="duty-save"
           :disabled="saving"
           @click="save"
         >
-          {{ saving ? 'Сохраняем…' : 'Сохранить' }}
+          {{ saving ? t('Сохраняем…') : t('Сохранить') }}
         </Button>
     </template>
   </SettingsFrame>

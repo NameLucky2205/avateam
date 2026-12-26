@@ -9,6 +9,7 @@
 //   DADATA_SECRET  — нужен только стандартизации (cleanup), подсказкам не нужен.
 import type { PartyRaw } from './party-data.js';
 import { log } from '../logger.js';
+import { t } from '@avateam/shared';
 
 const lg = log('dadata');
 
@@ -125,7 +126,7 @@ async function ask(path: string, body: Record<string, unknown>): Promise<unknown
   }
   if (!res.ok) {
     lg.warn(`неожиданный ответ ${path}: HTTP ${res.status}`);
-    throw Object.assign(new Error(`DaData ответила HTTP ${res.status}`), { status: 502 });
+    throw Object.assign(new Error(t('DaData ответила HTTP {v0}', { v0: res.status })), { status: 502 });
   }
   return res.json();
 }

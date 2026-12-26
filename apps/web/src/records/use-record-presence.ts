@@ -1,6 +1,7 @@
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue';
 import { currentUser } from '../auth';
 import { recordPresenceApi, type RecordViewer } from './record-presence-api';
+import { t } from '@/i18n';
 
 export const RECORD_PRESENCE_TTL = 45_000;
 const HEARTBEAT_MS = 15_000;
@@ -53,7 +54,7 @@ export function useRecordPresence(recordId: () => number | null) {
       error.value = '';
     } catch (e) {
       if (visit !== current || pending !== controller || !mounted) return;
-      error.value = 'Не удалось обновить присутствие';
+      error.value = t('Не удалось обновить присутствие');
       if ((e as { status?: number }).status === 409) {
         stop();
         // Заснувший браузер мог пропустить срок визита. Новый UUID — новый вход.

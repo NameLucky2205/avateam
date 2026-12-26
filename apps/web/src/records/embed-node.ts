@@ -12,6 +12,7 @@
  */
 import { Node, mergeAttributes } from '@tiptap/core';
 import { embedOf } from './embed-url';
+import { t } from '@/i18n';
 
 export interface EmbedAttrs {
   href: string;
@@ -73,7 +74,7 @@ export const EmbedNode = Node.create({
       link.target = '_blank';
       link.rel = 'noopener noreferrer';
       link.className = 'min-w-0 flex-1 truncate text-primary hover:underline';
-      link.textContent = info ? `${info.label} — открыть оригинал` : href;
+      link.textContent = info ? t('{v0} — открыть оригинал', { v0: info.label }) : href;
       caption.append(link);
       figure.append(caption);
 

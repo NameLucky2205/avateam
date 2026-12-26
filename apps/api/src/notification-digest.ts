@@ -1,4 +1,4 @@
-import { DEV_NOTIFICATION_TYPES } from '@avateam/shared';
+import { DEV_NOTIFICATION_TYPES, i18n, t } from '@avateam/shared';
 import { bypassQuery, pool, runWithAccount } from './db.js';
 import { sendTelegram } from './channels/telegram.js';
 import { userTimezone } from './user-timezone.js';
@@ -9,8 +9,8 @@ import { recordReadScopeSql, type Viewer } from './records.js';
 
 const logger = log('notification-digest');
 const LABELS: Readonly<Record<string, string>> = {
-  comment: 'Комментарии', status: 'Смена статуса', assigned: 'Назначения',
-  mention: 'Упоминания', sla: 'Просрочки SLA', reminder: 'Напоминания', email: 'Письма',
+  comment: i18n('Комментарии'), status: i18n('Смена статуса'), assigned: i18n('Назначения'),
+  mention: i18n('Упоминания'), sla: i18n('Просрочки SLA'), reminder: i18n('Напоминания'), email: i18n('Письма'),
   ...Object.fromEntries(DEV_NOTIFICATION_TYPES.map((item) => [item.type, item.label])),
 };
 
@@ -54,7 +54,7 @@ export async function notificationDigestTick(now = new Date()): Promise<void> {
           )).rows;
           if (groups.length) {
             // Внешний канал получает счётчики, без названий записей и скрытых полей.
-            const body = 'Сводка Team ERP\n' + groups.map((group) => (LABELS[group.type] ?? group.type) + ': ' + group.count).join('\n');
+            const body = `${t('Сводка Team ERP')}\n${groups.map((group) => `${t(LABELS[group.type] ?? group.type)}: ${group.count}`).join('\n')}`;
             if (!await sendTelegram(prefs.chatId, body)) return;
           }
           await client.query('UPDATE notification_prefs SET digest_last_sent_at=$3 WHERE account_id=$1 AND user_id=$2',

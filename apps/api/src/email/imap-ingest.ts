@@ -12,6 +12,7 @@ import { linkMessageToContact, linkMessageToRecordContact } from './contact-link
 import { routeSupportInTransaction } from './support-inbox.js';
 import { classifyMail } from './classify.js';
 import { evaluateRules, listRulesForSync, type MailRule } from './rules.js';
+import { intlLocale, t } from '@avateam/shared';
 
 // Правила читаем один раз на прогон приёма: писем за раз бывает много, а
 // правила у человека одни и за эти секунды не меняются.
@@ -253,7 +254,7 @@ export async function syncAccount(
       for await (const msg of client.fetch(`${sinceUid + 1}:*`, { uid: true, source: true }, { uid: true })) {
         const uid = Number(msg.uid);
         if (uid <= sinceUid) continue;
-        if (!msg.source) throw new Error(`IMAP UID ${uid}: письмо не получено целиком`);
+        if (!msg.source) throw new Error(t('IMAP UID {v0}: письмо не получено целиком', { v0: uid }));
         try {
           const parsed = await simpleParser(msg.source);
           const status = await insertInbound(row, mailboxId, parsed, uid);
@@ -263,7 +264,7 @@ export async function syncAccount(
         } catch (cause) {
           // Курсор нельзя двигать через письмо, которое не сохранилось:
           // временный сбой БД иначе превращается в незаметную потерю письма.
-          throw new Error(`IMAP UID ${uid}: не удалось принять письмо`, { cause });
+          throw new Error(t('IMAP UID {v0}: не удалось принять письмо', { v0: uid }), { cause });
         }
         if (uid > maxUid) maxUid = uid;
       }
@@ -302,12 +303,12 @@ export async function syncAccount(
         for await (const msg of client.fetch(`${spamLastUid + 1}:*`, { uid: true, source: true }, { uid: true })) {
           const uid = Number(msg.uid);
           if (uid <= spamLastUid) continue;
-          if (!msg.source) throw new Error(`IMAP Spam UID ${uid}: письмо не получено целиком`);
+          if (!msg.source) throw new Error(t('IMAP Spam UID {v0}: письмо не получено целиком', { v0: uid }));
           try {
             const parsed = await simpleParser(msg.source);
             if (await insertInbound(row, mailboxId, parsed, uid, 'spam') === 'inserted') inserted++;
           } catch (cause) {
-            throw new Error(`IMAP Spam UID ${uid}: не удалось принять письмо`, { cause });
+            throw new Error(t('IMAP Spam UID {v0}: не удалось принять письмо', { v0: uid }), { cause });
           }
           spamLastUid = uid;
         }
@@ -462,7 +463,7 @@ const MUTE_ALERT_REPEAT = 720;
 
 /** «21.09.2026, 14:05» в заданном поясе — дата в уведомлении всегда с годом. */
 export function formatSinceDate(at: Date, timeZone: string): string {
-  return at.toLocaleString('ru-RU', {
+  return at.toLocaleString(intlLocale(), {
     day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone,
   });
 }

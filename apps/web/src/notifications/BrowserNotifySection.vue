@@ -10,6 +10,7 @@ import {
   browserNotifyEnabled, browserNotifyPermission, disableBrowserNotify, enableBrowserNotify,
   refreshBrowserPermission,
 } from './browser-notify-runtime';
+import { t } from '@/i18n';
 
 const busy = ref(false);
 
@@ -52,10 +53,8 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus));
       <span class="flex min-w-0 items-start gap-2">
         <MonitorSmartphone class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
         <span class="min-w-0">
-          <span class="block text-sm font-medium text-foreground">Уведомления в браузере</span>
-          <span class="mt-0.5 block text-xs leading-snug text-muted-foreground">
-            Разрешите показ выбранных выше событий на этом устройстве. Вкладка Team ERP должна оставаться открытой, в том числе в фоне.
-          </span>
+          <span class="block text-sm font-medium text-foreground">{{ t('Уведомления в браузере') }}</span>
+          <span class="mt-0.5 block text-xs leading-snug text-muted-foreground"> {{ t('Разрешите показ выбранных выше событий на этом устройстве. Вкладка Team ERP должна оставаться открытой, в том числе в фоне.') }} </span>
         </span>
       </span>
       <Button
@@ -64,7 +63,7 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus));
         size="xs"
         role="switch"
         :aria-checked="isOn"
-        aria-label="Уведомления в браузере"
+        :aria-label="t('Уведомления в браузере')"
         :disabled="busy || isUnsupported"
         class="relative mt-0.5 h-6 w-11 shrink-0 justify-start gap-0 rounded-full border-0 p-0 motion-safe:active:translate-y-0 disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-50"
         :class="isOn ? 'bg-primary hover:bg-primary-hover active:bg-primary-hover' : 'bg-muted-foreground/30 hover:bg-muted-foreground/40 active:bg-muted-foreground/45'"
@@ -78,17 +77,10 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus));
     </div>
 
     <p v-if="busy" class="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-      <Loader2 class="size-3.5 animate-spin" /> Ответьте на запрос браузера вверху окна
-    </p>
-    <p v-else-if="isUnsupported" class="mt-2 text-xs text-muted-foreground">
-      Этот браузер не умеет показывать уведомления для сайта. Откройте Team ERP в Chrome, Яндекс Браузере,
-      Edge, Firefox или Safari по адресу с https.
-    </p>
+      <Loader2 class="size-3.5 animate-spin" /> {{ t('Ответьте на запрос браузера вверху окна') }} </p>
+    <p v-else-if="isUnsupported" class="mt-2 text-xs text-muted-foreground"> {{ t('Этот браузер не умеет показывать уведомления для сайта. Откройте Team ERP в Chrome, Яндекс Браузере, Edge, Firefox или Safari по адресу с https.') }} </p>
     <Banner v-else-if="isDenied" tone="danger" class="mt-2 px-2.5 py-2">
-      <template v-if="isRevoked">Уведомления включены, но браузер их сейчас запрещает.</template>
-      <template v-else>Браузер запретил уведомления для этого сайта.</template>
-      Чтобы разрешить: щёлкните значок слева от адреса сайта (замок или ползунки) → «Уведомления» →
-      «Разрешить», затем вернитесь сюда и включите тумблер.
-    </Banner>
+      <template v-if="isRevoked">{{ t('Уведомления включены, но браузер их сейчас запрещает.') }}</template>
+      <template v-else>{{ t('Браузер запретил уведомления для этого сайта.') }}</template> {{ t('Чтобы разрешить: щёлкните значок слева от адреса сайта (замок или ползунки) → «Уведомления» → «Разрешить», затем вернитесь сюда и включите тумблер.') }} </Banner>
   </section>
 </template>

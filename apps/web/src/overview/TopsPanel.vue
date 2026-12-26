@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { GlassIcon } from '@/components/icons';
 import { formatMoney, formatNumber } from './overview-format';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   topOwners: OverviewTopOwner[];
@@ -26,7 +27,7 @@ function ownerWidth(o: OverviewTopOwner): number {
   return Math.max(4, Math.round((o.wonSum / ownerMax.value) * 100));
 }
 function ownerLabel(o: OverviewTopOwner): string {
-  return o.name && o.name.trim() ? o.name : 'Не назначен';
+  return o.name && o.name.trim() ? o.name : t('Не назначен');
 }
 function ownerInitials(o: OverviewTopOwner): string {
   return (
@@ -51,9 +52,9 @@ function ownerInitials(o: OverviewTopOwner): string {
              подписи выглядели сопоставимыми. -->
         <h3
           class="text-sm font-semibold text-foreground"
-          title="Выигранные сделки, созданные в выбранном периоде, по сумме."
-        >Топ продавцов · выигранные за период</h3>
-        <Button type="button" variant="link" size="xs" class="ml-auto h-auto min-h-6 shrink-0 px-1.5 py-0 text-xs" @click="emit('won')">Все →</Button>
+          :title="t('Выигранные сделки, созданные в выбранном периоде, по сумме.')"
+        >{{ t('Топ продавцов · выигранные за период') }}</h3>
+        <Button type="button" variant="link" size="xs" class="ml-auto h-auto min-h-6 shrink-0 px-1.5 py-0 text-xs" @click="emit('won')">{{ t('Все →') }}</Button>
       </div>
 
       <ul v-if="props.topOwners.length" class="space-y-3">
@@ -62,7 +63,7 @@ function ownerInitials(o: OverviewTopOwner): string {
             type="button"
             variant="ghost"
             class="h-auto min-w-0 w-full justify-start gap-3 rounded-md p-1 text-left font-normal whitespace-normal hover:bg-row-hover"
-            :aria-label="`Выигранные сделки · ${ownerLabel(o)}`" @click="emit('won', o)"
+            :aria-label="t('Выигранные сделки · {v0}', { v0: ownerLabel(o) })" @click="emit('won', o)"
           >
             <span class="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
               {{ ownerInitials(o) }}
@@ -80,9 +81,7 @@ function ownerInitials(o: OverviewTopOwner): string {
           </Button>
         </li>
       </ul>
-      <p v-else class="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
-        Нет выигранных сделок. Выберите более длинный период или
-        <Button type="button" variant="link" size="xs" class="h-auto min-h-6 px-0.5 py-0 text-xs underline" @click="emit('browse')">откройте сделки</Button>.
+      <p v-else class="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground"> {{ t('Нет выигранных сделок. Выберите более длинный период или') }} <Button type="button" variant="link" size="xs" class="h-auto min-h-6 px-0.5 py-0 text-xs underline" @click="emit('browse')">{{ t('откройте сделки') }}</Button>.
       </p>
     </Card>
 
@@ -90,8 +89,8 @@ function ownerInitials(o: OverviewTopOwner): string {
     <Card class="min-w-0 p-5">
       <div class="mb-4 flex items-center gap-2.5">
         <GlassIcon name="sales" :size="22" />
-        <h3 class="text-sm font-semibold text-foreground">Крупнейшие сделки · открытые, без периода</h3>
-        <Button type="button" variant="link" size="xs" class="ml-auto h-auto min-h-6 shrink-0 px-1.5 py-0 text-xs" @click="emit('all-deals')">Все →</Button>
+        <h3 class="text-sm font-semibold text-foreground">{{ t('Крупнейшие сделки · открытые, без периода') }}</h3>
+        <Button type="button" variant="link" size="xs" class="ml-auto h-auto min-h-6 shrink-0 px-1.5 py-0 text-xs" @click="emit('all-deals')">{{ t('Все →') }}</Button>
       </div>
 
       <ul v-if="props.topDeals.length" class="space-y-1">
@@ -106,16 +105,14 @@ function ownerInitials(o: OverviewTopOwner): string {
               {{ i + 1 }}
             </span>
             <div class="min-w-0 flex-1">
-              <div class="truncate text-xs font-medium text-foreground">{{ d.title || 'Без названия' }}</div>
+              <div class="truncate text-xs font-medium text-foreground">{{ d.title || t('Без названия') }}</div>
               <div v-if="d.statusName" class="truncate text-xs text-muted-foreground">{{ d.statusName }}</div>
             </div>
             <span class="shrink-0 text-xs font-semibold tabular-nums text-foreground">{{ d.amount == null ? '—' : formatMoney(d.amount) }}</span>
           </Button>
         </li>
       </ul>
-      <p v-else class="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
-        Нет открытых сделок. Попробуйте другой срез или
-        <Button type="button" variant="link" size="xs" class="h-auto min-h-6 px-0.5 py-0 text-xs underline" @click="emit('browse')">откройте сделки</Button>.
+      <p v-else class="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground"> {{ t('Нет открытых сделок. Попробуйте другой срез или') }} <Button type="button" variant="link" size="xs" class="h-auto min-h-6 px-0.5 py-0 text-xs underline" @click="emit('browse')">{{ t('откройте сделки') }}</Button>.
       </p>
     </Card>
   </div>

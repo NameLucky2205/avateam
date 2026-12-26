@@ -1,6 +1,6 @@
 // Выгрузка видов «Разработки» в XLSX/CSV с соблюдением RBAC и прав на поля (GitLab #347).
 
-import { disciplineLabel, withoutRetiredFields } from '@avateam/shared';
+import { disciplineLabel, i18n, t, withoutRetiredFields } from '@avateam/shared';
 import { reportSliceSql, type ReportFilter } from './report-slice.js';
 import { pool } from '../db.js';
 import { accountId, getObjectTypeByKey, type FieldRow } from '../metamodel.js';
@@ -69,7 +69,7 @@ export function parseExportAssigneeIds(raw: string | undefined, single?: number)
   }
   const parts = raw.split(',');
   if (parts.length > MAX_ASSIGNEE_FILTER_IDS) {
-    throw Object.assign(new Error(`Выберите не более ${MAX_ASSIGNEE_FILTER_IDS} исполнителей для выгрузки`), { status: 400 });
+    throw Object.assign(new Error(t('Выберите не более {v0} исполнителей для выгрузки', { v0: MAX_ASSIGNEE_FILTER_IDS })), { status: 400 });
   }
   const ids = parts.map(part => {
     const text = part.trim();
@@ -85,7 +85,7 @@ export function parseExportAssigneeIds(raw: string | undefined, single?: number)
 /** Запросы с ограничением читают одну дополнительную строку для проверки полноты. */
 export function assertExportLimit(section: string, count: number, limit = MAX_EXPORT_ROWS): void {
   if (count > limit) {
-    throw Object.assign(new Error(`В разделе «${section}» больше ${limit} строк. Файл не создан, чтобы не потерять данные.`), { status: 422 });
+    throw Object.assign(new Error(t('В разделе «{v0}» больше {v1} строк. Файл не создан, чтобы не потерять данные.', { v0: section, v1: limit })), { status: 422 });
   }
 }
 
@@ -103,30 +103,30 @@ interface DevStandardCol {
 }
 
 const PRIORITY_LABELS: Readonly<Record<string, string>> = {
-  '1': 'Высокий',
-  '2': 'Средний',
-  '3': 'Низкий',
+  '1': i18n('Высокий'),
+  '2': i18n('Средний'),
+  '3': i18n('Низкий'),
 };
 
 const STANDARD_DEV_COLS: readonly DevStandardCol[] = [
-  { key: 'priority', label: 'Приоритет', format: (v) => (v == null || v === '' ? '' : (PRIORITY_LABELS[String(v)] ?? String(v))) },
-  { key: 'severity', label: 'Серьёзность', format: (v) => (v == null ? '' : String(v)) },
-  { key: 'component', label: 'Компонент', format: (v) => (v == null ? '' : String(v)) },
-  { key: 'environment', label: 'Окружение', format: (v) => (v == null ? '' : String(v)) },
-  { key: 'discipline', label: 'Направление', format: (v) => (v == null ? '' : disciplineLabel(v) === '—' ? String(v) : disciplineLabel(v)) },
+  { key: 'priority', label: i18n('Приоритет'), format: (v) => (v == null || v === '' ? '' : (PRIORITY_LABELS[String(v)] ? t(PRIORITY_LABELS[String(v)]!) : String(v))) },
+  { key: 'severity', label: i18n('Серьёзность'), format: (v) => (v == null ? '' : String(v)) },
+  { key: 'component', label: i18n('Компонент'), format: (v) => (v == null ? '' : String(v)) },
+  { key: 'environment', label: i18n('Окружение'), format: (v) => (v == null ? '' : String(v)) },
+  { key: 'discipline', label: i18n('Направление'), format: (v) => (v == null ? '' : disciplineLabel(v) === '—' ? String(v) : t(disciplineLabel(v))) },
   {
     key: 'resolution',
-    label: 'Итог',
+    label: i18n('Итог'),
     format: (v) => {
       const norm = normalizeTaskResolution(v);
-      return norm ? TASK_RESOLUTION_LABELS[norm] : (v == null ? '' : String(v));
+      return norm ? t(TASK_RESOLUTION_LABELS[norm]) : (v == null ? '' : String(v));
     },
   },
-  { key: 'foundInRelease', label: 'Найдено в', format: (v) => (v == null ? '' : String(v)) },
-  { key: 'fixedInRelease', label: 'Исправлено в', format: (v) => (v == null ? '' : String(v)) },
+  { key: 'foundInRelease', label: i18n('Найдено в'), format: (v) => (v == null ? '' : String(v)) },
+  { key: 'fixedInRelease', label: i18n('Исправлено в'), format: (v) => (v == null ? '' : String(v)) },
   {
     key: 'estimate',
-    label: 'Оценка',
+    label: i18n('Оценка'),
     format: (v) => {
       if (v == null || v === '') return '';
       const n = Number(v);
@@ -181,8 +181,8 @@ export async function loadTaskFieldContext(viewer: Viewer): Promise<TaskFieldCon
 function deadlineSource(data: Record<string, unknown>, dueAt: TaskQueryRow['dueAt']): string {
   const issue = data._gitlabIssue as { deadline?: { syncedDueAt?: string | null; conflict?: boolean; needsReview?: boolean } } | undefined;
   const state = issue?.deadline;
-  if (state?.needsReview) return 'ERP · сверьте срок с GitLab';
-  if (state?.conflict) return 'ERP · расхождение с GitLab';
+  if (state?.needsReview) return t('ERP · сверьте срок с GitLab');
+  if (state?.conflict) return t('ERP · расхождение с GitLab');
   const current = dueAt == null ? null : new Date(dueAt).toISOString();
   if (state && state.syncedDueAt === current) return 'GitLab';
   return current || state ? 'ERP' : '';
@@ -200,9 +200,9 @@ export function buildTasksSheet(
 ): ExportSheet {
   const keyOf = taskKeyFormatter(projectKeys);
   const headers: string[] = [
-    'Ключ', 'Название', 'Статус', mode === 'board' ? 'Колонка' : 'Проект', 'Исполнители',
-    ...ctx.visibleStandardCols.map((c) => c.label),
-    'Срок', 'Источник срока', 'Создана',
+    t('Ключ'), t('Название'), t('Статус'), mode === 'board' ? t('Колонка') : t('Проект'), t('Исполнители'),
+    ...ctx.visibleStandardCols.map((c) => t(c.label)),
+    t('Срок'), t('Источник срока'), t('Создана'),
     ...ctx.visibleCustomFields.map((f) => f.name || f.key),
   ];
 
@@ -427,8 +427,8 @@ export async function exportTasksView(
     params,
   );
 
-  assertExportLimit('Задачи', rows.length);
-  const title = filters.scope === 'mine' ? 'Мои задачи' : 'Задачи разработки';
+  assertExportLimit(t('Задачи'), rows.length);
+  const title = filters.scope === 'mine' ? t('Мои задачи') : t('Задачи разработки');
   const sheet = buildTasksSheet(title, rows, ctx, tz, 'list',
     await projectKeysOfRecords(rows.map((r) => Number(r.id))));
   return finalizeExport([sheet], format, title, false);

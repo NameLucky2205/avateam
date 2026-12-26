@@ -11,6 +11,7 @@
 import { computed, ref, type ComputedRef, type Ref } from 'vue';
 import { api, type MailAttachment } from '../api';
 import { attachmentProblem } from './compose-limits';
+import { t } from '@/i18n';
 
 export interface ComposeAttachmentItem {
   /** Ключ в списке: id вложения на сервере или временный, пока файл грузится. */
@@ -58,7 +59,7 @@ export function useComposeAttachments(
       items.value = items.value.map((i) => (i.key === key ? fromServer(saved) : i));
     } catch (e) {
       items.value = items.value.filter((i) => i.key !== key);
-      onError(`«${file.name}»: ${e instanceof Error ? e.message : 'не удалось приложить файл'}`);
+      onError(`«${file.name}»: ${e instanceof Error ? e.message : t('не удалось приложить файл')}`);
     }
   }
 
@@ -77,7 +78,7 @@ export function useComposeAttachments(
     try {
       draftId = await ensureDraft();
     } catch (e) {
-      onError(e instanceof Error ? e.message : 'Не удалось сохранить черновик для вложений');
+      onError(e instanceof Error ? e.message : t('Не удалось сохранить черновик для вложений'));
       return;
     }
     // По одному: сервер проверяет общий размер письма, параллельные загрузки
@@ -93,7 +94,7 @@ export function useComposeAttachments(
       await api.mail.removeDraftAttachment(await ensureDraft(), item.id);
     } catch (e) {
       items.value = before;
-      onError(e instanceof Error ? e.message : 'Не удалось убрать вложение');
+      onError(e instanceof Error ? e.message : t('Не удалось убрать вложение'));
     }
   }
 

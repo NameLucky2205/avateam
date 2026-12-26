@@ -10,6 +10,12 @@
 // Запуск: pnpm db:demo  (или node packages/db/seed-demo.mjs)
 import { withClient } from './lib.mjs';
 import { hashPassword } from './password.mjs';
+import { pickL, resolveSeedCurrency, resolveSeedLocale } from './seed-locale.mjs';
+
+const seedLocale = resolveSeedLocale();
+const seedCurrency = resolveSeedCurrency(seedLocale);
+const isEn = seedLocale === 'en';
+const L = (ru, en) => pickL(seedLocale, ru, en);
 
 // ---------- настройки объёма ----------
 const COUNTS = {
@@ -53,11 +59,23 @@ const dayOffset = (offsetDays) => {
 };
 const toDate = (d) => d.toISOString().slice(0, 10); // YYYY-MM-DD
 
-// ---------- словари русских реалистичных данных ----------
-const FIRST_NAMES_M = ['Алексей', 'Дмитрий', 'Сергей', 'Иван', 'Михаил', 'Андрей', 'Павел', 'Николай'];
-const FIRST_NAMES_F = ['Анна', 'Мария', 'Елена', 'Ольга', 'Татьяна', 'Наталья', 'Ирина', 'Екатерина'];
-const LAST_NAMES_M = ['Смирнов', 'Иванов', 'Кузнецов', 'Попов', 'Соколов', 'Лебедев', 'Новиков', 'Морозов', 'Волков', 'Козлов'];
-const LAST_NAMES_F = ['Смирнова', 'Иванова', 'Кузнецова', 'Попова', 'Соколова', 'Лебедева', 'Новикова', 'Морозова', 'Волкова', 'Козлова'];
+// ---------- локализованные словари реалистичных данных (ru / en) ----------
+const FIRST_NAMES_M = L(
+  ['Алексей', 'Дмитрий', 'Сергей', 'Иван', 'Михаил', 'Андрей', 'Павел', 'Николай'],
+  ['James', 'Oliver', 'Liam', 'Noah', 'Ethan', 'Lucas', 'Mason', 'Henry'],
+);
+const FIRST_NAMES_F = L(
+  ['Анна', 'Мария', 'Елена', 'Ольга', 'Татьяна', 'Наталья', 'Ирина', 'Екатерина'],
+  ['Emma', 'Olivia', 'Ava', 'Mia', 'Charlotte', 'Amelia', 'Chloe', 'Grace'],
+);
+const LAST_NAMES_M = L(
+  ['Смирнов', 'Иванов', 'Кузнецов', 'Попов', 'Соколов', 'Лебедев', 'Новиков', 'Морозов', 'Волков', 'Козлов'],
+  ['Parker', 'Mitchell', 'Foster', 'Bennett', 'Hayes', 'Coleman', 'Morgan', 'Sullivan', 'Turner', 'Ward'],
+);
+const LAST_NAMES_F = L(
+  ['Смирнова', 'Иванова', 'Кузнецова', 'Попова', 'Соколова', 'Лебедева', 'Новикова', 'Морозова', 'Волкова', 'Козлова'],
+  ['Parker', 'Mitchell', 'Foster', 'Bennett', 'Hayes', 'Coleman', 'Morgan', 'Sullivan', 'Turner', 'Ward'],
+);
 
 const COMPANY_PREFIX = ['ООО', 'ИП', 'АО', 'ПАО'];
 const COMPANY_WORDS = [
@@ -65,70 +83,169 @@ const COMPANY_WORDS = [
   'Меркурий', 'Восток', 'Сибирь Трейд', 'ГеоСистемы', 'Эталон', 'Премьер', 'Гарант',
   'Импульс', 'Вектор', 'Орион', 'Каскад', 'Ремпром', 'АгроХолдинг', 'МедТехника'
 ];
-const CONTACT_GROUPS = ['Клиент', 'Партнёр', 'Поставщик', 'Лид'];
-const DEAL_SOURCES = ['Сайт', 'Реклама', 'Звонок', 'Рекомендация'];
+const EN_COMPANIES = [
+  { name: 'Northwind Logistics Inc.', short: 'Northwind Logistics', kind: 'Company' },
+  { name: 'Apex Cloud Systems LLC', short: 'Apex Cloud Systems', kind: 'Company' },
+  { name: 'Meridian Health Corp.', short: 'Meridian Health', kind: 'Company' },
+  { name: 'Vertex Robotics Ltd.', short: 'Vertex Robotics', kind: 'Company' },
+  { name: 'BluePeak Analytics Inc.', short: 'BluePeak Analytics', kind: 'Company' },
+  { name: 'Helios Energy Group', short: 'Helios Energy', kind: 'Company' },
+  { name: 'Summit Retail Co.', short: 'Summit Retail', kind: 'Company' },
+  { name: 'Cobalt FinTech LLC', short: 'Cobalt FinTech', kind: 'Company' },
+  { name: 'Stratos BioLabs Inc.', short: 'Stratos BioLabs', kind: 'Company' },
+  { name: 'Cedar Works Studio', short: 'Cedar Works', kind: 'Sole Proprietor' },
+  { name: 'Atlas Freight LLC', short: 'Atlas Freight', kind: 'Company' },
+  { name: 'Harbor Medical Systems', short: 'Harbor Medical', kind: 'Company' },
+  { name: 'Crescent Manufacturing Co.', short: 'Crescent Manufacturing', kind: 'Company' },
+  { name: 'Vanguard Supply Chain Ltd.', short: 'Vanguard Supply Chain', kind: 'Company' },
+  { name: 'Silverline Mobility Inc.', short: 'Silverline Mobility', kind: 'Company' },
+  { name: 'Oakridge Consulting', short: 'Oakridge Consulting', kind: 'Sole Proprietor' },
+];
+const CONTACT_GROUPS = L(
+  ['Клиент', 'Партнёр', 'Поставщик', 'Лид'],
+  ['Customer', 'Partner', 'Vendor', 'Lead'],
+);
+const DEAL_SOURCES = L(
+  ['Сайт', 'Реклама', 'Звонок', 'Рекомендация'],
+  ['Website', 'Advertising', 'Phone Call', 'Referral'],
+);
 const CHANNELS = ['telegram', 'whatsapp', 'max', 'email'];
-const TASK_TAGS = ['дом', 'работа', 'срочно', 'клиент', 'договор'];
+const TASK_TAGS = L(
+  ['дом', 'работа', 'срочно', 'клиент', 'договор'],
+  ['internal', 'ops', 'urgent', 'customer', 'contract'],
+);
 
-// демо-сотрудники (login -> demo_<translit>)
-const DEMO_USERS = [
-  { login: 'demo_petrov', name: 'Пётр', surname: 'Петров', role: 'member' },
-  { login: 'demo_sidorova', name: 'Светлана', surname: 'Сидорова', role: 'member' },
-  { login: 'demo_volkov', name: 'Андрей', surname: 'Волков', role: 'member' },
-  { login: 'demo_orlova', name: 'Ольга', surname: 'Орлова', role: 'member' },
-  { login: 'demo_belov', name: 'Борис', surname: 'Белов', role: 'admin' },
-  { login: 'demo_zaytseva', name: 'Зоя', surname: 'Зайцева', role: 'member' }
-];
+// демо-сотрудники (login -> demo_<translit>, стабильные ключи для идемпотентности)
+const DEMO_USERS = L(
+  [
+    { login: 'demo_petrov', name: 'Пётр', surname: 'Петров', role: 'member' },
+    { login: 'demo_sidorova', name: 'Светлана', surname: 'Сидорова', role: 'member' },
+    { login: 'demo_volkov', name: 'Андрей', surname: 'Волков', role: 'member' },
+    { login: 'demo_orlova', name: 'Ольга', surname: 'Орлова', role: 'member' },
+    { login: 'demo_belov', name: 'Борис', surname: 'Белов', role: 'admin' },
+    { login: 'demo_zaytseva', name: 'Зоя', surname: 'Зайцева', role: 'member' }
+  ],
+  [
+    { login: 'demo_petrov', name: 'Alex', surname: 'Carter', role: 'member' },
+    { login: 'demo_sidorova', name: 'Elena', surname: 'Vance', role: 'member' },
+    { login: 'demo_volkov', name: 'Marcus', surname: 'Reed', role: 'member' },
+    { login: 'demo_orlova', name: 'Sophia', surname: 'Lin', role: 'member' },
+    { login: 'demo_belov', name: 'Daniel', surname: 'Brooks', role: 'admin' },
+    { login: 'demo_zaytseva', name: 'Hannah', surname: 'Kim', role: 'member' }
+  ],
+);
 
-const DEMO_TEAMS = ['Отдел продаж', 'Поддержка', 'Разработка'];
+const DEMO_TEAMS = L(
+  ['Отдел продаж', 'Поддержка', 'Разработка'],
+  ['Sales', 'Support', 'Engineering'],
+);
+const SALES_TEAM_NAME = DEMO_TEAMS[0];
 
-const COMMENT_TEXTS = [
-  'Связался с клиентом, ждём ответа до конца недели.',
-  'Подготовил коммерческое предложение, отправил на согласование.',
-  'Перенесли встречу на следующий вторник.',
-  'Клиент уточняет бюджет, вернётся с решением.',
-  'Договор на подписи у юристов.',
-  'Закрыли вопрос по доставке, всё в порядке.',
-  'Нужно согласовать сроки с производством.',
-  'Отправил счёт, ждём оплату.',
-  'Провели демонстрацию, отзывы положительные.',
-  'Добавил задачу в план на спринт.',
-  'Уточнил требования, обновил ТЗ.',
-  'Получили обратную связь, вносим правки.'
-];
-const MESSAGE_TEXTS_IN = [
-  'Здравствуйте! Подскажите статус по нашему заказу?',
-  'Добрый день, когда сможете прислать счёт?',
-  'Спасибо за коммерческое, изучаем.',
-  'Нужна дополнительная консультация по тарифам.',
-  'Можно перенести звонок на завтра?'
-];
-const MESSAGE_TEXTS_OUT = [
-  'Добрый день! Заказ в работе, отгрузка в пятницу.',
-  'Счёт отправил вам на почту, проверьте, пожалуйста.',
-  'Готов ответить на любые вопросы по предложению.',
-  'Конечно, давайте созвонимся завтра в 11:00.',
-  'Спасибо за обращение! Передал запрос менеджеру.'
-];
-const TIME_NOTES = [
-  'Проработка задачи', 'Созвон с клиентом', 'Подготовка документов',
-  'Согласование', 'Тестирование', 'Анализ требований', 'Внесение правок'
-];
-const CHECKLIST_ITEMS = [
-  'Согласовать ТЗ', 'Подготовить смету', 'Отправить КП', 'Получить оплату',
-  'Подписать договор', 'Назначить встречу', 'Проверить документы', 'Закрыть задачу'
-];
+const COMMENT_TEXTS = L(
+  [
+    'Связался с клиентом, ждём ответа до конца недели.',
+    'Подготовил коммерческое предложение, отправил на согласование.',
+    'Перенесли встречу на следующий вторник.',
+    'Клиент уточняет бюджет, вернётся с решением.',
+    'Договор на подписи у юристов.',
+    'Закрыли вопрос по доставке, всё в порядке.',
+    'Нужно согласовать сроки с производством.',
+    'Отправил счёт, ждём оплату.',
+    'Провели демонстрацию, отзывы положительные.',
+    'Добавил задачу в план на спринт.',
+    'Уточнил требования, обновил ТЗ.',
+    'Получили обратную связь, вносим правки.'
+  ],
+  [
+    'Followed up with the client; expecting feedback by the end of the week.',
+    'Prepared the commercial proposal and sent it over for review.',
+    'Rescheduled the call to next Tuesday morning.',
+    'Client is finalizing quarterly budget approval and will confirm shortly.',
+    'Contract is currently under legal review.',
+    'Resolved the delivery question — everything is on track.',
+    'Need to align milestones with the engineering team.',
+    'Sent out the invoice; awaiting wire confirmation.',
+    'Completed the product demo — stakeholders gave very positive feedback.',
+    'Added the task to the upcoming sprint backlog.',
+    'Clarified technical requirements and updated the spec.',
+    'Received customer feedback and applying requested revisions.'
+  ],
+);
+const MESSAGE_TEXTS_IN = L(
+  [
+    'Здравствуйте! Подскажите статус по нашему заказу?',
+    'Добрый день, когда сможете прислать счёт?',
+    'Спасибо за коммерческое, изучаем.',
+    'Нужна дополнительная консультация по тарифам.',
+    'Можно перенести звонок на завтра?'
+  ],
+  [
+    'Hi! Could you share an update on our current order status?',
+    'Hello, when can we expect the invoice for this milestone?',
+    'Thanks for sending over the proposal — our team is reviewing it now.',
+    'Could we schedule a quick call to discuss enterprise pricing tiers?',
+    'Would it be possible to move tomorrow\'s call to 2:00 PM?'
+  ],
+);
+const MESSAGE_TEXTS_OUT = L(
+  [
+    'Добрый день! Заказ в работе, отгрузка в пятницу.',
+    'Счёт отправил вам на почту, проверьте, пожалуйста.',
+    'Готов ответить на любые вопросы по предложению.',
+    'Конечно, давайте созвонимся завтра в 11:00.',
+    'Спасибо за обращение! Передал запрос менеджеру.'
+  ],
+  [
+    'Hi there! Your order is in progress and scheduled to ship this Friday.',
+    'I have just emailed the invoice — please let me know if you need anything else.',
+    'Happy to walk through any questions you have about the proposal.',
+    'Sure thing, let\'s reconnect tomorrow at 11:00 AM.',
+    'Thanks for reaching out! I have routed your request to your account manager.'
+  ],
+);
+const TIME_NOTES = L(
+  [
+    'Проработка задачи', 'Созвон с клиентом', 'Подготовка документов',
+    'Согласование', 'Тестирование', 'Анализ требований', 'Внесение правок'
+  ],
+  [
+    'Task scoping & research', 'Client call', 'Document preparation',
+    'Stakeholder alignment', 'QA & testing', 'Requirements analysis', 'Applying revisions'
+  ],
+);
+const CHECKLIST_ITEMS = L(
+  [
+    'Согласовать ТЗ', 'Подготовить смету', 'Отправить КП', 'Получить оплату',
+    'Подписать договор', 'Назначить встречу', 'Проверить документы', 'Закрыть задачу'
+  ],
+  [
+    'Approve technical spec', 'Prepare cost estimate', 'Send commercial proposal', 'Confirm payment receipt',
+    'Execute agreement', 'Schedule kickoff meeting', 'Verify compliance docs', 'Close out task'
+  ],
+);
 // входящие письма на виртуальный ящик записи (попадают в её ленту, direction='in')
-const RECORD_INBOX_MAILS = [
-  { s: 'По оплате счёта', b: 'Здравствуйте! Подскажите, пожалуйста, реквизиты для оплаты — бухгалтерия готова провести платёж на этой неделе.' },
-  { s: 'Уточнение по договору', b: 'Добрый день! По договору есть вопрос: уточните, пожалуйста, порядок и сроки оплаты, а также условия пролонгации.' },
-  { s: 'Запрос коммерческого предложения', b: 'Здравствуйте! Просим направить актуальное коммерческое предложение с ценами и сроками поставки.' },
-  { s: 'Согласование сроков', b: 'Добрый день! Нужно согласовать сроки выполнения работ. Когда сможете подключиться к короткому созвону?' },
-  { s: 'Подтверждение оплаты', b: 'Здравствуйте! Оплата по счёту прошла сегодня утром. Просим выслать закрывающие документы на нашу почту.' },
-  { s: 'Вопрос по КП', b: 'Добрый день! Изучили ваше предложение, осталась пара уточнений по составу работ и гарантиям. Можно обсудить?' },
-  { s: 'Реквизиты для договора', b: 'Здравствуйте! Направляем реквизиты для оформления договора. При необходимости пришлём дополнительные документы.' },
-  { s: 'Перенос оплаты', b: 'Добрый день! К сожалению, оплату придётся перенести на начало следующей недели. Приносим извинения за задержку.' }
-];
+const RECORD_INBOX_MAILS = L(
+  [
+    { s: 'По оплате счёта', b: 'Здравствуйте! Подскажите, пожалуйста, реквизиты для оплаты — бухгалтерия готова провести платёж на этой неделе.' },
+    { s: 'Уточнение по договору', b: 'Добрый день! По договору есть вопрос: уточните, пожалуйста, порядок и сроки оплаты, а также условия пролонгации.' },
+    { s: 'Запрос коммерческого предложения', b: 'Здравствуйте! Просим направить актуальное коммерческое предложение с ценами и сроками поставки.' },
+    { s: 'Согласование сроков', b: 'Добрый день! Нужно согласовать сроки выполнения работ. Когда сможете подключиться к короткому созвону?' },
+    { s: 'Подтверждение оплаты', b: 'Здравствуйте! Оплата по счёту прошла сегодня утром. Просим выслать закрывающие документы на нашу почту.' },
+    { s: 'Вопрос по КП', b: 'Добрый день! Изучили ваше предложение, осталась пара уточнений по составу работ и гарантиям. Можно обсудить?' },
+    { s: 'Реквизиты для договора', b: 'Здравствуйте! Направляем реквизиты для оформления договора. При необходимости пришлём дополнительные документы.' },
+    { s: 'Перенос оплаты', b: 'Добрый день! К сожалению, оплату придётся перенести на начало следующей недели. Приносим извинения за задержку.' }
+  ],
+  [
+    { s: 'Invoice payment details', b: 'Hello! Could you please share your wire transfer details? Our finance team is ready to process payment this week.' },
+    { s: 'Contract clarification', b: 'Hi there! We had a quick question regarding the payment schedule and renewal terms in the draft agreement.' },
+    { s: 'Request for commercial proposal', b: 'Hello! Could you send an updated commercial proposal with unit pricing and estimated delivery timelines?' },
+    { s: 'Timeline alignment', b: 'Hi! We need to confirm the delivery milestones for phase two. When are you free for a brief sync?' },
+    { s: 'Payment confirmation', b: 'Hello! Our wire transfer cleared this morning. Please send over the final receipt and closing documents.' },
+    { s: 'Questions on your proposal', b: 'Hi! We reviewed your proposal and have two quick questions on scope and SLA coverage. Can we jump on a call?' },
+    { s: 'Billing details for agreement', b: 'Hello! Attached are our legal entity and billing details for drafting the contract. Let us know if you need anything else.' },
+    { s: 'Updated payment date', b: 'Hi! Due to our monthly AP run, payment will go out early next week. Apologies for the brief delay.' }
+  ],
+);
 
 await withClient(async (c) => {
   await c.query('BEGIN');
@@ -355,17 +472,28 @@ await withClient(async (c) => {
     const contactIds = [];
     const companyCount = Math.ceil(COUNTS.contacts * 0.55);
     const hasCounterpartyType = Boolean(ot.counterparty);
+    const enCompanyPool = shuffle(EN_COMPANIES);
 
     for (let i = 0; i < COUNTS.contacts; i++) {
       const isCompany = i < companyCount;
-      const phone = `+7 9${randInt(10, 99)} ${randInt(100, 999)}-${randInt(10, 99)}-${randInt(10, 99)}`;
+      const phone = isEn
+        ? `+1 (${randInt(201, 989)}) 555-${randInt(1000, 9999)}`
+        : `+7 9${randInt(10, 99)} ${randInt(100, 999)}-${randInt(10, 99)}-${randInt(10, 99)}`;
       const slug = isCompany ? `company${i + 1}` : `contact${i - companyCount + 1}`;
       const created = daysAgo(DAYS_BACK);
 
       if (isCompany) {
-        const prefix = pick(COMPANY_PREFIX);
-        const kind = prefix === 'ИП' ? 'ИП' : 'Компания';
-        const title = `${prefix} «${pick(COMPANY_WORDS)}»`;
+        let kind;
+        let title;
+        if (isEn) {
+          const co = enCompanyPool[i % enCompanyPool.length];
+          kind = co.kind;
+          title = co.name;
+        } else {
+          const prefix = pick(COMPANY_PREFIX);
+          kind = prefix === 'ИП' ? 'ИП' : 'Компания';
+          title = `${prefix} «${pick(COMPANY_WORDS)}»`;
+        }
         const rec = await insertRecord({
           objectKey: hasCounterpartyType ? 'counterparty' : 'contact',
           title,
@@ -436,10 +564,16 @@ await withClient(async (c) => {
     // 7) ПРОЕКТЫ
     // =========================================================
     const projectIds = [];
-    const PROJECT_NAMES = [
-      'Внедрение CRM', 'Миграция на AVATEAM', 'Запуск маркетплейса', 'Редизайн сайта',
-      'Автоматизация склада', 'Интеграция с 1С', 'Мобильное приложение', 'Аналитический портал'
-    ];
+    const PROJECT_NAMES = L(
+      [
+        'Внедрение CRM', 'Миграция на AVATEAM', 'Запуск маркетплейса', 'Редизайн сайта',
+        'Автоматизация склада', 'Интеграция с 1С', 'Мобильное приложение', 'Аналитический портал'
+      ],
+      [
+        'CRM Rollout', 'AVATEAM Platform Migration', 'Marketplace Launch', 'Website Redesign',
+        'Warehouse Automation', 'ERP Billing Integration', 'Mobile App v2', 'Executive Analytics Portal'
+      ],
+    );
     for (let i = 0; i < COUNTS.projects; i++) {
       const start = dayOffset(-randInt(20, 80));
       const end = dayOffset(randInt(10, 90));
@@ -481,15 +615,20 @@ await withClient(async (c) => {
       const counterpartyId = pick(counterpartyPool);
       const assignee = pick(actorPool);
       const created = daysAgo(DAYS_BACK);
-      const amount = randInt(50, 3000) * 1000; // 50k–3M
+      const amount = seedCurrency === 'RUB'
+        ? randInt(50, 3000) * 1000 // 50k–3M RUB
+        : randInt(9, 190) * 500;   // $4,500–$95,000 (USD/EUR/etc.)
       // ожидаемая дата закрытия = срок сделки (due_at): закрытые (won/lost) — в прошлом,
       // активные — от −20 до +60 дней, чтобы воронка наполняла календарь текущего месяца
       const closeAt = ['won', 'lost'].includes(stage)
         ? dayOffset(-randInt(1, 30))
         : dayOffset(randInt(-20, 60));
+      const dealTitle = isEn
+        ? `Deal #${1000 + i} — ${pick(EN_COMPANIES).short}`
+        : `Сделка №${1000 + i} — ${pick(COMPANY_WORDS)}`;
       const rec = await insertRecord({
         objectKey: 'deal',
-        title: `Сделка №${1000 + i} — ${pick(COMPANY_WORDS)}`,
+        title: dealTitle,
         statusId,
         data: {
           amount,
@@ -498,7 +637,7 @@ await withClient(async (c) => {
           expected_close: toDate(closeAt)
         },
         counterpartyId,
-        teamId: teamIds['Отдел продаж'],
+        teamId: teamIds[SALES_TEAM_NAME],
         authorId: assignee,
         startAt: created.toISOString(),
         dueAt: closeAt.toISOString(),
@@ -520,15 +659,20 @@ await withClient(async (c) => {
       const statusId = statusBySet[contractSetId].byKey[stage] ?? initialStatusId(contractSetId);
       const start = dayOffset(-randInt(10, 120));
       const end = dayOffset(randInt(30, 365));
-      const amount = randInt(100, 5000) * 1000;
+      const amount = seedCurrency === 'RUB'
+        ? randInt(100, 5000) * 1000 // 100k–5M RUB
+        : randInt(12, 180) * 500;   // $6,000–$90,000 (USD/EUR/etc.)
       const counterpartyId = pick(counterpartyPool);
       const responsible = pick(actorPool);
+      const contractNumber = isEn
+        ? `CTR-2026-${String(100 + i).padStart(3, '0')}`
+        : `Д-2026-${String(100 + i).padStart(3, '0')}`;
       const rec = await insertRecord({
         objectKey: 'contract',
-        title: `Договор Д-2026-${String(100 + i).padStart(3, '0')}`,
+        title: isEn ? `Contract ${contractNumber}` : `Договор ${contractNumber}`,
         statusId,
         data: {
-          number: `Д-2026-${String(100 + i).padStart(3, '0')}`,
+          number: contractNumber,
           amount,
           monthly_amount: Math.round(amount / randInt(6, 24)),
           start: toDate(start),
@@ -556,12 +700,20 @@ await withClient(async (c) => {
       ['new', 5], ['in_progress', 6], ['review', 4], ['done', 4], ['cancelled', 1]
     ];
     const taskStagePool = TASK_STAGE_WEIGHTS.flatMap(([k, w]) => Array(w).fill(k));
-    const TASK_TITLES = [
-      'Подготовить КП', 'Созвон с клиентом', 'Согласовать договор', 'Выставить счёт',
-      'Подготовить отчёт', 'Обновить ТЗ', 'Проверить документы', 'Назначить встречу',
-      'Закрыть задачу по поддержке', 'Внести правки в смету', 'Демонстрация продукта',
-      'Анализ требований', 'Тестирование функции', 'Подготовить презентацию'
-    ];
+    const TASK_TITLES = L(
+      [
+        'Подготовить КП', 'Созвон с клиентом', 'Согласовать договор', 'Выставить счёт',
+        'Подготовить отчёт', 'Обновить ТЗ', 'Проверить документы', 'Назначить встречу',
+        'Закрыть задачу по поддержке', 'Внести правки в смету', 'Демонстрация продукта',
+        'Анализ требований', 'Тестирование функции', 'Подготовить презентацию'
+      ],
+      [
+        'Prepare commercial proposal', 'Follow-up call with client', 'Review draft contract', 'Send invoice',
+        'Compile monthly status report', 'Update technical specification', 'Verify onboarding documents', 'Schedule discovery meeting',
+        'Resolve escalated support ticket', 'Revise project estimate', 'Run live product demo',
+        'Analyze customer requirements', 'QA release candidate', 'Prepare executive deck'
+      ],
+    );
     // варианты срока (due_at)
     const DUE_VARIANTS = [
       () => dayOffset(-randInt(1, 20)),   // просроченные
@@ -678,31 +830,50 @@ await withClient(async (c) => {
     // =========================================================
     // 11) ИИ-АГЕНТ + ИСТОЧНИКИ ЗНАНИЙ
     // =========================================================
+    const DEMO_AGENT_NAME = `${DEMO_AGENT_PREFIX}${L('Менеджер продаж', 'Sales Manager')}`;
     const agentRes = await c.query(
       `INSERT INTO ai_agents (account_id, name, system_prompt, model, temperature)
        VALUES ($1,$2,$3,$4,$5) RETURNING id`,
       [
         accountId,
-        `${DEMO_AGENT_PREFIX}Менеджер продаж`,
-        'Ты — вежливый менеджер продаж AVATEAM. Помогаешь квалифицировать лиды, ' +
-          'отвечаешь на вопросы о продукте и тарифах, опираясь на базу знаний.',
+        DEMO_AGENT_NAME,
+        L(
+          'Ты — вежливый менеджер продаж AVATEAM. Помогаешь квалифицировать лиды, ' +
+            'отвечаешь на вопросы о продукте и тарифах, опираясь на базу знаний.',
+          'You are a helpful AVATEAM sales manager. Help qualify leads and answer questions ' +
+            'about product features and pricing based on the knowledge base.',
+        ),
         'gpt-4o-mini',
         0.4
       ]
     );
     const agentId = agentRes.rows[0].id;
-    const AI_SOURCES = [
-      {
-        title: 'Тарифы AVATEAM',
-        content: 'AVATEAM предлагает три тарифа: Старт (бесплатно до 5 пользователей), ' +
-          'Бизнес (590 ₽/польз./мес) и Корпоративный (по запросу, с SLA и приоритетной поддержкой).'
-      },
-      {
-        title: 'Скрипт квалификации лида',
-        content: 'Уточни: размер компании, текущую CRM, основную боль, бюджет и сроки внедрения. ' +
-          'Если бюджет не определён — предложи демонстрацию платформы.'
-      }
-    ];
+    const AI_SOURCES = L(
+      [
+        {
+          title: 'Тарифы AVATEAM',
+          content: 'AVATEAM предлагает три тарифа: Старт (бесплатно до 5 пользователей), ' +
+            'Бизнес (590 ₽/польз./мес) и Корпоративный (по запросу, с SLA и приоритетной поддержкой).'
+        },
+        {
+          title: 'Скрипт квалификации лида',
+          content: 'Уточни: размер компании, текущую CRM, основную боль, бюджет и сроки внедрения. ' +
+            'Если бюджет не определён — предложи демонстрацию платформы.'
+        }
+      ],
+      [
+        {
+          title: 'AVATEAM Pricing Plans',
+          content: 'AVATEAM offers three plans: Starter (free for up to 5 users), ' +
+            'Business ($12/user/month), and Enterprise (custom pricing with SLA and priority support).'
+        },
+        {
+          title: 'Lead Qualification Playbook',
+          content: 'Clarify company size, current CRM stack, primary pain point, target budget, and rollout timeline. ' +
+            'If the budget is not yet defined, offer a live platform demo.'
+        }
+      ],
+    );
     for (const s of AI_SOURCES) {
       await c.query(
         `INSERT INTO ai_sources (account_id, agent_id, title, content) VALUES ($1,$2,$3,$4)`,
@@ -713,14 +884,15 @@ await withClient(async (c) => {
     // =========================================================
     // 8b) ПАРА DEMO-УВЕДОМЛЕНИЙ ДЛЯ ADMIN (type='demo' — чистятся в начале)
     // =========================================================
+    const DEMO_NOTIF_TEXTS = L(
+      ['Вам назначена новая сделка', 'Новый комментарий по задаче'],
+      ['A new deal has been assigned to you', 'New comment on a task'],
+    );
     for (let i = 0; i < 2; i++) {
       await c.query(
         `INSERT INTO notifications (account_id, user_id, type, text, created_at)
          VALUES ($1,$2,'demo',$3,$4)`,
-        [accountId, adminId, pick([
-          'Вам назначена новая сделка',
-          'Новый комментарий по задаче'
-        ]), daysAgo(7).toISOString()]
+        [accountId, adminId, pick(DEMO_NOTIF_TEXTS), daysAgo(7).toISOString()]
       );
     }
 
@@ -730,13 +902,22 @@ await withClient(async (c) => {
     // recordTitle в колокольчике подтянется JOIN'ом по records.
     // Время разнесено по «Сегодня»/«Вчера»/«Ранее» — чтобы группировка была видна.
     // =========================================================
-    const EMAIL_SUBJECTS = [
-      'Запрос коммерческого предложения',
-      'Статус по нашему заказу',
-      'Счёт на оплату',
-      'Договор на согласовании',
-      'Вопрос по технической поддержке'
-    ];
+    const EMAIL_SUBJECTS = L(
+      [
+        'Запрос коммерческого предложения',
+        'Статус по нашему заказу',
+        'Счёт на оплату',
+        'Договор на согласовании',
+        'Вопрос по технической поддержке'
+      ],
+      [
+        'Request for commercial proposal',
+        'Update on our order status',
+        'Invoice for payment',
+        'Contract under legal review',
+        'Technical support inquiry'
+      ],
+    );
     const emailNotifTargets = [...dealRecs, ...taskRecs].filter((r) => r && r.id);
     // когда: 0 ч (сегодня), ~26 ч (вчера), ~4 дн (ранее) и т.д.
     const hoursAgoList = [1, 5, 26, 30, 96, 120];
@@ -749,18 +930,25 @@ await withClient(async (c) => {
       await c.query(
         `INSERT INTO notifications (account_id, user_id, type, text, record_id, created_at)
          VALUES ($1,$2,'email',$3,$4,$5)`,
-        [accountId, adminId, `Новое письмо: ${subject}`, target.id, when]
+        [accountId, adminId, isEn ? `New email: ${subject}` : `Новое письмо: ${subject}`, target.id, when]
       );
     }
 
     // =========================================================
     // 12) ПОЧТА (модуль «Почта»): ящики демо-юзеров + письма основного ящика
     // =========================================================
-    const DEMO_LABELS = [
+    const DEMO_LABELS_RU = [
       { name: 'Важное', color: '#cc0000' },   // красный
       { name: 'Клиенты', color: '#6aa84f' },  // зелёный
       { name: 'Позже', color: '#f1c232' }     // жёлтый
     ];
+    const DEMO_LABELS_EN = [
+      { name: 'Important', color: '#cc0000' },
+      { name: 'Clients', color: '#6aa84f' },
+      { name: 'Follow Up', color: '#f1c232' }
+    ];
+    const DEMO_LABELS = isEn ? DEMO_LABELS_EN : DEMO_LABELS_RU;
+    const ALL_DEMO_LABEL_NAMES = [...DEMO_LABELS_RU, ...DEMO_LABELS_EN].map((l) => l.name);
     // Безопасная очистка: по умолчанию удаляем ТОЛЬКО демо-почту (<demo-…>,
     // ящики @example.com и demo_* пользователей), не трогая реальные ящики и письма.
     // Полный сброс почты аккаунта выполняется только при явном DEMO_RESET_MAIL=1.
@@ -797,7 +985,7 @@ await withClient(async (c) => {
             AND NOT EXISTS (
               SELECT 1 FROM email_message_labels ml WHERE ml.label_id = email_labels.id
             )`,
-        [accountId, DEMO_LABELS.map((l) => l.name)]
+        [accountId, ALL_DEMO_LABEL_NAMES]
       );
       await c.query(
         `DELETE FROM email_mailboxes
@@ -862,43 +1050,83 @@ await withClient(async (c) => {
       [allPartyIds]
     )).rows.map((r, i) => ({
       id: r.id,
-      title: r.title || `Контакт ${i + 1}`,
+      title: r.title || (isEn ? `Contact ${i + 1}` : `Контакт ${i + 1}`),
       email: r.email || `contact${i + 1}@${DEMO_EMAIL_DOMAIN}`
     }));
 
-    // шаблоны писем (реалистичные русские темы/тела про сделки/счета/договоры/поддержку)
-    const MAIL_INBOX = [
-      { s: 'Запрос коммерческого предложения', b: 'Здравствуйте! Просим направить коммерческое предложение по интересующим нас позициям. Заранее благодарим за оперативный ответ.' },
-      { s: 'Статус по нашему заказу', b: 'Добрый день! Подскажите, пожалуйста, текущий статус по нашему заказу и ориентировочные сроки отгрузки.' },
-      { s: 'Счёт на оплату', b: 'Добрый день. Получили ваш счёт, передали в бухгалтерию. Оплата пройдёт в течение трёх рабочих дней.' },
-      { s: 'Договор на согласовании', b: 'Здравствуйте. Договор передан нашим юристам на согласование. По итогам вернёмся с правками или подписанным экземпляром.' },
-      { s: 'Вопрос по технической поддержке', b: 'Добрый день! Возникла проблема при работе с системой: не сохраняются изменения в карточке. Просим помочь разобраться.' },
-      { s: 'Уточнение по тарифам', b: 'Здравствуйте! Уточните, пожалуйста, условия по корпоративному тарифу и возможность приоритетной поддержки.' },
-      { s: 'Перенос встречи', b: 'Добрый день. К сожалению, вынуждены перенести встречу. Предлагаем следующий вторник в первой половине дня. Удобно ли вам?' },
-      { s: 'Благодарность за демонстрацию', b: 'Спасибо за подробную демонстрацию платформы! Обсудим внутри команды и вернёмся с решением до конца недели.' },
-      { s: 'Реквизиты для договора', b: 'Здравствуйте. Направляем наши реквизиты для оформления договора. При необходимости готовы предоставить дополнительные документы.' },
-      { s: 'Подтверждение оплаты', b: 'Добрый день! Подтверждаем оплату по счёту. Просим выслать закрывающие документы на нашу почту.' }
-    ];
-    const MAIL_SENT = [
-      { s: 'Коммерческое предложение', b: 'Добрый день! Направляем коммерческое предложение во вложении. Будем рады ответить на любые вопросы.' },
-      { s: 'Счёт на оплату', b: 'Здравствуйте! Счёт на оплату прикреплён к письму. Оплата в течение пяти рабочих дней. Спасибо за сотрудничество.' },
-      { s: 'Договор к подписанию', b: 'Добрый день. Направляем договор к подписанию. Просим вернуть подписанный экземпляр или прислать замечания.' },
-      { s: 'Ответ по технической поддержке', b: 'Здравствуйте! По вашему обращению: проблема воспроизведена и передана в разработку. Сообщим о решении дополнительно.' },
-      { s: 'Приглашение на демонстрацию', b: 'Добрый день! Предлагаем провести демонстрацию платформы в удобное для вас время. Когда вам будет комфортно созвониться?' },
-      { s: 'Закрывающие документы', b: 'Здравствуйте! Закрывающие документы по сделке во вложении. Подтвердите, пожалуйста, получение.' }
-    ];
-    const MAIL_DRAFTS = [
-      { s: 'Черновик: коммерческое предложение', b: 'Добрый день! Подготовил предложение, осталось уточнить финальную цену и условия доставки...' },
-      { s: 'Черновик: ответ по договору', b: 'Здравствуйте. По договору есть пара замечаний, которые нужно согласовать с юристами...' },
-      { s: 'Черновик: напоминание об оплате', b: 'Добрый день! Напоминаем об оплате выставленного счёта...' }
-    ];
-    const ATTACH_FILES = [
-      { filename: 'Коммерческое_предложение.pdf', mime: 'application/pdf', size: 184320 },
-      { filename: 'Счёт_на_оплату.pdf', mime: 'application/pdf', size: 96250 },
-      { filename: 'Договор.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 245760 },
-      { filename: 'Презентация.pptx', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', size: 1048576 },
-      { filename: 'Реквизиты.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size: 32100 }
-    ];
+    // шаблоны писем (реалистичные темы/тела про сделки/счета/договоры/поддержку)
+    const MAIL_INBOX = L(
+      [
+        { s: 'Запрос коммерческого предложения', b: 'Здравствуйте! Просим направить коммерческое предложение по интересующим нас позициям. Заранее благодарим за оперативный ответ.' },
+        { s: 'Статус по нашему заказу', b: 'Добрый день! Подскажите, пожалуйста, текущий статус по нашему заказу и ориентировочные сроки отгрузки.' },
+        { s: 'Счёт на оплату', b: 'Добрый день. Получили ваш счёт, передали в бухгалтерию. Оплата пройдёт в течение трёх рабочих дней.' },
+        { s: 'Договор на согласовании', b: 'Здравствуйте. Договор передан нашим юристам на согласование. По итогам вернёмся с правками или подписанным экземпляром.' },
+        { s: 'Вопрос по технической поддержке', b: 'Добрый день! Возникла проблема при работе с системой: не сохраняются изменения в карточке. Просим помочь разобраться.' },
+        { s: 'Уточнение по тарифам', b: 'Здравствуйте! Уточните, пожалуйста, условия по корпоративному тарифу и возможность приоритетной поддержки.' },
+        { s: 'Перенос встречи', b: 'Добрый день. К сожалению, вынуждены перенести встречу. Предлагаем следующий вторник в первой половине дня. Удобно ли вам?' },
+        { s: 'Благодарность за демонстрацию', b: 'Спасибо за подробную демонстрацию платформы! Обсудим внутри команды и вернёмся с решением до конца недели.' },
+        { s: 'Реквизиты для договора', b: 'Здравствуйте. Направляем наши реквизиты для оформления договора. При необходимости готовы предоставить дополнительные документы.' },
+        { s: 'Подтверждение оплаты', b: 'Добрый день! Подтверждаем оплату по счёту. Просим выслать закрывающие документы на нашу почту.' }
+      ],
+      [
+        { s: 'Request for commercial proposal', b: 'Hello! Could you please send a commercial proposal for the items we discussed? Thanks in advance for a quick turnaround.' },
+        { s: 'Update on our order status', b: 'Hi there! Could you share the current status of our order and the estimated delivery date?' },
+        { s: 'Invoice for payment', b: 'Hello, we received your invoice and forwarded it to accounting. Payment will be processed within three business days.' },
+        { s: 'Contract under legal review', b: 'Hi! Our legal team is reviewing the agreement. We will follow up shortly with either redlines or a signed copy.' },
+        { s: 'Technical support inquiry', b: 'Hello! We ran into an issue where updates on a record card are not saving properly. Could your team take a look?' },
+        { s: 'Enterprise plan pricing question', b: 'Hi! Could you clarify the terms for the Enterprise plan and whether priority SLA support is included?' },
+        { s: 'Rescheduling our meeting', b: 'Hello, unfortunately we need to reschedule tomorrow\'s meeting. Would next Tuesday morning work for your team?' },
+        { s: 'Thanks for the product demo', b: 'Thank you for walking us through the platform! We will review internally and follow up with next steps by Friday.' },
+        { s: 'Billing details for agreement', b: 'Hello, please find our company details below for preparing the agreement. Happy to send any additional paperwork needed.' },
+        { s: 'Payment confirmation', b: 'Hi there! Confirming that payment for the latest invoice has been sent. Please email us the receipt and closing documents.' }
+      ],
+    );
+    const MAIL_SENT = L(
+      [
+        { s: 'Коммерческое предложение', b: 'Добрый день! Направляем коммерческое предложение во вложении. Будем рады ответить на любые вопросы.' },
+        { s: 'Счёт на оплату', b: 'Здравствуйте! Счёт на оплату прикреплён к письму. Оплата в течение пяти рабочих дней. Спасибо за сотрудничество.' },
+        { s: 'Договор к подписанию', b: 'Добрый день. Направляем договор к подписанию. Просим вернуть подписанный экземпляр или прислать замечания.' },
+        { s: 'Ответ по технической поддержке', b: 'Здравствуйте! По вашему обращению: проблема воспроизведена и передана в разработку. Сообщим о решении дополнительно.' },
+        { s: 'Приглашение на демонстрацию', b: 'Добрый день! Предлагаем провести демонстрацию платформы в удобное для вас время. Когда вам будет комфортно созвониться?' },
+        { s: 'Закрывающие документы', b: 'Здравствуйте! Закрывающие документы по сделке во вложении. Подтвердите, пожалуйста, получение.' }
+      ],
+      [
+        { s: 'Commercial proposal', b: 'Hi there! Please find our commercial proposal attached. Let us know if you have any questions.' },
+        { s: 'Invoice for payment', b: 'Hello! Your invoice is attached to this email. Payment terms are net 5 business days. Thank you for your business.' },
+        { s: 'Agreement ready for signature', b: 'Hi! The agreement is ready for signature. Please return a signed copy or share any comments.' },
+        { s: 'Technical support update', b: 'Hello! Regarding your ticket: our team reproduced the issue and escalated it to engineering. We will update you as soon as the fix ships.' },
+        { s: 'Invitation to live platform demo', b: 'Hi! We would love to schedule a live walkthrough of the platform at a time convenient for your team. What slots work best?' },
+        { s: 'Closing documents', b: 'Hello! Please find the closing documents for the completed engagement attached. Kindly confirm receipt.' }
+      ],
+    );
+    const MAIL_DRAFTS = L(
+      [
+        { s: 'Черновик: коммерческое предложение', b: 'Добрый день! Подготовил предложение, осталось уточнить финальную цену и условия доставки...' },
+        { s: 'Черновик: ответ по договору', b: 'Здравствуйте. По договору есть пара замечаний, которые нужно согласовать с юристами...' },
+        { s: 'Черновик: напоминание об оплате', b: 'Добрый день! Напоминаем об оплате выставленного счёта...' }
+      ],
+      [
+        { s: 'Draft: Commercial proposal', b: 'Hi there! I have put together the initial proposal — still need to confirm final pricing and delivery timeline...' },
+        { s: 'Draft: Contract review notes', b: 'Hello, we have a couple of minor notes on the draft contract to align with legal before sending...' },
+        { s: 'Draft: Invoice payment reminder', b: 'Hi there! Sending a quick friendly reminder regarding the open invoice...' }
+      ],
+    );
+    const ATTACH_FILES = L(
+      [
+        { filename: 'Коммерческое_предложение.pdf', mime: 'application/pdf', size: 184320 },
+        { filename: 'Счёт_на_оплату.pdf', mime: 'application/pdf', size: 96250 },
+        { filename: 'Договор.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 245760 },
+        { filename: 'Презентация.pptx', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', size: 1048576 },
+        { filename: 'Реквизиты.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size: 32100 }
+      ],
+      [
+        { filename: 'Commercial_Proposal.pdf', mime: 'application/pdf', size: 184320 },
+        { filename: 'Invoice.pdf', mime: 'application/pdf', size: 96250 },
+        { filename: 'Service_Agreement.docx', mime: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size: 245760 },
+        { filename: 'Product_Deck.pptx', mime: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', size: 1048576 },
+        { filename: 'Company_Details.xlsx', mime: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', size: 32100 }
+      ],
+    );
 
     let mailMsgCount = 0;
     const genMessageId = () => `<demo-${Date.now()}-${randInt(100000, 999999)}@${DEMO_EMAIL_DOMAIN}>`;
@@ -1045,7 +1273,10 @@ await withClient(async (c) => {
         fromName: mainBox.name, fromEmail: mainBox.email,
         to: [{ name: ct.title, email: ct.email }],
         subject: `Re: ${tpl.s}`,
-        bodyText: 'Добрый день! Спасибо за обращение. По вашему вопросу подготовили развёрнутый ответ — детали ниже. С уважением, команда AVATEAM.',
+        bodyText: L(
+          'Добрый день! Спасибо за обращение. По вашему вопросу подготовили развёрнутый ответ — детали ниже. С уважением, команда AVATEAM.',
+          'Hello! Thank you for reaching out. We have put together a detailed response to your question below. Best regards, The AVATEAM Team.',
+        ),
         isRead: true, threadId, inReplyTo: incomingId,
         contactId: ct.id,
         createdAt: replyCreated, sentAt: replyCreated
@@ -1054,22 +1285,40 @@ await withClient(async (c) => {
 
     // переписки во «Входящих»: ветки из нескольких входящих писем одной темы
     // (общий thread_id, цепочка in_reply_to) — для демонстрации conversation view.
-    const THREAD_TOPICS = [
-      { s: 'Согласование коммерческого предложения', msgs: [
-        'Здравствуйте! Получили ваше КП, изучаем. Пара уточнений по срокам поставки будет позже.',
-        'Уточняем: возможна ли отгрузка партиями и какие условия по предоплате?',
-        'И последнее — нужен ли отдельный договор на сервисное обслуживание?'
-      ] },
-      { s: 'Подключение корпоративного тарифа', msgs: [
-        'Добрый день! Интересует корпоративный тариф на 50 пользователей. Пришлите условия.',
-        'Спасибо за расчёт. Можно ли добавить приоритетную поддержку в пакет?'
-      ] },
-      { s: 'Вопрос по интеграции с 1С', msgs: [
-        'Здравствуйте! Планируем интеграцию с 1С. Есть ли готовый коннектор?',
-        'Понятно. Какой формат обмена поддерживается — XML или JSON?',
-        'Отлично. Когда сможем назначить технический созвон с вашим интегратором?'
-      ] },
-    ];
+    const THREAD_TOPICS = L(
+      [
+        { s: 'Согласование коммерческого предложения', msgs: [
+          'Здравствуйте! Получили ваше КП, изучаем. Пара уточнений по срокам поставки будет позже.',
+          'Уточняем: возможна ли отгрузка партиями и какие условия по предоплате?',
+          'И последнее — нужен ли отдельный договор на сервисное обслуживание?'
+        ] },
+        { s: 'Подключение корпоративного тарифа', msgs: [
+          'Добрый день! Интересует корпоративный тариф на 50 пользователей. Пришлите условия.',
+          'Спасибо за расчёт. Можно ли добавить приоритетную поддержку в пакет?'
+        ] },
+        { s: 'Вопрос по интеграции с 1С', msgs: [
+          'Здравствуйте! Планируем интеграцию с 1С. Есть ли готовый коннектор?',
+          'Понятно. Какой формат обмена поддерживается — XML или JSON?',
+          'Отлично. Когда сможем назначить технический созвон с вашим интегратором?'
+        ] },
+      ],
+      [
+        { s: 'Commercial proposal review', msgs: [
+          'Hi! We received your proposal and are reviewing it internally. We will follow up with a few timeline questions shortly.',
+          'Quick question: is phased delivery possible, and what are the upfront deposit terms?',
+          'One last item — does ongoing maintenance require a separate service agreement?'
+        ] },
+        { s: 'Enterprise plan onboarding', msgs: [
+          'Hello! We are evaluating the Enterprise plan for 50 seats. Could you send over volume pricing?',
+          'Thanks for the quote. Can priority 24/7 support be bundled into the annual package?'
+        ] },
+        { s: 'ERP API integration inquiry', msgs: [
+          'Hi! We are planning an ERP sync integration. Do you offer a prebuilt connector or REST API?',
+          'Got it. Which payload formats are supported — JSON, webhooks, or batch CSV?',
+          'Great, when can we book a technical kickoff call with your solutions engineer?'
+        ] },
+      ],
+    );
     for (const topic of THREAD_TOPICS) {
       const ct = pick(mailContacts);
       const threadId = genMessageId();
@@ -1154,17 +1403,17 @@ await withClient(async (c) => {
       [accountId, `%@${DEMO_EMAIL_DOMAIN}`]
     );
 
-    // 13a) Два внешних подключения admin: Google «Личный», Yandex «Работа».
+    // 13a) Два внешних подключения admin: Google «Личный» / «Personal», Yandex «Работа» / Outlook «Work».
     const calAccounts = [
       {
         provider: 'google',
-        name: 'Личный',
+        name: L('Личный', 'Personal'),
         color: '#3d85c6',
         config: { email: `${mailLocalPart('admin', adminId)}-personal@${DEMO_EMAIL_DOMAIN}`, _demo: true }
       },
       {
-        provider: 'yandex',
-        name: 'Работа',
+        provider: isEn ? 'outlook' : 'yandex',
+        name: L('Работа', 'Work'),
         color: '#cc4125',
         config: { email: `${mailLocalPart('admin', adminId)}-work@${DEMO_EMAIL_DOMAIN}`, _demo: true }
       }
@@ -1181,17 +1430,32 @@ await withClient(async (c) => {
 
     // 13b) ~12–15 встреч в ближайшие ±14 дней: часть внутренние (calendar_account_id
     // NULL, owner=admin), часть привязаны к demo-аккаунтам (кэш внешних событий).
-    const MEETING_TITLES = [
-      'Синхронизация команды', 'Встреча с клиентом', 'Планёрка отдела продаж',
-      'Демонстрация продукта', 'Ревью спринта', 'Звонок с поставщиком',
-      'Согласование договора', 'Интервью кандидата', 'Стратегическая сессия',
-      'Ретроспектива', 'Обучение по продукту', 'Презентация для руководства',
-      'Личная встреча', 'Обед с партнёром', 'Тренировка'
-    ];
-    const MEETING_LOCATIONS = [
-      'Переговорная №1', 'Переговорная №2', 'Zoom', 'Google Meet',
-      'Офис, 3 этаж', 'Кафе «Эспрессо»', null
-    ];
+    const MEETING_TITLES = L(
+      [
+        'Синхронизация команды', 'Встреча с клиентом', 'Планёрка отдела продаж',
+        'Демонстрация продукта', 'Ревью спринта', 'Звонок с поставщиком',
+        'Согласование договора', 'Интервью кандидата', 'Стратегическая сессия',
+        'Ретроспектива', 'Обучение по продукту', 'Презентация для руководства',
+        'Личная встреча', 'Обед с партнёром', 'Тренировка'
+      ],
+      [
+        'Team sync', 'Client meeting', 'Sales pipeline standup',
+        'Live product demo', 'Sprint review', 'Vendor check-in',
+        'Contract review call', 'Candidate interview', 'Quarterly strategy session',
+        'Sprint retrospective', 'Product onboarding session', 'Executive briefing',
+        '1:1 catch-up', 'Partner lunch', 'Architecture review'
+      ],
+    );
+    const MEETING_LOCATIONS = L(
+      [
+        'Переговорная №1', 'Переговорная №2', 'Zoom', 'Google Meet',
+        'Офис, 3 этаж', 'Кафе «Эспрессо»', null
+      ],
+      [
+        'Conference Room A', 'Conference Room B', 'Zoom', 'Google Meet',
+        'HQ Office, 3rd Floor', 'Espresso Bar Downtown', null
+      ],
+    );
     // час начала встречи (рабочее время), длительность 30–120 мин
     const meetingStart = (offsetDays) => {
       const d = new Date();
@@ -1282,25 +1546,25 @@ await withClient(async (c) => {
       [accountId]
     );
 
-    console.log('\nseed-demo: готово ✓');
-    console.log(`  удалено прошлых demo-записей: ${delRecords.rowCount}`);
-    console.log(`  demo-пользователей: ${usersCnt.rows[0].cnt}`);
-    console.log(`  demo-команд: ${teamIdList.length} (${DEMO_TEAMS.join(', ')})`);
-    console.log('  записи по типам:');
+    console.log(`\nseed-demo: done (locale=${seedLocale}, currency=${seedCurrency}) ✓`);
+    console.log(`  previous demo records removed: ${delRecords.rowCount}`);
+    console.log(`  demo users: ${usersCnt.rows[0].cnt}`);
+    console.log(`  demo teams: ${teamIdList.length} (${DEMO_TEAMS.join(', ')})`);
+    console.log('  records by type:');
     for (const r of summary.rows) console.log(`    ${r.key.padEnd(10)} ${r.cnt}`);
-    console.log('  лента (record_actions):');
+    console.log('  feed (record_actions):');
     for (const r of actionsCnt.rows) console.log(`    ${r.type.padEnd(14)} ${r.cnt}`);
-    console.log(`  учёт времени: ${timeCnt.rows[0].cnt} записей, ${timeCnt.rows[0].mins} мин`);
-    console.log(`  виртуальные ящики записей: ${recordInboxMails} входящих письма в лентах сделок/задач`);
-    console.log(`  ИИ-агент: 1 (${DEMO_AGENT_PREFIX}Менеджер продаж) + ${AI_SOURCES.length} источника`);
-    console.log(`  почта: ящиков ${mailboxesCnt.rows[0].cnt}, писем в основном ящике ${mailMsgCount} (${mainBox.email})`);
-    console.log('    письма по папкам:');
+    console.log(`  time entries: ${timeCnt.rows[0].cnt} rows, ${timeCnt.rows[0].mins} min`);
+    console.log(`  record inbox emails: ${recordInboxMails} incoming messages in deal/task feeds`);
+    console.log(`  AI agent: 1 (${DEMO_AGENT_NAME}) + ${AI_SOURCES.length} knowledge sources`);
+    console.log(`  mail: ${mailboxesCnt.rows[0].cnt} mailboxes, ${mailMsgCount} messages in primary (${mainBox.email})`);
+    console.log('    messages by folder:');
     for (const r of mailFolders.rows) console.log(`      ${r.folder.padEnd(8)} ${r.cnt}`);
-    console.log(`      starred  ${mailStarred.rows[0].cnt} (виртуальная), вложений ${mailAttach.rows[0].cnt}`);
-    console.log(`    метки: ${demoLabelIds.length} (${DEMO_LABELS.map((l) => l.name).join(', ')}), назначений ${mailLabelAssignments}`);
-    console.log(`  календарь: подключений ${calAccCnt.rows[0].cnt} (Google «Личный», Yandex «Работа»), ` +
-      `встреч ${calEvCnt.rows[0].internal + calEvCnt.rows[0].external} ` +
-      `(внутренних ${calEvCnt.rows[0].internal}, внешних ${calEvCnt.rows[0].external})`);
+    console.log(`      starred  ${mailStarred.rows[0].cnt} (virtual), attachments ${mailAttach.rows[0].cnt}`);
+    console.log(`    labels: ${demoLabelIds.length} (${DEMO_LABELS.map((l) => l.name).join(', ')}), assignments ${mailLabelAssignments}`);
+    console.log(`  calendar: ${calAccCnt.rows[0].cnt} accounts (${calAccounts.map((a) => `${a.provider} "${a.name}"`).join(', ')}), ` +
+      `${calEvCnt.rows[0].internal + calEvCnt.rows[0].external} events ` +
+      `(internal ${calEvCnt.rows[0].internal}, external ${calEvCnt.rows[0].external})`);
   } catch (e) {
     await c.query('ROLLBACK');
     console.error('seed-demo failed:', e.message);

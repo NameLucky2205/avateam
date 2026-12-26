@@ -1,3 +1,4 @@
+import { t } from '@avateam/shared';
 // Без чего спринт не запускают: даты, цель и ёмкость (GitLab #391).
 //
 // Правило одно на оба вида спринтов — внутри постоянной доски и доски-спринты
@@ -50,7 +51,7 @@ export function assertSprintNotEmptied(before: SprintPlan, after: SprintPlan): v
 export function normalizeCapacity(value: number | null | undefined): number | null {
   if (value == null) return null;
   if (!Number.isFinite(value) || value <= 0 || value > SPRINT_CAPACITY_MAX) {
-    throw Object.assign(new Error(`Ёмкость спринта — число очков от 0 до ${SPRINT_CAPACITY_MAX}, больше нуля`), { status: 400 });
+    throw Object.assign(new Error(t('Ёмкость спринта — число очков от 0 до {v0}, больше нуля', { v0: SPRINT_CAPACITY_MAX })), { status: 400 });
   }
   return value;
 }

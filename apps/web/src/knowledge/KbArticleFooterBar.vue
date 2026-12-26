@@ -36,6 +36,7 @@ import { toast } from '@/components/ui/sonner';
 import DevSelect from '../dev/DevSelect.vue';
 import DevTag from '../dev/DevTag.vue';
 import { dayWithYear } from '../dev/dev-dates';
+import { t, intlLocale } from '@/i18n';
 
 const props = defineProps<{
   pageId: number;
@@ -101,7 +102,7 @@ async function loadEngagement(): Promise<void> {
     feedback.value = res.feedback;
   } catch (e) {
     if (gen === loadGen) {
-      error.value = e instanceof Error ? e.message : 'Не удалось загрузить отметки статьи';
+      error.value = e instanceof Error ? e.message : t('Не удалось загрузить отметки статьи');
     }
   } finally {
     if (gen === loadGen) loading.value = false;
@@ -130,9 +131,9 @@ const selectablePages = computed(() =>
 );
 
 const roleFilterOptions = computed<Array<{ value: string; label: string }>>(() => {
-  const roles = [...new Set(packs.value.map((p) => p.roleKey))].sort((a, b) => a.localeCompare(b, 'ru'));
+  const roles = [...new Set(packs.value.map((p) => p.roleKey))].sort((a, b) => a.localeCompare(b, intlLocale()));
   return [
-    { value: '', label: 'Все роли' },
+    { value: '', label: t('Все роли') },
     ...roles.map((r) => ({ value: r, label: r })),
   ];
 });
@@ -148,10 +149,10 @@ async function markHelpful(): Promise<void> {
   busy.value = 'helpful';
   try {
     await api.kbEngagement.submitFeedback(props.pageId, { kind: 'helpful' });
-    toast.success('Спасибо за отметку!');
+    toast.success(t('Спасибо за отметку!'));
     await loadEngagement();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить отметку');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить отметку'));
   } finally {
     busy.value = null;
   }
@@ -165,10 +166,10 @@ async function submitOutdated(): Promise<void> {
     await api.kbEngagement.submitFeedback(props.pageId, { kind: 'outdated', comment });
     outdatedComment.value = '';
     outdatedOpen.value = false;
-    toast.success('Замечание отправлено автору статьи');
+    toast.success(t('Замечание отправлено автору статьи'));
     await loadEngagement();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось отправить замечание');
+    toast.error(e instanceof Error ? e.message : t('Не удалось отправить замечание'));
   } finally {
     busy.value = null;
   }
@@ -179,10 +180,10 @@ async function resolveOutdated(feedbackId: number): Promise<void> {
   busy.value = `resolve:${feedbackId}`;
   try {
     await api.kbEngagement.resolveFeedback(feedbackId);
-    toast.success('Замечание закрыто');
+    toast.success(t('Замечание закрыто'));
     await loadEngagement();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось закрыть замечание');
+    toast.error(e instanceof Error ? e.message : t('Не удалось закрыть замечание'));
   } finally {
     busy.value = null;
   }
@@ -194,9 +195,9 @@ async function confirmAcknowledge(): Promise<void> {
   try {
     const updated = await api.kbEngagement.acknowledge(props.pageId, latestAck.value?.id);
     ack.value = updated;
-    toast.success('Ознакомление подтверждено');
+    toast.success(t('Ознакомление подтверждено'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось подтвердить ознакомление');
+    toast.error(e instanceof Error ? e.message : t('Не удалось подтвердить ознакомление'));
   } finally {
     busy.value = null;
   }
@@ -220,10 +221,10 @@ async function submitAckRequest(): Promise<void> {
     });
     ackSelectedUsers.value = [];
     ackNote.value = '';
-    toast.success(`Запрошено ознакомление (ред. ${created.revisionVersion})`);
+    toast.success(t('Запрошено ознакомление (ред. {v0})', { v0: created.revisionVersion }));
     await loadEngagement();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось отправить запрос на ознакомление');
+    toast.error(e instanceof Error ? e.message : t('Не удалось отправить запрос на ознакомление'));
   } finally {
     busy.value = null;
   }
@@ -238,7 +239,7 @@ async function openPacksDialog(): Promise<void> {
     packs.value = res.items;
     packsCanManage.value = res.canManage;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось загрузить наборы новичка');
+    toast.error(e instanceof Error ? e.message : t('Не удалось загрузить наборы новичка'));
   } finally {
     packsLoading.value = false;
   }
@@ -278,19 +279,19 @@ async function savePack(): Promise<void> {
         title: packDraft.title.trim(),
         pageIds: packDraft.pageIds,
       });
-      toast.success('Набор обновлён');
+      toast.success(t('Набор обновлён'));
     } else {
       await api.kbEngagement.createOnboardingPack({
         roleKey: packDraft.roleKey.trim(),
         title: packDraft.title.trim(),
         pageIds: packDraft.pageIds,
       });
-      toast.success('Набор новичка создан');
+      toast.success(t('Набор новичка создан'));
     }
     packFormOpen.value = false;
     await openPacksDialog();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить набор');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить набор'));
   } finally {
     busy.value = null;
   }
@@ -301,10 +302,10 @@ async function removePack(id: number): Promise<void> {
   busy.value = `pack-del:${id}`;
   try {
     await api.kbEngagement.deleteOnboardingPack(id);
-    toast.success('Набор удалён');
+    toast.success(t('Набор удалён'));
     await openPacksDialog();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить набор');
+    toast.error(e instanceof Error ? e.message : t('Не удалось удалить набор'));
   } finally {
     busy.value = null;
   }
@@ -317,7 +318,7 @@ async function openStatsDialog(): Promise<void> {
   try {
     stats.value = await api.kbEngagement.feedbackStats({ space: props.space ?? 'all', limit: 40 });
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось загрузить статистику статей');
+    toast.error(e instanceof Error ? e.message : t('Не удалось загрузить статистику статей'));
   } finally {
     statsLoading.value = false;
   }
@@ -336,7 +337,7 @@ function navigateToPage(id: number): void {
     <Banner
       v-if="ack?.myPending && latestAck"
       tone="info"
-      :title="`Требуется ознакомиться со статьёй (ред. ${latestAck.revisionVersion})`"
+      :title="t('Требуется ознакомиться со статьёй (ред. {v0})', { v0: latestAck.revisionVersion })"
       class="py-2 text-xs"
       data-test="kb-ack-banner"
     >
@@ -350,15 +351,14 @@ function navigateToPage(id: number): void {
           data-test="kb-ack-confirm-btn"
           @click="confirmAcknowledge"
         >
-          <Check class="size-3.5" aria-hidden="true" /> Ознакомлен
-        </Button>
+          <Check class="size-3.5" aria-hidden="true" /> {{ t('Ознакомлен') }} </Button>
       </template>
     </Banner>
 
     <!-- Главная нижняя полоса обратной связи и инструментов БЗ -->
-    <Toolbar aria-label="Обратная связь и инструменты статьи" class="justify-between px-3 py-2">
+    <Toolbar :aria-label="t('Обратная связь и инструменты статьи')" class="justify-between px-3 py-2">
       <ToolbarGroup>
-        <span class="mr-1 text-xs text-muted-foreground">Статья помогла?</span>
+        <span class="mr-1 text-xs text-muted-foreground">{{ t('Статья помогла?') }}</span>
         <Button
           type="button"
           size="xs"
@@ -371,7 +371,7 @@ function navigateToPage(id: number): void {
           @click="markHelpful"
         >
           <CheckCircle2 class="size-3.5" aria-hidden="true" />
-          <span>Помогло</span>
+          <span>{{ t('Помогло') }}</span>
           <span v-if="feedback && feedback.helpfulCount > 0" class="tabular-nums opacity-85">
             ({{ feedback.helpfulCount }})
           </span>
@@ -387,29 +387,25 @@ function navigateToPage(id: number): void {
               data-test="kb-outdated-btn"
             >
               <Flag class="size-3.5" aria-hidden="true" />
-              <span>Устарело</span>
+              <span>{{ t('Устарело') }}</span>
               <span v-if="feedback && feedback.openOutdatedCount > 0" class="tabular-nums text-status-warning-fg">
                 ({{ feedback.openOutdatedCount }})
               </span>
             </Button>
           </PopoverTrigger>
           <PopoverContent align="start" class="w-80 space-y-2.5 p-3">
-            <p class="text-xs font-semibold text-foreground">Сообщить об устаревшей информации</p>
-            <p class="text-xs text-muted-foreground">
-              Автор статьи получит уведомление и сможет актуализировать материал.
-            </p>
+            <p class="text-xs font-semibold text-foreground">{{ t('Сообщить об устаревшей информации') }}</p>
+            <p class="text-xs text-muted-foreground"> {{ t('Автор статьи получит уведомление и сможет актуализировать материал.') }} </p>
             <Textarea
               v-model="outdatedComment"
               rows="3"
               maxlength="2000"
-              placeholder="Кратко напишите, что именно устарело или не сработало…"
+              :placeholder="t('Кратко напишите, что именно устарело или не сработало…')"
               class="text-xs"
               data-test="kb-outdated-comment"
             />
             <div class="flex justify-end gap-1.5">
-              <Button type="button" size="xs" variant="ghost" @click="outdatedOpen = false">
-                Отмена
-              </Button>
+              <Button type="button" size="xs" variant="ghost" @click="outdatedOpen = false"> {{ t('Отмена') }} </Button>
               <Button
                 type="button"
                 size="xs"
@@ -417,9 +413,7 @@ function navigateToPage(id: number): void {
                 :disabled="!outdatedComment.trim() || busy === 'outdated'"
                 data-test="kb-outdated-submit"
                 @click="submitOutdated"
-              >
-                Отправить
-              </Button>
+              > {{ t('Отправить') }} </Button>
             </div>
           </PopoverContent>
         </Popover>
@@ -435,10 +429,9 @@ function navigateToPage(id: number): void {
           @click="ackDialogOpen = true"
         >
           <UserCheck class="size-3.5" aria-hidden="true" />
-          <span v-if="latestAck && latestAck.totalCount > 0">
-            Ознакомлены: {{ latestAck.acknowledgedCount }} из {{ latestAck.totalCount }}
+          <span v-if="latestAck && latestAck.totalCount > 0"> {{ t('Ознакомлены:') }} {{ latestAck.acknowledgedCount }} {{ t('из') }} {{ latestAck.totalCount }}
           </span>
-          <span v-else>Ознакомление</span>
+          <span v-else>{{ t('Ознакомление') }}</span>
         </Button>
 
         <Button
@@ -450,7 +443,7 @@ function navigateToPage(id: number): void {
           @click="openPacksDialog"
         >
           <BookOpen class="size-3.5" aria-hidden="true" />
-          <span>Наборы новичка</span>
+          <span>{{ t('Наборы новичка') }}</span>
         </Button>
 
         <Button
@@ -462,7 +455,7 @@ function navigateToPage(id: number): void {
           @click="openStatsDialog"
         >
           <BarChart3 class="size-3.5" aria-hidden="true" />
-          <span>Качество</span>
+          <span>{{ t('Качество') }}</span>
         </Button>
       </ToolbarGroup>
     </Toolbar>
@@ -473,12 +466,12 @@ function navigateToPage(id: number): void {
     <section
       v-if="feedback && feedback.openOutdated.length > 0"
       class="rounded-lg border border-status-warning-border bg-status-warning-bg/50 px-3 py-2.5"
-      aria-label="Открытые замечания об устаревании"
+      :aria-label="t('Открытые замечания об устаревании')"
       data-test="kb-outdated-panel"
     >
       <div class="mb-2 flex items-center gap-1.5 text-xs font-semibold text-status-warning-fg">
         <AlertTriangle class="size-3.5 shrink-0" aria-hidden="true" />
-        <span>Есть замечания «Устарело» ({{ feedback.openOutdated.length }})</span>
+        <span>{{ t('Есть замечания «Устарело» (') }}{{ feedback.openOutdated.length }})</span>
       </div>
       <ul class="space-y-1.5">
         <li
@@ -503,8 +496,7 @@ function navigateToPage(id: number): void {
             :data-test="`kb-resolve-btn-${item.id}`"
             @click="resolveOutdated(item.id)"
           >
-            <Check class="size-3.5" aria-hidden="true" /> Исправлено
-          </Button>
+            <Check class="size-3.5" aria-hidden="true" /> {{ t('Исправлено') }} </Button>
         </li>
       </ul>
     </section>
@@ -514,21 +506,20 @@ function navigateToPage(id: number): void {
       <DialogContent class="max-h-[85vh] overflow-y-auto sm:max-w-lg">
         <div class="space-y-4" data-test="kb-ack-dialog">
           <DialogHeader>
-            <DialogTitle>Ознакомление со статьёй</DialogTitle>
+            <DialogTitle>{{ t('Ознакомление со статьёй') }}</DialogTitle>
           </DialogHeader>
 
           <div class="space-y-4 text-sm">
           <div v-if="latestAck" class="space-y-2 rounded-lg border border-border p-3">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <span class="text-xs font-semibold text-foreground">
-                Редакция {{ latestAck.revisionVersion }} · {{ dayWithYear(latestAck.requestedAt) }}
+              <span class="text-xs font-semibold text-foreground"> {{ t('Редакция') }} {{ latestAck.revisionVersion }} · {{ dayWithYear(latestAck.requestedAt) }}
               </span>
               <DevTag small :tone="latestAck.pendingCount === 0 ? 'success' : 'info'">
-                {{ latestAck.acknowledgedCount }} из {{ latestAck.totalCount }}
+                {{ latestAck.acknowledgedCount }} {{ t('из') }} {{ latestAck.totalCount }}
               </DevTag>
             </div>
             <p v-if="latestAck.note" class="text-xs text-muted-foreground">{{ latestAck.note }}</p>
-            <Progress :model-value="ackPercent" class="h-1.5" :aria-label="`Ознакомились ${ackPercent}%`" />
+            <Progress :model-value="ackPercent" class="h-1.5" :aria-label="t('Ознакомились {v0}%', { v0: ackPercent })" />
 
             <ul v-if="latestAck.receipts.length" class="mt-2 max-h-48 divide-y divide-border/60 overflow-y-auto text-xs">
               <li
@@ -537,22 +528,17 @@ function navigateToPage(id: number): void {
                 class="flex items-center justify-between gap-2 py-1.5"
               >
                 <span class="truncate text-foreground">{{ r.userName }}</span>
-                <DevTag v-if="r.acknowledgedAt" small tone="success">
-                  Ознакомлен · {{ dayWithYear(r.acknowledgedAt) }}
+                <DevTag v-if="r.acknowledgedAt" small tone="success"> {{ t('Ознакомлен ·') }} {{ dayWithYear(r.acknowledgedAt) }}
                 </DevTag>
-                <DevTag v-else small tone="warning">Ожидает</DevTag>
+                <DevTag v-else small tone="warning">{{ t('Ожидает') }}</DevTag>
               </li>
             </ul>
           </div>
-          <p v-else class="text-xs text-muted-foreground">
-            Для этой статьи ознакомление ещё не запрашивали.
-          </p>
+          <p v-else class="text-xs text-muted-foreground"> {{ t('Для этой статьи ознакомление ещё не запрашивали.') }} </p>
 
           <div v-if="!ack?.myAcknowledgedAt" class="flex items-center justify-between rounded-md bg-muted/40 px-3 py-2 text-xs">
-            <span>Вы ещё не отметили ознакомление с этой статьёй.</span>
-            <Button type="button" variant="default" size="xs" :disabled="busy === 'ack'" @click="confirmAcknowledge">
-              Ознакомлен
-            </Button>
+            <span>{{ t('Вы ещё не отметили ознакомление с этой статьёй.') }}</span>
+            <Button type="button" variant="default" size="xs" :disabled="busy === 'ack'" @click="confirmAcknowledge"> {{ t('Ознакомлен') }} </Button>
           </div>
 
           <form
@@ -562,11 +548,11 @@ function navigateToPage(id: number): void {
             @submit.prevent="submitAckRequest"
           >
             <p class="text-xs font-semibold text-foreground">
-              {{ latestAck ? `Запросить повторно после правки (ред. ${latestAck.revisionVersion + 1})` : 'Запросить ознакомление' }}
+              {{ latestAck ? t('Запросить повторно после правки (ред. {v0})', { v0: latestAck.revisionVersion + 1 }) : t('Запросить ознакомление') }}
             </p>
             <Input
               v-model="ackNote"
-              placeholder="Комментарий к запросу (например, что изменилось)…"
+              :placeholder="t('Комментарий к запросу (например, что изменилось)…')"
               maxlength="2000"
               class="h-8 text-xs"
             />
@@ -583,7 +569,7 @@ function navigateToPage(id: number): void {
                 <span>{{ u.name }}</span>
               </label>
             </div>
-            <p v-else class="text-xs text-muted-foreground">Список сотрудников не загружен.</p>
+            <p v-else class="text-xs text-muted-foreground">{{ t('Список сотрудников не загружен.') }}</p>
             <div class="flex justify-end">
               <Button
                 type="submit"
@@ -592,14 +578,14 @@ function navigateToPage(id: number): void {
                 :disabled="!ackSelectedUsers.length || busy === 'ack-req'"
                 data-test="kb-ack-send-btn"
               >
-                <Users class="size-3.5" aria-hidden="true" /> Отправить запрос ({{ ackSelectedUsers.length }})
+                <Users class="size-3.5" aria-hidden="true" /> {{ t('Отправить запрос (') }}{{ ackSelectedUsers.length }})
               </Button>
             </div>
           </form>
         </div>
 
         <DialogFooter>
-          <Button type="button" size="sm" variant="outline" @click="ackDialogOpen = false">Закрыть</Button>
+          <Button type="button" size="sm" variant="outline" @click="ackDialogOpen = false">{{ t('Закрыть') }}</Button>
         </DialogFooter>
         </div>
       </DialogContent>
@@ -610,7 +596,7 @@ function navigateToPage(id: number): void {
       <DialogContent class="max-h-[85vh] overflow-y-auto sm:max-w-xl">
         <div class="space-y-4" data-test="kb-packs-dialog">
           <DialogHeader>
-            <DialogTitle>Наборы статей для новичка</DialogTitle>
+            <DialogTitle>{{ t('Наборы статей для новичка') }}</DialogTitle>
           </DialogHeader>
 
         <div class="space-y-3 text-sm">
@@ -618,7 +604,7 @@ function navigateToPage(id: number): void {
             <DevSelect
               v-model="packsRoleFilter"
               :options="roleFilterOptions"
-              aria-label="Фильтр по роли"
+              :aria-label="t('Фильтр по роли')"
               class="h-8 w-48 border-control bg-background text-xs"
             />
             <Button
@@ -629,8 +615,7 @@ function navigateToPage(id: number): void {
               data-test="kb-pack-new-btn"
               @click="startNewPack"
             >
-              <Plus class="size-3.5" aria-hidden="true" /> Новый набор
-            </Button>
+              <Plus class="size-3.5" aria-hidden="true" /> {{ t('Новый набор') }} </Button>
           </div>
 
           <form
@@ -640,8 +625,8 @@ function navigateToPage(id: number): void {
             @submit.prevent="savePack"
           >
             <div class="grid gap-2 sm:grid-cols-2">
-              <Input v-model="packDraft.roleKey" placeholder="Роль (например, dev, support-l1)" class="h-8 text-xs" />
-              <Input v-model="packDraft.title" placeholder="Название набора" class="h-8 text-xs" />
+              <Input v-model="packDraft.roleKey" :placeholder="t('Роль (например, dev, support-l1)')" class="h-8 text-xs" />
+              <Input v-model="packDraft.title" :placeholder="t('Название набора')" class="h-8 text-xs" />
             </div>
             <div class="max-h-36 space-y-1 overflow-y-auto rounded-md border border-border bg-background p-2">
               <label
@@ -657,26 +642,19 @@ function navigateToPage(id: number): void {
               </label>
             </div>
             <div class="flex justify-end gap-2">
-              <Button type="button" size="xs" variant="ghost" @click="packFormOpen = false">
-                Отмена
-              </Button>
+              <Button type="button" size="xs" variant="ghost" @click="packFormOpen = false"> {{ t('Отмена') }} </Button>
               <Button
                 type="submit"
                 variant="default"
                 size="xs"
                 :disabled="!packDraft.roleKey.trim() || !packDraft.title.trim() || busy === 'pack-save'"
-              >
-                Сохранить набор
-              </Button>
+              > {{ t('Сохранить набор') }} </Button>
             </div>
           </form>
 
           <div v-if="packsLoading" class="flex items-center gap-2 py-4 text-xs text-muted-foreground">
-            <Loader2 class="size-4 animate-spin" aria-hidden="true" /> Загружаем наборы…
-          </div>
-          <p v-else-if="!filteredPacks.length" class="py-3 text-xs text-muted-foreground">
-            Наборов статей пока нет.
-          </p>
+            <Loader2 class="size-4 animate-spin" aria-hidden="true" /> {{ t('Загружаем наборы…') }} </div>
+          <p v-else-if="!filteredPacks.length" class="py-3 text-xs text-muted-foreground"> {{ t('Наборов статей пока нет.') }} </p>
           <ul v-else class="space-y-2.5">
             <li
               v-for="pack in filteredPacks"
@@ -691,7 +669,7 @@ function navigateToPage(id: number): void {
                 </div>
                 <div class="flex items-center gap-1.5">
                   <span class="text-xs tabular-nums text-muted-foreground">
-                    {{ pack.completedCount }} из {{ pack.totalCount }} ({{ pack.percent }}%)
+                    {{ pack.completedCount }} {{ t('из') }} {{ pack.totalCount }} ({{ pack.percent }}%)
                   </span>
                   <Button
                     v-if="packsCanManage"
@@ -699,22 +677,20 @@ function navigateToPage(id: number): void {
                     size="xs"
                     variant="ghost"
                     @click="startEditPack(pack)"
-                  >
-                    Изменить
-                  </Button>
+                  > {{ t('Изменить') }} </Button>
                   <Button
                     v-if="packsCanManage"
                     type="button"
                     size="icon-xs"
                     variant="destructive-soft"
-                    aria-label="Удалить набор"
+                    :aria-label="t('Удалить набор')"
                     @click="removePack(pack.id)"
                   >
                     <Trash2 class="size-3.5" aria-hidden="true" />
                   </Button>
                 </div>
               </div>
-              <Progress :model-value="pack.percent" class="h-1.5" :aria-label="`Изучено ${pack.percent}%`" />
+              <Progress :model-value="pack.percent" class="h-1.5" :aria-label="t('Изучено {v0}%', { v0: pack.percent })" />
               <ul v-if="pack.pages.length" class="space-y-1 pt-1 text-xs">
                 <li v-for="p in pack.pages" :key="p.id" class="flex items-center justify-between gap-2">
                   <Button
@@ -732,7 +708,7 @@ function navigateToPage(id: number): void {
                     <span class="truncate">{{ p.title }}</span>
                   </Button>
                   <span class="shrink-0 text-xs text-muted-foreground">
-                    {{ p.acknowledgedByMe ? 'прочитано' : 'к чтению' }}
+                    {{ p.acknowledgedByMe ? t('прочитано') : t('к чтению') }}
                   </span>
                 </li>
               </ul>
@@ -741,7 +717,7 @@ function navigateToPage(id: number): void {
         </div>
 
         <DialogFooter>
-          <Button type="button" size="sm" variant="outline" @click="packsDialogOpen = false">Закрыть</Button>
+          <Button type="button" size="sm" variant="outline" @click="packsDialogOpen = false">{{ t('Закрыть') }}</Button>
         </DialogFooter>
         </div>
       </DialogContent>
@@ -752,22 +728,19 @@ function navigateToPage(id: number): void {
       <DialogContent class="max-h-[85vh] overflow-y-auto sm:max-w-xl">
         <div class="space-y-4" data-test="kb-stats-dialog">
           <DialogHeader>
-            <DialogTitle>Статьи, требующие внимания</DialogTitle>
+            <DialogTitle>{{ t('Статьи, требующие внимания') }}</DialogTitle>
           </DialogHeader>
 
         <div v-if="statsLoading" class="flex items-center gap-2 py-4 text-xs text-muted-foreground">
-          <Loader2 class="size-4 animate-spin" aria-hidden="true" /> Считаем статистику…
-        </div>
+          <Loader2 class="size-4 animate-spin" aria-hidden="true" /> {{ t('Считаем статистику…') }} </div>
         <div v-else-if="stats" class="space-y-3 text-sm">
           <div class="flex flex-wrap gap-2 text-xs">
-            <DevTag tone="warning">Открыто «Устарело»: {{ stats.totals.openOutdated }}</DevTag>
-            <DevTag tone="success">Отметок «Помогло»: {{ stats.totals.helpful }}</DevTag>
-            <DevTag tone="neutral">Всего «Устарело»: {{ stats.totals.outdated }}</DevTag>
+            <DevTag tone="warning">{{ t('Открыто «Устарело»:') }} {{ stats.totals.openOutdated }}</DevTag>
+            <DevTag tone="success">{{ t('Отметок «Помогло»:') }} {{ stats.totals.helpful }}</DevTag>
+            <DevTag tone="neutral">{{ t('Всего «Устарело»:') }} {{ stats.totals.outdated }}</DevTag>
           </div>
 
-          <p v-if="!stats.items.length" class="py-3 text-xs text-muted-foreground">
-            Оценок статей пока нет.
-          </p>
+          <p v-if="!stats.items.length" class="py-3 text-xs text-muted-foreground"> {{ t('Оценок статей пока нет.') }} </p>
           <ul v-else class="divide-y divide-border/60 rounded-lg border border-border">
             <li
               v-for="row in stats.items"
@@ -789,11 +762,9 @@ function navigateToPage(id: number): void {
                 </p>
               </div>
               <div class="flex shrink-0 items-center gap-1.5 tabular-nums">
-                <DevTag v-if="row.openOutdatedCount > 0" small tone="warning">
-                  Устарело: {{ row.openOutdatedCount }}
+                <DevTag v-if="row.openOutdatedCount > 0" small tone="warning"> {{ t('Устарело:') }} {{ row.openOutdatedCount }}
                 </DevTag>
-                <DevTag small :tone="row.helpfulRatio != null && row.helpfulRatio >= 70 ? 'success' : 'neutral'">
-                  Помогло: {{ row.helpfulRatio != null ? `${row.helpfulRatio}%` : '—' }} ({{ row.helpfulCount }}/{{ row.totalVotes }})
+                <DevTag small :tone="row.helpfulRatio != null && row.helpfulRatio >= 70 ? 'success' : 'neutral'"> {{ t('Помогло:') }} {{ row.helpfulRatio != null ? `${row.helpfulRatio}%` : '—' }} ({{ row.helpfulCount }}/{{ row.totalVotes }})
                 </DevTag>
               </div>
             </li>
@@ -801,7 +772,7 @@ function navigateToPage(id: number): void {
         </div>
 
         <DialogFooter>
-          <Button type="button" size="sm" variant="outline" @click="statsDialogOpen = false">Закрыть</Button>
+          <Button type="button" size="sm" variant="outline" @click="statsDialogOpen = false">{{ t('Закрыть') }}</Button>
         </DialogFooter>
         </div>
       </DialogContent>

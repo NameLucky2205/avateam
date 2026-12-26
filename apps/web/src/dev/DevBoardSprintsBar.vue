@@ -23,6 +23,7 @@ import DevSprintDecisions from './DevSprintDecisions.vue';
 import DevSprintDialog, { type SprintForm } from './DevSprintDialog.vue';
 import type { SprintSelection } from './DevSprintPicker.vue';
 import { sprintMissing, sprintOfList } from './sprint-view';
+import { t, intlLocale } from '@/i18n';
 
 const props = defineProps<{
   board: Board;
@@ -77,7 +78,7 @@ const openSprints = computed<BoardSprint[]>(() => sprints.value.filter((s) => s.
 const openSprintOptions = computed<Array<{ value: number | null; label: string }>>(() =>
   openSprints.value.map((sp) => ({
     value: sp.id,
-    label: `${sp.name} (${sp.state === 'active' ? 'активный' : 'запланирован'})`,
+    label: `${sp.name} (${sp.state === 'active' ? t('активный') : t('запланирован')})`,
   })),
 );
 const selectedSprint = computed<BoardSprint | null>(() => {
@@ -122,9 +123,9 @@ function suggestNextSprintName(baseName?: string): string {
     const trimmed = baseName.trim();
     const match = /^(.*?)(\d+)(\s*)$/.exec(trimmed);
     if (match) return `${match[1]}${Number(match[2]) + 1}${match[3]}`;
-    return `${trimmed} (след.)`;
+    return t('{v0} (след.)', { v0: trimmed });
   }
-  return `Спринт ${sprints.value.length + 1}`;
+  return t('Спринт {v0}', { v0: sprints.value.length + 1 });
 }
 
 function formatShortDay(iso: string | null): string {
@@ -132,13 +133,13 @@ function formatShortDay(iso: string | null): string {
   const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
   if (!m) return iso;
   const date = new Date(Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3])));
-  return date.toLocaleDateString('ru-RU', { day: '2-digit', month: 'short', timeZone: 'UTC' });
+  return date.toLocaleDateString(intlLocale(), { day: '2-digit', month: 'short', timeZone: 'UTC' });
 }
 
 function formatSprintDates(sp: Pick<BoardSprint, 'startsOn' | 'endsOn'>): string {
   if (sp.startsOn && sp.endsOn) return `${formatShortDay(sp.startsOn)} — ${formatShortDay(sp.endsOn)}`;
-  if (sp.startsOn) return `с ${formatShortDay(sp.startsOn)}`;
-  if (sp.endsOn) return `до ${formatShortDay(sp.endsOn)}`;
+  if (sp.startsOn) return t('с {v0}', { v0: formatShortDay(sp.startsOn) });
+  if (sp.endsOn) return t('до {v0}', { v0: formatShortDay(sp.endsOn) });
   return '';
 }
 
@@ -220,7 +221,7 @@ async function loadSprints(resetSelection = false): Promise<void> {
     // Сбой перечитки оставляет на экране прежние спринты; при входе показывать нечего.
     if (!resetSelection) return;
     // Не знаем, есть ли спринты, — не значит, что их нет: прежний ответ о доске не стираем.
-    toast.error('Не удалось загрузить спринты доски');
+    toast.error(t('Не удалось загрузить спринты доски'));
   } finally {
     if (seq === loadSeq) loading.value = false;
   }
@@ -248,19 +249,19 @@ async function submitForm(value: SprintForm): Promise<void> {
   try {
     if (current.id == null) {
       const created = await api.devSprints.create(props.board.id, body);
-      toast.success(`Спринт «${created.name}» создан`);
+      toast.success(t('Спринт «{v0}» создан', { v0: created.name }));
     } else {
       const saved = await api.devSprints.update(props.board.id, current.id, body);
       if (current.mode === 'start') {
         // Сохранённое не теряем, даже если запуск откажет: повторный запуск откроется уже без формы.
         await api.devSprints.start(props.board.id, current.id);
-        toast.success(`Спринт «${saved.name}» запущен`);
+        toast.success(t('Спринт «{v0}» запущен', { v0: saved.name }));
         showStarted(current.id);
-      } else toast.success('Спринт сохранён');
+      } else toast.success(t('Спринт сохранён'));
     }
     formOpen.value = false;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить спринт');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить спринт'));
   } finally {
     savingForm.value = false;
   }
@@ -283,11 +284,11 @@ async function handleStartSprint(): Promise<void> {
   starting.value = true;
   try {
     const started = await api.devSprints.start(props.board.id, target.id);
-    toast.success(`Спринт «${started.name}» запущен`);
+    toast.success(t('Спринт «{v0}» запущен', { v0: started.name }));
     showStarted(target.id);
     await loadSprints(false);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось запустить спринт');
+    toast.error(e instanceof Error ? e.message : t('Не удалось запустить спринт'));
   } finally {
     starting.value = false;
   }
@@ -379,12 +380,12 @@ async function submitAssignCards(): Promise<void> {
       ? await api.devSprints.assignRecords(props.board.id, sprintId, ids, options)
       : await api.devSprints.assignRecords(props.board.id, sprintId, ids);
     assignOpen.value = false;
-    const displacedNote = options.displacedRecordIds?.length ? `, вытеснено: ${options.displacedRecordIds.length}` : '';
-    toast.success(`В «${updated.name}» добавлено задач: ${ids.length}${displacedNote}`);
+    const displacedNote = options.displacedRecordIds?.length ? t(', вытеснено: {v0}', { v0: options.displacedRecordIds.length }) : '';
+    toast.success(t('В «{v0}» добавлено задач: {v1}{v2}', { v0: updated.name, v1: ids.length, v2: displacedNote }));
     await loadSprints(false);
     emit('cards-changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось добавить задачи в спринт');
+    toast.error(e instanceof Error ? e.message : t('Не удалось добавить задачи в спринт'));
   } finally {
     assigning.value = false;
   }
@@ -397,11 +398,11 @@ async function removeCardFromSprint(sprintId: number, cardId: number): Promise<v
     await api.devSprints.removeRecords(props.board.id, sprintId, [cardId]);
     assignPickedIds.value = assignPickedIds.value.filter((id) => id !== cardId);
     assignDisplacedIds.value = assignDisplacedIds.value.filter((id) => id !== cardId);
-    toast.success('Задача убрана из спринта');
+    toast.success(t('Задача убрана из спринта'));
     await loadSprints(false);
     emit('cards-changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось убрать задачу из спринта');
+    toast.error(e instanceof Error ? e.message : t('Не удалось убрать задачу из спринта'));
   } finally {
     assigning.value = false;
   }
@@ -420,13 +421,13 @@ async function submitCloseSprint(payload: CloseBoardSprintPayload): Promise<void
     closeOpen.value = false;
     if (selectedSprintId.value === current.id) selectAllCards();
     const went = (to: SprintTaskDecisionInput['to']): number => res.summary.decisions?.filter((d) => d.to === to).length ?? 0;
-    toast.success(['Спринт закрыт', ...[
-      [`в «${res.carryTargetSprint?.name ?? 'следующий спринт'}»`, res.summary.carriedOverTasks], ['в бэклог', went('backlog')], ['не делаем', went('drop')],
+    toast.success([t('Спринт закрыт'), ...[
+      [t('в «{v0}»', { v0: res.carryTargetSprint?.name ?? t('следующий спринт') }), res.summary.carriedOverTasks], [t('в бэклог'), went('backlog')], [t('не делаем'), went('drop')],
     ].filter(([, n]) => Number(n) > 0).map(([label, n]) => `${label} — ${n}`)].join(' · '));
     await loadSprints(false);
     emit('cards-changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось закрыть спринт');
+    toast.error(e instanceof Error ? e.message : t('Не удалось закрыть спринт'));
   } finally {
     closing.value = false;
   }
@@ -466,9 +467,9 @@ defineExpose({
     class="flex flex-col gap-1.5 rounded-md border border-border/80 bg-muted/20 px-2.5 py-1.5 text-xs"
   >
     <div v-if="compact" class="flex items-center justify-between">
-      <span class="text-sm font-medium">История спринтов</span>
+      <span class="text-sm font-medium">{{ t('История спринтов') }}</span>
       <Button
-        type="button" variant="ghost" size="icon-xs" aria-label="Скрыть историю спринтов" data-test="sprint-history-close"
+        type="button" variant="ghost" size="icon-xs" :aria-label="t('Скрыть историю спринтов')" data-test="sprint-history-close"
         class="size-6 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
         @click="historyOpen = false"
       ><X class="size-3.5" /></Button>
@@ -483,7 +484,7 @@ defineExpose({
         class="h-6 gap-1 rounded-full px-2.5 text-xs shadow-none"
         :class="filterMode === 'all' ? '' : 'border-border bg-background text-muted-foreground hover:text-foreground'"
         @click="selectAllCards"
-      >Все карточки</Button>
+      >{{ t('Все карточки') }}</Button>
 
       <Button
         v-if="sprints.length > 0"
@@ -496,7 +497,7 @@ defineExpose({
         :class="filterMode === 'backlog' ? '' : 'border-border bg-background text-muted-foreground hover:text-foreground'"
         @click="selectBacklog"
       >
-        <span>Вне спринта (бэклог)</span>
+        <span>{{ t('Вне спринта (бэклог)') }}</span>
         <span class="rounded-full bg-muted px-1.5 py-px text-xs tabular-nums">{{ backlogCardIds.length }}</span>
       </Button>
 
@@ -507,7 +508,7 @@ defineExpose({
         size="xs"
         data-test="sprint-pill-active"
         :data-sprint-id="activeSprint.id"
-        :title="activeSprint.goal ? `Цель: ${activeSprint.goal}` : activeSprint.name"
+        :title="activeSprint.goal ? t('Цель: {v0}', { v0: activeSprint.goal }) : activeSprint.name"
         class="h-6 gap-1.5 rounded-full px-2.5 text-xs shadow-none"
         :class="filterMode === 'sprint' && selectedSprintId === activeSprint.id
           ? ''
@@ -531,7 +532,7 @@ defineExpose({
         :selected="filterMode === 'sprint' && selectedSprintId === sp.id"
         data-test="sprint-pill-planned"
         :data-sprint-id="sp.id"
-        :title="sp.goal ? `Цель: ${sp.goal}` : sp.name"
+        :title="sp.goal ? t('Цель: {v0}', { v0: sp.goal }) : sp.name"
         class="h-6 gap-1.5 rounded-full px-2.5 text-xs shadow-none [&_svg:not(.v5b-glass-icon)]:size-3"
         :class="filterMode === 'sprint' && selectedSprintId === sp.id
           ? ''
@@ -554,7 +555,7 @@ defineExpose({
         @click="historyOpen = !historyOpen"
       >
         <History class="size-3" />
-        <span>История спринтов ({{ closedSprints.length }})</span>
+        <span>{{ t('История спринтов (') }}{{ closedSprints.length }})</span>
         <ChevronUp v-if="historyOpen" class="size-3" />
         <ChevronDown v-else class="size-3" />
       </Button>
@@ -569,7 +570,7 @@ defineExpose({
         data-test="sprint-assign-btn"
         class="h-6 gap-1 rounded-md border-border bg-background px-2 text-xs shadow-none [&_svg:not(.v5b-glass-icon)]:size-3.5"
         @click="openAssignDialog()"
-      ><ListPlus class="size-3.5" /> В спринт…</Button>
+      ><ListPlus class="size-3.5" /> {{ t('В спринт…') }}</Button>
 
       <Button
         v-if="canManage && !board.closedAt && startCandidateSprint"
@@ -578,10 +579,10 @@ defineExpose({
         size="xs"
         data-test="sprint-start-btn"
         :disabled="starting"
-        :title="`Запустить спринт «${startCandidateSprint.name}»`"
+        :title="t('Запустить спринт «{v0}»', { v0: startCandidateSprint.name })"
         class="h-6 gap-1 rounded-md border-status-success-border bg-status-success-bg px-2 text-xs text-status-success-fg shadow-none hover:border-status-success-border hover:bg-status-success-bg hover:opacity-90 disabled:pointer-events-auto disabled:opacity-50 [&_svg:not(.v5b-glass-icon)]:size-3"
         @click="handleStartSprint"
-      ><Play class="size-3" /> Запустить спринт</Button>
+      ><Play class="size-3" /> {{ t('Запустить спринт') }}</Button>
 
       <Button
         v-if="canManage && !board.closedAt && activeSprint"
@@ -591,7 +592,7 @@ defineExpose({
         data-test="sprint-close-btn"
         class="h-6 gap-1 rounded-md border-border bg-background px-2 text-xs shadow-none [&_svg:not(.v5b-glass-icon)]:size-3.5"
         @click="openCloseDialog"
-      ><CheckCircle2 class="size-3.5" /> Закрыть спринт</Button>
+      ><CheckCircle2 class="size-3.5" /> {{ t('Закрыть спринт') }}</Button>
 
       <Button
         v-if="canManage && !board.closedAt"
@@ -601,7 +602,7 @@ defineExpose({
         data-test="sprint-create-btn"
         class="h-6 gap-1 rounded-md border-border bg-background px-2 text-xs shadow-none [&_svg:not(.v5b-glass-icon)]:size-3.5"
         @click="openCreateDialog"
-      ><Plus class="size-3.5" /> Спринт</Button>
+      ><Plus class="size-3.5" /> {{ t('Спринт') }}</Button>
     </div>
 
     <div v-if="displayedGoalSprint && !compact" data-test="sprint-goal-subline" class="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -626,18 +627,12 @@ defineExpose({
           @click="selectSprint(sp.id)"
         >{{ sp.name }}</Button>
         <span v-if="formatSprintDates(sp)" class="text-muted-foreground">{{ formatSprintDates(sp) }}</span>
-        <span class="rounded bg-muted px-1.5 py-px font-medium text-foreground">
-          Завершено {{ closedCompletedCount(sp) }} из {{ closedTotalCount(sp) }}
+        <span class="rounded bg-muted px-1.5 py-px font-medium text-foreground"> {{ t('Завершено') }} {{ closedCompletedCount(sp) }} {{ t('из') }} {{ closedTotalCount(sp) }}
         </span>
-        <span v-if="closedCarriedCount(sp) > 0" class="rounded bg-muted px-1.5 py-px text-muted-foreground">
-          Перенесено {{ closedCarriedCount(sp) }}
+        <span v-if="closedCarriedCount(sp) > 0" class="rounded bg-muted px-1.5 py-px text-muted-foreground"> {{ t('Перенесено') }} {{ closedCarriedCount(sp) }}
         </span>
-        <span v-if="sp.goalAchieved === true" class="rounded bg-status-success-bg px-1.5 py-px font-medium text-status-success-fg">
-          Цель достигнута
-        </span>
-        <span v-else-if="sp.goalAchieved === false" class="rounded bg-destructive/10 px-1.5 py-px font-medium text-destructive">
-          Цель не достигнута
-        </span>
+        <span v-if="sp.goalAchieved === true" class="rounded bg-status-success-bg px-1.5 py-px font-medium text-status-success-fg"> {{ t('Цель достигнута') }} </span>
+        <span v-else-if="sp.goalAchieved === false" class="rounded bg-destructive/10 px-1.5 py-px font-medium text-destructive"> {{ t('Цель не достигнута') }} </span>
         <span v-if="sp.retrospective" class="min-w-0 flex-1 truncate text-muted-foreground" :title="sp.retrospective">
           — {{ sp.retrospective }}
         </span>
@@ -654,14 +649,14 @@ defineExpose({
     <!-- Диалог назначения задач в спринт -->
     <Dialog :open="assignOpen" @update:open="(v) => { assignOpen = v; }">
       <DialogContent class="sm:max-w-lg">
-        <DialogHeader><DialogTitle>Распределить карточки в спринт</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{{ t('Распределить карточки в спринт') }}</DialogTitle></DialogHeader>
         <div class="space-y-3 text-sm" data-test="sprint-assign-dialog">
           <div class="space-y-1">
-            <label class="text-xs font-medium text-muted-foreground">Целевой спринт</label>
+            <label class="text-xs font-medium text-muted-foreground">{{ t('Целевой спринт') }}</label>
             <DevSelect
               v-model="assignTargetSprintId"
               :options="openSprintOptions"
-              aria-label="Целевой спринт"
+              :aria-label="t('Целевой спринт')"
               data-test="sprint-assign-target"
               class="h-8 w-full text-sm"
             />
@@ -670,7 +665,7 @@ defineExpose({
             v-model="assignSearch"
             type="text"
             data-test="sprint-assign-search"
-            placeholder="Поиск карточки по № или названию…"
+            :placeholder="t('Поиск карточки по № или названию…')"
             class="h-8 w-full rounded-md border border-border bg-background px-2.5 text-xs outline-none focus:border-primary"
           />
           <div class="max-h-64 space-y-1 overflow-y-auto rounded-md border border-border p-1.5">
@@ -688,7 +683,7 @@ defineExpose({
                   :disabled="assigning"
                   class="h-auto min-h-6 gap-0.5 rounded border-border bg-transparent px-1.5 py-0.5 text-xs font-normal text-muted-foreground shadow-none hover:bg-background hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3"
                   @click="removeCardFromSprint(assignTargetSprintId, c.id)"
-                ><X class="size-3" /> Убрать</Button>
+                ><X class="size-3" /> {{ t('Убрать') }}</Button>
               </template>
               <label v-else class="flex min-w-0 flex-1 cursor-pointer items-center gap-2">
                 <input
@@ -699,14 +694,11 @@ defineExpose({
                 />
                 <span class="text-muted-foreground">#{{ c.seq ?? c.id }}</span>
                 <span class="min-w-0 flex-1 truncate">{{ c.title }}</span>
-                <span v-if="cardOpenSprintById.get(c.id)" class="shrink-0 rounded bg-muted px-1.5 py-px text-xs text-muted-foreground">
-                  в «{{ cardOpenSprintById.get(c.id)?.name }}»
+                <span v-if="cardOpenSprintById.get(c.id)" class="shrink-0 rounded bg-muted px-1.5 py-px text-xs text-muted-foreground"> {{ t('в «') }}{{ cardOpenSprintById.get(c.id)?.name }}»
                 </span>
               </label>
             </div>
-            <p v-if="filteredAssignCards.length === 0" class="py-4 text-center text-xs text-muted-foreground">
-              Подходящих карточек на доске нет
-            </p>
+            <p v-if="filteredAssignCards.length === 0" class="py-4 text-center text-xs text-muted-foreground"> {{ t('Подходящих карточек на доске нет') }} </p>
           </div>
           <!-- Спринт уже запущен: фиксируем решение «вне плана» и что вытеснено (GitLab #406). -->
           <div
@@ -716,36 +708,35 @@ defineExpose({
           >
             <p class="flex items-start gap-1.5 font-medium text-status-warning-fg">
               <AlertTriangle class="mt-0.5 size-3.5 shrink-0 text-status-warning-icon" aria-hidden="true" />
-              <span>Спринт уже идёт — выбранные задачи получат метку «вне плана».</span>
+              <span>{{ t('Спринт уже идёт — выбранные задачи получат метку «вне плана».') }}</span>
             </p>
             <div v-if="deciderOptions.length > 0" class="space-y-1">
-              <label class="text-xs text-muted-foreground">Кто решил</label>
+              <label class="text-xs text-muted-foreground">{{ t('Кто решил') }}</label>
               <DevSelect
                 v-model="assignDecidedBy"
                 :options="deciderOptions"
-                aria-label="Кто решил добавить вне плана"
+                :aria-label="t('Кто решил добавить вне плана')"
                 data-test="sprint-unplanned-decider"
                 class="h-8 w-full bg-background text-xs"
               />
             </div>
             <div class="space-y-1">
-              <label class="text-xs text-muted-foreground" for="sprint-unplanned-reason">Причина (необязательно)</label>
+              <label class="text-xs text-muted-foreground" for="sprint-unplanned-reason">{{ t('Причина (необязательно)') }}</label>
               <input
                 id="sprint-unplanned-reason"
                 v-model="assignReason"
                 type="text"
                 maxlength="500"
                 data-test="sprint-unplanned-reason"
-                placeholder="Например: срочный баг у клиента"
+                :placeholder="t('Например: срочный баг у клиента')"
                 class="h-8 w-full rounded-md border border-border bg-background px-2 text-xs outline-none focus:border-primary"
               />
             </div>
             <div v-if="displaceableCards.length > 0" class="space-y-1">
               <div class="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
-                <span>Что вытесняют из спринта (необязательно)</span>
+                <span>{{ t('Что вытесняют из спринта (необязательно)') }}</span>
                 <span v-if="assignAddedPoints > 0 || assignDisplacedPoints > 0" class="tabular-nums text-foreground">
-                  +{{ assignAddedPoints }} / −{{ assignDisplacedPoints }} оч.
-                </span>
+                  +{{ assignAddedPoints }} / −{{ assignDisplacedPoints }} {{ t('оч.') }} </span>
               </div>
               <div class="max-h-32 space-y-0.5 overflow-y-auto rounded border border-border/80 bg-background/90 p-1">
                 <label
@@ -761,14 +752,14 @@ defineExpose({
                   />
                   <span class="shrink-0 tabular-nums text-muted-foreground">#{{ dc.seq ?? dc.id }}</span>
                   <span class="min-w-0 flex-1 truncate">{{ dc.title }}</span>
-                  <span v-if="dc.estimate != null" class="shrink-0 tabular-nums text-muted-foreground">{{ dc.estimate }} оч.</span>
+                  <span v-if="dc.estimate != null" class="shrink-0 tabular-nums text-muted-foreground">{{ dc.estimate }} {{ t('оч.') }}</span>
                 </label>
               </div>
             </div>
           </div>
         </div>
         <DialogFooter>
-          <Button type="button" variant="ghost" size="default" @click="assignOpen = false">Закрыть</Button>
+          <Button type="button" variant="ghost" size="default" @click="assignOpen = false">{{ t('Закрыть') }}</Button>
           <Button
             type="button"
             variant="default"
@@ -776,7 +767,7 @@ defineExpose({
             data-test="sprint-assign-submit"
             :disabled="assigning || assignTargetSprintId == null || assignNewIds.length === 0"
             @click="submitAssignCards"
-          >Добавить в спринт</Button>
+          >{{ t('Добавить в спринт') }}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

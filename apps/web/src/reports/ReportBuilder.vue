@@ -47,6 +47,7 @@ import {
   Grid2x2, Plus, Trash2, FunctionSquare, Bookmark, Download, Star, Copy, Pencil, Check,
 } from '@/components/icons';
 import { toast } from '@/components/ui/sonner';
+import { formatNumber, intlLocale, t as tr } from '@/i18n';
 
 const props = defineProps<{
   initialConfig?: ReportConfig;
@@ -193,7 +194,7 @@ async function confirmTitleRename(): Promise<void> {
   if (renameBusy.value) return;
   const next = renameDraft.value.trim();
   if (!next) {
-    renameError.value = 'Введите название отчёта.';
+    renameError.value = tr('Введите название отчёта.');
     return;
   }
   if (next === editingReportName.value) {
@@ -216,9 +217,9 @@ async function confirmTitleRename(): Promise<void> {
     editingReportName.value = updated?.name ?? next;
     renamedInSession.value = true;
     cancelTitleRename();
-    toast.success('Отчёт переименован');
+    toast.success(tr('Отчёт переименован'));
   } catch (e) {
-    renameError.value = e instanceof Error ? e.message : 'Не удалось переименовать отчёт';
+    renameError.value = e instanceof Error ? e.message : tr('Не удалось переименовать отчёт');
   } finally {
     renameBusy.value = false;
   }
@@ -268,7 +269,7 @@ onMounted(async () => {
       }
     }
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось загрузить типы объектов';
+    error.value = e instanceof Error ? e.message : tr('Не удалось загрузить типы объектов');
   } finally {
     typesLoading.value = false;
     markClean();
@@ -416,11 +417,11 @@ const dateGranularity2 = computed<string>({
 // строк убираем из списка (кроме «Поле» — там оси различают по ключу поля).
 const dimension2Options = computed<{ value: ReportDimensionKind; label: string }[]> (() => {
   const all: { value: ReportDimensionKind; label: string }[] = [
-    { value: 'status', label: 'Статус' },
-    { value: 'assignee', label: 'Исполнитель' },
-    { value: 'object_type', label: 'Тип объекта' },
-    { value: 'field', label: 'Поле…' },
-    { value: 'date', label: 'По датам' },
+    { value: 'status', label: tr('Статус') },
+    { value: 'assignee', label: tr('Исполнитель') },
+    { value: 'object_type', label: tr('Тип объекта') },
+    { value: 'field', label: tr('Поле…') },
+    { value: 'date', label: tr('По датам') },
   ];
   const rowKind = config.value.dimension.kind;
   return all.filter((o) => o.value === 'field' || o.value !== rowKind);
@@ -446,7 +447,7 @@ const formulaResults = computed<FormulaColumnResult[]>(
 /** Подсказка по доступным именам: без построенного отчёта колонок ещё нет. */
 const formulaLegend = computed<string[]>(() => {
   const pivot = result.value?.pivot;
-  if (!pivot) return ['Постройте сводную — тогда появятся имена колонок c1…cN'];
+  if (!pivot) return [tr('Постройте сводную — тогда появятся имена колонок c1…cN')];
   return scopeLegend(pivot);
 });
 
@@ -469,7 +470,7 @@ function setFormulas(next: ReportFormulaColumn[]): void {
 
 function addFormula(): void {
   if (formulas.value.length >= MAX_FORMULA_COLUMNS) return;
-  setFormulas([...formulas.value, { name: `Колонка ${formulas.value.length + 1}`, expr: '' }]);
+  setFormulas([...formulas.value, { name: tr('Колонка {v0}', { v0: formulas.value.length + 1 }), expr: '' }]);
 }
 
 function removeFormula(index: number): void {
@@ -537,7 +538,7 @@ async function exportCsv(): Promise<void> {
     const fileName = editingReportName.value.trim() || defaultReportName();
     downloadFile(`${fileName}.csv`, withBom(csv), 'text/csv');
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось выгрузить отчёт';
+    error.value = e instanceof Error ? e.message : tr('Не удалось выгрузить отчёт');
   } finally {
     exporting.value = false;
   }
@@ -559,7 +560,7 @@ function openMetricSave(): void {
 async function confirmMetricSave(): Promise<void> {
   const name = metricSaveName.value.trim();
   if (!name) {
-    metricSaveError.value = 'Введите название метрики.';
+    metricSaveError.value = tr('Введите название метрики.');
     return;
   }
   metricSaving.value = true;
@@ -578,7 +579,7 @@ async function confirmMetricSave(): Promise<void> {
     config.value = { ...rest, metricId: def.id, metric: { ...def.metric } };
     metricSaveOpen.value = false;
   } catch (e) {
-    metricSaveError.value = e instanceof Error ? e.message : 'Не удалось сохранить метрику';
+    metricSaveError.value = e instanceof Error ? e.message : tr('Не удалось сохранить метрику');
   } finally {
     metricSaving.value = false;
   }
@@ -608,7 +609,7 @@ async function loadMetrics(): Promise<void> {
     metricsError.value = '';
   } catch (e) {
     // Справочник вспомогательный: его сбой не должен закрывать конструктор.
-    metricsError.value = e instanceof Error ? e.message : 'Не удалось загрузить метрики';
+    metricsError.value = e instanceof Error ? e.message : tr('Не удалось загрузить метрики');
   }
 }
 
@@ -651,10 +652,10 @@ interface ChartOption {
   icon: typeof BarChart3;
 }
 const CHART_OPTIONS: ChartOption[] = [
-  { value: 'bar', label: 'Столбцы', icon: BarChart3 },
-  { value: 'pie', label: 'Круговая', icon: PieChart },
-  { value: 'line', label: 'Линия', icon: LineChart },
-  { value: 'table', label: 'Таблица', icon: Table },
+  { value: 'bar', label: tr('Столбцы'), icon: BarChart3 },
+  { value: 'pie', label: tr('Круговая'), icon: PieChart },
+  { value: 'line', label: tr('Линия'), icon: LineChart },
+  { value: 'table', label: tr('Таблица'), icon: Table },
 ];
 function setChartType(t: ReportChartType): void {
   config.value = { ...config.value, chartType: t };
@@ -673,7 +674,7 @@ function schedulePreview(): void {
 async function runPreview(): Promise<void> {
   // валидация на границе: для sum/avg/min/max обязательно числовое поле
   if (needsMetricField.value && !config.value.metric.fieldKey) {
-    error.value = 'Выберите числовое поле для агрегатной метрики (Сумма / Среднее / Минимум / Максимум).';
+    error.value = tr('Выберите числовое поле для агрегатной метрики (Сумма / Среднее / Минимум / Максимум).');
     result.value = null;
     return;
   }
@@ -683,7 +684,7 @@ async function runPreview(): Promise<void> {
   previousError.value = '';
   previousResult.value = null;
   try {
-    if (config.value.period?.preset !== 'all' && config.value.period && !organizationTimeZone.value) throw new Error('Не удалось загрузить часовой пояс организации — откройте отчёт повторно');
+    if (config.value.period?.preset !== 'all' && config.value.period && !organizationTimeZone.value) throw new Error(tr('Не удалось загрузить часовой пояс организации — откройте отчёт повторно'));
     const windows = reportWindows(config.value.period, organizationTimeZone.value ?? 'UTC');
     const current = await api.runReport(cloneConfig(config.value), windows.current);
     if (generation !== previewGeneration) return;
@@ -693,12 +694,12 @@ async function runPreview(): Promise<void> {
         const previous = await api.runReport(cloneConfig(config.value), windows.previous);
         if (generation === previewGeneration) previousResult.value = previous;
       } catch (error) {
-        if (generation === previewGeneration) previousError.value = error instanceof Error ? error.message : 'Предыдущий период недоступен';
+        if (generation === previewGeneration) previousError.value = error instanceof Error ? error.message : tr('Предыдущий период недоступен');
       }
     }
   } catch (e) {
     if (generation === previewGeneration) {
-      error.value = e instanceof Error ? e.message : 'Не удалось построить отчёт';
+      error.value = e instanceof Error ? e.message : tr('Не удалось построить отчёт');
       result.value = null;
     }
   } finally {
@@ -815,13 +816,13 @@ function buildPrintPivotHtml(pivot: ReportPivot): string {
   const formulasList = formulaResults.value;
   const truncParts: string[] = [];
   if (pivot.truncatedRows > 0) {
-    truncParts.push(`строк: показаны ${pivot.rows.length} из ${pivot.rows.length + pivot.truncatedRows}`);
+    truncParts.push(tr('строк: показаны {v0} из {v1}', { v0: pivot.rows.length, v1: pivot.rows.length + pivot.truncatedRows }));
   }
   if (pivot.truncatedColumns > 0) {
-    truncParts.push(`колонок: показаны ${pivot.columns.length} из ${pivot.columns.length + pivot.truncatedColumns}`);
+    truncParts.push(tr('колонок: показаны {v0} из {v1}', { v0: pivot.columns.length, v1: pivot.columns.length + pivot.truncatedColumns }));
   }
   const truncHtml = truncParts.length > 0
-    ? `<div class="meta">${escapeHtml(`${truncParts.join(', ')}. Итог посчитан по всем данным, а не только по показанным.`)}</div>`
+    ? `<div class="meta">${escapeHtml(tr('{v0}. Итог посчитан по всем данным, а не только по показанным.', { v0: truncParts.join(', ') }))}</div>`
     : '';
   const colHeaders = pivot.columns.map((col, ci) => {
     const dot = col.color ? printSwatchSvg(printColorFor(col.color, ci)) : '';
@@ -852,11 +853,7 @@ function buildPrintPivotHtml(pivot: ReportPivot): string {
     .map((col) => `<td class="num">${NF.format(col.total)}</td>`)
     .join('');
   const footFormulas = formulasList.map(() => '<td class="num muted">—</td>').join('');
-  return `${truncHtml}<table class="pivot">
-    <thead><tr><th>${escapeHtml(rowsTitle.value)}</th>${colHeaders}${formulaHeaders}<th class="num total-col">Итого</th></tr></thead>
-    <tbody>${bodyRows}</tbody>
-    <tfoot><tr><td>Итого</td>${footCols}${footFormulas}<td class="num total-col">${NF.format(pivot.grandTotal)}</td></tr></tfoot>
-  </table>`;
+  return tr('{v0}<table class="pivot">\n    <thead><tr><th>{v1}</th>{v2}{v3}<th class="num total-col">Итого</th></tr></thead>\n    <tbody>{v4}</tbody>\n    <tfoot><tr><td>Итого</td>{v5}{v6}<td class="num total-col">{v7}</td></tr></tfoot>\n  </table>', { v0: truncHtml, v1: escapeHtml(rowsTitle.value), v2: colHeaders, v3: formulaHeaders, v4: bodyRows, v5: footCols, v6: footFormulas, v7: NF.format(pivot.grandTotal) });
 }
 
 function buildPrintFlatTableHtml(res: ReportResult, showShare: boolean): string {
@@ -875,13 +872,9 @@ function buildPrintFlatTableHtml(res: ReportResult, showShare: boolean): string 
       </tr>`;
     })
     .join('');
-  const shareHead = showShare ? '<th class="num">Доля</th>' : '';
+  const shareHead = showShare ? tr('<th class="num">Доля</th>') : '';
   const shareFoot = showShare ? `<td class="num muted">${sumVal > 0 ? '100%' : '—'}</td>` : '';
-  return `<table>
-    <thead><tr><th>${escapeHtml(rowsTitle.value)}</th><th class="num">${escapeHtml(res.metricLabel)}</th>${shareHead}</tr></thead>
-    <tbody>${rowsHtml}</tbody>
-    <tfoot><tr><td>Итого</td><td class="num">${escapeHtml(totalFmt.value)}</td>${shareFoot}</tr></tfoot>
-  </table>`;
+  return tr('<table>\n    <thead><tr><th>{v0}</th><th class="num">{v1}</th>{v2}</tr></thead>\n    <tbody>{v3}</tbody>\n    <tfoot><tr><td>Итого</td><td class="num">{v4}</td>{v5}</tr></tfoot>\n  </table>', { v0: escapeHtml(rowsTitle.value), v1: escapeHtml(res.metricLabel), v2: shareHead, v3: rowsHtml, v4: escapeHtml(totalFmt.value), v5: shareFoot });
 }
 
 function printReport(): void {
@@ -906,8 +899,8 @@ function printReport(): void {
   const metaParts = [
     res.metricLabel,
     ...(hasPivot ? [`${rowsTitle.value} × ${columnsTitle.value}`] : []),
-    `итого ${totalFmt.value}`,
-    `сформировано ${new Date().toLocaleString('ru-RU')}`,
+    tr('итого {v0}', { v0: totalFmt.value }),
+    tr('сформировано {v0}', { v0: new Date().toLocaleString(intlLocale()) }),
     'Team ERP',
   ];
   const html = `<!doctype html><html lang="ru"><head><meta charset="utf-8"><title>${escapeHtml(title)}</title>
@@ -985,7 +978,7 @@ ${tableHtml}
   const frameWin = iframe.contentWindow;
   if (!doc || !frameWin) {
     cleanupPrintFrame();
-    error.value = 'Не удалось подготовить печатную версию отчёта.';
+    error.value = tr('Не удалось подготовить печатную версию отчёта.');
     return;
   }
 
@@ -1004,7 +997,7 @@ ${tableHtml}
       frameWin.focus();
       frameWin.print();
     } catch {
-      error.value = 'Не удалось открыть диалог печати.';
+      error.value = tr('Не удалось открыть диалог печати.');
       cleanupPrintFrame();
       return;
     }
@@ -1037,7 +1030,7 @@ function openSave(mode: SaveMode = isEditingExisting.value ? 'update' : 'create'
     saveName.value = editingReportName.value || defaultReportName();
   } else if (mode === 'copy') {
     const base = editingReportName.value || defaultReportName();
-    saveName.value = `${base} (копия)`;
+    saveName.value = tr('{v0} (копия)', { v0: base });
   } else {
     saveName.value = defaultReportName();
   }
@@ -1062,10 +1055,10 @@ async function saveExistingDirectly(): Promise<void> {
     const updated = await updateSavedReport(id, name, cloneConfig(config.value));
     editingReportName.value = updated.name ?? name;
     markClean();
-    toast.success('Отчёт обновлён');
+    toast.success(tr('Отчёт обновлён'));
     emit('saved');
   } catch (e) {
-    const message = e instanceof Error ? e.message : 'Не удалось сохранить отчёт';
+    const message = e instanceof Error ? e.message : tr('Не удалось сохранить отчёт');
     error.value = message;
     toast.error(message);
   } finally {
@@ -1088,7 +1081,7 @@ async function confirmSave(): Promise<void> {
   if (saving.value) return;
   const name = saveName.value.trim();
   if (!name) {
-    saveError.value = 'Введите название отчёта.';
+    saveError.value = tr('Введите название отчёта.');
     return;
   }
   saving.value = true;
@@ -1097,16 +1090,16 @@ async function confirmSave(): Promise<void> {
     if (saveMode.value === 'update' && editingReportId.value != null) {
       const updated = await updateSavedReport(editingReportId.value, name, cloneConfig(config.value));
       editingReportName.value = updated.name ?? name;
-      toast.success('Отчёт обновлён');
+      toast.success(tr('Отчёт обновлён'));
     } else {
       await api.saveReport(name, cloneConfig(config.value));
-      toast.success(saveMode.value === 'copy' ? 'Копия отчёта сохранена' : 'Отчёт сохранён');
+      toast.success(saveMode.value === 'copy' ? tr('Копия отчёта сохранена') : tr('Отчёт сохранён'));
     }
     markClean();
     saveOpen.value = false;
     emit('saved');
   } catch (e) {
-    saveError.value = e instanceof Error ? e.message : 'Не удалось сохранить отчёт';
+    saveError.value = e instanceof Error ? e.message : tr('Не удалось сохранить отчёт');
   } finally {
     saving.value = false;
   }
@@ -1114,49 +1107,49 @@ async function confirmSave(): Promise<void> {
 
 // ===== подписи для сводки/имени =====
 const objectTypeLabel = computed<string>(() => {
-  if (config.value.objectTypeKey === null) return 'Все типы';
+  if (config.value.objectTypeKey === null) return tr('Все типы');
   return objectTypes.value.find((t) => t.key === config.value.objectTypeKey)?.name ?? '—';
 });
 
 const DIMENSION_LABELS: Record<ReportDimensionKind, string> = {
-  status: 'по статусу',
-  assignee: 'по исполнителю',
-  object_type: 'по типу объекта',
-  field: 'по полю',
-  date: 'по датам',
+  status: tr('по статусу'),
+  assignee: tr('по исполнителю'),
+  object_type: tr('по типу объекта'),
+  field: tr('по полю'),
+  date: tr('по датам'),
 };
 const dimensionLabel = computed<string>(() => {
   const kind = config.value.dimension.kind;
   if (kind === 'field') {
     const fk = config.value.dimension.fieldKey;
     const name = fields.value.find((f) => f.key === fk)?.name;
-    return name ? `по полю «${name}»` : 'по полю';
+    return name ? tr('по полю «{v0}»', { v0: name }) : tr('по полю');
   }
   if (kind === 'date') {
     const g = config.value.dimension.dateGranularity ?? 'month';
-    const map: Record<ReportDateGranularity, string> = { day: 'по дням', week: 'по неделям', month: 'по месяцам' };
+    const map: Record<ReportDateGranularity, string> = { day: tr('по дням'), week: tr('по неделям'), month: tr('по месяцам') };
     return map[g];
   }
   return DIMENSION_LABELS[kind];
 });
 // Короткие подписи для шапки сводной («по статусу» в заголовке колонки не годится).
 const DIMENSION_SHORT: Record<ReportDimensionKind, string> = {
-  status: 'Статус',
-  assignee: 'Исполнитель',
-  object_type: 'Тип объекта',
-  field: 'Поле',
-  date: 'Период',
+  status: tr('Статус'),
+  assignee: tr('Исполнитель'),
+  object_type: tr('Тип объекта'),
+  field: tr('Поле'),
+  date: tr('Период'),
 };
 const GRANULARITY_SHORT: Record<ReportDateGranularity, string> = {
-  day: 'День',
-  week: 'Неделя',
-  month: 'Месяц',
+  day: tr('День'),
+  week: tr('Неделя'),
+  month: tr('Месяц'),
 };
 function shortDimensionLabel(dim: ReportDimension | null | undefined): string {
   if (!dim) return '—';
   if (dim.kind === 'field') {
     const name = fields.value.find((f) => f.key === dim.fieldKey)?.name;
-    return name ? `Поле «${name}»` : 'Поле';
+    return name ? tr('Поле «{v0}»', { v0: name }) : tr('Поле');
   }
   if (dim.kind === 'date') return GRANULARITY_SHORT[dim.dateGranularity ?? 'month'];
   return DIMENSION_SHORT[dim.kind];
@@ -1165,11 +1158,11 @@ const rowsTitle = computed<string>(() => shortDimensionLabel(config.value.dimens
 const columnsTitle = computed<string>(() => shortDimensionLabel(config.value.dimension2));
 
 const METRIC_PREFIX: Record<ReportMetricKind, string> = {
-  count: 'количество',
-  sum: 'сумма',
-  avg: 'среднее',
-  min: 'минимум',
-  max: 'максимум',
+  count: tr('количество'),
+  sum: tr('сумма'),
+  avg: tr('среднее'),
+  min: tr('минимум'),
+  max: tr('максимум'),
 };
 const metricLabel = computed<string>(() => {
   if (linkedMetric.value) return linkedMetric.value.name;
@@ -1180,7 +1173,7 @@ const metricLabel = computed<string>(() => {
   return `${METRIC_PREFIX[kind]} ${name}`.trim();
 });
 
-const NF = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
+const NF = { format: (v: number) => formatNumber(v, { maximumFractionDigits: 2 }) };
 const totalFmt = computed<string>(() => (result.value ? NF.format(result.value.total) : '—'));
 
 // Плоский отчёт показывает не больше полусотни строк. Молчать об обрезке нельзя:
@@ -1188,8 +1181,8 @@ const totalFmt = computed<string>(() => (result.value ? NF.format(result.value.t
 const flatTruncation = computed<string>(() => {
   const res = result.value;
   if (!res || res.pivot || !res.truncated || res.groupCount == null) return '';
-  return `Показаны ${res.rows.length} из ${res.groupCount} — сузьте выборку, чтобы увидеть остальные. `
-    + 'Итог посчитан по всем данным, а не только по показанным.';
+  return tr('Показаны {v0} из {v1} — сузьте выборку, чтобы увидеть остальные. ', { v0: res.rows.length, v1: res.groupCount })
+    + tr('Итог посчитан по всем данным, а не только по показанным.');
 });
 </script>
 
@@ -1212,8 +1205,8 @@ const flatTruncation = computed<string>(() => {
             data-test="rename-report-input"
             class="h-8 w-64 max-w-full text-sm font-medium"
             maxlength="120"
-            aria-label="Название отчёта"
-            placeholder="Название отчёта"
+            :aria-label="tr('Название отчёта')"
+            :placeholder="tr('Название отчёта')"
             :disabled="renameBusy"
             @keydown.esc.prevent="cancelTitleRename"
           />
@@ -1225,9 +1218,7 @@ const flatTruncation = computed<string>(() => {
             :disabled="renameBusy"
           >
             <Loader2 v-if="renameBusy" class="size-3.5 animate-spin" />
-            <Check v-else class="size-3.5" />
-            Применить
-          </Button>
+            <Check v-else class="size-3.5" /> {{ tr('Применить') }} </Button>
           <Button
             type="button"
             size="sm"
@@ -1235,14 +1226,12 @@ const flatTruncation = computed<string>(() => {
             data-test="rename-report-cancel"
             :disabled="renameBusy"
             @click="cancelTitleRename"
-          >
-            Отмена
-          </Button>
+          > {{ tr('Отмена') }} </Button>
           <p v-if="renameError" class="w-full text-xs text-destructive">{{ renameError }}</p>
         </form>
         <div v-else class="flex items-center gap-1.5">
           <h2 class="truncate text-lg font-semibold leading-tight text-foreground">
-            {{ isEditingExisting && editingReportName ? editingReportName : 'Конструктор отчёта' }}
+            {{ isEditingExisting && editingReportName ? editingReportName : tr('Конструктор отчёта') }}
           </h2>
           <Button
             v-if="isEditingExisting"
@@ -1251,43 +1240,40 @@ const flatTruncation = computed<string>(() => {
             size="icon-xs"
             data-test="rename-report-btn"
             class="shrink-0 text-muted-foreground hover:text-foreground"
-            title="Переименовать отчёт"
-            aria-label="Переименовать отчёт"
+            :title="tr('Переименовать отчёт')"
+            :aria-label="tr('Переименовать отчёт')"
             @click="startTitleRename"
           >
             <Pencil class="size-3.5" />
           </Button>
         </div>
         <p class="text-xs text-muted-foreground">
-          {{ isEditingExisting ? 'Редактирование сохранённого отчёта' : 'Соберите аналитику по любому типу, измерению и метрике' }}
+          {{ isEditingExisting ? tr('Редактирование сохранённого отчёта') : tr('Соберите аналитику по любому типу, измерению и метрике') }}
         </p>
       </div>
       <Button variant="ghost" size="sm" class="shrink-0" @click="closeBuilder">
-        <X class="size-4" /> Закрыть
-      </Button>
+        <X class="size-4" /> {{ tr('Закрыть') }} </Button>
     </header>
 
     <div class="grid gap-4 lg:grid-cols-[21rem_1fr]">
       <!-- ===== Левая панель: конфигуратор ===== -->
       <aside class="space-y-3 rounded-card border border-border bg-card p-4 shadow-card">
         <div class="space-y-1.5">
-          <Label for="report-period" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Период создания записей
-          </Label>
+          <Label for="report-period" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ tr('Период создания записей') }} </Label>
           <Select v-model="selectedPeriod">
             <SelectTrigger id="report-period" class="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Всё время</SelectItem>
-              <SelectItem value="today">Сегодня</SelectItem>
-              <SelectItem value="week">Эта неделя</SelectItem>
-              <SelectItem value="month">Этот месяц</SelectItem>
-              <SelectItem value="quarter">Этот квартал</SelectItem>
-              <SelectItem value="custom">Выбрать даты</SelectItem>
+              <SelectItem value="all">{{ tr('Всё время') }}</SelectItem>
+              <SelectItem value="today">{{ tr('Сегодня') }}</SelectItem>
+              <SelectItem value="week">{{ tr('Эта неделя') }}</SelectItem>
+              <SelectItem value="month">{{ tr('Этот месяц') }}</SelectItem>
+              <SelectItem value="quarter">{{ tr('Этот квартал') }}</SelectItem>
+              <SelectItem value="custom">{{ tr('Выбрать даты') }}</SelectItem>
             </SelectContent>
           </Select>
           <div v-if="selectedPeriod === 'custom'" class="grid grid-cols-2 gap-2">
-            <label class="text-xs">С <Input type="date" :model-value="config.period?.from ?? ''" @update:model-value="setPeriodField('from', String($event))" /></label>
-            <label class="text-xs">По <Input type="date" :model-value="config.period?.to ?? ''" @update:model-value="setPeriodField('to', String($event))" /></label>
+            <label class="text-xs">{{ tr('С') }} <Input type="date" :model-value="config.period?.from ?? ''" @update:model-value="setPeriodField('from', String($event))" /></label>
+            <label class="text-xs">{{ tr('По') }} <Input type="date" :model-value="config.period?.to ?? ''" @update:model-value="setPeriodField('to', String($event))" /></label>
           </div>
           <div v-if="selectedPeriod !== 'all'" class="flex items-center gap-1.5 text-xs">
             <Checkbox
@@ -1296,45 +1282,41 @@ const flatTruncation = computed<string>(() => {
               :model-value="Boolean(config.period?.compare)"
               @update:model-value="toggleComparison"
             />
-            <Label for="report-period-compare" class="cursor-pointer text-xs font-normal text-foreground">
-              Сравнить с предыдущим периодом
-            </Label>
+            <Label for="report-period-compare" class="cursor-pointer text-xs font-normal text-foreground"> {{ tr('Сравнить с предыдущим периодом') }} </Label>
           </div>
-          <p class="text-xs leading-snug text-muted-foreground">По дате создания, в часовом поясе организации. Период сохраняется вместе с отчётом.</p>
+          <p class="text-xs leading-snug text-muted-foreground">{{ tr('По дате создания, в часовом поясе организации. Период сохраняется вместе с отчётом.') }}</p>
         </div>
         <!-- Тип объекта -->
         <div class="space-y-1.5">
-          <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Тип объекта</Label>
+          <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ tr('Тип объекта') }}</Label>
           <Select v-model="objectTypeValue" :disabled="typesLoading">
-            <SelectTrigger class="w-full"><SelectValue placeholder="Выберите тип…" /></SelectTrigger>
+            <SelectTrigger class="w-full"><SelectValue :placeholder="tr('Выберите тип…')" /></SelectTrigger>
             <SelectContent>
-              <SelectItem v-if="allowAllTypes" value="all">Все типы</SelectItem>
+              <SelectItem v-if="allowAllTypes" value="all">{{ tr('Все типы') }}</SelectItem>
               <SelectItem v-for="t in objectTypes" :key="t.key" :value="t.key">{{ t.name }}</SelectItem>
             </SelectContent>
           </Select>
-          <p v-if="!allowAllTypes" class="text-xs leading-snug text-muted-foreground">
-            «Все типы» доступно только при измерении «Тип объекта».
-          </p>
+          <p v-if="!allowAllTypes" class="text-xs leading-snug text-muted-foreground"> {{ tr('«Все типы» доступно только при измерении «Тип объекта».') }} </p>
         </div>
 
         <!-- Измерение -->
         <div class="space-y-1.5">
-          <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Измерение (группировка)</Label>
+          <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ tr('Измерение (группировка)') }}</Label>
           <Select v-model="dimensionKind">
             <SelectTrigger class="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="status">Статус</SelectItem>
-              <SelectItem value="assignee">Исполнитель</SelectItem>
-              <SelectItem value="object_type">Тип объекта</SelectItem>
-              <SelectItem value="field">Поле…</SelectItem>
-              <SelectItem value="date">По датам</SelectItem>
+              <SelectItem value="status">{{ tr('Статус') }}</SelectItem>
+              <SelectItem value="assignee">{{ tr('Исполнитель') }}</SelectItem>
+              <SelectItem value="object_type">{{ tr('Тип объекта') }}</SelectItem>
+              <SelectItem value="field">{{ tr('Поле…') }}</SelectItem>
+              <SelectItem value="date">{{ tr('По датам') }}</SelectItem>
             </SelectContent>
           </Select>
 
           <!-- доп. select для «Поле» -->
           <Select v-if="config.dimension.kind === 'field'" v-model="dimensionFieldKey">
             <SelectTrigger class="w-full">
-              <SelectValue :placeholder="fields.length ? 'Выберите поле…' : 'Нет полей'" />
+              <SelectValue :placeholder="fields.length ? tr('Выберите поле…') : tr('Нет полей')" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem v-for="f in fields" :key="f.key" :value="f.key">{{ f.name }}</SelectItem>
@@ -1345,22 +1327,20 @@ const flatTruncation = computed<string>(() => {
           <Select v-if="config.dimension.kind === 'date'" v-model="dateGranularity">
             <SelectTrigger class="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="day">По дням</SelectItem>
-              <SelectItem value="week">По неделям</SelectItem>
-              <SelectItem value="month">По месяцам</SelectItem>
+              <SelectItem value="day">{{ tr('По дням') }}</SelectItem>
+              <SelectItem value="week">{{ tr('По неделям') }}</SelectItem>
+              <SelectItem value="month">{{ tr('По месяцам') }}</SelectItem>
             </SelectContent>
           </Select>
         </div>
 
         <!-- Колонки (второе измерение) -->
         <div class="space-y-1.5">
-          <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Колонки (сводная)
-          </Label>
+          <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ tr('Колонки (сводная)') }} </Label>
           <Select v-model="dimension2Kind">
             <SelectTrigger class="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="none">Без разбивки</SelectItem>
+              <SelectItem value="none">{{ tr('Без разбивки') }}</SelectItem>
               <SelectItem v-for="o in dimension2Options" :key="o.value" :value="o.value">
                 {{ o.label }}
               </SelectItem>
@@ -1369,7 +1349,7 @@ const flatTruncation = computed<string>(() => {
 
           <Select v-if="config.dimension2?.kind === 'field'" v-model="dimension2FieldKey">
             <SelectTrigger class="w-full">
-              <SelectValue :placeholder="columnFields.length ? 'Выберите поле…' : 'Нет полей'" />
+              <SelectValue :placeholder="columnFields.length ? tr('Выберите поле…') : tr('Нет полей')" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem v-for="f in columnFields" :key="f.key" :value="f.key">{{ f.name }}</SelectItem>
@@ -1379,20 +1359,18 @@ const flatTruncation = computed<string>(() => {
           <Select v-if="config.dimension2?.kind === 'date'" v-model="dateGranularity2">
             <SelectTrigger class="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="day">По дням</SelectItem>
-              <SelectItem value="week">По неделям</SelectItem>
-              <SelectItem value="month">По месяцам</SelectItem>
+              <SelectItem value="day">{{ tr('По дням') }}</SelectItem>
+              <SelectItem value="week">{{ tr('По неделям') }}</SelectItem>
+              <SelectItem value="month">{{ tr('По месяцам') }}</SelectItem>
             </SelectContent>
           </Select>
 
-          <p v-if="!isPivot" class="text-xs leading-snug text-muted-foreground">
-            Добавьте вторую ось — получится сводная таблица с итогами по строкам и колонкам.
-          </p>
+          <p v-if="!isPivot" class="text-xs leading-snug text-muted-foreground"> {{ tr('Добавьте вторую ось — получится сводная таблица с итогами по строкам и колонкам.') }} </p>
         </div>
 
         <!-- Метрика -->
         <div class="space-y-1.5">
-          <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Метрика</Label>
+          <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ tr('Метрика') }}</Label>
           <Select v-model="metricKind">
             <SelectTrigger class="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
@@ -1406,28 +1384,24 @@ const flatTruncation = computed<string>(() => {
                   <span>{{ m.name }}</span>
                 </span>
               </SelectItem>
-              <SelectItem value="count">Количество</SelectItem>
-              <SelectItem value="sum">Сумма поля…</SelectItem>
-              <SelectItem value="avg">Среднее поля…</SelectItem>
-              <SelectItem value="min">Минимум поля…</SelectItem>
-              <SelectItem value="max">Максимум поля…</SelectItem>
+              <SelectItem value="count">{{ tr('Количество') }}</SelectItem>
+              <SelectItem value="sum">{{ tr('Сумма поля…') }}</SelectItem>
+              <SelectItem value="avg">{{ tr('Среднее поля…') }}</SelectItem>
+              <SelectItem value="min">{{ tr('Минимум поля…') }}</SelectItem>
+              <SelectItem value="max">{{ tr('Максимум поля…') }}</SelectItem>
             </SelectContent>
           </Select>
 
           <Select v-if="needsMetricField" v-model="metricFieldKey">
             <SelectTrigger class="w-full">
-              <SelectValue :placeholder="numericFields.length ? 'Числовое поле…' : 'Нет полей'" />
+              <SelectValue :placeholder="numericFields.length ? tr('Числовое поле…') : tr('Нет полей')" />
             </SelectTrigger>
             <SelectContent>
               <SelectItem v-for="f in numericFields" :key="f.key" :value="f.key">{{ f.name }}</SelectItem>
             </SelectContent>
           </Select>
 
-          <p v-if="linkedMetric" class="text-xs leading-snug text-muted-foreground">
-            Определение берётся из справочника метрик. Собственный фильтр метрики
-            применяется дополнительно к фильтру отчёта — правка метрики дойдёт до всех
-            отчётов, которые на неё ссылаются.
-          </p>
+          <p v-if="linkedMetric" class="text-xs leading-snug text-muted-foreground"> {{ tr('Определение берётся из справочника метрик. Собственный фильтр метрики применяется дополнительно к фильтру отчёта — правка метрики дойдёт до всех отчётов, которые на неё ссылаются.') }} </p>
 
           <Button
             v-else-if="canEditMetrics"
@@ -1435,11 +1409,10 @@ const flatTruncation = computed<string>(() => {
             variant="outline"
             size="sm"
             class="w-full border-dashed text-xs text-muted-foreground hover:text-foreground"
-            title="Сохранить текущий агрегат и фильтр как переиспользуемую метрику"
+            :title="tr('Сохранить текущий агрегат и фильтр как переиспользуемую метрику')"
             @click="openMetricSave"
           >
-            <Bookmark class="size-3.5" /> Сохранить как метрику
-          </Button>
+            <Bookmark class="size-3.5" /> {{ tr('Сохранить как метрику') }} </Button>
 
           <p v-if="metricsError" class="text-xs leading-snug text-destructive">{{ metricsError }}</p>
         </div>
@@ -1448,17 +1421,15 @@ const flatTruncation = computed<string>(() => {
         <div v-if="isPivot" class="space-y-2 border-t border-border pt-3">
           <div class="flex items-center gap-2">
             <FunctionSquare class="size-4 shrink-0 text-muted-foreground" />
-            <Label class="flex-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Вычисляемые колонки
-            </Label>
+            <Label class="flex-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ tr('Вычисляемые колонки') }} </Label>
             <Button
               type="button"
               variant="ghost"
               size="icon-xs"
               class="shrink-0 text-muted-foreground hover:text-foreground"
               :disabled="formulas.length >= MAX_FORMULA_COLUMNS"
-              title="Добавить колонку"
-              aria-label="Добавить колонку"
+              :title="tr('Добавить колонку')"
+              :aria-label="tr('Добавить колонку')"
               @click="addFormula"
             >
               <Plus class="size-4" />
@@ -1470,7 +1441,7 @@ const flatTruncation = computed<string>(() => {
               <Input
                 :model-value="f.name"
                 class="h-8 flex-1 text-sm"
-                placeholder="Название"
+                :placeholder="tr('Название')"
                 @update:model-value="(v) => patchFormula(i, { name: String(v) })"
               />
               <Button
@@ -1478,8 +1449,8 @@ const flatTruncation = computed<string>(() => {
                 variant="ghost"
                 size="icon-xs"
                 class="shrink-0 text-muted-foreground hover:text-destructive"
-                title="Удалить колонку"
-                aria-label="Удалить колонку"
+                :title="tr('Удалить колонку')"
+                :aria-label="tr('Удалить колонку')"
                 @click="removeFormula(i)"
               >
                 <Trash2 class="size-3.5" />
@@ -1488,7 +1459,7 @@ const flatTruncation = computed<string>(() => {
             <Input
               :model-value="f.expr"
               class="h-8 font-mono text-xs"
-              placeholder="например: total / grand * 100"
+              :placeholder="tr('например: total / grand * 100')"
               @update:model-value="(v) => patchFormula(i, { expr: String(v) })"
             />
             <p v-if="formulaError(i)" class="text-xs leading-snug text-destructive">
@@ -1497,13 +1468,11 @@ const flatTruncation = computed<string>(() => {
           </div>
 
           <details class="text-xs text-muted-foreground">
-            <summary class="cursor-pointer select-none">Какие имена доступны</summary>
+            <summary class="cursor-pointer select-none">{{ tr('Какие имена доступны') }}</summary>
             <ul class="mt-1 space-y-0.5 pl-3">
               <li v-for="(l, i) in formulaLegend" :key="i" class="font-mono">{{ l }}</li>
             </ul>
-            <p class="mt-1 leading-snug">
-              Функции: IF, ROUND, MIN, MAX, ABS, COALESCE и другие — те же, что в вычисляемых полях записи.
-            </p>
+            <p class="mt-1 leading-snug"> {{ tr('Функции: IF, ROUND, MIN, MAX, ABS, COALESCE и другие — те же, что в вычисляемых полях записи.') }} </p>
           </details>
         </div>
 
@@ -1514,7 +1483,7 @@ const flatTruncation = computed<string>(() => {
 
         <!-- Тип графика -->
         <div class="space-y-1.5">
-          <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Тип графика</Label>
+          <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ tr('Тип графика') }}</Label>
           <div class="grid grid-cols-4 gap-1.5">
             <Button
               v-for="opt in CHART_OPTIONS"
@@ -1531,19 +1500,14 @@ const flatTruncation = computed<string>(() => {
               {{ opt.label }}
             </Button>
           </div>
-          <p v-if="isPivot && config.chartType !== 'table'" class="text-xs leading-snug text-muted-foreground">
-            График по двум осям не строится — здесь показаны итоги по строкам.
-            Полную сводную видно на «Таблице».
-          </p>
+          <p v-if="isPivot && config.chartType !== 'table'" class="text-xs leading-snug text-muted-foreground"> {{ tr('График по двум осям не строится — здесь показаны итоги по строкам. Полную сводную видно на «Таблице».') }} </p>
         </div>
 
         <!-- Действия -->
         <div class="grid grid-cols-2 gap-2 border-t border-border pt-3">
           <Button size="sm" class="px-2.5" :disabled="running" @click="runPreview">
             <Loader2 v-if="running" class="size-4 animate-spin" />
-            <Hammer v-else class="size-4" />
-            Построить
-          </Button>
+            <Hammer v-else class="size-4" /> {{ tr('Построить') }} </Button>
           <Button
             v-if="isEditingExisting"
             variant="outline"
@@ -1554,9 +1518,7 @@ const flatTruncation = computed<string>(() => {
             @click="saveExistingDirectly"
           >
             <Loader2 v-if="saving" class="size-4 animate-spin" />
-            <Save v-else class="size-4" />
-            Сохранить
-          </Button>
+            <Save v-else class="size-4" /> {{ tr('Сохранить') }} </Button>
           <Button
             v-else
             variant="outline"
@@ -1566,16 +1528,12 @@ const flatTruncation = computed<string>(() => {
             :disabled="!result || running || saving"
             @click="openSave('create')"
           >
-            <Save class="size-4" /> Сохранить отчёт
-          </Button>
+            <Save class="size-4" /> {{ tr('Сохранить отчёт') }} </Button>
           <Button variant="outline" size="sm" class="px-2.5" :disabled="!result || running || exporting" @click="exportCsv">
             <Loader2 v-if="exporting" class="size-4 animate-spin" />
-            <Download v-else class="size-4" />
-            Скачать CSV
-          </Button>
+            <Download v-else class="size-4" /> {{ tr('Скачать CSV') }} </Button>
           <Button variant="outline" size="sm" class="px-2.5" :disabled="!result || running" @click="printReport">
-            <Printer class="size-4" /> Печать / PDF
-          </Button>
+            <Printer class="size-4" /> {{ tr('Печать / PDF') }} </Button>
           <Button
             v-if="isEditingExisting"
             variant="outline"
@@ -1585,8 +1543,7 @@ const flatTruncation = computed<string>(() => {
             :disabled="!result || running || saving"
             @click="openSave('copy')"
           >
-            <Copy class="size-4" /> Сохранить как копию
-          </Button>
+            <Copy class="size-4" /> {{ tr('Сохранить как копию') }} </Button>
         </div>
       </aside>
 
@@ -1617,13 +1574,11 @@ const flatTruncation = computed<string>(() => {
           </div>
         </div>
 
-        <div v-if="comparison && previousResult" class="rounded-card border border-border bg-card p-3 text-sm tabular-nums" data-test="report-comparison">
-          Предыдущий период: <strong class="tabular-nums">{{ NF.format(previousResult.total) }}</strong> ·
-          Изменение: <strong class="tabular-nums">{{ comparison.delta > 0 ? '+' : '' }}{{ NF.format(comparison.delta) }}</strong>
+        <div v-if="comparison && previousResult" class="rounded-card border border-border bg-card p-3 text-sm tabular-nums" data-test="report-comparison"> {{ tr('Предыдущий период:') }} <strong class="tabular-nums">{{ NF.format(previousResult.total) }}</strong> {{ tr('· Изменение:') }} <strong class="tabular-nums">{{ comparison.delta > 0 ? '+' : '' }}{{ NF.format(comparison.delta) }}</strong>
           <span v-if="comparison.percent != null" class="tabular-nums"> ({{ comparison.percent > 0 ? '+' : '' }}{{ comparison.percent.toFixed(1) }}%)</span>
-          <span v-else> · процент не рассчитывается при нулевой базе</span>
+          <span v-else> {{ tr('· процент не рассчитывается при нулевой базе') }}</span>
         </div>
-        <p v-if="previousError" role="alert" class="text-sm text-destructive">Сравнение недоступно: {{ previousError }}</p>
+        <p v-if="previousError" role="alert" class="text-sm text-destructive">{{ tr('Сравнение недоступно:') }} {{ previousError }}</p>
         <!-- ошибка -->
         <div
           v-if="error"
@@ -1648,9 +1603,7 @@ const flatTruncation = computed<string>(() => {
             v-if="running && !result"
             class="grid place-items-center py-16 text-sm text-muted-foreground"
           >
-            <Loader2 class="mb-2 size-6 animate-spin text-primary" />
-            Строим отчёт…
-          </div>
+            <Loader2 class="mb-2 size-6 animate-spin text-primary" /> {{ tr('Строим отчёт…') }} </div>
           <ReportGrid
             v-else-if="result?.pivot && config.chartType === 'table'"
             :pivot="result.pivot"
@@ -1669,9 +1622,7 @@ const flatTruncation = computed<string>(() => {
             drillable
             @drill="onDrill"
           />
-          <div v-else class="py-16 text-center text-sm text-muted-foreground">
-            Нажмите «Построить», чтобы увидеть предпросмотр.
-          </div>
+          <div v-else class="py-16 text-center text-sm text-muted-foreground"> {{ tr('Нажмите «Построить», чтобы увидеть предпросмотр.') }} </div>
         </div>
       </section>
     </div>
@@ -1680,32 +1631,25 @@ const flatTruncation = computed<string>(() => {
     <Dialog v-model:open="metricSaveOpen">
       <DialogContent class="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Сохранить метрику</DialogTitle>
-          <DialogDescription>
-            Агрегат и текущий фильтр станут переиспользуемой метрикой: другие отчёты
-            смогут сослаться на неё вместо повторения условий вручную.
-          </DialogDescription>
+          <DialogTitle>{{ tr('Сохранить метрику') }}</DialogTitle>
+          <DialogDescription> {{ tr('Агрегат и текущий фильтр станут переиспользуемой метрикой: другие отчёты смогут сослаться на неё вместо повторения условий вручную.') }} </DialogDescription>
         </DialogHeader>
         <div class="space-y-2 py-1">
-          <Label for="metric-name" class="text-xs font-medium text-muted-foreground">Название</Label>
+          <Label for="metric-name" class="text-xs font-medium text-muted-foreground">{{ tr('Название') }}</Label>
           <Input
             id="metric-name"
             v-model="metricSaveName"
-            placeholder="Например: Сумма выигранных сделок"
+            :placeholder="tr('Например: Сумма выигранных сделок')"
             @keydown.enter.prevent="confirmMetricSave"
           />
-          <p class="text-xs leading-snug text-muted-foreground">
-            Применимость: {{ objectTypeLabel }}. Условие отчёта переедет в метрику.
-          </p>
+          <p class="text-xs leading-snug text-muted-foreground"> {{ tr('Применимость:') }} {{ objectTypeLabel }}{{ tr('. Условие отчёта переедет в метрику.') }} </p>
           <p v-if="metricSaveError" class="text-xs text-destructive">{{ metricSaveError }}</p>
         </div>
         <DialogFooter>
-          <Button variant="outline" :disabled="metricSaving" @click="metricSaveOpen = false">Отмена</Button>
+          <Button variant="outline" :disabled="metricSaving" @click="metricSaveOpen = false">{{ tr('Отмена') }}</Button>
           <Button :disabled="metricSaving" @click="confirmMetricSave">
             <Loader2 v-if="metricSaving" class="size-4 animate-spin" />
-            <Bookmark v-else class="size-4" />
-            Сохранить
-          </Button>
+            <Bookmark v-else class="size-4" /> {{ tr('Сохранить') }} </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -1723,31 +1667,29 @@ const flatTruncation = computed<string>(() => {
       <DialogContent class="sm:max-w-md">
         <DialogHeader>
           <DialogTitle>
-            {{ saveMode === 'copy' ? 'Сохранить как копию' : saveMode === 'update' ? 'Обновить отчёт' : 'Сохранить отчёт' }}
+            {{ saveMode === 'copy' ? tr('Сохранить как копию') : saveMode === 'update' ? tr('Обновить отчёт') : tr('Сохранить отчёт') }}
           </DialogTitle>
           <DialogDescription>
             {{ saveMode === 'copy'
-              ? 'Создастся новый сохранённый отчёт, исходный останется без изменений.'
-              : 'Дайте отчёту понятное название — оно появится в списке.' }}
+              ? tr('Создастся новый сохранённый отчёт, исходный останется без изменений.')
+              : tr('Дайте отчёту понятное название — оно появится в списке.') }}
           </DialogDescription>
         </DialogHeader>
         <div class="space-y-2 py-1">
-          <Label for="report-name" class="text-xs font-medium text-muted-foreground">Название</Label>
+          <Label for="report-name" class="text-xs font-medium text-muted-foreground">{{ tr('Название') }}</Label>
           <Input
             id="report-name"
             v-model="saveName"
-            placeholder="Например: Сделки по статусу"
+            :placeholder="tr('Например: Сделки по статусу')"
             @keydown.enter.prevent="confirmSave"
           />
           <p v-if="saveError" class="text-xs text-destructive">{{ saveError }}</p>
         </div>
         <DialogFooter>
-          <Button variant="outline" :disabled="saving" @click="saveOpen = false">Отмена</Button>
+          <Button variant="outline" :disabled="saving" @click="saveOpen = false">{{ tr('Отмена') }}</Button>
           <Button :disabled="saving" @click="confirmSave">
             <Loader2 v-if="saving" class="size-4 animate-spin" />
-            <Save v-else class="size-4" />
-            Сохранить
-          </Button>
+            <Save v-else class="size-4" /> {{ tr('Сохранить') }} </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

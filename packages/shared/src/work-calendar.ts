@@ -15,6 +15,8 @@
  * Новый год добавляют сюда же, когда выйдет постановление.
  */
 
+import { t } from './i18n/core.js';
+
 /** Будни, объявленные выходными: праздники и переносы. */
 const HOLIDAYS_BY_YEAR: Readonly<Record<number, readonly string[]>> = {
   2024: [
@@ -58,10 +60,10 @@ const MAX_WORKING_DAYS = 3660;
 
 const toUtc = (date: string): number => {
   const m = ISO_DATE.exec(date);
-  if (!m) throw new Error(`Дата ожидается как ГГГГ-ММ-ДД: ${date}`);
-  const t = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
-  if (new Date(t).toISOString().slice(0, 10) !== date) throw new Error(`Нет такой даты: ${date}`);
-  return t;
+  if (!m) throw new Error(t('Дата ожидается как ГГГГ-ММ-ДД: {date}', { date }));
+  const tMs = Date.UTC(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+  if (new Date(tMs).toISOString().slice(0, 10) !== date) throw new Error(t('Нет такой даты: {date}', { date }));
+  return tMs;
 };
 const fromUtc = (t: number): string => new Date(t).toISOString().slice(0, 10);
 const isWeekend = (t: number): boolean => { const d = new Date(t).getUTCDay(); return d === 0 || d === 6; };
@@ -134,14 +136,16 @@ export function addWorkingDays(date: string, days: number): string {
   const key = `${date}|${days}`;
   const cached = dueCache.get(key);
   if (cached !== undefined) return cached;
-  if (!Number.isInteger(days) || days < 0 || days > MAX_WORKING_DAYS) throw new Error(`Число рабочих дней вне диапазона: ${days}`);
-  let t = toUtc(date);
+  if (!Number.isInteger(days) || days < 0 || days > MAX_WORKING_DAYS) {
+    throw new Error(t('Число рабочих дней вне диапазона: {days}', { days }));
+  }
+  let ts = toUtc(date);
   let left = days;
   while (left > 0) {
-    t += DAY_MS;
-    if (workingAt(t, fromUtc(t))) left -= 1;
+    ts += DAY_MS;
+    if (workingAt(ts, fromUtc(ts))) left -= 1;
   }
-  const due = fromUtc(t);
+  const due = fromUtc(ts);
   if (dueCache.size >= DUE_CACHE_LIMIT) dueCache.clear();
   dueCache.set(key, due);
   return due;

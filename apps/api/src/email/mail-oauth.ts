@@ -14,6 +14,7 @@ import { bypassQuery } from '../db.js';
 import { encryptSecret, decryptSecret, isEncrypted } from '../security/crypto.js';
 import { log } from '../logger.js';
 import { fetchWithTimeout } from '../http/fetch-timeout.js';
+import { t as tr } from '@avateam/shared';
 
 const lg = log('mail-oauth');
 
@@ -203,7 +204,7 @@ export function buildAuthUrl(
   const cfg = providers()[p];
   if (!providerConfigured(p)) {
     throw Object.assign(
-      new Error(`Вход через ${cfg.title} не настроен: нужны ключи приложения (${p === 'microsoft' ? 'MS_MAIL_CLIENT_ID' : p.toUpperCase() + '_MAIL_CLIENT_ID/SECRET'}). Инструкция: Настройки → Почта.`),
+      new Error(tr('Вход через {v0} не настроен: нужны ключи приложения ({v1}). Инструкция: Настройки → Почта.', { v0: cfg.title, v1: p === 'microsoft' ? 'MS_MAIL_CLIENT_ID' : p.toUpperCase() + '_MAIL_CLIENT_ID/SECRET' })),
       { status: 409 },
     );
   }
@@ -237,7 +238,7 @@ async function exchangeCode(cfg: OAuthProvider, code: string, kind: OAuthKind = 
     body: body.toString(),
  
   }, { timeoutMs: TOKEN_TIMEOUT_MS, what: `${cfg.title}: обмен кода авторизации` });
-  if (!r.ok) throw new Error(`обмен кода не удался: HTTP ${r.status} ${await r.text().then((t) => t.slice(0, 200))}`);
+  if (!r.ok) throw new Error(tr('обмен кода не удался: HTTP {v0} {v1}', { v0: r.status, v1: await r.text().then((t) => t.slice(0, 200)) }));
   return (await r.json()) as TokenResponse;
 }
 
@@ -264,7 +265,7 @@ export async function handleCallback(
   const kind: OAuthKind = st.kind === 'calendar' || st.kind === 'graph' ? st.kind : 'mail';
   const tokens = await exchangeCode(cfg, code, kind);
   if (!tokens.refresh_token) {
-    throw Object.assign(new Error(`${cfg.title} не выдал refresh_token — переподтвердите доступ (revoke в аккаунте) и попробуйте снова`), { status: 400 });
+    throw Object.assign(new Error(tr('{v0} не выдал refresh_token — переподтвердите доступ (revoke в аккаунте) и попробуйте снова', { v0: cfg.title })), { status: 400 });
   }
   const email = (await cfg.resolveEmail(tokens)) ?? `unknown@${p}`;
   const expiresAt = new Date(Date.now() + (tokens.expires_in ?? 3600) * 1000).toISOString();
@@ -402,7 +403,7 @@ export async function accessTokenFor(imapAccountId: number): Promise<string> {
   }
   const cfg = providers()[row.p];
   const r = await refreshRequest(cfg, decryptSecret(row.refresh), row.p === 'microsoft' ? cfg.scope : null);
-  if (!r.ok) throw new Error(`обновление токена ${cfg.title} не удалось: HTTP ${r.status}`);
+  if (!r.ok) throw new Error(tr('обновление токена {v0} не удалось: HTTP {v1}', { v0: cfg.title, v1: r.status }));
   const t = (await r.json()) as TokenResponse;
   const expiresAt = new Date(Date.now() + (t.expires_in ?? 3600) * 1000).toISOString();
   await bypassQuery(
@@ -443,9 +444,9 @@ function graphTokenError(status: number, text: string): Error {
   const reason = microsoftReason(text);
   lg.warn({ status, reason }, 'Microsoft не выдал ключ Graph для отправки');
   if (/AADSTS65001|consent_required|interaction_required|invalid_scope|invalid_grant/i.test(text)) {
-    return new Error(`${GRAPH_RECONNECT_MESSAGE}. Ответ Microsoft: ${reason} (HTTP ${status})`);
+    return new Error(tr('{v0}. Ответ Microsoft: {v1} (HTTP {v2})', { v0: GRAPH_RECONNECT_MESSAGE, v1: reason, v2: status }));
   }
-  return new Error(`Microsoft: ключ для отправки через Graph не выдан: HTTP ${status} ${reason}`);
+  return new Error(tr('Microsoft: ключ для отправки через Graph не выдан: HTTP {v0} {v1}', { v0: status, v1: reason }));
 }
 
 /**
@@ -503,7 +504,7 @@ async function saveGraphGrant(st: StatePayload, email: string, tokens: TokenResp
     [st.acc, st.user, email]
   )).rows[0] as { id: number } | undefined;
   if (!box) {
-    throw Object.assign(new Error(`Ящик ${email} не найден — сначала подключите его «Войти через Microsoft»`), { status: 400 });
+    throw Object.assign(new Error(tr('Ящик {v0} не найден — сначала подключите его «Войти через Microsoft»', { v0: email })), { status: 400 });
   }
   await bypassQuery(
     `UPDATE email_imap_accounts SET oauth_graph_refresh_token=$2 WHERE id=$1`,

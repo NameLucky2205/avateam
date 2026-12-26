@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Input } from '@/components/ui/input';
 import { MAX_ESTIMATE_POINTS, parseBacklogEstimate, quickEstimatePresets } from './backlog-estimate';
 import type { EstimateScale } from './estimate-scale';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   open: boolean;
@@ -74,13 +75,11 @@ function submit(): void {
 <template>
   <Dialog :open="open" @update:open="(v) => emit('update:open', v)">
     <DialogContent class="sm:max-w-md">
-      <DialogHeader><DialogTitle>Оценка · {{ subject }}</DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle>{{ t('Оценка ·') }} {{ subject }}</DialogTitle></DialogHeader>
       <form id="backlog-bulk-estimate-form" class="flex flex-col gap-3 text-sm" @submit.prevent="submit">
-        <p v-if="mixed" class="text-xs text-muted-foreground" data-test="bulk-estimate-mixed">
-          Выбраны задачи с досок с разными шкалами — оценка запишется в очках.
-        </p>
+        <p v-if="mixed" class="text-xs text-muted-foreground" data-test="bulk-estimate-mixed"> {{ t('Выбраны задачи с досок с разными шкалами — оценка запишется в очках.') }} </p>
 
-        <div class="flex flex-wrap gap-2" role="group" aria-label="Быстрый выбор оценки">
+        <div class="flex flex-wrap gap-2" role="group" :aria-label="t('Быстрый выбор оценки')">
           <Button
             v-for="p in presets"
             :key="p.points"
@@ -104,28 +103,28 @@ function submit(): void {
             class="px-3"
             :class="picked === null ? '' : 'font-normal text-muted-foreground hover:text-foreground'"
             @click="chooseClear"
-          >Снять оценку</Button>
+          >{{ t('Снять оценку') }}</Button>
         </div>
 
         <label v-if="scale === 'number'" class="flex flex-col gap-1 text-xs text-muted-foreground">
-          <span>Или введите число очков (0–{{ MAX_ESTIMATE_POINTS }})</span>
+          <span>{{ t('Или введите число очков (0–') }}{{ MAX_ESTIMATE_POINTS }})</span>
           <Input
             :model-value="custom"
             type="text"
             inputmode="decimal"
             :aria-invalid="customInvalid || undefined"
-            placeholder="Например, 4 или 0.5"
-            aria-label="Своё число очков"
+            :placeholder="t('Например, 4 или 0.5')"
+            :aria-label="t('Своё число очков')"
             data-test="bulk-est-input"
             @update:model-value="onCustomInput"
           />
-          <span v-if="customInvalid" class="text-destructive" data-test="bulk-est-error">Укажите число от 0 до {{ MAX_ESTIMATE_POINTS }}</span>
+          <span v-if="customInvalid" class="text-destructive" data-test="bulk-est-error">{{ t('Укажите число от 0 до') }} {{ MAX_ESTIMATE_POINTS }}</span>
         </label>
       </form>
       <DialogFooter>
-        <Button type="button" variant="outline" size="default" @click="emit('update:open', false)">Отмена</Button>
+        <Button type="button" variant="outline" size="default" @click="emit('update:open', false)">{{ t('Отмена') }}</Button>
         <Button type="submit" variant="default" size="default" form="backlog-bulk-estimate-form" data-test="bulk-est-submit" :disabled="!ready || submitting">
-          {{ submitting ? 'Сохраняем…' : picked === null ? 'Снять оценку' : 'Поставить оценку' }}
+          {{ submitting ? t('Сохраняем…') : picked === null ? t('Снять оценку') : t('Поставить оценку') }}
         </Button>
       </DialogFooter>
     </DialogContent>

@@ -41,6 +41,7 @@ import {
   type McpTool,
 } from './args.js';
 import { assertLinkEndpointEditable } from './link-tools.js';
+import { t } from '@avateam/shared';
 
 export const TRIAGE_ACTIONS = ['accept', 'reject', 'duplicate'] as const;
 export type TriageAction = (typeof TRIAGE_ACTIONS)[number];
@@ -251,13 +252,13 @@ export const inboxTools: McpTool[] = [
       const recordId = requireId(obj, 'recordId');
       const actionRaw = requireString(obj, 'action');
       if (!(TRIAGE_ACTIONS as readonly string[]).includes(actionRaw)) {
-        throw new InvalidToolArgs(`Поле "action" — одно из: ${TRIAGE_ACTIONS.join(', ')}`);
+        throw new InvalidToolArgs(t('Поле "action" — одно из: {v0}', { v0: TRIAGE_ACTIONS.join(', ') }));
       }
       const action = actionRaw as TriageAction;
 
       const reason = requireString(obj, 'reason');
       if (reason.length > MAX_REASON_LEN) {
-        throw new InvalidToolArgs(`Поле "reason" длиннее ${MAX_REASON_LEN} символов`);
+        throw new InvalidToolArgs(t('Поле "reason" длиннее {v0} символов', { v0: MAX_REASON_LEN }));
       }
 
       const boardId = optionalId(obj, 'boardId');
@@ -269,7 +270,7 @@ export const inboxTools: McpTool[] = [
         throw new InvalidToolArgs('Поле "module" не может быть пустой строкой');
       }
       if (moduleName !== undefined && moduleName.length > MAX_MODULE_LEN) {
-        throw new InvalidToolArgs(`Поле "module" длиннее ${MAX_MODULE_LEN} символов`);
+        throw new InvalidToolArgs(t('Поле "module" длиннее {v0} символов', { v0: MAX_MODULE_LEN }));
       }
       const assigneeId = optionalId(obj, 'assigneeId');
       const duplicateOfId = optionalId(obj, 'duplicateOfId');

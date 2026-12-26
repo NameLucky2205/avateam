@@ -4,6 +4,7 @@
 // records/mention-suggest.ts).
 
 import type { AiAction, AiRecordRef } from '../api';
+import { t } from '@/i18n';
 
 /** Один обмен в разговоре. */
 export interface AskExchange {
@@ -117,6 +118,6 @@ export function exchangesFromHistory(
   // Старые сбои оставили в БД вопрос без ответа. Не показываем его как будто
   // ассистент всё ещё думает — человеку ясно, что попытка завершилась неудачно.
   return out.map((ex) => ex.prompt && ex.answer === null
-    ? { ...ex, error: 'Ответ не получен. Задайте вопрос ещё раз.' }
+    ? { ...ex, error: t('Ответ не получен. Задайте вопрос ещё раз.') }
     : ex);
 }

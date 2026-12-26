@@ -7,6 +7,7 @@
  *  - P2 / P3 → без SLA (null).
  */
 import { isValidTimezone, zonedParts, zonedTimeToInstant } from '@avateam/shared';
+import { t, intlLocale } from '@/i18n';
 
 export const DEFAULT_SLA_TIMEZONE = 'UTC';
 
@@ -115,10 +116,10 @@ export function evaluateSeveritySlaRisk(input: SeveritySlaRiskInput): SeveritySl
   const outcome = typeof input.slaOutcome === 'string' ? input.slaOutcome.trim().toLowerCase() : null;
 
   if (outcome === 'met') {
-    return { level: 'met', label: 'SLA: успел', remainingMs: null };
+    return { level: 'met', label: t('SLA: успел'), remainingMs: null };
   }
   if (outcome === 'breached') {
-    return { level: 'breached', label: 'SLA: не успел', remainingMs: null };
+    return { level: 'breached', label: t('SLA: не успел'), remainingMs: null };
   }
   if (input.isClosed) {
     return { level: 'none', label: '', remainingMs: null };
@@ -138,7 +139,7 @@ export function evaluateSeveritySlaRisk(input: SeveritySlaRiskInput): SeveritySl
   const remainingMs = deadlineMs - nowMs;
 
   if (remainingMs < 0) {
-    return { level: 'breached', label: 'SLA нарушен', remainingMs };
+    return { level: 'breached', label: t('SLA нарушен'), remainingMs };
   }
 
   let highThresholdMs = sev === 'P0' ? P0_RISK_THRESHOLD_MS : P1_RISK_THRESHOLD_MS;
@@ -153,9 +154,9 @@ export function evaluateSeveritySlaRisk(input: SeveritySlaRiskInput): SeveritySl
   }
 
   if (remainingMs <= highThresholdMs) {
-    return { level: 'high', label: 'SLA риск', remainingMs };
+    return { level: 'high', label: t('SLA риск'), remainingMs };
   }
-  return { level: 'low', label: 'SLA в норме', remainingMs };
+  return { level: 'low', label: t('SLA в норме'), remainingMs };
 }
 
 export function slaRiskBadgeClass(level: SeveritySlaRiskLevel): string {
@@ -183,20 +184,20 @@ export function slaRiskTooltip(
   if (result.remainingMs != null) {
     const absHours = Math.round(Math.abs(result.remainingMs) / HOUR_MS);
     if (result.remainingMs < 0) {
-      parts.push(absHours > 0 ? `просрочено ~${absHours} ч` : 'просрочено меньше 1 ч');
+      parts.push(absHours > 0 ? t('просрочено ~{v0} ч', { v0: absHours }) : t('просрочено меньше 1 ч'));
     } else if (absHours >= 24) {
       const days = Math.round(absHours / 24);
-      parts.push(`осталось ~${days} дн.`);
+      parts.push(t('осталось ~{v0} дн.', { v0: days }));
     } else if (absHours > 0) {
-      parts.push(`осталось ~${absHours} ч`);
+      parts.push(t('осталось ~{v0} ч', { v0: absHours }));
     } else {
-      parts.push('осталось меньше 1 ч');
+      parts.push(t('осталось меньше 1 ч'));
     }
   }
   if (deadlineAt) {
     const d = new Date(deadlineAt);
     if (Number.isFinite(d.getTime())) {
-      parts.push(`до ${d.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })}`);
+      parts.push(t('до {v0}', { v0: d.toLocaleString(intlLocale(), { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) }));
     }
   }
   return parts.join(' · ');

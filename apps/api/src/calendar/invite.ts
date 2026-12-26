@@ -6,6 +6,7 @@
 //     что и обычная почта пользователя (defaultExternalSmtp), — приглашение
 //     приходит от реального адреса организатора, а не от «системы».
 
+import { intlLocale, t } from '@avateam/shared';
 import { pool } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { localizeAllDay } from './all-day.js';
@@ -116,7 +117,7 @@ export async function inviteCandidates(viewer: Viewer): Promise<InviteCandidate[
     [acc]
   )).rows.map((r) => ({
     id: Number((r as { id: number }).id),
-    name: (r as { name: string | null }).name ?? `Сотрудник #${(r as { id: number }).id}`,
+    name: (r as { name: string | null }).name ?? t('Сотрудник #{id}', { id: (r as { id: number }).id }),
     email: (r as { email: string }).email,
   }));
 }
@@ -132,11 +133,12 @@ function formatWhen(m: MeetingRow, tz: string): string {
   const timeOpts: Intl.DateTimeFormatOptions =
     { hour: '2-digit', minute: '2-digit', timeZone: tz };
 
-  const date = start.toLocaleDateString('ru-RU', dateOpts);
-  if (m.allDay) return `${date}, весь день`;
-  const from = start.toLocaleTimeString('ru-RU', timeOpts);
+  const localeTag = intlLocale();
+  const date = start.toLocaleDateString(localeTag, dateOpts);
+  if (m.allDay) return t('{date}, весь день', { date });
+  const from = start.toLocaleTimeString(localeTag, timeOpts);
   if (!m.endAt) return `${date}, ${from}`;
-  const to = new Date(m.endAt).toLocaleTimeString('ru-RU', timeOpts);
+  const to = new Date(m.endAt).toLocaleTimeString(localeTag, timeOpts);
   return `${date}, ${from} – ${to}`;
 }
 

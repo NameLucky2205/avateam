@@ -8,6 +8,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/sonner';
 import DevSelect from './DevSelect.vue';
+import { t } from '@/i18n';
 
 const props = defineProps<{ products: readonly ReleaseProduct[] }>();
 const open = defineModel<boolean>('open', { required: true });
@@ -31,10 +32,10 @@ async function create(): Promise<void> {
     const made = await api.devProductReleases.create({
       productId: product.value!.id, name: name.value.trim(), version: version.value.trim() || null, endsOn: endsOn.value || null,
     });
-    toast.success('Релиз заведён — соберите его по шагам');
+    toast.success(t('Релиз заведён — соберите его по шагам'));
     emit('created', made.boardId);
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось завести релиз';
+    error.value = e instanceof Error ? e.message : t('Не удалось завести релиз');
   } finally {
     saving.value = false;
   }
@@ -45,32 +46,27 @@ async function create(): Promise<void> {
   <Dialog v-model:open="open">
     <DialogContent class="max-w-md">
       <DialogHeader>
-        <DialogTitle>Новый релиз</DialogTitle>
-        <DialogDescription>Появится черновик и его доска вех. Бизнес-задачу, состав и вехи заполните в сборке.</DialogDescription>
+        <DialogTitle>{{ t('Новый релиз') }}</DialogTitle>
+        <DialogDescription>{{ t('Появится черновик и его доска вех. Бизнес-задачу, состав и вехи заполните в сборке.') }}</DialogDescription>
       </DialogHeader>
       <form id="release-new-form" class="grid gap-3" data-test="release-new-form" @submit.prevent="create">
-        <div v-if="products.length > 1" class="grid gap-1 text-xs text-muted-foreground"><span aria-hidden="true">Продукт</span>
-          <DevSelect v-model="productId" :options="productOptions" aria-label="Продукт" class="h-9 text-sm text-foreground" data-test="release-new-product" />
+        <div v-if="products.length > 1" class="grid gap-1 text-xs text-muted-foreground"><span aria-hidden="true">{{ t('Продукт') }}</span>
+          <DevSelect v-model="productId" :options="productOptions" :aria-label="t('Продукт')" class="h-9 text-sm text-foreground" data-test="release-new-product" />
         </div>
-        <label class="grid gap-1 text-xs text-muted-foreground">Название
-          <Input v-model="name" class="text-sm text-foreground" maxlength="120" placeholder="Что выпускаем" autofocus data-test="release-new-name" />
+        <label class="grid gap-1 text-xs text-muted-foreground">{{ t('Название') }} <Input v-model="name" class="text-sm text-foreground" maxlength="120" :placeholder="t('Что выпускаем')" autofocus data-test="release-new-name" />
         </label>
         <div class="grid grid-cols-2 gap-3">
-          <label class="grid gap-1 text-xs text-muted-foreground">Версия
-            <Input v-model="version" class="text-sm text-foreground" maxlength="60" placeholder="Например, 1.4" data-test="release-new-version" />
+          <label class="grid gap-1 text-xs text-muted-foreground">{{ t('Версия') }} <Input v-model="version" class="text-sm text-foreground" maxlength="60" :placeholder="t('Например, 1.4')" data-test="release-new-version" />
           </label>
-          <label class="grid gap-1 text-xs text-muted-foreground">Срок
-            <Input v-model="endsOn" type="date" class="text-sm text-foreground" data-test="release-new-due" />
+          <label class="grid gap-1 text-xs text-muted-foreground">{{ t('Срок') }} <Input v-model="endsOn" type="date" class="text-sm text-foreground" data-test="release-new-due" />
           </label>
         </div>
-        <p v-if="product?.gaps.length" class="text-xs text-status-warning-fg" data-test="release-new-gaps">
-          У продукта «{{ product.title }}» не хватает: {{ product.gaps.join(', ') }}. Заполните это в настройках проекта.
-        </p>
+        <p v-if="product?.gaps.length" class="text-xs text-status-warning-fg" data-test="release-new-gaps"> {{ t('У продукта «') }}{{ product.title }}{{ t('» не хватает:') }} {{ product.gaps.join(', ') }}{{ t('. Заполните это в настройках проекта.') }} </p>
         <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
       </form>
       <DialogFooter>
-        <Button variant="ghost" :disabled="saving" @click="open = false">Отмена</Button>
-        <Button type="submit" form="release-new-form" data-test="release-new-save" :disabled="blocked || saving">{{ saving ? 'Заводим…' : 'Завести релиз' }}</Button>
+        <Button variant="ghost" :disabled="saving" @click="open = false">{{ t('Отмена') }}</Button>
+        <Button type="submit" form="release-new-form" data-test="release-new-save" :disabled="blocked || saving">{{ saving ? t('Заводим…') : t('Завести релиз') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

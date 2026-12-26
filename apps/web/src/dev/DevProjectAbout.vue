@@ -13,6 +13,7 @@ import DevProjectHeader from './DevProjectHeader.vue';
 import DevProjectHistoryPanel from './DevProjectHistoryPanel.vue';
 import DevProjectUpdatesPanel from './DevProjectUpdatesPanel.vue';
 import ProjectDocuments from './ProjectDocuments.vue';
+import { t as tr } from '@/i18n';
 const DevWiki = defineAsyncComponent(() => import('./DevWiki.vue'));
 import type { ProjectActions } from './DevProjects.vue';
 import { compactDayWithYear, dayWithYear } from './dev-dates';
@@ -36,12 +37,12 @@ const emit = defineEmits<{
 }>();
 
 const TABS = [
-  ['documents', 'Документы'], ['wiki', 'Вики'], ['updates', 'Апдейты'], ['history', 'История и план'],
-  ['boards', 'Доски и спринты'], ['team', 'Команда'], ['numbers', 'Цифры'],
+  ['documents', tr('Документы')], ['wiki', tr('Вики')], ['updates', tr('Апдейты')], ['history', tr('История и план')],
+  ['boards', tr('Доски и спринты')], ['team', tr('Команда')], ['numbers', tr('Цифры')],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 const tab = ref<Tab>('documents');
-const ROLE = new Map([['assignee', 'Ответственный'], ['participant', 'Участник'], ['auditor', 'Наблюдатель']]);
+const ROLE = new Map([['assignee', tr('Ответственный')], ['participant', tr('Участник')], ['auditor', tr('Наблюдатель')]]);
 
 function openWikiRecord(id: number): void {
   window.open(recordPath(id), '_blank', 'noopener,noreferrer');
@@ -81,26 +82,26 @@ function show(next: Tab): void {
 defineExpose({ show });
 
 const hours = (minutes: number): string =>
-  (minutes <= 0 ? '—' : minutes < 60 ? `${minutes} мин` : `${(minutes / 60).toFixed(minutes < 600 ? 1 : 0).replace('.', ',')} ч`);
+  (minutes <= 0 ? '—' : minutes < 60 ? tr('{v0} мин', { v0: minutes }) : tr('{v0} ч', { v0: (minutes / 60).toFixed(minutes < 600 ? 1 : 0).replace('.', ',') }));
 const tokens = (n: number): string =>
-  (n <= 0 ? '—' : n >= 1_000_000 ? `${(n / 1_000_000).toFixed(1).replace('.', ',')} млн` : n >= 1000 ? `${Math.round(n / 1000)} тыс` : String(n));
+  (n <= 0 ? '—' : n >= 1_000_000 ? tr('{v0} млн', { v0: (n / 1_000_000).toFixed(1).replace('.', ',') }) : n >= 1000 ? tr('{v0} тыс', { v0: Math.round(n / 1000) }) : String(n));
 const weekMax = computed(() => Math.max(1, ...props.detail.weeks.flatMap((w) => [w.created, w.closed])));
 const barHeight = (w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string => `${Math.round((w[key] / weekMax.value) * 100)}%`;
 
 const counters = computed(() => {
   const t = props.detail.tasks;
   return [
-    { label: 'Всего', value: t.total }, { label: 'Открыто', value: t.open }, { label: 'Закрыто', value: t.closed },
-    ...(t.overdue ? [{ label: 'Просрочено', value: t.overdue, bad: true }] : []),
-    ...(t.unsorted ? [{ label: 'Не разобрано', value: t.unsorted, hint: unsortedTitle(t) }] : []),
+    { label: tr('Всего'), value: t.total }, { label: tr('Открыто'), value: t.open }, { label: tr('Закрыто'), value: t.closed },
+    ...(t.overdue ? [{ label: tr('Просрочено'), value: t.overdue, bad: true }] : []),
+    ...(t.unsorted ? [{ label: tr('Не разобрано'), value: t.unsorted, hint: unsortedTitle(t) }] : []),
   ];
 });
 const manageLinks = computed(() => [
-  { key: 'visibility' as const, label: 'Видимость', shown: props.actions?.visibility },
-  { key: 'rename' as const, label: 'Переименовать', shown: props.actions?.rename },
-  { key: 'archive' as const, label: 'В архив', shown: props.actions?.archive, danger: true, hint: 'Закрыть доски проекта и убрать его в архив; вернуть можно из раздела «Архив»' },
+  { key: 'visibility' as const, label: tr('Видимость'), shown: props.actions?.visibility },
+  { key: 'rename' as const, label: tr('Переименовать'), shown: props.actions?.rename },
+  { key: 'archive' as const, label: tr('В архив'), shown: props.actions?.archive, danger: true, hint: tr('Закрыть доски проекта и убрать его в архив; вернуть можно из раздела «Архив»') },
   // Удалить можно только пустой проект: с задачами — только в архив. Проверяет и сервер.
-  { key: 'remove' as const, label: 'Удалить', shown: props.actions?.remove && props.detail.tasks.total === 0, danger: true, hint: 'Проект без задач можно удалить: он уйдёт в Корзину на 30 дней' },
+  { key: 'remove' as const, label: tr('Удалить'), shown: props.actions?.remove && props.detail.tasks.total === 0, danger: true, hint: tr('Проект без задач можно удалить: он уйдёт в Корзину на 30 дней') },
 ].filter((a) => a.shown));
 </script>
 
@@ -108,7 +109,7 @@ const manageLinks = computed(() => [
   <section ref="root" class="scroll-mt-2" aria-labelledby="overview-about">
     <Card class="overflow-hidden" data-test="overview-about">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/60 bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
-        <h2 id="overview-about" class="min-w-0 grow text-xs font-semibold uppercase tracking-wide">О проекте</h2>
+        <h2 id="overview-about" class="min-w-0 grow text-xs font-semibold uppercase tracking-wide">{{ tr('О проекте') }}</h2>
         <Button
           v-for="a in manageLinks"
           :key="a.key"
@@ -121,11 +122,11 @@ const manageLinks = computed(() => [
           :class="a.danger ? 'hover:text-destructive' : 'hover:text-foreground'"
           @click="emit('manage', a.key)"
         >{{ a.label }}</Button>
-        <DevExportMenu label="Выгрузить проект целиком" :endpoint="`/api/dev/export/project/${detail.projectId}`" :fallback-name="`Проект ${detail.name}`" />
+        <DevExportMenu :label="tr('Выгрузить проект целиком')" :endpoint="`/api/dev/export/project/${detail.projectId}`" :fallback-name="tr('Проект {v0}', { v0: detail.name })" />
       </div>
       <DevProjectHeader class="px-4 pt-3" :project-id="detail.projectId" :name="detail.name" :code="detail.code" :projects="rows" @saved="saved" />
 
-      <div class="mx-3 mt-3 flex flex-wrap items-center gap-1" :class="PHONE_ROW" role="tablist" aria-label="О проекте" data-test="project-detail-tabs">
+      <div class="mx-3 mt-3 flex flex-wrap items-center gap-1" :class="PHONE_ROW" role="tablist" :aria-label="tr('О проекте')" data-test="project-detail-tabs">
         <Button
           v-for="[key, label] in TABS"
           :id="`about-tab-${key}`"
@@ -144,7 +145,7 @@ const manageLinks = computed(() => [
           @keydown="navigateTabs"
           @click="tab = key"
         >
-          {{ label }}<span v-if="key === 'updates' && updateOverdue" class="inline-block size-1.5 rounded-full bg-status-warning-icon align-middle" role="img" aria-label="Нужен еженедельный апдейт" title="Нужен еженедельный апдейт" />
+          {{ label }}<span v-if="key === 'updates' && updateOverdue" class="inline-block size-1.5 rounded-full bg-status-warning-icon align-middle" role="img" :aria-label="tr('Нужен еженедельный апдейт')" :title="tr('Нужен еженедельный апдейт')" />
         </Button>
       </div>
 
@@ -166,13 +167,13 @@ const manageLinks = computed(() => [
 
         <template v-else>
           <section v-if="tab === 'team'" class="p-3">
-            <h3 class="text-xs font-medium">Участники проекта</h3>
-            <p v-if="!detail.members?.length" class="mt-2 text-xs text-muted-foreground">Нет доступных участников проекта.</p>
+            <h3 class="text-xs font-medium">{{ tr('Участники проекта') }}</h3>
+            <p v-if="!detail.members?.length" class="mt-2 text-xs text-muted-foreground">{{ tr('Нет доступных участников проекта.') }}</p>
             <ul v-else class="mt-2 grid gap-2 text-sm sm:grid-cols-2">
               <li v-for="m in detail.members" :key="`${m.userId}-${m.role}`" class="flex min-w-0 items-center gap-2">
                 <User class="size-3.5 shrink-0 text-muted-foreground" />
                 <span class="min-w-0 truncate" :title="m.name">{{ m.name }}</span>
-                <span class="shrink-0 text-xs text-muted-foreground">{{ ROLE.get(m.role) ?? 'Участник' }}</span>
+                <span class="shrink-0 text-xs text-muted-foreground">{{ ROLE.get(m.role) ?? tr('Участник') }}</span>
               </li>
             </ul>
           </section>
@@ -186,16 +187,16 @@ const manageLinks = computed(() => [
             </dl>
             <section class="p-3">
               <div class="mb-2 flex flex-wrap items-center justify-between gap-2 text-xs">
-                <h3 class="font-medium">По неделям</h3>
+                <h3 class="font-medium">{{ tr('По неделям') }}</h3>
                 <span class="flex items-center gap-3 text-muted-foreground">
-                  <span class="flex items-center gap-1"><span class="size-2 rounded-sm bg-primary/70" />создано</span>
-                  <span class="flex items-center gap-1"><span class="size-2 rounded-sm bg-status-success-icon" />закрыто</span>
+                  <span class="flex items-center gap-1"><span class="size-2 rounded-sm bg-primary/70" />{{ tr('создано') }}</span>
+                  <span class="flex items-center gap-1"><span class="size-2 rounded-sm bg-status-success-icon" />{{ tr('закрыто') }}</span>
                 </span>
               </div>
               <div class="flex items-end gap-1 sm:gap-2">
                 <div
                   v-for="w in detail.weeks" :key="w.week" class="flex min-w-0 flex-1 flex-col items-center gap-1"
-                  :title="`Неделя с ${dayWithYear(w.week)}: создано ${w.created}, закрыто ${w.closed}, ${w.minutes} мин, токенов ${w.tokens}`"
+                  :title="tr('Неделя с {v0}: создано {v1}, закрыто {v2}, {v3} мин, токенов {v4}', { v0: dayWithYear(w.week), v1: w.created, v2: w.closed, v3: w.minutes, v4: w.tokens })"
                 >
                   <div class="flex h-20 w-full items-end justify-center gap-0.5">
                     <span class="w-1/2 max-w-4 rounded-t-sm bg-primary/70" :style="{ height: barHeight(w, 'created') }" />
@@ -204,19 +205,16 @@ const manageLinks = computed(() => [
                   <span class="truncate text-xs text-muted-foreground max-sm:[writing-mode:vertical-rl]">{{ compactDayWithYear(w.week) }}</span>
                 </div>
               </div>
-              <p class="mt-2 text-xs text-muted-foreground">
-                Закрытие считается по переводу задачи в неактивный статус. У задач, перенесённых из
-                старых систем, таких событий нет: они видны в «Закрыто» сверху, но не по неделям.
-              </p>
+              <p class="mt-2 text-xs text-muted-foreground"> {{ tr('Закрытие считается по переводу задачи в неактивный статус. У задач, перенесённых из старых систем, таких событий нет: они видны в «Закрыто» сверху, но не по неделям.') }} </p>
             </section>
 
             <section v-if="family" class="overflow-x-auto p-3" data-test="project-family">
-              <h3 class="mb-2 text-xs font-medium">Состав: проект и вложенные</h3>
+              <h3 class="mb-2 text-xs font-medium">{{ tr('Состав: проект и вложенные') }}</h3>
               <table class="w-full text-xs">
                 <thead>
                   <tr class="text-left text-xs text-muted-foreground">
-                    <th class="py-1 font-normal">Проект</th>
-                    <th v-for="h in ['Открыто', 'Закрыто', 'Просрочено']" :key="h" class="py-1 pl-3 text-right font-normal">{{ h }}</th>
+                    <th class="py-1 font-normal">{{ tr('Проект') }}</th>
+                    <th v-for="h in [tr('Открыто'), tr('Закрыто'), tr('Просрочено')]" :key="h" class="py-1 pl-3 text-right font-normal">{{ h }}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -239,19 +237,19 @@ const manageLinks = computed(() => [
                 </tbody>
                 <tfoot>
                   <tr class="border-t border-border font-medium" data-test="project-family-total">
-                    <td class="py-1.5">Всего вместе с вложенными</td>
+                    <td class="py-1.5">{{ tr('Всего вместе с вложенными') }}</td>
                     <td class="py-1.5 pl-3 text-right tabular-nums">{{ family.total.open }}</td>
                     <td class="py-1.5 pl-3 text-right tabular-nums">{{ family.total.closed }}</td>
                     <td class="py-1.5 pl-3 text-right tabular-nums" :class="family.total.overdue ? 'text-destructive' : ''">{{ family.total.overdue }}</td>
                   </tr>
                 </tfoot>
               </table>
-              <p class="mt-1 text-xs text-muted-foreground">Считаются проекты, которые вам видны. Счётчики выше — только по самому проекту.</p>
+              <p class="mt-1 text-xs text-muted-foreground">{{ tr('Считаются проекты, которые вам видны. Счётчики выше — только по самому проекту.') }}</p>
             </section>
           </template>
 
           <section class="p-3" data-test="project-performers">
-            <h3 class="mb-2 text-xs font-medium">Исполнители задач</h3>
+            <h3 class="mb-2 text-xs font-medium">{{ tr('Исполнители задач') }}</h3>
             <p v-if="!detail.performers.length" class="text-xs text-muted-foreground">{{ performersEmptyText(detail.tasks) }}</p>
             <ul v-else class="space-y-1.5">
               <li v-for="p in detail.performers" :key="p.userId" class="flex items-center gap-2 text-xs">
@@ -262,9 +260,7 @@ const manageLinks = computed(() => [
                 <span class="w-16 shrink-0 text-right tabular-nums text-muted-foreground">{{ tokens(p.tokensIn + p.tokensOut + p.tokensCached) }}</span>
               </li>
             </ul>
-            <p class="mt-2 text-xs text-muted-foreground">
-              Справа закрытые и назначенные задачи, время и токены. Если у задачи два исполнителя, она учитывается у обоих.
-            </p>
+            <p class="mt-2 text-xs text-muted-foreground"> {{ tr('Справа закрытые и назначенные задачи, время и токены. Если у задачи два исполнителя, она учитывается у обоих.') }} </p>
           </section>
         </template>
       </div>

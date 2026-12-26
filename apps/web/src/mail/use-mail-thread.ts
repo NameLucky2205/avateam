@@ -11,6 +11,7 @@ import { toast } from '@/components/ui/sonner';
 import { confirmAction } from '@/lib/action-help';
 import { flatThreadMessageId, folderMeta } from './mail-types';
 import { pickAfterRemoval } from './mail-focus';
+import { t as tr } from '@/i18n';
 
 /** Зависимости слайса ветки: общие refs стора + хелперы перезагрузки/патча. */
 export interface ThreadDeps {
@@ -96,12 +97,12 @@ export function createThreadSlice(deps: ThreadDeps): ThreadSlice {
         );
         const left = unread.length - done.size;
         deps.patchThreadInList(threadId, { unread: left });
-        if (left > 0) toast.error(`Не удалось отметить прочитанными ${left} из ${unread.length} писем — отметка осталась прежней.`, { id: `mail-read-${threadId}` });
+        if (left > 0) toast.error(tr('Не удалось отметить прочитанными {v0} из {v1} писем — отметка осталась прежней.', { v0: left, v1: unread.length }), { id: `mail-read-${threadId}` });
         await deps.loadFolders();
       }
     } catch (e) {
       if (!current()) return;
-      toast.error(e instanceof Error ? e.message : 'Не удалось открыть переписку');
+      toast.error(e instanceof Error ? e.message : tr('Не удалось открыть переписку'));
       deps.threadMessages.value = [];
       deps.activeThreadId.value = null;
     } finally {
@@ -127,7 +128,7 @@ export function createThreadSlice(deps: ThreadDeps): ThreadSlice {
       await deps.loadFolders();
     } catch (e) {
       deps.patchThreadInList(payload.threadId, { starred: !payload.starred });
-      toast.error(e instanceof Error ? e.message : 'Не удалось изменить отметку');
+      toast.error(e instanceof Error ? e.message : tr('Не удалось изменить отметку'));
     }
   }
 
@@ -143,7 +144,7 @@ export function createThreadSlice(deps: ThreadDeps): ThreadSlice {
       await deps.loadFolders();
     } catch (e) {
       deps.patchMessageInThread(messageId, { starred: !starred });
-      toast.error(e instanceof Error ? e.message : 'Не удалось изменить отметку');
+      toast.error(e instanceof Error ? e.message : tr('Не удалось изменить отметку'));
     }
   }
 
@@ -157,7 +158,7 @@ export function createThreadSlice(deps: ThreadDeps): ThreadSlice {
       }
       await deps.loadFolders();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось изменить статус');
+      toast.error(e instanceof Error ? e.message : tr('Не удалось изменить статус'));
     }
   }
 
@@ -198,35 +199,35 @@ export function createThreadSlice(deps: ThreadDeps): ThreadSlice {
       toast.success(label);
       await reloadAndAdvance(removed, source);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось выполнить действие');
+      toast.error(e instanceof Error ? e.message : tr('Не удалось выполнить действие'));
     }
   }
 
   async function onArchiveThread(source?: 'keyboard'): Promise<void> {
-    await batchActiveThread('archive', 'Переписка в архиве', source);
+    await batchActiveThread('archive', tr('Переписка в архиве'), source);
   }
 
   async function onDeleteThread(source?: 'keyboard'): Promise<void> {
     if (deps.activeFolder.value === 'trash') {
       const ids = deps.threadMessages.value.map((m) => m.id);
       if (ids.length === 0) return;
-      const ok = await confirmAction('Удалить переписку навсегда?', {
-        effect: 'Письма этой переписки будут безвозвратно удалены из Корзины.',
-        scope: `Только эта переписка (писем: ${ids.length}).`,
-        undo: 'Восстановления в Team ERP нет; сохраните нужные письма заранее.',
-      }, { confirmLabel: 'Удалить навсегда', destructive: true });
+      const ok = await confirmAction(tr('Удалить переписку навсегда?'), {
+        effect: tr('Письма этой переписки будут безвозвратно удалены из Корзины.'),
+        scope: tr('Только эта переписка (писем: {v0}).', { v0: ids.length }),
+        undo: tr('Восстановления в Team ERP нет; сохраните нужные письма заранее.'),
+      }, { confirmLabel: tr('Удалить навсегда'), destructive: true });
       if (!ok) return;
       try {
         const removed = captureSelection();
         await Promise.all(ids.map((id) => api.mail.remove(id)));
-        toast.success('Переписка удалена навсегда');
+        toast.success(tr('Переписка удалена навсегда'));
         await reloadAndAdvance(removed, source);
       } catch (e) {
-        toast.error(e instanceof Error ? e.message : 'Не удалось удалить переписку');
+        toast.error(e instanceof Error ? e.message : tr('Не удалось удалить переписку'));
       }
       return;
     }
-    await batchActiveThread('trash', 'Переписка в корзине', source);
+    await batchActiveThread('trash', tr('Переписка в корзине'), source);
   }
 
   // ---- перемещение в папку ----
@@ -236,10 +237,10 @@ export function createThreadSlice(deps: ThreadDeps): ThreadSlice {
     try {
       const removed = captureSelection();
       await api.mail.batch(ids, 'move', folder);
-      toast.success(`Перемещено в «${folderMeta(folder).label}»`);
+      toast.success(tr('Перемещено в «{v0}»', { v0: folderMeta(folder).label }));
       await reloadAndAdvance(removed);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось переместить переписку');
+      toast.error(e instanceof Error ? e.message : tr('Не удалось переместить переписку'));
     }
   }
 
@@ -247,11 +248,11 @@ export function createThreadSlice(deps: ThreadDeps): ThreadSlice {
     try {
       const selection = captureSelection();
       await api.mail.move(messageId, folder);
-      toast.success(`Письмо перемещено в «${folderMeta(folder).label}»`);
+      toast.success(tr('Письмо перемещено в «{v0}»', { v0: folderMeta(folder).label }));
       if (selection.id && selection.current() && deps.activeThreadId.value === selection.id) await openThread(selection.id);
       await Promise.all([deps.loadThreads(), deps.loadFolders()]);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось переместить письмо');
+      toast.error(e instanceof Error ? e.message : tr('Не удалось переместить письмо'));
     }
   }
 

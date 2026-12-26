@@ -4,9 +4,13 @@
 // без повторного запроса в 1С.
 
 import type { BdrReport, BdrRow, BdrSection, BdrTotals } from '../api';
+import { i18n, t } from '@/i18n';
 
 export type BdrMode = 'fact' | 'plan' | 'variance';
-export const BDR_MONTH_NAMES = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+export const BDR_MONTH_NAMES = [
+  i18n('янв'), i18n('фев'), i18n('мар'), i18n('апр'), i18n('май'), i18n('июн'),
+  i18n('июл'), i18n('авг'), i18n('сен'), i18n('окт'), i18n('ноя'), i18n('дек'),
+];
 const MONTHS = 12;
 
 const round2 = (v: number) => Math.round(v * 100) / 100;
@@ -39,9 +43,9 @@ export function varianceTone(section: BdrSection | 'profit', diff: number | null
 export function parseAmountInput(text: string): number | null {
   const cleaned = text.replace(/[\s ₽]/g, '').replace(',', '.');
   if (cleaned === '') return null;
-  if (!/^-?\d+(\.\d{1,2})?$/.test(cleaned)) throw new Error('Введите сумму числом, например 1 500 000 или 1500000,50');
+  if (!/^-?\d+(\.\d{1,2})?$/.test(cleaned)) throw new Error(t('Введите сумму числом, например 1 500 000 или 1500000,50'));
   const value = Number(cleaned);
-  if (!Number.isFinite(value) || Math.abs(value) > 1e12) throw new Error('Слишком большая сумма');
+  if (!Number.isFinite(value) || Math.abs(value) > 1e12) throw new Error(t('Слишком большая сумма'));
   return value;
 }
 

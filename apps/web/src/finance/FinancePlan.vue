@@ -19,19 +19,20 @@ import { AlertTriangle, ChevronLeft, ChevronRight, Copy, Loader2, Plus, RefreshC
 import {
   BDR_MONTH_NAMES, cellValue, emptyRow, parseAmountInput, varianceTone, withPlanCell, type BdrMode,
 } from './bdr-view';
+import { formatNumber, t as tr, intlLocale } from '@/i18n';
 
 const props = withDefaults(defineProps<{ kind?: 'bdr' | 'money' }>(), { kind: 'bdr' });
 const KINDS = {
   bdr: {
-    title: 'БДР', income: 'Доходы', expense: 'Расходы', total: 'Прибыль', addIncome: 'Доход', addExpense: 'Расход',
-    factHint: 'Обороты из 1С: проводки управленческого учёта', search: 'Статья или код счёта…', loadingItems: 'Загружаю план счетов из 1С…',
-    empty: 'в 1С нет оборотов доходов и расходов', refresh: 'Заново спросить 1С об оборотах доходов и расходов за год. В 1С ничего не меняется.',
+    title: tr('БДР'), income: tr('Доходы'), expense: tr('Расходы'), total: tr('Прибыль'), addIncome: tr('Доход'), addExpense: tr('Расход'),
+    factHint: tr('Обороты из 1С: проводки управленческого учёта'), search: tr('Статья или код счёта…'), loadingItems: tr('Загружаю план счетов из 1С…'),
+    empty: tr('в 1С нет оборотов доходов и расходов'), refresh: tr('Заново спросить 1С об оборотах доходов и расходов за год. В 1С ничего не меняется.'),
   },
   money: {
-    title: 'План денег', income: 'Поступления', expense: 'Выплаты', total: 'Чистый поток', addIncome: 'Поступление', addExpense: 'Выплата',
-    factHint: 'Движение денег из 1С по статьям ДДС, без переводов между своими счетами', search: 'Статья ДДС или папка…',
-    loadingItems: 'Загружаю статьи ДДС из 1С…', empty: 'в 1С нет движения денег',
-    refresh: 'Заново спросить 1С о движении денег за год. В 1С ничего не меняется.',
+    title: tr('План денег'), income: tr('Поступления'), expense: tr('Выплаты'), total: tr('Чистый поток'), addIncome: tr('Поступление'), addExpense: tr('Выплата'),
+    factHint: tr('Движение денег из 1С по статьям ДДС, без переводов между своими счетами'), search: tr('Статья ДДС или папка…'),
+    loadingItems: tr('Загружаю статьи ДДС из 1С…'), empty: tr('в 1С нет движения денег'),
+    refresh: tr('Заново спросить 1С о движении денег за год. В 1С ничего не меняется.'),
   },
 } as const;
 const cfg = computed(() => KINDS[props.kind]);
@@ -39,7 +40,7 @@ const year = ref(new Date().getFullYear());
 const mode = ref<BdrMode>('fact');
 const { report, loading, refreshing, error, load, accessGuard, rejectIfDenied } = useFinanceLoad<BdrReport>(
   (fresh) => props.kind === 'money' ? api.finance.moneyPlan(year.value, fresh) : api.finance.bdr(year.value, fresh),
-  'Не удалось загрузить БДР',
+  tr('Не удалось загрузить БДР'),
   () => {
     adding.value = false;
     articles.value = null;
@@ -58,12 +59,12 @@ onMounted(() => { void load(); });
 const canEdit = computed(() => report.value?.canEdit !== false);
 const canFill = computed(() => canEdit.value && report.value?.canFill !== false);
 const MODES = computed((): Array<{ id: BdrMode; label: string; hint: string }> => [
-  { id: 'fact', label: 'Факт', hint: cfg.value.factHint },
-  { id: 'plan', label: 'План', hint: canEdit.value ? 'Ваш план по статьям — вводится прямо в ячейках' : 'План по статьям · только просмотр' },
-  { id: 'variance', label: 'Факт − план', hint: 'Факт минус план: зелёное — лучше плана, красное — хуже' },
+  { id: 'fact', label: tr('Факт'), hint: cfg.value.factHint },
+  { id: 'plan', label: tr('План'), hint: canEdit.value ? tr('Ваш план по статьям — вводится прямо в ячейках') : tr('План по статьям · только просмотр') },
+  { id: 'variance', label: tr('Факт − план'), hint: tr('Факт минус план: зелёное — лучше плана, красное — хуже') },
 ]);
 
-const nf = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
+const nf = { format: (v: number) => formatNumber(v, { maximumFractionDigits: 2 }) };
 function money(v: number | null): string {
   if (v === null) return '—';
   const s = nf.format(v);
@@ -121,17 +122,17 @@ function toneClass(section: BdrSection | 'profit', v: number | null): string {
 }
 function cellTitle(row: BdrRow, i: number): string {
   const plan = row.plan[i] ?? null;
-  return `${row.title} · ${BDR_MONTH_NAMES[i]} ${year.value}: факт ${loadedMonths.value.has(i + 1) ? nf.format(row.fact[i] ?? 0) : 'нет данных'}, план ${plan === null ? 'не задан' : nf.format(plan)}`;
+  return tr('{v0} · {v1} {v2}: факт {v3}, план {v4}', { v0: row.title, v1: BDR_MONTH_NAMES[i] ? tr(BDR_MONTH_NAMES[i]!) : '', v2: year.value, v3: loadedMonths.value.has(i + 1) ? nf.format(row.fact[i] ?? 0) : tr('нет данных'), v4: plan === null ? tr('не задан') : nf.format(plan) });
 }
 
 const asOfLabel = computed(() => {
   const iso = report.value?.factAsOf;
-  if (!iso) return 'данных 1С за год ещё нет';
+  if (!iso) return tr('данных 1С за год ещё нет');
   const d = new Date(iso);
-  const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  const time = d.toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' });
   return d.toDateString() === new Date().toDateString()
-    ? `данные 1С на ${time}`
-    : `данные 1С на ${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}, ${time}`;
+    ? tr('данные 1С на {v0}', { v0: time })
+    : tr('данные 1С на {v0}, {v1}', { v0: d.toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short' }), v1: time });
 });
 
 // ── ввод плана ──
@@ -149,7 +150,7 @@ const addBlocked = computed(() => controlled.value && (!anyDraft.value || postin
 const locked = (i: number) => controlled.value && (posting.value || months.value[i]?.state !== 'draft');
 function monthStatus(i: number): string {
   const month = months.value[i];
-  return month && month.state !== 'draft' ? stateLabels[month.state] : '';
+  return month && month.state !== 'draft' ? tr(stateLabels[month.state]) : '';
 }
 watch([year, () => props.kind, mode, canEdit, loading, refreshing], () => drafts.value.clear(), { flush: 'sync' });
 const cellKey = (row: BdrRow, i: number) => `${props.kind}:${year.value}:${row.section}:${row.ref}:${i}`;
@@ -161,7 +162,7 @@ watch(months, (next, previous) => {
     row.plan.forEach((_, i) => {
       const changed = next[i]?.revision !== previous[i]?.revision;
       if ((locked(i) || changed) && drafts.value.delete(cellKey(row, i))) {
-        toast.error(`${row.title}, ${BDR_MONTH_NAMES[i]} — ввод не сохранён. Проверьте статус месяца.`);
+        toast.error(tr('{v0}, {v1} — ввод не сохранён. Проверьте статус месяца.', { v0: row.title, v1: BDR_MONTH_NAMES[i] ? tr(BDR_MONTH_NAMES[i]!) : '' }));
       }
     });
   }
@@ -194,7 +195,7 @@ async function commitPlanCell(row: BdrRow, i: number, amount: number | null, inp
     if (rejectIfDenied(e) || !current()) return false;
     if (report.value) report.value = withPlanCell(report.value, { ...cell, amount: before });
     if (input) input.value = planText(before);
-    toast.error(`${row.title}, ${BDR_MONTH_NAMES[i]} ${year.value} — ${e instanceof Error ? e.message : 'План не сохранён'}`);
+    toast.error(`${row.title}, ${BDR_MONTH_NAMES[i] ? tr(BDR_MONTH_NAMES[i]!) : ''} ${year.value} — ${e instanceof Error ? e.message : tr('План не сохранён')}`);
     return false;
   } finally {
     saving.value = new Set([...saving.value].filter((k) => k !== key));
@@ -214,12 +215,12 @@ async function restoreClearedCell(
   const liveRow = report.value.rows.find((r) => r.section === section && r.ref === ref);
   if (!liveRow) return;
   if (!canEdit.value || locked(i)) {
-    toast.error('Не удалось отменить очистку — месяц недоступен для редактирования');
+    toast.error(tr('Не удалось отменить очистку — месяц недоступен для редактирования'));
     return;
   }
   const restored = await commitPlanCell(liveRow, i, previousAmount);
   if (restored) {
-    toast.success(`Восстановлено: ${liveRow.title}, ${BDR_MONTH_NAMES[i]} ${targetYear} — ${nf.format(previousAmount)}`);
+    toast.success(tr('Восстановлено: {v0}, {v1} {v2} — {v3}', { v0: liveRow.title, v1: BDR_MONTH_NAMES[i] ? tr(BDR_MONTH_NAMES[i]!) : '', v2: targetYear, v3: nf.format(previousAmount) }));
   }
 }
 
@@ -230,7 +231,7 @@ async function savePlan(row: BdrRow, i: number, ev: Event): Promise<void> {
   drafts.value.delete(key);
   let amount: number | null;
   try { amount = parseAmountInput(input.value); } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Неверная сумма');
+    toast.error(e instanceof Error ? e.message : tr('Неверная сумма'));
     input.value = planText(before);
     return;
   }
@@ -239,10 +240,10 @@ async function savePlan(row: BdrRow, i: number, ev: Event): Promise<void> {
   const savedOk = await commitPlanCell(row, i, amount, input);
   // Защита от случайного обнуления ячейки по blur: даём 7 сек на мгновенный откат.
   if (savedOk && before !== null && amount === null) {
-    toast.info(`Очищено: ${row.title}, ${BDR_MONTH_NAMES[i]} ${targetYear} (было ${nf.format(before)})`, {
+    toast.info(tr('Очищено: {v0}, {v1} {v2} (было {v3})', { v0: row.title, v1: BDR_MONTH_NAMES[i] ? tr(BDR_MONTH_NAMES[i]!) : '', v2: targetYear, v3: nf.format(before) }), {
       duration: 7000,
       action: {
-        label: 'Отменить',
+        label: tr('Отменить'),
         onClick: () => { void restoreClearedCell(targetKind, targetYear, row.section, row.ref, i, before); },
       },
     });
@@ -279,13 +280,13 @@ async function openAdd(): Promise<void> {
     if (!current() || request !== articleRequest) return;
     if (response.configured === false) {
       articles.value = null;
-      articlesError.value = response.message || 'Подключение к 1С не настроено';
+      articlesError.value = response.message || tr('Подключение к 1С не настроено');
       return;
     }
     articles.value = 'items' in response ? response.items : response.articles;
   } catch (e) {
     if (rejectIfDenied(e) || !current() || request !== articleRequest) return;
-    articlesError.value = e instanceof Error ? e.message : 'Статьи из 1С не загрузились';
+    articlesError.value = e instanceof Error ? e.message : tr('Статьи из 1С не загрузились');
   } finally {
     if (request === articleRequest) loadingArticles.value = false;
   }
@@ -303,13 +304,13 @@ async function fillFromPrevious(): Promise<void> {
   if (!canFill.value || fillBlocked.value || filling.value || saving.value.size || loading.value || refreshing.value) return;
   const targetYear = year.value;
   const confirmed = await confirmAction(
-    `Заполнить план ${targetYear} года по факту ${targetYear - 1} года?`,
+    tr('Заполнить план {v0} года по факту {v1} года?', { v0: targetYear, v1: targetYear - 1 }),
     {
-      effect: `Пустые ячейки плана «${cfg.value.title}» за ${targetYear} год будут массово заполнены значениями факта за ${targetYear - 1} год.`,
-      scope: `Только пустые ячейки плана за ${targetYear} год. Уже введённые суммы не изменятся.`,
-      undo: 'Автоматического отката нет — заполненные значения можно изменить или очистить вручную.',
+      effect: tr('Пустые ячейки плана «{v0}» за {v1} год будут массово заполнены значениями факта за {v2} год.', { v0: cfg.value.title, v1: targetYear, v2: targetYear - 1 }),
+      scope: tr('Только пустые ячейки плана за {v0} год. Уже введённые суммы не изменятся.', { v0: targetYear }),
+      undo: tr('Автоматического отката нет — заполненные значения можно изменить или очистить вручную.'),
     },
-    { confirmLabel: `Заполнить по ${targetYear - 1}` },
+    { confirmLabel: tr('Заполнить по {v0}', { v0: targetYear - 1 }) },
   );
   if (!confirmed || year.value !== targetYear) return;
   if (!canFill.value || fillBlocked.value || filling.value || saving.value.size || loading.value || refreshing.value) return;
@@ -319,13 +320,13 @@ async function fillFromPrevious(): Promise<void> {
     const revisions = controlled.value ? months.value.map((m) => m.revision) : undefined;
     const r = await api.finance.fillPlan(props.kind, year.value, revisions);
     if (!current()) return;
-    if (r.error) { toast.error(`План не заполнен. ${r.error}`); void reloadControl(); return; }
-    if (r.filled > 0) toast.success(`Заполнено ячеек: ${r.filled} — по факту ${year.value - 1} года`);
-    else toast.info(`Пустых ячеек с фактом ${year.value - 1} года нет`);
+    if (r.error) { toast.error(tr('План не заполнен. {v0}', { v0: r.error })); void reloadControl(); return; }
+    if (r.filled > 0) toast.success(tr('Заполнено ячеек: {v0} — по факту {v1} года', { v0: r.filled, v1: year.value - 1 }));
+    else toast.info(tr('Пустых ячеек с фактом {v0} года нет', { v0: year.value - 1 }));
     await load();
   } catch (e) {
     if (rejectIfDenied(e) || !current()) return;
-    toast.error(e instanceof Error ? e.message : 'План не заполнен');
+    toast.error(e instanceof Error ? e.message : tr('План не заполнен'));
     void reloadControl();
   } finally {
     filling.value = false;
@@ -335,7 +336,7 @@ async function fillFromPrevious(): Promise<void> {
 function addArticle(a: BdrArticle): void {
   if (!report.value || addBlocked.value || !canEdit.value) return;
   report.value = { ...report.value, rows: [...report.value.rows, emptyRow(addSection.value, a.ref, a.code, a.title)] };
-  toast.success(`Статья «${a.title}» добавлена — введите план по месяцам`);
+  toast.success(tr('Статья «{v0}» добавлена — введите план по месяцам', { v0: a.title }));
   adding.value = false;
   articleQuery.value = '';
 }
@@ -346,15 +347,15 @@ function addArticle(a: BdrArticle): void {
     <!-- шапка отчёта -->
     <div class="mb-3 flex flex-wrap items-center gap-2">
       <div class="inline-flex items-center rounded-lg border border-border bg-surface-card">
-        <Button type="button" variant="ghost" size="icon-sm" class="rounded-r-none" :disabled="year <= 2000" aria-label="Предыдущий год" @click="year--">
+        <Button type="button" variant="ghost" size="icon-sm" class="rounded-r-none" :disabled="year <= 2000" :aria-label="tr('Предыдущий год')" @click="year--">
           <ChevronLeft class="size-4" />
         </Button>
         <span class="px-1.5 text-sm font-semibold tabular-nums">{{ cfg.title }} {{ year }}</span>
-        <Button type="button" variant="ghost" size="icon-sm" class="rounded-l-none" :disabled="year >= 2100" aria-label="Следующий год" @click="year++">
+        <Button type="button" variant="ghost" size="icon-sm" class="rounded-l-none" :disabled="year >= 2100" :aria-label="tr('Следующий год')" @click="year++">
           <ChevronRight class="size-4" />
         </Button>
       </div>
-      <div class="inline-flex gap-0.5 rounded-lg border border-border bg-surface-subtle p-0.5" role="tablist" aria-label="Что показать">
+      <div class="inline-flex gap-0.5 rounded-lg border border-border bg-surface-subtle p-0.5" role="tablist" :aria-label="tr('Что показать')">
         <Button
           v-for="m in MODES" :key="m.id" type="button" role="tab"
           variant="ghost" size="xs" :selected="mode === m.id" :aria-selected="mode === m.id" :title="m.hint"
@@ -366,13 +367,13 @@ function addArticle(a: BdrArticle): void {
       <Button
         v-if="mode === 'plan' && report && canFill" type="button" variant="outline" size="sm"
         :disabled="fillBlocked || filling || loading || refreshing || saving.size > 0 || year <= 2000"
-        :title="`Факт ${year - 1} года — в пустые ячейки плана; то, что уже введено, не меняется`"
+        :title="tr('Факт {v0} года — в пустые ячейки плана; то, что уже введено, не меняется', { v0: year - 1 })"
         @click="fillFromPrevious"
-      ><Loader2 v-if="filling" class="size-4 animate-spin" /><Copy v-else class="size-4" /> Заполнить по {{ year - 1 }}</Button>
+      ><Loader2 v-if="filling" class="size-4 animate-spin" /><Copy v-else class="size-4" /> {{ tr('Заполнить по') }} {{ year - 1 }}</Button>
       <Button
         v-if="mode === 'plan' && report && canEdit" type="button" variant="outline" size="sm"
         :disabled="addBlocked || refreshing || loading || filling" @click="openAdd"
-      ><Plus class="size-4" /> Добавить статью</Button>
+      ><Plus class="size-4" /> {{ tr('Добавить статью') }}</Button>
       <Button
         type="button" variant="default" size="sm"
         :disabled="posting || refreshing || loading || filling || saving.size > 0"
@@ -380,13 +381,11 @@ function addArticle(a: BdrArticle): void {
         @click="load(true)"
       >
         <Loader2 v-if="refreshing" class="size-4 animate-spin" />
-        <RefreshCw v-else class="size-4" />
-        Обновить из 1С
-      </Button>
+        <RefreshCw v-else class="size-4" /> {{ tr('Обновить из 1С') }} </Button>
     </div>
 
     <!-- добавить статью -->
-    <section v-if="adding" class="mb-3 rounded-card border border-border bg-card p-3 shadow-card" aria-label="Добавить статью">
+    <section v-if="adding" class="mb-3 rounded-card border border-border bg-card p-3 shadow-card" :aria-label="tr('Добавить статью')">
       <div class="mb-2 flex items-center gap-2">
         <div class="inline-flex gap-0.5 rounded-lg border border-border bg-surface-subtle p-0.5">
           <Button
@@ -398,9 +397,9 @@ function addArticle(a: BdrArticle): void {
         <input
           v-model="articleQuery" type="search" :placeholder="cfg.search"
           class="min-w-0 flex-1 rounded-md border border-border bg-background px-2.5 py-1.5 text-sm"
-          aria-label="Найти статью"
+          :aria-label="tr('Найти статью')"
         >
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="Закрыть" @click="adding = false">
+        <Button type="button" variant="ghost" size="icon-sm" :aria-label="tr('Закрыть')" @click="adding = false">
           <X class="size-4" />
         </Button>
       </div>
@@ -415,7 +414,7 @@ function addArticle(a: BdrArticle): void {
             <span class="min-w-0 flex-1 truncate">{{ a.title }}</span>
           </Button>
         </li>
-        <li v-if="foundArticles.length === 0" class="px-2 py-1 text-sm text-muted-foreground">Ничего не найдено</li>
+        <li v-if="foundArticles.length === 0" class="px-2 py-1 text-sm text-muted-foreground">{{ tr('Ничего не найдено') }}</li>
       </ul>
     </section>
 
@@ -429,13 +428,9 @@ function addArticle(a: BdrArticle): void {
         :busy="editing" :pending="pending" :error="controlError" :fill-blocked="canFill && months.length > 0 && !allDraft"
         @transition="transition" @retry="load()"
       />
-      <p v-if="mode === 'plan' && !canEdit" class="mb-3 text-sm text-muted-foreground">Ячейки плана доступны только для просмотра.</p>
-      <div v-if="mode === 'variance'" class="mb-3 text-sm text-muted-foreground">
-        Сравнение только за полученные месяцы и по ячейкам с планом.
-        <template v-if="!incompleteFact">Без плана — {{ cfg.income.toLowerCase() }} {{ nf.format(unplanned.income) }}, {{ cfg.expense.toLowerCase() }} {{ nf.format(unplanned.expense) }}.</template>
-        План за год по разделу «{{ cfg.income }}» {{ nf.format(report.income.planTotal) }}.
-        <template v-if="report.factMonths.length && !report.factError">
-          Осталось до цели {{ nf.format(Math.max(0, report.income.planTotal - report.income.factTotal)) }}.
+      <p v-if="mode === 'plan' && !canEdit" class="mb-3 text-sm text-muted-foreground">{{ tr('Ячейки плана доступны только для просмотра.') }}</p>
+      <div v-if="mode === 'variance'" class="mb-3 text-sm text-muted-foreground"> {{ tr('Сравнение только за полученные месяцы и по ячейкам с планом.') }} <template v-if="!incompleteFact">{{ tr('Без плана —') }} {{ cfg.income.toLowerCase() }} {{ nf.format(unplanned.income) }}, {{ cfg.expense.toLowerCase() }} {{ nf.format(unplanned.expense) }}.</template> {{ tr('План за год по разделу «') }}{{ cfg.income }}» {{ nf.format(report.income.planTotal) }}.
+        <template v-if="report.factMonths.length && !report.factError"> {{ tr('Осталось до цели') }} {{ nf.format(Math.max(0, report.income.planTotal - report.income.factTotal)) }}.
         </template>
       </div>
       <div
@@ -448,22 +443,21 @@ function addArticle(a: BdrArticle): void {
         v-if="report.rows.length === 0"
         class="rounded-lg border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground"
       >
-        <template v-if="incompleteFact">За {{ year }} год нет подтверждённых оборотов, и план не введён.</template>
-        <template v-else>За {{ year }} год {{ cfg.empty }}, и план не введён.</template>
-        <template v-if="canEdit && !addBlocked">
-          Включите режим «План» и добавьте статью<span v-if="canFill && !fillBlocked && year > 2000"> или заполните план по {{ year - 1 }} году</span>.
+        <template v-if="incompleteFact">{{ tr('За') }} {{ year }} {{ tr('год нет подтверждённых оборотов, и план не введён.') }}</template>
+        <template v-else>{{ tr('За') }} {{ year }} {{ tr('год') }} {{ cfg.empty }}{{ tr(', и план не введён.') }}</template>
+        <template v-if="canEdit && !addBlocked"> {{ tr('Включите режим «План» и добавьте статью') }}<span v-if="canFill && !fillBlocked && year > 2000"> {{ tr('или заполните план по') }} {{ year - 1 }} {{ tr('году') }}</span>.
         </template>
       </div>
       <div v-else class="max-h-[70vh] overflow-auto rounded-card border border-border bg-card shadow-card">
         <table class="w-full min-w-[1100px] border-collapse text-xs tabular-nums">
           <thead class="sticky top-0 z-[var(--z-sticky-head,20)] bg-surface-card">
             <tr class="border-b border-border text-muted-foreground">
-              <th class="sticky left-0 z-30 bg-surface-card px-3 py-2 text-left font-medium">Статья</th>
+              <th class="sticky left-0 z-30 bg-surface-card px-3 py-2 text-left font-medium">{{ tr('Статья') }}</th>
               <th v-for="(m, i) in BDR_MONTH_NAMES" :key="m" class="px-2 py-2 text-right font-medium" :class="mode !== 'plan' && !loadedMonths.has(i + 1) ? 'opacity-50' : ''">
-                {{ m }}
+                {{ tr(m) }}
                 <span v-if="monthStatus(i)" class="block text-xs">{{ monthStatus(i) }}</span>
               </th>
-              <th class="px-3 py-2 text-right font-semibold text-foreground">{{ mode === 'variance' ? 'Период' : 'Год' }}</th>
+              <th class="px-3 py-2 text-right font-semibold text-foreground">{{ mode === 'variance' ? tr('Период') : tr('Год') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -484,7 +478,7 @@ function addArticle(a: BdrArticle): void {
                     @blur="drafts.delete(cellKey(row, i))"
                     class="w-full min-w-[72px] rounded border border-transparent bg-transparent px-1 py-0.5 text-right hover:border-border focus:border-primary focus:outline-none"
                     :class="saving.has(cellKey(row, i)) ? 'opacity-50' : locked(i) ? 'cursor-not-allowed bg-muted' : ''"
-                    :aria-label="`План: ${row.title}, ${m} ${year}`"
+                    :aria-label="tr('План: {v0}, {v1} {v2}', { v0: row.title, v1: m, v2: year })"
                     @change="savePlan(row, i, $event)" @keydown.enter="($event.target as HTMLInputElement).blur()"
                     @keydown.esc="resetInput(row, i, $event)"
                   >
@@ -493,7 +487,7 @@ function addArticle(a: BdrArticle): void {
                 <td class="px-3 py-1 text-right font-medium" :class="toneClass(row.section, rowYear(row))">{{ money(rowYear(row)) }}</td>
               </tr>
               <tr class="border-b border-border font-semibold">
-                <td class="sticky left-0 z-10 bg-card px-3 py-1.5 text-sm">Итого {{ block[1].toLowerCase() }}</td>
+                <td class="sticky left-0 z-10 bg-card px-3 py-1.5 text-sm">{{ tr('Итого') }} {{ block[1].toLowerCase() }}</td>
                 <td v-for="(m, i) in BDR_MONTH_NAMES" :key="m" class="px-2 py-1.5 text-right" :class="toneClass(block[0], totalCell(block[3], i))">{{ money(totalCell(block[3], i)) }}</td>
                 <td class="px-3 py-1.5 text-right" :class="toneClass(block[0], totalYear(block[3]))">{{ money(totalYear(block[3])) }}</td>
               </tr>
@@ -506,16 +500,8 @@ function addArticle(a: BdrArticle): void {
           </tbody>
         </table>
       </div>
-      <p v-if="kind === 'money'" class="mt-2 text-[11px] text-muted-foreground">
-        Факт — движение денег из 1С:УНФ по статьям ДДС (как во вкладке «Деньги · УНФ»), без переводов между своими счетами и без
-        плановых сценариев 1С. План вводится здесь и хранится в Team ERP; «Календарь» берёт его вместо оценки по прошлым месяцам.
-        Строку «Без статьи» спланировать нельзя: у неё нет статьи в 1С.
-      </p>
-      <p v-else class="mt-2 text-[11px] text-muted-foreground">
-        Факт — проводки управленческого учёта 1С:УНФ по начислению, статьи — управленческий план счетов.
-        Затрата видна, как только документ проведён и она легла на 20, 25, 26 или расходный субсчёт 90 и 91;
-        закрытие месяца переносит её между счетами, а итог не меняет. План вводится здесь и хранится в Team ERP.
-      </p>
+      <p v-if="kind === 'money'" class="mt-2 text-[11px] text-muted-foreground"> {{ tr('Факт — движение денег из 1С:УНФ по статьям ДДС (как во вкладке «Деньги · УНФ»), без переводов между своими счетами и без плановых сценариев 1С. План вводится здесь и хранится в Team ERP; «Календарь» берёт его вместо оценки по прошлым месяцам. Строку «Без статьи» спланировать нельзя: у неё нет статьи в 1С.') }} </p>
+      <p v-else class="mt-2 text-[11px] text-muted-foreground"> {{ tr('Факт — проводки управленческого учёта 1С:УНФ по начислению, статьи — управленческий план счетов. Затрата видна, как только документ проведён и она легла на 20, 25, 26 или расходный субсчёт 90 и 91; закрытие месяца переносит её между счетами, а итог не меняет. План вводится здесь и хранится в Team ERP.') }} </p>
     </template>
   </div>
 </template>

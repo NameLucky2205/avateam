@@ -1,4 +1,5 @@
 import { isUnsetTimezone, isValidTimezone } from '@avateam/shared';
+import { t } from '@/i18n';
 
 /**
  * Пояс календаря. Личный — главнее; дальше пояс организации, но если она
@@ -34,7 +35,7 @@ export function unsetPersonalZone(
  */
 export function organizationZoneLabel(organization: string, browserZone: string | undefined): string {
   if (isUnsetTimezone(organization) && browserZone && isValidTimezone(browserZone)) {
-    return `Как в организации — пояс не задан, по браузеру: ${browserZone.replaceAll('_', ' ')}`;
+    return t('Как в организации — пояс не задан, по браузеру: {v0}', { v0: browserZone.replaceAll('_', ' ') });
   }
-  return `Как в организации — ${organization.replaceAll('_', ' ')}`;
+  return t('Как в организации — {v0}', { v0: organization.replaceAll('_', ' ') });
 }

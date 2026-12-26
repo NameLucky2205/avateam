@@ -15,6 +15,7 @@ import { useDocumentWorkflows } from './use-document-workflows';
 import { errorText } from './format';
 import { workflowApi, type WorkflowNeighbors } from './api';
 import './workflows.css';
+import { t } from '@/i18n';
 
 // Реестр договоров открывают реже списка сделок — его код грузится по нажатию.
 const ContractRegistry = defineAsyncComponent(() => import('../contracts/ContractRegistry.vue'));
@@ -34,7 +35,7 @@ let navigationVersion = 0;
 const listContext = ref('');
 const editOpen = ref(false);
 const createOpen = ref(false);
-const DEFAULT_DEAL_NEXT_ACTION = 'Связаться с клиентом и уточнить условия';
+const DEFAULT_DEAL_NEXT_ACTION = t('Связаться с клиентом и уточнить условия');
 const createKind = ref<DocumentWorkflowKind>('deal');
 const createTitle = ref('');
 const createNextAction = ref(DEFAULT_DEAL_NEXT_ACTION);
@@ -80,7 +81,7 @@ async function loadNeighbors(id: number): Promise<void> {
   } catch (caught) {
     if (version !== navigationVersion || request.signal.aborted) return;
     listStale = true;
-    status.value = 'Выборка изменилась или недоступна. Вернитесь к списку, чтобы обновить переходы между карточками.';
+    status.value = t('Выборка изменилась или недоступна. Вернитесь к списку, чтобы обновить переходы между карточками.');
   }
 }
 /** Реестр договоров — отдельный режим раздела; адрес помнит его, чтобы F5 не возвращал к списку сделок. */
@@ -129,7 +130,7 @@ function refreshCase(): void {
 }
 async function acceptDetail(value: WorkflowCaseDetail): Promise<void> {
   store.acceptDetail(value);
-  status.value = 'Изменения сохранены.';
+  status.value = t('Изменения сохранены.');
   listStale = true;
 }
 function startCreate(kind: DocumentWorkflowKind): void {
@@ -144,7 +145,7 @@ async function create(): Promise<void> {
   const nextAction = createNextAction.value.trim();
   if (!title || createBusy.value) return;
   if (createKind.value === 'deal' && !nextAction) {
-    createError.value = 'Укажите следующее действие по сделке';
+    createError.value = t('Укажите следующее действие по сделке');
     return;
   }
   const version = navigationVersion;
@@ -179,7 +180,7 @@ function onCaseKey(event: KeyboardEvent): void {
   else if (event.altKey && event.key === 'ArrowUp') { event.preventDefault(); step(-1); }
 }
 onMounted(() => {
-  void loadCalendarTimeZone().catch(() => { status.value = 'Часовой пояс не удалось загрузить. Проверьте настройки профиля.'; });
+  void loadCalendarTimeZone().catch(() => { status.value = t('Часовой пояс не удалось загрузить. Проверьте настройки профиля.'); });
   document.addEventListener('keydown', onCaseKey);
 });
 onBeforeUnmount(() => { store.dispose(); navigationVersion++; navigationController?.abort(); document.removeEventListener('keydown', onCaseKey); });
@@ -197,6 +198,6 @@ onBeforeUnmount(() => { store.dispose(); navigationVersion++; navigationControll
         @saved="acceptDetail" @open-record="id => emit('open-record', id)" @open-templates="emit('open-templates')" />
     </template>
     <WorkflowEditor v-if="detail" :key="`editor-${detail.record.id}`" v-model:open="editOpen" :detail="detail" @saved="acceptDetail" />
-    <Dialog :open="createOpen" @update:open="value => { if (!createBusy) createOpen = value }"><DialogContent><DialogHeader><DialogTitle>{{ createKind === 'deal' ? 'Новая сделка' : 'Новый договор' }}</DialogTitle></DialogHeader><form class="dw-form" @submit.prevent="create"><label>Название<input v-model="createTitle" class="dw-input" required maxlength="500" autofocus :placeholder="createKind === 'deal' ? 'Что обсуждаем с клиентом' : 'Предмет договора'"></label><label v-if="createKind === 'deal'">Следующее действие<input v-model="createNextAction" class="dw-input" required maxlength="500" placeholder="Например: позвонить клиенту, подготовить КП"></label><p class="dw-muted">После создания укажите условия и выберите контрагента в карточке.</p><p v-if="createError" class="dw-error" role="alert">{{ createError }}</p><div class="dw-dialog-footer"><Button type="button" variant="outline" :disabled="createBusy" @click="createOpen = false">Отмена</Button><Button :disabled="createBusy || !createTitle.trim() || (createKind === 'deal' && !createNextAction.trim())">{{ createBusy ? 'Создаём…' : 'Создать' }}</Button></div></form></DialogContent></Dialog>
+    <Dialog :open="createOpen" @update:open="value => { if (!createBusy) createOpen = value }"><DialogContent><DialogHeader><DialogTitle>{{ createKind === 'deal' ? t('Новая сделка') : t('Новый договор') }}</DialogTitle></DialogHeader><form class="dw-form" @submit.prevent="create"><label>{{ t('Название') }}<input v-model="createTitle" class="dw-input" required maxlength="500" autofocus :placeholder="createKind === 'deal' ? t('Что обсуждаем с клиентом') : t('Предмет договора')"></label><label v-if="createKind === 'deal'">{{ t('Следующее действие') }}<input v-model="createNextAction" class="dw-input" required maxlength="500" :placeholder="t('Например: позвонить клиенту, подготовить КП')"></label><p class="dw-muted">{{ t('После создания укажите условия и выберите контрагента в карточке.') }}</p><p v-if="createError" class="dw-error" role="alert">{{ createError }}</p><div class="dw-dialog-footer"><Button type="button" variant="outline" :disabled="createBusy" @click="createOpen = false">{{ t('Отмена') }}</Button><Button :disabled="createBusy || !createTitle.trim() || (createKind === 'deal' && !createNextAction.trim())">{{ createBusy ? t('Создаём…') : t('Создать') }}</Button></div></form></DialogContent></Dialog>
   </div>
 </template>

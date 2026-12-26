@@ -1,4 +1,5 @@
 import { ref } from 'vue';
+import { t } from '@/i18n';
 
 // Недавно открытые записи: реактивный список в localStorage (последние первыми).
 // Подмешивается в командную палитру (группа «Недавние») при пустом запросе.
@@ -79,7 +80,7 @@ export function addRecentWiki(page: { id: number; title: string; kind: 'page' | 
     id: page.id,
     title: page.title,
     typeKey: 'wiki',
-    typeName: page.kind === 'folder' ? 'Папка вики' : 'Вики',
+    typeName: page.kind === 'folder' ? t('Папка вики') : t('Вики'),
     kind: 'wiki',
   });
 }

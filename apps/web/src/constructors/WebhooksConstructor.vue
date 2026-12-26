@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from '@/components/ui/sonner';
 import { Plus, Trash2, Copy, Webhook, Send, AlertTriangle } from '@/components/icons';
+import { t } from '@/i18n';
 
 // Вкладка «Webhooks»: AVATEAM шлёт подписанный (HMAC-SHA256) POST на внешний URL
 // при доменных событиях. Ходим напрямую через authed `req` из '@/http' — НЕ api.ts.
@@ -29,17 +30,17 @@ interface CreatedWebhook extends WebhookInfo {
 
 // Доступные паттерны событий (таксономия из событийного ядра + шаблоны).
 const EVENT_OPTIONS: { value: string; label: string }[] = [
-  { value: '*', label: 'Все события (*)' },
-  { value: 'record.*', label: 'Все по записям (record.*)' },
-  { value: 'record.created', label: 'Запись создана' },
-  { value: 'record.updated', label: 'Запись изменена' },
-  { value: 'record.status_changed', label: 'Сменён статус' },
-  { value: 'record.field_changed', label: 'Изменено поле' },
-  { value: 'record.assignee_changed', label: 'Сменён исполнитель' },
-  { value: 'record.deleted', label: 'Запись удалена' },
-  { value: 'record.restored', label: 'Запись восстановлена из Корзины' },
-  { value: 'action.added', label: 'Действие в ленте' },
-  { value: 'message.received', label: 'Входящее сообщение' },
+  { value: '*', label: t('Все события (*)') },
+  { value: 'record.*', label: t('Все по записям (record.*)') },
+  { value: 'record.created', label: t('Запись создана') },
+  { value: 'record.updated', label: t('Запись изменена') },
+  { value: 'record.status_changed', label: t('Сменён статус') },
+  { value: 'record.field_changed', label: t('Изменено поле') },
+  { value: 'record.assignee_changed', label: t('Сменён исполнитель') },
+  { value: 'record.deleted', label: t('Запись удалена') },
+  { value: 'record.restored', label: t('Запись восстановлена из Корзины') },
+  { value: 'action.added', label: t('Действие в ленте') },
+  { value: 'message.received', label: t('Входящее сообщение') },
 ];
 
 const webhooks = ref<WebhookInfo[]>([]);
@@ -59,7 +60,7 @@ const freshSecret = ref<CreatedWebhook | null>(null);
 const busy = ref<Set<number>>(new Set());
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : t('Непредвиденная ошибка');
 }
 
 function formatDate(iso: string): string {
@@ -101,7 +102,7 @@ async function create(): Promise<void> {
   const url = newUrl.value.trim();
   if (!name || !url || creating.value) return;
   if (!newEvents.value.size) {
-    toast.error('Выберите хотя бы одно событие');
+    toast.error(t('Выберите хотя бы одно событие'));
     return;
   }
   creating.value = true;
@@ -115,7 +116,7 @@ async function create(): Promise<void> {
     newUrl.value = '';
     newEvents.value = new Set(['*']);
     await load();
-    toast.success(`Вебхук «${created.name}» создан`);
+    toast.success(t('Вебхук «{v0}» создан', { v0: created.name }));
   } catch (e) {
     toast.error(message(e));
   } finally {
@@ -133,7 +134,7 @@ async function toggleActive(wh: WebhookInfo): Promise<void> {
       body: JSON.stringify({ active: nextActive }),
     });
     webhooks.value = webhooks.value.map((w) => (w.id === wh.id ? updated : w));
-    toast.success(nextActive ? 'Вебхук включён' : 'Вебхук выключен');
+    toast.success(nextActive ? t('Вебхук включён') : t('Вебхук выключен'));
   } catch (e) {
     toast.error(message(e));
   } finally {
@@ -142,12 +143,12 @@ async function toggleActive(wh: WebhookInfo): Promise<void> {
 }
 
 async function remove(wh: WebhookInfo): Promise<void> {
-  if (!(await confirmAction(`Удалить вебхук «${wh.name}»?`, {'effect': 'Доставка новых событий по этому вебхуку прекратится.', 'scope': 'Выбранный вебхук; уже отправленные запросы не отменяются.', 'undo': 'Восстановления нет; подключение можно создать заново.'}))) return;
+  if (!(await confirmAction(t('Удалить вебхук «{v0}»?', { v0: wh.name }), {'effect': t('Доставка новых событий по этому вебхуку прекратится.'), 'scope': t('Выбранный вебхук; уже отправленные запросы не отменяются.'), 'undo': t('Восстановления нет; подключение можно создать заново.')}))) return;
   try {
     await req<{ ok: boolean }>(`/api/webhooks/${wh.id}`, { method: 'DELETE' });
     webhooks.value = webhooks.value.filter((w) => w.id !== wh.id);
     if (freshSecret.value?.id === wh.id) freshSecret.value = null;
-    toast.success('Вебхук удалён');
+    toast.success(t('Вебхук удалён'));
   } catch (e) {
     toast.error(message(e));
   }
@@ -160,8 +161,8 @@ async function test(wh: WebhookInfo): Promise<void> {
     const { delivered } = await req<{ delivered: boolean }>(`/api/webhooks/${wh.id}/test`, {
       method: 'POST',
     });
-    if (delivered) toast.success('Тестовое событие доставлено (HTTP 2xx)');
-    else toast.error('Доставка не удалась — проверьте URL получателя');
+    if (delivered) toast.success(t('Тестовое событие доставлено (HTTP 2xx)'));
+    else toast.error(t('Доставка не удалась — проверьте URL получателя'));
   } catch (e) {
     toast.error(message(e));
   } finally {
@@ -172,9 +173,9 @@ async function test(wh: WebhookInfo): Promise<void> {
 async function copyText(text: string, label: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
-    toast.success(`${label} скопирован`);
+    toast.success(t('{v0} скопирован', { v0: label }));
   } catch {
-    toast.error('Не удалось скопировать');
+    toast.error(t('Не удалось скопировать'));
   }
 }
 
@@ -195,21 +196,17 @@ onMounted(load);
       <Card v-if="freshSecret" class="border-status-warning-border bg-status-warning-bg">
         <CardHeader class="flex flex-row items-center gap-2 space-y-0">
           <AlertTriangle class="size-5 text-status-warning-fg" />
-          <CardTitle class="text-base">Секрет вебхука «{{ freshSecret.name }}»</CardTitle>
+          <CardTitle class="text-base">{{ t('Секрет вебхука «') }}{{ freshSecret.name }}»</CardTitle>
         </CardHeader>
         <CardContent class="flex flex-col gap-2">
-          <p class="text-sm text-status-warning-fg">
-            Сохраните секрет сейчас — он показывается <strong>один раз</strong>. Им проверяется
-            подпись <code class="rounded bg-muted px-1">X-AvaTeam-Signature</code> на стороне получателя.
-          </p>
+          <p class="text-sm text-status-warning-fg"> {{ t('Сохраните секрет сейчас — он показывается') }} <strong>{{ t('один раз') }}</strong>{{ t('. Им проверяется подпись') }} <code class="rounded bg-muted px-1">X-AvaTeam-Signature</code> {{ t('на стороне получателя.') }} </p>
           <div class="flex items-center gap-2">
             <Input :model-value="freshSecret.secret" readonly class="h-9 font-mono text-sm" />
-            <Button type="button" variant="default" size="sm" class="shrink-0" @click="copyText(freshSecret.secret, 'Секрет')">
-              <Copy class="size-4" /> Копировать
-            </Button>
+            <Button type="button" variant="default" size="sm" class="shrink-0" @click="copyText(freshSecret.secret, t('Секрет'))">
+              <Copy class="size-4" /> {{ t('Копировать') }} </Button>
           </div>
           <div>
-            <Button type="button" variant="ghost" size="sm" @click="dismissFresh">Я сохранил секрет</Button>
+            <Button type="button" variant="ghost" size="sm" @click="dismissFresh">{{ t('Я сохранил секрет') }}</Button>
           </div>
         </CardContent>
       </Card>
@@ -217,7 +214,7 @@ onMounted(load);
       <Card>
         <CardHeader class="flex flex-row items-center gap-2 space-y-0">
           <Webhook class="size-5 text-primary" />
-          <CardTitle class="text-base">Исходящие вебхуки</CardTitle>
+          <CardTitle class="text-base">{{ t('Исходящие вебхуки') }}</CardTitle>
         </CardHeader>
         <CardContent class="flex flex-col gap-2">
           <ul class="flex flex-col divide-y">
@@ -230,7 +227,7 @@ onMounted(load);
                       :class="wh.active
                         ? 'rounded-full bg-status-success-bg px-2 py-0.5 text-xs font-medium text-status-success-fg'
                         : 'rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground'"
-                    >{{ wh.active ? 'активен' : 'выключен' }}</span>
+                    >{{ wh.active ? t('активен') : t('выключен') }}</span>
                   </div>
                   <div class="truncate font-mono text-xs text-muted-foreground">{{ wh.url }}</div>
                   <div class="mt-1 flex flex-wrap gap-1">
@@ -239,7 +236,7 @@ onMounted(load);
                       class="rounded bg-muted px-1.5 py-0.5 text-xs text-foreground"
                     >{{ eventLabel(ev) }}</span>
                   </div>
-                  <div class="mt-1 text-xs text-muted-foreground">Создан {{ formatDate(wh.createdAt) }}</div>
+                  <div class="mt-1 text-xs text-muted-foreground">{{ t('Создан') }} {{ formatDate(wh.createdAt) }}</div>
                 </div>
                 <div class="flex shrink-0 items-center gap-2">
                   <Button
@@ -251,27 +248,23 @@ onMounted(load);
                     :disabled="busy.has(wh.id)"
                     :class="!wh.active ? 'text-muted-foreground' : ''"
                     @click="toggleActive(wh)"
-                  >{{ wh.active ? 'Вкл' : 'Выкл' }}</Button>
+                  >{{ wh.active ? t('Вкл') : t('Выкл') }}</Button>
                 </div>
               </div>
-              <ButtonGroup :attached="false" class="gap-2" :aria-label="`Действия с вебхуком ${wh.name}`">
+              <ButtonGroup :attached="false" class="gap-2" :aria-label="t('Действия с вебхуком {v0}', { v0: wh.name })">
                 <Button type="button" variant="outline" size="sm" :disabled="busy.has(wh.id)" @click="test(wh)">
-                  <Send class="size-4" /> Тест
-                </Button>
+                  <Send class="size-4" /> {{ t('Тест') }} </Button>
                 <Button
                   type="button"
                   variant="destructive-soft"
                   size="sm"
                   @click="remove(wh)"
                 >
-                  <Trash2 class="size-4" /> Удалить
-                </Button>
+                  <Trash2 class="size-4" /> {{ t('Удалить') }} </Button>
               </ButtonGroup>
             </li>
-            <li v-if="!webhooks.length && !loading" class="py-8 text-center text-sm text-muted-foreground">
-              Вебхуков пока нет. Создайте первый справа, чтобы получать события Team ERP во внешней системе.
-            </li>
-            <li v-if="loading" class="py-8 text-center text-sm text-muted-foreground">Загрузка…</li>
+            <li v-if="!webhooks.length && !loading" class="py-8 text-center text-sm text-muted-foreground"> {{ t('Вебхуков пока нет. Создайте первый справа, чтобы получать события Team ERP во внешней системе.') }} </li>
+            <li v-if="loading" class="py-8 text-center text-sm text-muted-foreground">{{ t('Загрузка…') }}</li>
           </ul>
         </CardContent>
       </Card>
@@ -280,19 +273,19 @@ onMounted(load);
     <!-- Правая колонка: форма создания -->
     <Card>
       <CardHeader>
-        <CardTitle class="text-base">Новый вебхук</CardTitle>
+        <CardTitle class="text-base">{{ t('Новый вебхук') }}</CardTitle>
       </CardHeader>
       <CardContent class="flex flex-col gap-4">
         <div class="flex flex-col gap-1.5">
-          <label class="text-xs font-medium text-muted-foreground">Название</label>
-          <Input v-model="newName" placeholder="Напр. Уведомления в Slack" class="h-9" />
+          <label class="text-xs font-medium text-muted-foreground">{{ t('Название') }}</label>
+          <Input v-model="newName" :placeholder="t('Напр. Уведомления в Slack')" class="h-9" />
         </div>
         <div class="flex flex-col gap-1.5">
-          <label class="text-xs font-medium text-muted-foreground">URL получателя</label>
+          <label class="text-xs font-medium text-muted-foreground">{{ t('URL получателя') }}</label>
           <Input v-model="newUrl" placeholder="https://example.com/hooks/avateam" class="h-9 font-mono text-sm" />
         </div>
         <div class="flex flex-col gap-1.5">
-          <label class="text-xs font-medium text-muted-foreground">События</label>
+          <label class="text-xs font-medium text-muted-foreground">{{ t('События') }}</label>
           <div class="flex flex-col gap-0.5 rounded-md border p-1.5">
             <label
               v-for="opt in EVENT_OPTIONS" :key="opt.value"
@@ -306,9 +299,7 @@ onMounted(load);
             </label>
           </div>
         </div>
-        <p class="text-xs text-muted-foreground">
-          Секрет для HMAC-подписи сгенерируется автоматически и будет показан один раз после создания.
-        </p>
+        <p class="text-xs text-muted-foreground"> {{ t('Секрет для HMAC-подписи сгенерируется автоматически и будет показан один раз после создания.') }} </p>
         <Button
           type="button"
           variant="default"
@@ -317,8 +308,7 @@ onMounted(load);
           :disabled="!newName.trim() || !newUrl.trim() || !newEvents.size || creating"
           @click="create"
         >
-          <Plus class="size-4" /> Создать вебхук
-        </Button>
+          <Plus class="size-4" /> {{ t('Создать вебхук') }} </Button>
       </CardContent>
     </Card>
   </div>

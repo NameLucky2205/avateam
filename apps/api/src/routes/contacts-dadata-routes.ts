@@ -16,6 +16,7 @@ import {
 import { mergePartyFields, partyFields, validInn, uniquePartyByIds } from '../integrations/party-data.js';
 import { verificationPatch, verifyParty } from '../integrations/party-verify.js';
 import { createApiRouter, taskViewQuerySchema, wrap } from './shared.js';
+import { t } from '@avateam/shared';
 
 export const contactsDadataRouter = createApiRouter();
 
@@ -29,7 +30,7 @@ export const contactsDadataRouter = createApiRouter();
 async function contactOrNull(req: Request, res: Response): Promise<number | null> {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0 || !(await recordVisibleTo(id, viewerOf(req)))) {
-    res.status(404).json({ error: 'Контакт не найден' });
+    res.status(404).json({ error: t('Контакт не найден') });
     return null;
   }
   return id;
@@ -50,7 +51,7 @@ contactsDadataRouter.get('/contacts/:id/mail/:messageId', wrap(async (req, res) 
   if (id == null) return;
   const messageId = feedIdSchema.safeParse(req.params.messageId);
   const message = messageId.success ? await contactMailMessage(id, viewerOf(req), messageId.data) : null;
-  if (!message) return res.status(404).json({ error: 'Письмо не найдено' });
+  if (!message) return res.status(404).json({ error: t('Письмо не найдено') });
   res.json(message);
 }));
 
@@ -61,12 +62,12 @@ contactsDadataRouter.get('/contacts/:id/mail/:messageId/attachments/:attachmentI
   const attachmentId = feedIdSchema.safeParse(req.params.attachmentId);
   const att = messageId.success && attachmentId.success
     ? await contactMailAttachment(id, viewerOf(req), messageId.data, attachmentId.data) : null;
-  if (!att) return res.status(404).json({ error: 'Вложение не найдено' });
+  if (!att) return res.status(404).json({ error: t('Вложение не найдено') });
   let buf: Buffer;
   try {
     buf = await readStored(att.storageKey);
   } catch {
-    return res.status(410).json({ error: 'Содержимое вложения недоступно' });
+    return res.status(410).json({ error: t('Содержимое вложения недоступно') });
   }
   // Чужой файл никогда не открываем в окне приложения: только скачивание.
   res.setHeader('Content-Type', 'application/octet-stream');
@@ -113,14 +114,14 @@ contactsDadataRouter.post('/records/:id/dadata', wrap(async (req, res) => {
   const id = Number(req.params.id);
   const viewer = viewerOf(req);
   const record = await getRecord(id, viewer);
-  if (!record) return res.status(404).json({ error: 'Контрагент не найден' });
-  if (record.objectTypeKey !== 'counterparty') return res.status(400).json({ error: 'Реквизиты организации заполняются в карточке контрагента. Сотрудника привяжите к нему через поле «Контрагент».' });
-  if (!(await can('counterparty', req.auth!.role, 'edit')) || await isRecordAuditor(id, req.auth!.userId)) return res.status(403).json({ error: 'Редактирование запрещено' });
-  if (record.data.inn && record.data.inn !== inn) return res.status(409).json({ error: 'В карточке указан другой ИНН. Сначала проверьте реквизиты.' });
-  if (record.data.kpp && kpp && record.data.kpp !== kpp) return res.status(409).json({ error: 'В карточке указан другой КПП. Сначала проверьте подразделение.' });
-  if (record.data.ogrn && ogrn && record.data.ogrn !== ogrn) return res.status(409).json({ error: 'В карточке указан другой ОГРН. Сначала проверьте организацию.' });
+  if (!record) return res.status(404).json({ error: t('Контрагент не найден') });
+  if (record.objectTypeKey !== 'counterparty') return res.status(400).json({ error: t('Реквизиты организации заполняются в карточке контрагента. Сотрудника привяжите к нему через поле «Контрагент».') });
+  if (!(await can('counterparty', req.auth!.role, 'edit')) || await isRecordAuditor(id, req.auth!.userId)) return res.status(403).json({ error: t('Редактирование запрещено') });
+  if (record.data.inn && record.data.inn !== inn) return res.status(409).json({ error: t('В карточке указан другой ИНН. Сначала проверьте реквизиты.') });
+  if (record.data.kpp && kpp && record.data.kpp !== kpp) return res.status(409).json({ error: t('В карточке указан другой КПП. Сначала проверьте подразделение.') });
+  if (record.data.ogrn && ogrn && record.data.ogrn !== ogrn) return res.status(409).json({ error: t('В карточке указан другой ОГРН. Сначала проверьте организацию.') });
   const found = uniquePartyByIds(await findPartyRaw(inn, kpp || record.data.kpp || undefined), inn, kpp || record.data.kpp || undefined, ogrn || record.data.ogrn || undefined);
-  if (!found) return res.status(409).json({ error: 'Не найдено единственное совпадение. Уточните ИНН, КПП и ОГРН.' });
+  if (!found) return res.status(409).json({ error: t('Не найдено единственное совпадение. Уточните ИНН, КПП и ОГРН.') });
   await updateRecord(id, { data: mergePartyFields(record.data, partyFields(found)) }, req.auth!.userId);
   res.json(await getRecord(id, viewer));
 }));
@@ -132,15 +133,15 @@ contactsDadataRouter.post('/records/:id/dadata/verify', wrap(async (req, res) =>
   const id = Number(req.params.id);
   const viewer = viewerOf(req);
   const record = await getRecord(id, viewer);
-  if (!record) return res.status(404).json({ error: 'Контрагент не найден' });
-  if (record.objectTypeKey !== 'counterparty') return res.status(400).json({ error: 'Сверка доступна только для контрагента' });
-  if (!(await can('counterparty', req.auth!.role, 'edit')) || await isRecordAuditor(id, req.auth!.userId)) return res.status(403).json({ error: 'Редактирование запрещено' });
+  if (!record) return res.status(404).json({ error: t('Контрагент не найден') });
+  if (record.objectTypeKey !== 'counterparty') return res.status(400).json({ error: t('Сверка доступна только для контрагента') });
+  if (!(await can('counterparty', req.auth!.role, 'edit')) || await isRecordAuditor(id, req.auth!.userId)) return res.status(403).json({ error: t('Редактирование запрещено') });
   const inn = typeof record.data.inn === 'string' ? record.data.inn.trim() : '';
-  if (!validInn(inn)) return res.status(400).json({ error: 'В карточке нет корректного ИНН. Найдите организацию по названию.' });
+  if (!validInn(inn)) return res.status(400).json({ error: t('В карточке нет корректного ИНН. Найдите организацию по названию.') });
   const kpp = typeof record.data.kpp === 'string' && record.data.kpp ? record.data.kpp : undefined;
   const ogrn = typeof record.data.ogrn === 'string' && record.data.ogrn ? record.data.ogrn : undefined;
   const found = uniquePartyByIds(await findPartyRaw(inn, kpp), inn, kpp, ogrn);
-  if (!found) return res.status(409).json({ error: 'В реестре нет единственной организации с этими ИНН, КПП и ОГРН. Проверьте реквизиты.' });
+  if (!found) return res.status(409).json({ error: t('В реестре нет единственной организации с этими ИНН, КПП и ОГРН. Проверьте реквизиты.') });
   const verification = verifyParty(record.data, found);
   await updateRecord(id, { data: verificationPatch(found, verification, apply) }, req.auth!.userId);
   const fresh = await getRecord(id, viewer);

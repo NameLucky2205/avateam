@@ -14,6 +14,7 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Plus, Play, Trash2, CalendarClock } from '@/components/icons';
+import { t } from '@/i18n';
 
 // --- типы ответов API ---
 interface ObjectTypeLite {
@@ -54,19 +55,19 @@ const loading = ref(false);
 const error = ref('');
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : t('Непредвиденная ошибка');
 }
 
 const FREQ_LABELS: Record<PlannerFreq, string> = {
-  daily: 'дн.',
-  weekly: 'нед.',
-  monthly: 'мес.',
+  daily: t('дн.'),
+  weekly: t('нед.'),
+  monthly: t('мес.'),
 };
 
 /** Человеческое описание расписания: «каждые N дн./нед./мес.». */
 function scheduleLabel(s: PlannerSchedule): string {
   const unit = FREQ_LABELS[s.freq] ?? s.freq;
-  return s.interval === 1 ? `каждый(ую) ${unit}` : `каждые ${s.interval} ${unit}`;
+  return s.interval === 1 ? t('каждый(ую) {v0}', { v0: unit }) : t('каждые {v0} {v1}', { v0: s.interval, v1: unit });
 }
 
 /** Локальный формат даты/времени следующего запуска. */
@@ -171,17 +172,17 @@ async function toggleActive(p: Planner): Promise<void> {
 }
 
 async function runNow(p: Planner): Promise<void> {
-  if (!(await confirmAction(`Создать запись по планировщику «${p.name}» прямо сейчас?`, {'effect': 'Планировщик создаст запись немедленно.', 'scope': 'Новая запись по текущим настройкам; повторный запуск может создать ещё одну.', 'undo': 'Удалите созданную запись; связанные действия отменяются отдельно.'}))) return;
+  if (!(await confirmAction(t('Создать запись по планировщику «{v0}» прямо сейчас?', { v0: p.name }), {'effect': t('Планировщик создаст запись немедленно.'), 'scope': t('Новая запись по текущим настройкам; повторный запуск может создать ещё одну.'), 'undo': t('Удалите созданную запись; связанные действия отменяются отдельно.')}))) return;
   try {
     await req<{ recordId: number }>(`/api/planners/${p.id}/run`, { method: 'POST' });
-    toast.success('Запись создана');
+    toast.success(t('Запись создана'));
   } catch (e) {
     toast.error(message(e));
   }
 }
 
 async function removePlanner(p: Planner): Promise<void> {
-  if (!(await confirmAction(`Удалить планировщик «${p.name}»?`, {'effect': 'Планировщик перестанет создавать записи по расписанию.', 'scope': 'Выбранный планировщик; созданные им записи останутся.', 'undo': 'Настройте планировщик заново.'}))) return;
+  if (!(await confirmAction(t('Удалить планировщик «{v0}»?', { v0: p.name }), {'effect': t('Планировщик перестанет создавать записи по расписанию.'), 'scope': t('Выбранный планировщик; созданные им записи останутся.'), 'undo': t('Настройте планировщик заново.')}))) return;
   try {
     await req<unknown>(`/api/planners/${p.id}`, { method: 'DELETE' });
     planners.value = planners.value.filter((x) => x.id !== p.id);
@@ -199,18 +200,14 @@ watch(objectTypes, (types) => {
 <template>
   <div class="mb-4 flex items-center gap-3">
     <h3 class="flex items-center gap-2 text-lg font-semibold text-foreground">
-      <CalendarClock class="size-5 text-primary" /> Планировщики
-    </h3>
+      <CalendarClock class="size-5 text-primary" /> {{ t('Планировщики') }} </h3>
     <Badge variant="secondary">{{ planners.length }}</Badge>
     <div class="flex-1"></div>
     <Button type="button" variant="default" size="sm" :disabled="!objectTypes.length" @click="openCreate">
-      <Plus class="size-4" /> Планировщик
-    </Button>
+      <Plus class="size-4" /> {{ t('Планировщик') }} </Button>
   </div>
 
-  <p class="mb-4 text-sm text-muted-foreground">
-    Правило, которое по расписанию автоматически создаёт запись выбранного типа из шаблона.
-  </p>
+  <p class="mb-4 text-sm text-muted-foreground"> {{ t('Правило, которое по расписанию автоматически создаёт запись выбранного типа из шаблона.') }} </p>
 
   <Banner v-if="error" tone="danger">
     {{ error }}
@@ -220,11 +217,11 @@ watch(objectTypes, (types) => {
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Название</TableHead>
-          <TableHead>Тип объекта</TableHead>
-          <TableHead>Расписание</TableHead>
-          <TableHead class="w-48">Следующий запуск</TableHead>
-          <TableHead class="w-32">Активен</TableHead>
+          <TableHead>{{ t('Название') }}</TableHead>
+          <TableHead>{{ t('Тип объекта') }}</TableHead>
+          <TableHead>{{ t('Расписание') }}</TableHead>
+          <TableHead class="w-48">{{ t('Следующий запуск') }}</TableHead>
+          <TableHead class="w-32">{{ t('Активен') }}</TableHead>
           <TableHead class="w-28 text-right"></TableHead>
         </TableRow>
       </TableHeader>
@@ -247,13 +244,13 @@ watch(objectTypes, (types) => {
                 :class="p.isActive ? 'bg-primary' : 'bg-muted-foreground/40'"
               ></span>
               <span :class="p.isActive ? 'text-foreground' : 'text-muted-foreground'">
-                {{ p.isActive ? 'Активен' : 'Выключен' }}
+                {{ p.isActive ? t('Активен') : t('Выключен') }}
               </span>
             </Button>
           </TableCell>
           <TableCell class="text-right whitespace-nowrap">
-            <ButtonGroup :attached="false" class="gap-0.5" :aria-label="`Действия с планировщиком ${p.name}`">
-              <Button type="button" variant="ghost" size="icon-sm" aria-label="Запустить сейчас" @click="runNow(p)">
+            <ButtonGroup :attached="false" class="gap-0.5" :aria-label="t('Действия с планировщиком {v0}', { v0: p.name })">
+              <Button type="button" variant="ghost" size="icon-sm" :aria-label="t('Запустить сейчас')" @click="runNow(p)">
                 <Play class="size-4" />
               </Button>
               <Button
@@ -261,7 +258,7 @@ watch(objectTypes, (types) => {
                 variant="ghost"
                 size="icon-sm"
                 class="text-destructive hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)]"
-                aria-label="Удалить"
+                :aria-label="t('Удалить')"
                 @click="removePlanner(p)"
               >
                 <Trash2 class="size-4" />
@@ -269,9 +266,7 @@ watch(objectTypes, (types) => {
             </ButtonGroup>
           </TableCell>
         </TableRow>
-        <TableEmpty v-if="!planners.length && !loading" :colspan="6">
-          Планировщиков пока нет
-        </TableEmpty>
+        <TableEmpty v-if="!planners.length && !loading" :colspan="6"> {{ t('Планировщиков пока нет') }} </TableEmpty>
       </TableBody>
     </Table>
   </div>
@@ -279,15 +274,15 @@ watch(objectTypes, (types) => {
   <!-- модалка создания -->
   <Dialog v-model:open="showCreate">
     <DialogContent>
-      <DialogHeader><DialogTitle>Новый планировщик</DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle>{{ t('Новый планировщик') }}</DialogTitle></DialogHeader>
       <div class="flex flex-col gap-3">
         <div class="flex flex-col gap-1.5">
-          <Label>Название</Label>
-          <Input v-model="form.name" placeholder="Например, Ежедневный отчёт" />
+          <Label>{{ t('Название') }}</Label>
+          <Input v-model="form.name" :placeholder="t('Например, Ежедневный отчёт')" />
         </div>
 
         <div class="flex flex-col gap-1.5">
-          <Label>Тип объекта</Label>
+          <Label>{{ t('Тип объекта') }}</Label>
           <Select
             :model-value="form.objectTypeKey"
             @update:model-value="form.objectTypeKey = ($event as string) ?? ''"
@@ -303,7 +298,7 @@ watch(objectTypes, (types) => {
 
         <div class="grid grid-cols-[1fr_auto] items-end gap-3">
           <div class="flex flex-col gap-1.5">
-            <Label>Частота</Label>
+            <Label>{{ t('Частота') }}</Label>
             <Select
               :model-value="form.freq"
               @update:model-value="form.freq = ($event as PlannerFreq) ?? 'daily'"
@@ -312,14 +307,14 @@ watch(objectTypes, (types) => {
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="daily">Ежедневно</SelectItem>
-                <SelectItem value="weekly">Еженедельно</SelectItem>
-                <SelectItem value="monthly">Ежемесячно</SelectItem>
+                <SelectItem value="daily">{{ t('Ежедневно') }}</SelectItem>
+                <SelectItem value="weekly">{{ t('Еженедельно') }}</SelectItem>
+                <SelectItem value="monthly">{{ t('Ежемесячно') }}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div class="flex flex-col gap-1.5">
-            <Label>Интервал</Label>
+            <Label>{{ t('Интервал') }}</Label>
             <Input
               v-model.number="form.interval"
               type="number"
@@ -331,14 +326,14 @@ watch(objectTypes, (types) => {
         </div>
 
         <div class="flex flex-col gap-1.5">
-          <Label>Заголовок записи (шаблон)</Label>
-          <Input v-model="form.title" placeholder="Например, Отчёт за день" />
+          <Label>{{ t('Заголовок записи (шаблон)') }}</Label>
+          <Input v-model="form.title" :placeholder="t('Например, Отчёт за день')" />
         </div>
       </div>
       <DialogFooter>
-        <Button type="button" variant="outline" size="default" @click="closeCreate">Отмена</Button>
+        <Button type="button" variant="outline" size="default" @click="closeCreate">{{ t('Отмена') }}</Button>
         <Button type="button" variant="default" size="default" :disabled="!canSave || saving" @click="submitCreate">
-          {{ saving ? 'Сохранение…' : 'Сохранить' }}
+          {{ saving ? t('Сохранение…') : t('Сохранить') }}
         </Button>
       </DialogFooter>
     </DialogContent>

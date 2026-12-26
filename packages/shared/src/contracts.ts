@@ -7,6 +7,7 @@
 // правка здесь, а не в трёх модулях.
 
 import { dateFieldDay } from './date-fields.js';
+import { i18n, t, type Locale } from './i18n/core.js';
 import { zonedParts } from './timezone.js';
 
 /** Ключ вида типового договора: он же ключ шаблона и счётчика номеров. */
@@ -41,12 +42,12 @@ export interface ContractKindDef {
 export const CONTRACT_KINDS: Readonly<Record<ContractKindKey, ContractKindDef>> = Object.freeze({
   partner: {
     key: 'partner',
-    label: 'Партнёрский договор',
+    label: i18n('Партнёрский договор'),
     kindValue: 'Партнёрский договор',
-    titlePrefix: 'Партнёрский договор',
+    titlePrefix: i18n('Партнёрский договор'),
     numberRule: '{seq:2}/{mm}-{yy}/РФ',
     templateFile: 'partner.docx',
-    templateName: 'Партнёрский договор',
+    templateName: i18n('Партнёрский договор'),
     stub: false,
   },
   nda: {
@@ -59,7 +60,7 @@ export const CONTRACT_KINDS: Readonly<Record<ContractKindKey, ContractKindDef>> 
     // и по счёту, и по виду номера («03/11-26/РФ»).
     numberRule: '{seq:2}-{mm}/{yyyy}',
     templateFile: 'nda.docx',
-    templateName: 'Соглашение о неразглашении (NDA)',
+    templateName: i18n('Соглашение о неразглашении (NDA)'),
     stub: false,
   },
 });
@@ -70,9 +71,24 @@ export function contractKindOf(key: string | null | undefined): ContractKindDef 
   return key && Object.hasOwn(CONTRACT_KINDS, key) ? CONTRACT_KINDS[key as ContractKindKey] : null;
 }
 
+/** Локализованная подпись вида типового договора. */
+export function contractKindLabel(key: ContractKindKey, locale?: Locale): string {
+  return t(CONTRACT_KINDS[key].label, undefined, locale);
+}
+
+/** Локализованное название шаблона типового договора. */
+export function contractTemplateName(key: ContractKindKey, locale?: Locale): string {
+  return t(CONTRACT_KINDS[key].templateName, undefined, locale);
+}
+
 /** Предупреждение о шаблоне-заглушке — одно для формы, ответа сервера и MCP. */
-export const CONTRACT_STUB_WARNING = 'Шаблон этого договора — заглушка: утверждённого текста пока нет. '
-  + 'Не отправляйте документ контрагенту, пока шаблон не заменят настоящим.';
+export const CONTRACT_STUB_WARNING = i18n(
+  'Шаблон этого договора — заглушка: утверждённого текста пока нет. Не отправляйте документ контрагенту, пока шаблон не заменят настоящим.',
+);
+
+export function contractStubWarning(locale?: Locale): string {
+  return t(CONTRACT_STUB_WARNING, undefined, locale);
+}
 
 export interface ContractVendorDefaults {
   readonly title: string;
@@ -140,12 +156,16 @@ export const CONTRACT_VENDOR_DEFAULTS: ContractVendorDefaults = resolveContractV
 export type PartyStateCode = 'ACTIVE' | 'LIQUIDATING' | 'LIQUIDATED' | 'BANKRUPT' | 'REORGANIZING';
 
 export const PARTY_STATE_LABELS: Readonly<Record<PartyStateCode, string>> = Object.freeze({
-  ACTIVE: 'Действующая',
-  LIQUIDATING: 'Ликвидируется',
-  LIQUIDATED: 'Ликвидирована',
-  BANKRUPT: 'Банкротство',
-  REORGANIZING: 'Реорганизуется',
+  ACTIVE: i18n('Действующая'),
+  LIQUIDATING: i18n('Ликвидируется'),
+  LIQUIDATED: i18n('Ликвидирована'),
+  BANKRUPT: i18n('Банкротство'),
+  REORGANIZING: i18n('Реорганизуется'),
 });
+
+export function partyStateLabel(code: PartyStateCode, locale?: Locale): string {
+  return t(PARTY_STATE_LABELS[code], undefined, locale);
+}
 
 export function partyStateCode(raw: unknown): PartyStateCode | null {
   return typeof raw === 'string' && Object.hasOwn(PARTY_STATE_LABELS, raw) ? raw as PartyStateCode : null;
@@ -177,18 +197,18 @@ export interface PartyStatePolicy {
 export function partyStatePolicy(code: PartyStateCode | null): PartyStatePolicy {
   if (code === 'ACTIVE') return { level: 'ok', message: null };
   if (code === 'LIQUIDATED') {
-    return { level: 'block', message: 'Организация ликвидирована по данным ЕГРЮЛ — договор с ней создать нельзя.' };
+    return { level: 'block', message: t('Организация ликвидирована по данным ЕГРЮЛ — договор с ней создать нельзя.') };
   }
   if (code === 'LIQUIDATING') {
-    return { level: 'confirm', message: 'Организация в процессе ликвидации по данным ЕГРЮЛ. Договор создаётся только с подтверждением.' };
+    return { level: 'confirm', message: t('Организация в процессе ликвидации по данным ЕГРЮЛ. Договор создаётся только с подтверждением.') };
   }
   if (code === 'BANKRUPT') {
-    return { level: 'confirm', message: 'Организация в процедуре банкротства по данным ЕГРЮЛ. Договор создаётся только с подтверждением.' };
+    return { level: 'confirm', message: t('Организация в процедуре банкротства по данным ЕГРЮЛ. Договор создаётся только с подтверждением.') };
   }
   if (code === 'REORGANIZING') {
-    return { level: 'confirm', message: 'Организация в процессе реорганизации по данным ЕГРЮЛ. Договор создаётся только с подтверждением.' };
+    return { level: 'confirm', message: t('Организация в процессе реорганизации по данным ЕГРЮЛ. Договор создаётся только с подтверждением.') };
   }
-  return { level: 'confirm', message: 'Статус организации в ЕГРЮЛ не определён. Договор создаётся только с подтверждением.' };
+  return { level: 'confirm', message: t('Статус организации в ЕГРЮЛ не определён. Договор создаётся только с подтверждением.') };
 }
 
 /** Организация по ИНН из ЕГРЮЛ — то, что форма подставляет в договор. */
@@ -333,13 +353,23 @@ export interface ContractRegisterPage {
 }
 
 /** Статус исторической записи реестра: договор подписан до появления реестра. */
-export const HISTORICAL_STATUS: ContractRegisterStatus = Object.freeze({ key: 'historical', name: 'Подписан (внесён из архива)' });
+export const HISTORICAL_STATUS: ContractRegisterStatus = Object.freeze({
+  key: 'historical',
+  name: i18n('Подписан (внесён из архива)'),
+});
 
 /**
  * Карточку договора удалили, а номер остался: в реестре он занят навсегда.
  * В фильтр статусов не входит — это не состояние договора, а след.
  */
-export const NO_CARD_STATUS: ContractRegisterStatus = Object.freeze({ key: 'no_card', name: 'Карточка удалена' });
+export const NO_CARD_STATUS: ContractRegisterStatus = Object.freeze({
+  key: 'no_card',
+  name: i18n('Карточка удалена'),
+});
+
+export function contractRegisterStatusName(status: ContractRegisterStatus, locale?: Locale): string {
+  return t(status.name, undefined, locale);
+}
 
 /** Что форма показывает до ввода ИНН. */
 export interface ContractKindInfo {

@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 export * from '@avateam/shared/workflow-home-view';
 
 import type { WorkflowHomeMoney } from '@avateam/shared';
@@ -25,12 +26,12 @@ export function rowLabel(row: CaseRow | ClientRow, field: 'sum' | 'debt' | 'debt
     .map(part => (compact ? compactMoney : amount)(part[field], part.currency)).join(' · ');
 }
 export function suggestion(row: HomeRow): string | null {
-  if (row.type === 'invoice') return PAY_LABELS[row.pay];
+  if (row.type === 'invoice') return t(PAY_LABELS[row.pay]);
   const waiting = rowLabel(row, 'debt', true);
-  if (waiting) return `ждём ${waiting}`;
-  if ((row.type === 'case' ? row.pay : row.worst) === 'closed') return PAY_LABELS.closed;
+  if (waiting) return t('ждём {v0}', { v0: waiting });
+  if ((row.type === 'case' ? row.pay : row.worst) === 'closed') return t(PAY_LABELS.closed);
   return row.type === 'case' ? row.c.stageName : null;
 }
 export function debtLabel(total: WorkflowHomeMoney): string {
-  return total.debt >= 0.5 || total.currencies?.some(item => item.debt >= 0.5) ? ` · ждём ${totalLabel(total, 'debt')}` : '';
+  return total.debt >= 0.5 || total.currencies?.some(item => item.debt >= 0.5) ? t(' · ждём {v0}', { v0: totalLabel(total, 'debt') }) : '';
 }

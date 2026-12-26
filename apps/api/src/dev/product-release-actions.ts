@@ -1,7 +1,7 @@
 // Изменения релизов продукта: сделать доску вех релизом, добавить и вынуть задачу,
 // перенести незакрытое при закрытии (GitLab #386). Чтение — product-releases.ts.
 import type pg from 'pg';
-import { sprintDropReasonByKey, type SprintDropReasonKey } from '@avateam/shared';
+import { sprintDropReasonByKey, type SprintDropReasonKey, t as tr } from '@avateam/shared';
 import { pool, tx, type Db } from '../db.js';
 import { accountId, accountTimezone } from '../metamodel.js';
 import { runWithActorPermissions } from '../permission-context.js';
@@ -44,7 +44,7 @@ export function releaseDates(startsOn: string | null, endsOn: string | null, tod
   if (endsOn === null) return { startsOn: null, endsOn: null };
   if (startsOn !== null && endsOn < startsOn) {
     const start = startsOn.split('-').reverse().join('.');
-    throw httpError(400, `Срок релиза не может быть раньше его начала — ${start}. Нужен более ранний срок — сначала очистите прежний`);
+    throw httpError(400, tr('Срок релиза не может быть раньше его начала — {v0}. Нужен более ранний срок — сначала очистите прежний', { v0: start }));
   }
   return { startsOn: startsOn ?? (endsOn < today ? endsOn : today), endsOn };
 }
@@ -87,7 +87,7 @@ export async function saveRelease(boardId: number, input: ReleaseInput, viewer: 
       if (board.kind !== 'milestones') throw httpError(400, 'Релизом становится только доска вех');
       if (!board.isRoot) throw httpError(400, 'Релиз продукта заводят в самом продукте: отметьте проект «Сам продукт» в его настройках');
       const gaps = await productGaps(Number(board.projectId), c);
-      if (gaps.length) throw httpError(409, `У продукта не хватает: ${gaps.join(', ')}. Без этого релиз не завести`);
+      if (gaps.length) throw httpError(409, tr('У продукта не хватает: {v0}. Без этого релиз не завести', { v0: gaps.join(', ') }));
     }
     const text = (key: 'why' | 'audience' | 'success' | 'version'): string | null =>
       (input[key] === undefined ? before?.[key] ?? null : input[key]?.trim() || null);
@@ -176,7 +176,7 @@ export async function setTaskRelease(
   assertStaff(viewer);
   const reason = opts.reason?.trim() || null;
   const ids = [...new Set(recordIds)].sort((a, b) => a - b);
-  if (!ids.length || ids.length > MAX_RELEASE_TASKS) throw httpError(400, `За раз — от 1 до ${MAX_RELEASE_TASKS} задач`);
+  if (!ids.length || ids.length > MAX_RELEASE_TASKS) throw httpError(400, tr('За раз — от 1 до {v0} задач', { v0: MAX_RELEASE_TASKS }));
   return runWithActorPermissions(viewer.userId, async () => {
     if (!(await can('task', viewer.role, 'edit'))) throw httpError(403, 'Недостаточно прав: редактирование задач запрещено');
     const acc = await accountId();
@@ -210,7 +210,7 @@ export async function setTaskRelease(
           ORDER BY r.id FOR UPDATE OF r`, params);
       if (tasks.length !== ids.length) throw httpError(404, 'Задача не найдена');
       const locked = tasks.find((t) => t.canChange !== true);
-      if (locked) throw httpError(403, `Нет права менять задачу «${locked.title}»`);
+      if (locked) throw httpError(403, tr('Нет права менять задачу «{v0}»', { v0: locked.title }));
 
       // Читаем после блокировки: пока мы ждали, релиз могли закрыть и перенести его задачи.
       const current = openMembershipOf(await membershipsOf(ids, c));
@@ -224,16 +224,16 @@ export async function setTaskRelease(
         const seen = now ? known.get(now.releaseId) : undefined;
         if (target) {
           if (task.projectId == null || products.get(Number(task.projectId)) !== target.productId) {
-            throw httpError(400, `Задача «${task.title}» не относится к проектам этого продукта`);
+            throw httpError(400, tr('Задача «{v0}» не относится к проектам этого продукта', { v0: task.title }));
           }
           // Невидимый релиз не называем ни именем, ни номером, ни продуктом.
-          if (now && !seen) throw httpError(409, `Задача «${task.title}» уже в другом релизе`);
-          if (now && seen && !now.viaBoard && !opts.move) throw httpError(409, `Задача «${task.title}» уже в релизе «${seen.name}»`);
+          if (now && !seen) throw httpError(409, tr('Задача «{v0}» уже в другом релизе', { v0: task.title }));
+          if (now && seen && !now.viaBoard && !opts.move) throw httpError(409, tr('Задача «{v0}» уже в релизе «{v1}»', { v0: task.title, v1: seen.name }));
         } else if (!now || !seen) {
           // Отвечаем так же, как для задачи без релиза: отказ выдал бы закрытый релиз.
           continue;
         }
-        if (now?.viaBoard) throw httpError(409, `Задача «${task.title}» стоит на доске релиза «${seen!.name}» — уберите её с доски или из вехи`);
+        if (now?.viaBoard) throw httpError(409, tr('Задача «{v0}» стоит на доске релиза «{v1}» — уберите её с доски или из вехи', { v0: task.title, v1: seen!.name }));
         changes.push({ recordId, from: now?.releaseId ?? null, to: target?.id ?? null });
       }
       if (!changes.length) return { changed: 0 };

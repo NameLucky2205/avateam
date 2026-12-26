@@ -8,6 +8,7 @@ import {
 import {
   closeGlossary, filterGlossary, glossaryActiveKey, glossaryOpen, type DevGlossaryKey,
 } from './dev-glossary';
+import { t } from '@/i18n';
 
 const query = ref('');
 const items = computed(() => filterGlossary(query.value));
@@ -43,12 +44,8 @@ function onOpenChange(next: boolean): void {
       <div class="flex min-h-0 flex-1 flex-col gap-3" data-test="dev-glossary-dialog">
         <DialogHeader>
           <DialogTitle class="flex items-center gap-2">
-            <BookOpen class="size-4 text-primary" aria-hidden="true" />
-            Словарь раздела «Разработка»
-          </DialogTitle>
-          <DialogDescription>
-            Одно слово — одно значение во всей ERP. Одни и те же термины работают в проектах, бэклоге, спринтах и релизах.
-          </DialogDescription>
+            <BookOpen class="size-4 text-primary" aria-hidden="true" /> {{ t('Словарь раздела «Разработка»') }} </DialogTitle>
+          <DialogDescription> {{ t('Одно слово — одно значение во всей ERP. Одни и те же термины работают в проектах, бэклоге, спринтах и релизах.') }} </DialogDescription>
         </DialogHeader>
 
         <div class="relative">
@@ -57,8 +54,8 @@ function onOpenChange(next: boolean): void {
             v-model="query"
             type="search"
             data-test="glossary-search"
-            aria-label="Поиск по словарю"
-            placeholder="Найти термин: релиз, веха, спринт, вне плана…"
+            :aria-label="t('Поиск по словарю')"
+            :placeholder="t('Найти термин: релиз, веха, спринт, вне плана…')"
             class="h-8 w-full rounded-md border border-control bg-background pl-8 pr-3 text-xs outline-none transition-colors focus:border-primary"
           />
         </div>
@@ -83,16 +80,11 @@ function onOpenChange(next: boolean): void {
               <dd class="mt-1 leading-snug text-muted-foreground">{{ item.rule }}</dd>
             </div>
           </dl>
-          <p v-else class="py-8 text-center text-xs text-muted-foreground" data-test="glossary-empty">
-            По запросу «{{ query }}» ничего не нашлось.
-          </p>
+          <p v-else class="py-8 text-center text-xs text-muted-foreground" data-test="glossary-empty"> {{ t('По запросу «') }}{{ query }}{{ t('» ничего не нашлось.') }} </p>
 
           <div class="mt-3 rounded-md border border-border/70 bg-muted/40 p-3 text-xs text-muted-foreground">
-            <p class="font-medium text-foreground">Каких слов не используем</p>
-            <p class="mt-1 leading-snug">
-              Вместо «милстоун» — «веха» или «релиз»; вместо «этап» — «статус» задачи и «состояние» релиза;
-              входящая очередь разработки называется «Разбор».
-            </p>
+            <p class="font-medium text-foreground">{{ t('Каких слов не используем') }}</p>
+            <p class="mt-1 leading-snug"> {{ t('Вместо «милстоун» — «веха» или «релиз»; вместо «этап» — «статус» задачи и «состояние» релиза; входящая очередь разработки называется «Разбор».') }} </p>
           </div>
         </div>
       </div>

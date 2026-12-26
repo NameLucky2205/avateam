@@ -11,6 +11,7 @@ import { EARLY_CLOSE_BULK_HELP, earlyCloseBulkQuestion, findEarlyCloses } from '
 import { batchSummary, mergeRetry, openChildrenIds, returnReasonIds } from './records/batch-report';
 import DevReturnReasonDialog from './dev/DevReturnReasonDialog.vue';
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { intlLocale, t as tr, tp } from '@/i18n';
 
 // Карточка записи со всей начинкой (редакторы, очистка разметки, лента) весит
 // больше сотни килобайт и открывается по щелчку, а не при показе списка.
@@ -161,7 +162,7 @@ const canImport = computed(() => {
 async function exportCsv() {
   if (exporting.value) return;
   if (pendingLoad.value || loadingMore.value) {
-    toast.warning('Дождитесь загрузки списка', { description: 'Экспорт станет доступен после загрузки текущей выборки.' });
+    toast.warning(tr('Дождитесь загрузки списка'), { description: tr('Экспорт станет доступен после загрузки текущей выборки.') });
     return;
   }
   exporting.value = true;
@@ -204,11 +205,11 @@ async function exportCsv() {
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    if (result.truncated) toast.warning('Выгружены не все записи', { description: ids ? `${result.rows} из ${ids.length}: остальных уже нет или они за потолком выгрузки` : `Первые ${result.rows} — это потолок выгрузки` });
-    else if (partialExport) toast.warning('Выгружена загруженная часть списка', { description: `${result.rows} совпадений среди ${rows.value.length} из ${total.value} записей. Догрузите список или сузьте отбор панелью слева.` });
-    else toast.success('Экспорт готов', { description: `${fileName} — ${result.rows} записей, как в списке` });
+    if (result.truncated) toast.warning(tr('Выгружены не все записи'), { description: ids ? tr('{v0} из {v1}: остальных уже нет или они за потолком выгрузки', { v0: result.rows, v1: ids.length }) : tr('Первые {v0} — это потолок выгрузки', { v0: result.rows }) });
+    else if (partialExport) toast.warning(tr('Выгружена загруженная часть списка'), { description: tr('{v0} совпадений среди {v1} из {v2} записей. Догрузите список или сузьте отбор панелью слева.', { v0: result.rows, v1: rows.value.length, v2: total.value }) });
+    else toast.success(tr('Экспорт готов'), { description: tr('{v0} — {v1} записей, как в списке', { v0: fileName, v1: result.rows }) });
   } catch (e) {
-    toast.error('Ошибка экспорта', { description: humanizeError(e).message });
+    toast.error(tr('Ошибка экспорта'), { description: humanizeError(e).message });
   } finally {
     exporting.value = false;
   }
@@ -295,9 +296,13 @@ async function takeRow(row: RecordFull): Promise<void> {
     const answer = await api.takeTicket(row.id);
     const reaction = formatReaction(answer.reactionSeconds);
     if (answer.statusWarning) toast.warning(`№${row.id}. ${answer.statusWarning}`);
-    else toast.success(answer.alreadyTaken ? 'Обращение уже ваше' : `Обращение №${row.id} ваше${reaction ? ` — время реакции ${reaction}` : ''}`);
+    else if (answer.alreadyTaken) toast.success(tr('Обращение уже ваше'));
+    else {
+      const suffix = reaction ? tr(' — время реакции {reaction}', { reaction }) : '';
+      toast.success(tr('Обращение №{id} ваше{suffix}', { id: row.id, suffix }));
+    }
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось взять обращение');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось взять обращение'));
   } finally {
     takingId.value = null;
     await load();
@@ -312,10 +317,10 @@ async function takeRow(row: RecordFull): Promise<void> {
 const bulkTakeIds = computed(() => (isTicketList.value ? takeableIds(filteredRows.value, selectedIds.value) : []));
 const bulkTakeTitle = computed(() => {
   const n = bulkTakeIds.value.length;
-  if (!n) return 'Из выбранных взять нечего: они уже в работе или закрыты';
+  if (!n) return tr('Из выбранных взять нечего: они уже в работе или закрыты');
   return n < selectedCount.value
-    ? `Возьмём ${n} из ${selectedCount.value}: остальные уже в работе или закрыты`
-    : 'Взять выбранные обращения в работу';
+    ? tr('Возьмём {v0} из {v1}: остальные уже в работе или закрыты', { v0: n, v1: selectedCount.value })
+    : tr('Взять выбранные обращения в работу');
 });
 async function bulkTake(): Promise<void> {
   const ids = bulkTakeIds.value;
@@ -337,15 +342,15 @@ async function bulkTake(): Promise<void> {
  * отправителей больше не становятся обращениями (helpdesk/spam.ts).
  */
 const BULK_SPAM_HELP = {
-  effect: 'Обращения закроются, уведомления по ним погаснут. Письма их отправителей больше не станут обращениями — останутся в ящике.',
-  scope: 'Только выбранные открытые обращения, которые вы вправе вести. Отправитель — домен письма, у бесплатной почты — адрес.',
-  undo: 'Откройте обращение снова любым открытым статусом — отправитель снова будет заводить обращения.',
+  effect: tr('Обращения закроются, уведомления по ним погаснут. Письма их отправителей больше не станут обращениями — останутся в ящике.'),
+  scope: tr('Только выбранные открытые обращения, которые вы вправе вести. Отправитель — домен письма, у бесплатной почты — адрес.'),
+  undo: tr('Откройте обращение снова любым открытым статусом — отправитель снова будет заводить обращения.'),
 };
 const bulkSpamIds = computed(() => (isTicketList.value ? spamableIds(filteredRows.value, selectedIds.value, currentUser.value) : []));
 async function bulkSpam(): Promise<void> {
   const ids = bulkSpamIds.value;
   if (!ids.length || bulkBusy.value) return;
-  if (!(await confirmAction(`Закрыть как спам ${ids.length} ${ticketsWord(ids.length)}?`, BULK_SPAM_HELP))) return;
+  if (!(await confirmAction(tr('Закрыть как спам {v0} {v1}?', { v0: ids.length, v1: ticketsWord(ids.length) }), BULK_SPAM_HELP))) return;
   bulkBusy.value = true;
   try {
     const summary = bulkSpamSummary(await spamTickets(ids, (id) => api.markTicketSpam(id)));
@@ -380,9 +385,9 @@ async function bulkChangeStatus(): Promise<void> {
     // что на доске «Разработки»: раньше пакет завершал их молча. Отказ не меняет ничего.
     if (props.objectTypeKey === 'task' && isCompletingStatus(meta.value?.statuses.find((st) => st.key === statusKey))) {
       const blocked = await findBlockedTasks(ids, (id) => api.recordLinks(id));
-      if (blocked.length && !(await confirmAction(blockedBulkQuestion(blocked), BLOCKED_BULK_HELP, { confirmLabel: 'Завершить' }))) return;
+      if (blocked.length && !(await confirmAction(blockedBulkQuestion(blocked), BLOCKED_BULK_HELP, { confirmLabel: tr('Завершить') }))) return;
       const early = await findEarlyCloses(ids, (id) => api.recordGit(id));
-      if (early.length && !(await confirmAction(earlyCloseBulkQuestion(early), EARLY_CLOSE_BULK_HELP, { confirmLabel: 'Завершить' }))) return;
+      if (early.length && !(await confirmAction(earlyCloseBulkQuestion(early), EARLY_CLOSE_BULK_HELP, { confirmLabel: tr('Завершить') }))) return;
     }
     let res = await api.recordsBatch({ status: ids.map((id) => ({ id, statusKey })) });
     // Открытые подзадачи — с вопросом «закрыть вместе / отменить», как в карточке
@@ -391,9 +396,9 @@ async function bulkChangeStatus(): Promise<void> {
     if (withChildren.length) {
       const which = withChildren.map((id) => `#${id}`).join(', ');
       const question = withChildren.length === 1
-        ? `У задачи ${which} есть незавершённые подзадачи.`
-        : `У задач ${which} есть незавершённые подзадачи.`;
-      if (await confirmAction(`${question}\n\nЗакрыть вместе с подзадачами?`, CLOSE_WITH_CHILDREN_HELP)) {
+        ? tr('У задачи {v0} есть незавершённые подзадачи.', { v0: which })
+        : tr('У задач {v0} есть незавершённые подзадачи.', { v0: which });
+      if (await confirmAction(tr('{v0}\n\nЗакрыть вместе с подзадачами?', { v0: question }), CLOSE_WITH_CHILDREN_HELP)) {
         const retry = await api.recordsBatch({ status: withChildren.map((id) => ({ id, statusKey, closeChildren: true })) });
         res = mergeRetry(res, retry);
       }
@@ -401,13 +406,13 @@ async function bulkChangeStatus(): Promise<void> {
     const needingReason = returnReasonIds(res);
     if (needingReason.length) {
       const which = needingReason.map((id) => `#${id}`).join(', ');
-      const answer = await returnReasonDialog.value?.ask(`Возврат с проверки для ${which}: укажите причину.`);
+      const answer = await returnReasonDialog.value?.ask(tr('Возврат с проверки для {v0}: укажите причину.', { v0: which }));
       if (answer) {
         const retry = await api.recordsBatch({ status: needingReason.map((id) => ({ id, statusKey, ...answer })) });
         res = mergeRetry(res, retry);
       }
     }
-    reportBatch(res, 'Статус изменён');
+    reportBatch(res, tr('Статус изменён'));
     bulkStatus.value = '';
     clearSelection();
     await load();
@@ -429,14 +434,14 @@ async function bulkDelete(): Promise<void> {
   if (!ids.length || bulkBusy.value) return;
   const mark = !bulkCanDelete.value;
   const help = mark
-    ? { effect: 'Записи получат пометку «На удаление»; удалит их тот, у кого есть право удаления.',
-        scope: 'Выбранные записи.', undo: 'Пометку снимают в карточке записи.' }
+    ? { effect: tr('Записи получат пометку «На удаление»; удалит их тот, у кого есть право удаления.'),
+        scope: tr('Выбранные записи.'), undo: tr('Пометку снимают в карточке записи.') }
     : RECORD_DELETE_HELP;
-  if (!(await confirmAction(`${mark ? 'Поставить на удаление' : 'Удалить'} ${ids.length} ${pluralRecords(ids.length)}?`, help))) return;
+  if (!(await confirmAction(`${mark ? tr('Поставить на удаление') : tr('Удалить')} ${ids.length} ${pluralRecords(ids.length)}?`, help))) return;
   bulkBusy.value = true;
   try {
     const res = await api.recordsBatch(mark ? { requestDelete: ids } : { delete: ids });
-    reportBatch(res, mark ? 'Поставлено на удаление' : 'Удалено');
+    reportBatch(res, mark ? tr('Поставлено на удаление') : tr('Удалено'));
     clearSelection();
     await load();
   } catch (e) {
@@ -446,13 +451,9 @@ async function bulkDelete(): Promise<void> {
   }
 }
 
-/** Склонение «запись/записи/записей» для русского UI. */
+/** Склонение «запись/записи/записей» / «record/records». */
 function pluralRecords(n: number): string {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return 'запись';
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return 'записи';
-  return 'записей';
+  return tp(n, ['запись', 'записи', 'записей'], ['record', 'records']);
 }
 
 // ── карточка записи (Sheet) ──
@@ -520,13 +521,13 @@ const filterTag = ref<string>('all');
 const filterSupportLine = ref<string>('all'); // 'all' | 'l1' | 'l2' (обращения)
 const filterChannel = ref<string>('all');     // 'all' | 'email' | 'telegram' | 'whatsapp' | 'max' | 'phone' (обращения)
 
-const PRIORITY_LABELS: Record<string, string> = { '1': 'Высокий', '2': 'Средний', '3': 'Низкий' };
+const PRIORITY_LABELS: Record<string, string> = { '1': tr('Высокий'), '2': tr('Средний'), '3': tr('Низкий') };
 
 /** Значения для выпадающих списков берём из того, что реально есть в наборе. */
 const uniqueProjects = computed(() => {
   const m = new Map<number, string>();
   for (const r of rows.value) if (r.projectId != null) m.set(r.projectId, r.projectName ?? `#${r.projectId}`);
-  return [...m.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  return [...m.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, intlLocale()));
 });
 
 const uniqueAuthors = computed(() => {
@@ -535,7 +536,7 @@ const uniqueAuthors = computed(() => {
     const a = r as unknown as { authorId?: number | null; authorName?: string | null; authorLogin?: string | null };
     if (a.authorId != null) m.set(a.authorId, (a.authorName ?? '').trim() || (a.authorLogin ?? '') || `#${a.authorId}`);
   }
-  return [...m.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  return [...m.entries()].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, intlLocale()));
 });
 
 const uniqueTags = computed(() => {
@@ -544,7 +545,7 @@ const uniqueTags = computed(() => {
     const t = (r.data as Record<string, unknown> | undefined)?.tags;
     if (Array.isArray(t)) for (const x of t) if (typeof x === 'string' && x.trim()) set.add(x);
   }
-  return [...set].sort((a, b) => a.localeCompare(b, 'ru'));
+  return [...set].sort((a, b) => a.localeCompare(b, intlLocale()));
 });
 
 // ── пресет «жизненности»: 86% импорта — закрытые записи, и без этого
@@ -578,15 +579,17 @@ const contractTermCounts = computed(() => {
  */
 /** Подсказка к пометке «на удаление»: кто и когда попросил (жучки №163, №172). */
 function deleteRequestTitle(row: RecordFull): string {
-  const when = row.deleteRequestedAt ? new Date(row.deleteRequestedAt).toLocaleString('ru-RU') : '';
-  return `Поставлена на удаление${row.deleteRequestedByName ? `: ${row.deleteRequestedByName}` : ''}${when ? `, ${when}` : ''}`;
+  const when = row.deleteRequestedAt ? new Date(row.deleteRequestedAt).toLocaleString(intlLocale()) : '';
+  const who = row.deleteRequestedByName ? `: ${row.deleteRequestedByName}` : '';
+  const at = when ? `, ${when}` : '';
+  return tr('Поставлена на удаление{who}{at}', { who, at });
 }
 
 /** Подсказка к пометке «истёк»: до какого дня договор действовал. */
 function expiredTitle(row: RecordFull): string {
   const end = contractEndDate(row);
-  const day = end ? end.toLocaleDateString('ru-RU') : '';
-  return `Срок действия истёк${day ? ` ${day}` : ''}, а договор всё ещё «Действующий» — проверьте условия до выставления счетов`;
+  const day = end ? end.toLocaleDateString(intlLocale()) : '';
+  return tr('Срок действия истёк{day}, а договор всё ещё «Действующий» — проверьте условия до выставления счетов', { day: day ? ` ${day}` : '' });
 }
 
 function dueOf(row: { dueAt: string | null; statusKey?: string | null }): DueBucket {
@@ -656,7 +659,7 @@ const uniqueAssignees = computed(() => {
   }
   const linked = [...byId.entries()].map(([id, name]) => ({ value: String(id), name }));
   const imported = [...byName].map((name) => ({ value: `name:${name}`, name }));
-  return [...linked, ...imported].sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+  return [...linked, ...imported].sort((a, b) => a.name.localeCompare(b.name, intlLocale()));
 });
 
 // денежное поле метамодели (для суммы по группам) — берём первое money-поле
@@ -778,22 +781,22 @@ function moneySum(groupRows: RecordFull[]): number {
 
 function groupKeysForRow(row: RecordFull): { key: string; label: string }[] {
   if (groupBy.value === 'project') {
-    return [{ key: row.projectId == null ? '∅' : `p${row.projectId}`, label: row.projectName ?? 'Без проекта' }];
+    return [{ key: row.projectId == null ? '∅' : `p${row.projectId}`, label: row.projectName ?? tr('Без проекта') }];
   }
   if (groupBy.value === 'status') {
     // Статус берём с запасным источником: у импорта системный статус пуст,
     // иначе все записи свалились бы в одну группу «Без статуса».
-    return [{ key: statusKeyOf(row), label: statusName(row) ?? 'Без статуса' }];
+    return [{ key: statusKeyOf(row), label: statusName(row) ?? tr('Без статуса') }];
   }
   if (groupBy.value === 'due') {
     const b = dueOf(row);
-    return [{ key: `d${b}`, label: DUE_LABELS[b] }];
+    return [{ key: `d${b}`, label: tr(DUE_LABELS[b]) }];
   }
   if (groupBy.value === 'team') {
-    return [{ key: row.teamId == null ? '∅' : `t${row.teamId}`, label: row.teamName ?? 'Без команды' }];
+    return [{ key: row.teamId == null ? '∅' : `t${row.teamId}`, label: row.teamName ?? tr('Без команды') }];
   }
   const names = assigneeNames(row);
-  if (!names.length) return [{ key: '∅', label: 'Без исполнителя' }];
+  if (!names.length) return [{ key: '∅', label: tr('Без исполнителя') }];
   return names.map((n) => ({ key: `u${n}`, label: n }));
 }
 
@@ -832,7 +835,7 @@ const groups = computed<RecordGroup[]>(() => {
       return dueOrder(a.key.slice(1) as DueBucket) - dueOrder(b.key.slice(1) as DueBucket);
     }
     if (a.count !== b.count) return b.count - a.count;
-    return a.label.localeCompare(b.label, 'ru');
+    return a.label.localeCompare(b.label, intlLocale());
   });
 });
 
@@ -1201,7 +1204,7 @@ async function load() {
     // без команды. Пустой список не кэшируется — следующая загрузка повторит.
     if (!teams.value.length) {
       const parts = partialLoad();
-      teams.value = await parts.part(api.teams(), [], 'список команд');
+      teams.value = await parts.part(api.teams(), [], tr('список команд'));
       const partsMessage = parts.message();
       if (partsMessage) toast.error(partsMessage, { id: 'records-teams' });
     }
@@ -1439,8 +1442,8 @@ async function loadMore(count = SERVER_PAGE_LIMIT): Promise<void> {
 // Флаг truncated считался и раньше, но на экран не выводился.
 const truncationNote = computed<string>(() =>
   truncated.value
-    ? `Загружены первые ${rows.value.length} из ${total.value} записей: фильтры и сортировка в браузере проверяют только их; CSV с таким отбором содержит только загруженные совпадения. `
-      + 'Сузьте выборку панелью слева — она отбирает на сервере.'
+    ? tr('Загружены первые {v0} из {v1} записей: фильтры и сортировка в браузере проверяют только их; CSV с таким отбором содержит только загруженные совпадения. ', { v0: rows.value.length, v1: total.value })
+      + tr('Сузьте выборку панелью слева — она отбирает на сервере.')
     : '',
 );
 
@@ -1685,8 +1688,8 @@ function cellText(row: RecordFull, col: ListColumn): string {
     case 'status': return statusName(row) ?? '';
     case 'assignees': return assigneeNames(row)[0] ?? '';
     case 'team': return row.teamName ?? '';
-    case 'due': return row.dueAt ? new Date(row.dueAt).toLocaleDateString('ru-RU') : '';
-    case 'created': return row.createdAt ? new Date(row.createdAt).toLocaleDateString('ru-RU') : '';
+    case 'due': return row.dueAt ? new Date(row.dueAt).toLocaleDateString(intlLocale()) : '';
+    case 'created': return row.createdAt ? new Date(row.createdAt).toLocaleDateString(intlLocale()) : '';
     case 'client': return row.contactName ?? '';
     case 'answerBy': return row.slaDeadlineAt ? stampLabel(row.slaDeadlineAt) : '';
     case 'reaction': return formatReaction(reactionSeconds(row.createdAt, row.takenAt));
@@ -1707,7 +1710,7 @@ const orgColumnShown = computed(() => visibleKeys.value.includes('counterparty')
 function ticketChannel(row: RecordFull): { icon: (typeof CHANNEL_ICONS)[keyof typeof CHANNEL_ICONS]; color: string; label: string } | null {
   const key = ticketChannelOf(row.data as Record<string, unknown> | undefined);
   const channel = key ? COMMUNICATION_CHANNELS.find((item) => item.key === key) : undefined;
-  return key && channel ? { icon: CHANNEL_ICONS[key], color: channel.color, label: channel.label } : null;
+  return key && channel ? { icon: CHANNEL_ICONS[key], color: channel.color, label: tr(channel.label) } : null;
 }
 
 function ticketDeadline(row: RecordFull) {
@@ -1716,7 +1719,7 @@ function ticketDeadline(row: RecordFull) {
 
 /** Подсказка к метке «клиент ждёт ответа». */
 function waitingLabel(since: string): string {
-  return `Клиент ждёт ответа с ${stampLabel(since)}`;
+  return tr('Клиент ждёт ответа с {v0}', { v0: stampLabel(since) });
 }
 
 /** Срок ответа по SLA прошёл — строка «Ответить до» красная. */
@@ -1725,26 +1728,26 @@ function answerOverdue(row: RecordFull): boolean {
 }
 
 const LIFE_PRESETS: ReadonlyArray<{ value: LifePreset; label: string }> = [
-  { value: 'open', label: 'Активные' },
-  { value: 'all', label: 'Все' },
-  { value: 'archive', label: 'Архив' },
+  { value: 'open', label: tr('Активные') },
+  { value: 'all', label: tr('Все') },
+  { value: 'archive', label: tr('Архив') },
 ];
 const CONTRACT_LIFE_PRESETS: ReadonlyArray<{ value: LifePreset; label: string }> = [
-  { value: 'open', label: 'Действуют' },
-  { value: 'all', label: 'Все' },
-  { value: 'archive', label: 'Остальные' },
+  { value: 'open', label: tr('Действуют') },
+  { value: 'all', label: tr('Все') },
+  { value: 'archive', label: tr('Остальные') },
 ];
 const visibleLifePresets = computed(() => props.objectTypeKey === 'contract' ? CONTRACT_LIFE_PRESETS : LIFE_PRESETS);
 
 const GROUP_AXES: readonly GroupAxis[] = ['project', 'status', 'due', 'assignee', 'team'];
 
 const AXIS_LABELS: Record<GroupAxis, string> = {
-  none: 'Без группировки',
-  project: 'По проекту',
-  status: 'По статусу',
-  due: 'По сроку',
-  assignee: 'По исполнителю',
-  team: 'По команде',
+  none: tr('Без группировки'),
+  project: tr('По проекту'),
+  status: tr('По статусу'),
+  due: tr('По сроку'),
+  assignee: tr('По исполнителю'),
+  team: tr('По команде'),
 };
 
 function axisLabel(axis: GroupAxis): string {
@@ -1758,7 +1761,7 @@ function axisHasData(axis: GroupAxis): boolean {
 
 /** Подпись «нет данных» у осей, по которым группировать нечем. */
 function axisHint(axis: GroupAxis): string {
-  return axisHasData(axis) ? '' : ' — нет данных';
+  return axisHasData(axis) ? '' : tr(' — нет данных');
 }
 
 /** Вторая строка в рейле: первое различающее значение, кроме оси группировки. */
@@ -1798,7 +1801,7 @@ function fmt(row: RecordFull, key: string) {
     const text = formatComposite(f.type, v);
     return text || '—';
   }
-  if (f?.type === 'checkbox') return v ? 'да' : 'нет';
+  if (f?.type === 'checkbox') return v ? tr('да') : tr('нет');
   if (f?.type === 'money') {
     const n = decimalOrNull(v);
     return n === null ? String(v) : formatRub(n);
@@ -2104,22 +2107,22 @@ async function submitCreate() {
   try {
     const errors: Record<string, string> = {};
     const title = form.value.title.trim();
-    if (!title) errors.title = 'Укажите название';
-    if (needsAssignee.value && !form.value.assigneeId) errors.assigneeId = 'Выберите исполнителя';
-    if (needsAssignee.value && !form.value.dueAt) errors.dueAt = 'Укажите срок';
+    if (!title) errors.title = tr('Укажите название');
+    if (needsAssignee.value && !form.value.assigneeId) errors.assigneeId = tr('Выберите исполнителя');
+    if (needsAssignee.value && !form.value.dueAt) errors.dueAt = tr('Укажите срок');
     let startAt: string | undefined;
     if (creatingMeeting.value) {
       const zone = meetingZone.value;
       if (!zone) return;
       const day = combineMeetingDate(meetingDate.value, '', true, zone);
-      if (!day) errors.startAt = 'Укажите дату начала встречи';
+      if (!day) errors.startAt = tr('Укажите дату начала встречи');
       else if (meetingAllDay.value) startAt = day.toISOString();
       else {
         const start = combineMeetingDate(meetingDate.value, meetingTime.value, false, zone);
         if (start) startAt = start.toISOString();
         else errors.meetingTime = meetingTime.value
-          ? 'В выбранный день такого времени нет в часовом поясе календаря. Выберите другое время.'
-          : 'Укажите время начала встречи';
+          ? tr('В выбранный день такого времени нет в часовом поясе календаря. Выберите другое время.')
+          : tr('Укажите время начала встречи');
       }
     }
     if (createRangeProblem.value) {
@@ -2128,7 +2131,7 @@ async function submitCreate() {
     if (props.objectTypeKey === 'deal' && createFields.value.some((f) => f.key === 'next_action')) {
       const rawNextAction = form.value.data.next_action;
       if (typeof rawNextAction !== 'string' || !rawNextAction.trim()) {
-        errors['data.next_action'] = 'Укажите следующее действие по сделке';
+        errors['data.next_action'] = tr('Укажите следующее действие по сделке');
       }
     }
 
@@ -2170,7 +2173,7 @@ async function submitCreate() {
     // Проверка дублей не успела ответить, а «Создать» уже нажато — дождаться её (GitLab #112).
     const dups = await createDup.settle();
     if (dups.length && !createDup.acknowledged.value) {
-      toast.warning('Такая запись уже есть', { description: 'Откройте её или отметьте «Это другая запись — всё равно создать»' });
+      toast.warning(tr('Такая запись уже есть'), { description: tr('Откройте её или отметьте «Это другая запись — всё равно создать»') });
       return;
     }
     await api.createRecord({
@@ -2304,104 +2307,102 @@ function setFormTeam(v: unknown) {
   <div v-if="!splitView" class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-5 py-4">
   <div class="mb-4 flex flex-wrap items-center gap-3">
     <h2 v-if="meta" class="text-lg font-semibold">{{ meta.name }}</h2>
-    <span v-else class="h-6 w-28 animate-pulse rounded bg-skeleton" aria-label="Загрузка" />
+    <span v-else class="h-6 w-28 animate-pulse rounded bg-skeleton" :aria-label="tr('Загрузка')" />
     <Badge variant="secondary" :title="truncationNote || undefined">{{ countLabel }}</Badge>
     <TaskScopeNote v-if="props.objectTypeKey === 'task'" />
     <div class="flex-1"></div>
     <PossibleDuplicates v-if="['counterparty', 'contact'].includes(props.objectTypeKey)" @open-record="showRecord" @changed="load" />
     <Button variant="outline" size="sm" :disabled="exporting || pendingLoad || loadingMore" @click="exportCsv">
-      <GlassIcon name="download" :size="17" /> Экспорт CSV
-    </Button>
+      <GlassIcon name="download" :size="17" /> {{ tr('Экспорт CSV') }} </Button>
     <Button v-if="canImport" variant="outline" size="sm" @click="showImport = true">
-      <Upload class="size-4" /> Импорт CSV
-    </Button>
-    <Button size="sm" @click="startCreate"><GlassIcon name="plus" :size="17" /> Создать</Button>
+      <Upload class="size-4" /> {{ tr('Импорт CSV') }} </Button>
+    <Button size="sm" @click="startCreate"><GlassIcon name="plus" :size="17" /> {{ tr('Создать') }}</Button>
   </div>
 
   <!-- быстрые фильтры + группировка -->
   <div class="mb-3 flex flex-wrap items-center gap-2">
     <div class="relative w-full sm:w-auto">
       <GlassIcon name="search" :size="16" class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2" />
-      <Input v-model="filterInput" placeholder="Поиск по названию или номеру…" class="h-9 w-full pl-8 sm:w-64" />
+      <Input v-model="filterInput" :placeholder="tr('Поиск по названию или номеру…')" class="h-9 w-full pl-8 sm:w-64" />
     </div>
     <Select v-if="meta?.statuses.length" v-model="filterStatus" @update:open="prepareToolbarFilters">
-      <SelectTrigger class="h-9 w-auto min-w-fit max-w-[220px]" aria-label="Фильтр по статусу"><SelectValue /></SelectTrigger>
+      <SelectTrigger class="h-9 w-auto min-w-fit max-w-[220px]" :aria-label="tr('Фильтр по статусу')"><SelectValue /></SelectTrigger>
       <SelectContent>
-        <SelectItem value="all">Все статусы</SelectItem>
+        <SelectItem value="all">{{ tr('Все статусы') }}</SelectItem>
         <SelectItem v-for="s in filterStatuses" :key="s.key" :value="s.key">{{ s.name }}</SelectItem>
       </SelectContent>
     </Select>
     <!-- Фильтры по исполнителю и сроку — только там, где они бывают
          заполнены: у справочника контактов их нет вовсе. -->
     <Select v-if="uniqueAssignees.length || truncated" v-model="filterAssignee" @update:open="prepareToolbarFilters">
-      <SelectTrigger class="h-9 w-auto min-w-fit max-w-[220px]" aria-label="Фильтр по исполнителю"><SelectValue /></SelectTrigger>
+      <SelectTrigger class="h-9 w-auto min-w-fit max-w-[220px]" :aria-label="tr('Фильтр по исполнителю')"><SelectValue /></SelectTrigger>
       <SelectContent>
-        <SelectItem value="all">Все исполнители</SelectItem>
-        <SelectItem value="none">Без исполнителя</SelectItem>
+        <SelectItem value="all">{{ tr('Все исполнители') }}</SelectItem>
+        <SelectItem value="none">{{ tr('Без исполнителя') }}</SelectItem>
         <SelectItem v-for="a in uniqueAssignees" :key="a.value" :value="a.value">{{ a.name }}</SelectItem>
       </SelectContent>
     </Select>
     <Select v-if="uniqueProjects.length || truncated" v-model="filterProject" @update:open="prepareToolbarFilters">
-      <SelectTrigger class="h-9 w-auto min-w-fit max-w-[220px]" aria-label="Фильтр по проекту"><SelectValue /></SelectTrigger>
+      <SelectTrigger class="h-9 w-auto min-w-fit max-w-[220px]" :aria-label="tr('Фильтр по проекту')"><SelectValue /></SelectTrigger>
       <SelectContent>
-        <SelectItem value="all">Все проекты</SelectItem>
+        <SelectItem value="all">{{ tr('Все проекты') }}</SelectItem>
         <SelectItem v-for="p in uniqueProjects" :key="p.id" :value="String(p.id)">{{ p.name }}</SelectItem>
       </SelectContent>
     </Select>
     <Select v-if="uniqueAuthors.length || truncated" v-model="filterAuthor" @update:open="prepareToolbarFilters">
-      <SelectTrigger class="h-9 w-auto min-w-fit max-w-[220px]" aria-label="Фильтр по постановщику"><SelectValue /></SelectTrigger>
+      <SelectTrigger class="h-9 w-auto min-w-fit max-w-[220px]" :aria-label="tr('Фильтр по постановщику')"><SelectValue /></SelectTrigger>
       <SelectContent>
-        <SelectItem value="all">Постановщик: все</SelectItem>
+        <SelectItem value="all">{{ tr('Постановщик: все') }}</SelectItem>
         <SelectItem v-for="a in uniqueAuthors" :key="a.id" :value="String(a.id)">{{ a.name }}</SelectItem>
       </SelectContent>
     </Select>
     <!-- Фильтры линии ТП и канала — только для обращений -->
     <Select v-if="props.objectTypeKey === 'ticket'" v-model="filterSupportLine" @update:open="prepareToolbarFilters">
-      <SelectTrigger class="h-9 w-auto min-w-fit max-w-[200px]" aria-label="Линия ТП" data-test="ticket-filter-line">
+      <SelectTrigger class="h-9 w-auto min-w-fit max-w-[200px]" :aria-label="tr('Линия ТП')" data-test="ticket-filter-line">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="all">Все линии</SelectItem>
-        <SelectItem value="l1">1-я линия</SelectItem>
-        <SelectItem value="l2">2-я линия</SelectItem>
+        <SelectItem value="all">{{ tr('Все линии') }}</SelectItem>
+        <SelectItem value="l1">{{ tr('1-я линия') }}</SelectItem>
+        <SelectItem value="l2">{{ tr('2-я линия') }}</SelectItem>
       </SelectContent>
     </Select>
     <Select v-if="props.objectTypeKey === 'ticket'" v-model="filterChannel" @update:open="prepareToolbarFilters">
-      <SelectTrigger class="h-9 w-auto min-w-fit max-w-[200px]" aria-label="Канал обращения" data-test="ticket-filter-channel">
+      <SelectTrigger class="h-9 w-auto min-w-fit max-w-[200px]" :aria-label="tr('Канал обращения')" data-test="ticket-filter-channel">
         <SelectValue />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem value="all">Все каналы</SelectItem>
-        <SelectItem value="email">Почта</SelectItem>
+        <SelectItem value="all">{{ tr('Все каналы') }}</SelectItem>
+        <SelectItem value="email">{{ tr('Почта') }}</SelectItem>
         <SelectItem value="telegram">Telegram</SelectItem>
         <SelectItem value="whatsapp">WhatsApp</SelectItem>
         <SelectItem value="max">MAX</SelectItem>
-        <SelectItem value="phone">Звонок</SelectItem>
+        <SelectItem value="phone">{{ tr('Звонок') }}</SelectItem>
       </SelectContent>
     </Select>
     <!-- Обращениям приоритет никто не ставит: фильтр ничего не отбирал (AVA-61414). -->
     <Select v-if="props.objectTypeKey !== 'ticket'" v-model="filterPriority" @update:open="prepareToolbarFilters">
-      <SelectTrigger class="h-9 w-auto min-w-fit max-w-[200px]" aria-label="Фильтр по приоритету"><SelectValue /></SelectTrigger>
+      <SelectTrigger class="h-9 w-auto min-w-fit max-w-[200px]" :aria-label="tr('Фильтр по приоритету')"><SelectValue /></SelectTrigger>
       <SelectContent>
-        <SelectItem value="all">Приоритет: все</SelectItem>
+        <SelectItem value="all">{{ tr('Приоритет: все') }}</SelectItem>
         <SelectItem v-for="(label, key) in PRIORITY_LABELS" :key="key" :value="key">{{ label }}</SelectItem>
       </SelectContent>
     </Select>
     <Select v-if="uniqueTags.length || truncated" v-model="filterTag" @update:open="prepareToolbarFilters">
-      <SelectTrigger class="h-9 w-auto min-w-fit max-w-[200px]" aria-label="Фильтр по тегу"><SelectValue /></SelectTrigger>
+      <SelectTrigger class="h-9 w-auto min-w-fit max-w-[200px]" :aria-label="tr('Фильтр по тегу')"><SelectValue /></SelectTrigger>
       <SelectContent>
-        <SelectItem value="all">Любой тег</SelectItem>
+        <SelectItem value="all">{{ tr('Любой тег') }}</SelectItem>
         <SelectItem v-for="t in uniqueTags" :key="t" :value="t">{{ t }}</SelectItem>
       </SelectContent>
     </Select>
     <Select v-if="typeHasDue || truncated" v-model="filterDue" @update:open="prepareToolbarFilters">
-      <SelectTrigger class="h-9 w-auto min-w-fit max-w-[200px]" aria-label="Фильтр по сроку"><SelectValue /></SelectTrigger>
+      <SelectTrigger class="h-9 w-auto min-w-fit max-w-[200px]" :aria-label="tr('Фильтр по сроку')"><SelectValue /></SelectTrigger>
       <SelectContent>
-        <SelectItem value="all">Любой срок</SelectItem>
-        <SelectItem value="overdue">Просроченные</SelectItem>
-        <SelectItem value="today">Сегодня</SelectItem>
-        <SelectItem value="week">Эта неделя</SelectItem>
-        <SelectItem value="none">Без срока</SelectItem>
+        <SelectItem value="all">{{ tr('Любой срок') }}</SelectItem>
+        <SelectItem value="overdue">{{ tr('Просроченные') }}</SelectItem>
+        <SelectItem value="today">{{ tr('Сегодня') }}</SelectItem>
+        <SelectItem value="week">{{ tr('Эта неделя') }}</SelectItem>
+        <SelectItem value="none">{{ tr('Без срока') }}</SelectItem>
       </SelectContent>
     </Select>
 
@@ -2411,7 +2412,7 @@ function setFormTeam(v: unknown) {
       <div
         v-if="hasLifeToggle"
         role="group"
-        aria-label="Статус записей"
+        :aria-label="tr('Статус записей')"
         class="flex flex-wrap items-center gap-0.5 rounded-lg border border-[var(--v5b-segment-track-border)] bg-[var(--v5b-segment-track-bg)] p-0.5"
       >
         <Button
@@ -2434,11 +2435,10 @@ function setFormTeam(v: unknown) {
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
           <Button variant="outline" size="sm" class="h-9">
-            <Columns3 class="size-4" /> Колонки
-          </Button>
+            <Columns3 class="size-4" /> {{ tr('Колонки') }} </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="max-h-96 w-64 overflow-y-auto">
-          <DropdownMenuLabel>Показывать столбцы</DropdownMenuLabel>
+          <DropdownMenuLabel>{{ tr('Показывать столбцы') }}</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             v-for="col in columnCatalog"
@@ -2452,11 +2452,11 @@ function setFormTeam(v: unknown) {
       </DropdownMenu>
 
       <div class="flex max-w-full items-center gap-2">
-        <span class="shrink-0 text-xs text-muted-foreground">Группировка</span>
+        <span class="shrink-0 text-xs text-muted-foreground">{{ tr('Группировка') }}</span>
         <Select :model-value="groupBy" @update:model-value="setGroupBy($event as GroupAxis)">
-          <SelectTrigger class="h-9 w-auto min-w-[11rem] max-w-full" aria-label="Группировка"><SelectValue>{{ axisLabel(groupBy) }}</SelectValue></SelectTrigger>
+          <SelectTrigger class="h-9 w-auto min-w-[11rem] max-w-full" :aria-label="tr('Группировка')"><SelectValue>{{ axisLabel(groupBy) }}</SelectValue></SelectTrigger>
           <SelectContent>
-            <SelectItem value="none">Без группировки</SelectItem>
+            <SelectItem value="none">{{ tr('Без группировки') }}</SelectItem>
             <SelectItem
               v-for="a in GROUP_AXES" :key="a"
               :value="a"
@@ -2473,33 +2473,28 @@ function setFormTeam(v: unknown) {
 
     <div class="flex w-full items-center gap-2">
       <Badge v-if="filteredRows.length !== rows.length" variant="secondary" class="font-normal">
-        {{ filteredRows.length }} из {{ rows.length }}
+        {{ filteredRows.length }} {{ tr('из') }} {{ rows.length }}
       </Badge>
       <Badge
         v-if="groupBy !== 'none' && groupedRowCount > filteredRows.length"
         variant="secondary"
         class="font-normal"
-        :title="'Запись с несколькими исполнителями показана в группе каждого из них — поэтому строк больше, чем записей.'"
-      >
-        строк {{ groupedRowCount }}: у записей несколько исполнителей
-      </Badge>
+        :title="tr('Запись с несколькими исполнителями показана в группе каждого из них — поэтому строк больше, чем записей.')"
+      > {{ tr('строк') }} {{ groupedRowCount }}{{ tr(': у записей несколько исполнителей') }} </Badge>
       <Badge
         v-if="truncated || total > rows.length"
         variant="secondary"
         class="gap-1 font-normal text-status-warning-fg"
         :title="truncationNote"
-      >
-        показаны первые {{ rows.length }} из {{ total }}
+      > {{ tr('показаны первые') }} {{ rows.length }} {{ tr('из') }} {{ total }}
       </Badge>
       <Button v-if="truncated && !loading" variant="outline" size="sm" class="h-7 px-2" :disabled="loadingMore" @click="loadMore()">
-        {{ loadingMore ? 'Загружаем…' : 'Загрузить ещё' }}
+        {{ loadingMore ? tr('Загружаем…') : tr('Загрузить ещё') }}
       </Button>
-      <span v-if="truncated && (clientFiltersActive || localSortOnly)" role="status" class="text-xs text-status-warning-fg">
-        Фильтры, сортировка и CSV — по загруженной части списка. {{ loadingMore ? 'Догружаем записи…' : 'Догрузите список или сузьте отбор слева.' }}
+      <span v-if="truncated && (clientFiltersActive || localSortOnly)" role="status" class="text-xs text-status-warning-fg"> {{ tr('Фильтры, сортировка и CSV — по загруженной части списка.') }} {{ loadingMore ? tr('Догружаем записи…') : tr('Догрузите список или сузьте отбор слева.') }}
       </span>
       <Button v-if="hasActiveFilters" variant="ghost" size="sm" class="h-7 px-2 text-muted-foreground" @click="resetFilters">
-        <X class="size-3.5" /> Сбросить
-      </Button>
+        <X class="size-3.5" /> {{ tr('Сбросить') }} </Button>
     </div>
   </div>
 
@@ -2507,57 +2502,53 @@ function setFormTeam(v: unknown) {
   <Toolbar
     v-if="canSelect && selectedCount > 0"
     variant="selection"
-    aria-label="Массовые действия с выбранными записями"
+    :aria-label="tr('Массовые действия с выбранными записями')"
     class="mb-3 px-3 py-2"
   >
-    <span class="text-sm font-medium">Выбрано {{ selectedCount }}</span>
+    <span class="text-sm font-medium">{{ tr('Выбрано') }} {{ selectedCount }}</span>
     <Badge variant="secondary" class="font-normal">{{ pluralRecords(selectedCount) }}</Badge>
     <div class="flex-1"></div>
 
     <!-- взять выбранные обращения: у всех сотрудников (AVA-61486) -->
     <Button v-if="isTicketList" type="button" variant="default" size="sm" :disabled="bulkBusy || !bulkTakeIds.length" :title="bulkTakeTitle" @click="bulkTake">
-      <Loader2 v-if="bulkBusy" class="animate-spin" /><Hand v-else />Взять {{ bulkTakeIds.length }}
+      <Loader2 v-if="bulkBusy" class="animate-spin" /><Hand v-else />{{ tr('Взять') }} {{ bulkTakeIds.length }}
     </Button>
     <Button
       v-if="isTicketList" type="button" size="sm" variant="destructive-soft" :disabled="bulkBusy || !bulkSpamIds.length"
-      :title="bulkSpamIds.length ? 'Реклама или рассылка: закрыть, и письма отправителей больше не станут обращениями' : 'Из выбранных закрыть нечего: они закрыты или их ведёт другой'"
+      :title="bulkSpamIds.length ? tr('Реклама или рассылка: закрыть, и письма отправителей больше не станут обращениями') : tr('Из выбранных закрыть нечего: они закрыты или их ведёт другой')"
       @click="bulkSpam"
     >
-      <MailWarning />Спам {{ bulkSpamIds.length }}
+      <MailWarning />{{ tr('Спам') }} {{ bulkSpamIds.length }}
     </Button>
 
     <!-- сменить статус -->
     <div v-if="canBulk && meta?.statuses.length" class="flex items-center gap-1.5">
       <GlassIcon name="tag" :size="17" />
       <Select v-model="bulkStatus" :disabled="bulkBusy">
-        <SelectTrigger aria-label="Сменить статус выбранных записей" class="h-9 w-44"><SelectValue placeholder="Сменить статус…" /></SelectTrigger>
+        <SelectTrigger :aria-label="tr('Сменить статус выбранных записей')" class="h-9 w-44"><SelectValue :placeholder="tr('Сменить статус…')" /></SelectTrigger>
         <SelectContent>
           <SelectItem v-for="s in pickableStatuses(meta!.statuses)" :key="s.key" :value="s.key">{{ s.name }}</SelectItem>
         </SelectContent>
       </Select>
-      <Button type="button" variant="default" size="sm" :disabled="bulkBusy || !bulkStatus" @click="bulkChangeStatus">Применить</Button>
+      <Button type="button" variant="default" size="sm" :disabled="bulkBusy || !bulkStatus" @click="bulkChangeStatus">{{ tr('Применить') }}</Button>
     </div>
 
     <!-- удалить -->
     <Button v-if="canBulk" type="button" variant="destructive" size="sm" :disabled="bulkBusy" @click="bulkDelete">
-      <GlassIcon name="trash" :size="17" /> {{ bulkCanDelete ? 'Удалить' : 'На удаление' }}
+      <GlassIcon name="trash" :size="17" /> {{ bulkCanDelete ? tr('Удалить') : tr('На удаление') }}
     </Button>
 
     <!-- снять выбор -->
     <Button type="button" variant="ghost" size="sm" class="text-muted-foreground" :disabled="bulkBusy" @click="clearSelection">
-      <X class="size-4" /> Снять выбор
-    </Button>
+      <X class="size-4" /> {{ tr('Снять выбор') }} </Button>
   </Toolbar>
 
   <div
     v-if="props.objectTypeKey === 'contract' && lifePreset === 'open' && (contractTermCounts.expired || contractTermCounts.missing)"
     class="mb-3 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning-fg"
-  >
-    Действующие по статусу Planfix: {{ openRows.length }}.
-    <span v-if="contractTermCounts.expired">С истёкшей датой окончания: {{ contractTermCounts.expired }} — помечены в списке «истёк».</span>
-    <span v-if="contractTermCounts.missing">Без даты окончания: {{ contractTermCounts.missing }}.</span>
-    Условия таких договоров нужно проверить перед автоматическим выставлением счетов.
-  </div>
+  > {{ tr('Действующие по статусу Planfix:') }} {{ openRows.length }}.
+    <span v-if="contractTermCounts.expired">{{ tr('С истёкшей датой окончания:') }} {{ contractTermCounts.expired }} {{ tr('— помечены в списке «истёк».') }}</span>
+    <span v-if="contractTermCounts.missing">{{ tr('Без даты окончания:') }} {{ contractTermCounts.missing }}.</span> {{ tr('Условия таких договоров нужно проверить перед автоматическим выставлением счетов.') }} </div>
 
   <div
     v-if="error"
@@ -2567,9 +2558,7 @@ function setFormTeam(v: unknown) {
   >
     <span>{{ error }}</span>
     <Button type="button" variant="outline" size="sm" :disabled="loading" @click="load">
-      <RefreshCw class="size-3.5" :class="loading ? 'animate-spin' : ''" />
-      Повторить
-    </Button>
+      <RefreshCw class="size-3.5" :class="loading ? 'animate-spin' : ''" /> {{ tr('Повторить') }} </Button>
   </div>
 
   <div ref="listBox" v-else class="min-h-0 flex-1 overflow-auto rounded-card border bg-card shadow-card" @scroll="onListScroll">
@@ -2579,7 +2568,7 @@ function setFormTeam(v: unknown) {
           <TableHead v-if="canSelect" class="w-10">
             <Checkbox
               :model-value="headerChecked"
-              aria-label="Выбрать все"
+              :aria-label="tr('Выбрать все')"
               @update:model-value="toggleSelectAll"
             />
           </TableHead>
@@ -2595,7 +2584,7 @@ function setFormTeam(v: unknown) {
               size="xs"
               class="h-auto min-h-6 w-full justify-start gap-1 border-0 p-0 text-left text-inherit hover:bg-transparent hover:text-foreground active:bg-transparent focus-visible:focus-ring-inset motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
               :class="col.align === 'right' ? 'justify-end' : ''"
-              :title="`Сортировать по «${col.title}»`"
+              :title="tr('Сортировать по «{v0}»', { v0: col.title })"
               @click="toggleSort(col.key)"
             >
               <span class="truncate">{{ col.title }}</span>
@@ -2612,7 +2601,7 @@ function setFormTeam(v: unknown) {
             <span
               class="absolute inset-y-0 z-10 w-2 cursor-col-resize"
               :class="col.key === columns[columns.length - 1]?.key ? 'right-0' : '-right-1'"
-              title="Потяните, чтобы изменить ширину"
+              :title="tr('Потяните, чтобы изменить ширину')"
               @pointerdown="startResize($event, col)"
             ></span>
           </TableHead>
@@ -2656,8 +2645,7 @@ function setFormTeam(v: unknown) {
                 @click="toggleFold(item.groupKey)"
               >
                 <ChevronRight class="size-3.5" />
-                {{ props.objectTypeKey === 'contract' ? 'Остальные договоры' : 'Завершённые' }} · {{ item.count }} · показать
-              </Button>
+                {{ props.objectTypeKey === 'contract' ? tr('Остальные договоры') : tr('Завершённые') }} · {{ item.count }} {{ tr('· показать') }} </Button>
             </TableCell>
           </TableRow>
 
@@ -2673,7 +2661,7 @@ function setFormTeam(v: unknown) {
             <TableCell v-if="canSelect" class="w-10 border-r border-border/40">
               <Checkbox
                 :model-value="isSelected(item.row.id)"
-                :aria-label="`Выбрать запись #${item.row.id}`"
+                :aria-label="tr('Выбрать запись #{v0}', { v0: item.row.id })"
                 @update:model-value="toggleSelect(item.row.id, $event === true)"
               />
             </TableCell>
@@ -2713,7 +2701,7 @@ function setFormTeam(v: unknown) {
                 v-if="col.key === 'id'"
                 :href="recordPath(item.row.id)"
                 class="inline-flex min-h-6 max-w-full items-center rounded-md border border-border bg-muted/50 px-1.5 py-0.5 font-mono text-xs tabular-nums text-foreground transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
-                :title="`Открыть запись #${item.row.id}`"
+                :title="tr('Открыть запись #{v0}', { v0: item.row.id })"
                 @click.stop="onRowLinkClick($event, item.row)"
               >
                 <span class="truncate">{{ stampText(item.row) }}</span>
@@ -2726,7 +2714,7 @@ function setFormTeam(v: unknown) {
                 variant="link"
                 size="xs"
                 class="h-auto min-h-6 w-full justify-start p-0 text-left text-sm font-normal"
-                :title="`Открыть контрагента: ${item.row.counterpartyName ?? ''}`"
+                :title="tr('Открыть контрагента: {v0}', { v0: item.row.counterpartyName ?? '' })"
                 @click.stop="openRecordId(item.row.counterpartyId)"
               ><span class="truncate">{{ cellText(item.row, col) }}</span></Button>
 
@@ -2737,14 +2725,14 @@ function setFormTeam(v: unknown) {
                     class="flex shrink-0"
                     role="img"
                     :style="{ color: ticketChannel(item.row)!.color }"
-                    :title="`Канал: ${ticketChannel(item.row)!.label}`"
-                    :aria-label="`Канал: ${ticketChannel(item.row)!.label}`"
+                    :title="tr('Канал: {v0}', { v0: ticketChannel(item.row)!.label })"
+                    :aria-label="tr('Канал: {v0}', { v0: ticketChannel(item.row)!.label })"
                   ><component :is="ticketChannel(item.row)!.icon" class="size-4" aria-hidden="true" /></span>
                   <a
                     v-if="!idColumnShown"
                     :href="recordPath(item.row.id)"
                     class="inline-flex min-h-6 shrink-0 items-center font-mono text-xs tabular-nums text-muted-foreground hover:text-primary"
-                    :title="`Открыть обращение №${item.row.id}`"
+                    :title="tr('Открыть обращение №{v0}', { v0: item.row.id })"
                     @click="onRowLinkClick($event, item.row)"
                   >№{{ item.row.id }}</a>
                 </template>
@@ -2768,12 +2756,12 @@ function setFormTeam(v: unknown) {
                   v-if="contractTermIssue(item.row) === 'expired'"
                   class="shrink-0 rounded bg-[var(--tone-danger-bg)] px-1.5 text-xs font-medium text-[var(--tone-danger-fg)]"
                   :title="expiredTitle(item.row)"
-                >истёк</span>
+                >{{ tr('истёк') }}</span>
                 <span
                   v-if="item.row.deleteRequestedAt"
                   class="shrink-0 rounded bg-[var(--tone-danger-bg)] px-1.5 text-xs font-medium text-[var(--tone-danger-fg)]"
                   :title="deleteRequestTitle(item.row)"
-                >на удаление</span>
+                >{{ tr('на удаление') }}</span>
               </span>
 
               <!-- Ничьё обращение: вместо пустой ячейки — «Взять» (AVA-61414). -->
@@ -2783,9 +2771,9 @@ function setFormTeam(v: unknown) {
                 size="sm"
                 class="h-7 px-2"
                 :disabled="takingId != null || bulkBusy"
-                :aria-label="`Взять обращение №${item.row.id}`"
+                :aria-label="tr('Взять обращение №{v0}', { v0: item.row.id })"
                 @click.stop="takeRow(item.row)"
-              ><Loader2 v-if="takingId === item.row.id" class="animate-spin" /><Hand v-else />Взять</Button>
+              ><Loader2 v-if="takingId === item.row.id" class="animate-spin" /><Hand v-else />{{ tr('Взять') }}</Button>
 
               <span v-else-if="col.key === 'assignees'" class="flex items-center gap-1 overflow-hidden">
                 <span class="truncate">{{ cellText(item.row, col) }}</span>
@@ -2814,15 +2802,15 @@ function setFormTeam(v: unknown) {
                 v-else-if="col.key === 'answerBy' && isTicketSlaPaused(item.row)"
                 variant="secondary"
                 class="h-6 border-transparent px-2 text-xs font-medium text-muted-foreground"
-                :title="item.row.slaDeadlineAt ? `SLA на паузе (прежний срок: ${stampLabel(item.row.slaDeadlineAt)})` : 'SLA на паузе'"
-              >На паузе</Badge>
+                :title="item.row.slaDeadlineAt ? tr('SLA на паузе (прежний срок: {v0})', { v0: stampLabel(item.row.slaDeadlineAt) }) : tr('SLA на паузе')"
+              >{{ tr('На паузе') }}</Badge>
 
               <!-- Срок ответа остатком: «через 25 мин», «просрочен 2 дн»; дата — в подсказке (AVA-61419). -->
               <span
                 v-else-if="col.key === 'answerBy' && ticketDeadline(item.row)"
                 class="tabular-nums"
                 :class="DEADLINE_TONE[ticketDeadline(item.row)!.tone]"
-                :title="item.row.slaDeadlineAt ? `Ответить до ${stampLabel(item.row.slaDeadlineAt)}` : 'SLA на паузе'"
+                :title="item.row.slaDeadlineAt ? tr('Ответить до {v0}', { v0: stampLabel(item.row.slaDeadlineAt) }) : tr('SLA на паузе')"
               >{{ ticketDeadline(item.row)!.text }}</span>
 
               <!-- Клиент обращения и быстрая связь с ним: ответ письмом или звонок (AVA-61486). -->
@@ -2844,7 +2832,7 @@ function setFormTeam(v: unknown) {
                 />
                 <CallButton v-else-if="callPhoneOf(item.row)" :record-id="item.row.id" :phone="callPhoneOf(item.row)!" compact notify />
                 <span v-else-if="item.row.ticketReply?.reason" class="shrink-0 text-xs text-muted-foreground"
-                  :title="item.row.ticketReply.reason" :aria-label="item.row.ticketReply.reason">Ответ недоступен</span>
+                  :title="item.row.ticketReply.reason" :aria-label="item.row.ticketReply.reason">{{ tr('Ответ недоступен') }}</span>
               </span>
 
               <span
@@ -2861,8 +2849,7 @@ function setFormTeam(v: unknown) {
         <tr v-if="virtualWindow.bottom > 0" :style="{ height: virtualWindow.bottom + 'px' }" aria-hidden="true"><td :colspan="totalCols"></td></tr>
         <TableEmpty v-if="!filteredRows.length && loading" :colspan="totalCols">
           <span class="inline-flex items-center gap-2 text-muted-foreground" role="status">
-            <RefreshCw class="size-4 animate-spin" /> Загружаем…
-          </span>
+            <RefreshCw class="size-4 animate-spin" /> {{ tr('Загружаем…') }} </span>
         </TableEmpty>
         <TableEmpty v-if="!filteredRows.length && !loading" :colspan="totalCols">
           <!-- Фильтр объясняем первым: при включённых условиях (включая серверный
@@ -2871,30 +2858,30 @@ function setFormTeam(v: unknown) {
           <template v-if="hasActiveFilters">
             <div class="mx-auto flex max-w-sm flex-col items-center gap-2.5 py-10 text-center" data-test="empty-filtered">
               <div class="space-y-1">
-                <p class="text-sm font-medium text-foreground">Ничего не найдено</p>
+                <p class="text-sm font-medium text-foreground">{{ tr('Ничего не найдено') }}</p>
                 <p class="text-xs text-muted-foreground">
-                  <template v-if="rows.length">Под выбранные условия не подошла ни одна запись из {{ rows.length }}.</template>
-                  <template v-else>По текущему запросу и фильтрам записей не нашлось.</template>
+                  <template v-if="rows.length">{{ tr('Под выбранные условия не подошла ни одна запись из') }} {{ rows.length }}.</template>
+                  <template v-else>{{ tr('По текущему запросу и фильтрам записей не нашлось.') }}</template>
                 </p>
               </div>
-              <Button variant="outline" size="sm" class="mt-1" @click="resetFilters">Сбросить фильтры</Button>
+              <Button variant="outline" size="sm" class="mt-1" @click="resetFilters">{{ tr('Сбросить фильтры') }}</Button>
             </div>
           </template>
           <!-- Пресет отбирает сервер: строк нет, а сколько всего — знают
                только числа по пресетам. -->
           <template v-else-if="lifePreset === 'open' && (presetCounts?.all ?? 0) > 0">
-            <template v-if="props.objectTypeKey === 'contract'">Действующих договоров нет — остальные {{ presetCounts?.all }} доступны в разделе «Все».</template>
-            <template v-else>Активных записей нет — все {{ presetCounts?.all }} завершены.</template>
-            <Button type="button" variant="link" size="xs" class="ml-1 h-auto p-0 text-sm font-normal" @click="lifePreset = 'all'">Показать все</Button>
+            <template v-if="props.objectTypeKey === 'contract'">{{ tr('Действующих договоров нет — остальные') }} {{ presetCounts?.all }} {{ tr('доступны в разделе «Все».') }}</template>
+            <template v-else>{{ tr('Активных записей нет — все') }} {{ presetCounts?.all }} {{ tr('завершены.') }}</template>
+            <Button type="button" variant="link" size="xs" class="ml-1 h-auto p-0 text-sm font-normal" @click="lifePreset = 'all'">{{ tr('Показать все') }}</Button>
           </template>
           <template v-else>
             <div class="mx-auto flex max-w-sm flex-col items-center gap-2.5 py-12 text-center">
               <GlassIcon :name="glassIconForKey(props.objectTypeKey, 'inbox')" :size="52" class="mb-0.5" />
               <div class="space-y-1">
-                <p class="text-sm font-medium text-foreground">Записей пока нет</p>
-                <p class="text-xs text-muted-foreground">Создайте первую запись или выберите другой фильтр в панели слева.</p>
+                <p class="text-sm font-medium text-foreground">{{ tr('Записей пока нет') }}</p>
+                <p class="text-xs text-muted-foreground">{{ tr('Создайте первую запись или выберите другой фильтр в панели слева.') }}</p>
               </div>
-              <Button size="sm" class="mt-1" @click="startCreate"><GlassIcon name="plus" :size="17" /> Создать</Button>
+              <Button size="sm" class="mt-1" @click="startCreate"><GlassIcon name="plus" :size="17" /> {{ tr('Создать') }}</Button>
             </div>
           </template>
         </TableEmpty>
@@ -2916,7 +2903,7 @@ function setFormTeam(v: unknown) {
   <div v-else class="flex min-h-0 w-[300px] shrink-0 flex-col border-r border-border bg-card">
     <div class="flex shrink-0 items-center gap-2 border-b border-border px-3 py-2.5">
       <h2 v-if="meta" class="min-w-0 flex-1 truncate text-sm font-semibold">{{ meta.name }}</h2>
-      <span v-else class="h-5 min-w-0 flex-1 animate-pulse rounded bg-skeleton" aria-label="Загрузка" />
+      <span v-else class="h-5 min-w-0 flex-1 animate-pulse rounded bg-skeleton" :aria-label="tr('Загрузка')" />
       <!-- Общее число известно с первой же страницы: «/ 7180» рядом с
            загруженными, а не «2000», будто это и есть все записи. -->
       <Badge
@@ -2930,8 +2917,8 @@ function setFormTeam(v: unknown) {
         variant="ghost"
         size="icon-xs"
         class="text-muted-foreground hover:text-foreground"
-        title="Создать запись"
-        aria-label="Создать запись"
+        :title="tr('Создать запись')"
+        :aria-label="tr('Создать запись')"
         @click="startCreate"
       ><GlassIcon name="plus" :size="16" /></Button>
     </div>
@@ -2963,8 +2950,7 @@ function setFormTeam(v: unknown) {
           @click="toggleFold(item.groupKey)"
         >
           <ChevronRight class="size-3 shrink-0" />
-          {{ props.objectTypeKey === 'contract' ? 'Остальные договоры' : 'Завершённые' }} · {{ item.count }} · показать
-        </Button>
+          {{ props.objectTypeKey === 'contract' ? tr('Остальные договоры') : tr('Завершённые') }} · {{ item.count }} {{ tr('· показать') }} </Button>
 
         <!--
           строка записи: заголовок + первое различающее значение и дата.
@@ -3004,12 +2990,12 @@ function setFormTeam(v: unknown) {
                 v-if="contractTermIssue(item.row) === 'expired'"
                 class="shrink-0 rounded bg-[var(--tone-danger-bg)] px-1 text-xs font-medium text-[var(--tone-danger-fg)]"
                 :title="expiredTitle(item.row)"
-              >истёк</span>
+              >{{ tr('истёк') }}</span>
               <span
                 v-if="item.row.deleteRequestedAt"
                 class="shrink-0 rounded bg-[var(--tone-danger-bg)] px-1 text-xs font-medium text-[var(--tone-danger-fg)]"
                 :title="deleteRequestTitle(item.row)"
-              >на удаление</span>
+              >{{ tr('на удаление') }}</span>
               <span
                 v-if="!isTicketList && shortDate(item.row.dueAt ?? item.row.startAt)"
                 class="shrink-0 text-xs tabular-nums"
@@ -3021,13 +3007,13 @@ function setFormTeam(v: unknown) {
             <!-- Строка не шире ячейки: «ждёт …» и «просрочен …» вместе не помещались рядом с «Взять»
                  и наезжали на кнопку. Срок ответа важнее — он цел, ожидание обрезается. -->
             <span v-if="isTicketList && railHasCaption(item.row)" class="mt-0.5 flex min-w-0 items-center gap-1 overflow-hidden text-xs text-muted-foreground" data-test="rail-ticket-caption">
-              <span v-if="waitingText(item.row)" class="min-w-0 truncate" :title="`Клиент ждёт ${waitingText(item.row)}`">ждёт {{ waitingText(item.row) }}</span>
+              <span v-if="waitingText(item.row)" class="min-w-0 truncate" :title="tr('Клиент ждёт {v0}', { v0: waitingText(item.row) })">{{ tr('ждёт') }} {{ waitingText(item.row) }}</span>
               <template v-if="ticketDeadline(item.row)">
                 <span v-if="waitingText(item.row)" class="shrink-0" aria-hidden="true">·</span>
                 <span
                   class="shrink-0 tabular-nums"
                   :class="DEADLINE_TONE[ticketDeadline(item.row)!.tone]"
-                  :title="item.row.slaDeadlineAt ? `Ответить до ${stampLabel(item.row.slaDeadlineAt)}` : 'SLA на паузе'"
+                  :title="item.row.slaDeadlineAt ? tr('Ответить до {v0}', { v0: stampLabel(item.row.slaDeadlineAt) }) : tr('SLA на паузе')"
                 >{{ ticketDeadline(item.row)!.text }}</span>
               </template>
               <template v-if="railSubtitle(item.row)">
@@ -3047,30 +3033,29 @@ function setFormTeam(v: unknown) {
           size="sm"
           class="my-auto mr-2 h-7 shrink-0 px-2"
           :disabled="takingId != null || bulkBusy"
-          :aria-label="`Взять обращение №${item.row.id}`"
+          :aria-label="tr('Взять обращение №{v0}', { v0: item.row.id })"
           @click="takeRow(item.row)"
-        ><Loader2 v-if="takingId === item.row.id" class="animate-spin" /><Hand v-else />Взять</Button>
+        ><Loader2 v-if="takingId === item.row.id" class="animate-spin" /><Hand v-else />{{ tr('Взять') }}</Button>
         </div>
       </template>
 
       <div v-if="!filteredRows.length && !loading" class="px-3 py-8 text-center text-sm text-muted-foreground">
         <template v-if="hasActiveFilters">
-          <p class="font-medium text-foreground">Ничего не найдено</p>
-          <Button variant="outline" size="sm" class="mt-2" @click="resetFilters">Сбросить фильтры</Button>
+          <p class="font-medium text-foreground">{{ tr('Ничего не найдено') }}</p>
+          <Button variant="outline" size="sm" class="mt-2" @click="resetFilters">{{ tr('Сбросить фильтры') }}</Button>
         </template>
         <template v-else-if="lifePreset === 'open' && (presetCounts?.all ?? 0) > 0">
-          {{ props.objectTypeKey === 'contract' ? 'Действующих договоров нет' : 'Активных записей нет' }}
-          <Button type="button" variant="link" size="xs" class="mt-2 h-auto min-h-6 w-full p-0 text-xs font-normal" @click="lifePreset = 'all'">
-            Показать все ({{ presetCounts?.all }})
+          {{ props.objectTypeKey === 'contract' ? tr('Действующих договоров нет') : tr('Активных записей нет') }}
+          <Button type="button" variant="link" size="xs" class="mt-2 h-auto min-h-6 w-full p-0 text-xs font-normal" @click="lifePreset = 'all'"> {{ tr('Показать все (') }}{{ presetCounts?.all }})
           </Button>
         </template>
-        <template v-else>Записей нет</template>
+        <template v-else>{{ tr('Записей нет') }}</template>
       </div>
     </div>
     <div v-if="truncated" class="shrink-0 border-t border-border p-2">
-      <p v-if="clientFiltersActive || localSortOnly" role="status" class="mb-2 text-xs text-status-warning-fg">Фильтры, сортировка и CSV — по загруженной части списка.</p>
+      <p v-if="clientFiltersActive || localSortOnly" role="status" class="mb-2 text-xs text-status-warning-fg">{{ tr('Фильтры, сортировка и CSV — по загруженной части списка.') }}</p>
       <Button variant="outline" size="sm" class="w-full" :disabled="loadingMore || loading" @click="loadMore()">
-        {{ loadingMore ? 'Загружаем…' : 'Загрузить ещё' }}
+        {{ loadingMore ? tr('Загружаем…') : tr('Загрузить ещё') }}
       </Button>
     </div>
   </div>
@@ -3091,12 +3076,12 @@ function setFormTeam(v: unknown) {
       @escape-key-down="onCreateDismiss"
       @interact-outside="onCreateDismiss"
     >
-      <DialogHeader><DialogTitle>Новая запись: {{ meta?.name }}</DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle>{{ tr('Новая запись:') }} {{ meta?.name }}</DialogTitle></DialogHeader>
       <form ref="createFormEl" class="flex flex-col gap-4" novalidate @submit.prevent="onCreateSubmit">
-        <p class="text-xs text-muted-foreground"><span class="text-destructive">*</span> — обязательно для заполнения</p>
+        <p class="text-xs text-muted-foreground"><span class="text-destructive">*</span> {{ tr('— обязательно для заполнения') }}</p>
         <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <div class="flex flex-col gap-1.5 sm:col-span-2">
-            <Label for="create-field-title">Название <span class="text-destructive" aria-hidden="true">*</span></Label>
+            <Label for="create-field-title">{{ tr('Название') }} <span class="text-destructive" aria-hidden="true">*</span></Label>
             <Input
               id="create-field-title"
               v-model="form.title"
@@ -3111,22 +3096,22 @@ function setFormTeam(v: unknown) {
             </p>
           </div>
           <div v-if="['contact','contract','deal'].includes(objectTypeKey)" class="flex flex-col gap-1.5">
-            <Label>{{ objectTypeKey === 'contact' ? 'Работает у' : 'Контрагент' }}</Label>
+            <Label>{{ objectTypeKey === 'contact' ? tr('Работает у') : tr('Контрагент') }}</Label>
             <CounterpartyPicker v-model="form.counterpartyId" @update:model-value="clearCreateFieldError('counterpartyId')" />
             <p v-if="createFieldErrors.counterpartyId" id="create-err-counterpartyId" class="text-xs text-destructive" role="alert">
               {{ createFieldErrors.counterpartyId }}
             </p>
           </div>
           <div v-if="teams.length" class="flex flex-col gap-1.5">
-            <Label>Команда</Label>
+            <Label>{{ tr('Команда') }}</Label>
             <Select :model-value="teamSelectValue()" @update:model-value="(v) => { setFormTeam(v); clearCreateFieldError('teamId'); }">
               <SelectTrigger
                 data-create-field="teamId"
                 :aria-invalid="Boolean(createFieldErrors.teamId) || undefined"
                 :aria-describedby="createFieldErrors.teamId ? 'create-err-teamId' : undefined"
-              ><SelectValue placeholder="— без команды —" /></SelectTrigger>
+              ><SelectValue :placeholder="tr('— без команды —')" /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="none">— без команды —</SelectItem>
+                <SelectItem value="none">{{ tr('— без команды —') }}</SelectItem>
                 <SelectItem v-for="t in teams" :key="t.id" :value="String(t.id)">{{ t.name }}</SelectItem>
               </SelectContent>
             </Select>
@@ -3138,7 +3123,7 @@ function setFormTeam(v: unknown) {
                иначе сервер отвергнет создание, а исправить будет негде. -->
           <template v-if="needsAssignee">
             <div class="flex flex-col gap-1.5">
-              <Label>Исполнитель <span class="text-destructive" aria-hidden="true">*</span></Label>
+              <Label>{{ tr('Исполнитель') }} <span class="text-destructive" aria-hidden="true">*</span></Label>
               <Select
                 :model-value="form.assigneeId == null ? '' : String(form.assigneeId)"
                 @update:model-value="(v) => { form.assigneeId = v ? Number(v) : null; clearCreateFieldError('assigneeId'); }"
@@ -3147,7 +3132,7 @@ function setFormTeam(v: unknown) {
                   data-create-field="assigneeId"
                   :aria-invalid="Boolean(createFieldErrors.assigneeId) || undefined"
                   :aria-describedby="createFieldErrors.assigneeId ? 'create-err-assigneeId' : undefined"
-                ><SelectValue placeholder="— выберите —" /></SelectTrigger>
+                ><SelectValue :placeholder="tr('— выберите —')" /></SelectTrigger>
                 <SelectContent>
                   <!-- Агенты — отдельной группой и первыми: они тоже исполнители -->
                   <SelectGroup v-for="g in staffGroups" :key="g.key">
@@ -3163,7 +3148,7 @@ function setFormTeam(v: unknown) {
               </p>
             </div>
             <div class="flex flex-col gap-1.5">
-              <Label for="create-field-dueAt">Срок <span class="text-destructive" aria-hidden="true">*</span></Label>
+              <Label for="create-field-dueAt">{{ tr('Срок') }} <span class="text-destructive" aria-hidden="true">*</span></Label>
               <Input
                 id="create-field-dueAt"
                 v-model="form.dueAt"
@@ -3182,7 +3167,7 @@ function setFormTeam(v: unknown) {
 
           <template v-if="creatingMeeting">
             <div class="flex flex-col gap-1.5">
-              <Label for="create-field-meeting-date">Дата начала <span class="text-destructive" aria-hidden="true">*</span></Label>
+              <Label for="create-field-meeting-date">{{ tr('Дата начала') }} <span class="text-destructive" aria-hidden="true">*</span></Label>
               <Input
                 id="create-field-meeting-date" v-model="meetingDate" type="date" data-create-field="startAt" aria-required="true"
                 :aria-invalid="Boolean(createFieldErrors.startAt) || undefined"
@@ -3194,7 +3179,7 @@ function setFormTeam(v: unknown) {
               </p>
             </div>
             <div v-if="!meetingAllDay" class="flex flex-col gap-1.5">
-              <Label for="create-field-meeting-time">Время начала <span class="text-destructive" aria-hidden="true">*</span></Label>
+              <Label for="create-field-meeting-time">{{ tr('Время начала') }} <span class="text-destructive" aria-hidden="true">*</span></Label>
               <Input
                 id="create-field-meeting-time" v-model="meetingTime" type="time" data-create-field="meetingTime" aria-required="true"
                 :aria-invalid="Boolean(createFieldErrors.meetingTime) || undefined"
@@ -3206,11 +3191,9 @@ function setFormTeam(v: unknown) {
               </p>
             </div>
             <div id="create-meeting-zone" class="text-xs text-muted-foreground sm:col-span-2" role="status">
-              <template v-if="meetingZone">Часовой пояс календаря — {{ meetingZone }}</template>
-              <template v-else-if="meetingZone === null">Загружаем часовой пояс календаря…</template>
-              <template v-else>
-                Не удалось загрузить часовой пояс календаря.
-                <Button type="button" variant="link" size="sm" @click="loadMeetingZone">Повторить</Button>
+              <template v-if="meetingZone">{{ tr('Часовой пояс календаря —') }} {{ meetingZone }}</template>
+              <template v-else-if="meetingZone === null">{{ tr('Загружаем часовой пояс календаря…') }}</template>
+              <template v-else> {{ tr('Не удалось загрузить часовой пояс календаря.') }} <Button type="button" variant="link" size="sm" @click="loadMeetingZone">{{ tr('Повторить') }}</Button>
               </template>
             </div>
           </template>
@@ -3229,7 +3212,7 @@ function setFormTeam(v: unknown) {
                 class="size-4 accent-primary"
                 @change="clearCreateFieldError(`data.${f.key}`)"
               />
-              <span class="text-muted-foreground">Да / нет</span>
+              <span class="text-muted-foreground">{{ tr('Да / нет') }}</span>
             </label>
             <Select
               v-else-if="f.type === 'list'"
@@ -3277,9 +3260,7 @@ function setFormTeam(v: unknown) {
               @update:model-value="clearCreateFieldError(`data.${f.key}`)"
             />
             <!-- composite-поля заполняются в карточке записи (набор подполей) -->
-            <p v-else-if="isCompositeType(f.type)" class="text-xs text-muted-foreground">
-              Заполняется в карточке после создания
-            </p>
+            <p v-else-if="isCompositeType(f.type)" class="text-xs text-muted-foreground"> {{ tr('Заполняется в карточке после создания') }} </p>
             <Input
               v-else
               :id="`create-field-${f.key}`"
@@ -3303,15 +3284,13 @@ function setFormTeam(v: unknown) {
           class="rounded-md border border-status-warning-border bg-status-warning-bg p-3 text-xs text-status-warning-fg"
           role="status"
         >
-          <p class="font-medium">Такая запись уже есть — откройте её вместо новой:</p>
+          <p class="font-medium">{{ tr('Такая запись уже есть — откройте её вместо новой:') }}</p>
           <div v-for="hit in createDup.hits.value" :key="hit.id" class="mt-1 flex items-center justify-between gap-2">
-            <span class="min-w-0 truncate">{{ hit.title }} · #{{ hit.id }}<template v-if="hit.inn"> · ИНН {{ hit.inn }}</template></span>
-            <Button type="button" variant="link" size="xs" class="h-auto shrink-0 p-0 text-xs font-normal" @click="openDuplicate(hit.id)">Открыть</Button>
+            <span class="min-w-0 truncate">{{ hit.title }} · #{{ hit.id }}<template v-if="hit.inn"> {{ tr('· ИНН') }} {{ hit.inn }}</template></span>
+            <Button type="button" variant="link" size="xs" class="h-auto shrink-0 p-0 text-xs font-normal" @click="openDuplicate(hit.id)">{{ tr('Открыть') }}</Button>
           </div>
           <label class="mt-2 flex items-start gap-2">
-            <input v-model="createDup.acknowledged.value" type="checkbox" class="mt-0.5" />
-            Это другая запись — всё равно создать
-          </label>
+            <input v-model="createDup.acknowledged.value" type="checkbox" class="mt-0.5" /> {{ tr('Это другая запись — всё равно создать') }} </label>
         </div>
         <div
           v-if="showCreateCloseConfirm"
@@ -3319,25 +3298,19 @@ function setFormTeam(v: unknown) {
           role="alert"
           data-test="create-close-confirm"
         >
-          <span>Есть несохранённые данные — закрыть без сохранения?</span>
+          <span>{{ tr('Есть несохранённые данные — закрыть без сохранения?') }}</span>
           <div class="flex items-center gap-2">
-            <Button type="button" variant="outline" size="sm" @click="showCreateCloseConfirm = false">
-              Остаться
-            </Button>
-            <Button type="button" variant="destructive" size="sm" @click="closeCreateDialog">
-              Закрыть без сохранения
-            </Button>
+            <Button type="button" variant="outline" size="sm" @click="showCreateCloseConfirm = false"> {{ tr('Остаться') }} </Button>
+            <Button type="button" variant="destructive" size="sm" @click="closeCreateDialog"> {{ tr('Закрыть без сохранения') }} </Button>
           </div>
         </div>
         <DialogFooter>
-          <Button type="button" variant="outline" @click="requestCloseCreate">Отмена</Button>
+          <Button type="button" variant="outline" @click="requestCloseCreate">{{ tr('Отмена') }}</Button>
           <Button
             type="submit"
             :disabled="createFlight.busy.value || (creatingMeeting && !meetingZone) || (createDup.hits.value.length > 0 && !createDup.acknowledged.value)"
           >
-            <Loader2 v-if="createFlight.busy.value" class="size-4 animate-spin" />
-            Создать
-          </Button>
+            <Loader2 v-if="createFlight.busy.value" class="size-4 animate-spin" /> {{ tr('Создать') }} </Button>
         </DialogFooter>
       </form>
     </DialogContent>

@@ -26,6 +26,7 @@ import {
   requireString,
   type McpTool,
 } from './args.js';
+import { t } from '@avateam/shared';
 
 /** Предел декодированного размера вложения через MCP: 5 МБ. */
 export const MCP_ATTACHMENT_MAX_BYTES = 5 * 1024 * 1024;
@@ -137,7 +138,7 @@ export function validateAttachmentInput(input: {
   }
   if (buffer.length > MCP_ATTACHMENT_MAX_BYTES) {
     const sizeMb = (buffer.length / (1024 * 1024)).toFixed(2);
-    throw new InvalidToolArgs(`Файл слишком большой (${sizeMb} МБ): максимальный размер вложения через MCP — 5 МБ`);
+    throw new InvalidToolArgs(t('Файл слишком большой ({v0} МБ): максимальный размер вложения через MCP — 5 МБ', { v0: sizeMb }));
   }
 
   return { filename, mimeType, buffer };

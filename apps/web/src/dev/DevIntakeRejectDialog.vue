@@ -10,8 +10,9 @@ import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import PersonAvatar from './PersonAvatar.vue';
-import { plural, relativeAge } from './intake-rows';
+import { relativeAge } from './intake-rows';
 import type { RunCheck } from './use-intake-reject';
+import { t, tp } from '@/i18n';
 
 export interface RejectSubmit {
   reasonKey: RejectReasonKey;
@@ -52,7 +53,7 @@ const closeGitlab = ref(true);
 const notifyAuthor = ref(true);
 const alsoRest = ref(false);
 
-const tasks = (n: number): string => `${n} ${plural(n, 'задачу', 'задачи', 'задач')}`;
+const tasks = (n: number): string => `${n} ${tp(n, ['задачу', 'задачи', 'задач'], ['task', 'tasks'])}`;
 const hasLink = (i: IntakeItem): boolean => i.gitIssueUrl != null || i.gitIssueIid != null;
 const hasGitlab = computed(() => {
   if (!props.item) return false;
@@ -61,7 +62,7 @@ const hasGitlab = computed(() => {
 const sourceLine = computed(() => {
   const item = props.item;
   if (!item) return '';
-  const parts = [item.authorName ?? 'Автор не указан'];
+  const parts = [item.authorName ?? t('Автор не указан')];
   if (item.gitRepoPath && item.gitIssueIid != null) parts.push(`${item.gitRepoPath} #${item.gitIssueIid}`);
   parts.push(relativeAge(item.createdAt));
   return parts.join(' · ');
@@ -69,19 +70,19 @@ const sourceLine = computed(() => {
 /** Почему сообщить некому; пусто — есть кому. */
 const authorBlock = computed(() => {
   const item = props.item;
-  if (!item || item.authorKind === 'integration' || item.authorId == null) return 'Автор не найден в ERP — сообщить некому.';
-  return item.authorId === props.meId ? 'Эту задачу завели вы.' : '';
+  if (!item || item.authorKind === 'integration' || item.authorId == null) return t('Автор не найден в ERP — сообщить некому.');
+  return item.authorId === props.meId ? t('Эту задачу завели вы.') : '';
 });
 const title = computed(() => {
-  if (!props.wholeRun) return 'Отклонить задачу';
-  return props.check === 'ready' ? `Отклонить весь прогон — ${tasks(props.permittedCount)}` : 'Отклонить весь прогон';
+  if (!props.wholeRun) return t('Отклонить задачу');
+  return props.check === 'ready' ? t('Отклонить весь прогон — {v0}', { v0: tasks(props.permittedCount) }) : t('Отклонить весь прогон');
 });
 const deniedText = computed(() => {
   const n = props.deniedCount;
   if (n === 0) return '';
   return props.permittedCount === 0
-    ? 'У вас нет права менять эти задачи.'
-    : `Ещё ${n} ${plural(n, 'останется', 'останутся', 'останутся')} в разборе: у вас нет права ${n === 1 ? 'её' : 'их'} менять.`;
+    ? t('У вас нет права менять эти задачи.')
+    : t('Ещё {v0} {v1} в разборе: у вас нет права {v2} менять.', { v0: n, v1: tp(n, ['останется', 'останутся', 'останутся'], ['remains', 'remain']), v2: n === 1 ? t('её') : t('их') });
 });
 const canSubmit = computed(() => Boolean(reasonKey.value) && !props.submitting
   && (!props.wholeRun || (props.check === 'ready' && props.permittedCount > 0)));
@@ -122,15 +123,12 @@ function submit(): void {
             <p class="break-words font-medium text-foreground">
               <span class="mr-1 font-mono text-xs text-muted-foreground">{{ taskKey }}</span>{{ item.title }}
             </p>
-            <p v-if="wholeRun && rest.length > 0" class="text-xs text-muted-foreground">
-              и ещё {{ rest.length }} {{ plural(rest.length, 'задача', 'задачи', 'задач') }} этого прогона
-            </p>
+            <p v-if="wholeRun && rest.length > 0" class="text-xs text-muted-foreground"> {{ t('и ещё') }} {{ rest.length }} {{ tp(rest.length, ['задача', 'задачи', 'задач'], ['task', 'tasks']) }} {{ t('этого прогона') }} </p>
           </div>
         </div>
 
         <fieldset>
-          <legend class="mb-2 text-sm font-medium text-foreground">
-            Причина<span class="ml-0.5 text-destructive" aria-hidden="true">*</span>
+          <legend class="mb-2 text-sm font-medium text-foreground"> {{ t('Причина') }}<span class="ml-0.5 text-destructive" aria-hidden="true">*</span>
           </legend>
           <div class="grid grid-cols-1 gap-x-4 gap-y-2.5 sm:grid-cols-2">
             <label
@@ -153,14 +151,14 @@ function submit(): void {
         </fieldset>
 
         <div class="flex flex-col gap-1.5">
-          <Label for="intake-reject-note">Пояснение</Label>
+          <Label for="intake-reject-note">{{ t('Пояснение') }}</Label>
           <Textarea
             id="intake-reject-note"
             v-model="note"
             data-test="reject-note"
             maxlength="3800"
             class="min-h-[88px]"
-            placeholder="Например: исправлено в версии от 10.12"
+            :placeholder="t('Например: исправлено в версии от 10.12')"
           />
         </div>
 
@@ -173,12 +171,8 @@ function submit(): void {
                 :aria-describedby="gitlab.available ? undefined : 'intake-reject-gitlab-why'"
                 data-test="reject-close-gitlab"
                 @update:model-value="closeGitlab = $event === true"
-              />
-              Закрыть задачу в GitLab с этой причиной
-            </label>
-            <p v-if="!gitlab.available" id="intake-reject-gitlab-why" data-test="reject-gitlab-why" class="mt-1 pl-6 text-xs text-muted-foreground">
-              Недоступно: {{ gitlab.reason ?? 'запись в GitLab выключена' }}. В ERP задача отклонится, в GitLab останется открытой.
-            </p>
+              /> {{ t('Закрыть задачу в GitLab с этой причиной') }} </label>
+            <p v-if="!gitlab.available" id="intake-reject-gitlab-why" data-test="reject-gitlab-why" class="mt-1 pl-6 text-xs text-muted-foreground"> {{ t('Недоступно:') }} {{ gitlab.reason ?? t('запись в GitLab выключена') }}{{ t('. В ERP задача отклонится, в GitLab останется открытой.') }} </p>
           </div>
 
           <div>
@@ -189,23 +183,17 @@ function submit(): void {
                 :aria-describedby="authorBlock ? 'intake-reject-author-why' : undefined"
                 data-test="reject-notify-author"
                 @update:model-value="notifyAuthor = $event === true"
-              />
-              Сообщить автору
-            </label>
+              /> {{ t('Сообщить автору') }} </label>
             <p v-if="authorBlock" id="intake-reject-author-why" class="mt-1 pl-6 text-xs text-muted-foreground">{{ authorBlock }}</p>
           </div>
 
           <div v-if="check !== 'none'" aria-live="polite">
-            <p v-if="check === 'error'" data-test="reject-check-error" class="text-xs text-destructive">
-              Не удалось проверить права на остальные задачи прогона.
-              <Button type="button" variant="link" size="xs" class="inline h-auto p-0 text-xs text-current underline" @click="emit('recheck')">Повторить</Button>
+            <p v-if="check === 'error'" data-test="reject-check-error" class="text-xs text-destructive"> {{ t('Не удалось проверить права на остальные задачи прогона.') }} <Button type="button" variant="link" size="xs" class="inline h-auto p-0 text-xs text-current underline" @click="emit('recheck')">{{ t('Повторить') }}</Button>
             </p>
-            <p v-else-if="check === 'loading'" class="text-xs text-muted-foreground">Проверяем права на остальные задачи прогона…</p>
+            <p v-else-if="check === 'loading'" class="text-xs text-muted-foreground">{{ t('Проверяем права на остальные задачи прогона…') }}</p>
             <template v-else>
               <label v-if="!wholeRun && permittedCount > 0" class="flex cursor-pointer items-center gap-2">
-                <Checkbox :model-value="alsoRest" data-test="reject-also-rest" @update:model-value="alsoRest = $event === true" />
-                Отклонить так же {{ permittedCount === 1 ? 'ещё' : 'остальные' }} {{ tasks(permittedCount) }} этого прогона
-              </label>
+                <Checkbox :model-value="alsoRest" data-test="reject-also-rest" @update:model-value="alsoRest = $event === true" /> {{ t('Отклонить так же') }} {{ permittedCount === 1 ? t('ещё') : t('остальные') }} {{ tasks(permittedCount) }} {{ t('этого прогона') }} </label>
               <p
                 v-if="deniedText && (wholeRun || permittedCount > 0)"
                 data-test="reject-denied"
@@ -217,16 +205,14 @@ function submit(): void {
             </template>
           </div>
 
-          <p class="text-xs text-muted-foreground">
-            Задача получит статус «Отменена» и уйдёт в «Отклонённые» — оттуда её можно вернуть.
-          </p>
+          <p class="text-xs text-muted-foreground"> {{ t('Задача получит статус «Отменена» и уйдёт в «Отклонённые» — оттуда её можно вернуть.') }} </p>
         </div>
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="outline" size="default" :disabled="submitting" @click="emit('close')">Отмена</Button>
+        <Button type="button" variant="outline" size="default" :disabled="submitting" @click="emit('close')">{{ t('Отмена') }}</Button>
         <Button type="button" variant="default" size="default" data-test="reject-submit" :disabled="!canSubmit" @click="submit">
-          {{ submitting ? 'Отклоняем…' : 'Отклонить' }}
+          {{ submitting ? t('Отклоняем…') : t('Отклонить') }}
         </Button>
       </DialogFooter>
     </DialogContent>

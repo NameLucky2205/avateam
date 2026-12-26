@@ -4,6 +4,7 @@ import type { ReportRow, ReportChartType } from '../api';
 import { BarChart3 } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { chartDrillRequest, type ChartDrillRequest } from './chart-drill';
+import { formatMoney, formatNumber, t } from '@/i18n';
 
 // Самостоятельный визуальный компонент: рисует данные отчёта своими SVG
 // (без графических библиотек). Поддерживает 4 типа: bar / pie / line / table.
@@ -30,11 +31,10 @@ function drill(row: ReportRow): void {
   if (req) emit('drill', req);
 }
 
-// ---- форматирование чисел (разделители тысяч, ru-RU) ----
-const NF = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
+// ---- форматирование чисел с учётом локали ----
 /** null — в группе нет значений: прочерк честнее нуля. */
 function fmt(n: number | null): string {
-  return n == null ? '—' : NF.format(n);
+  return n == null ? '—' : formatNumber(n, { maximumFractionDigits: 2 });
 }
 function pct(n: number): string {
   return `${Math.round(n * 10) / 10}%`;
@@ -51,12 +51,13 @@ function colorAt(row: ReportRow, index: number): string {
 }
 function labelOf(row: ReportRow): string {
   const l = (row.label ?? '').trim();
-  return l || '— без значения —';
+  return l || t('— без значения —');
 }
 
 function pointLabel(row: ReportRow): string {
-  const count = row.recordCount == null ? '' : `${row.value == null ? '' : ' ₽'} · сделок ${row.recordCount}`;
-  return `${labelOf(row)} · ${fmt(row.value)}${count}`;
+  if (row.recordCount == null) return `${labelOf(row)} · ${fmt(row.value)}`;
+  const val = row.value == null ? '—' : formatMoney(row.value, { maximumFractionDigits: 2 }).replace(/\u00a0(?=[^\d])/g, ' ');
+  return `${labelOf(row)} · ${val} · ${t('сделок {v0}', { v0: row.recordCount })}`;
 }
 
 const isEmpty = computed<boolean>(() => props.rows.length === 0);
@@ -260,10 +261,8 @@ const lineArea = computed<string>(() => {
     <span class="mb-3 grid size-12 place-items-center rounded-full bg-muted text-muted-foreground">
       <BarChart3 class="size-6" />
     </span>
-    <p class="text-sm font-medium text-foreground">Нет данных</p>
-    <p class="mt-1 max-w-xs text-xs text-muted-foreground">
-      По выбранным параметрам не нашлось ни одной записи. Измените измерение, метрику или тип объекта.
-    </p>
+    <p class="text-sm font-medium text-foreground">{{ t('Нет данных') }}</p>
+    <p class="mt-1 max-w-xs text-xs text-muted-foreground"> {{ t('По выбранным параметрам не нашлось ни одной записи. Измените измерение, метрику или тип объекта.') }} </p>
   </div>
 
   <template v-else>
@@ -338,7 +337,7 @@ const lineArea = computed<string>(() => {
           font-size="11"
           font-weight="500"
           style="text-transform: uppercase; letter-spacing: 0.04em;"
-        >Всего</text>
+        >{{ t('Всего') }}</text>
         <text
           data-pie-total
           x="100"
@@ -373,7 +372,7 @@ const lineArea = computed<string>(() => {
         </li>
         <li v-if="remainder" class="flex items-center gap-2.5 px-2 py-1.5 text-xs text-muted-foreground">
           <span class="size-3 shrink-0 rounded-[3px] bg-muted-foreground/30"></span>
-          <span class="flex-1">В остальных группах</span>
+          <span class="flex-1">{{ t('В остальных группах') }}</span>
           <span class="font-semibold tabular-nums">{{ fmt(remainder) }}</span>
           <span class="w-14 text-right text-xs tabular-nums">{{ pct(remainder / total * 100) }}</span>
         </li>
@@ -460,8 +459,8 @@ const lineArea = computed<string>(() => {
       </div>
       <!-- сводка по шкале Y -->
       <div class="flex items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
-        <span class="tabular-nums">Точек: {{ rows.length }}</span>
-        <span class="shrink-0 tabular-nums">Макс: {{ fmt(maxValue) }}</span>
+        <span class="tabular-nums">{{ t('Точек:') }} {{ rows.length }}</span>
+        <span class="shrink-0 tabular-nums">{{ t('Макс:') }} {{ fmt(maxValue) }}</span>
       </div>
     </div>
 
@@ -470,9 +469,9 @@ const lineArea = computed<string>(() => {
       <table class="w-full text-sm">
         <thead>
           <tr class="border-b border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
-            <th class="px-3 py-2 font-semibold">Значение</th>
+            <th class="px-3 py-2 font-semibold">{{ t('Значение') }}</th>
             <th class="px-3 py-2 text-right font-semibold">{{ metricLabel }}</th>
-            <th class="w-20 px-3 py-2 text-right font-semibold">Доля</th>
+            <th class="w-20 px-3 py-2 text-right font-semibold">{{ t('Доля') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -497,7 +496,7 @@ const lineArea = computed<string>(() => {
         </tbody>
         <tfoot>
           <tr class="bg-muted/30 font-semibold">
-            <td class="px-3 py-2 text-foreground">Итого</td>
+            <td class="px-3 py-2 text-foreground">{{ t('Итого') }}</td>
             <td class="px-3 py-2 text-right tabular-nums text-foreground">{{ fmt(total) }}</td>
             <td class="px-3 py-2 text-right tabular-nums text-muted-foreground">100%</td>
           </tr>

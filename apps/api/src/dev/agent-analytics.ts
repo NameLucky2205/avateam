@@ -14,6 +14,7 @@ import { visibleProductsOf } from './products.js';
 import { assertProjectAccess, hiddenProjectRecordIds, readScopeForRecords, readScopeOf } from './project-access.js';
 import { RETURN_TRANSITION_SQL } from './sprint-facts.js';
 import { visibleProjectsAmong } from './visible-projects.js';
+import { t as tr } from '@avateam/shared';
 
 export const DEFAULT_USD_TO_RUB = 95;
 
@@ -161,7 +162,7 @@ function parseBoundary(raw: string | null | undefined, endOfDay: boolean): strin
     : trimmed;
   const dt = new Date(isoCandidate);
   if (Number.isNaN(dt.getTime())) {
-    throw httpError(400, `Некорректная дата фильтра: ${trimmed}`);
+    throw httpError(400, tr('Некорректная дата фильтра: {v0}', { v0: trimmed }));
   }
   return dt.toISOString();
 }

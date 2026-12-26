@@ -1,7 +1,7 @@
 import type pg from 'pg';
 import { tx } from '../db.js';
 import { emit } from '../events.js';
-import { phoneKey } from '@avateam/shared';
+import { phoneKey, t } from '@avateam/shared';
 import { accountId } from '../metamodel.js';
 import { log } from '../logger.js';
 import { onClientMessage, routeNewTicket, type TicketRef } from '../helpdesk/queue.js';
@@ -253,7 +253,7 @@ export async function resolveObjectType(
     )
   ).rows[0];
   if (!row) {
-    throw Object.assign(new Error(`Тип объекта «${key}» не найден`), { status: 500 });
+    throw Object.assign(new Error(t('Тип объекта «{v0}» не найден', { v0: key })), { status: 500 });
   }
   return { id: row.id as number, statusSetId: (row.status_set_id as number | null) ?? null };
 }

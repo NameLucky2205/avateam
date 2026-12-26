@@ -48,6 +48,7 @@ import {
 import {
   createThreadSlice, type ThreadSlice,
 } from './use-mail-thread';
+import { t as tr } from '@/i18n';
 
 // Реэкспорт типов сортировки/фильтров — потребители импортируют их из стора.
 export type { MailFilters, MailSortBy } from './mail-sort';
@@ -342,7 +343,7 @@ async function loadFolders(): Promise<void> {
       .then((c) => { categoryUnread.value = c; })
       .catch(() => { /* полки без цифр не критичны */ });
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось загрузить папки');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось загрузить папки'));
   }
   // Цифры в переключателе ящиков обязаны меняться вместе с бейджами папок,
   // иначе они расходятся и остаются расходящимися до перезахода в раздел.
@@ -373,13 +374,13 @@ async function loadMailAccounts(): Promise<void> {
     const active = activeAccountId.value;
     if (typeof active === 'number' && !boxes.some((b) => b.id === active)) {
       activeAccountId.value = null;
-      toast.info('Выбранный ящик недоступен — показаны все ящики');
+      toast.info(tr('Выбранный ящик недоступен — показаны все ящики'));
       await Promise.all([loadFolders(), loadThreads()]);
     }
   } catch {
     // Прежние значения не обнуляем: иначе переключатель пропадал бы при разрыве
     // связи, а активный фильтр по ящику оставался бы — без возможности снять его.
-    if (accountStats.value == null) toast.error('Не удалось загрузить список ящиков');
+    if (accountStats.value == null) toast.error(tr('Не удалось загрузить список ящиков'));
   }
 }
 
@@ -460,7 +461,7 @@ async function loadSavedFilters(): Promise<void> {
     filtersError.value = '';
   } catch (e) {
     // Фильтры — вспомогательная вещь: их сбой не должен закрывать почту.
-    filtersError.value = e instanceof Error ? e.message : 'Не удалось загрузить фильтры';
+    filtersError.value = e instanceof Error ? e.message : tr('Не удалось загрузить фильтры');
   }
 }
 
@@ -479,7 +480,7 @@ async function applyFilter(id: number): Promise<void> {
   // Метка хранится именем. Если её переименовали или удалили, условие молча
   // выпало бы и фильтр отдал бы больше писем, чем обещает названием.
   if (f.conditions.labelName && activeLabel.value === null) {
-    toast.warning(`Метка «${f.conditions.labelName}» не найдена — условие фильтра не применено`);
+    toast.warning(tr('Метка «{v0}» не найдена — условие фильтра не применено', { v0: f.conditions.labelName }));
   }
   resetFilters();
   clearSelection();
@@ -510,17 +511,17 @@ function forgetActiveFilter(): void {
 async function shelveMessage(messageId: number, category: string | null): Promise<void> {
   try {
     await api.mail.setCategory([messageId], category);
-    toast.success(category === null ? 'Полка определяется автоматически' : 'Письмо перенесено на полку');
+    toast.success(category === null ? tr('Полка определяется автоматически') : tr('Письмо перенесено на полку'));
     await Promise.all([loadThreads(), loadFolders()]);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось перенести письмо');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось перенести письмо'));
   }
 }
 
 async function shelveSender(
   email: string, category: 'social' | 'newsletter' | 'service' | 'personal',
 ): Promise<void> {
-  const categoryLabel = { social: 'Соцсети', newsletter: 'Рассылки', service: 'Уведомления', personal: 'Переписка' }[category];
+  const categoryLabel = { social: tr('Соцсети'), newsletter: tr('Рассылки'), service: tr('Уведомления'), personal: tr('Переписка') }[category];
   try {
     const application = await mailRulePrompt.ask({
       pattern: email, target: categoryLabel, account: activeAccountId.value,
@@ -529,17 +530,19 @@ async function shelveSender(
     if (!application) return;
     const { applyToExisting } = application;
     const res = await api.mail.createRule({ matchType: 'from_email', pattern: email, category, ...application });
-    const label = { social: 'Соцсети', newsletter: 'Рассылки', service: 'Уведомления', personal: 'Переписка' }[category];
-    toast.success(`Правило для ${email} сохранено: «${label}»${applyToExisting ? `. Обновлено писем: ${res.moved}` : '; действует для новых писем'}`);
+    const label = { social: tr('Соцсети'), newsletter: tr('Рассылки'), service: tr('Уведомления'), personal: tr('Переписка') }[category];
+    toast.success(applyToExisting
+      ? tr('Правило для {v0} сохранено: «{v1}». Обновлено писем: {v2}', { v0: email, v1: label, v2: res.moved })
+      : tr('Правило для {v0} сохранено: «{v1}»; действует для новых писем', { v0: email, v1: label }));
     await Promise.all([loadThreads(), loadFolders(), labelsSlice.loadLabels()]);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось создать правило');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось создать правило'));
   }
 }
 
 async function labelSender(email: string, labelId: number): Promise<void> {
   const label = labels.value.find((l) => l.id === labelId);
-  if (!label) { toast.error('Личная полка не найдена'); return; }
+  if (!label) { toast.error(tr('Личная полка не найдена')); return; }
   const application = await mailRulePrompt.ask({
     pattern: email, target: label.name, account: activeAccountId.value,
     folder: activeFolder.value, folderLabel: activeFolderLabel.value, accounts: mailAccounts.value,
@@ -548,10 +551,12 @@ async function labelSender(email: string, labelId: number): Promise<void> {
   const { applyToExisting } = application;
   try {
     const res = await api.mail.createRule({ matchType: 'from_email', pattern: email, labelId, ...application });
-    toast.success(`Правило для ${email} сохранено: «${label.name}»${applyToExisting ? `. Отмечено писем: ${res.moved}` : '; действует для новых писем'}`);
+    toast.success(applyToExisting
+      ? tr('Правило для {v0} сохранено: «{v1}». Отмечено писем: {v2}', { v0: email, v1: label.name, v2: res.moved })
+      : tr('Правило для {v0} сохранено: «{v1}»; действует для новых писем', { v0: email, v1: label.name }));
     await Promise.all([loadThreads(), loadFolders(), labelsSlice.loadLabels()]);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось создать правило');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось создать правило'));
   }
 }
 
@@ -597,13 +602,13 @@ async function checkMail(): Promise<void> {
       const r = await api.mail.check();
       if (session !== mailSessionEpoch) return;
       if (r.errors.length) {
-        toast.error(`Проверка почты: ${r.errors[0]}`);
+        toast.error(tr('Проверка почты: {v0}', { v0: r.errors[0] }));
       } else if (r.inserted > 0) {
-        toast.success(`Новых писем: ${r.inserted}`);
+        toast.success(tr('Новых писем: {v0}', { v0: r.inserted }));
       }
     } catch (e) {
       if (session !== mailSessionEpoch) return;
-      toast.error(e instanceof Error ? e.message : 'Не удалось проверить почту');
+      toast.error(e instanceof Error ? e.message : tr('Не удалось проверить почту'));
     }
     await Promise.all([loadThreads({ background: true }), loadFolders(), loadMailAccounts()]);
   } finally {
@@ -638,20 +643,20 @@ async function markFolderReadAll(): Promise<void> {
   // кроме ручной разметки — поэтому спрашиваем (аудит почты 16.10.2026, L11).
   const unread = folders.value.find((f) => f.key === activeFolder.value)?.unread ?? 0;
   if (unread === 0) {
-    toast.info('Непрочитанных в папке нет');
+    toast.info(tr('Непрочитанных в папке нет'));
     return;
   }
-  if (!(await confirmAction(`Пометить прочитанными все непрочитанные письма папки «${folderMeta(activeFolder.value).label}» (${unread})?`, {
-    effect: 'Письма перестанут выделяться как новые и уйдут из счётчиков непрочитанных.',
-    scope: 'Вся папка выбранного ящика, включая письма, которых нет на экране.',
-    undo: 'Отменить разом нельзя — вернуть «непрочитано» можно только письмам по одному или выделением.',
+  if (!(await confirmAction(tr('Пометить прочитанными все непрочитанные письма папки «{v0}» ({v1})?', { v0: folderMeta(activeFolder.value).label, v1: unread }), {
+    effect: tr('Письма перестанут выделяться как новые и уйдут из счётчиков непрочитанных.'),
+    scope: tr('Вся папка выбранного ящика, включая письма, которых нет на экране.'),
+    undo: tr('Отменить разом нельзя — вернуть «непрочитано» можно только письмам по одному или выделением.'),
   }))) return;
   try {
     const res = await api.mail.readAllFolder(activeFolder.value, activeAccountId.value ?? undefined);
-    toast.success(res.updated > 0 ? `Прочитано писем: ${res.updated}` : 'Непрочитанных не осталось');
+    toast.success(res.updated > 0 ? tr('Прочитано писем: {v0}', { v0: res.updated }) : tr('Непрочитанных не осталось'));
     await Promise.all([loadFolders(), loadThreads()]);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось пометить папку прочитанной');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось пометить папку прочитанной'));
   }
 }
 
@@ -724,7 +729,7 @@ async function loadThreads(options: { background?: boolean } = {}): Promise<void
     loadedListKey = requestKey;
   } catch (e) {
     if (seq !== listRequestSeq) return;
-    listError.value = e instanceof Error ? e.message : 'Не удалось загрузить письма';
+    listError.value = e instanceof Error ? e.message : tr('Не удалось загрузить письма');
     // Сбой обновления не превращает уже загруженную папку в пустую.
     // Данные другого ящика/фильтра оставлять под новым заголовком нельзя.
     if (requestKey === null || requestKey !== loadedListKey) {
@@ -760,7 +765,7 @@ async function loadMore(): Promise<void> {
     threads.value = appendPage(threads.value, page);
     hasMore.value = pageMayContinue(page.length);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось загрузить следующие письма');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось загрузить следующие письма'));
   } finally {
     loadingMore.value = false;
   }
@@ -779,7 +784,7 @@ watch(() => filters.realOnly, (v) => {
   // Не сохранилось — режим работает до перезагрузки, но человек должен знать,
   // что он не закреплён: раньше ошибка гасилась, и режим «сам» слетал.
   void settingsStore.save({ onlyConversations: v }).catch((e: unknown) => {
-    toast.error(`Режим «только переписка» не сохранился в настройках: ${e instanceof Error ? e.message : 'ошибка сети'}`);
+    toast.error(tr('Режим «только переписка» не сохранился в настройках: {v0}', { v0: e instanceof Error ? e.message : tr('ошибка сети') }));
   });
 });
 
@@ -934,7 +939,7 @@ async function openDraftById(id: number): Promise<void> {
     const draft = await api.mail.get(id);
     rightPane.value = { kind: 'compose', mode: 'new', base: draft };
   } catch {
-    toast.error('Черновик не открылся — письмо лежит в папке «Черновики»');
+    toast.error(tr('Черновик не открылся — письмо лежит в папке «Черновики»'));
   }
   await loadFolders();
 }

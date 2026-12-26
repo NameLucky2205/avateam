@@ -14,6 +14,7 @@ import { Loader2, Network, AlertTriangle } from '@/components/icons';
 import {
   GRAPH_NODE_H, GRAPH_NODE_W, GRAPH_SELF_H, GRAPH_SELF_W, layoutCompanyGraph,
 } from './company-graph-layout';
+import { t as tr } from '@/i18n';
 
 const props = defineProps<{
   recordId: number;
@@ -36,7 +37,7 @@ async function load(id: number, silent = false): Promise<void> {
     const next = await api.contactGraph(id);
     if (id === props.recordId) graph.value = next;
   } catch (e) {
-    error.value = (e as Error).message || 'Не удалось загрузить граф';
+    error.value = (e as Error).message || tr('Не удалось загрузить граф');
   } finally {
     loading.value = false;
   }
@@ -60,28 +61,28 @@ interface KindMeta {
 // Все цвета — через theme-aware CSS-переменные, чтобы светлая и тёмная темы сохраняли высокий контраст.
 const NODE_META: Readonly<Record<Exclude<GraphNodeKind, 'self'>, KindMeta>> = {
   parent: {
-    label: 'Родитель',
+    label: tr('Родитель'),
     border: 'var(--border)',
     fill: 'var(--card)',
     line: 'var(--muted-foreground)',
     text: 'var(--muted-foreground)',
   },
   child: {
-    label: 'Дочерние',
+    label: tr('Дочерние'),
     border: 'var(--success)',
     fill: 'color-mix(in srgb, var(--success) 10%, var(--card))',
     line: 'var(--success)',
     text: 'var(--tone-success-fg)',
   },
   deal: {
-    label: 'Сделки',
+    label: tr('Сделки'),
     border: 'var(--warning)',
     fill: 'color-mix(in srgb, var(--warning) 10%, var(--card))',
     line: 'var(--warning)',
     text: 'var(--tone-warning-fg)',
   },
   linked: {
-    label: 'Связанные',
+    label: tr('Связанные'),
     border: 'var(--primary)',
     fill: 'color-mix(in srgb, var(--primary) 10%, var(--card))',
     line: 'var(--primary)',
@@ -91,14 +92,14 @@ const NODE_META: Readonly<Record<Exclude<GraphNodeKind, 'self'>, KindMeta>> = {
 
 // Подпись ребра по его kind (приходит с бэка: parent/child/counterparty/rel/depends/blocks).
 const EDGE_LABEL: Readonly<Record<string, string>> = {
-  parent: 'родитель',
-  child: 'дочерняя',
-  counterparty: 'контрагент',
-  works_at: 'работает у',
-  project: 'проект',
-  rel: 'связана',
-  depends: 'зависит',
-  blocks: 'блокирует',
+  parent: tr('родитель'),
+  child: tr('дочерняя'),
+  counterparty: tr('контрагент'),
+  works_at: tr('работает у'),
+  project: tr('проект'),
+  rel: tr('связана'),
+  depends: tr('зависит'),
+  blocks: tr('блокирует'),
 };
 
 // Цвет ребра по kind (counterparty → оранжевый как сделки и т.п.).
@@ -115,8 +116,8 @@ function edgeLabel(kind: string): string {
 // counterparty не было — центр «Структуры» контрагента подписывался ключом,
 // а CSS uppercase делал из него «COUNTERPARTY» (GitLab #104).
 const RU_TYPE_LABELS: Readonly<Record<string, string>> = {
-  contact: 'контакт', company: 'компания', counterparty: 'контрагент', deal: 'сделка', task: 'задача',
-  project: 'проект', ticket: 'обращение', contract: 'договор',
+  contact: tr('контакт'), company: tr('компания'), counterparty: tr('контрагент'), deal: tr('сделка'), task: tr('задача'),
+  project: tr('проект'), ticket: tr('обращение'), contract: tr('договор'),
 };
 function typeLabel(key: string): string {
   return RU_TYPE_LABELS[key] ?? key;
@@ -124,7 +125,7 @@ function typeLabel(key: string): string {
 
 function truncate(s: string, max: number): string {
   const t = (s ?? '').trim();
-  if (!t) return '(без названия)';
+  if (!t) return tr('(без названия)');
   return t.length > max ? `${t.slice(0, max - 1)}…` : t;
 }
 
@@ -229,7 +230,7 @@ function onNodeClick(node: GraphNode): void {
     <template v-else-if="selfNode">
       <!-- легенда -->
       <div v-if="legend.length" class="flex flex-wrap items-center gap-x-4 gap-y-1.5 text-xs">
-        <span class="font-medium uppercase tracking-wide text-muted-foreground">Структура</span>
+        <span class="font-medium uppercase tracking-wide text-muted-foreground">{{ tr('Структура') }}</span>
         <span
           v-for="l in legend" :key="l.kind"
           class="inline-flex items-center gap-1.5 text-muted-foreground"
@@ -248,10 +249,8 @@ function onNodeClick(node: GraphNode): void {
         <span class="mb-2 grid size-10 place-items-center rounded-full bg-muted text-muted-foreground">
           <Network class="size-5" />
         </span>
-        <p class="text-sm font-medium text-foreground">Нет связей</p>
-        <p class="mt-1 max-w-xs text-xs text-muted-foreground">
-          У этой записи пока нет родителя, дочерних записей, сделок или связанных записей.
-        </p>
+        <p class="text-sm font-medium text-foreground">{{ tr('Нет связей') }}</p>
+        <p class="mt-1 max-w-xs text-xs text-muted-foreground"> {{ tr('У этой записи пока нет родителя, дочерних записей, сделок или связанных записей.') }} </p>
       </div>
 
       <!-- граф -->
@@ -261,7 +260,7 @@ function onNodeClick(node: GraphNode): void {
           class="mx-auto block h-auto w-full max-w-full select-none"
           :style="{ maxHeight: '540px' }"
           role="img"
-          aria-label="Граф структуры записи"
+          :aria-label="tr('Граф структуры записи')"
         >
           <defs>
             <clipPath :id="clipId('self')">
@@ -334,7 +333,7 @@ function onNodeClick(node: GraphNode): void {
             tabindex="0"
             @keydown.enter.self.prevent="onNodeClick(p.node)"
             @keydown.space.self.prevent="onNodeClick(p.node)"
-            :aria-label="`#${p.node.id} · ${p.node.title} — открыть запись`"
+            :aria-label="tr('#{v0} · {v1} — открыть запись', { v0: p.node.id, v1: p.node.title })"
             @focus="hovered = p.node.id"
             @blur="hovered = null"
             @click="onNodeClick(p.node)"
@@ -382,7 +381,7 @@ function onNodeClick(node: GraphNode): void {
                 class="pointer-events-none text-xs font-medium"
               >{{ truncate(p.node.title, 22) }}</text>
             </g>
-            <title>#{{ p.node.id }} · {{ p.node.title }}{{ p.node.statusName ? ` (${p.node.statusName})` : '' }} — открыть запись</title>
+            <title>#{{ p.node.id }} · {{ p.node.title }}{{ p.node.statusName ? ` (${p.node.statusName})` : '' }} {{ tr('— открыть запись') }}</title>
           </g>
 
           <!-- self-узел в центре (поверх) -->
@@ -419,9 +418,7 @@ function onNodeClick(node: GraphNode): void {
         </svg>
       </div>
 
-      <p class="text-xs text-muted-foreground">
-        Нажмите на узел, чтобы открыть запись. Выделенный узел — текущая запись.
-      </p>
+      <p class="text-xs text-muted-foreground"> {{ tr('Нажмите на узел, чтобы открыть запись. Выделенный узел — текущая запись.') }} </p>
     </template>
   </div>
 </template>

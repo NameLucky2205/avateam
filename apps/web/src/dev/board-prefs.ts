@@ -1,3 +1,4 @@
+import { intlLocale } from '@/i18n';
 // Личная раскладка списка досок: избранные проекты, порядок проектов, порядок
 // досок внутри проекта.
 //
@@ -116,7 +117,7 @@ export function projectsByFolder<T extends ProjectLike>(
       if (a === b) return 0;
       if (a === '') return 1;   // «без папки» — всегда внизу
       if (b === '') return -1;
-      return a.localeCompare(b, 'ru');
+      return a.localeCompare(b, intlLocale());
     })
     .map(([name, projects]) => ({ name, projects }));
 }
@@ -135,7 +136,7 @@ export function assignFolder(
 
 /** Имена существующих папок — для меню «переложить в…». */
 export function folderNames(folders: Readonly<Record<string, string>>): string[] {
-  return [...new Set(Object.values(folders))].filter(Boolean).sort((a, b) => a.localeCompare(b, 'ru'));
+  return [...new Set(Object.values(folders))].filter(Boolean).sort((a, b) => a.localeCompare(b, intlLocale()));
 }
 
 /** Включить или выключить ключ в списке (избранное), не трогая исходный. */

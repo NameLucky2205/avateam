@@ -28,6 +28,7 @@ import {
   type BacklogFilter, type BacklogGroup,
 } from './backlog-rows';
 import { useBacklog } from './use-backlog';
+import { t } from '@/i18n';
 
 const props = defineProps<{ projectId: number; projectName: string; boards: Board[] }>();
 const emit = defineEmits<{
@@ -50,12 +51,12 @@ const velocity = computed(() => data.value?.velocity ?? null);
 const filter = ref<BacklogFilter | 'archive'>('all');
 const onlyWaitingTickets = ref(false);
 const CHIPS: ReadonlyArray<{ key: BacklogFilter; label: string }> = [
-  { key: 'all', label: 'Все' },
-  { key: 'ready', label: 'Готовы к спринту' },
-  { key: 'no_estimate', label: 'Без оценки' },
-  { key: 'no_milestone', label: 'Без вехи' },
-  { key: 'bugs', label: 'Баги' },
-  { key: 'stale', label: 'Не трогали 60 дней' },
+  { key: 'all', label: t('Все') },
+  { key: 'ready', label: t('Готовы к спринту') },
+  { key: 'no_estimate', label: t('Без оценки') },
+  { key: 'no_milestone', label: t('Без вехи') },
+  { key: 'bugs', label: t('Баги') },
+  { key: 'stale', label: t('Не трогали 60 дней') },
 ];
 const waitingClientsCount = computed(() => queue.value.filter((i) => (i.waitingTicketCount ?? 0) > 0).length);
 const chips = computed(() => CHIPS.map((c) => ({ ...c, count: queue.value.filter((i) => matchesBacklogFilter(i, c.key)).length })));
@@ -99,7 +100,7 @@ const sprintOf = (item: BacklogItem): BacklogSprint | null =>
 function activeNote(s: BacklogSprint): string {
   const left = workdaysLeft(s.endsOn);
   return [sprintDone(s),
-    ...(left == null ? [] : [left > 0 ? `рабочих дней осталось: ${left}` : 'срок вышел'])].join(' · ');
+    ...(left == null ? [] : [left > 0 ? t('рабочих дней осталось: {v0}', { v0: left }) : t('срок вышел')])].join(' · ');
 }
 
 // --- Выбор ---
@@ -147,14 +148,14 @@ const scaleOf = (item: BacklogItem) => estimateScaleOf(b.boardOf(item.boardId)?.
 function estimateLabel(item: BacklogItem): string {
   if (item.estimate == null) return '—';
   const scale = scaleOf(item);
-  return scale === 'tshirt' ? formatEstimate(item.estimate, scale) : `${points(item.estimate)} оч.`;
+  return scale === 'tshirt' ? formatEstimate(item.estimate, scale) : t('{v0} оч.', { v0: points(item.estimate) });
 }
 /** Главное действие строки: сначала веха, потом спринт. */
 function rowAction(item: BacklogItem): { kind: 'milestone' | 'sprint' | 'new-sprint'; label: string; hint?: string } | null {
-  if (item.milestoneId == null && item.parentId == null) return { kind: 'milestone', label: 'В веху' };
+  if (item.milestoneId == null && item.parentId == null) return { kind: 'milestone', label: t('В веху') };
   const target = defaultSprint(item, sprints.value);
   if (target) return { kind: 'sprint', label: intoSprint(target.name) };
-  return mayCreateSprint.value ? { kind: 'new-sprint', label: 'В новый спринт' } : null;
+  return mayCreateSprint.value ? { kind: 'new-sprint', label: t('В новый спринт') } : null;
 }
 function act(item: BacklogItem): void {
   const action = rowAction(item);
@@ -389,7 +390,7 @@ const groupTitle = 'min-w-0 text-xs font-semibold uppercase tracking-wide text-m
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0 flex-1 basis-64">
           <div class="flex items-center gap-1.5">
-            <h2 class="text-2xl font-semibold text-foreground">Бэклог</h2>
+            <h2 class="text-2xl font-semibold text-foreground">{{ t('Бэклог') }}</h2>
             <DevTermHint term="backlog" />
           </div>
           <p class="mt-1 text-sm text-muted-foreground" data-test="backlog-subtitle">{{ data ? backlogSubtitle(data) : '' }}</p>
@@ -399,21 +400,21 @@ const groupTitle = 'min-w-0 text-xs font-semibold uppercase tracking-wide text-m
             type="button" size="sm" :variant="quickEstimate ? 'secondary' : 'outline'" :aria-pressed="quickEstimate"
             class="disabled:pointer-events-auto"
             data-test="backlog-quick-estimate" :disabled="loading && !data"
-            title="Быстро оценивать задачи подряд с клавиатуры (клавиши 1–7, ↑↓, Esc)"
+            :title="t('Быстро оценивать задачи подряд с клавиатуры (клавиши 1–7, ↑↓, Esc)')"
             @click="toggleQuickEstimate"
-          ><Zap /> Быстрая оценка</Button>
+          ><Zap /> {{ t('Быстрая оценка') }}</Button>
           <Button
             type="button" variant="default" size="sm" class="disabled:pointer-events-auto" data-test="backlog-new-task" :disabled="busy || workBoards.length === 0"
-            :title="workBoards.length === 0 ? 'У проекта нет открытой доски — заведите её на экране «Спринт» или «Поток»' : undefined"
+            :title="workBoards.length === 0 ? t('У проекта нет открытой доски — заведите её на экране «Спринт» или «Поток»') : undefined"
             @click="createKind = 'task'"
-          ><Plus /> Новая задача</Button>
-          <Button type="button" size="sm" variant="ghost" class="disabled:pointer-events-auto" aria-label="Обновить список" title="Обновить" :disabled="loading" @click="b.load()">
+          ><Plus /> {{ t('Новая задача') }}</Button>
+          <Button type="button" size="sm" variant="ghost" class="disabled:pointer-events-auto" :aria-label="t('Обновить список')" :title="t('Обновить')" :disabled="loading" @click="b.load()">
             <RefreshCw :class="loading ? 'animate-spin' : ''" />
           </Button>
         </div>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2" :class="PHONE_ROW" role="group" aria-label="Отбор бэклога">
+      <div class="flex flex-wrap items-center gap-2" :class="PHONE_ROW" role="group" :aria-label="t('Отбор бэклога')">
         <Button
           v-for="chip in chips" :key="chip.key" type="button" variant="outline" size="xs"
           :selected="filter === chip.key" :data-test="`backlog-filter-${chip.key}`" :aria-pressed="filter === chip.key"
@@ -426,13 +427,13 @@ const groupTitle = 'min-w-0 text-xs font-semibold uppercase tracking-wide text-m
           class="h-auto min-h-7 rounded-full px-2.5 py-0.5 text-sm font-normal"
           :class="onlyWaitingTickets ? 'enabled:data-[selected=true]:border-status-warning-border enabled:data-[selected=true]:bg-status-warning-bg enabled:data-[selected=true]:text-status-warning-fg enabled:aria-[pressed=true]:border-status-warning-border enabled:aria-[pressed=true]:bg-status-warning-bg enabled:aria-[pressed=true]:text-status-warning-fg' : ''"
           @click="onlyWaitingTickets = !onlyWaitingTickets"
-        >Ждут клиенты · {{ waitingClientsCount }}</Button>
+        >{{ t('Ждут клиенты ·') }} {{ waitingClientsCount }}</Button>
         <Button
           type="button" variant="outline" size="xs"
           :selected="filter === 'archive'" data-test="backlog-filter-archive" :aria-pressed="filter === 'archive'"
           class="h-auto min-h-7 rounded-full px-2.5 py-0.5 text-sm font-normal"
           @click="filter = 'archive'"
-        >Архив</Button>
+        >{{ t('Архив') }}</Button>
         <DevSavedViewsMenu
           :project-id="projectId"
           :filters="currentBacklogViewFilters"
@@ -445,11 +446,9 @@ const groupTitle = 'min-w-0 text-xs font-semibold uppercase tracking-wide text-m
 
       <div v-if="error" role="alert" class="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
         <span class="min-w-0 flex-1">{{ error }}</span>
-        <Button type="button" size="sm" variant="outline" @click="b.load()">Повторить</Button>
+        <Button type="button" size="sm" variant="outline" @click="b.load()">{{ t('Повторить') }}</Button>
       </div>
-      <p v-if="data && data.total > items.length" class="text-sm text-status-warning-fg" data-test="backlog-cut">
-        Показаны первые {{ items.length }} из {{ data.total }} по порядку. Счётчики отборов — по показанным.
-      </p>
+      <p v-if="data && data.total > items.length" class="text-sm text-status-warning-fg" data-test="backlog-cut"> {{ t('Показаны первые') }} {{ items.length }} {{ t('из') }} {{ data.total }} {{ t('по порядку. Счётчики отборов — по показанным.') }} </p>
 
       <DevBacklogQuickEstimateBar
         v-if="quickEstimate && filter !== 'archive' && data"
@@ -465,33 +464,32 @@ const groupTitle = 'min-w-0 text-xs font-semibold uppercase tracking-wide text-m
       />
 
       <div v-if="checkedItems.length > 0" class="flex flex-wrap items-center gap-2 rounded-lg border border-primary/40 bg-primary/5 px-3 py-2 text-sm" data-test="backlog-bulk">
-        <span class="mr-auto font-medium">Выбрано: {{ checkedItems.length }}</span>
-        <Button type="button" size="sm" variant="outline" data-test="backlog-bulk-estimate" :disabled="busy" @click="bulkEstimateOpen = true">Оценить</Button>
+        <span class="mr-auto font-medium">{{ t('Выбрано:') }} {{ checkedItems.length }}</span>
+        <Button type="button" size="sm" variant="outline" data-test="backlog-bulk-estimate" :disabled="busy" @click="bulkEstimateOpen = true">{{ t('Оценить') }}</Button>
         <Button
           type="button" size="sm" variant="outline" class="disabled:pointer-events-auto" data-test="backlog-bulk-milestone" :disabled="busy || bulkNested"
-          :title="bulkNested ? 'Подзадачам веху задаёт родительская задача' : undefined" @click="openMilestones(checkedItems)"
-        >В веху</Button>
+          :title="bulkNested ? t('Подзадачам веху задаёт родительская задача') : undefined" @click="openMilestones(checkedItems)"
+        >{{ t('В веху') }}</Button>
         <Button v-if="bulkSprint" type="button" size="sm" variant="outline" class="max-w-44" data-test="backlog-bulk-sprint" :disabled="busy" @click="take(checkedItems, bulkSprint)">
           <span class="truncate">{{ intoSprint(bulkSprint.name) }}</span>
         </Button>
-        <Button type="button" size="sm" variant="outline" data-test="backlog-bulk-archive" :disabled="busy" @click="archive(checkedItems)">В архив</Button>
-        <Button type="button" size="sm" variant="ghost" :disabled="busy" @click="checked = new Set()">Снять</Button>
+        <Button type="button" size="sm" variant="outline" data-test="backlog-bulk-archive" :disabled="busy" @click="archive(checkedItems)">{{ t('В архив') }}</Button>
+        <Button type="button" size="sm" variant="ghost" :disabled="busy" @click="checked = new Set()">{{ t('Снять') }}</Button>
       </div>
 
       <div v-if="loading && !data" class="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
-        <Loader2 class="size-4 animate-spin" /> Загружаем бэклог…
-      </div>
+        <Loader2 class="size-4 animate-spin" /> {{ t('Загружаем бэклог…') }} </div>
 
       <!-- Архив бэклога -->
       <div v-else-if="filter === 'archive'" class="rounded-lg border border-border bg-card lg:min-h-0 lg:overflow-y-auto" data-test="backlog-archived">
-        <p v-if="!archived" class="p-6 text-center text-sm text-muted-foreground">Загружаем архив…</p>
-        <p v-else-if="archived.length === 0" class="p-6 text-center text-sm text-muted-foreground">В архиве пусто. Сюда попадают задачи, которые убрали кнопкой «В архив».</p>
+        <p v-if="!archived" class="p-6 text-center text-sm text-muted-foreground">{{ t('Загружаем архив…') }}</p>
+        <p v-else-if="archived.length === 0" class="p-6 text-center text-sm text-muted-foreground">{{ t('В архиве пусто. Сюда попадают задачи, которые убрали кнопкой «В архив».') }}</p>
         <div v-for="a in archived ?? []" :key="a.id" class="flex items-center gap-3 border-b border-border px-4 py-3 last:border-b-0">
           <div class="min-w-0 flex-1">
-            <p class="truncate text-xs text-muted-foreground">{{ keyOf(a.id) }} · в архиве с {{ shortDate(a.archivedAt) }}<template v-if="a.archivedByName"> · {{ a.archivedByName }}</template></p>
+            <p class="truncate text-xs text-muted-foreground">{{ keyOf(a.id) }} {{ t('· в архиве с') }} {{ shortDate(a.archivedAt) }}<template v-if="a.archivedByName"> · {{ a.archivedByName }}</template></p>
             <Button type="button" variant="link" size="xs" class="h-auto min-h-6 max-w-full justify-start px-0 py-0.5 text-left text-sm text-foreground" @click="emit('open-record', a.id)"><span class="truncate">{{ a.title }}</span></Button>
           </div>
-          <Button type="button" size="sm" variant="outline" :data-test="`backlog-restore-${a.id}`" :disabled="busy || !a.canChange" @click="b.restore(a)">Вернуть</Button>
+          <Button type="button" size="sm" variant="outline" :data-test="`backlog-restore-${a.id}`" :disabled="busy || !a.canChange" @click="b.restore(a)">{{ t('Вернуть') }}</Button>
         </div>
       </div>
 
@@ -505,23 +503,23 @@ const groupTitle = 'min-w-0 text-xs font-semibold uppercase tracking-wide text-m
             @dragover.prevent="overGroup = sprintKey(s); over = null" @drop.prevent="dropOnSprint(s)"
           >
             <div :class="[groupHead, s.state === 'planned' ? 'border-b' : '']">
-              <h3 :class="groupTitle">{{ s.name }}<template v-if="s.state === 'active'"> · идёт</template><template v-if="sprintDates(s)"> · {{ sprintDates(s) }}</template> · {{ tasksText(s.tasks) }}</h3>
+              <h3 :class="groupTitle">{{ s.name }}<template v-if="s.state === 'active'"> {{ t('· идёт') }}</template><template v-if="sprintDates(s)"> · {{ sprintDates(s) }}</template> · {{ tasksText(s.tasks) }}</h3>
               <span class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                 <template v-if="s.state === 'active'">{{ activeNote(s) }}</template>
                 <span v-else :class="sprintFit(s, velocity).overload ? 'text-status-warning-fg' : ''">
-                  <template v-if="velocity">набрано {{ points(s.points) }} из ~{{ ofPoints(Math.round(velocity.points)) }} · </template>{{ sprintFit(s, velocity).text }}
+                  <template v-if="velocity">{{ t('набрано') }} {{ points(s.points) }} {{ t('из ~') }}{{ ofPoints(Math.round(velocity.points)) }} · </template>{{ sprintFit(s, velocity).text }}
                 </span>
                 <Button
                   v-if="s.state === 'planned' && s.source === 'sprint' && b.canManageBoard(s.boardId)"
                   type="button" size="sm" variant="ghost" :data-test="`backlog-start-${s.id}`" :disabled="busy" @click="b.startSprint(s)"
-                >Запустить{{ s.startsOn ? ` ${ddmm(s.startsOn)}` : '' }}</Button>
-                <Button v-else type="button" size="sm" variant="ghost" @click="emit('open-board', s.boardId)">Открыть доску</Button>
+                >{{ t('Запустить') }}{{ s.startsOn ? ` ${ddmm(s.startsOn)}` : '' }}</Button>
+                <Button v-else type="button" size="sm" variant="ghost" @click="emit('open-board', s.boardId)">{{ t('Открыть доску') }}</Button>
               </span>
             </div>
             <template v-if="s.state === 'planned'">
               <div v-if="velocity" class="flex items-center gap-3 px-4 py-2">
-                <Progress :model-value="sprintFit(s, velocity).percent ?? 0" class="h-1.5" :aria-label="`Набрано в «${s.name}»`" />
-                <span class="shrink-0 text-xs text-muted-foreground">{{ Math.round(velocity.points) }} — средняя скорость, спринтов: {{ velocity.sprints }}</span>
+                <Progress :model-value="sprintFit(s, velocity).percent ?? 0" class="h-1.5" :aria-label="t('Набрано в «{v0}»', { v0: s.name })" />
+                <span class="shrink-0 text-xs text-muted-foreground">{{ Math.round(velocity.points) }} {{ t('— средняя скорость, спринтов:') }} {{ velocity.sprints }}</span>
               </div>
               <DevBacklogRow
                 v-for="item in plannedRows(s)" :key="item.id" :item="item" :task-key="keyOf(item.id)" :selected="activeSelected?.id === item.id" :checked="false"
@@ -529,9 +527,9 @@ const groupTitle = 'min-w-0 text-xs font-semibold uppercase tracking-wide text-m
                 @select="select(item)" @open-record="emit('open-record', item.id)" @act="backToQueue(item)" @drag-start="dragStart(item, $event)" @drag-end="dragEnd"
               />
               <p class="border-b border-border bg-muted/40 px-4 py-2 text-center text-xs text-muted-foreground last:border-b-0">
-                <span class="max-sm:hidden">Перетащите задачу из бэклога сюда — или нажмите «{{ intoSprint(s.name) }}» в строке.</span>
-                <template v-if="s.source === 'board' && s.tasks > 0"> Задачи этого спринта — на его доске.</template>
-                <template v-else-if="s.tasks > plannedRows(s).length"> Ещё {{ tasksText(s.tasks - plannedRows(s).length) }} спринта уже в работе или не в бэклоге доски.</template>
+                <span class="max-sm:hidden">{{ t('Перетащите задачу из бэклога сюда — или нажмите «') }}{{ intoSprint(s.name) }}{{ t('» в строке.') }}</span>
+                <template v-if="s.source === 'board' && s.tasks > 0"> {{ t('Задачи этого спринта — на его доске.') }}</template>
+                <template v-else-if="s.tasks > plannedRows(s).length"> {{ t('Ещё') }} {{ tasksText(s.tasks - plannedRows(s).length) }} {{ t('спринта уже в работе или не в бэклоге доски.') }}</template>
               </p>
             </template>
           </section>
@@ -539,8 +537,8 @@ const groupTitle = 'min-w-0 text-xs font-semibold uppercase tracking-wide text-m
 
         <div v-if="groups.length === 0" class="flex flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground" data-test="backlog-empty">
           <Inbox class="size-8 opacity-40" />
-          <p v-if="filter === 'all'">Очередь пуста. Сюда попадают задачи, принятые в «Разборе», и новые задачи проекта.</p>
-          <p v-else>Под этот отбор ничего не подходит.</p>
+          <p v-if="filter === 'all'">{{ t('Очередь пуста. Сюда попадают задачи, принятые в «Разборе», и новые задачи проекта.') }}</p>
+          <p v-else>{{ t('Под этот отбор ничего не подходит.') }}</p>
         </div>
         <div v-else class="shrink-0 overflow-hidden rounded-lg border border-border bg-card">
           <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -- цель перетаскивания; то же делают «В веху» и «Выше / Ниже» -->
@@ -551,15 +549,15 @@ const groupTitle = 'min-w-0 text-xs font-semibold uppercase tracking-wide text-m
           >
             <!-- eslint-disable-next-line vuejs-accessibility/no-static-element-interactions -->
             <div :class="groupHead" class="border-b" @dragover="over = null">
-              <h3 v-if="g.kind === 'none'" :class="groupTitle">Без вехи · {{ tasksText(g.items.length) }} · {{ g.items.filter((i) => i.estimate == null).length }} без оценки</h3>
-              <h3 v-else-if="g.milestone" :class="groupTitle">Веха «{{ g.milestone.title }}»<template v-if="g.milestone.dueAt"> · до {{ ddmm(g.milestone.dueAt) }}</template> · {{ tasksText(g.milestone.openTasks) }} · {{ pointsText(g.milestone.openPoints) }}</h3>
-              <h3 v-else :class="groupTitle">Веха вам не видна · {{ tasksText(g.items.length) }}</h3>
+              <h3 v-if="g.kind === 'none'" :class="groupTitle">{{ t('Без вехи ·') }} {{ tasksText(g.items.length) }} · {{ g.items.filter((i) => i.estimate == null).length }} {{ t('без оценки') }}</h3>
+              <h3 v-else-if="g.milestone" :class="groupTitle">{{ t('Веха «') }}{{ g.milestone.title }}»<template v-if="g.milestone.dueAt"> {{ t('· до') }} {{ ddmm(g.milestone.dueAt) }}</template> · {{ tasksText(g.milestone.openTasks) }} · {{ pointsText(g.milestone.openPoints) }}</h3>
+              <h3 v-else :class="groupTitle">{{ t('Веха вам не видна ·') }} {{ tasksText(g.items.length) }}</h3>
               <span class="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-                <span v-if="g.kind === 'none'">сначала веха и оценка — потом спринт</span>
+                <span v-if="g.kind === 'none'">{{ t('сначала веха и оценка — потом спринт') }}</span>
                 <span v-else-if="g.milestone" :class="milestoneForecast(g.milestone, velocity).tone === 'warn' ? 'text-status-warning-fg' : ''">{{ milestoneForecast(g.milestone, velocity).text }}</span>
-                <Badge v-if="g.milestone && g.items.length < g.milestone.openTasks" variant="secondary" class="rounded-full" title="Остальные уже в спринте, в работе или не подходят под отбор">здесь {{ g.items.length }}</Badge>
-                <Button type="button" size="sm" variant="ghost" :data-test="`backlog-all-${g.key}`" :disabled="busy || selectable(g).length === 0" @click="toggle(selectable(g), !allChecked(g))">{{ allChecked(g) ? 'Снять все' : 'Выбрать все' }}</Button>
-                <Button v-if="g.milestone" type="button" size="sm" variant="ghost" @click="emit('open-record', g.milestone.id)">Открыть веху</Button>
+                <Badge v-if="g.milestone && g.items.length < g.milestone.openTasks" variant="secondary" class="rounded-full" :title="t('Остальные уже в спринте, в работе или не подходят под отбор')">{{ t('здесь') }} {{ g.items.length }}</Badge>
+                <Button type="button" size="sm" variant="ghost" :data-test="`backlog-all-${g.key}`" :disabled="busy || selectable(g).length === 0" @click="toggle(selectable(g), !allChecked(g))">{{ allChecked(g) ? t('Снять все') : t('Выбрать все') }}</Button>
+                <Button v-if="g.milestone" type="button" size="sm" variant="ghost" @click="emit('open-record', g.milestone.id)">{{ t('Открыть веху') }}</Button>
               </span>
             </div>
             <DevBacklogRow
@@ -570,15 +568,13 @@ const groupTitle = 'min-w-0 text-xs font-semibold uppercase tracking-wide text-m
               @drag-start="dragStart(item, $event)" @drag-end="dragEnd" @dragover="overRow(item, $event)"
             />
             <div v-if="g.items.length > limitOf(g.key)" class="border-b border-border px-4 py-2 text-center last:border-b-0">
-              <Button type="button" size="sm" variant="ghost" :data-test="`backlog-more-${g.key}`" @click="showMore(g.key)">Показать ещё {{ Math.min(PAGE, g.items.length - limitOf(g.key)) }} из {{ g.items.length - limitOf(g.key) }}</Button>
+              <Button type="button" size="sm" variant="ghost" :data-test="`backlog-more-${g.key}`" @click="showMore(g.key)">{{ t('Показать ещё') }} {{ Math.min(PAGE, g.items.length - limitOf(g.key)) }} {{ t('из') }} {{ g.items.length - limitOf(g.key) }}</Button>
             </div>
           </section>
         </div>
       </div>
 
-      <p class="text-xs text-muted-foreground">
-        Порядок общий для команды: он же у колонки «Бэклог» на доске. Что не трогали 60 дней — повод вернуть в «Разбор» или убрать в архив. Из ERP ничего не удаляется.
-      </p>
+      <p class="text-xs text-muted-foreground"> {{ t('Порядок общий для команды: он же у колонки «Бэклог» на доске. Что не трогали 60 дней — повод вернуть в «Разбор» или убрать в архив. Из ERP ничего не удаляется.') }} </p>
     </div>
 
     <DevBacklogPanel

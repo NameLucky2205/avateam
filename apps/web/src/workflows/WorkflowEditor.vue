@@ -25,6 +25,7 @@ import {
   type Workflow, type WorkflowInput, type WorkflowRun, type WfTrigger, type WfTriggerType,
   type WfStep, type KeyName, type ObjectTypeMeta,
 } from './workflow-types';
+import { t as tr } from '@/i18n';
 
 const props = defineProps<{ workflow: Workflow | null }>();
 const emit = defineEmits<{ (e: 'back'): void; (e: 'saved'): void }>();
@@ -64,19 +65,19 @@ const runs = ref<WorkflowRun[]>([]);
 const loadingRuns = ref(false);
 
 const isNew = computed(() => props.workflow == null);
-const editorTitle = computed(() => (isNew.value ? 'Новый сценарий' : 'Редактор сценария'));
+const editorTitle = computed(() => (isNew.value ? tr('Новый сценарий') : tr('Редактор сценария')));
 const tabOptions = computed<SegmentedOption<'editor' | 'runs'>[]>(() => [
-  { value: 'editor', label: 'Конструктор' },
+  { value: 'editor', label: tr('Конструктор') },
   {
     value: 'runs',
-    label: 'История запусков',
+    label: tr('История запусков'),
     disabled: isNew.value,
-    title: isNew.value ? 'Сохраните сценарий, чтобы увидеть историю' : undefined,
+    title: isNew.value ? tr('Сохраните сценарий, чтобы увидеть историю') : undefined,
   },
 ]);
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : tr('Непредвиденная ошибка');
 }
 
 // инициализация формы из props (или пустой при создании)
@@ -246,17 +247,17 @@ async function removeStep(index: number): Promise<void> {
   const isBranch = step.type === 'if';
   const nestedCount = isBranch ? (step.then?.length ?? 0) : 0;
   const confirmed = await confirmAction(
-    isBranch ? `Удалить условие (шаг #${index + 1})?` : `Удалить шаг #${index + 1}?`,
+    isBranch ? tr('Удалить условие (шаг #{v0})?', { v0: index + 1 }) : tr('Удалить шаг #{v0}?', { v0: index + 1 }),
     {
       effect: isBranch && nestedCount > 0
-        ? `Будет удалён блок условия вместе со всеми вложенными шагами ветки (${nestedCount} шт.).`
+        ? tr('Будет удалён блок условия вместе со всеми вложенными шагами ветки ({v0} шт.).', { v0: nestedCount })
         : isBranch
-          ? 'Блок условия и его ветка будут удалены из сценария.'
-          : 'Шаг и его настройки будут удалены из сценария.',
-      scope: 'Только текущий черновик в редакторе до сохранения сценария.',
-      undo: 'Восстановления шага нет. Если не сохранять изменения и вернуться к списку, прежняя версия сценария не изменится.',
+          ? tr('Блок условия и его ветка будут удалены из сценария.')
+          : tr('Шаг и его настройки будут удалены из сценария.'),
+      scope: tr('Только текущий черновик в редакторе до сохранения сценария.'),
+      undo: tr('Восстановления шага нет. Если не сохранять изменения и вернуться к списку, прежняя версия сценария не изменится.'),
     },
-    { confirmLabel: 'Удалить', destructive: true },
+    { confirmLabel: tr('Удалить'), destructive: true },
   );
   if (!confirmed) return;
   steps.value = steps.value.filter((_, i) => i !== index);
@@ -265,13 +266,13 @@ async function removeStep(index: number): Promise<void> {
 async function handleBack(): Promise<void> {
   if (isDirty.value) {
     const leave = await confirmAction(
-      'Выйти без сохранения изменений?',
+      tr('Выйти без сохранения изменений?'),
       {
-        effect: 'Все несохранённые правки сценария будут потеряны.',
-        scope: 'Изменения названия, триггера, активности и шагов в текущем редакторе.',
-        undo: 'Нажмите «Отмена», чтобы остаться в редакторе и сохранить сценарий.',
+        effect: tr('Все несохранённые правки сценария будут потеряны.'),
+        scope: tr('Изменения названия, триггера, активности и шагов в текущем редакторе.'),
+        undo: tr('Нажмите «Отмена», чтобы остаться в редакторе и сохранить сценарий.'),
       },
-      { confirmLabel: 'Выйти без сохранения', destructive: true },
+      { confirmLabel: tr('Выйти без сохранения'), destructive: true },
     );
     if (!leave) return;
   }
@@ -294,7 +295,7 @@ const canSave = computed(() => name.value.trim().length > 0 && !saving.value);
 const stepValidation = computed(() => validateWorkflowSteps(steps.value));
 const triggerError = computed(() =>
   trigger.value.type === 'schedule' && !trigger.value.cron?.trim()
-    ? 'Триггер: укажите cron-расписание'
+    ? tr('Триггер: укажите cron-расписание')
     : '',
 );
 const validationMessages = computed(() => [
@@ -316,14 +317,14 @@ function buildPayload(): WorkflowInput {
 
 async function save(): Promise<void> {
   if (!canSave.value) {
-    if (!name.value.trim()) toast.error('Имя сценария не может быть пустым');
+    if (!name.value.trim()) toast.error(tr('Имя сценария не может быть пустым'));
     return;
   }
   validationAttempted.value = true;
   if (validationMessages.value.length > 0) {
     tab.value = 'editor';
     const [first, ...rest] = validationMessages.value;
-    toast.error(rest.length ? `Нельзя сохранить сценарий: ${first} (и ещё ${rest.length})` : `Нельзя сохранить сценарий: ${first}`);
+    toast.error(rest.length ? tr('Нельзя сохранить сценарий: {v0} (и ещё {v1})', { v0: first, v1: rest.length }) : tr('Нельзя сохранить сценарий: {v0}', { v0: first }));
     return;
   }
   saving.value = true;
@@ -334,13 +335,13 @@ async function save(): Promise<void> {
         method: 'PATCH',
         body: JSON.stringify(payload),
       });
-      toast.success('Сценарий сохранён');
+      toast.success(tr('Сценарий сохранён'));
     } else {
       await req<Workflow>('/api/workflows', {
         method: 'POST',
         body: JSON.stringify(payload),
       });
-      toast.success('Сценарий создан');
+      toast.success(tr('Сценарий создан'));
     }
     validationAttempted.value = false;
     initialSnapshot.value = formSnapshot();
@@ -360,7 +361,7 @@ async function runManually(): Promise<void> {
     const rawId = manualRecordId.value.trim();
     const parsedId = rawId ? Number(rawId) : undefined;
     if (rawId && (!Number.isInteger(parsedId) || (parsedId ?? 0) <= 0)) {
-      toast.error('ID записи должен быть положительным целым числом');
+      toast.error(tr('ID записи должен быть положительным целым числом'));
       return;
     }
     const body = parsedId ? JSON.stringify({ recordId: parsedId }) : JSON.stringify({});
@@ -368,7 +369,7 @@ async function runManually(): Promise<void> {
       method: 'POST',
       body,
     });
-    toast.success('Сценарий запущен');
+    toast.success(tr('Сценарий запущен'));
     tab.value = 'runs';
     await loadRuns();
   } catch (e) {
@@ -384,21 +385,18 @@ const showRecordIdInput = computed(() => trigger.value.type === 'record_event' |
 <template>
   <div class="flex flex-col gap-4">
     <!-- шапка редактора -->
-    <Toolbar variant="plain" aria-label="Действия редактора сценария" class="gap-3">
+    <Toolbar variant="plain" :aria-label="tr('Действия редактора сценария')" class="gap-3">
       <Button type="button" variant="ghost" size="sm" @click="handleBack">
-        <ArrowLeft class="size-4" /> К списку
-      </Button>
+        <ArrowLeft class="size-4" /> {{ tr('К списку') }} </Button>
       <h3 class="flex items-center gap-2 text-lg font-semibold text-foreground">
         <WorkflowIcon class="size-5 text-primary" /> {{ editorTitle }}
       </h3>
       <div class="flex-1"></div>
       <Button v-if="!isNew" type="button" variant="outline" size="sm" :disabled="running" @click="runManually">
         <Loader2 v-if="running" class="size-4 animate-spin" />
-        <Play v-else class="size-4" />
-        Запустить вручную
-      </Button>
+        <Play v-else class="size-4" /> {{ tr('Запустить вручную') }} </Button>
       <Button type="button" variant="default" size="default" :disabled="!canSave" @click="save">
-        <Save class="size-4" /> {{ saving ? 'Сохранение…' : 'Сохранить' }}
+        <Save class="size-4" /> {{ saving ? tr('Сохранение…') : tr('Сохранить') }}
       </Button>
     </Toolbar>
 
@@ -408,7 +406,7 @@ const showRecordIdInput = computed(() => trigger.value.type === 'record_event' |
       :options="tabOptions"
       mode="tab"
       size="default"
-      aria-label="Раздел редактора сценария"
+      :aria-label="tr('Раздел редактора сценария')"
       class="self-start [&>button]:disabled:pointer-events-auto"
     />
 
@@ -418,12 +416,12 @@ const showRecordIdInput = computed(() => trigger.value.type === 'record_event' |
       <Card>
         <CardContent class="flex flex-col gap-4 pt-6">
           <div class="flex flex-col gap-1.5">
-            <Label>Название сценария</Label>
-            <Input v-model="name" placeholder="Например, Автозакрытие просроченных задач" />
+            <Label>{{ tr('Название сценария') }}</Label>
+            <Input v-model="name" :placeholder="tr('Например, Автозакрытие просроченных задач')" />
           </div>
           <label class="inline-flex min-h-6 cursor-pointer items-center gap-2 text-sm text-foreground">
             <Checkbox :model-value="active" @update:model-value="(v) => { active = v === true; }" />
-            <span>Сценарий активен (срабатывает автоматически по триггеру)</span>
+            <span>{{ tr('Сценарий активен (срабатывает автоматически по триггеру)') }}</span>
           </label>
         </CardContent>
       </Card>
@@ -440,25 +438,22 @@ const showRecordIdInput = computed(() => trigger.value.type === 'record_event' |
       <Card>
         <CardHeader>
           <CardTitle class="flex items-center gap-2 text-base">
-            <span class="size-2 rounded-full bg-[var(--chart-positive)]"></span> Шаги
-            <span class="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{{ steps.length }}</span>
-            <span v-if="loadingMeta" class="text-xs font-normal text-muted-foreground">· загрузка справочников…</span>
+            <span class="size-2 rounded-full bg-[var(--chart-positive)]"></span> {{ tr('Шаги') }} <span class="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{{ steps.length }}</span>
+            <span v-if="loadingMeta" class="text-xs font-normal text-muted-foreground">{{ tr('· загрузка справочников…') }}</span>
           </CardTitle>
         </CardHeader>
         <CardContent class="flex flex-col gap-3">
           <Banner
             v-if="validationAttempted && validationMessages.length"
             tone="danger"
-            title="Заполните обязательные поля перед сохранением:"
+            :title="tr('Заполните обязательные поля перед сохранением:')"
           >
             <ul class="mt-1 list-disc space-y-0.5 pl-5">
               <li v-for="msg in validationMessages" :key="msg">{{ msg }}</li>
             </ul>
           </Banner>
 
-          <div v-if="!steps.length" class="rounded-lg border border-dashed border-border bg-muted/30 px-3 py-8 text-center text-sm text-muted-foreground">
-            Шагов пока нет. Добавьте первый шаг — действие, которое выполнит сценарий.
-          </div>
+          <div v-if="!steps.length" class="rounded-lg border border-dashed border-border bg-muted/30 px-3 py-8 text-center text-sm text-muted-foreground"> {{ tr('Шагов пока нет. Добавьте первый шаг — действие, которое выполнит сценарий.') }} </div>
 
           <StepCard
             v-for="(step, i) in steps"
@@ -477,26 +472,21 @@ const showRecordIdInput = computed(() => trigger.value.type === 'record_event' |
           />
 
           <Button type="button" variant="outline" size="sm" class="self-start" @click="addStep">
-            <Plus class="size-4" /> Добавить шаг
-          </Button>
+            <Plus class="size-4" /> {{ tr('Добавить шаг') }} </Button>
         </CardContent>
       </Card>
 
       <!-- ручной запуск с recordId (для record_event) -->
       <Card v-if="!isNew && showRecordIdInput">
         <CardContent class="flex flex-col gap-3 pt-6">
-          <Label>Ручной запуск на конкретной записи (необязательно)</Label>
+          <Label>{{ tr('Ручной запуск на конкретной записи (необязательно)') }}</Label>
           <div class="flex gap-2">
-            <Input v-model="manualRecordId" placeholder="ID записи, напр. 42" class="max-w-xs" />
+            <Input v-model="manualRecordId" :placeholder="tr('ID записи, напр. 42')" class="max-w-xs" />
             <Button type="button" variant="outline" size="default" :disabled="running" @click="runManually">
               <Loader2 v-if="running" class="size-4 animate-spin" />
-              <Play v-else class="size-4" />
-              Запустить
-            </Button>
+              <Play v-else class="size-4" /> {{ tr('Запустить') }} </Button>
           </div>
-          <p class="text-xs text-muted-foreground">
-            Для триггера «Событие записи» можно указать запись, на которой выполнить сценарий вручную.
-          </p>
+          <p class="text-xs text-muted-foreground"> {{ tr('Для триггера «Событие записи» можно указать запись, на которой выполнить сценарий вручную.') }} </p>
         </CardContent>
       </Card>
     </template>
@@ -504,16 +494,14 @@ const showRecordIdInput = computed(() => trigger.value.type === 'record_event' |
     <!-- ВКЛАДКА: история запусков -->
     <template v-else>
       <div class="flex items-center gap-2">
-        <span class="text-sm text-muted-foreground">
-          Всего запусков: {{ runsTotal }}<template v-if="runs.length < runsTotal"> · показано {{ runs.length }}</template>
+        <span class="text-sm text-muted-foreground"> {{ tr('Всего запусков:') }} {{ runsTotal }}<template v-if="runs.length < runsTotal"> {{ tr('· показано') }} {{ runs.length }}</template>
         </span>
         <div class="flex-1"></div>
-        <Button type="button" variant="outline" size="sm" :disabled="loadingRuns" @click="loadRuns(false)">Обновить</Button>
+        <Button type="button" variant="outline" size="sm" :disabled="loadingRuns" @click="loadRuns(false)">{{ tr('Обновить') }}</Button>
       </div>
       <RunsList :runs="runs" :loading="loadingRuns" />
       <div v-if="runs.length < runsTotal" class="flex justify-center">
-        <Button type="button" variant="outline" size="sm" :disabled="loadingRuns" @click="loadRuns(true)">
-          Показать ещё {{ Math.min(RUNS_PAGE, runsTotal - runs.length) }}
+        <Button type="button" variant="outline" size="sm" :disabled="loadingRuns" @click="loadRuns(true)"> {{ tr('Показать ещё') }} {{ Math.min(RUNS_PAGE, runsTotal - runs.length) }}
         </Button>
       </div>
     </template>

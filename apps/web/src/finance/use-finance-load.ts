@@ -1,4 +1,5 @@
 import { inject, onScopeDispose, provide, ref, shallowRef, watch, type InjectionKey, type Ref, type ShallowRef } from 'vue';
+import { t } from '@/i18n';
 
 // Один сигнал на открытый раздел. 403 из любой вкладки или расшифровки
 // одновременно очищает её и сохранённый в родителе «Обзор».
@@ -41,7 +42,7 @@ export function useFinanceLoad<T>(
 
   function rejectIfDenied(e: unknown): boolean {
     if (!e || typeof e !== 'object' || !('status' in e) || e.status !== 403) return false;
-    denial.value = { error: e instanceof Error ? e : Object.assign(new Error('Нет доступа к финансам'), { status: 403 }) };
+    denial.value = { error: e instanceof Error ? e : Object.assign(new Error(t('Нет доступа к финансам')), { status: 403 }) };
     return true;
   }
 

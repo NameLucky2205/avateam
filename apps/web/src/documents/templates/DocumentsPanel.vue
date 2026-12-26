@@ -11,6 +11,7 @@ import DiffDialog from './DiffDialog.vue';
 import GenerateDialog from './GenerateDialog.vue';
 import { templatesApi, type Comparison, type DocumentLine } from './templates-api';
 import { editionTitle, lineChips, type Tone } from './view';
+import { t as tr } from '@/i18n';
 
 const props = defineProps<{
   recordId: number;
@@ -48,7 +49,7 @@ const fileInput = ref<HTMLInputElement | null>(null);
 const TONES: Record<Tone, string> = {
   ok: 'bg-status-success-bg', warn: 'bg-status-warning-bg', bad: 'bg-destructive/15', muted: 'bg-muted',
 };
-const errorText = (e: unknown): string => (e instanceof Error ? e.message : 'Не получилось. Повторите попытку.');
+const errorText = (e: unknown): string => (e instanceof Error ? e.message : tr('Не получилось. Повторите попытку.'));
 
 /** Есть ли для типа записи действующий шаблон Word; null — ещё не знаем. */
 const hasTemplates = ref<boolean | null>(null);
@@ -104,9 +105,9 @@ async function uploadClientCopy(event: Event): Promise<void> {
     await load();
     // Файл сохранён в любом случае; экземпляром договора — только если сверился.
     if (comparison.value.verdict === 'unrelated' || comparison.value.verdict === 'impossible') {
-      toast.info(`Файл «${file.name}» сохранён во вкладке «Файлы»`, { description: 'Экземпляром договора он не стал: сверять не с чем.' });
+      toast.info(tr('Файл «{v0}» сохранён во вкладке «Файлы»', { v0: file.name }), { description: tr('Экземпляром договора он не стал: сверять не с чем.') });
     } else {
-      toast.success(`Экземпляр клиента «${file.name}» сохранён и сверен с договором`);
+      toast.success(tr('Экземпляр клиента «{v0}» сохранён и сверен с договором', { v0: file.name }));
     }
   } catch (e) { error.value = errorText(e); } finally {
     busy.value = false;
@@ -118,19 +119,18 @@ async function uploadClientCopy(event: Event): Promise<void> {
 <template>
   <section v-if="available" class="min-w-0 space-y-3">
     <div class="flex min-w-0 flex-wrap items-center gap-2">
-      <h2 class="mr-auto min-w-0 text-base font-semibold">Договоры по шаблонам</h2>
-      <Button v-if="editAllowed" size="sm" class="h-auto max-w-full whitespace-normal py-1.5 text-left" :disabled="busy" @click="openGenerate()"><FileText class="size-4 shrink-0" /><span>Сформировать договор</span></Button>
+      <h2 class="mr-auto min-w-0 text-base font-semibold">{{ tr('Договоры по шаблонам') }}</h2>
+      <Button v-if="editAllowed" size="sm" class="h-auto max-w-full whitespace-normal py-1.5 text-left" :disabled="busy" @click="openGenerate()"><FileText class="size-4 shrink-0" /><span>{{ tr('Сформировать договор') }}</span></Button>
       <Button v-if="editAllowed" size="sm" variant="outline" class="h-auto max-w-full whitespace-normal py-1.5 text-left" :disabled="busy" @click="fileInput?.click()">
-        <Upload class="size-4 shrink-0" /><span>Загрузить экземпляр клиента</span>
+        <Upload class="size-4 shrink-0" /><span>{{ tr('Загрузить экземпляр клиента') }}</span>
       </Button>
-      <input ref="fileInput" type="file" class="hidden" accept=".docx,.pdf" aria-label="Экземпляр договора от клиента" @change="uploadClientCopy">
+      <input ref="fileInput" type="file" class="hidden" accept=".docx,.pdf" :aria-label="tr('Экземпляр договора от клиента')" @change="uploadClientCopy">
     </div>
-    <p v-if="loading" class="text-sm text-muted-foreground">Загружаем документы…</p>
-    <p v-else-if="!lines.length && !error" class="text-sm text-muted-foreground">
-      Договоров из шаблонов пока нет. {{ editAllowed ? 'Сформируйте первый — номер и дата проставятся сами.' : '' }}
+    <p v-if="loading" class="text-sm text-muted-foreground">{{ tr('Загружаем документы…') }}</p>
+    <p v-else-if="!lines.length && !error" class="text-sm text-muted-foreground"> {{ tr('Договоров из шаблонов пока нет.') }} {{ editAllowed ? tr('Сформируйте первый — номер и дата проставятся сами.') : '' }}
     </p>
     <p v-if="error" class="text-sm text-destructive" role="alert">
-      {{ error }} <Button variant="ghost" size="sm" @click="load"><RefreshCw class="size-3" />Обновить</Button>
+      {{ error }} <Button variant="ghost" size="sm" @click="load"><RefreshCw class="size-3" />{{ tr('Обновить') }}</Button>
     </p>
     <article v-for="line in lines" :key="line.rootId" class="min-w-0 rounded-md border p-3">
       <div class="flex min-w-0 flex-wrap items-start gap-2">
@@ -148,17 +148,16 @@ async function uploadClientCopy(event: Event): Promise<void> {
         </div>
         <div class="flex max-w-full flex-wrap items-center gap-1">
           <Button size="sm" variant="ghost" @click="download(line.editions[line.editions.length - 1]!.attachmentId, line.editions[line.editions.length - 1]!.name)">
-            <Download class="size-4" />Скачать
-          </Button>
-          <Button v-if="editAllowed" size="sm" variant="ghost" @click="openGenerate(line)">Сформировать заново</Button>
+            <Download class="size-4" />{{ tr('Скачать') }} </Button>
+          <Button v-if="editAllowed" size="sm" variant="ghost" @click="openGenerate(line)">{{ tr('Сформировать заново') }}</Button>
           <Button v-if="line.editions.length > 1" size="sm" variant="ghost" :aria-expanded="expanded === line.rootId"
-            @click="expanded = expanded === line.rootId ? null : line.rootId">Редакции ({{ line.editions.length }})</Button>
+            @click="expanded = expanded === line.rootId ? null : line.rootId">{{ tr('Редакции (') }}{{ line.editions.length }})</Button>
         </div>
       </div>
       <ul v-if="expanded === line.rootId" class="mt-2 space-y-1 border-t pt-2 text-sm">
         <li v-for="e in [...line.editions].reverse()" :key="e.id" class="flex flex-wrap items-center gap-2">
           <span class="mr-auto min-w-0 break-words">{{ editionTitle(e, line.templateName) }}</span>
-          <Button size="sm" variant="ghost" @click="download(e.attachmentId, e.name)"><Download class="size-4" />Скачать</Button>
+          <Button size="sm" variant="ghost" @click="download(e.attachmentId, e.name)"><Download class="size-4" />{{ tr('Скачать') }}</Button>
         </li>
       </ul>
     </article>

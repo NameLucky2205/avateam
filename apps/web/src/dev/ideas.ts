@@ -1,17 +1,18 @@
 // Чистые хелперы экрана «Замыслы» (GitLab #399, Figma 461:5596).
 import type { DevIdeaItem, IdeaStatus } from '../api/dev-ideas';
 import type { DevTone } from './dev-tones';
+import { t, tp } from '@/i18n';
 
 export type IdeaFilter = 'all' | 'discussing' | 'accepted' | 'postponed' | 'rejected';
 
 export function ideaStatusLabel(status: IdeaStatus): string {
   switch (status) {
-    case 'draft': return 'сырое';
-    case 'discussing': return 'обсуждаем';
-    case 'ready': return 'ждёт решения';
-    case 'accepted': return 'делаем';
-    case 'postponed': return 'отложено';
-    case 'rejected': return 'не делаем';
+    case 'draft': return t('сырое');
+    case 'discussing': return t('обсуждаем');
+    case 'ready': return t('ждёт решения');
+    case 'accepted': return t('делаем');
+    case 'postponed': return t('отложено');
+    case 'rejected': return t('не делаем');
   }
 }
 
@@ -40,10 +41,5 @@ export function formatShortIdeaDate(iso: string | null | undefined): string {
 }
 
 export function pluralVotes(n: number): string {
-  const abs = Math.abs(n) % 100;
-  const mod = abs % 10;
-  if (abs >= 11 && abs <= 19) return `${n} голосов`;
-  if (mod === 1) return `${n} голос`;
-  if (mod >= 2 && mod <= 4) return `${n} голоса`;
-  return `${n} голосов`;
+  return `${n} ${tp(n, ['голос', 'голоса', 'голосов'], ['vote', 'votes'])}`;
 }

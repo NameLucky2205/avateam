@@ -10,6 +10,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { isAgent, type Person } from '../lib/people';
 import AssigneePicker from './AssigneePicker.vue';
 import { BUSINESS_FIELDS } from './product-release';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   /** null — доска вех, которую делают релизом. */
@@ -39,14 +40,14 @@ const peopleError = ref('');
 const staff = computed(() => people.value.filter((p) => p.kind === 'staff' && p.status === 'active' && p.type !== 'group' && !isAgent(p)));
 const ownerHint = computed(() => {
   const owner = props.release?.owner;
-  return owner && !owner.active && ownerId.value === owner.id ? `${owner.name} больше не работает — выберите другого` : '';
+  return owner && !owner.active && ownerId.value === owner.id ? t('{v0} больше не работает — выберите другого', { v0: owner.name }) : '';
 });
 async function loadPeople(): Promise<void> {
   peopleError.value = '';
   try {
     people.value = await api.users();
   } catch (e) {
-    peopleError.value = e instanceof Error ? e.message : 'Не удалось загрузить сотрудников';
+    peopleError.value = e instanceof Error ? e.message : t('Не удалось загрузить сотрудников');
   }
 }
 onMounted(() => { if (props.canAssign) void loadPeople(); });
@@ -67,41 +68,39 @@ function submit(): void {
 
 <template>
   <form class="grid gap-3" data-test="release-form" @submit.prevent="submit">
-    <label v-for="f in part === 'terms' ? [] : BUSINESS_FIELDS" :key="f.key" class="grid gap-1 text-xs text-muted-foreground">{{ f.label }}
-      <Textarea v-model="texts[f.key]" rows="2" maxlength="2000" class="min-h-14 field-sizing-content text-foreground" :placeholder="f.placeholder" :data-test="`release-${f.key}`" />
+    <label v-for="f in part === 'terms' ? [] : BUSINESS_FIELDS" :key="f.key" class="grid gap-1 text-xs text-muted-foreground">{{ t(f.label) }}
+      <Textarea v-model="texts[f.key]" rows="2" maxlength="2000" class="min-h-14 field-sizing-content text-foreground" :placeholder="t(f.placeholder)" :data-test="`release-${f.key}`" />
     </label>
     <div v-if="part !== 'business'" class="flex flex-wrap items-start gap-3">
-      <label class="grid min-w-32 flex-1 gap-1 text-xs text-muted-foreground">Версия
-        <Input v-model="version" class="h-8 text-sm text-foreground" maxlength="60" placeholder="Например, 1.4" data-test="release-version" />
+      <label class="grid min-w-32 flex-1 gap-1 text-xs text-muted-foreground">{{ t('Версия') }} <Input v-model="version" class="h-8 text-sm text-foreground" maxlength="60" :placeholder="t('Например, 1.4')" data-test="release-version" />
       </label>
-      <label class="grid gap-1 text-xs text-muted-foreground">Срок
-        <Input v-model="endsOn" type="date" class="h-8 w-40 text-sm text-foreground" data-test="release-due" />
+      <label class="grid gap-1 text-xs text-muted-foreground">{{ t('Срок') }} <Input v-model="endsOn" type="date" class="h-8 w-40 text-sm text-foreground" data-test="release-due" />
       </label>
       <div class="grid min-w-44 flex-1 gap-1 text-xs text-muted-foreground">
-        <span>Ответственный</span>
+        <span>{{ t('Ответственный') }}</span>
         <AssigneePicker
           v-if="canAssign"
           class="h-8! w-full rounded-lg! border-control! bg-surface-card! text-sm!" :people="staff" :selected="ownerId === null ? [] : [ownerId]" data-test="release-owner"
-          :placeholder="ownerId !== null && release?.owner?.id === ownerId ? release.owner.name : 'Выбрать сотрудника'"
-          aria-label="Ответственный за релиз" @toggle="(id) => { ownerId = ownerId === id ? null : id; }"
+          :placeholder="ownerId !== null && release?.owner?.id === ownerId ? release.owner.name : t('Выбрать сотрудника')"
+          :aria-label="t('Ответственный за релиз')" @toggle="(id) => { ownerId = ownerId === id ? null : id; }"
         />
         <template v-else>
-          <p class="flex h-8 items-center text-sm text-foreground" data-test="release-owner-fixed">{{ release?.owner?.name ?? 'не назначен' }}</p>
-          <span>Передать релиз может тот, кто управляет доской.</span>
+          <p class="flex h-8 items-center text-sm text-foreground" data-test="release-owner-fixed">{{ release?.owner?.name ?? t('не назначен') }}</p>
+          <span>{{ t('Передать релиз может тот, кто управляет доской.') }}</span>
         </template>
         <span v-if="ownerHint && canAssign" class="text-status-warning-fg">{{ ownerHint }}</span>
         <span v-if="peopleError" role="alert" class="text-destructive">{{ peopleError }}
-          <Button type="button" variant="link" size="xs" class="inline h-auto border-0 rounded p-0 text-xs font-normal text-current underline" @click="loadPeople">Повторить</Button>
+          <Button type="button" variant="link" size="xs" class="inline h-auto border-0 rounded p-0 text-xs font-normal text-current underline" @click="loadPeople">{{ t('Повторить') }}</Button>
         </span>
       </div>
     </div>
     <div class="flex flex-wrap items-center gap-2">
       <Button type="submit" variant="default" size="sm" data-test="release-save" :disabled="saving">
-        {{ saving ? 'Сохраняем…' : !release ? 'Сделать релизом' : release.startedAt ? 'Сохранить' : 'Сохранить черновик' }}
+        {{ saving ? t('Сохраняем…') : !release ? t('Сделать релизом') : release.startedAt ? t('Сохранить') : t('Сохранить черновик') }}
       </Button>
-      <Button type="button" size="sm" variant="ghost" :disabled="saving" @click="emit('cancel')">Отмена</Button>
+      <Button type="button" size="sm" variant="ghost" :disabled="saving" @click="emit('cancel')">{{ t('Отмена') }}</Button>
       <p class="min-w-0 flex-1 basis-52 text-xs text-muted-foreground">
-        {{ release?.startedAt ? 'Релиз в работе: поля можно менять, но не стирать.' : 'Заполнять всё сразу не нужно, но без этого релиз не запустить.' }}
+        {{ release?.startedAt ? t('Релиз в работе: поля можно менять, но не стирать.') : t('Заполнять всё сразу не нужно, но без этого релиз не запустить.') }}
       </p>
     </div>
   </form>

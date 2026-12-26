@@ -30,7 +30,6 @@ import {
   matchesFilter,
   mergePlan,
   nextDutyUserId,
-  plural,
   runMates,
   type AcceptForm,
   type IntakeFilter,
@@ -56,6 +55,7 @@ import { toast } from '@/components/ui/sonner';
 import { Button } from '@/components/ui/button';
 import { Bot, Check, Inbox, ListFilter, Loader2, RefreshCw, Undo2 } from '@/components/icons';
 import { canBeAssigned } from '../lib/people';
+import { t, intlLocale, tp } from '@/i18n';
 
 const DevAgentRunView = defineAsyncComponent(() => import('./DevAgentRunView.vue'));
 
@@ -160,10 +160,10 @@ const projects = computed(() => {
   }
   return [...byId.entries()]
     .map(([id, name]) => ({ id, name }))
-    .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+    .sort((a, b) => a.name.localeCompare(b.name, intlLocale()));
 });
 const projectOptions = computed(() => [
-  { value: null, label: 'Все проекты' },
+  { value: null, label: t('Все проекты') },
   ...projects.value.map((p) => ({ value: p.id, label: p.name })),
 ]);
 const projectKeys = computed(() => {
@@ -175,12 +175,12 @@ const projectKeys = computed(() => {
 });
 
 const chips = computed<Array<{ key: IntakeFilter; label: string; count: number }>>(() => [
-  { key: 'all', label: 'Все', count: counts.value.open },
-  { key: 'people', label: 'От людей', count: scopedOpen.value.filter((i) => matchesFilter(i, 'people')).length },
-  { key: 'agents', label: 'От агентов', count: scopedOpen.value.filter((i) => matchesFilter(i, 'agents')).length },
-  { key: 'dups', label: 'Похоже на дубль', count: scopedOpen.value.filter((i) => matchesFilter(i, 'dups')).length },
-  { key: 'snoozed', label: 'Отложенные', count: counts.value.snoozed },
-  { key: 'rejected', label: 'Отклонённые', count: counts.value.rejected },
+  { key: 'all', label: t('Все'), count: counts.value.open },
+  { key: 'people', label: t('От людей'), count: scopedOpen.value.filter((i) => matchesFilter(i, 'people')).length },
+  { key: 'agents', label: t('От агентов'), count: scopedOpen.value.filter((i) => matchesFilter(i, 'agents')).length },
+  { key: 'dups', label: t('Похоже на дубль'), count: scopedOpen.value.filter((i) => matchesFilter(i, 'dups')).length },
+  { key: 'snoozed', label: t('Отложенные'), count: counts.value.snoozed },
+  { key: 'rejected', label: t('Отклонённые'), count: counts.value.rejected },
 ]);
 
 const groups = computed<IntakeGroup[]>(() => {
@@ -206,21 +206,21 @@ async function loadDutyLine(): Promise<void> {
 }
 const subtitle = computed(() => {
   if (tab.value === 'rejected') {
-    if (counts.value.rejected === 0) return 'Пока ничего не отклоняли';
+    if (counts.value.rejected === 0) return t('Пока ничего не отклоняли');
     const recent = counts.value.rejectedRecent;
     const head = recent > 0
-      ? `${recent} ${plural(recent, 'задача отклонена', 'задачи отклонены', 'задач отклонено')} за 30 дней`
-      : 'За 30 дней ничего не отклоняли';
-    return `${head} · ничего не удалено, любую можно вернуть`;
+      ? t('{v0} {v1} за 30 дней', { v0: recent, v1: tp(recent, ['задача отклонена', 'задачи отклонены', 'задач отклонено'], ['task rejected', 'tasks rejected']) })
+      : t('За 30 дней ничего не отклоняли');
+    return t('{v0} · ничего не удалено, любую можно вернуть', { v0: head });
   }
   const n = chips.value[0]!.count;
   const parts = [n > 0
-    ? `${n} ${plural(n, 'задача ждёт', 'задачи ждут', 'задач ждут')} разбора`
-    : 'Всё разобрано'];
+    ? t('{v0} {v1} разбора', { v0: n, v1: tp(n, ['задача ждёт', 'задачи ждут', 'задач ждут'], ['task awaits', 'tasks await']) })
+    : t('Всё разобрано')];
   const project = projects.value.find((p) => p.id === projectFilter.value);
   if (project) parts.push(project.name);
   const duty = props.users.find((u) => u.id === dutyUserId.value);
-  if (duty) parts.push(`следующую задачу из GitLab разбирает: ${duty.name}`);
+  if (duty) parts.push(t('следующую задачу из GitLab разбирает: {v0}', { v0: duty.name }));
   return parts.join(' · ');
 });
 
@@ -248,7 +248,7 @@ async function load(): Promise<void> {
     const alive = new Set(res.items.map((i) => i.id));
     checked.value = new Set([...checked.value].filter((id) => alive.has(id)));
   } catch (e) {
-    if (seq === loadSeq) error.value = e instanceof Error ? e.message : 'Не удалось загрузить задачи на разбор';
+    if (seq === loadSeq) error.value = e instanceof Error ? e.message : t('Не удалось загрузить задачи на разбор');
   } finally {
     if (seq === loadSeq) loading.value = false;
   }
@@ -311,7 +311,7 @@ function onProjectChange(): void {
   const item = selected.value;
   if (item && form.value.projectId != null && form.value.projectId !== item.projectId && formBoards.value.length === 0) {
     const name = projects.value.find((p) => p.id === form.value.projectId)?.name ?? '';
-    toast.info(`В проекте «${name}» нет открытых досок — проект задачи не изменён`);
+    toast.info(t('В проекте «{v0}» нет открытых досок — проект задачи не изменён', { v0: name }));
     form.value.projectId = item.projectId;
   }
   // Первую доску проекта не подставляем и здесь: единственная, прошлый выбор — или спросить.
@@ -375,7 +375,7 @@ async function submitAccept(event?: Event): Promise<void> {
   if (form.value.needsBoard) { await askForBoard(); return; }
   const trigger = event?.currentTarget instanceof HTMLElement ? event.currentTarget : null;
   const column = formColumns.value.find((c) => c.id === form.value.columnId);
-  if (form.value.boardId != null && !column) { toast.error('Выберите колонку доски'); return; }
+  if (form.value.boardId != null && !column) { toast.error(t('Выберите колонку доски')); return; }
   const dialog = blockerDialog.value;
   acceptSubmitting.value = true;
   try {
@@ -383,11 +383,11 @@ async function submitAccept(event?: Event): Promise<void> {
     if (column && isDoneTarget(column) && !(await dialog?.ask(item.id, column.name))) return;
     if (dialog !== blockerDialog.value || item.id !== selected.value?.id || column?.id !== (form.value.columnId ?? undefined)) return;
     await api.devIntake.accept(item.id, acceptPayload(form.value));
-    toast.success(`Задача ${keyOf(item)} принята`);
+    toast.success(t('Задача {v0} принята', { v0: keyOf(item) }));
     emit('changed');
     await load();
   } catch (e) {
-    if (item.id === selected.value?.id) toast.error(e instanceof Error ? e.message : 'Не удалось принять задачу');
+    if (item.id === selected.value?.id) toast.error(e instanceof Error ? e.message : t('Не удалось принять задачу'));
   } finally {
     acceptSubmitting.value = false;
     await nextTick();
@@ -435,15 +435,15 @@ async function acceptMany(list: readonly IntakeItem[]): Promise<void> {
         await api.devIntake.accept(item.id, acceptPayload(f));
         done += 1;
       } catch (e) {
-        failed.push(`${keyOf(item)}: ${e instanceof Error ? e.message : 'ошибка'}`);
+        failed.push(`${keyOf(item)}: ${e instanceof Error ? e.message : t('ошибка')}`);
       }
     }
-    if (done > 0) toast.success(`Принято: ${done} ${plural(done, 'задача', 'задачи', 'задач')}`);
-    if (skipped > 0) toast.info(`Пропущено: ${skipped} — их доска начинается с колонки «Готово», примите по одной`);
+    if (done > 0) toast.success(t('Принято: {v0} {v1}', { v0: done, v1: tp(done, ['задача', 'задачи', 'задач'], ['task', 'tasks']) }));
+    if (skipped > 0) toast.info(t('Пропущено: {v0} — их доска начинается с колонки «Готово», примите по одной', { v0: skipped }));
     if (noBoard > 0) {
-      toast.info(`Пропущено: ${noBoard} — не выбрана доска. Откройте задачу и укажите «Куда»: для проекта выбор запомнится`);
+      toast.info(t('Пропущено: {v0} — не выбрана доска. Откройте задачу и укажите «Куда»: для проекта выбор запомнится', { v0: noBoard }));
     }
-    if (failed.length > 0) toast.error(`Не удалось принять ${failed.length}: ${failed.slice(0, 3).join('; ')}`);
+    if (failed.length > 0) toast.error(t('Не удалось принять {v0}: {v1}', { v0: failed.length, v1: failed.slice(0, 3).join('; ') }));
     checked.value = new Set();
     if (done > 0) emit('changed');
     await load();
@@ -485,7 +485,7 @@ const { restoring, restore } = useIntakeRestore({ keyOf, changed: reloadChanged 
 /** Открытый «Отчёт по агенту». */
 const reportAgent = ref<{ id: number; name: string } | null>(null);
 function openReport(group: IntakeGroup): void {
-  if (group.agentId != null) reportAgent.value = { id: group.agentId, name: group.items[0]?.authorName ?? 'Агент' };
+  if (group.agentId != null) reportAgent.value = { id: group.agentId, name: group.items[0]?.authorName ?? t('Агент') };
 }
 
 // --- Модалка «Склеить дубль» + быстрая склейка в один клик ---
@@ -502,15 +502,15 @@ async function performMerge(sourceId: number, targetId: number, reason?: string)
   try {
     const res = await api.devIntake.mergeDuplicate(sourceId, targetId, reason);
     const parts: string[] = [];
-    if (res.transferredAttachments > 0) parts.push(`вложений: ${res.transferredAttachments}`);
-    if (res.transferredWatchers > 0) parts.push(`наблюдателей: ${res.transferredWatchers}`);
-    const suffix = parts.length ? ` (перенесено — ${parts.join(', ')})` : '';
-    toast.success(`Задача ${keyById(sourceId)} склеена с ${keyById(targetId)}${suffix}`);
+    if (res.transferredAttachments > 0) parts.push(t('вложений: {v0}', { v0: res.transferredAttachments }));
+    if (res.transferredWatchers > 0) parts.push(t('наблюдателей: {v0}', { v0: res.transferredWatchers }));
+    const suffix = parts.length ? t(' (перенесено — {v0})', { v0: parts.join(', ') }) : '';
+    toast.success(t('Задача {v0} склеена с {v1}{v2}', { v0: keyById(sourceId), v1: keyById(targetId), v2: suffix }));
     mergeTarget.value = null;
     emit('changed');
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось склеить дубль');
+    toast.error(e instanceof Error ? e.message : t('Не удалось склеить дубль'));
   } finally {
     busyId.value = null;
     mergeSubmitting.value = false;
@@ -608,7 +608,7 @@ onBeforeUnmount(() => {
       <div class="flex flex-wrap items-start justify-between gap-3 xl:flex-nowrap">
         <div class="min-w-0 flex-1 basis-64">
           <div class="flex items-center gap-1.5">
-            <h2 class="text-2xl font-semibold text-foreground">{{ tab === 'rejected' ? 'Отклонённые' : 'Разбор' }}</h2>
+            <h2 class="text-2xl font-semibold text-foreground">{{ tab === 'rejected' ? t('Отклонённые') : t('Разбор') }}</h2>
             <DevTermHint v-if="tab !== 'rejected'" term="intake" />
           </div>
           <p class="mt-1 text-sm text-muted-foreground" data-test="intake-subtitle">{{ subtitle }}</p>
@@ -617,7 +617,7 @@ onBeforeUnmount(() => {
           <DevSelect
             v-if="fixedProjectId === null && projects.length > 0"
             v-model="projectFilter"
-            aria-label="Фильтр по проекту"
+            :aria-label="t('Фильтр по проекту')"
             data-test="intake-project-filter"
             class="w-auto max-w-56"
             :options="projectOptions"
@@ -625,13 +625,13 @@ onBeforeUnmount(() => {
           <DevSelect
             v-if="tab === 'rejected'"
             v-model="reasonFilter"
-            aria-label="Отбор по причине"
+            :aria-label="t('Отбор по причине')"
             data-test="intake-reason-filter"
             class="w-auto max-w-64"
             :options="reasonChoices"
           />
-          <Button type="button" size="sm" variant="ghost" data-test="intake-duty-btn" title="Правила разбора" @click="dutyOpen = true">
-            <ListFilter /> <span :class="tab === 'rejected' ? 'sr-only' : ''">Правила разбора</span>
+          <Button type="button" size="sm" variant="ghost" data-test="intake-duty-btn" :title="t('Правила разбора')" @click="dutyOpen = true">
+            <ListFilter /> <span :class="tab === 'rejected' ? 'sr-only' : ''">{{ t('Правила разбора') }}</span>
           </Button>
           <Button
             v-if="tab === 'rejected'"
@@ -642,7 +642,7 @@ onBeforeUnmount(() => {
             :disabled="checkedItems.length === 0 || restoring"
             @click="restore(checkedItems)"
           >
-            <Undo2 /> Вернуть выбранные<template v-if="checkedItems.length > 0"> · {{ checkedItems.length }}</template>
+            <Undo2 /> {{ t('Вернуть выбранные') }}<template v-if="checkedItems.length > 0"> · {{ checkedItems.length }}</template>
           </Button>
           <Button
             v-else
@@ -653,15 +653,15 @@ onBeforeUnmount(() => {
             :disabled="checkedItems.length === 0 || bulkBusy"
             @click="acceptMany(checkedItems)"
           >
-            <Check /> Принять выбранные<template v-if="checkedItems.length > 0"> · {{ checkedItems.length }}</template>
+            <Check /> {{ t('Принять выбранные') }}<template v-if="checkedItems.length > 0"> · {{ checkedItems.length }}</template>
           </Button>
           <Button
             type="button"
             size="sm"
             variant="ghost"
             class="disabled:pointer-events-auto"
-            aria-label="Обновить список"
-            title="Обновить"
+            :aria-label="t('Обновить список')"
+            :title="t('Обновить')"
             :disabled="loading"
             @click="load"
           >
@@ -671,7 +671,7 @@ onBeforeUnmount(() => {
       </div>
 
       <!-- Фильтры -->
-      <div class="flex flex-wrap items-center gap-2" :class="PHONE_ROW" role="group" aria-label="Фильтр разбора">
+      <div class="flex flex-wrap items-center gap-2" :class="PHONE_ROW" role="group" :aria-label="t('Фильтр разбора')">
         <Button
           v-for="chip in chips"
           :key="chip.key"
@@ -698,8 +698,7 @@ onBeforeUnmount(() => {
             ? 'enabled:data-[selected=true]:border-status-warning-border enabled:data-[selected=true]:bg-status-warning-bg enabled:data-[selected=true]:text-status-warning-fg enabled:aria-[pressed=true]:border-status-warning-border enabled:aria-[pressed=true]:bg-status-warning-bg enabled:aria-[pressed=true]:text-status-warning-fg'
             : ''"
           @click="onlyWaitingTickets = !onlyWaitingTickets"
-        >
-          Ждут клиенты · {{ waitingClientsCount }}
+        > {{ t('Ждут клиенты ·') }} {{ waitingClientsCount }}
         </Button>
       </div>
 
@@ -710,9 +709,7 @@ onBeforeUnmount(() => {
         data-test="intake-agent-runs-strip"
       >
         <span class="inline-flex items-center gap-1 font-medium text-muted-foreground">
-          <Bot class="size-3.5 text-purple-600 dark:text-purple-400" aria-hidden="true" />
-          Прогоны агентов:
-        </span>
+          <Bot class="size-3.5 text-purple-600 dark:text-purple-400" aria-hidden="true" /> {{ t('Прогоны агентов:') }} </span>
         <Button
           v-for="r in agentRuns.slice(0, 6)"
           :key="r.id"
@@ -725,7 +722,7 @@ onBeforeUnmount(() => {
         >
           <span class="max-w-44 truncate font-medium">{{ r.title }}</span>
           <span class="tabular-nums text-muted-foreground">
-            {{ r.counts.pending > 0 ? `ждут ${r.counts.pending} из ${r.counts.total}` : `${r.counts.accepted}/${r.counts.total}` }}
+            {{ r.counts.pending > 0 ? t('ждут {v0} из {v1}', { v0: r.counts.pending, v1: r.counts.total }) : `${r.counts.accepted}/${r.counts.total}` }}
           </span>
         </Button>
       </div>
@@ -736,11 +733,11 @@ onBeforeUnmount(() => {
         class="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
       >
         <span class="min-w-0 flex-1">{{ error }}</span>
-        <Button type="button" size="sm" variant="outline" @click="load">Повторить</Button>
+        <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
       </div>
 
       <div v-if="loading && items.length === 0" class="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
-        <Loader2 class="size-4 animate-spin" /> {{ tab === 'rejected' ? 'Загружаем отклонённые задачи…' : 'Загружаем задачи на разбор…' }}
+        <Loader2 class="size-4 animate-spin" /> {{ tab === 'rejected' ? t('Загружаем отклонённые задачи…') : t('Загружаем задачи на разбор…') }}
       </div>
 
       <div
@@ -748,13 +745,13 @@ onBeforeUnmount(() => {
         class="flex flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground"
       >
         <Inbox class="size-8 opacity-40" />
-        <p v-if="filter === 'all'">Всё разобрано — новых задач нет.</p>
-        <p v-else-if="filter === 'snoozed'">Отложенных задач нет.</p>
+        <p v-if="filter === 'all'">{{ t('Всё разобрано — новых задач нет.') }}</p>
+        <p v-else-if="filter === 'snoozed'">{{ t('Отложенных задач нет.') }}</p>
         <template v-else-if="filter === 'rejected'">
-          <p class="font-medium text-foreground">Отклонённых задач нет</p>
-          <p>Здесь появятся задачи, которые отклонили в «Разборе», — с причиной и кнопкой «Вернуть».</p>
+          <p class="font-medium text-foreground">{{ t('Отклонённых задач нет') }}</p>
+          <p>{{ t('Здесь появятся задачи, которые отклонили в «Разборе», — с причиной и кнопкой «Вернуть».') }}</p>
         </template>
-        <p v-else>Под этот фильтр ничего не подходит.</p>
+        <p v-else>{{ t('Под этот фильтр ничего не подходит.') }}</p>
       </div>
 
       <!-- Строки -->
@@ -767,9 +764,7 @@ onBeforeUnmount(() => {
           >
             <span class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ group.title }}</span>
             <span v-if="group.kind === 'run'" class="flex flex-wrap items-center gap-2">
-              <span v-if="group.acceptedPct != null" class="text-xs text-muted-foreground">
-                у этого агента принимают {{ group.acceptedPct }} % задач
-              </span>
+              <span v-if="group.acceptedPct != null" class="text-xs text-muted-foreground"> {{ t('у этого агента принимают') }} {{ group.acceptedPct }} {{ t('% задач') }} </span>
               <Button
                 type="button"
                 size="sm"
@@ -777,9 +772,7 @@ onBeforeUnmount(() => {
                 data-test="intake-run-accept"
                 :disabled="bulkBusy"
                 @click="acceptMany(group.items)"
-              >
-                Принять все
-              </Button>
+              > {{ t('Принять все') }} </Button>
               <Button
                 type="button"
                 size="sm"
@@ -787,16 +780,12 @@ onBeforeUnmount(() => {
                 data-test="intake-run-reject"
                 :disabled="bulkBusy"
                 @click="openRejectRun(group)"
-              >
-                Отклонить все
-              </Button>
+              > {{ t('Отклонить все') }} </Button>
             </span>
             <span v-else-if="group.kind === 'agent' && group.agentId != null" class="flex flex-wrap items-center gap-x-2">
               <span class="text-xs text-muted-foreground">{{ agentSummary(agentStats[group.agentId]) }}</span>
-              <Button type="button" size="sm" variant="ghost" data-test="intake-agent-restore" :disabled="restoring" @click="restore(group.items)">
-                Вернуть все
-              </Button>
-              <Button type="button" size="sm" variant="ghost" data-test="intake-agent-report-btn" @click="openReport(group)">Отчёт по агенту</Button>
+              <Button type="button" size="sm" variant="ghost" data-test="intake-agent-restore" :disabled="restoring" @click="restore(group.items)"> {{ t('Вернуть все') }} </Button>
+              <Button type="button" size="sm" variant="ghost" data-test="intake-agent-report-btn" @click="openReport(group)">{{ t('Отчёт по агенту') }}</Button>
             </span>
           </div>
 
@@ -840,12 +829,8 @@ onBeforeUnmount(() => {
       </div>
 
       <p v-if="tab === 'rejected'" class="text-xs text-muted-foreground" data-test="intake-rejected-footer">
-        <template v-if="items.length >= LIST_LIMIT">Показаны последние {{ LIST_LIMIT }}. </template>Отклонённые задачи хранятся бессрочно. Из ERP ничего не удаляется.
-      </p>
-      <p v-else class="text-xs text-muted-foreground">
-        Сюда попадают задачи из GitLab и задачи разработки, которым ещё не назначили серьёзность, компонент или
-        исполнителя и которые не стоят на доске. Принятая задача уходит в бэклог доски.
-      </p>
+        <template v-if="items.length >= LIST_LIMIT">{{ t('Показаны последние') }} {{ LIST_LIMIT }}. </template>{{ t('Отклонённые задачи хранятся бессрочно. Из ERP ничего не удаляется.') }} </p>
+      <p v-else class="text-xs text-muted-foreground"> {{ t('Сюда попадают задачи из GitLab и задачи разработки, которым ещё не назначили серьёзность, компонент или исполнителя и которые не стоят на доске. Принятая задача уходит в бэклог доски.') }} </p>
     </div>
 
     <!-- Разбор выбранной задачи -->

@@ -6,6 +6,7 @@ import { createHash } from 'node:crypto';
 import { Agent, request } from 'node:https';
 import { rootCertificates } from 'node:tls';
 import { MAX_RECORDING_BYTES, trustedRecordingUrl } from './call-recording-rules.js';
+import { t } from '@avateam/shared';
 
 export interface RostelecomApiConfig { clientId: string; signingKey: string; domain: string }
 export interface ProviderLogStep { elapsedSeconds: number; code: string; value: string }
@@ -67,7 +68,7 @@ export const downloadRostelecomRecording: RecordingDownload = (url, signal) => n
   const target = trustedRecordingUrl(url);
   if (!target) { reject(new Error('Недопустимая ссылка на запись')); return; }
   const req = request(target, { method: 'GET', agent: apiAgent, signal }, res => {
-    if (res.statusCode !== 200) { res.resume(); reject(new Error(`Запись РТК: HTTP ${res.statusCode ?? 0}`)); return; }
+    if (res.statusCode !== 200) { res.resume(); reject(new Error(t('Запись РТК: HTTP {v0}', { v0: res.statusCode ?? 0 }))); return; }
     if (Number(res.headers['content-length'] ?? 0) > MAX_RECORDING_BYTES) { req.destroy(); reject(new Error('Запись больше допустимого размера')); return; }
     const chunks: Buffer[] = []; let size = 0;
     res.on('data', (part: Buffer) => {
@@ -146,7 +147,7 @@ export function createRostelecomApiClient(config: RostelecomApiConfig, options: 
     const body = JSON.stringify({ domain: config.domain, ...parameters });
     const signature = createHash('sha256').update(config.clientId).update(body).update(config.signingKey).digest('hex');
     const result = await transport(API_BASE + method, { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Client-ID': config.clientId, 'X-Client-Sign': signature }, body }, AbortSignal.timeout(timeout));
-    if (result.status !== 200) throw new Error(`РТК: HTTP ${result.status}`);
+    if (result.status !== 200) throw new Error(t('РТК: HTTP {v0}', { v0: result.status }));
     let decoded: unknown;
     try { decoded = JSON.parse(result.text); } catch { throw new Error('РТК вернул некорректный JSON'); }
     const data = object(decoded);
@@ -154,7 +155,7 @@ export function createRostelecomApiClient(config: RostelecomApiConfig, options: 
     if (!data || !succeeded(data)) {
       // Только числовой код: по нему видно причину отказа, а текст провайдера может повторять реквизиты.
       const code = data && /^-?\d{1,6}$/.test(String(data.result)) ? ` (код ${String(data.result)})` : '';
-      throw new Error(`API РТК отклонил запрос${code}`);
+      throw new Error(t('API РТК отклонил запрос{v0}', { v0: code }));
     }
     return data;
   }

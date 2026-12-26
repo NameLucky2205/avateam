@@ -3,6 +3,7 @@
 // проверяет то же самое в files/record-attachments.ts.
 
 import type { RecordAttachment } from '../api';
+import { t } from '@/i18n';
 
 export interface AttachmentViewer {
   id: number;
@@ -37,9 +38,9 @@ export function findSameName<T extends Pick<RecordAttachment, 'filename'>>(
 
 /** Подпись «кто приложил» под файлом; у писем и Planfix — источник. */
 export function attachmentOrigin(att: Pick<RecordAttachment, 'source' | 'uploadedByName'>): string {
-  if (att.uploadedByName?.trim()) return `приложил ${att.uploadedByName.trim()}`;
-  if (att.source === 'email') return 'из письма';
-  if (att.source === 'planfix') return 'из Planfix';
-  if (att.source === 'upload') return 'загружен из карточки';
+  if (att.uploadedByName?.trim()) return t('приложил {v0}', { v0: att.uploadedByName.trim() });
+  if (att.source === 'email') return t('из письма');
+  if (att.source === 'planfix') return t('из Planfix');
+  if (att.source === 'upload') return t('загружен из карточки');
   return '';
 }

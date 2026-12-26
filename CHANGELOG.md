@@ -4,6 +4,23 @@ All notable changes to **AVATEAM (Team ERP) Community Edition** will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.0] - 2026-12-27
+
+Full bilingual **English + Russian (`EN / RU`)** localization across the entire **AVATEAM (Team ERP) Community Edition** platform, defaulting to English (`en`) and `$ USD` for Community Edition and the 60-second Docker Demo.
+
+### Added
+
+- **Full Bilingual i18n Architecture (`@avateam/shared/i18n`):** Leaf i18n engine (`t`, `tc`, `tp`, `i18n`), locale-aware `formatMoney`, `formatDate`, `formatNumber`, and `compareLocaleStrings`, plus a lazy-loaded English catalog (`@avateam/shared/i18n/en`, 13,900+ verified keys across 37 domain shards) that adds zero critical-path bundle overhead for Russian instances.
+- **Live `EN / RU` Language Switcher:** Instant reactive language switching on the Login screen, User Avatar dropdown, and My Profile settings, persisted per user in PostgreSQL (`0367_user_locale.sql` -> `users.locale`) and synced with the API via `X-Locale` header and `AsyncLocalStorage` (`client-locale.ts`).
+- **All 16 CE Modules, API, AI & 85 MCP Tools in English:** Complete English UI across Tasks, CRM/Deals, Unified Mail, Helpdesk, Dev Suite, Wiki, Calendar, Documents, Reports, Activity Log, AI Assistant (`MockAiProvider` + EN system prompts), Settings, Administration, UI-Kit (`@avateam/design-kit`), Zod validation errors, notifications, CSV exports, and English MCP tool descriptions (`docs/mcp-tools.md`).
+- **International English Seed & 60s Demo (`USD`):** `seed.mjs`, `seed-teams.mjs`, and `seed-demo.mjs` default to English object types, workflow stages, synthetic international companies/contacts/emails/tasks, and `$ USD` amounts when `AVATEAM_EDITION=community` or `AVATEAM_DEFAULT_LOCALE=en`.
+- **English F1 Help Center (`help/en/*.md`):** All 14 interactive F1 Help Center articles and all 14 embedded UI playgrounds translated to English with live locale switching.
+- **Automated i18n CI Gate (`pnpm i18n:check`):** Enforces 100% catalog coverage, `{placeholder}` parity, zero stray Cyrillic in EN translations, and zero unwrapped UI strings.
+
+### Fixed
+
+- Guarded Enterprise-only API probes (`/api/document-workflows/onec` and `/api/admin/users/presence`) with `hasCapability(...)` in Community Edition to eliminate console `402` warnings.
+
 ## [1.0.1] - 2026-12-26
 
 Security hardening and release pipeline fix for **AVATEAM (Team ERP) Community Edition**.

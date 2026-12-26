@@ -24,6 +24,7 @@ import {
 } from '@/components/icons';
 import DevSelect from '../dev/DevSelect.vue';
 import { dayWithYear } from '../dev/dev-dates';
+import { t as tr } from '@/i18n';
 
 const props = withDefaults(defineProps<{
   space?: 'wiki' | 'helpdesk' | 'all';
@@ -55,27 +56,27 @@ const bulkOwnerId = ref<number | null>(null);
 const bulkIntervalDays = ref<number | null>(90);
 
 const INTERVAL_OPTIONS: ReadonlyArray<{ value: number | null; label: string }> = [
-  { value: null, label: 'Без срока пересмотра' },
-  { value: 30, label: 'Раз в 30 дней' },
-  { value: 60, label: 'Раз в 60 дней' },
-  { value: 90, label: 'Раз в 90 дней' },
-  { value: 180, label: 'Раз в 180 дней' },
-  { value: 365, label: 'Раз в год' },
+  { value: null, label: tr('Без срока пересмотра') },
+  { value: 30, label: tr('Раз в 30 дней') },
+  { value: 60, label: tr('Раз в 60 дней') },
+  { value: 90, label: tr('Раз в 90 дней') },
+  { value: 180, label: tr('Раз в 180 дней') },
+  { value: 365, label: tr('Раз в год') },
 ];
 
 const ownerOptions = computed<Array<{ value: number | null; label: string }>>(() => [
-  { value: null, label: 'Выберите владельца…' },
+  { value: null, label: tr('Выберите владельца…') },
   ...props.users.map((u) => ({ value: u.id, label: u.name })),
 ]);
 
 const TABS = computed(() => {
   const t = report.value?.totals;
   return [
-    { key: 'overdue' as const, label: 'Просрочено', count: t?.overdueCount ?? 0, icon: Clock },
-    { key: 'ownerless' as const, label: 'Без владельца', count: t?.ownerlessCount ?? 0, icon: UserX },
-    { key: 'zeroViews' as const, label: 'Без просмотров', count: t?.zeroViewsCount ?? 0, icon: EyeOff },
-    { key: 'orphans' as const, label: 'Сироты', count: t?.orphansCount ?? 0, icon: Link2 },
-    { key: 'openOutdatedFeedback' as const, label: 'Устарело (отзывы)', count: t?.openOutdatedFeedbackCount ?? 0, icon: Flag },
+    { key: 'overdue' as const, label: tr('Просрочено'), count: t?.overdueCount ?? 0, icon: Clock },
+    { key: 'ownerless' as const, label: tr('Без владельца'), count: t?.ownerlessCount ?? 0, icon: UserX },
+    { key: 'zeroViews' as const, label: tr('Без просмотров'), count: t?.zeroViewsCount ?? 0, icon: EyeOff },
+    { key: 'orphans' as const, label: tr('Сироты'), count: t?.orphansCount ?? 0, icon: Link2 },
+    { key: 'openOutdatedFeedback' as const, label: tr('Устарело (отзывы)'), count: t?.openOutdatedFeedbackCount ?? 0, icon: Flag },
   ];
 });
 
@@ -91,10 +92,10 @@ const allOwnerlessSelected = computed(() => {
 
 function freshnessLabel(status: KbFreshnessStatus): string {
   switch (status) {
-    case 'verified': return 'Проверено';
-    case 'review_due': return 'Пора проверить';
-    case 'stale': return 'Устарело';
-    case 'unverified': return 'Не проверялось';
+    case 'verified': return tr('Проверено');
+    case 'review_due': return tr('Пора проверить');
+    case 'stale': return tr('Устарело');
+    case 'unverified': return tr('Не проверялось');
   }
 }
 
@@ -132,7 +133,7 @@ async function loadHealth(): Promise<void> {
     selectedOwnerlessIds.value = selectedOwnerlessIds.value.filter((id) => ownerlessIds.has(id));
   } catch (e) {
     if (gen === loadGen) {
-      error.value = e instanceof Error ? e.message : 'Не удалось загрузить состояние базы знаний';
+      error.value = e instanceof Error ? e.message : tr('Не удалось загрузить состояние базы знаний');
     }
   } finally {
     if (gen === loadGen) loading.value = false;
@@ -175,12 +176,12 @@ async function applyBulkAssign(): Promise<void> {
       ownerId: bulkOwnerId.value,
       reviewIntervalDays: bulkIntervalDays.value,
     });
-    toast.success(`Назначен владелец (${res.ownerName}): ${res.updatedCount} стр.`);
+    toast.success(tr('Назначен владелец ({v0}): {v1} стр.', { v0: res.ownerName, v1: res.updatedCount }));
     selectedOwnerlessIds.value = [];
     emit('changed');
     await loadHealth();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось назначить владельца');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось назначить владельца'));
   } finally {
     busyKey.value = null;
   }
@@ -193,11 +194,11 @@ async function verifyItem(item: KbHealthPageItem): Promise<void> {
     await api.kbHealth.verifyPage(item.id, {
       resolveOutdatedFeedback: activeTab.value === 'openOutdatedFeedback',
     });
-    toast.success(`Актуальность «${item.title}» подтверждена`);
+    toast.success(tr('Актуальность «{v0}» подтверждена', { v0: item.title }));
     emit('changed');
     await loadHealth();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось подтвердить актуальность');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось подтвердить актуальность'));
   } finally {
     busyKey.value = null;
   }
@@ -205,11 +206,11 @@ async function verifyItem(item: KbHealthPageItem): Promise<void> {
 
 function emptyTabMessage(tab: HealthTab): string {
   switch (tab) {
-    case 'overdue': return 'Просроченных проверок актуальности нет.';
-    case 'ownerless': return 'У всех доступных статей назначен владелец.';
-    case 'zeroViews': return 'Все статьи уже просматривали.';
-    case 'orphans': return 'Статей без связей (сирот) не найдено.';
-    case 'openOutdatedFeedback': return 'Открытых замечаний «Устарело» нет.';
+    case 'overdue': return tr('Просроченных проверок актуальности нет.');
+    case 'ownerless': return tr('У всех доступных статей назначен владелец.');
+    case 'zeroViews': return tr('Все статьи уже просматривали.');
+    case 'orphans': return tr('Статей без связей (сирот) не найдено.');
+    case 'openOutdatedFeedback': return tr('Открытых замечаний «Устарело» нет.');
   }
 }
 </script>
@@ -217,19 +218,18 @@ function emptyTabMessage(tab: HealthTab): string {
 <template>
   <section
     class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card"
-    aria-label="Здоровье базы знаний"
+    :aria-label="tr('Здоровье базы знаний')"
     data-test="kb-health-panel"
   >
     <header class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-2.5">
       <div class="flex items-center gap-2">
         <Activity class="size-4 text-primary" aria-hidden="true" />
-        <h2 class="text-sm font-semibold text-foreground">Здоровье базы знаний</h2>
+        <h2 class="text-sm font-semibold text-foreground">{{ tr('Здоровье базы знаний') }}</h2>
         <span
           v-if="report"
           class="rounded-full border border-border bg-background px-2 py-0.5 text-xs text-muted-foreground tabular-nums"
           data-test="kb-health-summary-pill"
-        >
-          Проверено {{ report.totals.verifiedPages }} из {{ report.totals.totalPages }}
+        > {{ tr('Проверено') }} {{ report.totals.verifiedPages }} {{ tr('из') }} {{ report.totals.totalPages }}
         </span>
       </div>
       <div class="flex items-center gap-1.5">
@@ -238,18 +238,16 @@ function emptyTabMessage(tab: HealthTab): string {
           size="xs"
           variant="outline"
           :disabled="loading"
-          aria-label="Обновить отчёт здоровья базы"
+          :aria-label="tr('Обновить отчёт здоровья базы')"
           data-test="kb-health-refresh"
           @click="loadHealth"
         >
-          <RefreshCw class="size-3.5" :class="loading ? 'animate-spin' : ''" aria-hidden="true" />
-          Обновить
-        </Button>
+          <RefreshCw class="size-3.5" :class="loading ? 'animate-spin' : ''" aria-hidden="true" /> {{ tr('Обновить') }} </Button>
         <Button
           type="button"
           size="icon-xs"
           variant="ghost"
-          aria-label="Закрыть панель здоровья базы"
+          :aria-label="tr('Закрыть панель здоровья базы')"
           data-test="kb-health-close"
           @click="emit('close')"
         >
@@ -259,15 +257,12 @@ function emptyTabMessage(tab: HealthTab): string {
     </header>
 
     <div v-if="loading && !report" class="flex items-center gap-2 px-4 py-8 text-xs text-muted-foreground">
-      <Loader2 class="size-4 animate-spin" aria-hidden="true" /> Собираем показатели базы знаний…
-    </div>
+      <Loader2 class="size-4 animate-spin" aria-hidden="true" /> {{ tr('Собираем показатели базы знаний…') }} </div>
 
     <Banner v-else-if="error" tone="danger" class="m-4">
       {{ error }}
       <template #actions>
-        <Button type="button" size="xs" variant="destructive-soft" @click="loadHealth">
-          Повторить
-        </Button>
+        <Button type="button" size="xs" variant="destructive-soft" @click="loadHealth"> {{ tr('Повторить') }} </Button>
       </template>
     </Banner>
 
@@ -276,7 +271,7 @@ function emptyTabMessage(tab: HealthTab): string {
       <div
         class="grid grid-cols-2 gap-2 border-b border-border bg-muted/20 px-4 py-3 sm:grid-cols-5"
         role="tablist"
-        aria-label="Категории здоровья базы знаний"
+        :aria-label="tr('Категории здоровья базы знаний')"
         data-test="kb-health-kpis"
       >
         <Button
@@ -310,18 +305,18 @@ function emptyTabMessage(tab: HealthTab): string {
       <Toolbar
         v-if="activeTab === 'ownerless' && report.canBulkAssign && currentItems.length > 0"
         :variant="selectedOwnerlessIds.length > 0 ? 'selection' : 'default'"
-        aria-label="Массовое назначение владельца"
+        :aria-label="tr('Массовое назначение владельца')"
         class="rounded-none border-x-0 border-t-0 px-4 py-2.5 text-xs"
         data-test="kb-health-bulk-bar"
       >
         <label class="inline-flex min-h-7 cursor-pointer items-center gap-2 text-foreground">
           <Checkbox
             :model-value="allOwnerlessSelected"
-            aria-label="Выбрать все статьи без владельца"
+            :aria-label="tr('Выбрать все статьи без владельца')"
             data-test="kb-health-select-all"
             @update:model-value="toggleSelectAllOwnerless"
           />
-          <span>Выбрано: {{ selectedOwnerlessIds.length }}</span>
+          <span>{{ tr('Выбрано:') }} {{ selectedOwnerlessIds.length }}</span>
         </label>
 
         <div class="min-w-44 flex-1 sm:max-w-60">
@@ -329,7 +324,7 @@ function emptyTabMessage(tab: HealthTab): string {
             v-model="bulkOwnerId"
             :options="ownerOptions"
             :disabled="busyKey === 'bulk-assign'"
-            aria-label="Владелец для массового назначения"
+            :aria-label="tr('Владелец для массового назначения')"
             data-test="kb-health-bulk-owner-select"
             class="h-8 w-full border-control bg-background px-2 text-xs text-foreground shadow-none"
           />
@@ -340,7 +335,7 @@ function emptyTabMessage(tab: HealthTab): string {
             v-model="bulkIntervalDays"
             :options="INTERVAL_OPTIONS"
             :disabled="busyKey === 'bulk-assign'"
-            aria-label="Период пересмотра"
+            :aria-label="tr('Период пересмотра')"
             data-test="kb-health-bulk-interval-select"
             class="h-8 w-full border-control bg-background px-2 text-xs text-foreground shadow-none"
           />
@@ -355,7 +350,7 @@ function emptyTabMessage(tab: HealthTab): string {
           @click="applyBulkAssign"
         >
           <UserCheck class="size-3.5" aria-hidden="true" />
-          {{ busyKey === 'bulk-assign' ? 'Назначаем…' : `Назначить (${selectedOwnerlessIds.length})` }}
+          {{ busyKey === 'bulk-assign' ? tr('Назначаем…') : tr('Назначить ({v0})', { v0: selectedOwnerlessIds.length }) }}
         </Button>
       </Toolbar>
 
@@ -379,7 +374,7 @@ function emptyTabMessage(tab: HealthTab): string {
             <Checkbox
               v-if="activeTab === 'ownerless' && report.canBulkAssign"
               :model-value="selectedOwnerlessIds.includes(item.id)"
-              :aria-label="`Выбрать статью ${item.title}`"
+              :aria-label="tr('Выбрать статью {v0}', { v0: item.title })"
               :data-test="`kb-health-check-${item.id}`"
               @update:model-value="(val) => toggleOwnerlessSelection(item.id, val)"
             />
@@ -411,12 +406,11 @@ function emptyTabMessage(tab: HealthTab): string {
               </div>
 
               <div class="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs text-muted-foreground">
-                <span>Владелец: {{ item.ownerName ?? 'не назначен' }}</span>
-                <span v-if="item.reviewDueAt">Пересмотр: {{ dayWithYear(item.reviewDueAt) }}</span>
-                <span>Просмотров: {{ item.viewCount }}</span>
-                <span>Обновлено: {{ dayWithYear(item.updatedAt) }}</span>
-                <span v-if="item.openOutdatedCount > 0" class="font-medium text-destructive">
-                  Замечаний «Устарело»: {{ item.openOutdatedCount }}
+                <span>{{ tr('Владелец:') }} {{ item.ownerName ?? tr('не назначен') }}</span>
+                <span v-if="item.reviewDueAt">{{ tr('Пересмотр:') }} {{ dayWithYear(item.reviewDueAt) }}</span>
+                <span>{{ tr('Просмотров:') }} {{ item.viewCount }}</span>
+                <span>{{ tr('Обновлено:') }} {{ dayWithYear(item.updatedAt) }}</span>
+                <span v-if="item.openOutdatedCount > 0" class="font-medium text-destructive"> {{ tr('Замечаний «Устарело»:') }} {{ item.openOutdatedCount }}
                 </span>
               </div>
 
@@ -439,7 +433,7 @@ function emptyTabMessage(tab: HealthTab): string {
               @click="verifyItem(item)"
             >
               <CheckCircle2 class="size-3.5" aria-hidden="true" />
-              {{ busyKey === `verify:${item.id}` ? 'Сохраняем…' : 'Проверено' }}
+              {{ busyKey === `verify:${item.id}` ? tr('Сохраняем…') : tr('Проверено') }}
             </Button>
           </li>
         </ul>

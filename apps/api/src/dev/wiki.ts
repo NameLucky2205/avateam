@@ -27,6 +27,7 @@ import { wikiBlockItemSchema, wikiBlocksSchema, wikiBoardsSchema } from '../secu
 import { assertProjectAccess } from './project-access.js';
 import { USER_NAME } from './wiki-page-access.js';
 import { syncWikiLinks } from './wiki-links.js';
+import { t } from '@avateam/shared';
 
 export type WikiFreshnessStatus = 'unverified' | 'verified' | 'review_due' | 'stale';
 
@@ -512,7 +513,7 @@ export async function createPage(
        input.parentId ?? null, input.kind ?? 'page', space, options?.accessMode ?? 'all',
        resolvedProjectId ?? null, input.isTemplate === true]
     )).rows[0] as Omit<WikiPageMeta, 'restricted' | 'canEdit'> | undefined;
-    if (!row) throw Object.assign(new Error(`Не больше ${MAX_PAGES} страниц`), { status: 400 });
+    if (!row) throw Object.assign(new Error(t('Не больше {v0} страниц', { v0: MAX_PAGES })), { status: 400 });
     await syncWikiLinks(client, acc, row.id, cleanedBlocks, { isNew: true });
     await options?.onCreated(client, acc, row.id);
     const facts = await wikiPageFacts(row.id, acc, client);
@@ -986,7 +987,7 @@ export async function duplicatePage(id: number, viewer: Viewer): Promise<WikiPag
       'SELECT COUNT(*)::int AS n FROM dev_wiki_pages WHERE account_id = $1', [acc]
     )).rows[0] as { n: number };
     if (room.n + branch.length > MAX_PAGES) {
-      throw Object.assign(new Error(`Не больше ${MAX_PAGES} страниц`), { status: 400 });
+      throw Object.assign(new Error(t('Не больше {v0} страниц', { v0: MAX_PAGES })), { status: 400 });
     }
 
     const idMap = new Map<number, number>();
@@ -1293,7 +1294,7 @@ export async function createFromTemplate(
       [acc],
     )).rows[0] as { n: number };
     if (room.n + branch.length > MAX_PAGES) {
-      throw Object.assign(new Error(`Не больше ${MAX_PAGES} страниц`), { status: 400 });
+      throw Object.assign(new Error(t('Не больше {v0} страниц', { v0: MAX_PAGES })), { status: 400 });
     }
 
     const idMap = new Map<number, number>();

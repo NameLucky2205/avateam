@@ -1,4 +1,5 @@
 import { reactive, ref } from 'vue';
+import { t } from '@/i18n';
 
 export interface AvatarProfile {
   userId: number;
@@ -43,8 +44,8 @@ export function loadUserAvatar(url: string, load: () => Promise<Blob>, version =
   if (cached) return cached;
   const session = avatarSession.value;
   const pending = load().then((blob) => {
-    if (session !== avatarSession.value) throw new Error('Сессия изменилась');
-    if (blob.type !== 'image/jpeg' || blob.size > 64 * 1024) throw new Error('Не удалось загрузить фото');
+    if (session !== avatarSession.value) throw new Error(t('Сессия изменилась'));
+    if (blob.type !== 'image/jpeg' || blob.size > 64 * 1024) throw new Error(t('Не удалось загрузить фото'));
     const src = URL.createObjectURL(blob);
     objectUrls.add(src);
     return src;

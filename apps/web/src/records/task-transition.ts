@@ -3,9 +3,10 @@ import { token } from '../auth';
 import { confirmAction } from '@/lib/action-help';
 import { toast } from '@/components/ui/sonner';
 import { CLOSE_WITH_CHILDREN_HELP, withOpenChildrenConsent } from './open-children-consent';
+import { t } from '@/i18n';
 
 function askToClose(message: string): Promise<boolean> {
-  return confirmAction(message, CLOSE_WITH_CHILDREN_HELP, { confirmLabel: 'Закрыть все' });
+  return confirmAction(message, CLOSE_WITH_CHILDREN_HELP, { confirmLabel: t('Закрыть все') });
 }
 
 /**
@@ -31,7 +32,7 @@ export function useTaskTransition(isShown: (id: number) => boolean = () => true)
           return send(closeChildren);
         }, (message) => current() && ask(message));
         if (!current()) return undefined;
-        if (cascade && response !== undefined) toast.success('Задача завершена вместе с подзадачами');
+        if (cascade && response !== undefined) toast.success(t('Задача завершена вместе с подзадачами'));
         return response;
       } catch (error) {
         if (current()) throw error;

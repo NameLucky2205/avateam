@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Plus, Trash2 } from '@/components/icons';
 import { SUBFIELD_TYPES, isValidKey, slugifyKey } from './data-tag-helpers';
+import { t } from '@/i18n';
 
 const props = defineProps<{ fields: DataTagField[] }>();
 const emit = defineEmits<{ (e: 'commit', fields: DataTagField[]): void }>();
@@ -78,10 +79,9 @@ function commit(): void {
 <template>
   <div class="flex flex-col gap-3">
     <div class="flex items-center justify-between">
-      <h4 class="text-sm font-semibold text-foreground">Подполя метки</h4>
+      <h4 class="text-sm font-semibold text-foreground">{{ t('Подполя метки') }}</h4>
       <Button variant="outline" size="sm" @click="addField">
-        <Plus class="size-4" /> Подполе
-      </Button>
+        <Plus class="size-4" /> {{ t('Подполе') }} </Button>
     </div>
 
     <ul class="flex flex-col gap-2">
@@ -92,14 +92,14 @@ function commit(): void {
       >
         <Input
           :model-value="field.label ?? ''"
-          placeholder="Название"
+          :placeholder="t('Название')"
           class="h-9"
           @update:model-value="setLabel(i, String($event))"
           @blur="commit"
         />
         <Input
           :model-value="field.key"
-          placeholder="ключ"
+          :placeholder="t('ключ')"
           class="h-9 font-mono text-xs"
           :class="hasError(field) || duplicateKeys.has(field.key) ? 'border-destructive' : ''"
           @update:model-value="setKey(i, String($event))"
@@ -111,7 +111,7 @@ function commit(): void {
         >
           <SelectTrigger class="h-9"><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem v-for="t in SUBFIELD_TYPES" :key="t.key" :value="t.key">{{ t.name }}</SelectItem>
+            <SelectItem v-for="st in SUBFIELD_TYPES" :key="st.key" :value="st.key">{{ t(st.name) }}</SelectItem>
           </SelectContent>
         </Select>
         <label class="flex items-center gap-1.5 text-xs whitespace-nowrap text-muted-foreground">
@@ -120,29 +120,21 @@ function commit(): void {
             class="size-4 accent-primary"
             :checked="field.required === true"
             @change="update(i, { required: ($event.target as HTMLInputElement).checked }); commit()"
-          />
-          обяз.
-        </label>
+          /> {{ t('обяз.') }} </label>
         <Button
           variant="ghost"
           size="sm"
           class="text-muted-foreground hover:text-destructive"
-          aria-label="Удалить подполе"
+          :aria-label="t('Удалить подполе')"
           @click="removeField(i)"
         >
           <Trash2 class="size-4" />
         </Button>
       </li>
-      <li v-if="!draft.length" class="rounded-md border border-dashed py-6 text-center text-sm text-muted-foreground">
-        Подполей пока нет
-      </li>
+      <li v-if="!draft.length" class="rounded-md border border-dashed py-6 text-center text-sm text-muted-foreground"> {{ t('Подполей пока нет') }} </li>
     </ul>
 
-    <p v-if="duplicateKeys.size" class="text-xs text-destructive">
-      Ключи подполей должны быть уникальными.
-    </p>
-    <p class="text-xs text-muted-foreground">
-      Ключ — машинный (только латиница, цифры и «_»). Генерируется из названия, если оставить пустым.
-    </p>
+    <p v-if="duplicateKeys.size" class="text-xs text-destructive"> {{ t('Ключи подполей должны быть уникальными.') }} </p>
+    <p class="text-xs text-muted-foreground"> {{ t('Ключ — машинный (только латиница, цифры и «_»). Генерируется из названия, если оставить пустым.') }} </p>
   </div>
 </template>

@@ -6,6 +6,7 @@ import {
   formatDateTime, isComment, isDeleted, isHidden, mentionSegments, withMentionNames,
   type FullRecord, type RecordAction,
 } from './record-detail';
+import { t } from '@/i18n';
 
 type PrintField = [label: string, value: string | null | undefined];
 
@@ -25,7 +26,7 @@ export async function taskPrintContent(
 ) {
   const page = await source.recordPage(task.id);
   if (!current()) return null;
-  if (page.recordId !== task.id) throw new Error('Не удалось получить описание задачи');
+  if (page.recordId !== task.id) throw new Error(t('Не удалось получить описание задачи'));
 
   // Закреплённое сообщение может прийти и с карточкой, и на одной из старых страниц.
   const comments = new Map<number, RecordAction>();
@@ -40,11 +41,11 @@ export async function taskPrintContent(
   let cursor = task.actionsMeta?.oldestId;
   let more = task.actionsMeta?.hasMore;
   while (more) {
-    if (cursor == null) throw new Error('Не удалось загрузить ленту комментариев');
+    if (cursor == null) throw new Error(t('Не удалось загрузить ленту комментариев'));
     const older = await source.recordActions(task.id, cursor, 200);
     if (!current()) return null;
     if (older.hasMore && (older.oldestId == null || older.oldestId >= cursor)) {
-      throw new Error('Не удалось загрузить ленту комментариев');
+      throw new Error(t('Не удалось загрузить ленту комментариев'));
     }
     add(older.actions);
     cursor = older.oldestId;
@@ -93,7 +94,7 @@ function richText(html: string): DocumentFragment {
     ALLOW_ARIA_ATTR: false,
     ADD_FORBID_CONTENTS: ['button', 'textarea', 'select'],
   });
-  if (!fragment) throw new Error('Не удалось подготовить текст задачи к печати');
+  if (!fragment) throw new Error(t('Не удалось подготовить текст задачи к печати'));
   for (const el of fragment.querySelectorAll('[data-checked]')) {
     if (el.tagName === 'LI') el.prepend(el.getAttribute('data-checked') === 'true' ? '☑ ' : '☐ ');
     el.removeAttribute('data-checked');
@@ -110,7 +111,7 @@ function renderTask(doc: Document, task: TaskPrint): void {
     return node;
   };
   doc.documentElement.lang = 'ru';
-  doc.title = `Задача №${task.id}`;
+  doc.title = t('Задача №{v0}', { v0: task.id });
   put(doc.head, 'style', STYLE);
   const body = doc.body;
   put(body, 'div', doc.title, 'byline');
@@ -121,13 +122,13 @@ function renderTask(doc: Document, task: TaskPrint): void {
     put(line, 'strong', label + ' — ');
     line.append(value);
   }
-  put(body, 'h2', 'Описание');
+  put(body, 'h2', t('Описание'));
   const description = richText(task.description);
   put(body, 'div', '', 'plain').append(description.textContent?.trim() ? description : '—');
-  put(body, 'h2', 'Чек-лист');
+  put(body, 'h2', t('Чек-лист'));
   if (!task.checklist.length) body.append('—');
   for (const item of task.checklist) put(body, 'p', (item.done ? '☑ ' : '☐ ') + item.text, 'plain');
-  put(body, 'h2', 'Комментарии');
+  put(body, 'h2', t('Комментарии'));
   if (!task.comments.length) body.append('—');
   for (const action of task.comments) {
     const article = put(body, 'article');
@@ -146,7 +147,7 @@ function renderTask(doc: Document, task: TaskPrint): void {
 /** Собственный документ печатается целиком, независимо от прокрутки и модальных окон. */
 export function printTask(task: TaskPrint): void {
   const frame = document.createElement('iframe');
-  frame.title = 'Печатная форма задачи';
+  frame.title = t('Печатная форма задачи');
   frame.tabIndex = -1;
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;border:0;pointer-events:none';
@@ -156,7 +157,7 @@ export function printTask(task: TaskPrint): void {
   const cleanup = () => { window.clearTimeout(fallback); frame.remove(); };
   try {
     const target = frame.contentWindow;
-    if (!target) throw new Error('Печать в этом браузере недоступна');
+    if (!target) throw new Error(t('Печать в этом браузере недоступна'));
     renderTask(target.document, task);
     target.addEventListener('afterprint', cleanup, { once: true });
     target.print();

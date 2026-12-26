@@ -51,8 +51,12 @@ RUN mkdir -p changes apps/web/public/mail-brands && \
 
 RUN pnpm --filter @avateam/design-kit build \
  && pnpm --filter @avateam/shared build \
- && pnpm --filter @avateam/api build \
- && pnpm --filter @avateam/web build
+ && pnpm --filter @avateam/api build
+
+ARG AVATEAM_DEFAULT_LOCALE=
+ENV AVATEAM_DEFAULT_LOCALE=${AVATEAM_DEFAULT_LOCALE}
+RUN VITE_DEFAULT_LOCALE="${AVATEAM_DEFAULT_LOCALE:-$( [ "$AVATEAM_EDITION" = "community" ] && echo en || echo ru )}" \
+    pnpm --filter @avateam/web build
 
 # ── Production-only dependencies for API, worker, and DB scripts ─────────────
 FROM base AS prod-deps

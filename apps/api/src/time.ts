@@ -6,6 +6,7 @@ import { isManagerRole, logTimeVerdict, timeEntryVerdict } from './record-rights
 import {
   MAX_DAY_MINUTES, assertDayTotal, assertNotFutureDay, validateTimeNote, zonedToday,
 } from './time-rules.js';
+import { t } from '@avateam/shared';
 
 /**
  * Учёт времени по записям/задачам (Planfix «Затраченное время»).
@@ -89,7 +90,7 @@ async function assertRoomInDay(
 export function validateMinutes(value: unknown): number {
   if (typeof value !== 'number' || !Number.isInteger(value) || value <= 0 || value > MAX_MINUTES) {
     throw Object.assign(
-      new Error(`Минуты должны быть целым числом от 1 до ${MAX_MINUTES}`),
+      new Error(t('Минуты должны быть целым числом от 1 до {v0}', { v0: MAX_MINUTES })),
       { status: 400 }
     );
   }

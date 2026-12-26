@@ -4,6 +4,8 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
+import { registerLocaleCatalog } from '@avateam/shared';
+import { EN_CATALOG } from '@avateam/shared/i18n/en';
 import { findTool, tools } from './tools.js';
 import { keyToolCatalog } from './key-policy.js';
 import { MCP_AGENT_SCENARIOS, renderMcpReference } from './reference.js';
@@ -11,7 +13,8 @@ import { MCP_AGENT_SCENARIOS, renderMcpReference } from './reference.js';
 const here = dirname(fileURLToPath(import.meta.url));
 const PRIVATE_DOCS_PATH = resolve(here, '../../../../docs/agent/mcp-tools.md');
 const OSS_DOCS_PATH = resolve(here, '../../../../docs/mcp-tools.md');
-const DOCS_PATH = existsSync(PRIVATE_DOCS_PATH) ? PRIVATE_DOCS_PATH : OSS_DOCS_PATH;
+const isOssDocs = !existsSync(PRIVATE_DOCS_PATH) && existsSync(OSS_DOCS_PATH);
+const DOCS_PATH = isOssDocs ? OSS_DOCS_PATH : PRIVATE_DOCS_PATH;
 
 describe('автосправочник MCP (GitLab #459)', () => {
   it('в реестре tools нет дублирующихся имён и каждый инструмент входит в каталог политики ключей', () => {
@@ -36,7 +39,8 @@ describe('автосправочник MCP (GitLab #459)', () => {
 
   it('docs/agent/mcp-tools.md актуален и совпадает с renderMcpReference() (иначе запустите: pnpm mcp:docs)', () => {
     const onDisk = readFileSync(DOCS_PATH, 'utf8');
-    const expected = renderMcpReference();
+    if (isOssDocs) registerLocaleCatalog('en', EN_CATALOG);
+    const expected = renderMcpReference(isOssDocs ? 'en' : 'ru');
     expect(onDisk, 'docs/agent/mcp-tools.md устарел — пересоберите командой: pnpm mcp:docs').toBe(expected);
   });
 });

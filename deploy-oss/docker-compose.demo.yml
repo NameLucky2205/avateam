@@ -37,6 +37,8 @@ services:
     restart: "no"
     environment:
       NODE_ENV: production
+      AVATEAM_DEFAULT_LOCALE: ${AVATEAM_DEFAULT_LOCALE:-en}
+      AVATEAM_DEFAULT_CURRENCY: ${AVATEAM_DEFAULT_CURRENCY:-USD}
       DATABASE_URL: postgres://avateam:demo-db-password-local-only@postgres:5432/avateam
       APP_DATABASE_URL: postgres://avateam_app:demo-app-password-local-only@postgres:5432/avateam
       APP_DB_PASSWORD: demo-app-password-local-only
@@ -69,6 +71,8 @@ services:
       NODE_ENV: production
       AVATEAM_EDITION: community
       AVATEAM_PROCESS_ROLE: combined
+      AVATEAM_DEFAULT_LOCALE: ${AVATEAM_DEFAULT_LOCALE:-en}
+      AVATEAM_DEFAULT_CURRENCY: ${AVATEAM_DEFAULT_CURRENCY:-USD}
       API_PORT: "4000"
       DATABASE_URL: postgres://avateam:demo-db-password-local-only@postgres:5432/avateam
       APP_DATABASE_URL: postgres://avateam_app:demo-app-password-local-only@postgres:5432/avateam
@@ -98,6 +102,7 @@ services:
       target: web
       args:
         AVATEAM_EDITION: community
+        AVATEAM_DEFAULT_LOCALE: ${AVATEAM_DEFAULT_LOCALE:-en}
     depends_on:
       api:
         condition: service_healthy

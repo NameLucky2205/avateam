@@ -5,6 +5,7 @@ import { req } from '../http';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { t, intlLocale } from '@/i18n';
 
 interface Report { today: string; invoices: ReceivableInvoice[]; truncated: boolean }
 const emit = defineEmits<{ 'open-case': [id: number] }>();
@@ -16,22 +17,22 @@ const selected = ref('');
 const expanded = ref<{ currency: string; key: string } | null>(null);
 const limit = ref(20);
 const buckets = [
-  { key: 'notDue', label: 'Срок не наступил' }, { key: '0–30', label: '0–30 дней' },
-  { key: '31–90', label: '31–90 дней' }, { key: '91–180', label: '91–180 дней' }, { key: '180+', label: 'Более 180 дней' },
-  { key: 'reconcile', label: 'Сверить с 1С' }, { key: 'writtenOff', label: 'Списано в ERP' },
-  { key: 'unknown', label: 'Без суммы или срока, шт.' },
+  { key: 'notDue', label: t('Срок не наступил') }, { key: '0–30', label: t('0–30 дней') },
+  { key: '31–90', label: t('31–90 дней') }, { key: '91–180', label: t('91–180 дней') }, { key: '180+', label: t('Более 180 дней') },
+  { key: 'reconcile', label: t('Сверить с 1С') }, { key: 'writtenOff', label: t('Списано в ERP') },
+  { key: 'unknown', label: t('Без суммы или срока, шт.') },
 ] as const;
-const money = (value: number | null) => value == null ? '—' : value.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const money = (value: number | null) => value == null ? '—' : value.toLocaleString(intlLocale(), { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const day = (value: string | null) => value ? value.slice(0, 10).split('-').reverse().join('.') : '—';
 const managerKey = (row: ReceivableInvoice) => row.responsible === 'multiple' ? 'multiple' : String(row.responsible?.id ?? 'unknown');
-const managerName = (row: ReceivableInvoice) => row.responsible === 'multiple' ? 'Несколько ответственных' : row.responsible?.name || 'Не определён';
+const managerName = (row: ReceivableInvoice) => row.responsible === 'multiple' ? t('Несколько ответственных') : row.responsible?.name || t('Не определён');
 const managers = computed(() => {
   const names = new Map<string, string>();
   for (const invoice of data.value?.invoices ?? []) names.set(managerKey(invoice), managerName(invoice));
   const counts = new Map<string, number>();
   for (const name of names.values()) counts.set(name, (counts.get(name) ?? 0) + 1);
   return [...names].map(([key, name]) => ({ key, label: counts.get(name)! > 1 ? name + ' · №' + key : name }))
-    .sort((a, b) => a.label.localeCompare(b.label, 'ru'));
+    .sort((a, b) => a.label.localeCompare(b.label, intlLocale()));
 });
 const invoices = computed(() => (data.value?.invoices ?? []).filter(row => !selected.value || managerKey(row) === selected.value));
 type Line = { invoice: ReceivableInvoice; amount: number | null };
@@ -98,7 +99,7 @@ async function load() {
     const report = await req<Report>('/api/crm/receivables', { signal: controller.signal });
     if (request === controller) data.value = report;
   } catch (e) {
-    if (request === controller) error.value = e instanceof Error ? e.message : 'Не удалось построить отчёт. Повторите попытку.';
+    if (request === controller) error.value = e instanceof Error ? e.message : t('Не удалось построить отчёт. Повторите попытку.');
   } finally {
     if (request === controller) loading.value = false;
   }
@@ -106,31 +107,31 @@ async function load() {
 </script>
 
 <template>
-  <Button type="button" size="sm" variant="outline" @click="load">Старение дебиторки</Button>
+  <Button type="button" size="sm" variant="outline" @click="load">{{ t('Старение дебиторки') }}</Button>
   <Dialog :open="open" @update:open="value => { if (!value) close(); }">
     <DialogContent class="max-h-[85vh] overflow-y-auto sm:max-w-2xl">
       <DialogHeader>
-        <DialogTitle>Старение дебиторской задолженности</DialogTitle>
-        <DialogDescription>Остатки по счетам с учётом оплат 1С и списаний ERP. Выберите сумму, чтобы посмотреть счета.</DialogDescription>
+        <DialogTitle>{{ t('Старение дебиторской задолженности') }}</DialogTitle>
+        <DialogDescription>{{ t('Остатки по счетам с учётом оплат 1С и списаний ERP. Выберите сумму, чтобы посмотреть счета.') }}</DialogDescription>
       </DialogHeader>
-      <p v-if="loading" role="status">Строим отчёт…</p>
+      <p v-if="loading" role="status">{{ t('Строим отчёт…') }}</p>
       <Banner v-else-if="error" tone="danger">
         {{ error }}
         <template #actions>
-          <Button type="button" size="xs" variant="destructive-soft" @click="load">Повторить</Button>
+          <Button type="button" size="xs" variant="destructive-soft" @click="load">{{ t('Повторить') }}</Button>
         </template>
       </Banner>
       <template v-else-if="data">
-        <p class="text-xs text-muted-foreground">На {{ day(data.today) }} по времени организации. Валюты считаются раздельно.</p>
-        <Banner v-if="data.truncated" tone="warning">Выборка ограничена. В итог вошли только показанные счета.</Banner>
-        <p v-if="!groups.length" class="text-sm text-muted-foreground">Нет доступных счетов</p>
+        <p class="text-xs text-muted-foreground">{{ t('На') }} {{ day(data.today) }} {{ t('по времени организации. Валюты считаются раздельно.') }}</p>
+        <Banner v-if="data.truncated" tone="warning">{{ t('Выборка ограничена. В итог вошли только показанные счета.') }}</Banner>
+        <p v-if="!groups.length" class="text-sm text-muted-foreground">{{ t('Нет доступных счетов') }}</p>
         <div v-else class="grid min-w-0 gap-1">
-          <label for="aging-manager" class="text-sm font-medium">Ответственный</label>
+          <label for="aging-manager" class="text-sm font-medium">{{ t('Ответственный') }}</label>
           <select id="aging-manager" v-model="selected" class="w-full min-w-0 rounded-md border border-border bg-background px-2 py-2 text-sm" @change="expanded = null">
-            <option value="">Все ответственные</option>
+            <option value="">{{ t('Все ответственные') }}</option>
             <option v-for="person in managers" :key="person.key" :value="person.key">{{ person.label }}</option>
           </select>
-          <p class="text-xs text-muted-foreground">Берём исполнителя карточки счёта. Если его нет, учитываем связанные сделки. Счёт нескольких исполнителей входит в отдельную группу один раз.</p>
+          <p class="text-xs text-muted-foreground">{{ t('Берём исполнителя карточки счёта. Если его нет, учитываем связанные сделки. Счёт нескольких исполнителей входит в отдельную группу один раз.') }}</p>
         </div>
         <section v-for="group in groups" :key="group.currency" class="min-w-0 rounded-lg border border-border p-3">
           <h3 class="mb-1 font-medium">{{ group.currency }}</h3>
@@ -149,7 +150,7 @@ async function load() {
               <span class="shrink-0 tabular-nums" :class="{ 'underline underline-offset-4': band.value }">{{ band.key === 'unknown' ? band.value : money(band.value) }}</span>
             </Button>
             <div v-if="active(group.currency, band.key)" class="rounded-md bg-muted/50 p-2">
-              <p v-if="band.key === 'unknown'" class="text-xs">Остатки этих счетов в итог по срокам не входят.</p>
+              <p v-if="band.key === 'unknown'" class="text-xs">{{ t('Остатки этих счетов в итог по срокам не входят.') }}</p>
               <ul class="divide-y divide-border">
                 <li v-for="{ invoice, amount } in band.lines.slice(0, limit)" :key="invoice.id" class="py-2">
                   <div class="flex flex-wrap justify-between gap-1">
@@ -160,14 +161,14 @@ async function load() {
                       size="xs"
                       class="h-auto justify-start whitespace-normal break-all border-0 p-0 text-left text-sm font-normal underline"
                       @click="openCase(invoice.openCaseId)"
-                    >Счёт № {{ invoice.number }}</Button>
-                    <span v-else class="break-all">Счёт № {{ invoice.number }}</span>
+                    >{{ t('Счёт №') }} {{ invoice.number }}</Button>
+                    <span v-else class="break-all">{{ t('Счёт №') }} {{ invoice.number }}</span>
                     <span class="tabular-nums">{{ money(amount) }} {{ group.currency }}</span>
                   </div>
-                  <p class="text-xs text-muted-foreground">Срок оплаты {{ day(invoice.dueAt) }} · {{ managerName(invoice) }}</p>
+                  <p class="text-xs text-muted-foreground">{{ t('Срок оплаты') }} {{ day(invoice.dueAt) }} · {{ managerName(invoice) }}</p>
                 </li>
               </ul>
-              <Button v-if="band.lines.length > limit" type="button" size="sm" variant="outline" @click="limit += 20">Показать ещё</Button>
+              <Button v-if="band.lines.length > limit" type="button" size="sm" variant="outline" @click="limit += 20">{{ t('Показать ещё') }}</Button>
             </div>
           </div>
         </section>

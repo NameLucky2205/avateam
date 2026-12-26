@@ -4,6 +4,7 @@ import { ref, watch } from 'vue';
 import { kbApi, type KbSpace, type WikiBacklink } from '../api/kb';
 import { Button } from '@/components/ui/button';
 import { FileText, FolderOpen, Link2 } from '@/components/icons';
+import { t } from '@/i18n';
 
 const props = withDefaults(defineProps<{
   pageId: number;
@@ -27,7 +28,7 @@ async function load(pageId: number): Promise<void> {
     if (pageId === props.pageId) backlinks.value = list;
   } catch (e) {
     if (pageId === props.pageId) {
-      loadError.value = e instanceof Error && e.message ? e.message : 'Не удалось загрузить ссылки';
+      loadError.value = e instanceof Error && e.message ? e.message : t('Не удалось загрузить ссылки');
     }
   } finally {
     if (pageId === props.pageId) loading.value = false;
@@ -48,7 +49,7 @@ watch(() => props.pageId, (pageId) => {
   >
     <div class="mb-1.5 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
       <Link2 class="size-3.5 shrink-0" aria-hidden="true" />
-      <span>Ссылаются на эту страницу</span>
+      <span>{{ t('Ссылаются на эту страницу') }}</span>
       <span v-if="backlinks.length" class="rounded-full bg-muted px-1.5 text-foreground">{{ backlinks.length }}</span>
     </div>
 
@@ -60,7 +61,7 @@ watch(() => props.pageId, (pageId) => {
         size="xs"
         class="h-auto border-0 p-0 text-xs font-normal text-destructive underline"
         @click="load(pageId)"
-      >Повторить</Button>
+      >{{ t('Повторить') }}</Button>
     </p>
 
     <ul v-else class="flex flex-wrap gap-1.5" data-test="wiki-backlinks-list">
@@ -82,7 +83,7 @@ watch(() => props.pageId, (pageId) => {
           <span
             v-if="item.space !== space"
             class="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground"
-          >{{ item.space === 'helpdesk' ? 'Поддержка' : 'Компания' }}</span>
+          >{{ item.space === 'helpdesk' ? t('Поддержка') : t('Компания') }}</span>
         </Button>
       </li>
     </ul>

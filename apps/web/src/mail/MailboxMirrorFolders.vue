@@ -8,6 +8,7 @@ import { ChevronDown, Eye, Plus, X } from '@/components/icons';
 import { mirrorApi, useMailboxMirrors, type ConnectMailboxResult, type MirrorSource } from './mailbox-mirrors';
 import { readMirrorsOpen, writeMirrorsOpen } from './mirrors-panel';
 import MailboxConnectForm from './MailboxConnectForm.vue';
+import { t } from '@/i18n';
 
 const { allowed, items, activeId, loading, error, load, select, close } = useMailboxMirrors();
 const showMirrors = computed(() => allowed.value && hasCapability('mail.admin_mirror'));
@@ -42,7 +43,7 @@ async function openAdd(): Promise<void> {
   connecting.value=false; notice.value='';
   adding.value=true; busy.value=true; addError.value=''; sourceId.value='';
   try { const next=await mirrorApi.sources(); if (g===generation) sources.value=next; }
-  catch(e) { if (g===generation) addError.value=e instanceof Error ? e.message : 'Не удалось загрузить ящики'; }
+  catch(e) { if (g===generation) addError.value=e instanceof Error ? e.message : t('Не удалось загрузить ящики'); }
   finally { if (g===generation) busy.value=false; }
 }
 async function add(): Promise<void> {
@@ -54,14 +55,14 @@ async function add(): Promise<void> {
     await load();
     if (error.value) throw new Error(error.value);
     select(added.id); adding.value=false;
-  } catch(e) { if (g===generation) addError.value=e instanceof Error ? e.message : 'Не удалось добавить просмотр'; }
+  } catch(e) { if (g===generation) addError.value=e instanceof Error ? e.message : t('Не удалось добавить просмотр'); }
   finally { if (g===generation) busy.value=false; }
 }
 async function onConnected(result: ConnectMailboxResult): Promise<void> {
   connecting.value=false; adding.value=false;
   notice.value = result.created
-    ? 'Ящик подключён. Письма появятся после первого приёма — обычно в течение минуты.'
-    : 'Этот ящик уже был подключён — добавлен просмотр.';
+    ? t('Ящик подключён. Письма появятся после первого приёма — обычно в течение минуты.')
+    : t('Этот ящик уже был подключён — добавлен просмотр.');
   await load();
   select(result.mirrorId);
 }
@@ -73,19 +74,19 @@ watch(showMirrors, (visible) => {
 </script>
 
 <template>
-  <section v-if="showMirrors" aria-label="Просмотр ящиков администратором" class="space-y-1.5 rounded-xl border border-border p-1.5">
+  <section v-if="showMirrors" :aria-label="t('Просмотр ящиков администратором')" class="space-y-1.5 rounded-xl border border-border p-1.5">
     <Button type="button" variant="ghost" size="xs" class="h-auto min-h-6 w-full justify-start gap-1.5 px-1 py-0.5 text-left text-muted-foreground hover:text-foreground"
       :aria-expanded="open" aria-controls="mailbox-mirrors-body" @click="toggleOpen()">
-      <Eye class="size-4 shrink-0" /><span class="min-w-0 flex-1 truncate">Просмотр ящиков</span>
+      <Eye class="size-4 shrink-0" /><span class="min-w-0 flex-1 truncate">{{ t('Просмотр ящиков') }}</span>
       <span v-if="!open && items.length" class="tabular-nums">{{ items.length }}</span>
       <ChevronDown class="size-4 shrink-0 transition-transform" :class="open ? 'rotate-180' : ''" />
     </Button>
     <!-- Свёрнутый блок не прячет выход из чужого ящика. -->
-    <Button v-if="!open && activeId !== null" variant="ghost" size="sm" class="w-full justify-start" @click="close(); emit('select')"><X class="size-3.5" /> К моей почте</Button>
+    <Button v-if="!open && activeId !== null" variant="ghost" size="sm" class="w-full justify-start" @click="close(); emit('select')"><X class="size-3.5" /> {{ t('К моей почте') }}</Button>
     <!-- Ошибка загрузки видна и в свёрнутом блоке: иначе список молча пуст. -->
-    <div v-if="error" class="text-xs text-destructive" role="alert">{{ error }} <Button type="button" variant="link" size="xs" class="h-auto p-0 text-destructive underline" @click="load()">Повторить</Button></div>
+    <div v-if="error" class="text-xs text-destructive" role="alert">{{ error }} <Button type="button" variant="link" size="xs" class="h-auto p-0 text-destructive underline" @click="load()">{{ t('Повторить') }}</Button></div>
     <div v-show="open" id="mailbox-mirrors-body" class="space-y-2">
-    <p class="text-xs text-muted-foreground">Ваши отметки прочтения не меняют почту владельца.</p>
+    <p class="text-xs text-muted-foreground">{{ t('Ваши отметки прочтения не меняют почту владельца.') }}</p>
     <Button
       v-for="box in items"
       :key="box.id"
@@ -98,27 +99,27 @@ watch(showMirrors, (visible) => {
     >
       <span class="block truncate">{{ box.email }}</span><span class="block truncate text-xs text-muted-foreground">{{ box.owner }}</span>
     </Button>
-    <p v-if="loading" class="text-xs" role="status">Загружаем просмотры…</p>
-    <Button v-if="activeId !== null" variant="ghost" size="sm" class="w-full justify-start" @click="close(); emit('select')"><X class="size-3.5" /> К моей почте</Button>
-    <Button variant="outline" size="sm" class="h-auto min-h-8 w-full min-w-0 justify-start whitespace-normal py-1.5 text-left" aria-label="Добавить ящик для просмотра" :disabled="busy" @click="openAdd()"><Plus class="size-3.5" /><span class="min-w-0">Добавить ящик</span></Button>
+    <p v-if="loading" class="text-xs" role="status">{{ t('Загружаем просмотры…') }}</p>
+    <Button v-if="activeId !== null" variant="ghost" size="sm" class="w-full justify-start" @click="close(); emit('select')"><X class="size-3.5" /> {{ t('К моей почте') }}</Button>
+    <Button variant="outline" size="sm" class="h-auto min-h-8 w-full min-w-0 justify-start whitespace-normal py-1.5 text-left" :aria-label="t('Добавить ящик для просмотра')" :disabled="busy" @click="openAdd()"><Plus class="size-3.5" /><span class="min-w-0">{{ t('Добавить ящик') }}</span></Button>
     <form v-if="adding" class="space-y-2 border-t border-border pt-2" @submit.prevent="add()">
-      <label class="block text-xs">Найти подключённый ящик<input v-model="search" class="mt-1 w-full rounded border border-border bg-background p-1.5" placeholder="Адрес или владелец" /></label>
+      <label class="block text-xs">{{ t('Найти подключённый ящик') }}<input v-model="search" class="mt-1 w-full rounded border border-border bg-background p-1.5" :placeholder="t('Адрес или владелец')" /></label>
       <div class="space-y-1 text-xs">
-        <span>Ящик</span>
+        <span>{{ t('Ящик') }}</span>
         <Select :model-value="sourceId || NO_SOURCE" :disabled="busy" @update:model-value="onSourceChange">
-          <SelectTrigger class="h-8 w-full text-xs" aria-label="Ящик для просмотра">
-            <SelectValue placeholder="Выберите ящик" />
+          <SelectTrigger class="h-8 w-full text-xs" :aria-label="t('Ящик для просмотра')">
+            <SelectValue :placeholder="t('Выберите ящик')" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem :value="NO_SOURCE">Выберите ящик</SelectItem>
+            <SelectItem :value="NO_SOURCE">{{ t('Выберите ящик') }}</SelectItem>
             <SelectItem v-for="s in choices" :key="s.id" :value="String(s.id)">{{ s.email }} — {{ s.owner }}</SelectItem>
           </SelectContent>
         </Select>
       </div>
-      <p v-if="!busy && !choices.length && !addError" class="text-xs text-muted-foreground">Нет подходящих ящиков: проверьте поиск или уже добавленные просмотры.</p>
+      <p v-if="!busy && !choices.length && !addError" class="text-xs text-muted-foreground">{{ t('Нет подходящих ящиков: проверьте поиск или уже добавленные просмотры.') }}</p>
       <p v-if="addError" class="text-xs text-destructive" role="alert">{{ addError }}</p>
-      <div class="flex gap-1"><Button size="sm" type="submit" :disabled="busy || !sourceId">Добавить</Button><Button size="sm" variant="ghost" type="button" :disabled="busy" @click="adding=false">Отмена</Button></div>
-      <Button type="button" variant="link" size="xs" class="h-auto min-w-0 whitespace-normal p-0 text-left font-normal underline" :disabled="busy" @click="adding=false; connecting=true">Ящика нет в списке — подключить</Button>
+      <div class="flex gap-1"><Button size="sm" type="submit" :disabled="busy || !sourceId">{{ t('Добавить') }}</Button><Button size="sm" variant="ghost" type="button" :disabled="busy" @click="adding=false">{{ t('Отмена') }}</Button></div>
+      <Button type="button" variant="link" size="xs" class="h-auto min-w-0 whitespace-normal p-0 text-left font-normal underline" :disabled="busy" @click="adding=false; connecting=true">{{ t('Ящика нет в списке — подключить') }}</Button>
     </form>
     <MailboxConnectForm v-if="connecting" @connected="onConnected" @cancel="connecting=false" />
     <p v-if="notice" class="text-xs text-muted-foreground" role="status">{{ notice }}</p>

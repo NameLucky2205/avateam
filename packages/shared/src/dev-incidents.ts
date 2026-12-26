@@ -1,5 +1,6 @@
 // Контракты и расчёт метрик сбоев на проде (GitLab #448).
 import { z } from 'zod';
+import { i18n, t } from './i18n/core.js';
 
 export const DEV_INCIDENT_SEVERITIES = ['P0', 'P1', 'P2', 'P3'] as const;
 export type DevIncidentSeverity = (typeof DEV_INCIDENT_SEVERITIES)[number];
@@ -11,13 +12,13 @@ export const DEV_INCIDENT_TASK_KINDS = ['fix', 'postmortem'] as const;
 export type DevIncidentTaskKind = (typeof DEV_INCIDENT_TASK_KINDS)[number];
 
 const STATUS_LABELS: Record<DevIncidentStatus, string> = {
-  open: 'Идёт сбой',
-  mitigated: 'Локализован',
-  resolved: 'Починен',
+  open: i18n('Идёт сбой'),
+  mitigated: i18n('Локализован'),
+  resolved: i18n('Починен'),
 };
 
 export function devIncidentStatusLabel(status: DevIncidentStatus): string {
-  return STATUS_LABELS[status];
+  return t(STATUS_LABELS[status]);
 }
 
 const MIN_YEAR_MS = Date.UTC(1970, 0, 1);
@@ -145,11 +146,13 @@ export function summarizeDevIncidents(
 export function formatMttrMinutes(minutes: number | null): string {
   if (minutes == null || !Number.isFinite(minutes) || minutes < 0) return '—';
   const m = Math.round(minutes);
-  if (m < 60) return `${m} мин`;
+  if (m < 60) return t('{minutes} мин', { minutes: m });
   const hours = Math.floor(m / 60);
   const remMin = m % 60;
-  if (hours < 24) return remMin > 0 ? `${hours} ч ${remMin} мин` : `${hours} ч`;
+  if (hours < 24) {
+    return remMin > 0 ? t('{hours} ч {minutes} мин', { hours, minutes: remMin }) : t('{hours} ч', { hours });
+  }
   const days = Math.floor(hours / 24);
   const remHours = hours % 24;
-  return remHours > 0 ? `${days} д ${remHours} ч` : `${days} д`;
+  return remHours > 0 ? t('{days} д {hours} ч', { days, hours: remHours }) : t('{days} д', { days });
 }

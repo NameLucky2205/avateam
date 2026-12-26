@@ -13,6 +13,7 @@ import { toast } from '@/components/ui/sonner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Loader2, RefreshCw } from '@/components/icons';
+import { t, intlLocale } from '@/i18n';
 
 const repos = ref<GitRepoSetting[]>([]);
 const events = ref<GitEventRow[]>([]);
@@ -29,7 +30,7 @@ const draft = ref({ baseUrl: '', projectPath: '', defaultBranch: '', signingSecr
 const busy = ref(false);
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : t('Непредвиденная ошибка');
 }
 
 async function load(): Promise<void> {
@@ -63,7 +64,7 @@ async function save(r: GitRepoSetting): Promise<void> {
     if (draft.value.token.trim()) patch.token = draft.value.token.trim();
     await api.updateGitRepo(r.id, patch);
     editing.value = null;
-    toast.success('Репозиторий сохранён — ссылки в задачах строятся по новому адресу');
+    toast.success(t('Репозиторий сохранён — ссылки в задачах строятся по новому адресу'));
     await load();
   } catch (e) {
     toast.error(message(e));
@@ -75,7 +76,7 @@ async function save(r: GitRepoSetting): Promise<void> {
 async function clearSecret(r: GitRepoSetting, which: 'signingSecret' | 'token'): Promise<void> {
   try {
     await api.updateGitRepo(r.id, { [which]: null });
-    toast.success('Секрет снят — действуют общие из окружения сервера');
+    toast.success(t('Секрет снят — действуют общие из окружения сервера'));
     await load();
   } catch (e) {
     toast.error(message(e));
@@ -94,7 +95,7 @@ async function makePrimary(r: GitRepoSetting): Promise<void> {
 async function retry(ev: GitEventRow): Promise<void> {
   try {
     const { result } = await api.retryGitEvent(ev.id);
-    toast[result === 'applied' ? 'success' : 'error'](result === 'applied' ? 'Событие обработано' : 'Снова не вышло — ошибка в журнале');
+    toast[result === 'applied' ? 'success' : 'error'](result === 'applied' ? t('Событие обработано') : t('Снова не вышло — ошибка в журнале'));
     await load();
   } catch (e) {
     toast.error(message(e));
@@ -105,7 +106,7 @@ async function retryFailed(): Promise<void> {
   retrying.value = true;
   try {
     const { applied, left } = await api.retryFailedGitEvents();
-    const text = `Обработано: ${applied}. Осталось с ошибкой: ${left}`;
+    const text = t('Обработано: {v0}. Осталось с ошибкой: {v1}', { v0: applied, v1: left });
     toast[left ? 'error' : 'success'](text);
     await load();
   } catch (e) {
@@ -116,7 +117,7 @@ async function retryFailed(): Promise<void> {
 }
 
 const when = (iso: string | null): string =>
-  iso ? new Date(iso).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
+  iso ? new Date(iso).toLocaleString(intlLocale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' }) : '—';
 const webhookUrl = typeof window !== 'undefined'
   ? `${window.location.origin}/api/inbound/gitlab/webhook`
   : '/api/inbound/gitlab/webhook';
@@ -126,49 +127,45 @@ const webhookUrl = typeof window !== 'undefined'
   <div class="space-y-6 text-sm">
     <section class="space-y-2">
       <div class="flex items-center justify-between">
-        <h3 class="font-medium">Репозитории</h3>
+        <h3 class="font-medium">{{ t('Репозитории') }}</h3>
         <Button variant="ghost" size="sm" :disabled="loading" @click="load">
-          <Loader2 v-if="loading" class="size-4 animate-spin" /><RefreshCw v-else class="size-4" /> Обновить
-        </Button>
+          <Loader2 v-if="loading" class="size-4 animate-spin" /><RefreshCw v-else class="size-4" /> {{ t('Обновить') }} </Button>
       </div>
-      <p class="text-xs text-muted-foreground">
-        Вебхук GitLab: адрес <code>{{ webhookUrl }}</code>, события Push, Merge request,
-        Pipeline, Deployment. Signing token задаётся здесь или в окружении сервера (GITLAB_WEBHOOK_SIGNING_TOKEN).
-      </p>
-      <div v-if="!repos.length && !loading" class="text-muted-foreground">Репозиториев пока нет — появятся с первым событием вебхука.</div>
+      <p class="text-xs text-muted-foreground"> {{ t('Вебхук GitLab: адрес') }} <code>{{ webhookUrl }}</code>{{ t(', события Push, Merge request, Pipeline, Deployment. Signing token задаётся здесь или в окружении сервера (GITLAB_WEBHOOK_SIGNING_TOKEN).') }} </p>
+      <div v-if="!repos.length && !loading" class="text-muted-foreground">{{ t('Репозиториев пока нет — появятся с первым событием вебхука.') }}</div>
       <div v-for="r in repos" :key="r.id" class="rounded-md border border-border p-3">
         <template v-if="editing !== r.id">
           <div class="flex flex-wrap items-center gap-2">
             <span class="font-mono">{{ r.baseUrl }}/{{ r.projectPath }}</span>
-            <span v-if="r.isPrimary" class="rounded bg-primary/10 px-1.5 py-px text-[11px] text-primary">основной</span>
+            <span v-if="r.isPrimary" class="rounded bg-primary/10 px-1.5 py-px text-[11px] text-primary">{{ t('основной') }}</span>
             <span class="text-xs text-muted-foreground">{{ r.provider }}{{ r.externalId ? ` · id ${r.externalId}` : '' }}</span>
-            <span v-if="r.defaultBranch" class="font-mono text-xs text-muted-foreground">ветка {{ r.defaultBranch }}</span>
+            <span v-if="r.defaultBranch" class="font-mono text-xs text-muted-foreground">{{ t('ветка') }} {{ r.defaultBranch }}</span>
             <span class="flex-1"></span>
-            <Button v-if="!r.isPrimary" variant="ghost" size="sm" @click="makePrimary(r)">Сделать основным</Button>
-            <Button variant="outline" size="sm" @click="startEdit(r)">Изменить</Button>
+            <Button v-if="!r.isPrimary" variant="ghost" size="sm" @click="makePrimary(r)">{{ t('Сделать основным') }}</Button>
+            <Button variant="outline" size="sm" @click="startEdit(r)">{{ t('Изменить') }}</Button>
           </div>
           <div class="mt-1 flex flex-wrap gap-3 text-xs text-muted-foreground">
-            <span>Signing token: {{ r.hasSigningSecret ? 'задан' : 'не задан' }}
-              <Button v-if="r.hasSigningSecret" type="button" variant="link" size="xs" class="h-auto p-0 align-baseline text-xs font-normal text-muted-foreground underline hover:text-foreground" @click="clearSecret(r, 'signingSecret')">снять</Button></span>
-            <span>X-Gitlab-Token: {{ r.hasToken ? 'задан' : 'не задан' }}
-              <Button v-if="r.hasToken" type="button" variant="link" size="xs" class="h-auto p-0 align-baseline text-xs font-normal text-muted-foreground underline hover:text-foreground" @click="clearSecret(r, 'token')">снять</Button></span>
+            <span>Signing token: {{ r.hasSigningSecret ? t('задан') : t('не задан') }}
+              <Button v-if="r.hasSigningSecret" type="button" variant="link" size="xs" class="h-auto p-0 align-baseline text-xs font-normal text-muted-foreground underline hover:text-foreground" @click="clearSecret(r, 'signingSecret')">{{ t('снять') }}</Button></span>
+            <span>X-Gitlab-Token: {{ r.hasToken ? t('задан') : t('не задан') }}
+              <Button v-if="r.hasToken" type="button" variant="link" size="xs" class="h-auto p-0 align-baseline text-xs font-normal text-muted-foreground underline hover:text-foreground" @click="clearSecret(r, 'token')">{{ t('снять') }}</Button></span>
           </div>
         </template>
         <form v-else class="grid gap-2 sm:grid-cols-2" @submit.prevent="save(r)">
-          <label class="space-y-1"><span class="text-xs text-muted-foreground">Адрес сервера</span>
+          <label class="space-y-1"><span class="text-xs text-muted-foreground">{{ t('Адрес сервера') }}</span>
             <Input v-model="draft.baseUrl" placeholder="https://git.example.ru" /></label>
-          <label class="space-y-1"><span class="text-xs text-muted-foreground">Путь проекта</span>
-            <Input v-model="draft.projectPath" placeholder="группа/проект" /></label>
-          <label class="space-y-1"><span class="text-xs text-muted-foreground">Основная ветка (по ней считаются выкладки)</span>
+          <label class="space-y-1"><span class="text-xs text-muted-foreground">{{ t('Путь проекта') }}</span>
+            <Input v-model="draft.projectPath" :placeholder="t('группа/проект')" /></label>
+          <label class="space-y-1"><span class="text-xs text-muted-foreground">{{ t('Основная ветка (по ней считаются выкладки)') }}</span>
             <Input v-model="draft.defaultBranch" placeholder="main" /></label>
           <span></span>
-          <label class="space-y-1"><span class="text-xs text-muted-foreground">Signing token (whsec_…) — пусто: не менять</span>
+          <label class="space-y-1"><span class="text-xs text-muted-foreground">{{ t('Signing token (whsec_…) — пусто: не менять') }}</span>
             <Input v-model="draft.signingSecret" type="password" autocomplete="off" /></label>
-          <label class="space-y-1"><span class="text-xs text-muted-foreground">X-Gitlab-Token — пусто: не менять</span>
+          <label class="space-y-1"><span class="text-xs text-muted-foreground">{{ t('X-Gitlab-Token — пусто: не менять') }}</span>
             <Input v-model="draft.token" type="password" autocomplete="off" /></label>
           <div class="flex gap-2 sm:col-span-2">
-            <Button type="submit" size="sm" :disabled="busy">Сохранить</Button>
-            <Button type="button" variant="ghost" size="sm" @click="editing = null">Отмена</Button>
+            <Button type="submit" size="sm" :disabled="busy">{{ t('Сохранить') }}</Button>
+            <Button type="button" variant="ghost" size="sm" @click="editing = null">{{ t('Отмена') }}</Button>
           </div>
         </form>
       </div>
@@ -176,23 +173,20 @@ const webhookUrl = typeof window !== 'undefined'
 
     <section class="space-y-2">
       <div class="flex flex-wrap items-center gap-2">
-        <h3 class="mr-2 font-medium">Журнал событий вебхука</h3>
-        <Button :variant="onlyFailed ? 'ghost' : 'outline'" size="sm" :aria-pressed="!onlyFailed" @click="onlyFailed = false">Последние</Button>
-        <Button :variant="onlyFailed ? 'outline' : 'ghost'" size="sm" :aria-pressed="onlyFailed" data-test="events-failed" @click="onlyFailed = true">С ошибкой · {{ failedCount }}</Button>
+        <h3 class="mr-2 font-medium">{{ t('Журнал событий вебхука') }}</h3>
+        <Button :variant="onlyFailed ? 'ghost' : 'outline'" size="sm" :aria-pressed="!onlyFailed" @click="onlyFailed = false">{{ t('Последние') }}</Button>
+        <Button :variant="onlyFailed ? 'outline' : 'ghost'" size="sm" :aria-pressed="onlyFailed" data-test="events-failed" @click="onlyFailed = true">{{ t('С ошибкой ·') }} {{ failedCount }}</Button>
         <span class="flex-1"></span>
         <Button v-if="onlyFailed && failedEvents.length" variant="outline" size="sm" :disabled="retrying" data-test="events-retry-all" @click="retryFailed">
-          <Loader2 v-if="retrying" class="size-4 animate-spin" /> Повторить все
-        </Button>
+          <Loader2 v-if="retrying" class="size-4 animate-spin" /> {{ t('Повторить все') }} </Button>
       </div>
-      <p v-if="onlyFailed && failedEvents.length" class="text-xs text-muted-foreground">
-        «Повторить все» разбирает до 50 событий за раз, старые первыми. Что не вышло, останется здесь с причиной.
-      </p>
-      <div v-if="!shown.length" class="text-muted-foreground">{{ onlyFailed ? 'Событий с ошибкой нет.' : 'Событий ещё не было.' }}</div>
+      <p v-if="onlyFailed && failedEvents.length" class="text-xs text-muted-foreground"> {{ t('«Повторить все» разбирает до 50 событий за раз, старые первыми. Что не вышло, останется здесь с причиной.') }} </p>
+      <div v-if="!shown.length" class="text-muted-foreground">{{ onlyFailed ? t('Событий с ошибкой нет.') : t('Событий ещё не было.') }}</div>
       <div v-else class="overflow-x-auto rounded-md border border-border">
         <table class="w-full text-xs">
           <thead class="bg-table-header text-left text-muted-foreground">
-            <tr><th class="px-2 py-1">№</th><th class="px-2 py-1">Пришло</th><th class="px-2 py-1">Событие</th>
-              <th class="px-2 py-1">Репозиторий</th><th class="px-2 py-1">Итог</th><th class="px-2 py-1"></th></tr>
+            <tr><th class="px-2 py-1">№</th><th class="px-2 py-1">{{ t('Пришло') }}</th><th class="px-2 py-1">{{ t('Событие') }}</th>
+              <th class="px-2 py-1">{{ t('Репозиторий') }}</th><th class="px-2 py-1">{{ t('Итог') }}</th><th class="px-2 py-1"></th></tr>
           </thead>
           <tbody>
             <tr v-for="ev in shown" :key="ev.id" class="border-t border-border/60">
@@ -201,12 +195,12 @@ const webhookUrl = typeof window !== 'undefined'
               <td class="px-2 py-1">{{ ev.name || ev.kind }}</td>
               <td class="px-2 py-1 font-mono">{{ ev.repo ?? '—' }}</td>
               <td class="px-2 py-1">
-                <span v-if="ev.appliedAt" class="text-status-success-fg">обработано</span>
-                <span v-else-if="ev.error" class="text-destructive" :title="ev.error">ошибка ({{ ev.attempts }}): {{ ev.error }}</span>
-                <span v-else class="text-muted-foreground">в очереди</span>
+                <span v-if="ev.appliedAt" class="text-status-success-fg">{{ t('обработано') }}</span>
+                <span v-else-if="ev.error" class="text-destructive" :title="ev.error">{{ t('ошибка (') }}{{ ev.attempts }}): {{ ev.error }}</span>
+                <span v-else class="text-muted-foreground">{{ t('в очереди') }}</span>
               </td>
               <td class="px-2 py-1 text-right">
-                <Button v-if="!ev.appliedAt" variant="ghost" size="sm" @click="retry(ev)">Повторить</Button>
+                <Button v-if="!ev.appliedAt" variant="ghost" size="sm" @click="retry(ev)">{{ t('Повторить') }}</Button>
               </td>
             </tr>
           </tbody>

@@ -66,6 +66,8 @@ const BugReportDialog = defineAsyncComponent(() => import('./bugs/BugReportDialo
 
 import { useMail } from './mail/use-mail';
 import { isDark, toggleTheme, setThemeMode } from './theme';
+import { currentLocale, intlLocale, LOCALE_CHANGED_EVENT, t } from './i18n';
+import LanguageSwitcher from './components/LanguageSwitcher.vue';
 import { setAccent } from './color-scheme';
 import { loadUiPrefs, saveUiPrefs } from './ui-prefs';
 import { parseRecordId, pushRecordPath, pushHomePath } from './records/record-link';
@@ -380,7 +382,7 @@ async function openMailMessage(payload: { messageId: number; reply: boolean }): 
   try {
     await useMail().openMessageById(payload.messageId, { reply: payload.reply });
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось открыть письмо');
+    toast.error(e instanceof Error ? e.message : t('Не удалось открыть письмо'));
   }
 }
 
@@ -641,13 +643,13 @@ async function loadKnowledgeAccess(): Promise<void> {
       knowledgeSpaces.value = [];
       knowledgeAccess.value = null;
       const err = spacesRes.reason ?? accessRes.reason;
-      knowledgeAccessError.value = err instanceof Error ? err.message : 'Не удалось проверить доступ к базе знаний';
+      knowledgeAccessError.value = err instanceof Error ? err.message : t('Не удалось проверить доступ к базе знаний');
     }
   } catch (e) {
     if (request === knowledgeAccessRequest) {
       knowledgeSpaces.value = [];
       knowledgeAccess.value = null;
-      knowledgeAccessError.value = e instanceof Error ? e.message : 'Не удалось проверить доступ к базе знаний';
+      knowledgeAccessError.value = e instanceof Error ? e.message : t('Не удалось проверить доступ к базе знаний');
     }
   }
 }
@@ -695,15 +697,15 @@ const TEAM_FILTER_UNSUPPORTED: ReadonlySet<ViewSpecial> = new Set([
 const teamFilterDisabled = computed(() => special.value !== '' && TEAM_FILTER_UNSUPPORTED.has(special.value));
 const teamFilterHint = computed(() => (
   teamFilterDisabled.value
-    ? 'Фильтр команды не применяется в этом разделе'
-    : 'Фильтр по команде'
+    ? t('Фильтр команды не применяется в этом разделе')
+    : t('Фильтр по команде')
 ));
 
 const teamFilterStr = computed(() => (teamFilter.value == null ? 'all' : String(teamFilter.value)));
 const selectedTeamLabel = computed(() => (
   teamFilter.value == null
-    ? 'Все команды'
-    : teams.value.find((t) => t.id === teamFilter.value)?.name ?? 'Все команды'
+    ? t('Все команды')
+    : teams.value.find((t) => t.id === teamFilter.value)?.name ?? t('Все команды')
 ));
 const teamFilterTooltip = computed(() => (
   teamFilterDisabled.value
@@ -782,16 +784,16 @@ const isDealType = computed(() => activeBase.value === 'deal' || active.value ==
 
 const viewOptions = computed(() => {
   const base: { key: 'list' | 'board' | 'tasks' | 'calendar' | 'gantt' | 'report'; label: string }[] = [
-    { key: 'list', label: 'Список' },
-    { key: 'board', label: 'Доска' },
-    { key: 'calendar', label: 'Календарь' },
-    { key: 'gantt', label: 'Гант' },
+    { key: 'list', label: t('Список') },
+    { key: 'board', label: t('Доска') },
+    { key: 'calendar', label: t('Календарь') },
+    { key: 'gantt', label: t('Гант') },
   ];
-  if (active.value === 'task') base.unshift({ key: 'tasks', label: 'Задачи' });
+  if (active.value === 'task') base.unshift({ key: 'tasks', label: t('Задачи') });
   // У обращения нет срока и начала — календарь и диаграмма Ганта были пусты
   // (AVA-61414). Очередь — это список и доска.
   if (active.value === 'ticket') return base.filter((o) => o.key !== 'calendar' && o.key !== 'gantt');
-  if (isDealType.value) base.push({ key: 'report', label: 'Отчёт' });
+  if (isDealType.value) base.push({ key: 'report', label: t('Отчёт') });
   return base;
 });
 
@@ -800,23 +802,23 @@ const viewSegmentedOptions = computed<SegmentedOption<ViewKey>[]>(() =>
 );
 
 const currentTitle = computed(() => {
-  if (special.value === 'overview') return 'Обзор';
-  if (special.value === 'chronicle') return 'Хроника';
-  if (special.value === 'assistant') return 'ИИ-ассистент';
-  if (special.value === 'reports') return 'Отчёты';
-  if (special.value === 'finance') return 'Финансы';
-  if (special.value === 'documents') return 'Документооборот';
-  if (special.value === 'mail') return 'Почта';
-  if (special.value === 'dev') return 'Разработка';
-  if (special.value === 'knowledge') return 'База знаний';
-  if (special.value === 'calendar') return 'Календарь';
-  if (special.value === 'admin') return 'Администрирование';
-  if (special.value === 'settings') return 'Настройки';
-  if (special.value === 'channels') return 'Каналы';
-  if (special.value === 'trash') return 'Корзина';
-  if (special.value === 'help') return 'Справка';
-  if (special.value === 'about') return 'О программе';
-  if (special.value === 'ui-kit') return 'UI-Kit витрина';
+  if (special.value === 'overview') return t('Обзор');
+  if (special.value === 'chronicle') return t('Хроника');
+  if (special.value === 'assistant') return t('ИИ-ассистент');
+  if (special.value === 'reports') return t('Отчёты');
+  if (special.value === 'finance') return t('Финансы');
+  if (special.value === 'documents') return t('Документооборот');
+  if (special.value === 'mail') return t('Почта');
+  if (special.value === 'dev') return t('Разработка');
+  if (special.value === 'knowledge') return t('База знаний');
+  if (special.value === 'calendar') return t('Календарь');
+  if (special.value === 'admin') return t('Администрирование');
+  if (special.value === 'settings') return t('Настройки');
+  if (special.value === 'channels') return t('Каналы');
+  if (special.value === 'trash') return t('Корзина');
+  if (special.value === 'help') return t('Справка');
+  if (special.value === 'about') return t('О программе');
+  if (special.value === 'ui-kit') return t('UI-Kit витрина');
   return activeType.value?.name ?? 'Team ERP';
 });
 
@@ -865,7 +867,7 @@ async function loadProjects(): Promise<void> {
     const rows = await api.recordsLookup('project');
     projects.value = rows
       .map((r) => ({ id: r.id, title: r.title || `#${r.id}` }))
-      .sort((a, b) => a.title.localeCompare(b.title, 'ru'));
+      .sort((a, b) => a.title.localeCompare(b.title, intlLocale()));
   } catch {
     projects.value = [];   // без списка проектов остальные фильтры работают
   }
@@ -927,7 +929,7 @@ async function loadViews(typeKey: string): Promise<void> {
   } catch (e) {
     if (viewsRequestFor !== typeKey) return;
     savedViews.value = [];
-    viewsError.value = e instanceof Error ? e.message : 'Не удалось загрузить фильтры';
+    viewsError.value = e instanceof Error ? e.message : t('Не удалось загрузить фильтры');
   }
 }
 
@@ -980,7 +982,7 @@ async function searchProjects(q: string): Promise<void> {
   } catch (e) {
     if (seq !== projectSearchSeq) return;
     projectSearchHits.value = [];
-    projectSearchError.value = e instanceof Error ? e.message : 'Не удалось найти проекты';
+    projectSearchError.value = e instanceof Error ? e.message : t('Не удалось найти проекты');
   }
 }
 
@@ -1017,19 +1019,19 @@ function toggleProject(id: number): void {
 const draftSummary = computed<string>(() => {
   const d = draft.value;
   const parts: string[] = [];
-  if (d.statusState === 'open') parts.push('открытые');
-  else if (d.statusState === 'done') parts.push('завершённые');
-  if (d.mine) parts.push('мои');
-  if (d.unassigned) parts.push('без исполнителя');
+  if (d.statusState === 'open') parts.push(t('открытые'));
+  else if (d.statusState === 'done') parts.push(t('завершённые'));
+  if (d.mine) parts.push(t('мои'));
+  if (d.unassigned) parts.push(t('без исполнителя'));
   const ids = d.projectIds?.length ? d.projectIds : (d.projectId != null ? [d.projectId] : []);
-  if (ids.length === 1) parts.push(`проект «${projectTitle(ids[0]!)}»`);
-  else if (ids.length > 1) parts.push(`проектов: ${ids.length}`);
-  if (d.due === 'overdue') parts.push('просроченные');
-  else if (d.due === 'today') parts.push('срок сегодня');
-  else if (d.due === 'week') parts.push('срок на неделе');
-  else if (d.due === 'none') parts.push('без срока');
-  if (d.search) parts.push(`поиск «${d.search}»`);
-  return parts.length ? parts.join(' · ') : 'все записи раздела';
+  if (ids.length === 1) parts.push(t('проект «{v0}»', { v0: projectTitle(ids[0]!) }));
+  else if (ids.length > 1) parts.push(t('проектов: {v0}', { v0: ids.length }));
+  if (d.due === 'overdue') parts.push(t('просроченные'));
+  else if (d.due === 'today') parts.push(t('срок сегодня'));
+  else if (d.due === 'week') parts.push(t('срок на неделе'));
+  else if (d.due === 'none') parts.push(t('без срока'));
+  if (d.search) parts.push(t('поиск «{v0}»', { v0: d.search }));
+  return parts.length ? parts.join(' · ') : t('все записи раздела');
 });
 // id редактируемого фильтра: null — создаём новый.
 const editingViewId = ref<number | null>(null);
@@ -1065,7 +1067,7 @@ async function submitSaveFilter(): Promise<void> {
   if (!name) return;
   const oldId = editingViewId.value;
   if (duplicateViewName(name, oldId)) {
-    saveError.value = `Фильтр «${name}» уже есть — выберите другое название`;
+    saveError.value = t('Фильтр «{v0}» уже есть — выберите другое название', { v0: name });
     return;
   }
   try {
@@ -1087,11 +1089,11 @@ async function submitSaveFilter(): Promise<void> {
   }
 }
 async function removeSavedFilter(sv: SavedView): Promise<void> {
-  const ok = await confirmAction(`Удалить фильтр «${sv.name}»?`, {
-    effect: 'Сохранённый фильтр исчезнет из боковой панели.',
-    scope: 'Только выбранный фильтр. Записи раздела не затрагиваются.',
-    undo: 'Создайте фильтр заново через «Сохранить текущий фильтр».',
-  }, { confirmLabel: 'Удалить', destructive: true });
+  const ok = await confirmAction(t('Удалить фильтр «{v0}»?', { v0: sv.name }), {
+    effect: t('Сохранённый фильтр исчезнет из боковой панели.'),
+    scope: t('Только выбранный фильтр. Записи раздела не затрагиваются.'),
+    undo: t('Создайте фильтр заново через «Сохранить текущий фильтр».'),
+  }, { confirmLabel: t('Удалить'), destructive: true });
   if (!ok) return;
   try {
     await api.deleteView(sv.id);
@@ -1100,7 +1102,7 @@ async function removeSavedFilter(sv: SavedView): Promise<void> {
       filterExplicitlySelected.value = false;
       activeFilterId.value = defaultFilterForType(active.value);
     }
-    toast.success(`Фильтр «${sv.name}» удалён`);
+    toast.success(t('Фильтр «{v0}» удалён', { v0: sv.name }));
   } catch (e) {
     error.value = (e as Error).message;
   }
@@ -1137,7 +1139,7 @@ async function openFallbackScreen(): Promise<void> {
 async function fallbackFromUnknownSection(): Promise<void> {
   error.value = '';
   viewsError.value = '';
-  toast.info('Раздел не найден — открыт стартовый экран');
+  toast.info(t('Раздел не найден — открыт стартовый экран'));
   const pinned = homeScreen.value ? resolveHomeScreen(homeScreen.value, VIEW_SPECIALS) : null;
   if (pinned?.kind === 'special' && canAccessSpecial(pinned.key as ViewSpecial)) {
     selectSpecial(pinned.key as ViewSpecial);
@@ -1275,21 +1277,21 @@ interface NavTab {
  */
 const accessibleTabs = computed<NavTab[]>(() => {
   const base: NavTab[] = [
-    { key: 'overview', label: 'Обзор', icon: glassIconForKey('overview'), isActive: () => special.value === 'overview', open: () => selectSpecial('overview'), hidden: () => !sectionOpen('overview') },
+    { key: 'overview', label: t('Обзор'), icon: glassIconForKey('overview'), isActive: () => special.value === 'overview', open: () => selectSpecial('overview'), hidden: () => !sectionOpen('overview') },
     ...types.value.map((t): NavTab => ({
       key: `type:${t.key}`, label: t.name, icon: typeIcon(t), base: t.base,
       isActive: () => !special.value && active.value === t.key,
       open: () => { void selectType(t.key); },
     })),
-    { key: 'knowledge', label: 'База знаний', icon: glassIconForKey('knowledge'), isActive: () => special.value === 'knowledge', open: openKnowledge, hidden: () => !canOpenKnowledge.value },
-    { key: 'channels', label: 'Каналы', icon: glassIconForKey('channels'), isActive: () => special.value === 'channels', open: () => selectSpecial('channels'), hidden: () => !sectionOpen('channels') },
-    { key: 'dev', label: 'Разработка', icon: glassIconForKey('dev'), isActive: () => special.value === 'dev', open: () => selectSpecial('dev'), hidden: () => !sectionOpen('dev') },
-    { key: 'mail', label: 'Почта', icon: glassIconForKey('mail'), isActive: () => special.value === 'mail', open: () => selectSpecial('mail'), hidden: () => !sectionOpen('mail'), badge: () => mailUnread.value },
-    { key: 'documents', label: 'Документооборот', icon: glassIconForKey('documents'), isActive: () => special.value === 'documents', open: () => selectSpecial('documents'), hidden: () => !sectionOpen('documents') },
-    { key: 'calendar', label: 'Календарь', icon: glassIconForKey('calendar'), isActive: () => special.value === 'calendar', open: () => selectSpecial('calendar'), hidden: () => !sectionOpen('calendar') },
-    { key: 'chronicle', label: 'Хроника', icon: glassIconForKey('chronicle'), isActive: () => special.value === 'chronicle', open: () => selectSpecial('chronicle'), hidden: () => !sectionOpen('chronicle') },
-    { key: 'reports', label: 'Отчёты', icon: glassIconForKey('reports'), isActive: () => special.value === 'reports', open: () => selectSpecial('reports'), hidden: () => !sectionOpen('reports') },
-    { key: 'finance', label: 'Финансы', icon: glassIconForKey('finance'), isActive: () => special.value === 'finance', open: () => selectSpecial('finance'), hidden: () => !canFinance.value },
+    { key: 'knowledge', label: t('База знаний'), icon: glassIconForKey('knowledge'), isActive: () => special.value === 'knowledge', open: openKnowledge, hidden: () => !canOpenKnowledge.value },
+    { key: 'channels', label: t('Каналы'), icon: glassIconForKey('channels'), isActive: () => special.value === 'channels', open: () => selectSpecial('channels'), hidden: () => !sectionOpen('channels') },
+    { key: 'dev', label: t('Разработка'), icon: glassIconForKey('dev'), isActive: () => special.value === 'dev', open: () => selectSpecial('dev'), hidden: () => !sectionOpen('dev') },
+    { key: 'mail', label: t('Почта'), icon: glassIconForKey('mail'), isActive: () => special.value === 'mail', open: () => selectSpecial('mail'), hidden: () => !sectionOpen('mail'), badge: () => mailUnread.value },
+    { key: 'documents', label: t('Документооборот'), icon: glassIconForKey('documents'), isActive: () => special.value === 'documents', open: () => selectSpecial('documents'), hidden: () => !sectionOpen('documents') },
+    { key: 'calendar', label: t('Календарь'), icon: glassIconForKey('calendar'), isActive: () => special.value === 'calendar', open: () => selectSpecial('calendar'), hidden: () => !sectionOpen('calendar') },
+    { key: 'chronicle', label: t('Хроника'), icon: glassIconForKey('chronicle'), isActive: () => special.value === 'chronicle', open: () => selectSpecial('chronicle'), hidden: () => !sectionOpen('chronicle') },
+    { key: 'reports', label: t('Отчёты'), icon: glassIconForKey('reports'), isActive: () => special.value === 'reports', open: () => selectSpecial('reports'), hidden: () => !sectionOpen('reports') },
+    { key: 'finance', label: t('Финансы'), icon: glassIconForKey('finance'), isActive: () => special.value === 'finance', open: () => selectSpecial('finance'), hidden: () => !canFinance.value },
   ];
   return base.filter((t) => !t.hidden?.());
 });
@@ -1587,12 +1589,12 @@ function setHomeScreen(): void {
   if (homeScreen.value === value) {
     homeScreen.value = null;
     localStorage.removeItem(HOME_KEY);
-    toast.success('Закреп снят — вход снова открывает «Задачи»');
+    toast.success(t('Закреп снят — вход снова открывает «Задачи»'));
     return;
   }
   homeScreen.value = value;
   localStorage.setItem(HOME_KEY, value);
-  toast.success('Этот раздел будет открываться при входе');
+  toast.success(t('Этот раздел будет открываться при входе'));
 }
 
 /** Логотип ведёт «домой»: в закреплённый стартовый раздел, без закрепа — в «Задачи» или первый доступный раздел. */
@@ -1630,7 +1632,7 @@ function canAccessSpecial(v: ViewSpecial): boolean {
 }
 
 function denySectionAccess(target: ViewSpecial): void {
-  toast.warning('У вас нет доступа к этому разделу', { id: 'section-access-denied' });
+  toast.warning(t('У вас нет доступа к этому разделу'), { id: 'section-access-denied' });
   dropSectionHash(target);
   writeHash('tab', null);
   const fallbackKey = pickFallbackNavKey({
@@ -1913,10 +1915,10 @@ const mobileRail = computed(() =>
   compactRailScreen.value && (!special.value || special.value === 'mail' || special.value === 'overview' || special.value === 'chronicle'),
 );
 const filterTitle = computed(() => {
-  if (special.value === 'mail') return 'Папки почты';
-  if (special.value === 'overview') return 'Виджеты обзора';
-  if (special.value === 'chronicle') return 'Фильтры хроники';
-  return active.value === 'task' ? 'Фильтры задач' : 'Фильтры списка';
+  if (special.value === 'mail') return t('Папки почты');
+  if (special.value === 'overview') return t('Виджеты обзора');
+  if (special.value === 'chronicle') return t('Фильтры хроники');
+  return active.value === 'task' ? t('Фильтры задач') : t('Фильтры списка');
 });
 const mobileTasks = computed(() => narrowScreen.value && !special.value && active.value === 'task');
 const mobileFiltersOpen = ref(false);
@@ -2090,13 +2092,20 @@ function onNavigationEvent(): void {
   }
 }
 
+function onLocaleChanged(): void {
+  syncSectionTitle();
+  if (!currentUser.value) return;
+  void loadTypes();
+  if (isStaffSession.value) void loadKnowledgeAccess();
+}
+
 // Возврат из Google OAuth: callback редиректит на /?calendar=google-connected|error.
 function handleCalendarRedirect(): void {
   const url = new URL(window.location.href);
   const c = url.searchParams.get('calendar');
   if (!c) return;
-  if (c === 'google-connected') toast.success('Google Calendar подключён');
-  else if (c === 'google-error') toast.error('Не удалось подключить Google Calendar');
+  if (c === 'google-connected') toast.success(t('Google Calendar подключён'));
+  else if (c === 'google-error') toast.error(t('Не удалось подключить Google Calendar'));
   url.searchParams.delete('calendar');
   window.history.replaceState(window.history.state, '', url);
 }
@@ -2121,6 +2130,7 @@ onMounted(() => {
   window.addEventListener('popstate', onPopState);
   window.addEventListener('hashchange', onHashChange);
   window.addEventListener('avateam:navigation', onNavigationEvent);
+  window.addEventListener(LOCALE_CHANGED_EVENT, onLocaleChanged);
   window.addEventListener('resize', measureNavOverflow);
   document.addEventListener('visibilitychange', onKnowledgeVisibilityChange);
   void nextTick(measureNavOverflow);
@@ -2210,6 +2220,7 @@ onUnmounted(() => {
   window.removeEventListener('popstate', onPopState);
   window.removeEventListener('hashchange', onHashChange);
   window.removeEventListener('avateam:navigation', onNavigationEvent);
+  window.removeEventListener(LOCALE_CHANGED_EVENT, onLocaleChanged);
   window.removeEventListener('resize', measureNavOverflow);
   stopMailUnread();
 });
@@ -2238,8 +2249,8 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
         variant="ghost"
         size="sm"
         class="h-auto shrink-0 gap-2 rounded-md border-0 p-0 pr-0.5 text-sm font-extrabold tracking-tight text-foreground hover:bg-transparent active:bg-transparent sm:pr-1.5 sm:text-base max-[420px]:[&_.ds-logo-wordmark]:hidden"
-        title="На стартовый раздел"
-        aria-label="Team ERP — на стартовый раздел"
+        :title="t('На стартовый раздел')"
+        :aria-label="t('Team ERP — на стартовый раздел')"
         @click="goHome"
       >
         <AppLogo :size="24" wordmark />
@@ -2249,7 +2260,7 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
            раздел, стрелка — список разделов. Порядок групп личный, перетаскиванием. -->
       <nav
         ref="navBarRef"
-        aria-label="Разделы"
+        :aria-label="t('Разделы')"
         class="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto py-1 -my-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         @scroll="measureNavOverflow"
       >
@@ -2286,7 +2297,7 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
             <span
               v-if="groupBadge(g) > 0"
               class="ml-0.5 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-xs font-semibold leading-none text-destructive-foreground"
-              :title="`Непрочитанных писем: ${groupBadge(g)}`"
+              :title="t('Непрочитанных писем: {v0}', { v0: groupBadge(g) })"
             >{{ groupBadge(g) > 99 ? '99+' : groupBadge(g) }}</span>
           </Button>
           <DropdownMenu v-if="g.items.length > 1" :modal="false">
@@ -2296,8 +2307,8 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
                 variant="ghost"
                 size="icon-xs"
                 class="h-auto min-w-6 w-6 self-stretch rounded-none rounded-r-[5px] border-0 p-0 text-inherit opacity-75 hover:bg-surface-hover/80 hover:opacity-100 active:bg-surface-selected focus-visible:outline-none! focus-visible:bg-surface-selected/60 motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                :aria-label="`Разделы группы «${g.label}»`"
-                :title="`Разделы группы «${g.label}»`"
+                :aria-label="t('Разделы группы «{v0}»', { v0: g.label })"
+                :title="t('Разделы группы «{v0}»', { v0: g.label })"
               >
                 <ChevronDown class="size-3.5" />
               </Button>
@@ -2339,10 +2350,9 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
             size="sm"
             :selected="Boolean(activeOverflowTab)"
             class="ml-0.5 shrink-0 gap-1 px-2 text-xs sm:ml-1"
-            :aria-label="`Ещё разделы (${hiddenGroups.length})` + (activeOverflowTab ? `, открыт раздел «${activeOverflowTab.label}»` : '')"
-            :title="`Ещё разделы: ${hiddenGroups.map((g) => groupLabel(g)).join(', ')}`"
-          >
-            Ещё {{ hiddenGroups.length }}
+            :aria-label="t('Ещё разделы ({v0})', { v0: hiddenGroups.length }) + (activeOverflowTab ? t(', открыт раздел «{v0}»', { v0: activeOverflowTab.label }) : '')"
+            :title="t('Ещё разделы: {v0}', { v0: hiddenGroups.map((g) => groupLabel(g)).join(', ') })"
+          > {{ t('Ещё') }} {{ hiddenGroups.length }}
             <ChevronDown class="size-3.5" />
           </Button>
         </DropdownMenuTrigger>
@@ -2372,14 +2382,14 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
           :class="teamFilterDisabled ? 'cursor-not-allowed' : ''"
           :title="teamFilterTooltip"
         >
-          <Select :model-value="teamFilterStr" :disabled="teamFilterDisabled" @update:model-value="setTeamFilter">
+          <Select :key="currentLocale" :model-value="teamFilterStr" :disabled="teamFilterDisabled" @update:model-value="setTeamFilter">
             <SelectTrigger
               class="h-8 min-w-[8.5rem] w-auto max-w-[11rem] px-2.5 text-xs min-[1820px]:max-w-[12rem] [&>span]:truncate"
               :aria-label="teamFilterHint"
               :title="teamFilterTooltip"
-            ><SelectValue placeholder="Все команды" /></SelectTrigger>
+            ><SelectValue :placeholder="t('Все команды')" /></SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Все команды</SelectItem>
+              <SelectItem value="all">{{ t('Все команды') }}</SelectItem>
               <SelectItem v-for="t in teams" :key="t.id" :value="String(t.id)">{{ t.name }}</SelectItem>
             </SelectContent>
           </Select>
@@ -2390,14 +2400,14 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
           variant="ghost"
           size="icon-sm"
           class="min-w-0 shrink-0 gap-1.5 text-xs text-muted-foreground hover:text-foreground min-[1820px]:w-40 min-[1820px]:cursor-text min-[1820px]:justify-start min-[1820px]:border-control min-[1820px]:bg-surface-card min-[1820px]:px-2 min-[1820px]:hover:border-control-hover"
-          aria-label="Поиск везде (⌘K)"
-          title="Поиск везде — ⌘K"
+          :aria-label="t('Поиск везде (⌘K)')"
+          :title="t('Поиск везде — ⌘K')"
           @click="cmdOpen = true"
         >
           <GlassIcon name="search" :size="20" />
           <!-- Раскрытие широкого поля и подписи «Спросить ИИ» вынесено на 1820 px,
                чтобы на 1440/1536/1680 px вкладки со значками не теснились (TEAM-029). -->
-          <span class="hidden flex-1 truncate whitespace-nowrap text-left min-[1820px]:inline">Поиск везде…</span>
+          <span class="hidden flex-1 truncate whitespace-nowrap text-left min-[1820px]:inline">{{ t('Поиск везде…') }}</span>
           <kbd class="hidden shrink-0 rounded border bg-muted px-1 py-0.5 text-xs font-medium min-[1820px]:inline">⌘K</kbd>
         </Button>
 
@@ -2412,12 +2422,12 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
           :selected="special === 'assistant' || aiAskOpen"
           class="shrink-0 gap-1.5 text-muted-foreground hover:text-foreground min-[1820px]:w-auto min-[1820px]:px-2"
           :aria-pressed="special === 'assistant' || aiAskOpen"
-          aria-label="Спросить ИИ"
-          title="Спросить ИИ"
+          :aria-label="t('Спросить ИИ')"
+          :title="t('Спросить ИИ')"
           @click="toggleAiAsk"
         >
           <GlassIcon name="ai" :size="22" />
-          <span class="hidden text-xs font-medium whitespace-nowrap min-[1820px]:inline">Спросить ИИ</span>
+          <span class="hidden text-xs font-medium whitespace-nowrap min-[1820px]:inline">{{ t('Спросить ИИ') }}</span>
         </Button>
 
         <!-- Справка по текущему разделу (F1). На узких экранах (< 1280 px) доступна в меню пользователя. -->
@@ -2428,8 +2438,8 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
           :selected="helpOpen || special === 'help'"
           class="hidden shrink-0 xl:inline-flex"
           :aria-pressed="helpOpen || special === 'help'"
-          aria-label="Справка (F1)"
-          title="Справка — F1"
+          :aria-label="t('Справка (F1)')"
+          :title="t('Справка — F1')"
           data-test="header-help-btn"
           @click="toggleHelpDrawer()"
         >
@@ -2443,8 +2453,8 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
           variant="ghost"
           size="icon-sm"
           class="hidden shrink-0 xl:inline-flex"
-          aria-label="Сообщить о проблеме на экране"
-          title="Сообщить о проблеме на экране"
+          :aria-label="t('Сообщить о проблеме на экране')"
+          :title="t('Сообщить о проблеме на экране')"
           :disabled="bugCapturing"
           @click="openBugReport()"
         >
@@ -2468,8 +2478,8 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
           size="icon-sm"
           class="hidden shrink-0 rounded-full text-lg sm:inline-flex"
           :style="{ backgroundColor: decorations.theme.color + '20' }"
-          :title="decorations.theme.title + ' · Настроить для себя'"
-          aria-label="Праздничное оформление"
+          :title="decorations.theme.title + t(' · Настроить для себя')"
+          :aria-label="t('Праздничное оформление')"
           @click="holidayDialogOpen = true"
         >{{ decorations.theme.icon }}</Button>
 
@@ -2479,14 +2489,14 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
              меню не нажималась, первый клик только закрывал меню. Теперь клик
              мимо меню закрывает его и сразу срабатывает там, куда нажали. -->
         <DropdownMenu :modal="false">
-          <DropdownMenuTrigger aria-label="Меню пользователя" title="Меню пользователя" class="relative shrink-0 rounded-full outline-none focus-visible:focus-ring">
+          <DropdownMenuTrigger :aria-label="t('Меню пользователя')" :title="t('Меню пользователя')" class="relative shrink-0 rounded-full outline-none focus-visible:focus-ring">
             <UserAvatar :user-id="currentUser.id" :name="currentUser.name" :avatar-url="currentUser.avatarUrl" :avatar-version="currentUser.avatarVersion" class="size-8 cursor-pointer" />
             <!-- Есть непросмотренное в «Что нового» (одни исправления окно само не открывают). -->
             <span
               v-if="whatsNew.hasUnseen.value"
               class="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-background bg-primary"
-              title="Есть что нового"
-            ><span class="sr-only">Есть что нового</span></span>
+              :title="t('Есть что нового')"
+            ><span class="sr-only">{{ t('Есть что нового') }}</span></span>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" class="w-64" @close-auto-focus="onAvatarMenuCloseAutoFocus">
             <DropdownMenuLabel>
@@ -2495,41 +2505,45 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
             </DropdownMenuLabel>
             <DropdownMenuSeparator />
             <DropdownMenuItem @select="profileOpen = true">
-              <GlassIcon name="users" :size="18" /> <span class="flex-1">Мой профиль</span>
+              <GlassIcon name="users" :size="18" /> <span class="flex-1">{{ t('Мой профиль') }}</span>
             </DropdownMenuItem>
             <DropdownMenuItem @select="openWhatsNewFromMenu()">
-              <GlassIcon name="ai" :size="18" /> <span class="flex-1">Что нового</span>
-              <span v-if="whatsNew.hasUnseen.value" class="size-2 rounded-full bg-primary" aria-label="Есть непросмотренное" />
+              <GlassIcon name="ai" :size="18" /> <span class="flex-1">{{ t('Что нового') }}</span>
+              <span v-if="whatsNew.hasUnseen.value" class="size-2 rounded-full bg-primary" :aria-label="t('Есть непросмотренное')" />
             </DropdownMenuItem>
             <DropdownMenuItem @select="toggleHelpDrawer()">
-              <GlassIcon name="circle-question-mark" :size="18" /> <span class="flex-1">Справка</span>
+              <GlassIcon name="circle-question-mark" :size="18" /> <span class="flex-1">{{ t('Справка') }}</span>
               <kbd class="rounded border bg-muted px-1 text-xs font-medium text-muted-foreground">F1</kbd>
             </DropdownMenuItem>
             <DropdownMenuItem @select="selectSpecial('about')">
-              <GlassIcon name="info" :size="18" /> <span class="flex-1">О программе</span>
+              <GlassIcon name="info" :size="18" /> <span class="flex-1">{{ t('О программе') }}</span>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <!-- Недавние живут в поиске: пустой запрос показывает их первыми. -->
             <DropdownMenuItem @select="openRecentFromMenu">
-              <GlassIcon name="history" :size="18" /> <span class="flex-1">Недавние записи</span>
+              <GlassIcon name="history" :size="18" /> <span class="flex-1">{{ t('Недавние записи') }}</span>
               <kbd class="rounded border bg-muted px-1 text-xs font-medium text-muted-foreground">⌘K</kbd>
             </DropdownMenuItem>
             <!-- Стартовый — раздел, который открывается при входе. -->
-            <DropdownMenuItem title="Раздел, который открывается при входе" @select="setHomeScreen">
+            <DropdownMenuItem :title="t('Раздел, который открывается при входе')" @select="setHomeScreen">
               <GlassIcon name="pin" :size="18" />
-              <span class="flex-1">{{ isHomePinned ? 'Отменить стартовый раздел' : 'Сделать раздел стартовым' }}</span>
+              <span class="flex-1">{{ isHomePinned ? t('Отменить стартовый раздел') : t('Сделать раздел стартовым') }}</span>
             </DropdownMenuItem>
             <DropdownMenuItem v-if="activeHoliday" @select="holidayDialogOpen = true">
-              <GlassIcon name="sparkles" :size="18" /> Праздничное оформление
-            </DropdownMenuItem>
+              <GlassIcon name="sparkles" :size="18" /> {{ t('Праздничное оформление') }} </DropdownMenuItem>
             <DropdownMenuItem @select="toggleTheme">
               <GlassIcon :name="isDark ? 'sun' : 'moon'" :size="18" />
-              <span class="flex-1">{{ isDark ? 'Светлая тема' : 'Тёмная тема' }}</span>
+              <span class="flex-1">{{ isDark ? t('Светлая тема') : t('Тёмная тема') }}</span>
             </DropdownMenuItem>
+            <div class="flex items-center gap-2 px-2.5 py-1.5 text-sm" data-test="menu-language-row">
+              <GlassIcon name="globe" :size="18" />
+              <span class="flex-1 text-foreground">{{ t('Язык') }}</span>
+              <LanguageSwitcher size="xs" />
+            </div>
             <DropdownMenuItem :disabled="bugCapturing" @select="openBugReport()">
               <Loader v-if="bugCapturing" class="size-4 animate-spin text-muted-foreground" />
               <GlassIcon v-else name="bug" :size="18" />
-              <span class="flex-1">Сообщить о проблеме</span>
+              <span class="flex-1">{{ t('Сообщить о проблеме') }}</span>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <!-- Администрирование и настройки живут ещё и здесь: вкладки шапки
@@ -2537,25 +2551,25 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
                  правый край (полоса прокрутки скрыта), а «Админ» стоит в конце
                  и пропадает первым. Здесь ширина ни при чём. -->
             <DropdownMenuItem v-if="canConfigure && sectionOpen('admin')" @select="selectSpecial('admin')">
-              <GlassIcon name="shield" :size="18" /> <span class="flex-1">Администрирование</span>
+              <GlassIcon name="shield" :size="18" /> <span class="flex-1">{{ t('Администрирование') }}</span>
             </DropdownMenuItem>
             <DropdownMenuItem v-if="canConfigure" @select="selectSpecial('ui-kit')">
-              <GlassIcon name="sparkles" :size="18" /> <span class="flex-1">UI-Kit витрина</span>
+              <GlassIcon name="sparkles" :size="18" /> <span class="flex-1">{{ t('UI-Kit витрина') }}</span>
             </DropdownMenuItem>
             <!-- Настройки открыты всем: там личные — тема, вкладки, уведомления,
                  свои ящики. Платформенные внутри показываются по роли. -->
             <DropdownMenuItem v-if="sectionOpen('settings')" @select="selectSpecial('settings')">
-              <GlassIcon name="settings" :size="18" /> <span class="flex-1">Настройки</span>
+              <GlassIcon name="settings" :size="18" /> <span class="flex-1">{{ t('Настройки') }}</span>
             </DropdownMenuItem>
             <DropdownMenuItem @select="selectSpecial('trash')">
-              <GlassIcon name="trash" :size="18" /> <span class="flex-1">Корзина</span>
+              <GlassIcon name="trash" :size="18" /> <span class="flex-1">{{ t('Корзина') }}</span>
             </DropdownMenuItem>
             <DropdownMenuItem @select="passwordOpen = true">
-              <GlassIcon name="key" :size="18" /> <span class="flex-1">Сменить пароль</span>
+              <GlassIcon name="key" :size="18" /> <span class="flex-1">{{ t('Сменить пароль') }}</span>
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem @select="onLogout">
-              <GlassIcon name="logout" :size="18" /> <span class="flex-1">Выход</span>
+              <GlassIcon name="logout" :size="18" /> <span class="flex-1">{{ t('Выход') }}</span>
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -2563,7 +2577,7 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
     </header>
 
     <!-- ТЕЛО: левый рейл фильтров + рабочая область -->
-    <div class="flex min-h-0 flex-1">
+    <div :key="currentLocale" class="flex min-h-0 flex-1">
       <!-- ЛЕВЫЙ РЕЙЛ: фильтры/планировщики -->
       <!-- Свёрнутый рейл: узкая полоса с кнопкой развернуть. -->
       <div
@@ -2575,8 +2589,8 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
           variant="ghost"
           size="icon-xs"
           class="text-muted-foreground hover:text-foreground"
-          title="Развернуть фильтры"
-          aria-label="Развернуть фильтры"
+          :title="t('Развернуть фильтры')"
+          :aria-label="t('Развернуть фильтры')"
           @click="toggleRail"
         >
           <PanelLeftOpen class="size-4" />
@@ -2591,8 +2605,8 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
             variant="ghost"
             size="icon-xs"
             class="text-muted-foreground hover:text-foreground"
-            title="Свернуть фильтры"
-            aria-label="Свернуть фильтры"
+            :title="t('Свернуть фильтры')"
+            :aria-label="t('Свернуть фильтры')"
             @click="toggleRail"
           >
             <PanelLeftClose class="size-4" />
@@ -2605,7 +2619,7 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
            «Сегодня» и два «Все» с разными числами, и понять, какое из них
            отвечает на вопрос «сколько у меня на сегодня», было нельзя. -->
       <nav v-if="!special" class="flex-1 space-y-0.5 overflow-y-auto px-2.5 py-1">
-        <div class="px-2 pb-1.5 pt-2 text-[12px] font-medium text-muted-foreground">Фильтры</div>
+        <div class="px-2 pb-1.5 pt-2 text-[12px] font-medium text-muted-foreground">{{ t('Фильтры') }}</div>
         <Button
           v-for="f in systemFilters" :key="f.id"
           type="button"
@@ -2626,12 +2640,11 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
         </Button>
 
 
-        <div class="px-2 pb-1.5 pt-4 text-[12px] font-medium text-muted-foreground">Мои фильтры</div>
-        <div v-if="viewsError" class="px-2 py-1 text-xs text-destructive" role="alert">
-          Не удалось загрузить фильтры: {{ viewsError }}
-          <Button type="button" variant="link" size="xs" class="ml-1 h-auto p-0 text-xs font-normal text-current underline" @click="loadViews(active)">Повторить</Button>
+        <div class="px-2 pb-1.5 pt-4 text-[12px] font-medium text-muted-foreground">{{ t('Мои фильтры') }}</div>
+        <div v-if="viewsError" class="px-2 py-1 text-xs text-destructive" role="alert"> {{ t('Не удалось загрузить фильтры:') }} {{ viewsError }}
+          <Button type="button" variant="link" size="xs" class="ml-1 h-auto p-0 text-xs font-normal text-current underline" @click="loadViews(active)">{{ t('Повторить') }}</Button>
         </div>
-        <div v-else-if="!savedViews.length" class="px-2 py-1 text-xs text-muted-foreground">Нет сохранённых</div>
+        <div v-else-if="!savedViews.length" class="px-2 py-1 text-xs text-muted-foreground">{{ t('Нет сохранённых') }}</div>
         <div
           v-for="sv in savedViews" :key="sv.id"
           :class="filterClass(isFilterActive(`saved:${sv.id}`))"
@@ -2652,8 +2665,8 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
             variant="ghost"
             size="icon-xs"
             class="size-6 shrink-0 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100 max-md:size-8 max-md:p-2 max-md:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-            title="Настройки фильтра"
-            aria-label="Настройки фильтра"
+            :title="t('Настройки фильтра')"
+            :aria-label="t('Настройки фильтра')"
             @click.stop="openEditFilter(sv)"
           >
             <SlidersHorizontal class="size-3.5" />
@@ -2663,8 +2676,8 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
             variant="ghost"
             size="icon-xs"
             class="size-6 shrink-0 rounded p-0.5 text-muted-foreground opacity-0 transition-opacity hover:bg-muted hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100 max-md:size-8 max-md:p-2 max-md:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-            title="Удалить фильтр"
-            aria-label="Удалить фильтр"
+            :title="t('Удалить фильтр')"
+            :aria-label="t('Удалить фильтр')"
             @click.stop="removeSavedFilter(sv)"
           >
             <Trash2 class="size-3.5" />
@@ -2678,7 +2691,7 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
           class="mt-1 w-full justify-start gap-2 px-2.5 text-sm font-normal text-primary hover:bg-primary/10 hover:text-primary"
           @click="openSaveDialog"
         >
-          <Plus class="size-4 shrink-0" /> <span>Сохранить текущий фильтр</span>
+          <Plus class="size-4 shrink-0" /> <span>{{ t('Сохранить текущий фильтр') }}</span>
         </Button>
       </nav>
       <!-- Папки почты живут в левой панели приложения, как фильтры для модулей -->
@@ -2701,10 +2714,10 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
         v-if="showLeftRail && !mobileRail && !railCollapsed && !overviewCompactRail"
         role="separator"
         aria-orientation="vertical"
-        aria-label="Ширина панели"
+        :aria-label="t('Ширина панели')"
         :aria-valuenow="railWidth"
         tabindex="0"
-        title="Потяните, чтобы изменить ширину; двойной щелчок — как было"
+        :title="t('Потяните, чтобы изменить ширину; двойной щелчок — как было')"
         class="relative z-10 -mx-1 w-2 shrink-0 cursor-col-resize transition-colors hover:bg-primary/25 focus-visible:bg-primary/30 focus-visible:outline-none"
         @pointerdown="startRailResize"
         @dblclick="resetRailWidth"
@@ -2732,7 +2745,7 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
           :options="viewSegmentedOptions"
           mode="tab"
           size="sm"
-          aria-label="Вид отображения"
+          :aria-label="t('Вид отображения')"
           class="min-w-0 flex-nowrap overflow-x-auto [&>button]:shrink-0 [&>button]:focus-visible:focus-ring-inset"
         />
         <!-- «Чьи задачи» — фильтр экрана, а не всего приложения: из шапки он
@@ -2826,11 +2839,8 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
         <AboutView v-else-if="special === 'about'" />
         <UiKitShowcaseView v-else-if="special === 'ui-kit' && canConfigure" />
         <div v-else-if="!typesLoaded" class="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground" role="status">
-          <Loader class="size-4 animate-spin" aria-hidden="true" /> Загружаем раздел…
-        </div>
-        <div v-else-if="!activeType" class="flex items-center justify-center py-16 text-sm text-muted-foreground">
-          Нет доступных разделов для отображения.
-        </div>
+          <Loader class="size-4 animate-spin" aria-hidden="true" /> {{ t('Загружаем раздел…') }} </div>
+        <div v-else-if="!activeType" class="flex items-center justify-center py-16 text-sm text-muted-foreground"> {{ t('Нет доступных разделов для отображения.') }} </div>
         <SingularityTasks v-else-if="view === 'tasks'" :mobile="mobileTasks" v-model:filters-open="mobileFiltersOpen" :team-id="teamFilter" :filter="showLeftRail ? activeConditions : undefined" :key="'tasks'"
           @open-record="(id, typeKey) => openRecord(id, typeKey)" />
         <KanbanView v-else-if="view === 'board'" :object-type-key="active" :team-id="teamFilter" :filter="activeConditions" :key="'board-' + active"
@@ -2856,7 +2866,7 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
         ref="devPanelAsideRef"
         role="dialog"
         aria-modal="true"
-        aria-label="Карточка задачи"
+        :aria-label="t('Карточка задачи')"
         tabindex="-1"
         :class="devFullCard
           ? 'fixed inset-0 z-[var(--z-drawer,50)] flex flex-row overflow-hidden bg-card outline-none'
@@ -2870,7 +2880,7 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
         <div
           v-if="!devFullCard"
           class="panel-resize-handle relative z-10 flex w-2.5 shrink-0 cursor-col-resize items-center justify-center"
-          title="Потяните, чтобы изменить ширину"
+          :title="t('Потяните, чтобы изменить ширину')"
           @pointerdown="startCardResize"
         >
           <!-- невидимый вынос на 6px влево: за ручку легко схватиться -->
@@ -2893,8 +2903,7 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
         class="pointer-events-none fixed right-4 top-14 z-[var(--z-popover,70)] flex items-center gap-2 rounded-md border border-border bg-card px-3 py-2 text-sm text-muted-foreground shadow-card"
       >
         <HolidayLoader v-if="decorations" v-bind="decorations" class="size-5" />
-        <Loader v-else class="size-4 animate-spin" aria-hidden="true" /> Открываем карточку…
-      </div>
+        <Loader v-else class="size-4 animate-spin" aria-hidden="true" /> {{ t('Открываем карточку…') }} </div>
       </div>
     </div>
   </div>
@@ -2905,35 +2914,35 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
   <!-- Мини-диалог: сохранить текущий фильтр как планировщик -->
   <Dialog v-model:open="saveDialogOpen">
     <DialogContent class="w-[min(30rem,calc(100vw-2rem))] max-w-none">
-      <DialogHeader><DialogTitle>Сохранить фильтр</DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle>{{ t('Сохранить фильтр') }}</DialogTitle></DialogHeader>
       <form class="flex flex-col gap-3" @submit.prevent="submitSaveFilter">
-        <Input v-model="saveName" placeholder="Название фильтра" autofocus />
+        <Input v-model="saveName" :placeholder="t('Название фильтра')" autofocus />
 
         <div class="grid gap-2.5 pt-1 text-sm">
           <label class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
-            <span class="text-muted-foreground">Статус</span>
+            <span class="text-muted-foreground">{{ t('Статус') }}</span>
             <select v-model="draft.statusState" class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2">
-              <option value="open">Открытые</option>
-              <option value="done">Завершённые</option>
-              <option value="all">Любые</option>
+              <option value="open">{{ t('Открытые') }}</option>
+              <option value="done">{{ t('Завершённые') }}</option>
+              <option value="all">{{ t('Любые') }}</option>
             </select>
           </label>
           <label class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
-            <span class="text-muted-foreground">Срок</span>
+            <span class="text-muted-foreground">{{ t('Срок') }}</span>
             <select v-model="draft.due" class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2">
-              <option :value="undefined">любой</option>
-              <option value="overdue">просрочено</option>
-              <option value="today">сегодня</option>
-              <option value="week">на неделе</option>
-              <option value="none">без срока</option>
+              <option :value="undefined">{{ t('любой') }}</option>
+              <option value="overdue">{{ t('просрочено') }}</option>
+              <option value="today">{{ t('сегодня') }}</option>
+              <option value="week">{{ t('на неделе') }}</option>
+              <option value="none">{{ t('без срока') }}</option>
             </select>
           </label>
           <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-2">
-            <span class="pt-2 text-muted-foreground">Проект</span>
+            <span class="pt-2 text-muted-foreground">{{ t('Проект') }}</span>
             <div class="min-w-0">
               <!-- Проектов сотни, поэтому не список, а поиск по буквам с выбором
                    нескольких: выпадающий перечень целиком просматривать нельзя. -->
-              <Input v-model="projectQuery" placeholder="начните вводить название" class="h-9 w-full min-w-0" />
+              <Input v-model="projectQuery" :placeholder="t('начните вводить название')" class="h-9 w-full min-w-0" />
               <div v-if="pickedProjects.length" class="mt-1.5 flex flex-wrap gap-1">
                 <Button
                   v-for="pr in pickedProjects" :key="pr.id"
@@ -2942,7 +2951,7 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
                   size="xs"
                   :selected="true"
                   class="h-auto max-w-full gap-1 rounded-md px-1.5 py-0.5 text-xs font-normal [&_svg:not(.v5b-glass-icon)]:size-3"
-                  title="Убрать из фильтра"
+                  :title="t('Убрать из фильтра')"
                   @click="toggleProject(pr.id)"
                 >
                   <span class="truncate">{{ pr.title }}</span>
@@ -2963,12 +2972,12 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
                   <span class="min-w-0 flex-1 truncate">{{ pr.title }}</span>
                 </Button>
                 <p v-if="projectSearchError" class="px-2 py-2 text-xs text-destructive">{{ projectSearchError }}</p>
-                <p v-else-if="!projectMatches.length" class="px-2 py-2 text-xs text-muted-foreground">ничего не найдено</p>
+                <p v-else-if="!projectMatches.length" class="px-2 py-2 text-xs text-muted-foreground">{{ t('ничего не найдено') }}</p>
               </div>
             </div>
           </div>
           <label class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
-            <span class="text-muted-foreground">Исполнитель</span>
+            <span class="text-muted-foreground">{{ t('Исполнитель') }}</span>
             <select
               class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2"
               :value="draft.unassigned ? 'none' : (draft.mine ? 'mine' : 'any')"
@@ -2978,23 +2987,22 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
                 draft.unassigned = v === 'none' || undefined;
               }"
             >
-              <option value="any">любой</option>
-              <option value="mine">я</option>
-              <option value="none">без исполнителя</option>
+              <option value="any">{{ t('любой') }}</option>
+              <option value="mine">{{ t('я') }}</option>
+              <option value="none">{{ t('без исполнителя') }}</option>
             </select>
           </label>
           <label class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
-            <span class="text-muted-foreground">В названии</span>
-            <Input v-model="draft.search" placeholder="слово в названии" class="h-9 w-full min-w-0" />
+            <span class="text-muted-foreground">{{ t('В названии') }}</span>
+            <Input v-model="draft.search" :placeholder="t('слово в названии')" class="h-9 w-full min-w-0" />
           </label>
-          <p class="rounded-md bg-muted/50 px-2.5 py-1.5 text-xs text-muted-foreground">
-            Будет сохранено: {{ draftSummary }}
+          <p class="rounded-md bg-muted/50 px-2.5 py-1.5 text-xs text-muted-foreground"> {{ t('Будет сохранено:') }} {{ draftSummary }}
           </p>
           <p v-if="saveError" class="text-sm text-destructive" role="alert">{{ saveError }}</p>
         </div>
         <DialogFooter>
-          <Button type="button" variant="outline" @click="saveDialogOpen = false">Отмена</Button>
-          <Button type="submit" :disabled="!saveName.trim()">Сохранить</Button>
+          <Button type="button" variant="outline" @click="saveDialogOpen = false">{{ t('Отмена') }}</Button>
+          <Button type="submit" :disabled="!saveName.trim()">{{ t('Сохранить') }}</Button>
         </DialogFooter>
       </form>
     </DialogContent>

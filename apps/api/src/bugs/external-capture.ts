@@ -2,7 +2,7 @@
 // валидация origin, приём скриншота/видео (WebM) + консоли/сети и создание задачи в «Разборе».
 import { createHash, randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { sanitizeBugDiagnostics } from '@avateam/shared';
+import { sanitizeBugDiagnostics, t } from '@avateam/shared';
 import { pool, runWithAccount, type Db } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { notify } from '../notifications.js';
@@ -43,13 +43,13 @@ export function normalizeAllowedOrigins(raw: readonly string[]): string[] {
     if (!trimmed) continue;
     let parsed: URL;
     try { parsed = new URL(trimmed); } catch {
-      throw httpError(400, `Некорректный origin: ${trimmed.slice(0, 80)}`);
+      throw httpError(400, t('Некорректный origin: {v0}', { v0: trimmed.slice(0, 80) }));
     }
     if (!['http:', 'https:', 'chrome-extension:'].includes(parsed.protocol)) {
-      throw httpError(400, `Недопустимый протокол origin: ${parsed.protocol}`);
+      throw httpError(400, t('Недопустимый протокол origin: {v0}', { v0: parsed.protocol }));
     }
     if (parsed.pathname !== '/' && parsed.pathname !== '') {
-      throw httpError(400, `Origin не должен содержать путь: ${trimmed.slice(0, 80)}`);
+      throw httpError(400, t('Origin не должен содержать путь: {v0}', { v0: trimmed.slice(0, 80) }));
     }
     if (parsed.search || parsed.hash || parsed.username || parsed.password) {
       throw httpError(400, `Origin не должен содержать параметры или учётные данные`);

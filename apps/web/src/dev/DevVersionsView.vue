@@ -13,7 +13,6 @@ import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/sonner';
 import { avatarColor } from './board-avatars';
 import DevTag from './DevTag.vue';
-import { plural } from './intake-rows';
 import {
   cadenceBarHeights,
   cadenceSummary,
@@ -25,6 +24,7 @@ import {
 } from './product-versions';
 import { forecastDay, releaseOutlook, shortDay } from './release-list';
 import type { SettingsSection } from './project-settings';
+import { t, tp } from '@/i18n';
 
 const props = defineProps<{
   projectId: number | null;
@@ -61,7 +61,7 @@ async function load(): Promise<void> {
       emit('creatable', res.creatable ?? []);
     }
   } catch (e) {
-    if (current === request) error.value = e instanceof Error ? e.message : 'Не удалось загрузить версии продуктов';
+    if (current === request) error.value = e instanceof Error ? e.message : t('Не удалось загрузить версии продуктов');
   } finally {
     if (current === request) loading.value = false;
   }
@@ -129,9 +129,9 @@ async function toggleAllSubscriptions(): Promise<void> {
         products: data.value.products.map((p) => ({ ...p, subscribed: subSet.has(p.productId) })),
       };
     }
-    toast.success(next ? 'Вы подписаны на выпуски продуктов' : 'Подписка на выпуски отключена');
+    toast.success(next ? t('Вы подписаны на выпуски продуктов') : t('Подписка на выпуски отключена'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось изменить подписку');
+    toast.error(e instanceof Error ? e.message : t('Не удалось изменить подписку'));
   } finally {
     busySub.value = false;
   }
@@ -150,9 +150,9 @@ async function toggleProductSubscription(row: ProductVersionRow): Promise<void> 
         products: data.value.products.map((p) => ({ ...p, subscribed: subSet.has(p.productId) })),
       };
     }
-    toast.success(next ? `Подписка на выпуски «${row.title}» включена` : `Подписка на «${row.title}» отключена`);
+    toast.success(next ? t('Подписка на выпуски «{v0}» включена', { v0: row.title }) : t('Подписка на «{v0}» отключена', { v0: row.title }));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось изменить подписку');
+    toast.error(e instanceof Error ? e.message : t('Не удалось изменить подписку'));
   } finally {
     busySub.value = false;
   }
@@ -174,11 +174,11 @@ function inWorkMeta(row: ProductVersionRow): string {
   const r = row.inWork;
   if (!r) return '';
   const parts: string[] = [];
-  if (r.total > 0) parts.push(`${r.closed} из ${r.total} ${plural(r.total, 'задачи', 'задач', 'задач')}`);
-  else parts.push('задач пока нет');
-  if (r.endsOn) parts.push(`срок ${shortDay(r.endsOn, now.value)}`);
+  if (r.total > 0) parts.push(t('{v0} из {v1} {v2}', { v0: r.closed, v1: r.total, v2: tp(r.total, ['задачи', 'задач', 'задач'], ['task', 'tasks']) }));
+  else parts.push(t('задач пока нет'));
+  if (r.endsOn) parts.push(t('срок {v0}', { v0: shortDay(r.endsOn, now.value) }));
   const fc = forecastDay(r.forecast, now.value);
-  if (fc && r.state === 'active' && r.closed < r.total) parts.push(`прогноз ${fc}`);
+  if (fc && r.state === 'active' && r.closed < r.total) parts.push(t('прогноз {v0}', { v0: fc }));
   return parts.join(' · ');
 }
 
@@ -195,14 +195,12 @@ const filterPill = 'h-7 max-w-full rounded-full px-2.5 text-[13px] font-normal s
   <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-6" data-test="versions-view">
     <header class="flex flex-wrap items-center gap-x-3 gap-y-2">
       <div class="min-w-0 flex-1 basis-60">
-        <h2 class="text-2xl font-semibold leading-8 tracking-tight text-foreground">Версии и релизы</h2>
-        <p class="mt-0.5 text-[13px] text-muted-foreground" data-test="versions-subtitle">
-          Что сейчас на проде и на тесте у каждого продукта, что в работе
-          <template v-if="data"> · {{ formatCheckedAt(data.checkedAt) }}</template>
+        <h2 class="text-2xl font-semibold leading-8 tracking-tight text-foreground">{{ t('Версии и релизы') }}</h2>
+        <p class="mt-0.5 text-[13px] text-muted-foreground" data-test="versions-subtitle"> {{ t('Что сейчас на проде и на тесте у каждого продукта, что в работе') }} <template v-if="data"> · {{ formatCheckedAt(data.checkedAt) }}</template>
         </p>
       </div>
       <div class="flex flex-wrap items-center gap-2">
-        <Button type="button" size="sm" variant="ghost" data-test="versions-all-history" @click="emit('open-history')">Вся история</Button>
+        <Button type="button" size="sm" variant="ghost" data-test="versions-all-history" @click="emit('open-history')">{{ t('Вся история') }}</Button>
         <Button
           v-if="scopedProducts.length"
           type="button"
@@ -212,23 +210,23 @@ const filterPill = 'h-7 max-w-full rounded-full px-2.5 text-[13px] font-normal s
           data-test="versions-subscribe-all"
           @click="toggleAllSubscriptions"
         >
-          {{ allSubscribed ? 'Вы подписаны на выпуски' : 'Подписаться на выпуски' }}
+          {{ allSubscribed ? t('Вы подписаны на выпуски') : t('Подписаться на выпуски') }}
         </Button>
-        <Button v-if="data?.creatable.length" type="button" variant="default" size="sm" data-test="versions-new-release" @click="emit('create')">Новый релиз</Button>
+        <Button v-if="data?.creatable.length" type="button" variant="default" size="sm" data-test="versions-new-release" @click="emit('create')">{{ t('Новый релиз') }}</Button>
       </div>
     </header>
 
     <p v-if="error" role="alert" class="flex items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
       <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button type="button" size="sm" variant="outline" @click="load">Повторить</Button>
+      <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
     </p>
 
-    <p v-if="loading && !data" role="status" class="py-8 text-center text-sm text-muted-foreground">Загружаем версии продуктов…</p>
+    <p v-if="loading && !data" role="status" class="py-8 text-center text-sm text-muted-foreground">{{ t('Загружаем версии продуктов…') }}</p>
 
     <template v-if="data">
       <!-- Блок «Только что вышло» -->
-      <section v-if="recentCards.length" class="flex flex-col gap-2" aria-label="Только что вышло" data-test="versions-recent">
-        <h3 class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Только что вышло</h3>
+      <section v-if="recentCards.length" class="flex flex-col gap-2" :aria-label="t('Только что вышло')" data-test="versions-recent">
+        <h3 class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{{ t('Только что вышло') }}</h3>
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Button
             v-for="card in recentCards"
@@ -254,7 +252,7 @@ const filterPill = 'h-7 max-w-full rounded-full px-2.5 text-[13px] font-normal s
       </section>
 
       <!-- Фильтры по продуктам -->
-      <div v-if="totalCount > 1" class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Отбор по продукту" data-test="versions-filters">
+      <div v-if="totalCount > 1" class="flex flex-wrap items-center gap-1.5" role="group" :aria-label="t('Отбор по продукту')" data-test="versions-filters">
         <Button
           type="button"
           variant="outline"
@@ -264,8 +262,7 @@ const filterPill = 'h-7 max-w-full rounded-full px-2.5 text-[13px] font-normal s
           :class="filterPill"
           data-test="versions-filter-all"
           @click="filter = 'all'"
-        >
-          Все продукты · {{ totalCount }}
+        > {{ t('Все продукты ·') }} {{ totalCount }}
         </Button>
         <Button
           v-for="p in scopedProducts"
@@ -291,9 +288,7 @@ const filterPill = 'h-7 max-w-full rounded-full px-2.5 text-[13px] font-normal s
           :class="filterPill"
           data-test="versions-filter-external"
           @click="filter = 'external'"
-        >
-          У заказчиков
-        </Button>
+        > {{ t('У заказчиков') }} </Button>
       </div>
 
       <!-- Пустое состояние: продуктов нет -->
@@ -302,12 +297,9 @@ const filterPill = 'h-7 max-w-full rounded-full px-2.5 text-[13px] font-normal s
         class="flex flex-col items-center gap-3 rounded-xl border border-border bg-card px-4 py-10 text-center text-sm"
         data-test="versions-empty"
       >
-        <p class="font-medium text-foreground">Продукты с версиями пока не настроены</p>
-        <p class="max-w-prose text-muted-foreground">
-          В настройках проекта включите отметку «Сам продукт» и схему выкладки — после этого здесь появятся версии на проде, на тесте и частота выпусков.
-        </p>
-        <Button v-if="candidate" type="button" variant="default" size="sm" @click="emit('open-settings', candidate.id, 'about')">
-          Открыть настройки «{{ candidate.name }}»
+        <p class="font-medium text-foreground">{{ t('Продукты с версиями пока не настроены') }}</p>
+        <p class="max-w-prose text-muted-foreground"> {{ t('В настройках проекта включите отметку «Сам продукт» и схему выкладки — после этого здесь появятся версии на проде, на тесте и частота выпусков.') }} </p>
+        <Button v-if="candidate" type="button" variant="default" size="sm" @click="emit('open-settings', candidate.id, 'about')"> {{ t('Открыть настройки «') }}{{ candidate.name }}»
         </Button>
       </div>
 
@@ -316,12 +308,12 @@ const filterPill = 'h-7 max-w-full rounded-full px-2.5 text-[13px] font-normal s
         <table class="w-full min-w-[54rem] border-collapse text-left text-[13px]">
           <thead>
             <tr class="border-b border-border bg-muted/50 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-              <th class="w-[15rem] px-4 py-2.5">Продукт</th>
-              <th class="w-[14rem] px-3 py-2.5">На проде</th>
-              <th class="w-[15rem] px-3 py-2.5">На тесте</th>
-              <th class="w-[16rem] px-3 py-2.5">В работе</th>
-              <th class="w-[12rem] px-3 py-2.5">За 6 месяцев</th>
-              <th class="px-4 py-2.5 text-right"><span class="sr-only">Действия</span></th>
+              <th class="w-[15rem] px-4 py-2.5">{{ t('Продукт') }}</th>
+              <th class="w-[14rem] px-3 py-2.5">{{ t('На проде') }}</th>
+              <th class="w-[15rem] px-3 py-2.5">{{ t('На тесте') }}</th>
+              <th class="w-[16rem] px-3 py-2.5">{{ t('В работе') }}</th>
+              <th class="w-[12rem] px-3 py-2.5">{{ t('За 6 месяцев') }}</th>
+              <th class="px-4 py-2.5 text-right"><span class="sr-only">{{ t('Действия') }}</span></th>
             </tr>
           </thead>
           <tbody class="divide-y divide-border">
@@ -334,9 +326,9 @@ const filterPill = 'h-7 max-w-full rounded-full px-2.5 text-[13px] font-normal s
                   <span class="font-medium text-foreground">{{ row.title }}</span>
                 </div>
                 <p class="mt-1 text-xs text-muted-foreground">
-                  {{ row.projectsCount }} {{ plural(row.projectsCount, 'проект', 'проекта', 'проектов') }}
-                  <template v-if="row.schemeSummary"> · схема: {{ row.schemeSummary }}</template>
-                  <template v-else> · схема не задана</template>
+                  {{ row.projectsCount }} {{ tp(row.projectsCount, ['проект', 'проекта', 'проектов'], ['project', 'projects']) }}
+                  <template v-if="row.schemeSummary"> {{ t('· схема:') }} {{ row.schemeSummary }}</template>
+                  <template v-else> {{ t('· схема не задана') }}</template>
                 </p>
                 <Button
                   type="button"
@@ -347,7 +339,7 @@ const filterPill = 'h-7 max-w-full rounded-full px-2.5 text-[13px] font-normal s
                   :data-test="`product-sub-${row.productId}`"
                   @click="toggleProductSubscription(row)"
                 >
-                  {{ row.subscribed ? 'Подписан на выпуски' : 'Подписаться' }}
+                  {{ row.subscribed ? t('Подписан на выпуски') : t('Подписаться') }}
                 </Button>
               </td>
 
@@ -371,13 +363,13 @@ const filterPill = 'h-7 max-w-full rounded-full px-2.5 text-[13px] font-normal s
                       size="xs"
                       class="inline h-auto border-0 rounded p-0 text-xs font-normal"
                       @click="emit('open-version', row.productId, row.prod.versionKey)"
-                    >что изменилось</Button>
+                    >{{ t('что изменилось') }}</Button>
                   </p>
                   <p class="mt-0.5 text-xs text-muted-foreground">
                     {{ ratingsLine(row.prod.ratings) }}
                   </p>
                 </template>
-                <span v-else class="text-xs text-muted-foreground">выкладок ещё не было</span>
+                <span v-else class="text-xs text-muted-foreground">{{ t('выкладок ещё не было') }}</span>
               </td>
 
               <!-- На тесте -->
@@ -400,16 +392,16 @@ const filterPill = 'h-7 max-w-full rounded-full px-2.5 text-[13px] font-normal s
                       size="xs"
                       class="inline h-auto border-0 rounded p-0 text-xs font-normal"
                       @click="emit('open-version', row.productId, row.test.versionKey)"
-                    >что изменилось</Button>
+                    >{{ t('что изменилось') }}</Button>
                   </p>
                   <p v-if="row.test.preprodNote" class="mt-0.5 text-xs text-muted-foreground">{{ row.test.preprodNote }}</p>
                   <p v-else-if="row.test.tasksCount != null" class="mt-0.5 text-xs text-muted-foreground">
-                    {{ row.test.tasksCount }} {{ plural(row.test.tasksCount, 'задача', 'задачи', 'задач') }}
-                    <template v-if="row.test.waitingReviewCount"> · {{ row.test.waitingReviewCount }} ждут проверки</template>
+                    {{ row.test.tasksCount }} {{ tp(row.test.tasksCount, ['задача', 'задачи', 'задач'], ['task', 'tasks']) }}
+                    <template v-if="row.test.waitingReviewCount"> · {{ row.test.waitingReviewCount }} {{ t('ждут проверки') }}</template>
                   </p>
                 </template>
-                <span v-else-if="!row.hasTestEnv" class="text-xs text-muted-foreground">нет тестового окружения</span>
-                <span v-else class="text-xs text-muted-foreground">выкладок ещё не было</span>
+                <span v-else-if="!row.hasTestEnv" class="text-xs text-muted-foreground">{{ t('нет тестового окружения') }}</span>
+                <span v-else class="text-xs text-muted-foreground">{{ t('выкладок ещё не было') }}</span>
               </td>
 
               <!-- В работе -->
@@ -429,7 +421,7 @@ const filterPill = 'h-7 max-w-full rounded-full px-2.5 text-[13px] font-normal s
                     <DevTag :tone="inWorkOutlook(row).tone" small>{{ inWorkOutlook(row).label }}</DevTag>
                   </div>
                 </template>
-                <span v-else class="text-xs text-muted-foreground">открытого релиза нет</span>
+                <span v-else class="text-xs text-muted-foreground">{{ t('открытого релиза нет') }}</span>
               </td>
 
               <!-- За 6 месяцев -->
@@ -448,7 +440,7 @@ const filterPill = 'h-7 max-w-full rounded-full px-2.5 text-[13px] font-normal s
 
               <!-- История -->
               <td class="px-4 py-3.5 text-right">
-                <Button type="button" size="sm" variant="outline" :data-test="`product-history-${row.productId}`" @click="openProductHistory(row)">История</Button>
+                <Button type="button" size="sm" variant="outline" :data-test="`product-history-${row.productId}`" @click="openProductHistory(row)">{{ t('История') }}</Button>
               </td>
             </tr>
 
@@ -457,43 +449,39 @@ const filterPill = 'h-7 max-w-full rounded-full px-2.5 text-[13px] font-normal s
               <td class="px-4 py-3.5">
                 <div class="flex flex-wrap items-center gap-1.5">
                   <span class="font-medium text-foreground">{{ ext.title }}</span>
-                  <DevTag tone="info" small>внешние</DevTag>
+                  <DevTag tone="info" small>{{ t('внешние') }}</DevTag>
                 </div>
                 <p class="mt-1 text-xs text-muted-foreground">
-                  {{ ext.installationsCount }} {{ plural(ext.installationsCount, 'установка', 'установки', 'установок') }}
+                  {{ ext.installationsCount }} {{ tp(ext.installationsCount, ['установка', 'установки', 'установок'], ['installation', 'installations']) }}
                 </p>
               </td>
               <td class="px-3 py-3.5">
-                <p class="text-xs text-foreground">{{ ext.projects.slice(0, 3).map((p) => p.title).join(', ') }}<template v-if="ext.projects.length > 3"> и ещё {{ ext.projects.length - 3 }}</template></p>
-                <p class="mt-0.5 text-xs text-muted-foreground">обновления по графику заказчиков</p>
+                <p class="text-xs text-foreground">{{ ext.projects.slice(0, 3).map((p) => p.title).join(', ') }}<template v-if="ext.projects.length > 3"> {{ t('и ещё') }} {{ ext.projects.length - 3 }}</template></p>
+                <p class="mt-0.5 text-xs text-muted-foreground">{{ t('обновления по графику заказчиков') }}</p>
               </td>
               <td class="px-3 py-3.5">
-                <span class="text-xs text-muted-foreground">нет тестового окружения</span>
+                <span class="text-xs text-muted-foreground">{{ t('нет тестового окружения') }}</span>
               </td>
               <td class="px-3 py-3.5">
                 <template v-if="ext.nextReleaseName">
-                  <p class="font-medium text-foreground">Обновление до {{ ext.nextReleaseName }}</p>
-                  <p class="mt-0.5 text-xs text-muted-foreground">после выпуска {{ ext.nextReleaseName }} · по графику заказчиков</p>
-                  <div class="mt-1.5"><DevTag tone="neutral" small>план</DevTag></div>
+                  <p class="font-medium text-foreground">{{ t('Обновление до') }} {{ ext.nextReleaseName }}</p>
+                  <p class="mt-0.5 text-xs text-muted-foreground">{{ t('после выпуска') }} {{ ext.nextReleaseName }} {{ t('· по графику заказчиков') }}</p>
+                  <div class="mt-1.5"><DevTag tone="neutral" small>{{ t('план') }}</DevTag></div>
                 </template>
-                <span v-else class="text-xs text-muted-foreground">обновление не запланировано</span>
+                <span v-else class="text-xs text-muted-foreground">{{ t('обновление не запланировано') }}</span>
               </td>
               <td class="px-3 py-3.5">
-                <p class="text-xs text-muted-foreground">{{ ext.installationsCount }} активных проектов</p>
+                <p class="text-xs text-muted-foreground">{{ ext.installationsCount }} {{ t('активных проектов') }}</p>
               </td>
               <td class="px-4 py-3.5 text-right">
-                <Button type="button" size="sm" variant="outline" @click="emit('open-history')">История</Button>
+                <Button type="button" size="sm" variant="outline" @click="emit('open-history')">{{ t('История') }}</Button>
               </td>
             </tr>
           </tbody>
         </table>
       </div>
 
-      <p class="text-xs leading-5 text-muted-foreground">
-        Строка — продукт. «На проде» и «на тесте» ставит факт выкладки из GitLab, руками версию не вводят.
-        «Что изменилось» открывает страницу версии: список изменений собран из закрытых задач.
-        «План по месяцам» — прежняя шкала релизов, она остаётся вторым видом этого же экрана.
-      </p>
+      <p class="text-xs leading-5 text-muted-foreground"> {{ t('Строка — продукт. «На проде» и «на тесте» ставит факт выкладки из GitLab, руками версию не вводят. «Что изменилось» открывает страницу версии: список изменений собран из закрытых задач. «План по месяцам» — прежняя шкала релизов, она остаётся вторым видом этого же экрана.') }} </p>
     </template>
   </div>
 </template>

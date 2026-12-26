@@ -30,6 +30,7 @@ import {
 import {
   Archive, Trash2, FolderInput, CornerUpLeft, Loader2,
   Plus, ChevronDown, ListTodo, TrendingUp, FileText, LifeBuoy, GlassIcon } from '@/components/icons';
+import { t } from '@/i18n';
 
 // Правило раскладки заводится сразу в стор: это не событие чтения ветки, а
 // общая настройка почты, и промежуточные передачи наверх только запутали бы.
@@ -67,7 +68,7 @@ const emit = defineEmits<{
   (e: 'close'): void;
 }>();
 
-const subject = computed<string>(() => props.messages[0]?.subject || '(без темы)');
+const subject = computed<string>(() => props.messages[0]?.subject || t('(без темы)'));
 const count = computed<number>(() => props.messages.length);
 
 // Множество id раскрытых писем; по умолчанию раскрыто последнее (главное).
@@ -128,10 +129,8 @@ function toggle(id: number): void {
     <div v-else-if="messages.length === 0" class="grid flex-1 place-items-center px-6 py-16 text-center">
       <div class="max-w-sm">
         <GlassIcon name="mail" :size="64" class="mx-auto mb-4" />
-        <p class="text-base font-semibold tracking-tight text-foreground">Выберите переписку</p>
-        <p class="mt-1.5 text-sm leading-relaxed text-muted-foreground">
-          Откройте переписку из списка слева, чтобы прочитать всю ветку и ответить.
-        </p>
+        <p class="text-base font-semibold tracking-tight text-foreground">{{ t('Выберите переписку') }}</p>
+        <p class="mt-1.5 text-sm leading-relaxed text-muted-foreground"> {{ t('Откройте переписку из списка слева, чтобы прочитать всю ветку и ответить.') }} </p>
       </div>
     </div>
 
@@ -143,33 +142,33 @@ function toggle(id: number): void {
           <div class="flex items-start gap-2">
             <div class="min-w-0 flex-1">
               <h1 class="text-lg font-semibold leading-snug text-foreground">{{ subject }}</h1>
-              <p v-if="count > 1" class="mt-0.5 text-xs text-muted-foreground">{{ count }} {{ pluralLetters(count) }} в переписке</p>
+              <p v-if="count > 1" class="mt-0.5 text-xs text-muted-foreground">{{ count }} {{ pluralLetters(count) }} {{ t('в переписке') }}</p>
             </div>
           </div>
 
           <div class="mt-2 flex flex-wrap items-center gap-1">
             <Tooltip>
               <TooltipTrigger as-child>
-                <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" aria-label="В архив" @click="emit('archiveThread')"><Archive class="size-4" /></Button>
+                <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" :aria-label="t('В архив')" @click="emit('archiveThread')"><Archive class="size-4" /></Button>
               </TooltipTrigger>
-              <TooltipContent>В архив</TooltipContent>
+              <TooltipContent>{{ t('В архив') }}</TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger as-child>
-                <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive" :aria-label="folder === 'trash' ? 'Удалить навсегда' : 'В корзину'" @click="emit('deleteThread')"><Trash2 class="size-4" /></Button>
+                <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-destructive" :aria-label="folder === 'trash' ? t('Удалить навсегда') : t('В корзину')" @click="emit('deleteThread')"><Trash2 class="size-4" /></Button>
               </TooltipTrigger>
-              <TooltipContent>{{ folder === 'trash' ? 'Удалить навсегда' : 'В корзину' }}</TooltipContent>
+              <TooltipContent>{{ folder === 'trash' ? t('Удалить навсегда') : t('В корзину') }}</TooltipContent>
             </Tooltip>
 
             <!-- Переместить ▾ (вся ветка) -->
             <MailMoveMenu :current="folder" @move="(f) => emit('moveThread', f)">
-              <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" title="Переместить переписку" aria-label="Переместить переписку"><FolderInput class="size-4" /></Button>
+              <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" :title="t('Переместить переписку')" :aria-label="t('Переместить переписку')"><FolderInput class="size-4" /></Button>
             </MailMoveMenu>
 
             <span class="flex-1"></span>
 
             <!-- Вид ветки: письма карточками или чат -->
-            <div class="inline-flex rounded-lg border border-border/75 bg-muted/60 p-0.5 text-xs" role="group" aria-label="Вид переписки">
+            <div class="inline-flex rounded-lg border border-border/75 bg-muted/60 p-0.5 text-xs" role="group" :aria-label="t('Вид переписки')">
               <Button
                 type="button"
                 variant="ghost"
@@ -180,7 +179,7 @@ function toggle(id: number): void {
                 :class="mode === 'cards' ? 'font-medium shadow-xs' : 'font-normal text-muted-foreground hover:text-foreground'"
                 data-test="thread-mode-cards"
                 @click="setMode('cards')"
-              >Письма</Button>
+              >{{ t('Письма') }}</Button>
               <Button
                 type="button"
                 variant="ghost"
@@ -189,26 +188,25 @@ function toggle(id: number): void {
                 :aria-pressed="mode === 'chat'"
                 class="h-auto px-2.5 py-1"
                 :class="mode === 'chat' ? 'font-medium shadow-xs' : 'font-normal text-muted-foreground hover:text-foreground'"
-                title="Каждое письмо — сообщение: только новый текст, цитаты и подписи свёрнуты"
+                :title="t('Каждое письмо — сообщение: только новый текст, цитаты и подписи свёрнуты')"
                 data-test="thread-mode-chat"
                 @click="setMode('chat')"
-              >Чат</Button>
+              >{{ t('Чат') }}</Button>
             </div>
 
             <!-- Создать запись из письма -->
             <DropdownMenu>
               <DropdownMenuTrigger as-child>
                 <Button type="button" variant="ghost" size="sm" class="gap-1.5 bg-primary/10 px-2.5 text-text-accent hover:bg-primary/20">
-                  <Plus class="size-4" /> Создать
-                  <ChevronDown class="!size-3.5 opacity-70" />
+                  <Plus class="size-4" /> {{ t('Создать') }} <ChevronDown class="!size-3.5 opacity-70" />
                 </Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="end" class="w-44">
-                <DropdownMenuItem @select="emit('convert', 'task')"><ListTodo class="size-4" /> Задача</DropdownMenuItem>
-                <DropdownMenuItem @select="emit('convert', 'lead')"><TrendingUp class="size-4" /> Лид</DropdownMenuItem>
-                <DropdownMenuItem @select="emit('convert', 'deal')"><TrendingUp class="size-4" /> Сделка</DropdownMenuItem>
-                <DropdownMenuItem @select="emit('convert', 'contract')"><FileText class="size-4" /> Договор</DropdownMenuItem>
-                <DropdownMenuItem @select="emit('convert', 'ticket')"><LifeBuoy class="size-4" /> Обращение</DropdownMenuItem>
+                <DropdownMenuItem @select="emit('convert', 'task')"><ListTodo class="size-4" /> {{ t('Задача') }}</DropdownMenuItem>
+                <DropdownMenuItem @select="emit('convert', 'lead')"><TrendingUp class="size-4" /> {{ t('Лид') }}</DropdownMenuItem>
+                <DropdownMenuItem @select="emit('convert', 'deal')"><TrendingUp class="size-4" /> {{ t('Сделка') }}</DropdownMenuItem>
+                <DropdownMenuItem @select="emit('convert', 'contract')"><FileText class="size-4" /> {{ t('Договор') }}</DropdownMenuItem>
+                <DropdownMenuItem @select="emit('convert', 'ticket')"><LifeBuoy class="size-4" /> {{ t('Обращение') }}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
 
@@ -216,9 +214,9 @@ function toggle(id: number): void {
 
             <Tooltip>
               <TooltipTrigger as-child>
-                <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" aria-label="Закрыть" @click="emit('close')"><CornerUpLeft class="size-4" /></Button>
+                <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" :aria-label="t('Закрыть')" @click="emit('close')"><CornerUpLeft class="size-4" /></Button>
               </TooltipTrigger>
-              <TooltipContent>Закрыть</TooltipContent>
+              <TooltipContent>{{ t('Закрыть') }}</TooltipContent>
             </Tooltip>
           </div>
           <!-- Следующий шаг: задача с исполнителем и сроком и отметка «ждёт» (GitLab #177) -->

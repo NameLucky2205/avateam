@@ -16,6 +16,7 @@ import { productsOfProjects } from './products.js';
 import { assertProjectAccess, readScopeForRecords } from './project-access.js';
 import { projectKeysOfRecords, taskKeyFormatter } from './project-key.js';
 import { visibleProjectTitles } from './visible-projects.js';
+import { t as tr } from '@avateam/shared';
 
 export const DEV_EPIC_STATUSES = ['draft', 'active', 'done', 'archived'] as const;
 export type DevEpicStatus = (typeof DEV_EPIC_STATUSES)[number];
@@ -126,7 +127,7 @@ export function assertEpicLaunchable(releaseId: number | null | undefined, outco
   if (releaseId == null) missing.push('релиз');
   if (!outcomeDescription.trim()) missing.push('ожидаемый результат');
   if (missing.length) {
-    throw httpError(400, `Чтобы запустить эпик, заполните: ${missing.join(' и ')}`);
+    throw httpError(400, tr('Чтобы запустить эпик, заполните: {v0}', { v0: missing.join(' и ') }));
   }
 }
 
@@ -349,7 +350,7 @@ async function assertTasksVisibleForLink(acc: number, viewer: Viewer, recordIds:
   const unique = [...new Set(recordIds)];
   if (!unique.length) return [];
   if (unique.length > MAX_EPIC_TASKS_BATCH) {
-    throw httpError(400, `За раз можно привязать не более ${MAX_EPIC_TASKS_BATCH} задач`);
+    throw httpError(400, tr('За раз можно привязать не более {v0} задач', { v0: MAX_EPIC_TASKS_BATCH }));
   }
   const params: unknown[] = [acc, unique];
   const scope = recordReadScopeSql(viewer, params, await readScopeForRecords(viewer, unique));

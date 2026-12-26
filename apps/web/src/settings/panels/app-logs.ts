@@ -1,5 +1,7 @@
 // Помощники экрана «Журнал приложения» — без Vue, чтобы проверять тестами.
 
+import { i18n, t } from '@/i18n';
+
 export interface AppLogItem {
   id: number;
   ts: string;
@@ -41,24 +43,25 @@ export const EMPTY_FILTERS: AppLogsFilters = { level: '', module: '', q: '', req
 
 /** Варианты фильтра уровня: «и серьёзнее». */
 export const LEVEL_OPTIONS: ReadonlyArray<{ value: string; label: string }> = [
-  { value: '', label: 'Все уровни' },
-  { value: 'info', label: 'Информация и выше' },
-  { value: 'warn', label: 'Предупреждения и выше' },
-  { value: 'error', label: 'Только ошибки' },
+  { value: '', label: i18n('Все уровни') },
+  { value: 'info', label: i18n('Информация и выше') },
+  { value: 'warn', label: i18n('Предупреждения и выше') },
+  { value: 'error', label: i18n('Только ошибки') },
 ];
 
 interface LevelView { label: string; cls: string }
 
 const LEVEL_VIEW: ReadonlyArray<readonly [number, LevelView]> = [
-  [60, { label: 'Авария', cls: 'bg-status-danger-icon text-white' }],
-  [50, { label: 'Ошибка', cls: 'bg-status-danger-bg text-status-danger-fg' }],
-  [40, { label: 'Внимание', cls: 'bg-status-warning-bg text-status-warning-fg' }],
-  [30, { label: 'Инфо', cls: 'bg-status-info-bg text-status-info-fg' }],
-  [0, { label: 'Отладка', cls: 'bg-muted text-muted-foreground' }],
+  [60, { label: i18n('Авария'), cls: 'bg-status-danger-icon text-white' }],
+  [50, { label: i18n('Ошибка'), cls: 'bg-status-danger-bg text-status-danger-fg' }],
+  [40, { label: i18n('Внимание'), cls: 'bg-status-warning-bg text-status-warning-fg' }],
+  [30, { label: i18n('Инфо'), cls: 'bg-status-info-bg text-status-info-fg' }],
+  [0, { label: i18n('Отладка'), cls: 'bg-muted text-muted-foreground' }],
 ];
 
 export function levelView(level: number): LevelView {
-  return (LEVEL_VIEW.find(([min]) => level >= min) ?? LEVEL_VIEW[LEVEL_VIEW.length - 1]!)[1];
+  const view = (LEVEL_VIEW.find(([min]) => level >= min) ?? LEVEL_VIEW[LEVEL_VIEW.length - 1]!)[1];
+  return { ...view, label: t(view.label) };
 }
 
 const pad = (n: number): string => String(n).padStart(2, '0');

@@ -1,6 +1,7 @@
-import { normalizeAssistantRecordLinks, recordCreateSchema } from '@avateam/shared';
+import { normalizeAssistantRecordLinks, recordCreateSchema, t } from '@avateam/shared';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { requireRole, viewerOf } from '../auth/middleware.js';
+import { requestLocale } from '../client-locale.js';
 import { pool } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { datesTimeZone } from '../user-timezone.js';
@@ -39,6 +40,7 @@ const FALLBACK_SOURCES = 2;       // если совпадений нет — о
 const SOURCE_CLIP_CHARS = 1200;   // обрезка контента источника в промпте
 const RUN_MAX_TOKENS = 500;
 const RUN_SYSTEM_FALLBACK = 'Ты — ассистент рабочей платформы. Отвечай кратко и по делу на русском языке.';
+const RUN_SYSTEM_FALLBACK_EN = 'You are an assistant for the workspace platform. Answer concisely and to the point in English.';
 
 // Боевой чат с инструментами (function-calling)
 // Потолок генерации финального ответа. Рассуждающие модели тратят на ход мысли
@@ -76,12 +78,47 @@ const CHAT_SYSTEM_WITH_TOOLS =
   'Опирайся только на найденные доступные пользователю статьи и указывай название источника; если доступной статьи нет — честно отвечай «не нашёл» и не выдумывай правила или шаги. ' +
   'Черновик ответа клиенту отправляет только человек — никогда не обещай автоотправку. ' +
   'Отвечай кратко, по делу, на русском языке.';
+const CHAT_SYSTEM_WITH_TOOLS_EN =
+  'You are an assistant for the workspace platform. Use tools to search and update data. ' +
+  'Before answering about tasks, deals, contacts, or projects, look them up with tools rather than from memory. ' +
+  'Do not ask the user for an objectTypeKey — check list_object_types instead (a task is usually "task"). ' +
+  'For the user\'s own tasks (overdue, due today, this week, open), call my_tasks rather than search_records; ' +
+  'summarize the selection rule from the response (field "rule") and list the tasks with IDs and due dates. ' +
+  'Dates and deadlines returned by tools are already converted to the user\'s timezone — ' +
+  'report them as returned without shifting timezones. ' +
+  'Tasks require an assignee (assigneeIds) and a due date (dueAt): if either is missing, ask instead of guessing. ' +
+  'For policies, SOPs, and knowledge base questions, use wiki_search (space: wiki, helpdesk, or all) and wiki_get. ' +
+  'Rely only on accessible articles you find and cite the article title; if no accessible article exists, honestly say you could not find it and do not invent rules or steps. ' +
+  'Customer reply drafts are only sent by a human — never promise automatic sending. ' +
+  'Answer concisely and to the point in English.';
 const CHAT_NAVIGATION = 'Для перехода к записи используй только её номер с решёткой, например #60225: интерфейс сам сделает внутреннюю ссылку. Не придумывай домен или URL платформы. На вопрос, как открыть найденную запись, предложи нажать её номер или карточку под ответом. Если просят найти запись, дай кратко название, статус, исполнителя и срок; технический разбор решения — только по запросу.';
+const CHAT_NAVIGATION_EN =
+  'To link to a record, use only its number with a hash sign, e.g. #60225: the UI turns it into an internal link automatically. ' +
+  'Do not invent a domain or platform URL. If asked how to open a found record, suggest clicking its #ID or the card below the reply. ' +
+  'When asked to find a record, briefly provide its title, status, assignee, and due date; give technical breakdowns only when requested.';
 
 const CHAT_SYSTEM_PLAIN =
   'Ты — ассистент рабочей платформы. Доступа к данным платформы у тебя нет: ' +
   'отвечай на то, что знаешь сам, а если нужны записи — прямо скажи, что не видишь их. ' +
   'Отвечай кратко, по делу, на русском языке.';
+const CHAT_SYSTEM_PLAIN_EN =
+  'You are an assistant for the workspace platform. You do not have access to platform data: ' +
+  'answer from general knowledge, and if records are needed, state clearly that you cannot see them. ' +
+  'Answer concisely and to the point in English.';
+
+export function defaultRunSystemPrompt(): string {
+  return requestLocale() === 'en' ? RUN_SYSTEM_FALLBACK_EN : RUN_SYSTEM_FALLBACK;
+}
+
+export function defaultChatSystemPrompt(toolsEnabled: boolean): string {
+  const isEn = requestLocale() === 'en';
+  if (toolsEnabled) return isEn ? CHAT_SYSTEM_WITH_TOOLS_EN : CHAT_SYSTEM_WITH_TOOLS;
+  return isEn ? CHAT_SYSTEM_PLAIN_EN : CHAT_SYSTEM_PLAIN;
+}
+
+function chatNavigationPrompt(): string {
+  return requestLocale() === 'en' ? CHAT_NAVIGATION_EN : CHAT_NAVIGATION;
+}
 
 // ─────────────────────────────────────────────────────────────────────────
 // Типы
@@ -314,9 +351,10 @@ async function buildUserPrompt(prompt: string, viewer: Viewer, recordId?: number
     [recordId]
   )).rows[0] as { text: string } | undefined;
 
+  const isEn = requestLocale() === 'en';
   const context = [
-    rec.title ? `Тема: ${rec.title}` : null,
-    lastMsg?.text ? `Сообщение клиента: ${lastMsg.text}` : null,
+    rec.title ? `${isEn ? 'Subject' : 'Тема'}: ${rec.title}` : null,
+    lastMsg?.text ? `${isEn ? 'Customer message' : 'Сообщение клиента'}: ${lastMsg.text}` : null,
   ].filter(Boolean).join('\n');
 
   return context ? `${base}\n\n${context}`.trim() : base;
@@ -376,10 +414,13 @@ function clip(content: string): string {
 
 /** Сформировать system-промпт: персона агента + выбранные источники (если есть). */
 function buildSystem(systemPrompt: string, sources: readonly AgentSource[]): string {
-  const persona = systemPrompt.trim() || RUN_SYSTEM_FALLBACK;
+  const persona = systemPrompt.trim() || defaultRunSystemPrompt();
   if (sources.length === 0) return persona;
   const kb = sources.map((s) => `### ${s.title}\n${s.content}`).join('\n\n');
-  return `${persona}\n\nБаза знаний (используй для ответа):\n${kb}`;
+  const kbHeader = requestLocale() === 'en'
+    ? 'Knowledge base (use to answer):'
+    : 'База знаний (используй для ответа):';
+  return `${persona}\n\n${kbHeader}\n${kb}`;
 }
 
 /** Проверить принадлежность агента аккаунту; иначе 404. */
@@ -458,10 +499,15 @@ export async function runAiAgent(
   }
   const knownRecordIds = known.filter(r => r.kind !== 'wiki').map(r => r.id);
   const finish = (result: ChatResult, seen: readonly RecordReference[]) => withReferences(result, seen, known);
+  const isEn = requestLocale() === 'en';
   const messages: ChatMessage[] = [
     {
       role: 'system',
-      content: [config.systemPrompt.trim() || (tools ? CHAT_SYSTEM_WITH_TOOLS : CHAT_SYSTEM_PLAIN), CHAT_NAVIGATION, actionContextPrompt(context)].join('\n'),
+      content: [
+        config.systemPrompt.trim() || defaultChatSystemPrompt(Boolean(tools)),
+        chatNavigationPrompt(),
+        actionContextPrompt(context),
+      ].join('\n'),
     },
     // Память разговора: без неё «а кто исполнитель?» — вопрос ни о чём.
     ...boundedHistory(opts.history ?? []).map((m): ChatMessage => ({ role: m.role, content: normalizeAssistantRecordLinks(m.content, knownRecordIds) })),
@@ -480,7 +526,7 @@ export async function runAiAgent(
 
     const calls = result.toolCalls ?? [];
     if (calls.length === 0) {
-      return finish({ text: result.text?.trim() || 'Готово.' }, seen);
+      return finish({ text: result.text?.trim() || (isEn ? 'Done.' : 'Готово.') }, seen);
     }
 
     const writes = calls.filter((c) => isWriteTool(c.name));
@@ -488,7 +534,11 @@ export async function runAiAgent(
       const actions: ProposedAction[] = [];
       for (const call of writes) {
         const tool = findChatTool(call.name);
-        if (!tool) throw new InvalidToolArgs('Ассистент предложил недоступное действие. Повторите запрос.');
+        if (!tool) {
+          throw new InvalidToolArgs(isEn
+            ? 'The assistant proposed an unavailable action. Please try again.'
+            : 'Ассистент предложил недоступное действие. Повторите запрос.');
+        }
         let args = normalizeToolArguments(call.arguments, tool.inputSchema) as Record<string, unknown>;
         let details: string | undefined;
         if (call.name === 'create_record') {
@@ -496,7 +546,11 @@ export async function runAiAgent(
           args = recordCreateSchema.parse(args);
           if (args.objectTypeKey === 'task') {
             if (!(args.assigneeIds as number[]).length || !args.dueAt) {
-              return finish({ text: 'Уточните исполнителя и срок задачи, чтобы я подготовил её к созданию.' }, seen);
+              return finish({
+                text: isEn
+                  ? 'Please specify an assignee and a due date so I can prepare the task.'
+                  : 'Уточните исполнителя и срок задачи, чтобы я подготовил её к созданию.',
+              }, seen);
             }
             const names = new Map<number, string>();
             const users = await runChatTool('list_users', { limit: 200 }, viewer) as { users: { id: number; name: string; login: string }[] };
@@ -507,7 +561,7 @@ export async function runAiAgent(
         actions.push({ tool: call.name, title: describeAction(call.name, args), args, version: ACTION_VERSION, ...(details ? { details } : {}) });
       }
       return finish({
-        text: result.text?.trim() || 'Проверьте и подтвердите:',
+        text: result.text?.trim() || (isEn ? 'Please review and confirm:' : 'Проверьте и подтвердите:'),
         actions,
       }, seen);
     }
@@ -526,7 +580,11 @@ export async function runAiAgent(
   // Лимит итераций исчерпан — просим провайдер дать финальный ответ без инструментов.
   const finalResult = await provider.chat({ messages, maxTokens: CHAT_MAX_TOKENS });
   return finish(
-    { text: finalResult.text?.trim() || 'Не удалось завершить за отведённое число шагов.' },
+    {
+      text: finalResult.text?.trim() || (isEn
+        ? 'Could not complete within the allowed number of steps.'
+        : 'Не удалось завершить за отведённое число шагов.'),
+    },
     seen,
   );
 }
@@ -557,7 +615,9 @@ async function runOneTool(
     const out = await runChatTool(name, args, viewer);
     return { content: chatToolOutput(name, out, timeZone), references: collectReferences(name, out) };
   } catch (err) {
-    const message = err instanceof Error ? err.message : 'неизвестная ошибка';
+    const message = err instanceof Error
+      ? err.message
+      : (requestLocale() === 'en' ? 'unknown error' : 'неизвестная ошибка');
     return { content: JSON.stringify({ error: message }), references: [] };
   }
 }
@@ -573,7 +633,7 @@ async function resolveChatConfig(agentId?: number): Promise<ChatAgentConfig> {
    * что человек видит глазами.
    */
   if (agentId == null) {
-    return { systemPrompt: CHAT_SYSTEM_WITH_TOOLS, provider: null, toolsEnabled: true };
+    return { systemPrompt: defaultChatSystemPrompt(true), provider: null, toolsEnabled: true };
   }
   const agent = await getAgent(agentId);
   if (!agent) throw Object.assign(new Error('Агент не найден'), { status: 404 });
@@ -668,14 +728,14 @@ aiRouter.get('/ai/agents', wrap(async (_req, res) => res.json(await listAgents()
 
 aiRouter.get('/ai/agents/:id', wrap(async (req, res) => {
   const agent = await getAgent(Number(req.params.id));
-  if (!agent) return res.status(404).json({ error: 'Агент не найден' });
+  if (!agent) return res.status(404).json({ error: t('Агент не найден') });
   res.json(agent);
 }));
 
 // Запуск агента: { prompt, recordId? } → { text, usedSources }. Все роли.
 aiRouter.post('/ai/agents/:id/run', wrap(async (req, res) => {
   const prompt = readString(req.body, 'prompt');
-  if (!prompt) return res.status(400).json({ error: 'Нужен текст запроса (prompt)' });
+  if (!prompt) return res.status(400).json({ error: t('Нужен текст запроса (prompt)') });
   const recordIdRaw = (req.body as Record<string, unknown> | undefined)?.recordId;
   const recordId = typeof recordIdRaw === 'number' && Number.isFinite(recordIdRaw) ? recordIdRaw : undefined;
   const viewer = viewerOf(req);
@@ -697,7 +757,7 @@ aiRouter.post('/ai/agents/:id/run', wrap(async (req, res) => {
  */
 aiRouter.post('/ai/chat', wrap(async (req, res) => {
   const prompt = readString(req.body, 'prompt');
-  if (!prompt) return res.status(400).json({ error: 'Нужен текст запроса (prompt)' });
+  if (!prompt) return res.status(400).json({ error: t('Нужен текст запроса (prompt)') });
   const agentId = readNumber(req.body, 'agentId');
   const viewer: Viewer = viewerOf(req);
 
@@ -711,7 +771,7 @@ aiRouter.post('/ai/chat', wrap(async (req, res) => {
    */
   const requestedChatId = readNumber(req.body, 'chatId');
   if (requestedChatId !== undefined && !(await ownsChat(requestedChatId, viewer.userId))) {
-    return res.status(404).json({ error: 'Разговор не найден' });
+    return res.status(404).json({ error: t('Разговор не найден') });
   }
   const history = requestedChatId !== undefined
     ? await recentMessages(requestedChatId, viewer.userId)
@@ -744,13 +804,13 @@ aiRouter.get('/ai/chats', wrap(async (req, res) => {
 
 aiRouter.get('/ai/chats/:id', wrap(async (req, res) => {
   const chat = await getChat(Number(req.params.id), viewerOf(req).userId);
-  if (!chat) return res.status(404).json({ error: 'Разговор не найден' });
+  if (!chat) return res.status(404).json({ error: t('Разговор не найден') });
   res.json(chat);
 }));
 
 aiRouter.patch('/ai/chats/:id', wrap(async (req, res) => {
   const title = readString(req.body, 'title');
-  if (!title) return res.status(400).json({ error: 'Нужен заголовок' });
+  if (!title) return res.status(400).json({ error: t('Нужен заголовок') });
   await renameChat(Number(req.params.id), viewerOf(req).userId, title);
   res.json({ ok: true });
 }));
@@ -770,10 +830,10 @@ aiRouter.delete('/ai/chats/:id', wrap(async (req, res) => {
 aiRouter.post('/ai/act', wrap(async (req, res) => {
   const body = req.body as Record<string, unknown> | undefined;
   const tool = readString(body, 'tool');
-  if (!tool) return res.status(400).json({ error: 'Нужно имя действия (tool)' });
-  if (!findChatTool(tool)) return res.status(400).json({ error: `Такое действие недоступно: ${tool}` });
+  if (!tool) return res.status(400).json({ error: t('Нужно имя действия (tool)') });
+  if (!findChatTool(tool)) return res.status(400).json({ error: t('Такое действие недоступно: {tool}', { tool }) });
   if (tool === 'create_record' && body?.version !== ACTION_VERSION) {
-    return res.status(400).json({ error: 'Это предложение создано старой версией ассистента. Повторите запрос и проверьте исполнителя и срок перед созданием.' });
+    return res.status(400).json({ error: t('Это предложение создано старой версией ассистента. Повторите запрос и проверьте исполнителя и срок перед созданием.') });
   }
 
   const rawArgs = body?.args;
@@ -789,7 +849,7 @@ aiRouter.post('/ai/act', wrap(async (req, res) => {
 
 aiRouter.post('/ai/agents', onlyAdmins, wrap(async (req, res) => {
   const name = readString(req.body, 'name');
-  if (!name) return res.status(400).json({ error: 'Нужно имя агента' });
+  if (!name) return res.status(400).json({ error: t('Нужно имя агента') });
   const systemPrompt = readString(req.body, 'systemPrompt');
   const model = readOptionalString(req.body, 'model');
   const temperature = readTemperature(req.body);
@@ -810,24 +870,24 @@ aiRouter.patch('/ai/agents/:id', onlyAdmins, wrap(async (req, res) => {
   const patch: AgentPatch = {};
   if (body && 'name' in body) {
     const name = readString(body, 'name');
-    if (!name) return res.status(400).json({ error: 'Имя агента не может быть пустым' });
+    if (!name) return res.status(400).json({ error: t('Имя агента не может быть пустым') });
     patch.name = name;
   }
   if (body && 'systemPrompt' in body) patch.systemPrompt = readString(body, 'systemPrompt');
   if (body && 'model' in body) patch.model = readOptionalString(body, 'model');
   if (body && 'temperature' in body) {
-    const t = readTemperature(body);
-    if (t === null) return res.status(400).json({ error: 'temperature должна быть числом 0..2' });
-    patch.temperature = t;
+    const temp = readTemperature(body);
+    if (temp === null) return res.status(400).json({ error: t('temperature должна быть числом 0..2') });
+    patch.temperature = temp;
   }
   if (body && 'provider' in body) patch.provider = readProvider(body);
   if (body && 'toolsEnabled' in body) {
     const b = readBoolean(body, 'toolsEnabled');
-    if (b === null) return res.status(400).json({ error: 'toolsEnabled должно быть булевым' });
+    if (b === null) return res.status(400).json({ error: t('toolsEnabled должно быть булевым') });
     patch.toolsEnabled = b;
   }
   const updated = await updateAgent(Number(req.params.id), patch);
-  if (!updated) return res.status(404).json({ error: 'Агент не найден' });
+  if (!updated) return res.status(404).json({ error: t('Агент не найден') });
   res.json(updated);
 }));
 
@@ -838,7 +898,7 @@ aiRouter.delete('/ai/agents/:id', onlyAdmins, wrap(async (req, res) => {
 
 aiRouter.post('/ai/agents/:id/sources', onlyAdmins, wrap(async (req, res) => {
   const title = readString(req.body, 'title');
-  if (!title) return res.status(400).json({ error: 'Нужен заголовок источника' });
+  if (!title) return res.status(400).json({ error: t('Нужен заголовок источника') });
   const content = readString(req.body, 'content');
   res.status(201).json(await addSource(Number(req.params.id), { title, content }));
 }));

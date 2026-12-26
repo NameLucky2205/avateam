@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/select';
 import { RotateCcw, Loader2, GlassIcon } from '@/components/icons';
 import { toast } from '@/components/ui/sonner';
+import { t as tr, intlLocale } from '@/i18n';
 
 const ALL_TYPES = '__all__';
 
@@ -43,7 +44,7 @@ const typeOptions = ref<Array<{ key: string; name: string }>>([]);
 const types = computed(() => {
   const values = new Map(items.value.map(item => [item.objectTypeKey, item.objectTypeName]));
   for (const { key, name } of typeOptions.value) values.set(key, name);
-  return [...values].sort((a, b) => a[1].localeCompare(b[1], 'ru'));
+  return [...values].sort((a, b) => a[1].localeCompare(b[1], intlLocale()));
 });
 const typeSelectValue = computed<string>(() => type.value || ALL_TYPES);
 function onTypeChange(value: unknown): void {
@@ -143,11 +144,11 @@ async function restoreSelected(): Promise<void> {
   const active = () => !disposed && token.value === session;
   restoring.value = true;
   try {
-    if (!await confirmAction('Восстановить выбранные записи?', {
-      effect: 'Записи вернутся на прежнее место.',
-      scope: `Выбрано записей в Корзине — ${ids.length}. Права проверяются для каждой записи.`,
-      undo: 'Если потребуется, записи можно снова переместить в Корзину.',
-    }, { confirmLabel: 'Восстановить' })) return;
+    if (!await confirmAction(tr('Восстановить выбранные записи?'), {
+      effect: tr('Записи вернутся на прежнее место.'),
+      scope: tr('Выбрано записей в Корзине — {v0}. Права проверяются для каждой записи.', { v0: ids.length }),
+      undo: tr('Если потребуется, записи можно снова переместить в Корзину.'),
+    }, { confirmLabel: tr('Восстановить') })) return;
     let restored = 0;
     let attempted = 0;
     for (const id of ids) {
@@ -163,9 +164,9 @@ async function restoreSelected(): Promise<void> {
       }
     }
     if (!active()) return;
-    const result = `Восстановлено ${restored} из ${ids.length}`;
-    if (attempted < ids.length) toast.error(result, { description: `Сессия истекла. Пропущено записей — ${ids.length - attempted}.` });
-    else if (restored < ids.length) toast.error(result, { description: 'Остальные записи остались выбраны. Проверьте права или обновите список.' });
+    const result = tr('Восстановлено {v0} из {v1}', { v0: restored, v1: ids.length });
+    if (attempted < ids.length) toast.error(result, { description: tr('Сессия истекла. Пропущено записей — {v0}.', { v0: ids.length - attempted }) });
+    else if (restored < ids.length) toast.error(result, { description: tr('Остальные записи остались выбраны. Проверьте права или обновите список.') });
     else toast.success(result);
   } finally {
     restoring.value = false;
@@ -181,7 +182,7 @@ async function restore(rec: RecordFull): Promise<void> {
     const t = restoreToast(rec);
     toast.success(t.message, {
       description: t.description,
-      action: { label: 'Открыть', onClick: () => emit('open-record', rec.id) },
+      action: { label: tr('Открыть'), onClick: () => emit('open-record', rec.id) },
     });
   } catch (e) {
     toast.error((e as Error).message);
@@ -200,10 +201,8 @@ onMounted(() => load());
     <header class="mb-5 flex items-center gap-3">
       <GlassIcon name="trash" :size="34" />
       <div class="min-w-0">
-        <h2 class="text-lg font-semibold leading-tight text-foreground">Корзина</h2>
-        <p class="text-xs text-muted-foreground">
-          Удалённые записи хранятся 30 дней, затем удаляются насовсем
-        </p>
+        <h2 class="text-lg font-semibold leading-tight text-foreground">{{ tr('Корзина') }}</h2>
+        <p class="text-xs text-muted-foreground"> {{ tr('Удалённые записи хранятся 30 дней, затем удаляются насовсем') }} </p>
       </div>
       <div class="flex-1"></div>
       <Button
@@ -213,8 +212,7 @@ onMounted(() => load());
         :disabled="busy || loading"
         @click="load()"
       >
-        <GlassIcon name="refresh" :size="17" :class="{ 'animate-spin': loading }" /> Обновить
-      </Button>
+        <GlassIcon name="refresh" :size="17" :class="{ 'animate-spin': loading }" /> {{ tr('Обновить') }} </Button>
     </header>
 
     <div
@@ -226,23 +224,22 @@ onMounted(() => load());
     </div>
 
     <div v-if="items.length || remote || query || type" class="mb-4 flex flex-wrap items-center gap-2">
-      <input v-model="query" type="search" aria-label="Поиск по названию или номеру" placeholder="Название или номер" maxlength="200"
+      <input v-model="query" type="search" :aria-label="tr('Поиск по названию или номеру')" :placeholder="tr('Название или номер')" maxlength="200"
         :disabled="busy || (loading && !remote)" class="h-9 min-w-0 flex-1 basis-52 rounded-md border bg-background px-3 text-sm" />
       <Select
         :model-value="typeSelectValue"
         :disabled="busy || (loading && !remote)"
         @update:model-value="onTypeChange"
       >
-        <SelectTrigger aria-label="Тип записи" class="h-9 w-auto min-w-[160px] max-w-full">
-          <SelectValue placeholder="Все типы" />
+        <SelectTrigger :aria-label="tr('Тип записи')" class="h-9 w-auto min-w-[160px] max-w-full">
+          <SelectValue :placeholder="tr('Все типы')" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem :value="ALL_TYPES">Все типы</SelectItem>
+          <SelectItem :value="ALL_TYPES">{{ tr('Все типы') }}</SelectItem>
           <SelectItem v-for="[key, label] in types" :key="key" :value="key">{{ label }}</SelectItem>
         </SelectContent>
       </Select>
-      <Button v-if="selected.size" size="sm" :disabled="busy || loading" @click="restoreSelected">
-        Восстановить выбранные ({{ selected.size }})
+      <Button v-if="selected.size" size="sm" :disabled="busy || loading" @click="restoreSelected"> {{ tr('Восстановить выбранные (') }}{{ selected.size }})
       </Button>
     </div>
 
@@ -255,13 +252,11 @@ onMounted(() => load());
       class="grid place-items-center rounded-card border border-dashed border-border bg-card px-6 py-20 text-center"
     >
       <GlassIcon name="trash" :size="56" class="mb-4" />
-      <p class="text-base font-semibold text-foreground">Корзина пуста</p>
-      <p class="mt-1.5 max-w-md text-sm text-muted-foreground">
-        Удалённые записи появляются здесь и ждут восстановления 30 дней.
-      </p>
+      <p class="text-base font-semibold text-foreground">{{ tr('Корзина пуста') }}</p>
+      <p class="mt-1.5 max-w-md text-sm text-muted-foreground"> {{ tr('Удалённые записи появляются здесь и ждут восстановления 30 дней.') }} </p>
     </div>
 
-    <p v-else-if="!error && !filtered.length && (query || type)" role="status" class="py-4 text-sm">Ничего не найдено.</p>
+    <p v-else-if="!error && !filtered.length && (query || type)" role="status" class="py-4 text-sm">{{ tr('Ничего не найдено.') }}</p>
     <ul v-else class="flex flex-col gap-2">
       <li
         v-for="rec in filtered"
@@ -270,18 +265,18 @@ onMounted(() => load());
       >
         <Checkbox
           :model-value="selected.has(rec.id)"
-          :aria-label="`Выбрать №${rec.id}`"
+          :aria-label="tr('Выбрать №{v0}', { v0: rec.id })"
           :disabled="busy || loading"
           @update:model-value="(val) => toggleSelected(rec.id, val === true)"
         />
         <div class="min-w-0 flex-1 basis-56">
           <div class="flex flex-wrap items-center gap-2">
             <span class="text-xs text-muted-foreground">№{{ rec.id }}</span>
-            <span class="truncate text-sm font-medium text-foreground">{{ rec.title || 'Без названия' }}</span>
+            <span class="truncate text-sm font-medium text-foreground">{{ rec.title || tr('Без названия') }}</span>
             <Badge variant="outline" class="shrink-0 text-xs uppercase">{{ rec.objectTypeName }}</Badge>
             <Badge v-if="rec.statusName" variant="secondary" class="shrink-0 text-xs">{{ rec.statusName }}</Badge>
           </div>
-          <p class="mt-0.5 text-xs text-muted-foreground">Удалена {{ formatDateTime(rec.deletedAt) }}
+          <p class="mt-0.5 text-xs text-muted-foreground">{{ tr('Удалена') }} {{ formatDateTime(rec.deletedAt) }}
             <template v-if="rec.deletedByName"> · {{ rec.deletedByName }}</template>
           </p>
         </div>
@@ -291,14 +286,11 @@ onMounted(() => load());
           @click="restore(rec)"
         >
           <Loader2 v-if="restoringIds.has(rec.id)" class="size-4 animate-spin" />
-          <RotateCcw v-else class="size-4" />
-          Восстановить
-        </Button>
+          <RotateCcw v-else class="size-4" /> {{ tr('Восстановить') }} </Button>
       </li>
     </ul>
-    <div v-if="hasMore" class="mt-4 flex flex-wrap items-center gap-3 text-sm">
-      Загружено записей — {{ items.length }}
-      <Button variant="outline" :disabled="busy || loading" @click="load(true)">Загрузить ещё</Button>
+    <div v-if="hasMore" class="mt-4 flex flex-wrap items-center gap-3 text-sm"> {{ tr('Загружено записей —') }} {{ items.length }}
+      <Button variant="outline" :disabled="busy || loading" @click="load(true)">{{ tr('Загрузить ещё') }}</Button>
     </div>
   </div>
 </template>

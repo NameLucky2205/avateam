@@ -2,6 +2,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { requireRole } from './auth/middleware.js';
 import { pool } from './db.js';
 import { accountId } from './metamodel.js';
+import { t } from '@avateam/shared';
 
 // Справочники (управляемые списки значений). Каркас уже есть в схеме:
 //   directories(id, account_id, key UNIQUE per account, name, fields)
@@ -124,7 +125,7 @@ directoriesRouter.get('/directories/:id', wrap(async (req, res) => {
   const head = (await pool.query(
     'SELECT id, name FROM directories WHERE id=$1 AND account_id=$2', [id, acc]
   )).rows[0] as { id: number; name: string } | undefined;
-  if (!head) return res.status(404).json({ error: 'Справочник не найден' });
+  if (!head) return res.status(404).json({ error: t('Справочник не найден') });
   const values = (await pool.query(
     'SELECT id, value, color, position FROM directory_values WHERE directory_id=$1 ORDER BY position, id',
     [id]
@@ -139,7 +140,7 @@ directoriesRouter.get('/directories/:id', wrap(async (req, res) => {
 // Создать справочник. key генерируется из имени (NOT NULL + UNIQUE на схеме).
 directoriesRouter.post('/directories', onlyAdmins, wrap(async (req, res) => {
   const name = readName(req.body);
-  if (!name) return res.status(400).json({ error: 'Нужно название справочника' });
+  if (!name) return res.status(400).json({ error: t('Нужно название справочника') });
   const acc = await accountId();
   const key = await uniqueKey(acc, name);
   const row = (await pool.query(
@@ -153,7 +154,7 @@ directoriesRouter.post('/directories', onlyAdmins, wrap(async (req, res) => {
 // Переименовать справочник.
 directoriesRouter.patch('/directories/:id', onlyAdmins, wrap(async (req, res) => {
   const name = readName(req.body);
-  if (!name) return res.status(400).json({ error: 'Нужно название справочника' });
+  if (!name) return res.status(400).json({ error: t('Нужно название справочника') });
   const acc = await accountId();
   const id = Number(req.params.id);
   await ensureOwned(acc, id);
@@ -174,7 +175,7 @@ directoriesRouter.delete('/directories/:id', onlyAdmins, wrap(async (req, res) =
 // Добавить значение в справочник (position = MAX+1).
 directoriesRouter.post('/directories/:id/values', onlyAdmins, wrap(async (req, res) => {
   const value = readName(req.body, 'value');
-  if (!value) return res.status(400).json({ error: 'Нужно значение' });
+  if (!value) return res.status(400).json({ error: t('Нужно значение') });
   const color = readColor(req.body);
   const acc = await accountId();
   const dirId = Number(req.params.id);
@@ -210,14 +211,14 @@ directoriesRouter.patch('/directory-values/:id', onlyAdmins, wrap(async (req, re
     params.push(readColor(body));
     sets.push(`color=$${params.length}`);
   }
-  if (!sets.length) return res.status(400).json({ error: 'Нечего обновлять' });
+  if (!sets.length) return res.status(400).json({ error: t('Нечего обновлять') });
 
   params.push(id);
   const row = (await pool.query(
     `UPDATE directory_values SET ${sets.join(', ')} WHERE id=$${params.length} RETURNING id, value, color, position`,
     params
   )).rows[0] as DirectoryValueRow | undefined;
-  if (!row) return res.status(404).json({ error: 'Значение не найдено' });
+  if (!row) return res.status(404).json({ error: t('Значение не найдено') });
   res.json(row);
 }));
 

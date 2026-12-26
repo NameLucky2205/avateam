@@ -4,6 +4,7 @@ import type { Viewer } from '../records.js';
 import { hasPermissionRole, runWithActorPermissions } from '../permission-context.js';
 import { parseSchedule, SCHEDULE_HELP } from './schedule.js';
 import { projectTrigger, validateProjectRule, visibleProject } from './project-rules.js';
+import { t } from '@avateam/shared';
 
 // CRUD конструктора WORKFLOW + журнал запусков. Всё скоупится account_id (изоляция
 // аккаунтов). Чтение и изменение — только владелец и администратор без
@@ -230,12 +231,12 @@ export function normalizeTrigger(raw: unknown): WorkflowTrigger {
     const cron = typeof r.cron === 'string' ? r.cron.trim() : '';
     if (!cron) {
       throw Object.assign(
-        new Error(`Не задано расписание. ${SCHEDULE_HELP}`), { status: 400 }
+        new Error(t('Не задано расписание. {v0}', { v0: SCHEDULE_HELP })), { status: 400 }
       );
     }
     if (!parseSchedule(cron)) {
       throw Object.assign(
-        new Error(`Расписание «${cron}» не распознано. ${SCHEDULE_HELP}`), { status: 400 }
+        new Error(t('Расписание «{v0}» не распознано. {v1}', { v0: cron, v1: SCHEDULE_HELP })), { status: 400 }
       );
     }
     trigger.cron = cron;
@@ -268,14 +269,14 @@ export function normalizeSteps(raw: unknown, depth = 0, projectId?: number): Wor
 
   return raw.map((item, i): WorkflowStep => {
     if (!item || typeof item !== 'object') {
-      throw Object.assign(new Error(`Шаг #${i + 1} некорректен`), { status: 400 });
+      throw Object.assign(new Error(t('Шаг #{v0} некорректен', { v0: i + 1 })), { status: 400 });
     }
     const s = item as Record<string, unknown>;
     const type = asEnum(s.type, STEP_TYPES);
     if (type === 'notify' && (projectId == null || depth !== 0)) {
       throw Object.assign(new Error('Уведомление доступно только отдельным действием правила проекта'), { status: 400 });
     }
-    if (!type) throw Object.assign(new Error(`Шаг #${i + 1}: неизвестный тип`), { status: 400 });
+    if (!type) throw Object.assign(new Error(t('Шаг #{v0}: неизвестный тип', { v0: i + 1 })), { status: 400 });
     const id = typeof s.id === 'string' && s.id.trim() ? s.id.trim() : `step-${i + 1}`;
     const config = s.config && typeof s.config === 'object' && !Array.isArray(s.config)
       ? (s.config as Record<string, unknown>)
@@ -494,7 +495,7 @@ export async function deleteWorkflow(viewer: Viewer, id: number, projectId?: num
     )).rows;
     if (buttons.length) {
       const names = buttons.slice(0, 5).map(b => `«${b.label}»`).join(', ') + (buttons.length > 5 ? '…' : '');
-      throw Object.assign(new Error(`Автоматизацию используют кнопки ${names}. Отключите правило или перенастройте кнопки перед удалением.`), { status: 409 });
+      throw Object.assign(new Error(t('Автоматизацию используют кнопки {v0}. Отключите правило или перенастройте кнопки перед удалением.', { v0: names })), { status: 409 });
     }
     await client.query(`DELETE FROM workflows WHERE id = $1 AND account_id = $2 AND ${scope}`, params);
   });

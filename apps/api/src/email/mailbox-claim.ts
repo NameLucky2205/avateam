@@ -12,6 +12,7 @@
 // уникален по id), для адреса, который ввёл администратор, — ошибка 409.
 
 import type { Db } from '../db.js';
+import { t } from '@avateam/shared';
 
 export interface MailboxClaim {
   accountId: number;
@@ -23,7 +24,7 @@ export interface MailboxClaim {
 }
 
 function conflict(address: string): Error {
-  return Object.assign(new Error(`Адрес ${address} уже занят другим сотрудником`), { status: 409 });
+  return Object.assign(new Error(t('Адрес {v0} уже занят другим сотрудником', { v0: address })), { status: 409 });
 }
 
 /** Запасной адрес по id: user<id>@тот-же-домен. */

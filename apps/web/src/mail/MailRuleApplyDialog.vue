@@ -7,6 +7,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { mailRulePrompt } from './mail-rule-prompt';
+import { t } from '@/i18n';
 
 function onAccountChange(v: unknown): void {
   if (typeof v === 'string') account.value = v;
@@ -33,46 +34,41 @@ onBeforeUnmount(() => finish(null));
 
 <template>
   <Dialog :open="pending !== null" @update:open="(open) => { if (!open) finish(null); }">
-    <DialogContent class="z-[var(--z-modal,60)] w-[min(36rem,calc(100vw-2rem))] max-w-none" description="Выбор области применения почтового правила">
+    <DialogContent class="z-[var(--z-modal,60)] w-[min(36rem,calc(100vw-2rem))] max-w-none" :description="t('Выбор области применения почтового правила')">
       <DialogHeader>
-        <DialogTitle>Применить правило к существующим письмам?</DialogTitle>
-        <DialogDescription v-if="pending">
-          Условие: {{ pending.pattern }}.
-          <template v-if="pending.actions">Действия: {{ pending.actions }}.</template>
-          <template v-else>Полка: «{{ pending.target }}».</template>
-          <template v-if="pending.ruleMailbox">Правило будет действовать на новые входящие ящика {{ pending.ruleMailbox }}.</template>
-          <template v-else>Правило будет действовать на новые входящие во всех ваших ящиках.</template>
+        <DialogTitle>{{ t('Применить правило к существующим письмам?') }}</DialogTitle>
+        <DialogDescription v-if="pending"> {{ t('Условие:') }} {{ pending.pattern }}.
+          <template v-if="pending.actions">{{ t('Действия:') }} {{ pending.actions }}.</template>
+          <template v-else>{{ t('Полка: «') }}{{ pending.target }}».</template>
+          <template v-if="pending.ruleMailbox">{{ t('Правило будет действовать на новые входящие ящика') }} {{ pending.ruleMailbox }}.</template>
+          <template v-else>{{ t('Правило будет действовать на новые входящие во всех ваших ящиках.') }}</template>
         </DialogDescription>
       </DialogHeader>
       <template v-if="pending">
         <div class="grid gap-1.5 text-sm">
-          <span>Где обработать существующие письма</span>
+          <span>{{ t('Где обработать существующие письма') }}</span>
           <Select :model-value="account" @update:model-value="onAccountChange">
-            <SelectTrigger class="w-full" aria-label="Ящик для применения правила">
+            <SelectTrigger class="w-full" :aria-label="t('Ящик для применения правила')">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Все мои ящики</SelectItem>
+              <SelectItem value="all">{{ t('Все мои ящики') }}</SelectItem>
               <SelectItem v-for="box in pending.accounts" :key="box.id" :value="String(box.id)">{{ box.email }}</SelectItem>
-              <SelectItem value="unassigned">Без ящика</SelectItem>
+              <SelectItem value="unassigned">{{ t('Без ящика') }}</SelectItem>
             </SelectContent>
           </Select>
         </div>
         <label class="flex cursor-pointer items-center gap-2 text-sm">
-          <Checkbox :model-value="overrideManual" aria-label="Заменить также полку, выбранную вручную" @update:model-value="overrideManual = $event === true" />
-          <span>Заменить также полку, выбранную вручную</span>
+          <Checkbox :model-value="overrideManual" :aria-label="t('Заменить также полку, выбранную вручную')" @update:model-value="overrideManual = $event === true" />
+          <span>{{ t('Заменить также полку, выбранную вручную') }}</span>
         </label>
-        <p class="text-xs text-muted-foreground">
-          Будут обработаны все полученные письма, подходящие под условие, включая не загруженные в список.
-          <template v-if="pending.movesFolder">Подходящие письма будут переложены в папку правила.</template>
-          <template v-else>Письма сохранят свои папки: архив, спам и корзина не вернутся во «Входящие».</template>
-          При выборе «Только новые» существующие письма останутся без изменений.
-        </p>
+        <p class="text-xs text-muted-foreground"> {{ t('Будут обработаны все полученные письма, подходящие под условие, включая не загруженные в список.') }} <template v-if="pending.movesFolder">{{ t('Подходящие письма будут переложены в папку правила.') }}</template>
+          <template v-else>{{ t('Письма сохранят свои папки: архив, спам и корзина не вернутся во «Входящие».') }}</template> {{ t('При выборе «Только новые» существующие письма останутся без изменений.') }} </p>
         <div class="grid gap-2">
-          <Button @click="apply('mailbox')">Применить ко всему ящику</Button>
-          <Button variant="outline" @click="apply('folder')">Применить к папке «{{ pending.folderLabel }}»</Button>
-          <Button variant="outline" @click="finish({ applyToExisting: false })">Только новые письма</Button>
-          <Button variant="ghost" @click="finish(null)">Отмена</Button>
+          <Button @click="apply('mailbox')">{{ t('Применить ко всему ящику') }}</Button>
+          <Button variant="outline" @click="apply('folder')">{{ t('Применить к папке «') }}{{ pending.folderLabel }}»</Button>
+          <Button variant="outline" @click="finish({ applyToExisting: false })">{{ t('Только новые письма') }}</Button>
+          <Button variant="ghost" @click="finish(null)">{{ t('Отмена') }}</Button>
         </div>
       </template>
     </DialogContent>

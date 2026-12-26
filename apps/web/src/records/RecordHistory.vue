@@ -12,6 +12,7 @@ import { History, Pencil, ArrowRightLeft, Replace, AlertTriangle } from '@/compo
 import { initials, formatDateTime } from './record-detail';
 import { describeChecklistChange } from './checklist-diff';
 import { historyDayText, systemDayText } from './history-date';
+import { t as tr } from '@/i18n';
 
 const props = defineProps<{
   recordId: number;
@@ -29,7 +30,7 @@ const error = ref('');
 const MAX_VALUE_LEN = 120;
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : tr('Непредвиденная ошибка');
 }
 
 /** silent — без скелетона: дописываем к уже показанной истории. */
@@ -58,7 +59,7 @@ watch(() => props.revision, () => { void load(props.recordId, true); });
 
 // Имя автора (или «Система», если автор не задан — системное изменение).
 function authorLabel(entry: RecordHistoryEntry): string {
-  return entry.authorName ?? 'Система';
+  return entry.authorName ?? tr('Система');
 }
 
 // old/new → читаемая строка: null/'' → «—», объект → компактный JSON,
@@ -90,25 +91,25 @@ function truncate(text: string): string {
  * UTC: понять, что именно поменялось, можно было только зная внутренние ключи.
  */
 const SERVICE_LABELS: Record<string, string> = {
-  reminderAt: 'Напоминание',
-  recurrence: 'Повтор',
-  dueAt: 'Срок',
-  startAt: 'Старт',
-  title: 'Название',
-  priority: 'Приоритет',
-  tags: 'Теги',
-  checklist: 'Чек-лист',
-  _dev: 'Задача раздела «Разработка»',
+  reminderAt: tr('Напоминание'),
+  recurrence: tr('Повтор'),
+  dueAt: tr('Срок'),
+  startAt: tr('Старт'),
+  title: tr('Название'),
+  priority: tr('Приоритет'),
+  tags: tr('Теги'),
+  checklist: tr('Чек-лист'),
+  _dev: tr('Задача раздела «Разработка»'),
 };
 
 /** Колонки записи, чья подпись в истории не зависит от того, что прислал сервер. */
-const SYSTEM_KEY_LABELS: Record<string, string> = { startAt: 'Старт', dueAt: 'Срок' };
+const SYSTEM_KEY_LABELS: Record<string, string> = { startAt: tr('Старт'), dueAt: tr('Срок') };
 
 const RECURRENCE_LABELS: Record<string, string> = {
-  daily: 'Ежедневно',
-  weekly: 'Еженедельно',
-  monthly: 'Ежемесячно',
-  yearly: 'Ежегодно',
+  daily: tr('Ежедневно'),
+  weekly: tr('Еженедельно'),
+  monthly: tr('Ежемесячно'),
+  yearly: tr('Ежегодно'),
 };
 
 /*
@@ -129,7 +130,7 @@ function changeLabel(change: RecordHistoryChange): string {
   if (known) return known;
   // Ключи импорта и аудита (_backlogId, _auditZones) — служебные: так и пишем,
   // чтобы строка не читалась как поле, которое кто-то завёл руками.
-  return change.key.startsWith('_') ? `Служебное поле ${change.key}` : change.key;
+  return change.key.startsWith('_') ? tr('Служебное поле {v0}', { v0: change.key }) : change.key;
 }
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/;
@@ -196,10 +197,8 @@ function checklistLines(change: RecordHistoryChange): string[] {
         <span class="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-muted text-muted-foreground">
           <History class="size-7" />
         </span>
-        <p class="text-sm font-medium text-foreground">Изменений пока нет</p>
-        <p class="mt-1 text-xs text-muted-foreground">
-          Здесь появится история правок полей, статусов и перемещений записи.
-        </p>
+        <p class="text-sm font-medium text-foreground">{{ tr('Изменений пока нет') }}</p>
+        <p class="mt-1 text-xs text-muted-foreground"> {{ tr('Здесь появится история правок полей, статусов и перемещений записи.') }} </p>
       </div>
     </div>
 
@@ -209,7 +208,7 @@ function checklistLines(change: RecordHistoryChange): string[] {
         <!-- аватар автора (или «С» для системы) -->
         <Avatar class="size-8 shrink-0">
           <AvatarFallback class="text-[11px]">
-            {{ entry.authorName ? initials(entry.authorName) : 'С' }}
+            {{ entry.authorName ? initials(entry.authorName) : tr('С') }}
           </AvatarFallback>
         </Avatar>
 
@@ -224,8 +223,7 @@ function checklistLines(change: RecordHistoryChange): string[] {
           <!-- field: «Изменены поля» + строки «label: old → new» -->
           <div v-if="entry.kind === 'field'" class="mt-1.5 flex flex-col gap-1.5">
             <div class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <Pencil class="size-3.5" /> Изменены поля
-            </div>
+              <Pencil class="size-3.5" /> {{ tr('Изменены поля') }} </div>
             <ul class="flex flex-col gap-1.5 rounded-md border bg-muted/30 px-3 py-2">
               <li
                 v-for="(change, ci) in (entry.changes ?? [])"
@@ -252,8 +250,7 @@ function checklistLines(change: RecordHistoryChange): string[] {
           <!-- status: «Статус: from → to» бейджами -->
           <div v-else-if="entry.kind === 'status'" class="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm">
             <span class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <ArrowRightLeft class="size-3.5" /> Статус
-            </span>
+              <ArrowRightLeft class="size-3.5" /> {{ tr('Статус') }} </span>
             <Badge variant="outline" class="font-normal text-muted-foreground line-through">
               {{ entry.fromName || '—' }}
             </Badge>
@@ -264,8 +261,7 @@ function checklistLines(change: RecordHistoryChange): string[] {
           <!-- move: «Тип изменён: fromTypeKey → toTypeKey» -->
           <div v-else-if="entry.kind === 'move'" class="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm">
             <span class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <Replace class="size-3.5" /> Тип изменён
-            </span>
+              <Replace class="size-3.5" /> {{ tr('Тип изменён') }} </span>
             <Badge variant="outline" class="font-normal text-muted-foreground line-through">
               {{ entry.fromTypeKey || '—' }}
             </Badge>

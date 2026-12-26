@@ -8,6 +8,7 @@ import {
   CheckCircle2, GlassIcon, type GlassIconName,
 } from '@/components/icons';
 import { formatMoney } from './overview-format';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   dayScope: string;
@@ -33,9 +34,9 @@ interface Column {
 }
 
 const columns: Column[] = [
-  { key: 'todayTasks', title: 'Сегодня — мои', glass: 'calendar', accent: 'neutral' },
-  { key: 'overdueTasks', title: 'Просрочено — мои', glass: 'tasks', accent: 'destructive' },
-  { key: 'myDeals', title: 'Мои сделки', glass: 'sales', accent: 'primary' },
+  { key: 'todayTasks', title: t('Сегодня — мои'), glass: 'calendar', accent: 'neutral' },
+  { key: 'overdueTasks', title: t('Просрочено — мои'), glass: 'tasks', accent: 'destructive' },
+  { key: 'myDeals', title: t('Мои сделки'), glass: 'sales', accent: 'primary' },
 ];
 
 const ACCENT_COUNT_CLASS: Record<Accent, string> = {
@@ -67,8 +68,8 @@ function dealAmount(r: OverviewRow): string {
     <div class="mb-4 flex items-center gap-2.5">
       <GlassIcon name="star" :size="22" />
       <div class="min-w-0">
-        <h3 class="text-sm font-semibold text-foreground">Мой день</h3>
-        <p class="break-words text-xs text-muted-foreground">{{ dayScope }} · Только мои задачи и сделки</p>
+        <h3 class="text-sm font-semibold text-foreground">{{ t('Мой день') }}</h3>
+        <p class="break-words text-xs text-muted-foreground">{{ dayScope }} {{ t('· Только мои задачи и сделки') }}</p>
       </div>
     </div>
 
@@ -99,7 +100,7 @@ function dealAmount(r: OverviewRow): string {
                 class="size-1.5 shrink-0 rounded-full"
                 :style="{ background: r.statusColor || 'var(--muted-foreground)' }"
               ></span>
-              <span class="min-w-0 flex-1 truncate text-xs font-medium text-foreground">{{ r.title || 'Без названия' }}</span>
+              <span class="min-w-0 flex-1 truncate text-xs font-medium text-foreground">{{ r.title || t('Без названия') }}</span>
               <span v-if="col.key === 'myDeals' && dealAmount(r)" class="shrink-0 text-xs font-semibold tabular-nums text-muted-foreground">
                 {{ dealAmount(r) }}
               </span>
@@ -111,15 +112,14 @@ function dealAmount(r: OverviewRow): string {
               variant="link"
               size="xs"
               class="h-auto min-h-6 px-0 py-1 text-xs"
-              :aria-label="`${col.title}, ещё ${extraCount(col)}`"
+              :aria-label="t('{v0}, ещё {v1}', { v0: col.title, v1: extraCount(col) })"
               @click="emit('drill', col.key)"
-            >ещё {{ extraCount(col) }}</Button>
+            >{{ t('ещё') }} {{ extraCount(col) }}</Button>
           </li>
         </ul>
 
         <div v-else class="flex items-center gap-1.5 rounded-md border border-dashed border-border px-2 py-3 text-xs text-muted-foreground">
-          <CheckCircle2 class="size-3.5 text-[var(--success)]" /> Свободно
-        </div>
+          <CheckCircle2 class="size-3.5 text-[var(--success)]" /> {{ t('Свободно') }} </div>
       </div>
     </div>
   </Card>

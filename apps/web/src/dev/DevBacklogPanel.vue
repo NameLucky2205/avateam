@@ -24,6 +24,7 @@ import {
   ddmm, defaultSprint, lyingFor, points, pointsText, readiness, sprintDates, sprintFit, sprintKey, intoSprint, type ReadinessKey,
 } from './backlog-rows';
 import { releaseOption } from './product-release';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   item: BacklogItem;
@@ -66,11 +67,11 @@ const milestone = computed(() => props.milestones.find((m) => m.id === props.ite
 const currentSprint = computed(() => props.sprints.find((s) => s.source === 'sprint' && s.id === props.item.sprintId) ?? null);
 
 function checkNote(key: ReadinessKey): string {
-  if (key === 'estimate') return props.item.estimate != null ? pointsText(props.item.estimate) : 'не оценена';
-  if (key === 'milestone') return milestone.value?.title ?? (props.item.milestoneId != null ? 'вам не видна' : 'не выбрана');
-  if (key === 'blockers') return props.item.blockers > 0 ? `ждёт: ${props.item.blockers}` : 'блокеров нет';
-  if (key === 'description') return props.item.hasDescription ? 'есть' : 'пусто';
-  return props.item.hasAcceptance ? 'есть' : '';
+  if (key === 'estimate') return props.item.estimate != null ? pointsText(props.item.estimate) : t('не оценена');
+  if (key === 'milestone') return milestone.value?.title ?? (props.item.milestoneId != null ? t('вам не видна') : t('не выбрана'));
+  if (key === 'blockers') return props.item.blockers > 0 ? t('ждёт: {v0}', { v0: props.item.blockers }) : t('блокеров нет');
+  if (key === 'description') return props.item.hasDescription ? t('есть') : t('пусто');
+  return props.item.hasAcceptance ? t('есть') : '';
 }
 
 // --- Критерий приёмки ---
@@ -87,7 +88,7 @@ const estimateOptions = computed(() => estimatePickerOptions(props.scale));
 const estimateChoices = computed(() => {
   const current = props.item.estimate;
   const known = estimateOptions.value.map((o) => ({ value: o.points as number | null, label: o.label }));
-  return [{ value: null, label: 'Не оценена' },
+  return [{ value: null, label: t('Не оценена') },
     ...(current != null && !known.some((o) => o.value === current) ? [{ value: current, label: points(current) }] : []), ...known];
 });
 function onEstimate(e: Event): void {
@@ -99,10 +100,10 @@ function onEstimate(e: Event): void {
   emit('field', 'estimate', next);
 }
 const milestoneChoices = computed<Array<{ value: number | 'new' | null; label: string }>>(() => [
-  { value: null, label: 'Без вехи' },
-  ...(props.item.milestoneId != null && !milestone.value ? [{ value: props.item.milestoneId, label: 'Веха вам не видна' }] : []),
-  ...props.milestones.map((m) => ({ value: m.id, label: `${m.title}${m.dueAt ? ` · до ${ddmm(m.dueAt)}` : ''}` })),
-  { value: 'new', label: 'Новая веха…' },
+  { value: null, label: t('Без вехи') },
+  ...(props.item.milestoneId != null && !milestone.value ? [{ value: props.item.milestoneId, label: t('Веха вам не видна') }] : []),
+  ...props.milestones.map((m) => ({ value: m.id, label: `${m.title}${m.dueAt ? t(' · до {v0}', { v0: ddmm(m.dueAt) }) : ''}` })),
+  { value: 'new', label: t('Новая веха…') },
 ]);
 function onMilestone(next: number | 'new' | null): void {
   if (next === 'new') emit('pick-milestone');
@@ -110,14 +111,14 @@ function onMilestone(next: number | 'new' | null): void {
 }
 const release = computed(() => props.item.release ?? null);
 const releaseChoices = computed(() => [
-  { value: null as number | null, label: 'Не выбран' },
+  { value: null as number | null, label: t('Не выбран') },
   ...(release.value && !props.releases?.some((r) => r.id === release.value!.id) ? [{ value: release.value.id, label: releaseOption(release.value) }] : []),
   ...(props.releases ?? []).map((r) => ({ value: r.id, label: releaseOption(r) })),
 ]);
 const severityChoices = computed(() => {
   const current = props.item.severity || null;
   const known = TASK_SEVERITY_OPTIONS.map((o) => ({ value: o.value as string | null, label: severityLabel(o.value) ?? o.value }));
-  return [{ value: null, label: 'Не указана' },
+  return [{ value: null, label: t('Не указана') },
     ...(current && !known.some((o) => o.value === current) ? [{ value: current, label: severityLabel(current) ?? current }] : []), ...known];
 });
 function onComponent(e: Event): void {
@@ -135,16 +136,17 @@ watch(() => [props.item.id, props.sprints] as const, ([id], was) => {
 /** Запланированные сверху: берут обычно в них, а идущий уже набран. */
 const choices = computed(() => [...props.sprints].sort((a, b) => Number(a.state === 'active') - Number(b.state === 'active')));
 const whenText = (s: BacklogSprint): string => (s.state === 'active'
-  ? ` · идёт${s.endsOn ? ` до ${ddmm(s.endsOn)}` : ''}` : sprintDates(s) ? ` · ${sprintDates(s)}` : '');
+  ? (s.endsOn ? t(' · идёт до {v0}', { v0: ddmm(s.endsOn) }) : t(' · идёт'))
+  : sprintDates(s) ? ` · ${sprintDates(s)}` : '');
 const target = computed(() => props.sprints.find((s) => sprintKey(s) === targetKey.value) ?? null);
 const fit = (s: BacklogSprint) => sprintFit(s, props.velocity, props.item.estimate ?? 0);
 const speedNote = computed(() => {
-  if (!props.velocity) return 'Скорость команды появится после первого закрытого спринта с оценками.';
+  if (!props.velocity) return t('Скорость команды появится после первого закрытого спринта с оценками.');
   const cap = Math.round(props.velocity.points);
   const s = target.value;
   const rest = s ? cap - s.points - (props.item.estimate ?? 0) : 0;
-  const after = !s ? '' : rest >= 0 ? ` После взятия в «${s.name}» останется место на ${points(rest)}.` : ` «${s.name}» окажется перегружен на ${points(-rest)}.`;
-  return `Скорость команды — ${pointsText(cap)} за спринт.${after}`;
+  const after = !s ? '' : rest >= 0 ? t(' После взятия в «{v0}» останется место на {v1}.', { v0: s.name, v1: points(rest) }) : t(' «{v0}» окажется перегружен на {v1}.', { v0: s.name, v1: points(-rest) });
+  return t('Скорость команды — {v0} за спринт.{v1}', { v0: pointsText(cap), v1: after });
 });
 
 // --- Описание и связи: по одному запросу на открытую задачу ---
@@ -161,7 +163,7 @@ async function loadText(id: number): Promise<void> {
     const raw = (record.data as Record<string, unknown> | null)?.acceptance;
     criterion.value = typeof raw === 'string' ? raw : '';
   } catch (e) {
-    if (id === props.item.id) textError.value = e instanceof Error ? e.message : 'Не удалось загрузить описание';
+    if (id === props.item.id) textError.value = e instanceof Error ? e.message : t('Не удалось загрузить описание');
   }
 }
 watch([() => props.item.id, tab], ([id, name], was) => {
@@ -182,20 +184,20 @@ const headClass = 'text-xs font-semibold uppercase tracking-wide text-muted-fore
 <template>
   <aside
     data-test="backlog-panel"
-    aria-label="Планирование задачи"
+    :aria-label="t('Планирование задачи')"
     class="flex min-h-0 flex-col gap-4 overflow-y-auto rounded-lg border border-border bg-card p-5"
   >
     <header class="flex flex-col gap-2">
-      <Button type="button" variant="link" size="xs" class="h-auto self-start p-0 text-sm font-normal lg:hidden" data-test="backlog-back" @click="emit('back-to-list')">К списку</Button>
+      <Button type="button" variant="link" size="xs" class="h-auto self-start p-0 text-sm font-normal lg:hidden" data-test="backlog-back" @click="emit('back-to-list')">{{ t('К списку') }}</Button>
       <p class="text-xs text-muted-foreground">
-        {{ taskKey }} · {{ lyingFor(item.since) }}<template v-if="item.triagedByName"> · разбирал(а) {{ item.triagedByName }}</template>
+        {{ taskKey }} · {{ lyingFor(item.since) }}<template v-if="item.triagedByName"> {{ t('· разбирал(а)') }} {{ item.triagedByName }}</template>
       </p>
       <Button
         type="button"
         variant="link"
         size="sm"
         class="block h-auto w-full whitespace-normal break-words [overflow-wrap:anywhere] p-0 text-left text-lg font-semibold leading-snug text-foreground"
-        title="Открыть карточку задачи"
+        :title="t('Открыть карточку задачи')"
         @click="emit('open-record', item.id)"
       >
         {{ item.title }}
@@ -203,23 +205,22 @@ const headClass = 'text-xs font-semibold uppercase tracking-wide text-muted-fore
       <div class="flex flex-wrap items-center gap-1.5">
         <DevTag v-if="type" :tone="type.tone">{{ type.label }}</DevTag>
         <DevTag v-if="item.severity" v-bind="severityTone(item.severity)">{{ severityLabel(item.severity) }}</DevTag>
-        <DevTag :tone="currentSprint ? 'info' : 'neutral'">{{ currentSprint ? `в «${currentSprint.name}»` : 'в бэклоге' }}</DevTag>
+        <DevTag :tone="currentSprint ? 'info' : 'neutral'">{{ currentSprint ? t('в «{v0}»', { v0: currentSprint.name }) : t('в бэклоге') }}</DevTag>
       </div>
     </header>
 
     <Tabs v-model="tab">
       <TabsList class="w-full">
-        <TabsTrigger value="plan" class="flex-1 px-2">План</TabsTrigger>
-        <TabsTrigger value="text" class="flex-1 px-2" data-test="backlog-tab-text">Описание</TabsTrigger>
-        <TabsTrigger value="links" class="flex-1 px-2" data-test="backlog-tab-links">
-          Связи<span v-if="links?.length" class="ml-1 text-muted-foreground">{{ links.length }}</span>
+        <TabsTrigger value="plan" class="flex-1 px-2">{{ t('План') }}</TabsTrigger>
+        <TabsTrigger value="text" class="flex-1 px-2" data-test="backlog-tab-text">{{ t('Описание') }}</TabsTrigger>
+        <TabsTrigger value="links" class="flex-1 px-2" data-test="backlog-tab-links"> {{ t('Связи') }}<span v-if="links?.length" class="ml-1 text-muted-foreground">{{ links.length }}</span>
         </TabsTrigger>
-        <TabsTrigger value="history" class="flex-1 px-2" data-test="backlog-tab-history">История</TabsTrigger>
+        <TabsTrigger value="history" class="flex-1 px-2" data-test="backlog-tab-history">{{ t('История') }}</TabsTrigger>
       </TabsList>
 
       <TabsContent value="plan" class="mt-4 flex flex-col gap-4">
         <section class="flex flex-col gap-2">
-          <h3 :class="headClass">Готовность к спринту · {{ checks.filter((c) => c.ok).length }} из {{ checks.length }}</h3>
+          <h3 :class="headClass">{{ t('Готовность к спринту ·') }} {{ checks.filter((c) => c.ok).length }} {{ t('из') }} {{ checks.length }}</h3>
           <ul class="flex flex-col gap-1.5 text-sm">
             <li v-for="c in checks" :key="c.key" class="flex items-center gap-2" :data-test="`backlog-check-${c.key}`" :data-ok="c.ok">
               <span
@@ -227,12 +228,12 @@ const headClass = 'text-xs font-semibold uppercase tracking-wide text-muted-fore
                 class="flex size-4 shrink-0 items-center justify-center rounded border"
                 :class="c.ok ? 'border-primary bg-primary text-primary-foreground' : 'border-control'"
               ><Check v-if="c.ok" class="size-3" /></span>
-              <span class="min-w-0 flex-1">{{ c.label }}<span class="sr-only">: {{ c.ok ? 'да' : 'нет' }}</span></span>
+              <span class="min-w-0 flex-1">{{ c.label }}<span class="sr-only">: {{ c.ok ? t('да') : t('нет') }}</span></span>
               <Button
                 v-if="c.key === 'acceptance' && !c.ok && item.canChange"
                 type="button" variant="link" size="xs" class="h-auto p-0 text-sm font-normal" data-test="backlog-acceptance-add"
                 :aria-expanded="acceptanceOpen" @click="acceptanceOpen = !acceptanceOpen"
-              >дописать</Button>
+              >{{ t('дописать') }}</Button>
               <Button
                 v-else-if="c.key === 'blockers' && !c.ok"
                 type="button" variant="link" size="xs" class="h-auto p-0 text-sm font-normal" @click="tab = 'links'"
@@ -242,80 +243,76 @@ const headClass = 'text-xs font-semibold uppercase tracking-wide text-muted-fore
           </ul>
           <div v-if="acceptanceOpen" class="flex flex-col gap-2">
             <Textarea
-              v-model="acceptance" rows="2" maxlength="4000" aria-label="Критерий приёмки" data-test="backlog-acceptance"
-              placeholder="По чему поймём, что сделано: что открыть, что увидеть" class="min-h-0"
+              v-model="acceptance" rows="2" maxlength="4000" :aria-label="t('Критерий приёмки')" data-test="backlog-acceptance"
+              :placeholder="t('По чему поймём, что сделано: что открыть, что увидеть')" class="min-h-0"
             />
-            <div><Button type="button" size="sm" variant="outline" data-test="backlog-acceptance-save" :disabled="frozen || !acceptance.trim()" @click="saveAcceptance">Записать</Button></div>
+            <div><Button type="button" size="sm" variant="outline" data-test="backlog-acceptance-save" :disabled="frozen || !acceptance.trim()" @click="saveAcceptance">{{ t('Записать') }}</Button></div>
           </div>
         </section>
 
         <section class="flex flex-col gap-2">
-          <h3 :class="headClass">Планирование</h3>
+          <h3 :class="headClass">{{ t('Планирование') }}</h3>
           <div class="grid grid-cols-[110px_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm">
-            <span class="text-muted-foreground">Проект</span>
-            <span class="truncate px-2" :title="boardName ? `Доска «${boardName}»` : undefined">
+            <span class="text-muted-foreground">{{ t('Проект') }}</span>
+            <span class="truncate px-2" :title="boardName ? t('Доска «{v0}»', { v0: boardName }) : undefined">
               {{ projectName }}<span v-if="boardName" class="text-muted-foreground"> · {{ boardName }}</span>
             </span>
 
-            <label for="backlog-f-milestone" class="text-muted-foreground">Веха</label>
+            <label for="backlog-f-milestone" class="text-muted-foreground">{{ t('Веха') }}</label>
             <!-- Значение держит сервер: отказ оставит на месте прежнее. -->
             <DevSelect
               id="backlog-f-milestone" data-test="backlog-f-milestone" :options="milestoneChoices"
               :model-value="item.milestoneId" :disabled="frozen || parentKey != null" @update:model-value="onMilestone"
             />
-            <p v-if="parentKey" class="col-start-2 text-xs text-muted-foreground" data-test="backlog-parent-note">
-              Веху задаёт родительская задача
-              <Button type="button" variant="link" size="xs" class="inline h-auto p-0 text-xs font-normal text-current underline" @click="emit('open-record', item.parentId!)">{{ parentKey }}</Button>
+            <p v-if="parentKey" class="col-start-2 text-xs text-muted-foreground" data-test="backlog-parent-note"> {{ t('Веху задаёт родительская задача') }} <Button type="button" variant="link" size="xs" class="inline h-auto p-0 text-xs font-normal text-current underline" @click="emit('open-record', item.parentId!)">{{ parentKey }}</Button>
             </p>
 
             <template v-if="release || releases?.length">
-              <label for="backlog-f-release" class="text-muted-foreground">Релиз</label>
+              <label for="backlog-f-release" class="text-muted-foreground">{{ t('Релиз') }}</label>
               <DevSelect
                 id="backlog-f-release" data-test="backlog-f-release" :options="releaseChoices" :model-value="release?.id ?? null"
-                :disabled="frozen || release?.viaBoard" :title="release?.viaBoard ? 'Задача стоит на доске релиза — убрать её можно там' : undefined"
+                :disabled="frozen || release?.viaBoard" :title="release?.viaBoard ? t('Задача стоит на доске релиза — убрать её можно там') : undefined"
                 @update:model-value="(id) => emit('release', id)"
               />
             </template>
 
-            <label for="backlog-f-estimate" class="text-muted-foreground">Оценка</label>
+            <label for="backlog-f-estimate" class="text-muted-foreground">{{ t('Оценка') }}</label>
             <DevSelect
               v-if="estimateOptions.length" id="backlog-f-estimate" data-test="backlog-f-estimate" :options="estimateChoices"
               :model-value="item.estimate" :disabled="frozen" @update:model-value="(value) => emit('field', 'estimate', value)"
             />
             <Input
               v-else id="backlog-f-estimate" type="number" min="0" step="0.5" class="h-8" data-test="backlog-f-estimate"
-              placeholder="Очки" :model-value="item.estimate ?? ''" :disabled="frozen" @change="onEstimate"
+              :placeholder="t('Очки')" :model-value="item.estimate ?? ''" :disabled="frozen" @change="onEstimate"
             />
 
-            <label for="backlog-f-severity" class="text-muted-foreground">Серьёзность</label>
+            <label for="backlog-f-severity" class="text-muted-foreground">{{ t('Серьёзность') }}</label>
             <DevSelect
               id="backlog-f-severity" data-test="backlog-f-severity" :options="severityChoices" :model-value="item.severity || null" :disabled="frozen"
               @update:model-value="(value) => emit('field', 'severity', value)"
             />
 
-            <label for="backlog-f-component" class="text-muted-foreground">Компонент</label>
+            <label for="backlog-f-component" class="text-muted-foreground">{{ t('Компонент') }}</label>
             <Input
               id="backlog-f-component" type="text" maxlength="80" list="backlog-components" class="h-8"
-              data-test="backlog-f-component" placeholder="api, web, почта…" :model-value="item.component ?? ''" :disabled="frozen" @change="onComponent"
+              data-test="backlog-f-component" :placeholder="t('api, web, почта…')" :model-value="item.component ?? ''" :disabled="frozen" @change="onComponent"
             />
             <datalist id="backlog-components"><option v-for="c in TASK_COMPONENTS" :key="c" :value="c" /></datalist>
           </div>
         </section>
 
         <section v-if="!currentSprint" class="flex flex-col gap-2">
-          <h3 :class="headClass">Куда взять</h3>
+          <h3 :class="headClass">{{ t('Куда взять') }}</h3>
           <div class="flex flex-col gap-2 rounded-md border border-border bg-muted/40 p-3 text-sm">
             <label v-for="s in choices" :key="sprintKey(s)" class="flex cursor-pointer items-center gap-2">
               <input v-model="targetKey" type="radio" name="backlog-sprint" class="accent-primary" :value="sprintKey(s)" :data-test="`backlog-target-${s.id}`" />
               <span class="min-w-0 flex-1 truncate">{{ s.name }}{{ whenText(s) }}</span>
               <span class="shrink-0 text-xs" :class="fit(s).overload ? 'text-status-warning-fg' : 'text-muted-foreground'">
-                {{ velocity ? `${points(s.points)} из ~${Math.round(velocity.points)} · ${fit(s).text}` : fit(s).text }}
+                {{ velocity ? t('{v0} из ~{v1} · {v2}', { v0: points(s.points), v1: Math.round(velocity.points), v2: fit(s).text }) : fit(s).text }}
               </span>
             </label>
-            <p v-if="sprints.length === 0" class="text-muted-foreground">
-              Открытых спринтов нет.
-              <Button v-if="canCreateSprint" type="button" variant="link" size="xs" class="inline h-auto p-0 text-sm font-normal" data-test="backlog-panel-new-sprint" @click="emit('new-sprint')">Создать спринт</Button>
-              <template v-else>Задачу возьмут с доски, когда до неё дойдёт очередь.</template>
+            <p v-if="sprints.length === 0" class="text-muted-foreground"> {{ t('Открытых спринтов нет.') }} <Button v-if="canCreateSprint" type="button" variant="link" size="xs" class="inline h-auto p-0 text-sm font-normal" data-test="backlog-panel-new-sprint" @click="emit('new-sprint')">{{ t('Создать спринт') }}</Button>
+              <template v-else>{{ t('Задачу возьмут с доски, когда до неё дойдёт очередь.') }}</template>
             </p>
             <p v-else class="text-xs text-muted-foreground">{{ speedNote }}</p>
           </div>
@@ -324,15 +321,15 @@ const headClass = 'text-xs font-semibold uppercase tracking-wide text-muted-fore
 
       <TabsContent value="text" class="mt-4 flex flex-col gap-3 text-sm">
         <p v-if="textError" role="alert" class="text-destructive">{{ textError }}</p>
-        <p v-else-if="description === null" class="text-muted-foreground">Загружаем описание…</p>
+        <p v-else-if="description === null" class="text-muted-foreground">{{ t('Загружаем описание…') }}</p>
         <!-- eslint-disable-next-line vue/no-v-html -- прошло sanitizeCommentHtml -->
         <div v-else-if="description" class="backlog-text break-words" data-test="backlog-description" v-html="description" />
-        <p v-else class="text-muted-foreground">Описания нет — откройте карточку, чтобы дополнить.</p>
+        <p v-else class="text-muted-foreground">{{ t('Описания нет — откройте карточку, чтобы дополнить.') }}</p>
         <div v-if="criterion">
-          <h3 :class="headClass">Критерий приёмки</h3>
+          <h3 :class="headClass">{{ t('Критерий приёмки') }}</h3>
           <p class="mt-1 whitespace-pre-line">{{ criterion }}</p>
         </div>
-        <div><Button type="button" size="sm" variant="outline" @click="emit('open-record', item.id)">Открыть карточку</Button></div>
+        <div><Button type="button" size="sm" variant="outline" @click="emit('open-record', item.id)">{{ t('Открыть карточку') }}</Button></div>
       </TabsContent>
       <TabsContent value="links" class="mt-4">
         <RecordLinks :record-id="item.id" @changed="(list) => { links = list; emit('reload'); }" />
@@ -343,32 +340,32 @@ const headClass = 'text-xs font-semibold uppercase tracking-wide text-muted-fore
     </Tabs>
 
     <footer class="flex flex-wrap items-center gap-2">
-      <Button v-if="currentSprint" type="button" size="sm" variant="outline" data-test="backlog-panel-back" :disabled="frozen" @click="emit('to-backlog')">В бэклог</Button>
+      <Button v-if="currentSprint" type="button" size="sm" variant="outline" data-test="backlog-panel-back" :disabled="frozen" @click="emit('to-backlog')">{{ t('В бэклог') }}</Button>
       <Button v-else-if="target" type="button" variant="default" size="sm" class="max-w-full" data-test="backlog-panel-take" :disabled="frozen" @click="emit('take', target)">
-        <span class="truncate">Взять {{ intoSprint(target.name).replace(/^В/, 'в') }}</span>
+        <span class="truncate">{{ t('Взять') }} {{ intoSprint(target.name).replace(/^В/, 'в') }}</span>
       </Button>
       <Button
         type="button" size="sm" variant="outline" class="disabled:pointer-events-auto" data-test="backlog-panel-milestone" :disabled="frozen || parentKey != null"
-        :title="parentKey ? `Веху задаёт родительская задача ${parentKey}` : undefined" @click="emit('pick-milestone')"
-      >{{ item.milestoneId == null ? 'В веху' : 'Сменить веху' }}</Button>
+        :title="parentKey ? t('Веху задаёт родительская задача {v0}', { v0: parentKey }) : undefined" @click="emit('pick-milestone')"
+      >{{ item.milestoneId == null ? t('В веху') : t('Сменить веху') }}</Button>
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
-          <Button type="button" size="sm" variant="ghost" data-test="backlog-more">Ещё <ChevronDown /></Button>
+          <Button type="button" size="sm" variant="ghost" data-test="backlog-more">{{ t('Ещё') }} <ChevronDown /></Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem @select="emit('open-record', item.id)">Открыть карточку</DropdownMenuItem>
+          <DropdownMenuItem @select="emit('open-record', item.id)">{{ t('Открыть карточку') }}</DropdownMenuItem>
           <template v-if="!currentSprint">
             <DropdownMenuSeparator />
-            <DropdownMenuItem :disabled="frozen || item.boardId == null" @select="emit('move', 'top')">В начало группы</DropdownMenuItem>
-            <DropdownMenuItem :disabled="frozen || item.boardId == null" @select="emit('move', 'up')">Выше</DropdownMenuItem>
-            <DropdownMenuItem :disabled="frozen || item.boardId == null" @select="emit('move', 'down')">Ниже</DropdownMenuItem>
+            <DropdownMenuItem :disabled="frozen || item.boardId == null" @select="emit('move', 'top')">{{ t('В начало группы') }}</DropdownMenuItem>
+            <DropdownMenuItem :disabled="frozen || item.boardId == null" @select="emit('move', 'up')">{{ t('Выше') }}</DropdownMenuItem>
+            <DropdownMenuItem :disabled="frozen || item.boardId == null" @select="emit('move', 'down')">{{ t('Ниже') }}</DropdownMenuItem>
             <DropdownMenuSeparator />
-            <DropdownMenuItem data-test="backlog-return" :disabled="frozen" @select="emit('return')">Вернуть в Разбор</DropdownMenuItem>
-            <DropdownMenuItem data-test="backlog-archive" :disabled="frozen" @select="emit('archive')">В архив</DropdownMenuItem>
+            <DropdownMenuItem data-test="backlog-return" :disabled="frozen" @select="emit('return')">{{ t('Вернуть в Разбор') }}</DropdownMenuItem>
+            <DropdownMenuItem data-test="backlog-archive" :disabled="frozen" @select="emit('archive')">{{ t('В архив') }}</DropdownMenuItem>
           </template>
         </DropdownMenuContent>
       </DropdownMenu>
-      <span class="ml-auto text-xs text-muted-foreground">изменена {{ shortDate(item.updatedAt) }}</span>
+      <span class="ml-auto text-xs text-muted-foreground">{{ t('изменена') }} {{ shortDate(item.updatedAt) }}</span>
     </footer>
   </aside>
 </template>

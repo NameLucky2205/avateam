@@ -1,3 +1,5 @@
+import { getLocale, i18n, t, type Locale } from './i18n/core.js';
+import { formatMoney, formatNumber } from './i18n/format.js';
 import type { InvoiceDueSource } from './invoice-due.js';
 /** The workflow is a view of existing ERP records, not a second CRM. */
 export type DocumentWorkflowKind = 'deal' | 'contract';
@@ -177,6 +179,12 @@ export const ONEC_LEGACY_INVOICE_BEFORE = '2023-01-01';
 export const ONEC_LEGACY_INVOICE_YEAR = Number(ONEC_LEGACY_INVOICE_BEFORE.slice(0, 4));
 /** Пояснение к «сверить с 1С» у такого счёта — одно на списки, окно сделки и подсказки. */
 export const ONEC_LEGACY_INVOICE_NOTE = `счёт до ${ONEC_LEGACY_INVOICE_YEAR} года без договора в ERP — оплачен или списан, знает 1С`;
+
+export function onecLegacyInvoiceNote(locale?: Locale): string {
+  return t('счёт до {year} года без договора в ERP — оплачен или списан, знает 1С', {
+    year: ONEC_LEGACY_INVOICE_YEAR,
+  }, locale);
+}
 /**
  * Старый счёт без договора ERP: выставлен до порога, к карточке ERP не
  * привязан (caseId — record_id счёта). Оплачен ли он — решает вызывающий:
@@ -194,20 +202,27 @@ export function isLegacyOnecInvoice(inv: { issuedAt: string | null; caseId: numb
  * так было с корр. счётом, который генератор искал не под тем ключом.
  */
 export const WORKFLOW_TEMPLATE_FIELDS: ReadonlyArray<{ key: string; label: string }> = [
-  { key: 'data.party_name', label: 'название клиента из карточки контрагента' },
-  { key: 'data.party_inn', label: 'ИНН клиента' },
-  { key: 'data.party_kpp', label: 'КПП клиента' },
-  { key: 'data.party_address', label: 'юридический адрес клиента' },
-  { key: 'data.bank_name', label: 'банк клиента' },
-  { key: 'data.bank_bik', label: 'БИК банка клиента' },
-  { key: 'data.bank_account', label: 'расчётный счёт клиента' },
-  { key: 'data.bank_corr_account', label: 'корр. счёт банка клиента' },
-  { key: 'data.contact_name', label: 'контактное лицо, выбранное при формировании' },
-  { key: 'data.contact_email', label: 'почта контактного лица' },
-  { key: 'data.amount', label: 'сумма из условий сделки, иначе поле «Сумма» карточки' },
-  { key: 'data.currency', label: 'валюта из условий сделки' },
-  { key: 'data.payment_terms', label: 'условия оплаты из окна сделки' },
+  { key: 'data.party_name', label: i18n('название клиента из карточки контрагента') },
+  { key: 'data.party_inn', label: i18n('ИНН клиента') },
+  { key: 'data.party_kpp', label: i18n('КПП клиента') },
+  { key: 'data.party_address', label: i18n('юридический адрес клиента') },
+  { key: 'data.bank_name', label: i18n('банк клиента') },
+  { key: 'data.bank_bik', label: i18n('БИК банка клиента') },
+  { key: 'data.bank_account', label: i18n('расчётный счёт клиента') },
+  { key: 'data.bank_corr_account', label: i18n('корр. счёт банка клиента') },
+  { key: 'data.contact_name', label: i18n('контактное лицо, выбранное при формировании') },
+  { key: 'data.contact_email', label: i18n('почта контактного лица') },
+  { key: 'data.amount', label: i18n('сумма из условий сделки, иначе поле «Сумма» карточки') },
+  { key: 'data.currency', label: i18n('валюта из условий сделки') },
+  { key: 'data.payment_terms', label: i18n('условия оплаты из окна сделки') },
 ];
+
+export function getLocalizedWorkflowTemplateFields(locale?: Locale): Array<{ key: string; label: string }> {
+  return WORKFLOW_TEMPLATE_FIELDS.map((item) => ({
+    key: item.key,
+    label: t(item.label, undefined, locale),
+  }));
+}
 export interface WorkflowPatch {
   revision: number;
   stage?: string;
@@ -354,8 +369,10 @@ export function unpaidAmount(summary: Pick<WorkflowCaseSummary, 'invoicedAmount'
 export function closeDebtWarning(summary: Pick<WorkflowCaseSummary, 'invoicedAmount' | 'paidAmount' | 'currency'>): string | null {
   const rest = unpaidAmount(summary);
   if (rest == null) return null;
-  const money = `${rest.toLocaleString('ru-RU', { maximumFractionDigits: 2 })} ${summary.currency === 'RUB' ? '₽' : summary.currency}`;
-  return `По счетам не оплачено ${money}. Закрыть всё равно?`;
+  const money = getLocale() === 'en'
+    ? formatMoney(rest, { currency: summary.currency, minimumFractionDigits: 0, maximumFractionDigits: 2 })
+    : `${formatNumber(rest, { maximumFractionDigits: 2, locale: 'ru' })} ${summary.currency === 'RUB' ? '₽' : summary.currency}`;
+  return t('По счетам не оплачено {money}. Закрыть всё равно?', { money });
 }
 
 /** Карточка контрагента в группе дублей одного ИНН. */

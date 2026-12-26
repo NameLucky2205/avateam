@@ -11,6 +11,7 @@ import type { ChartDrillRequest } from '../reports/chart-drill';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Loader2, AlertTriangle, GlassIcon, type GlassIconName } from '@/components/icons';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   title: string;
@@ -26,30 +27,30 @@ const props = defineProps<{
 }>();
 
 const BROWSE_LABELS: Readonly<Record<string, string>> = {
-  deal: 'Открыть сделки',
-  task: 'Открыть задачи',
-  contract: 'Открыть договоры',
-  ticket: 'Открыть обращения',
-  contact: 'Открыть контакты',
-  company: 'Открыть компании',
-  counterparty: 'Открыть контрагентов',
-  lead: 'Открыть лиды',
-  project: 'Открыть проекты',
-  invoice: 'Открыть счета',
-  payment: 'Открыть платежи',
-  document: 'Открыть документы',
+  deal: t('Открыть сделки'),
+  task: t('Открыть задачи'),
+  contract: t('Открыть договоры'),
+  ticket: t('Открыть обращения'),
+  contact: t('Открыть контакты'),
+  company: t('Открыть компании'),
+  counterparty: t('Открыть контрагентов'),
+  lead: t('Открыть лиды'),
+  project: t('Открыть проекты'),
+  invoice: t('Открыть счета'),
+  payment: t('Открыть платежи'),
+  document: t('Открыть документы'),
 };
 
 const browseLabel = computed<string>(() => {
   const key = props.config.objectTypeKey;
-  if (!key) return 'Открыть записи';
-  return BROWSE_LABELS[key] ?? 'Открыть записи';
+  if (!key) return t('Открыть записи');
+  return BROWSE_LABELS[key] ?? t('Открыть записи');
 });
 
 const emptyHint = computed<string>(() => (
   props.source === 'dashboard'
-    ? 'Нет записей по текущим параметрам отчёта.'
-    : 'Выберите другой период или срез в шапке «Обзора».'
+    ? t('Нет записей по текущим параметрам отчёта.')
+    : t('Выберите другой период или срез в шапке «Обзора».')
 ));
 
 const emit = defineEmits<{
@@ -86,12 +87,12 @@ function cloneConfig(c: ReportConfig): ReportConfig {
 }
 
 const PERIOD_PRESET_LABELS: Readonly<Record<NonNullable<ReportConfig['period']>['preset'], string>> = {
-  all: 'Всё время',
-  today: 'Сегодня',
-  week: 'Неделя',
-  month: 'Месяц',
-  quarter: 'Квартал',
-  custom: 'Свой период',
+  all: t('Всё время'),
+  today: t('Сегодня'),
+  week: t('Неделя'),
+  month: t('Месяц'),
+  quarter: t('Квартал'),
+  custom: t('Свой период'),
 };
 
 function formatIsoDay(iso: string | undefined): string {
@@ -122,7 +123,7 @@ async function load(): Promise<void> {
    * в консоли на каждом открытии «Обзора». Говорим прямо, не спрашивая.
    */
   if (!sectionOpen('reports')) {
-    error.value = 'Раздел «Отчёты» закрыт — график недоступен';
+    error.value = t('Раздел «Отчёты» закрыт — график недоступен');
     result.value = null;
     loading.value = false;
     return;
@@ -134,7 +135,7 @@ async function load(): Promise<void> {
     if (generation === requestGeneration) result.value = response;
   } catch (e) {
     if (generation === requestGeneration) {
-      error.value = e instanceof Error ? e.message : 'Не удалось построить график';
+      error.value = e instanceof Error ? e.message : t('Не удалось построить график');
       result.value = null;
     }
   } finally {
@@ -168,7 +169,7 @@ defineExpose({ reload: load });
       <span
         v-if="periodBadge"
         class="shrink-0 rounded-md border border-border/80 bg-muted/60 px-1.5 py-0.5 text-xs font-medium text-muted-foreground"
-        :title="`Период отчёта: ${periodBadge}`"
+        :title="t('Период отчёта: {v0}', { v0: periodBadge })"
         data-chart-period
       >{{ periodBadge }}</span>
       <div class="ml-auto flex shrink-0 items-center gap-1">
@@ -179,9 +180,9 @@ defineExpose({ reload: load });
           variant="ghost"
           size="xs"
           class="min-h-7 min-w-7 shrink-0 px-2 text-xs text-primary hover:underline"
-          :aria-label="`Все записи · ${title}`"
+          :aria-label="t('Все записи · {v0}', { v0: title })"
           @click="drill = { rowKey: null, colKey: null, title }"
-        >Все →</Button>
+        >{{ t('Все →') }}</Button>
       </div>
     </div>
 
@@ -192,7 +193,7 @@ defineExpose({ reload: load });
     >
       <AlertTriangle class="mt-0.5 size-4 shrink-0" />
       <span>{{ error }}</span>
-      <Button v-if="sectionOpen('reports')" type="button" variant="link" size="xs" class="ml-auto h-auto min-h-6 px-1.5 py-0 text-sm text-[var(--tone-danger-fg)] underline" @click="load">Повторить</Button>
+      <Button v-if="sectionOpen('reports')" type="button" variant="link" size="xs" class="ml-auto h-auto min-h-6 px-1.5 py-0 text-sm text-[var(--tone-danger-fg)] underline" @click="load">{{ t('Повторить') }}</Button>
     </div>
 
     <!-- Первичная загрузка -->
@@ -227,16 +228,12 @@ defineExpose({ reload: load });
           {{ browseLabel }} →
         </Button>
       </p>
-      <p v-if="result.truncated" class="mt-2 text-xs text-muted-foreground">
-        Показано групп {{ result.rows.length }} из {{ result.groupCount }}.
+      <p v-if="result.truncated" class="mt-2 text-xs text-muted-foreground"> {{ t('Показано групп') }} {{ result.rows.length }} {{ t('из') }} {{ result.groupCount }}.
       </p>
       <!-- У сводного отчёта на карточке видно только одно измерение: rows —
            это итоги по строкам. Молчать об этом нельзя, иначе часть выдаётся
            за целое; полную матрицу показывает сам отчёт. -->
-      <p v-if="result.pivot" class="mt-2 text-xs leading-snug text-muted-foreground">
-        Сводный отчёт: на карточке итоги по строкам. Разбивку по колонкам видно
-        в самом отчёте.
-      </p>
+      <p v-if="result.pivot" class="mt-2 text-xs leading-snug text-muted-foreground"> {{ t('Сводный отчёт: на карточке итоги по строкам. Разбивку по колонкам видно в самом отчёте.') }} </p>
     </template>
     <ReportDrillDialog
       v-if="drillable && drill"

@@ -24,6 +24,7 @@ import {
 } from '@/components/icons';
 import DevSelect from './DevSelect.vue';
 import WikiIconView from './WikiIconView.vue';
+import { t as tr } from '@/i18n';
 
 const props = withDefaults(defineProps<{
   open: boolean;
@@ -92,7 +93,7 @@ async function loadTemplates(): Promise<void> {
       selectedId.value = null;
     }
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось загрузить шаблоны';
+    error.value = e instanceof Error ? e.message : tr('Не удалось загрузить шаблоны');
   } finally {
     loading.value = false;
   }
@@ -122,11 +123,11 @@ async function submit(): Promise<void> {
       parentId: parentId.value,
       ...(props.projectId != null ? { projectId: props.projectId } : {}),
     });
-    toast.success(`Создано из шаблона: «${created.title}»`);
+    toast.success(tr('Создано из шаблона: «{v0}»', { v0: created.title }));
     emit('created', created);
     emit('update:open', false);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось создать страницу из шаблона');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось создать страницу из шаблона'));
   } finally {
     submitting.value = false;
   }
@@ -138,12 +139,8 @@ async function submit(): Promise<void> {
     <DialogContent class="sm:max-w-lg" data-test="wiki-templates-dialog">
       <DialogHeader>
         <DialogTitle class="flex items-center gap-2">
-          <Sparkles class="size-4 text-primary" aria-hidden="true" />
-          Создать из шаблона
-        </DialogTitle>
-        <DialogDescription>
-          Выберите шаблон вики — содержимое и вложенные страницы скопируются в новую статью.
-        </DialogDescription>
+          <Sparkles class="size-4 text-primary" aria-hidden="true" /> {{ tr('Создать из шаблона') }} </DialogTitle>
+        <DialogDescription> {{ tr('Выберите шаблон вики — содержимое и вложенные страницы скопируются в новую статью.') }} </DialogDescription>
       </DialogHeader>
 
       <form class="flex flex-col gap-3" @submit.prevent="submit">
@@ -155,8 +152,8 @@ async function submit(): Promise<void> {
           <Input
             v-model="search"
             type="search"
-            placeholder="Найти шаблон…"
-            aria-label="Поиск шаблонов"
+            :placeholder="tr('Найти шаблон…')"
+            :aria-label="tr('Поиск шаблонов')"
             class="pl-8"
             data-test="wiki-templates-search"
           />
@@ -166,8 +163,7 @@ async function submit(): Promise<void> {
           v-if="loading"
           class="flex items-center gap-2 rounded-md border border-border bg-muted/30 px-3 py-6 text-xs text-muted-foreground"
         >
-          <Loader2 class="size-4 animate-spin" aria-hidden="true" /> Загружаем шаблоны…
-        </div>
+          <Loader2 class="size-4 animate-spin" aria-hidden="true" /> {{ tr('Загружаем шаблоны…') }} </div>
 
         <div
           v-else-if="error"
@@ -182,19 +178,15 @@ async function submit(): Promise<void> {
           class="rounded-md border border-dashed border-border bg-muted/20 px-3 py-6 text-center text-xs text-muted-foreground"
           data-test="wiki-templates-empty"
         >
-          <template v-if="templates.length === 0">
-            Шаблонов пока нет. Откройте любую статью и выберите «Сделать шаблоном» в меню действий.
-          </template>
-          <template v-else>
-            По запросу «{{ search }}» шаблоны не найдены.
-          </template>
+          <template v-if="templates.length === 0"> {{ tr('Шаблонов пока нет. Откройте любую статью и выберите «Сделать шаблоном» в меню действий.') }} </template>
+          <template v-else> {{ tr('По запросу «') }}{{ search }}{{ tr('» шаблоны не найдены.') }} </template>
         </div>
 
         <ul
           v-else
           class="max-h-56 space-y-1 overflow-y-auto rounded-md border border-border bg-card p-1"
           role="listbox"
-          aria-label="Список шаблонов вики"
+          :aria-label="tr('Список шаблонов вики')"
           data-test="wiki-templates-list"
         >
           <li v-for="tpl in filteredTemplates" :key="tpl.id">
@@ -232,8 +224,7 @@ async function submit(): Promise<void> {
                     v-if="tpl.childCount > 0"
                     class="shrink-0 rounded-full border border-border bg-muted px-1.5 py-0.5 text-xs font-normal text-muted-foreground"
                   >
-                    +{{ tpl.childCount }} подстр.
-                  </span>
+                    +{{ tpl.childCount }} {{ tr('подстр.') }} </span>
                 </span>
                 <span v-if="tpl.excerpt" class="mt-0.5 block truncate text-xs text-muted-foreground">
                   {{ tpl.excerpt }}
@@ -245,13 +236,13 @@ async function submit(): Promise<void> {
 
         <div v-if="selectedTemplate" class="space-y-2.5 border-t border-border pt-2.5">
           <div class="flex flex-col gap-1 text-xs text-muted-foreground">
-            <label for="wiki-template-title-input">Название новой страницы</label>
+            <label for="wiki-template-title-input">{{ tr('Название новой страницы') }}</label>
             <Input
               id="wiki-template-title-input"
               v-model="titleDraft"
               maxlength="200"
-              placeholder="Название новой статьи"
-              aria-label="Название новой статьи"
+              :placeholder="tr('Название новой статьи')"
+              :aria-label="tr('Название новой статьи')"
               data-test="wiki-template-title-input"
               :disabled="submitting"
             />
@@ -260,14 +251,14 @@ async function submit(): Promise<void> {
           <div class="flex flex-col gap-1 text-xs text-muted-foreground">
             <label for="wiki-template-parent-select" class="inline-flex items-center gap-1">
               <Folder class="size-3.5 shrink-0" aria-hidden="true" />
-              <span>Раздел / папка</span>
+              <span>{{ tr('Раздел / папка') }}</span>
             </label>
             <DevSelect
               id="wiki-template-parent-select"
               v-model="parentId"
               :options="parentOptions"
               :disabled="submitting"
-              aria-label="Раздел или папка для новой статьи"
+              :aria-label="tr('Раздел или папка для новой статьи')"
               data-test="wiki-template-parent"
               class="h-9 w-full border-control bg-background px-2.5 text-xs text-foreground shadow-none"
             />
@@ -275,16 +266,14 @@ async function submit(): Promise<void> {
         </div>
 
         <DialogFooter>
-          <Button type="button" variant="outline" :disabled="submitting" @click="dialogOpen = false">
-            Отмена
-          </Button>
+          <Button type="button" variant="outline" :disabled="submitting" @click="dialogOpen = false"> {{ tr('Отмена') }} </Button>
           <Button
             type="submit"
             :disabled="submitting || !selectedId || !titleDraft.trim()"
             data-test="wiki-template-submit"
           >
             <CopyPlus class="size-3.5" aria-hidden="true" />
-            {{ submitting ? 'Создаём…' : 'Создать из шаблона' }}
+            {{ submitting ? tr('Создаём…') : tr('Создать из шаблона') }}
           </Button>
         </DialogFooter>
       </form>

@@ -14,6 +14,7 @@
  */
 import type { DeployStage, GitDeliveryRef, RecordGit } from '../api';
 import { pipelineTitle, pipelineTone, type GitTone } from './board-git';
+import { i18n, t as tr } from '@/i18n';
 
 export interface PathStep {
   key: string;
@@ -29,13 +30,13 @@ export interface PathStep {
 }
 
 export const MR_STATE: Record<string, string> = {
-  draft: 'черновик', opened: 'на проверке', merged: 'влит', closed: 'закрыт без слияния',
+  draft: i18n('черновик'), opened: i18n('на проверке'), merged: i18n('влит'), closed: i18n('закрыт без слияния'),
 };
 export const MR_TONE: Record<string, GitTone> = { merged: 'good', opened: 'info', draft: 'muted', closed: 'muted' };
 
 const PIPELINE_SHORT: Record<string, string> = {
-  success: 'прошёл', failed: 'упал', running: 'идёт', pending: 'ждёт раннера', created: 'создан',
-  canceled: 'отменён', skipped: 'пропущен', manual: 'ждёт запуска',
+  success: i18n('прошёл'), failed: i18n('упал'), running: i18n('идёт'), pending: i18n('ждёт раннера'), created: i18n('создан'),
+  canceled: i18n('отменён'), skipped: i18n('пропущен'), manual: i18n('ждёт запуска'),
 };
 
 /** «org/saas/saas_backend» → «saas_backend»: полный путь в шаг не помещается. */
@@ -75,16 +76,16 @@ function deliveryStep(d: GitDeliveryRef, when: (iso: string | null) => string): 
   const step: PathStep = {
     key: `env-${d.environment}`,
     label: d.stage,
-    value: d.deployedAt ? `выложено ${when(d.deployedAt)}` : '—',
+    value: d.deployedAt ? tr('выложено {v0}', { v0: when(d.deployedAt) }) : '—',
     tone: d.deployedAt ? (d.stage === 'prod' ? 'good' : 'info') : 'muted',
     url: d.deployedAt ? d.url : null,
     title: d.deployedAt
-      ? `Выложено в окружение ${d.environment}${d.sha ? ` · ${d.sha}` : ''}`
-      : `В окружение ${d.environment} код задачи ещё не выложен`,
+      ? tr('Выложено в окружение {v0}{v1}', { v0: d.environment, v1: d.sha ? ` · ${d.sha}` : '' })
+      : tr('В окружение {v0} код задачи ещё не выложен', { v0: d.environment }),
   };
   if (d.failedLast) {
-    step.warn = `выкладка не прошла · ${when(d.failedAt)}`;
-    step.title = `Выкладка ${d.failedSha ?? ''} не прошла — на окружении осталась прежняя версия`;
+    step.warn = tr('выкладка не прошла · {v0}', { v0: when(d.failedAt) });
+    step.title = tr('Выкладка {v0} не прошла — на окружении осталась прежняя версия', { v0: d.failedSha ?? '' });
     if (!d.deployedAt) step.tone = 'bad';
   }
   return step;
@@ -100,16 +101,16 @@ function stageStep(stage: DeployStage, deliveries: readonly GitDeliveryRef[], wh
   if (!newest) {
     return {
       ...base, value: '—', tone: 'muted', url: null,
-      title: `Этап «${stage.name}» ещё впереди: ветка ${uniq(stage.targets.map((t) => t.branch))}`
-        + ` → окружение ${uniq(stage.targets.map((t) => t.environment))}`,
+      title: tr('Этап «{v0}» ещё впереди: ветка {v1}', { v0: stage.name, v1: uniq(stage.targets.map((t) => t.branch)) })
+        + tr(' → окружение {v0}', { v0: uniq(stage.targets.map((t) => t.environment)) }),
     };
   }
   const failed = deliveries.find((d) => d.failedLast);
   const step = { ...deliveryStep(newest, when), ...base };
   if (deliveries.length > 1) {
-    step.title = deliveries.map((d) => `${repoShort(d.repo) || d.environment}: ${d.deployedAt ? `выложено ${when(d.deployedAt)}` : 'не выложено'}`).join(' · ');
+    step.title = deliveries.map((d) => `${repoShort(d.repo) || d.environment}: ${d.deployedAt ? tr('выложено {v0}', { v0: when(d.deployedAt) }) : tr('не выложено')}`).join(' · ');
   }
-  if (failed && !step.warn) step.warn = `выкладка не прошла · ${when(failed.failedAt)}`;
+  if (failed && !step.warn) step.warn = tr('выкладка не прошла · {v0}', { v0: when(failed.failedAt) });
   return step;
 }
 
@@ -131,24 +132,24 @@ export function prodPath(git: RecordGit | null, when: (iso: string | null) => st
   const steps: PathStep[] = [
     branch
       ? {
-          key: 'branch', label: `${branchCount > 1 ? `ветка · ${branchCount}` : 'ветка'}${inRepo(branch.repo)}`, value: branch.name, tone: 'info',
-          url: branch.url, title: `Ветка ${branch.name} · ${branch.repo}`,
+          key: 'branch', label: `${branchCount > 1 ? tr('ветка · {v0}', { v0: branchCount }) : tr('ветка')}${inRepo(branch.repo)}`, value: branch.name, tone: 'info',
+          url: branch.url, title: tr('Ветка {v0} · {v1}', { v0: branch.name, v1: branch.repo }),
         }
-      : { key: 'branch', label: 'ветка', value: '—', tone: 'muted', url: null, title: 'Ветки с ключом задачи ещё нет — имя для неё ниже' },
+      : { key: 'branch', label: tr('ветка'), value: '—', tone: 'muted', url: null, title: tr('Ветки с ключом задачи ещё нет — имя для неё ниже') },
     mr
       ? {
-          key: 'mr', label: `MR !${mr.iid}${inRepo(mr.repo)}${mrCount > 1 ? ` · ещё ${mrCount - 1}` : ''}`,
-          value: MR_STATE[mr.state ?? ''] ?? '—', tone: MR_TONE[mr.state ?? ''] ?? 'muted', url: mr.url,
+          key: 'mr', label: `MR !${mr.iid}${inRepo(mr.repo)}${mrCount > 1 ? tr(' · ещё {v0}', { v0: mrCount - 1 }) : ''}`,
+          value: MR_STATE[mr.state ?? ''] ? tr(MR_STATE[mr.state ?? '']!) : '—', tone: MR_TONE[mr.state ?? ''] ?? 'muted', url: mr.url,
           title: `${mr.title}${mr.targetBranch ? ` → ${mr.targetBranch}` : ''} · ${mr.repo}`,
         }
-      : { key: 'mr', label: 'MR', value: '—', tone: 'muted', url: null, title: 'Merge request по задаче ещё не открыт' },
+      : { key: 'mr', label: 'MR', value: '—', tone: 'muted', url: null, title: tr('Merge request по задаче ещё не открыт') },
     pipeline
       ? {
-          key: 'pipeline', label: `конвейер #${pipeline.id}`, value: PIPELINE_SHORT[pipeline.status] ?? pipeline.status,
+          key: 'pipeline', label: tr('конвейер #{v0}', { v0: pipeline.id }), value: PIPELINE_SHORT[pipeline.status] ? tr(PIPELINE_SHORT[pipeline.status]!) : pipeline.status,
           tone: pipelineTone(pipeline.status), url: pipeline.url,
           title: `${pipelineTitle(pipeline.status)} · ${pipeline.ref} · ${when(pipeline.at)}`,
         }
-      : { key: 'pipeline', label: 'конвейер', value: '—', tone: 'muted', url: null, title: 'Пайплайн по коду задачи ещё не запускался' },
+      : { key: 'pipeline', label: tr('конвейер'), value: '—', tone: 'muted', url: null, title: tr('Пайплайн по коду задачи ещё не запускался') },
   ];
   const stages = git?.deployScheme?.stages ?? [];
   if (stages.length) {
@@ -158,7 +159,7 @@ export function prodPath(git: RecordGit | null, when: (iso: string | null) => st
     own.splice(stages.at(-1)!.kind === 'prod' ? own.length - 1 : own.length, 0, ...extra);
     steps.push(...own);
   } else if (deliveries.length) steps.push(...deliveries.map((d) => deliveryStep(d, when)));
-  else steps.push({ key: 'env', label: 'окружения', value: '—', tone: 'muted', url: null, title: 'Код задачи ещё никуда не выложен' });
+  else steps.push({ key: 'env', label: tr('окружения'), value: '—', tone: 'muted', url: null, title: tr('Код задачи ещё никуда не выложен') });
   return steps;
 }
 

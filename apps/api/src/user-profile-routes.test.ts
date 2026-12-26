@@ -10,7 +10,7 @@ import { authRouter } from './auth/routes.js';
 
 const auth: SessionUser = { sessionId: 1, accountId: 3, userId: 7, login: 'member', name: 'Иван Соколов', role: 'member', isStaff: true };
 const profile = { id: 7, login: 'member', name: 'Иван', surname: 'Соколов', email: null, description: '',
-  phone: '', jobTitle: '', department: '', avatarDisplaySize: 'normal', avatarUrl: null, avatarVersion: 0 };
+  phone: '', jobTitle: '', department: '', avatarDisplaySize: 'normal', avatarUrl: null, avatarVersion: 0, locale: null };
 let accountAtCall: number | null;
 function request(method: string, body?: unknown, session: SessionUser | null = auth): Promise<{ status: number; headers: Map<string, string>; body: unknown }> {
   return new Promise(resolve => {

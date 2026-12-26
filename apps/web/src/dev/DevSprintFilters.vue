@@ -9,6 +9,7 @@ import { ChevronDown } from '@/components/icons';
 import DevSelect from './DevSelect.vue';
 import { NO_DISCIPLINE, type BlockerFilter } from './board-cards';
 import { GIT_FILTERS, type GitFilter } from './board-git';
+import { t } from '@/i18n';
 
 const props = defineProps<{ components: string[]; environments: string[]; tags: string[]; hasGit: boolean }>();
 
@@ -36,11 +37,11 @@ function reset(): void {
   tag.value = '';
   git.value = 'all';
 }
-const ALL = { value: '' as const, label: 'Все' };
+const ALL = { value: '' as const, label: t('Все') };
 const named = (values: readonly string[]): Array<{ value: string; label: string }> => values.map((v) => ({ value: v, label: v }));
 const severityOptions = [ALL, ...TASK_SEVERITY_OPTIONS];
-const disciplineOptions = [ALL, ...TASK_DISCIPLINE_OPTIONS, { value: NO_DISCIPLINE, label: 'Без направления' }] as const;
-const gitOptions = GIT_FILTERS.map((f) => ({ value: f.key, label: f.label }));
+const disciplineOptions = [ALL, ...TASK_DISCIPLINE_OPTIONS, { value: NO_DISCIPLINE, label: t('Без направления') }] as const;
+const gitOptions = computed(() => GIT_FILTERS.map((f) => ({ value: f.key, label: t(f.label) })));
 /** Отбор из сохранённого вида может указывать на значение, которого на доске уже нет, — его тоже показываем. */
 const withPicked = (values: readonly string[], picked: string): string[] => (picked && !values.includes(picked) ? [picked, ...values] : [...values]);
 const componentOptions = computed(() => [ALL, ...named(withPicked(props.components, component.value))]);
@@ -54,44 +55,42 @@ const tagOptions = computed(() => [ALL, ...named(withPicked(props.tags, tag.valu
       <Button
         size="sm" variant="outline" data-test="sprint-filters"
         :class="count > 0 ? 'border-primary text-primary' : ''"
-      >{{ count > 0 ? `Фильтры · ${count}` : 'Фильтры' }} <ChevronDown class="!size-3 opacity-60" /></Button>
+      >{{ count > 0 ? t('Фильтры · {v0}', { v0: count }) : t('Фильтры') }} <ChevronDown class="!size-3 opacity-60" /></Button>
     </PopoverTrigger>
     <PopoverContent align="start" class="max-h-[70vh] w-72 max-w-[calc(100vw-2rem)] overflow-y-auto">
       <div class="flex flex-col gap-3 text-sm" data-test="sprint-filters-panel">
         <label class="flex cursor-pointer items-center gap-2">
-          <input v-model="overdue" type="checkbox" data-test="filter-overdue" /> Просроченные
-        </label>
-        <label class="flex cursor-pointer items-center gap-2" title="Задачи, которых ждут другие открытые задачи">
+          <input v-model="overdue" type="checkbox" data-test="filter-overdue" /> {{ t('Просроченные') }} </label>
+        <label class="flex cursor-pointer items-center gap-2" :title="t('Задачи, которых ждут другие открытые задачи')">
           <input
             type="checkbox" data-test="filter-blocking" :checked="blocker === 'blocking'"
             @change="blocker = ($event.target as HTMLInputElement).checked ? 'blocking' : 'all'"
-          /> Блокирует другие
-        </label>
+          /> {{ t('Блокирует другие') }} </label>
         <label class="flex flex-col gap-1">
-          <span class="text-xs text-muted-foreground">Серьёзность</span>
+          <span class="text-xs text-muted-foreground">{{ t('Серьёзность') }}</span>
           <DevSelect v-model="severity" data-test="filter-severity" :options="severityOptions" />
         </label>
         <label class="flex flex-col gap-1">
-          <span class="text-xs text-muted-foreground">Компонент</span>
+          <span class="text-xs text-muted-foreground">{{ t('Компонент') }}</span>
           <DevSelect v-model="component" data-test="filter-component" :options="componentOptions" />
         </label>
         <label class="flex flex-col gap-1">
-          <span class="text-xs text-muted-foreground">Окружение</span>
+          <span class="text-xs text-muted-foreground">{{ t('Окружение') }}</span>
           <DevSelect v-model="environment" data-test="filter-environment" :options="environmentOptions" />
         </label>
         <label class="flex flex-col gap-1">
-          <span class="text-xs text-muted-foreground">Направление</span>
+          <span class="text-xs text-muted-foreground">{{ t('Направление') }}</span>
           <DevSelect v-model="discipline" data-test="filter-discipline" :options="disciplineOptions" />
         </label>
         <label v-if="tags.length > 0 || tag" class="flex flex-col gap-1">
-          <span class="text-xs text-muted-foreground">Тег</span>
+          <span class="text-xs text-muted-foreground">{{ t('Тег') }}</span>
           <DevSelect v-model="tag" data-test="filter-tag" :options="tagOptions" />
         </label>
         <label v-if="hasGit || git !== 'all'" class="flex flex-col gap-1">
-          <span class="text-xs text-muted-foreground">Код</span>
+          <span class="text-xs text-muted-foreground">{{ t('Код') }}</span>
           <DevSelect v-model="git" data-test="filter-git" :options="gitOptions" />
         </label>
-        <Button v-if="count > 0" size="sm" variant="ghost" data-test="sprint-filters-reset" @click="reset">Сбросить фильтры</Button>
+        <Button v-if="count > 0" size="sm" variant="ghost" data-test="sprint-filters-reset" @click="reset">{{ t('Сбросить фильтры') }}</Button>
       </div>
     </PopoverContent>
   </Popover>

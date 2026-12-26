@@ -7,6 +7,7 @@ import { computeDelta, formatKpiBase, formatKpiValue } from './overview-format';
 import {
   TrendingUp, TrendingDown, Minus, GlassIcon, type GlassIconName, type LucideIcon,
 } from '@/components/icons';
+import { t } from '@/i18n';
 
 const props = defineProps<{ kpi: OverviewKpi; subtitle?: string }>();
 const emit = defineEmits<{ (e: 'select', key: string): void }>();
@@ -77,9 +78,7 @@ const deltaClass = computed<string>(() => {
     <span v-if="props.kpi.note" class="truncate text-xs text-muted-foreground" :title="props.kpi.note">{{ props.kpi.note }}</span>
 
     <div class="flex flex-wrap items-center gap-x-1.5 gap-y-1 text-xs">
-      <span v-if="props.kpi.prevValue == null" class="text-muted-foreground" title="За прошлый период нет значения">
-        сравнивать не с чем
-      </span>
+      <span v-if="props.kpi.prevValue == null" class="text-muted-foreground" :title="t('За прошлый период нет значения')"> {{ t('сравнивать не с чем') }} </span>
       <template v-else>
         <span v-if="delta.show" :class="['inline-flex items-center gap-0.5 font-semibold tabular-nums', deltaClass]">
           <component :is="deltaIcon" class="size-3.5" />

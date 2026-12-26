@@ -11,6 +11,7 @@ import { isManagerRole } from '../record-rights.js';
 import type { Viewer } from '../records.js';
 import { httpError } from './intake-common.js';
 import { assertProjectAccess } from './project-access.js';
+import { t } from '@avateam/shared';
 
 function originOfHttpUrl(raw: string | null | undefined): string | null {
   if (!raw) return null;
@@ -307,10 +308,10 @@ async function defaultFetchTree(
       signal: AbortSignal.timeout(20_000),
     });
     if (res.status === 404) {
-      throw httpError(404, `Папка «${docsPath}» или ветка «${branch}» не найдены в репозитории ${projectPath}`);
+      throw httpError(404, t('Папка «{v0}» или ветка «{v1}» не найдены в репозитории {v2}', { v0: docsPath, v1: branch, v2: projectPath }));
     }
     if (!res.ok) {
-      throw httpError(502, `GitLab ответил ${res.status} на чтение дерева ${projectPath}/${docsPath}`);
+      throw httpError(502, t('GitLab ответил {v0} на чтение дерева {v1}/{v2}', { v0: res.status, v1: projectPath, v2: docsPath }));
     }
     const batch = (await res.json()) as GitLabTreeEntry[];
     out.push(...batch);
@@ -334,7 +335,7 @@ async function defaultFetchFile(
     signal: AbortSignal.timeout(20_000),
   });
   if (!res.ok) {
-    throw httpError(502, `GitLab ответил ${res.status} на чтение файла ${filePath}`);
+    throw httpError(502, t('GitLab ответил {v0} на чтение файла {v1}', { v0: res.status, v1: filePath }));
   }
   return (await res.json()) as GitLabFilePayload;
 }

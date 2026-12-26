@@ -1,5 +1,6 @@
 import { onBeforeUnmount, ref, shallowRef } from 'vue';
 import type { WorkflowHomePage, WorkflowHomeQuery } from '@avateam/shared';
+import { t } from '@/i18n';
 
 type Page = WorkflowHomePage;
 type Query = WorkflowHomeQuery;
@@ -55,10 +56,10 @@ export function useWorkflowPages(read: Reader) {
       if (query.offset > 0 && cause && typeof cause === 'object' && 'status' in cause && cause.status === 409) {
         page.value = null;
         await request({ ...query, offset: 0, limit: 100, revision: undefined }, false);
-        if (page.value && currentIdentity === key) notice.value = 'Список изменился. Загружена первая страница с актуальными итогами.';
+        if (page.value && currentIdentity === key) notice.value = t('Список изменился. Загружена первая страница с актуальными итогами.');
         return;
       }
-      error.value = cause instanceof Error ? cause.message : 'Не удалось загрузить список. Повторите попытку.';
+      error.value = cause instanceof Error ? cause.message : t('Не удалось загрузить список. Повторите попытку.');
     } finally {
       if (version === generation) {
         loading.value = false;

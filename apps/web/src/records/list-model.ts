@@ -8,6 +8,7 @@
 import type { RecordFull, RecordRow, StatusRow } from '../api';
 import { dealStage } from './kanban-buckets';
 import { contactDisplayName } from './contact-name';
+import { formatMoney, i18n, t as tr } from '@/i18n';
 
 /** Чем запись отвечает на «открыта ли»: статус и данные (хватает и строки календаря). */
 export type StatusCarrier = Pick<RecordRow, 'statusKey' | 'data'>;
@@ -189,12 +190,12 @@ export function dueBucket(dueAt: string | null, finished = false): DueBucket {
 }
 
 export const DUE_LABELS: Record<DueBucket, string> = {
-  overdue: 'Просрочено',
-  today: 'Сегодня',
-  week: 'На этой неделе',
-  future: 'Позже',
-  done: 'Завершено',
-  none: 'Без срока',
+  overdue: i18n('Просрочено'),
+  today: i18n('Сегодня'),
+  week: i18n('На этой неделе'),
+  future: i18n('Позже'),
+  done: i18n('Завершено'),
+  none: i18n('Без срока'),
 };
 
 const DUE_ORDER: DueBucket[] = ['overdue', 'today', 'week', 'future', 'done', 'none'];
@@ -276,8 +277,8 @@ export function saleTitle(row: TitleCarrier): string {
   // Только договор: у контрагента data.kind — вид организации («Компания»),
   // и весь список контрагентов назывался «Компания» (жучок №89).
   // Контакт с ником-заглушкой («🧟», «.») — «Без имени · телефон» (жучок №199).
-  if (row.objectTypeKey === 'contact') return contactDisplayName(row) || '(без названия)';
-  if (row.objectTypeKey !== 'contract') return row.title || '(без названия)';
+  if (row.objectTypeKey === 'contact') return contactDisplayName(row) || tr('(без названия)');
+  if (row.objectTypeKey !== 'contract') return row.title || tr('(без названия)');
   const d = (row.data ?? {}) as Record<string, unknown>;
 
   const kind = typeof d.kind === 'string' ? d.kind.trim() : '';
@@ -290,7 +291,7 @@ export function saleTitle(row: TitleCarrier): string {
   const subject = typeof d.subject === 'string' ? d.subject.trim() : '';
   if (subject.length >= 20) return shorten(subject, 70);
 
-  return row.title || '(без названия)';
+  return row.title || tr('(без названия)');
 }
 
 /**
@@ -340,9 +341,6 @@ export function fillRate<T>(rows: readonly T[], get: (r: T) => unknown): number 
   return filled / rows.length;
 }
 
-const RUB_WHOLE = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
-const RUB_KOPECKS = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-
 /**
  * Сумма в рублях для списка: целые — без копеек, с копейками — ровно две цифры.
  *
@@ -351,7 +349,6 @@ const RUB_KOPECKS = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, m
  * сложение дробей давало хвосты вроде «,099999». Округляем до копейки.
  */
 export function formatRub(n: number): string {
-  const cents = Math.round(n * 100);
-  const fmt = cents % 100 === 0 ? RUB_WHOLE : RUB_KOPECKS;
-  return `${fmt.format(cents / 100)} ₽`;
+  const rounded = Math.round(n * 100) / 100;
+  return formatMoney(rounded);
 }

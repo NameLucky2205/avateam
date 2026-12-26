@@ -7,6 +7,7 @@ import type { KbSpace, WikiReleaseRelatedLink } from '../api/kb';
 import type { WikiHeadingItem } from './wiki-toc';
 import { Button } from '@/components/ui/button';
 import WikiBacklinks from './WikiBacklinks.vue';
+import { t } from '@/i18n';
 
 const props = withDefaults(defineProps<{
   headings: WikiHeadingItem[];
@@ -48,7 +49,7 @@ function onRelatedClick(item: WikiReleaseRelatedLink): void {
 <template>
   <aside
     class="flex w-full shrink-0 flex-col gap-3 overflow-y-auto xl:w-64"
-    aria-label="Навигация по странице вики"
+    :aria-label="t('Навигация по странице вики')"
     data-test="wiki-right-rail"
   >
     <!-- 1. На странице (оглавление) -->
@@ -57,10 +58,8 @@ function onRelatedClick(item: WikiReleaseRelatedLink): void {
       class="overflow-hidden rounded-xl border border-border bg-card"
       data-test="wiki-toc"
     >
-      <div class="bg-muted/50 px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-        На странице
-      </div>
-      <nav class="flex flex-col gap-1 px-3 py-2.5 text-sm" aria-label="Оглавление статьи">
+      <div class="bg-muted/50 px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('На странице') }} </div>
+      <nav class="flex flex-col gap-1 px-3 py-2.5 text-sm" :aria-label="t('Оглавление статьи')">
         <Button
           v-for="h in props.headings"
           :key="h.id"
@@ -84,9 +83,7 @@ function onRelatedClick(item: WikiReleaseRelatedLink): void {
       class="overflow-hidden rounded-xl border border-border bg-card"
       data-test="wiki-related"
     >
-      <div class="bg-muted/50 px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-        Связано
-      </div>
+      <div class="bg-muted/50 px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('Связано') }} </div>
       <div>
         <template v-for="(item, idx) in props.related" :key="`${item.kind}-${idx}`">
           <Button

@@ -24,6 +24,7 @@ import TaskItem from './TaskItem.vue';
 import TaskDetailSheet from './TaskDetailSheet.vue';
 import TaskScopeNote from './TaskScopeNote.vue';
 import TaskFilterPanel from './TaskFilterPanel.vue';
+import { t as tr, intlLocale } from '@/i18n';
 const TaskSettingsDialog = defineAsyncComponent(() => import('./TaskSettingsDialog.vue'));
 const settingsOpen = ref(false);
 
@@ -54,13 +55,13 @@ const detailId = ref<number | null>(null);
 
 interface Folder { key: FolderKey; name: string; glass: GlassIconName }
 const FOLDERS: readonly Folder[] = [
-  { key: 'today', name: 'Сегодня', glass: 'sun' },
-  { key: 'plans', name: 'Планы', glass: 'calendar' },
-  { key: 'inbox', name: 'Входящие', glass: 'inbox' },
-  { key: 'favorites', name: 'Избранное', glass: 'star' },
-  { key: 'someday', name: 'Когда-нибудь', glass: 'clock' },
-  { key: 'all', name: 'Все', glass: 'tasks' },
-  { key: 'done', name: 'Выполненные', glass: 'circle-check' },
+  { key: 'today', name: tr('Сегодня'), glass: 'sun' },
+  { key: 'plans', name: tr('Планы'), glass: 'calendar' },
+  { key: 'inbox', name: tr('Входящие'), glass: 'inbox' },
+  { key: 'favorites', name: tr('Избранное'), glass: 'star' },
+  { key: 'someday', name: tr('Когда-нибудь'), glass: 'clock' },
+  { key: 'all', name: tr('Все'), glass: 'tasks' },
+  { key: 'done', name: tr('Выполненные'), glass: 'circle-check' },
 ];
 const activeFolder = ref<FolderKey>('today');
 
@@ -121,12 +122,12 @@ const groups = computed<TaskGroup[]>(() => {
 
   const today = todayStart().getTime();
   const buckets: Record<string, TaskGroup> = {
-    overdue: { key: 'overdue', title: 'Просрочено', tasks: [], overdue: true },
-    today: { key: 'today', title: 'Сегодня', tasks: [] },
-    tomorrow: { key: 'tomorrow', title: 'Завтра', tasks: [] },
-    week: { key: 'week', title: 'На этой неделе', tasks: [] },
-    later: { key: 'later', title: 'Позже', tasks: [] },
-    nodate: { key: 'nodate', title: 'Без срока', tasks: [] },
+    overdue: { key: 'overdue', title: tr('Просрочено'), tasks: [], overdue: true },
+    today: { key: 'today', title: tr('Сегодня'), tasks: [] },
+    tomorrow: { key: 'tomorrow', title: tr('Завтра'), tasks: [] },
+    week: { key: 'week', title: tr('На этой неделе'), tasks: [] },
+    later: { key: 'later', title: tr('Позже'), tasks: [] },
+    nodate: { key: 'nodate', title: tr('Без срока'), tasks: [] },
   };
   for (const t of list) {
     const d = dueDayStart(t);
@@ -177,7 +178,7 @@ const flatTasks = computed<TaskRow[]>(() => visibleGroups.value.flatMap((g) => g
 const activeFolderName = computed(() => {
   const name = FOLDERS.find((f) => f.key === activeFolder.value)?.name ?? '';
   const scope = taskViewScope.value.mode;
-  const prefix = scope === 'created' ? 'Я постановщик' : scope === 'watching' ? 'Наблюдаю' : '';
+  const prefix = scope === 'created' ? tr('Я постановщик') : scope === 'watching' ? tr('Наблюдаю') : '';
   return prefix ? (activeFolder.value === 'all' ? prefix : `${prefix} · ${name}`) : name;
 });
 function openParticipation(mode: 'created' | 'watching'): void {
@@ -186,13 +187,13 @@ function openParticipation(mode: 'created' | 'watching'): void {
   setTaskViewScope({ mode });
 }
 const emptyHint = computed<string>(() => ({
-  today: 'На сегодня всё чисто. Хорошего дня!',
-  plans: 'Запланированных задач пока нет.',
-  inbox: 'Входящие пусты — ничего не ждёт сортировки.',
-  favorites: 'Нет избранных задач. Отметьте звёздочкой важное — соберётся здесь.',
-  someday: 'Пусто. Сюда откладывают то, что не горит, но забывать нельзя.',
-  all: 'Задач нет. Добавьте первую сверху.',
-  done: 'Выполненных задач ещё нет.',
+  today: tr('На сегодня всё чисто. Хорошего дня!'),
+  plans: tr('Запланированных задач пока нет.'),
+  inbox: tr('Входящие пусты — ничего не ждёт сортировки.'),
+  favorites: tr('Нет избранных задач. Отметьте звёздочкой важное — соберётся здесь.'),
+  someday: tr('Пусто. Сюда откладывают то, что не горит, но забывать нельзя.'),
+  all: tr('Задач нет. Добавьте первую сверху.'),
+  done: tr('Выполненных задач ещё нет.'),
 }[activeFolder.value]));
 
 /* ── чип срока ── */
@@ -205,10 +206,10 @@ function dueChip(t: TaskRow): { label: string; overdue: boolean } | null {
   const diff = Math.round((d.getTime() - todayStart().getTime()) / MS_PER_DAY);
   const overdue = diff < 0 && !isDone(t);
   let label: string;
-  if (diff === 0) label = 'сегодня';
-  else if (diff === 1) label = 'завтра';
-  else if (diff === -1) label = 'вчера';
-  else label = new Date(t.dueAt!).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short', year: 'numeric' });
+  if (diff === 0) label = tr('сегодня');
+  else if (diff === 1) label = tr('завтра');
+  else if (diff === -1) label = tr('вчера');
+  else label = new Date(t.dueAt!).toLocaleDateString(intlLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
   // добавим время, если оно выбрано, а не «весь день» (полночь, полдень по
   // умолчанию или 23:59 — так сервер хранит срок, заданный датой без времени)
   const dt = new Date(t.dueAt!);
@@ -229,8 +230,8 @@ const preview = computed(() => parseQuickAdd(quickAdd.value));
  * сервер хранит его как конец дня — до полуночи задача не просрочена.
  */
 const hasPreview = computed(() => quickAdd.value.trim().length > 0);
-const defaultDueHint = 'Срок у задачи обязателен: без даты ставим конец сегодняшнего дня. '
-  + 'Другой срок — словом («завтра», «в пятницу», «12.11 15:00») или потом в карточке.';
+const defaultDueHint = tr('Срок у задачи обязателен: без даты ставим конец сегодняшнего дня. ')
+  + tr('Другой срок — словом («завтра», «в пятницу», «12.11 15:00») или потом в карточке.');
 function previewDate(): string | null {
   const iso = preview.value.dueAt;
   if (!iso) return null;
@@ -238,14 +239,14 @@ function previewDate(): string | null {
   // в Якутске показала бы «09:00». Разбираем как местный календарный день без времени.
   if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
     const [y, m, day] = iso.split('-').map(Number);
-    return new Date(y!, (m ?? 1) - 1, day ?? 1).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short', year: 'numeric' });
+    return new Date(y!, (m ?? 1) - 1, day ?? 1).toLocaleDateString(intlLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
   }
   const d = new Date(iso);
-  const day = d.toLocaleDateString('ru-RU', { day: '2-digit', month: 'short', year: 'numeric' });
+  const day = d.toLocaleDateString(intlLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
   const hm = d.getHours() * 60 + d.getMinutes();
   return hm !== 0 ? `${day} ${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}` : day;
 }
-const PRIO_LABEL: Record<number, string> = { 1: 'важно', 2: 'средний', 3: 'низкий' };
+const PRIO_LABEL: Record<number, string> = { 1: tr('важно'), 2: tr('средний'), 3: tr('низкий') };
 
 /* ── данные ── */
 
@@ -350,7 +351,7 @@ async function submitQuickAdd() {
     // сервер хранит её как 23:59 в поясе организации, а не полночь UTC, которая
     // в Якутске была «сегодня 09:00» и просрочкой с утра (жучок №184).
     const me = currentUser.value?.id;
-    if (!me) { toast.error('Нужен вход в систему'); return; }
+    if (!me) { toast.error(tr('Нужен вход в систему')); return; }
     await api.createRecord({
       objectTypeKey: 'task',
       title: parsed.title || quickAdd.value.trim(),
@@ -377,7 +378,7 @@ const returnReasonDialog = ref<InstanceType<typeof DevReturnReasonDialog> | null
 const beginTransition = useTaskTransition();
 async function toggleDone(t: TaskRow) {
   const target = isDone(t) ? initialStatusKey.value : doneStatusKey.value;
-  if (!target) { toast.error('Нет подходящего статуса'); return; }
+  if (!target) { toast.error(tr('Нет подходящего статуса')); return; }
   try {
     // Задача с открытым блокером — тем же вопросом, что на доске «Разработки».
     if (isCompletingStatus(statuses.value.find((s) => s.key === target))
@@ -407,7 +408,7 @@ async function patchData(t: TaskRow, patch: Record<string, unknown>): Promise<bo
     await load();
     return true;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить задачу');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось сохранить задачу'));
     return false;
   }
 }
@@ -415,13 +416,13 @@ async function patchData(t: TaskRow, patch: Record<string, unknown>): Promise<bo
 async function toggleStar(t: TaskRow): Promise<void> {
   const next = !isFavorite(t);
   if (!await patchData(t, { favorite: next })) return;
-  toast.success(next ? 'В избранном' : 'Убрано из избранного');
+  toast.success(next ? tr('В избранном') : tr('Убрано из избранного'));
 }
 
 async function toggleSomeday(t: TaskRow): Promise<void> {
   const next = !isSomeday(t);
   if (!await patchData(t, { someday: next })) return;
-  toast.success(next ? 'Отложено в «Когда-нибудь»' : 'Возвращено в работу');
+  toast.success(next ? tr('Отложено в «Когда-нибудь»') : tr('Возвращено в работу'));
 }
 
 /** Перенести срок на завтра, сохранив время (если было). */
@@ -440,7 +441,7 @@ async function snooze(t: TaskRow): Promise<void> {
   try {
     await api.updateRecord(t.id, { dueAt });
     await load();
-    toast.success('Перенесено на завтра');
+    toast.success(tr('Перенесено на завтра'));
   } catch (e) { toast.error((e as Error).message); }
 }
 
@@ -508,8 +509,8 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
     <TaskFilterPanel v-model:open="filtersOpen" :mobile="!!mobile">
     <aside class="flex flex-col gap-1.5 md:border-r md:border-border/75 md:pr-4">
       <template v-if="currentUser?.isStaff !== false">
-        <Button type="button" variant="ghost" size="sm" :selected="taskViewScope.mode === 'created'" :aria-pressed="taskViewScope.mode === 'created'" class="h-auto shrink-0 justify-start gap-2.5 px-3 py-2 text-left text-sm" :class="taskViewScope.mode === 'created' ? 'font-medium' : 'font-normal text-foreground/75'" @click="openParticipation('created')"><GlassIcon name="users" :size="19" />Я постановщик</Button>
-        <Button type="button" variant="ghost" size="sm" :selected="taskViewScope.mode === 'watching'" :aria-pressed="taskViewScope.mode === 'watching'" class="h-auto shrink-0 justify-start gap-2.5 px-3 py-2 text-left text-sm" :class="taskViewScope.mode === 'watching' ? 'font-medium' : 'font-normal text-foreground/75'" @click="openParticipation('watching')"><GlassIcon name="eye" :size="19" />Наблюдаю</Button>
+        <Button type="button" variant="ghost" size="sm" :selected="taskViewScope.mode === 'created'" :aria-pressed="taskViewScope.mode === 'created'" class="h-auto shrink-0 justify-start gap-2.5 px-3 py-2 text-left text-sm" :class="taskViewScope.mode === 'created' ? 'font-medium' : 'font-normal text-foreground/75'" @click="openParticipation('created')"><GlassIcon name="users" :size="19" />{{ tr('Я постановщик') }}</Button>
+        <Button type="button" variant="ghost" size="sm" :selected="taskViewScope.mode === 'watching'" :aria-pressed="taskViewScope.mode === 'watching'" class="h-auto shrink-0 justify-start gap-2.5 px-3 py-2 text-left text-sm" :class="taskViewScope.mode === 'watching' ? 'font-medium' : 'font-normal text-foreground/75'" @click="openParticipation('watching')"><GlassIcon name="eye" :size="19" />{{ tr('Наблюдаю') }}</Button>
       </template>
       <div v-if="currentUser?.isStaff !== false" class="my-1 hidden border-t border-border/70 md:block" aria-hidden="true" />
       <Button
@@ -551,12 +552,11 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
           v-if="truncated"
           variant="secondary"
           class="gap-1 font-normal text-status-warning-fg"
-          title="Фильтры и группировка на экране работают только по загруженным записям — сузьте выборку панелью слева."
-        >
-          показаны первые {{ tasks.length }} из {{ total }}
+          :title="tr('Фильтры и группировка на экране работают только по загруженным записям — сузьте выборку панелью слева.')"
+        > {{ tr('показаны первые') }} {{ tasks.length }} {{ tr('из') }} {{ total }}
         </Badge>
         <TaskScopeNote />
-        <Button v-if="currentUser?.isStaff !== false" size="sm" variant="outline" class="ml-auto" @click="settingsOpen = true"><Settings2 class="size-4" />Шаблоны и правила</Button>
+        <Button v-if="currentUser?.isStaff !== false" size="sm" variant="outline" class="ml-auto" @click="settingsOpen = true"><Settings2 class="size-4" />{{ tr('Шаблоны и правила') }}</Button>
       </div>
 
       <!-- быстрый ввод + превью -->
@@ -567,24 +567,24 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
             ref="quickInput"
             v-model="quickAdd"
             class="min-h-6 min-w-0 flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
-            placeholder="Новая задача… «купить кофе завтра в 9:00 #дом !важно»"
+            :placeholder="tr('Новая задача… «купить кофе завтра в 9:00 #дом !важно»')"
             :disabled="submitting"
             @keyup.enter="submitQuickAdd"
           />
           <kbd v-if="!quickAdd" class="hidden items-center gap-1 rounded-md border border-border bg-muted/60 px-1.5 py-0.5 text-xs font-medium text-muted-foreground sm:flex">N</kbd>
-          <Button v-else type="button" variant="default" size="xs" class="h-auto min-h-6 gap-1 px-2.5 py-1 [&_svg:not(.v5b-glass-icon)]:size-3.5" aria-label="Добавить задачу" @click="submitQuickAdd">
+          <Button v-else type="button" variant="default" size="xs" class="h-auto min-h-6 gap-1 px-2.5 py-1 [&_svg:not(.v5b-glass-icon)]:size-3.5" :aria-label="tr('Добавить задачу')" @click="submitQuickAdd">
             <CornerDownLeft class="size-3.5" />
           </Button>
         </div>
         <!-- превью распознанного -->
         <div v-if="hasPreview" class="mt-1.5 flex flex-wrap items-center gap-1.5 pl-1 text-xs">
-          <span class="text-muted-foreground">{{ preview.tokens.length ? 'Распознано:' : 'Будет создано:' }}</span>
+          <span class="text-muted-foreground">{{ preview.tokens.length ? tr('Распознано:') : tr('Будет создано:') }}</span>
           <span v-if="previewDate()" class="inline-flex items-center gap-1 rounded-full bg-status-info-bg px-2 py-0.5 font-medium text-status-info-fg"><CalendarDays class="size-3" aria-hidden="true" />{{ previewDate() }}</span>
           <span
             v-else
             class="inline-flex items-center gap-1 rounded-full bg-muted px-2 py-0.5 font-medium text-muted-foreground"
             :title="defaultDueHint"
-          ><CalendarDays class="size-3" aria-hidden="true" />сегодня — срок по умолчанию</span>
+          ><CalendarDays class="size-3" aria-hidden="true" />{{ tr('сегодня — срок по умолчанию') }}</span>
           <span v-if="preview.priority" class="inline-flex items-center gap-1 rounded-full bg-status-danger-bg px-2 py-0.5 font-medium text-status-danger-fg"><Flag class="size-3" aria-hidden="true" />{{ PRIO_LABEL[preview.priority] }}</span>
           <span v-for="t in preview.tags" :key="t" class="inline-flex items-center gap-1 rounded-full bg-[var(--color-ai-subtle)] px-2 py-0.5 font-medium text-[var(--color-ai-text)]"><Tag class="size-3" aria-hidden="true" />{{ t }}</span>
         </div>
@@ -630,18 +630,17 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
         </div>
         <!-- Остаток списка: строки рисуются порциями, чтобы вкладка не замирала. -->
         <div v-if="hiddenRows > 0" class="mt-3 flex justify-center px-3">
-          <Button variant="outline" size="sm" @click="shownRows += PAGE_ROWS">
-            Показать ещё {{ Math.min(PAGE_ROWS, hiddenRows) }} из {{ hiddenRows }}
+          <Button variant="outline" size="sm" @click="shownRows += PAGE_ROWS"> {{ tr('Показать ещё') }} {{ Math.min(PAGE_ROWS, hiddenRows) }} {{ tr('из') }} {{ hiddenRows }}
           </Button>
         </div>
         <!-- подсказка по клавишам -->
         <div v-if="visibleTasks.length" class="mt-4 hidden flex-wrap items-center gap-x-3 gap-y-1 px-3 text-xs text-muted-foreground md:flex">
-          <span><kbd class="rounded border px-1">↑</kbd><kbd class="ml-0.5 rounded border px-1">↓</kbd> выбор</span>
-          <span><kbd class="rounded border px-1">Enter</kbd> открыть</span>
-          <span><kbd class="rounded border px-1">Пробел</kbd> выполнить</span>
-          <span><kbd class="rounded border px-1">S</kbd> в избранное</span>
-          <span><kbd class="rounded border px-1">D</kbd> на завтра</span>
-          <span><kbd class="rounded border px-1">N</kbd> новая</span>
+          <span><kbd class="rounded border px-1">↑</kbd><kbd class="ml-0.5 rounded border px-1">↓</kbd> {{ tr('выбор') }}</span>
+          <span><kbd class="rounded border px-1">Enter</kbd> {{ tr('открыть') }}</span>
+          <span><kbd class="rounded border px-1">{{ tr('Пробел') }}</kbd> {{ tr('выполнить') }}</span>
+          <span><kbd class="rounded border px-1">S</kbd> {{ tr('в избранное') }}</span>
+          <span><kbd class="rounded border px-1">D</kbd> {{ tr('на завтра') }}</span>
+          <span><kbd class="rounded border px-1">N</kbd> {{ tr('новая') }}</span>
         </div>
       </div>
     </section>

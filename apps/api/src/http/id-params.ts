@@ -18,6 +18,7 @@
 // человека не изменится.
 
 import type { Express, NextFunction, Request, Response, Router } from 'express';
+import { t } from '@avateam/shared';
 
 /**
  * Номер записи: положительное целое без ведущего нуля.
@@ -43,7 +44,7 @@ export function registerIdParams(app: Express | Router): void {
       // Слово — значит мы не на том маршруте: уступаем дорогу следующему.
       if (WORD_RE.test(raw)) { next('route'); return; }
       res.status(400).json({
-        error: `Некорректный ${name}: «${raw.slice(0, 40)}» — нужен положительный целый номер`,
+        error: t('Некорректный {v0}: «{v1}» — нужен положительный целый номер', { v0: name, v1: raw.slice(0, 40) }),
       });
     });
   }

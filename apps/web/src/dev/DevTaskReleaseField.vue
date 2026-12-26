@@ -8,6 +8,7 @@ import { Flag } from '@/components/icons';
 import { toast } from '@/components/ui/sonner';
 import DevSelect from './DevSelect.vue';
 import { releaseOption } from './product-release';
+import { t } from '@/i18n';
 
 const props = defineProps<{ recordId: number }>();
 const emit = defineEmits<{ (e: 'changed'): void }>();
@@ -32,7 +33,7 @@ const editable = computed(() => info.value?.canChange === true && !release.value
 const unlisted = computed(() => release.value !== null && !info.value!.choices.some((c) => c.id === release.value!.id));
 
 const releaseOptions = computed<Array<{ value: number | null; label: string }>>(() => {
-  const list: Array<{ value: number | null; label: string }> = [{ value: null, label: 'Не выбран' }];
+  const list: Array<{ value: number | null; label: string }> = [{ value: null, label: t('Не выбран') }];
   if (release.value && unlisted.value) {
     list.push({ value: release.value.id, label: releaseOption(release.value) });
   }
@@ -52,7 +53,7 @@ async function pick(next: number | null): Promise<void> {
     await load();
     emit('changed');
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Не удалось изменить релиз');
+    toast.error(err instanceof Error ? err.message : t('Не удалось изменить релиз'));
   } finally {
     saving.value = false;
   }
@@ -61,22 +62,21 @@ async function pick(next: number | null): Promise<void> {
 
 <template>
   <div v-if="info && (release || info.choices.length)" class="flex items-center gap-3" data-test="product-release-row">
-    <span class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground" title="Релиз продукта, в который войдёт задача">
-      <Flag class="size-3.5" /> Релиз продукта
-    </span>
+    <span class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground" :title="t('Релиз продукта, в который войдёт задача')">
+      <Flag class="size-3.5" /> {{ t('Релиз продукта') }} </span>
     <DevSelect
       v-if="editable"
       :model-value="release?.id ?? null"
       :options="releaseOptions"
       :disabled="saving"
-      aria-label="Релиз продукта"
+      :aria-label="t('Релиз продукта')"
       data-test="product-release-select"
       class="h-7 w-auto min-w-0 max-w-full border-transparent bg-transparent px-1.5 text-sm shadow-none hover:border-control"
       @update:model-value="pick"
     />
     <span
       v-else class="min-w-0 truncate text-sm text-muted-foreground" data-test="product-release-text"
-      :title="release?.viaBoard ? 'Задача стоит на доске релиза — убрать её можно там' : undefined"
-    >{{ release ? `${releaseOption(release)}${release.closedAt ? ' · закрыт' : ''}` : '—' }}</span>
+      :title="release?.viaBoard ? t('Задача стоит на доске релиза — убрать её можно там') : undefined"
+    >{{ release ? `${releaseOption(release)}${release.closedAt ? t(' · закрыт') : ''}` : '—' }}</span>
   </div>
 </template>

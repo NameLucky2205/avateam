@@ -3,6 +3,7 @@
  * худшему состоянию оплаты. Координаты — из адреса DaData, без внешних тайлов:
  * сетка широт и долгот и Лена для ориентира, как в макете.
  */
+import { i18n, t } from './i18n/core.js';
 import { PAY_RANK, type InvoicesByCase, type HomeRow, type PayState } from './workflow-home-model.js';
 
 import { invoiceOwners, workflowHomeTotals, type WorkflowHomeMoney } from './workflow-home-money.js';
@@ -18,7 +19,12 @@ export interface MapCity extends WorkflowHomeMoney {
   offMap: boolean;
 }
 
-export const NO_CITY = 'Город не указан';
+export const NO_CITY = i18n('Город не указан');
+
+/** Локализованная подпись города (sentinel NO_CITY сохраняется в данных для сравнения в UI). */
+export function cityDisplayLabel(city: string): string {
+  return city === NO_CITY ? t(NO_CITY) : city;
+}
 
 const median = (values: number[]) => {
   const sorted = [...values].sort((a, b) => a - b);
@@ -105,9 +111,9 @@ export function layoutMap(cities: MapCity[], width = 700, height = 520): MapLayo
   const lonMin = cx - (width / 2) / (k * scale), lonMax = cx + (width / 2) / (k * scale);
 
   const parallels: MapLayout['parallels'] = [];
-  for (let lat = Math.ceil(latMin / 5) * 5; lat <= latMax; lat += 5) parallels.push({ y: y(lat), label: `${lat}° с. ш.` });
+  for (let lat = Math.ceil(latMin / 5) * 5; lat <= latMax; lat += 5) parallels.push({ y: y(lat), label: t('{lat}° с. ш.', { lat }) });
   const meridians: MapLayout['meridians'] = [];
-  for (let lon = Math.ceil(lonMin / 10) * 10; lon <= lonMax; lon += 10) meridians.push({ x: x(lon), label: `${lon}° в. д.` });
+  for (let lon = Math.ceil(lonMin / 10) * 10; lon <= lonMax; lon += 10) meridians.push({ x: x(lon), label: t('{lon}° в. д.', { lon }) });
 
   const mixed = hasMultipleCurrencies(cities);
   const weight = (city: MapCity) => mixed ? city.n : Math.max(0, cityValue(city, 'sum'));

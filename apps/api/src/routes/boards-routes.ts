@@ -1,4 +1,4 @@
-import { MAX_RETURN_NOTE_LEN, taskReturnReasonSchema } from '@avateam/shared';
+import { MAX_RETURN_NOTE_LEN, taskReturnReasonSchema, t } from '@avateam/shared';
 import express from 'express';
 import { z } from 'zod';
 import { requireRole, viewerOf } from '../auth/middleware.js';
@@ -109,25 +109,25 @@ boardsRouter.patch('/boards/:id', wrap(async (req, res) => {
 
 boardsRouter.delete('/boards/:id', wrap(async (req, res) => {
   const ok = await deleteBoard(Number(req.params.id), viewerOf(req));
-  if (!ok) return res.status(404).json({ error: 'Доска не найдена' });
+  if (!ok) return res.status(404).json({ error: t('Доска не найдена') });
   res.json({ ok: true });
 }));
 
 boardsRouter.get('/boards/:id/cards', wrap(async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: 'Доска не найдена' }); return; }
+  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: t('Доска не найдена') }); return; }
   res.json(await boardCards(id, viewerOf(req), taskViewQuerySchema.parse(req.query)));
 }));
 
 boardsRouter.get('/boards/:id/transitions', wrap(async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: 'Доска не найдена' }); return; }
+  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: t('Доска не найдена') }); return; }
   res.json(await boardTransitions(id, viewerOf(req)));
 }));
 
 boardsRouter.get('/boards/:id/candidates', wrap(async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: 'Доска не найдена' }); return; }
+  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: t('Доска не найдена') }); return; }
   const q = String(req.query.q ?? '').slice(0, 100);
   await assertBoardAccess(id, viewerOf(req));
   if (q.trim().length < 2) { res.json([]); return; }
@@ -138,14 +138,14 @@ boardsRouter.delete('/boards/:id/cards/:recordId', wrap(async (req, res) => {
   const boardId = Number(req.params.id);
   const recordId = Number(req.params.recordId);
   if (!Number.isInteger(boardId) || !Number.isInteger(recordId)) {
-    res.status(404).json({ error: 'Карточка не найдена' }); return;
+    res.status(404).json({ error: t('Карточка не найдена') }); return;
   }
   if (!(await getRecord(recordId, viewerOf(req)))) {
-    res.status(404).json({ error: 'Карточка не найдена' }); return;
+    res.status(404).json({ error: t('Карточка не найдена') }); return;
   }
   await assertMayChangeTask(recordId, req.auth!.userId);
   const result = await removeCard(boardId, recordId, req.auth!.userId, viewerOf(req));
-  if (!result.removed) { res.status(404).json({ error: 'Карточка не найдена' }); return; }
+  if (!result.removed) { res.status(404).json({ error: t('Карточка не найдена') }); return; }
   // keptProject — проект закрытой доски, оставленный задаче: интерфейс
   // говорит об этом вслух, а не меняет проект молча (жучок №158).
   res.json({ ok: true, keptProject: result.keptProject });
@@ -164,10 +164,10 @@ const columnPatchSchema = z.object({
 
 boardsRouter.patch('/boards/columns/:id', wrap(async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: 'Колонка не найдена' }); return; }
+  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: t('Колонка не найдена') }); return; }
   await assertColumnManage(id, viewerOf(req));
   const ok = await updateColumn(id, columnPatchSchema.parse(req.body), viewerOf(req));
-  if (!ok) { res.status(404).json({ error: 'Колонка не найдена' }); return; }
+  if (!ok) { res.status(404).json({ error: t('Колонка не найдена') }); return; }
   res.json({ ok: true });
 }));
 
@@ -179,7 +179,7 @@ const columnOrderSchema = z.object({
 
 boardsRouter.patch('/boards/:id/columns/order', wrap(async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: 'Доска не найдена' }); return; }
+  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: t('Доска не найдена') }); return; }
   await assertBoardManage(id, viewerOf(req));
   const { columnIds } = columnOrderSchema.parse(req.body);
   res.json({ columns: await reorderColumns(id, columnIds, viewerOf(req)) });
@@ -214,7 +214,7 @@ boardsRouter.get('/boards/task-list', wrap(async (req, res) => {
 
 boardsRouter.get('/boards/:id/summary', wrap(async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: 'Доска не найдена' }); return; }
+  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: t('Доска не найдена') }); return; }
   res.json(await boardSummary(id, viewerOf(req), taskViewQuerySchema.parse(req.query)));
 }));
 
@@ -222,14 +222,14 @@ const estimateSchema = z.object({ points: z.number().min(0).max(999).nullable() 
 
 boardsRouter.patch('/boards/cards/:recordId/estimate', wrap(async (req, res) => {
   const recordId = Number(req.params.recordId);
-  if (!Number.isInteger(recordId) || recordId <= 0) { res.status(404).json({ error: 'Задача не найдена' }); return; }
+  if (!Number.isInteger(recordId) || recordId <= 0) { res.status(404).json({ error: t('Задача не найдена') }); return; }
   if (!(await getRecord(recordId, viewerOf(req)))) {
-    res.status(404).json({ error: 'Задача не найдена' }); return;
+    res.status(404).json({ error: t('Задача не найдена') }); return;
   }
   await assertMayChangeTask(recordId, req.auth!.userId);
   const { points } = estimateSchema.parse(req.body);
   const ok = await setEstimate(recordId, points, viewerOf(req));
-  if (!ok) { res.status(404).json({ error: 'Задача не найдена' }); return; }
+  if (!ok) { res.status(404).json({ error: t('Задача не найдена') }); return; }
   res.json({ ok: true });
 }));
 
@@ -245,7 +245,7 @@ boardsRouter.get('/boards/results', wrap(async (req, res) => {
 // кто сколько сделал). Только для сотрудников: это внутренние показатели
 // работы, клиенту в аккаунте они не адресованы.
 boardsRouter.get('/projects/analytics', wrap(async (req, res) => {
-  if (!viewerOf(req).isStaff) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (!viewerOf(req).isStaff) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const rawWeeks = req.query.weeks;
   const weeks = rawWeeks === undefined || rawWeeks === '' ? undefined : positiveIntParam.parse(rawWeeks);
   res.json(await projectRows(weeks, viewerOf(req)));
@@ -253,13 +253,13 @@ boardsRouter.get('/projects/analytics', wrap(async (req, res) => {
 
 boardsRouter.get('/projects/:id/analytics', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (!viewer.isStaff) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (!viewer.isStaff) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: 'Проект не найден' }); return; }
+  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: t('Проект не найден') }); return; }
   const rawWeeks = req.query.weeks;
   const weeks = rawWeeks === undefined || rawWeeks === '' ? undefined : positiveIntParam.parse(rawWeeks);
   const detail = await projectDetail(id, weeks, viewer);
-  if (!detail) { res.status(404).json({ error: 'Проект не найден' }); return; }
+  if (!detail) { res.status(404).json({ error: t('Проект не найден') }); return; }
   const rights = await rightsOfViewer(id, viewer);
   res.json({ ...detail, canCreateDocument: rights?.edit === true });
 }));
@@ -268,12 +268,12 @@ boardsRouter.get('/projects/:id/analytics', wrap(async (req, res) => {
 // Читают сотрудники, видящие проект; меняет тот, кто вправе править проект.
 boardsRouter.get('/projects/:id/code', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (!viewer.isStaff) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (!viewer.isStaff) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: 'Проект не найден' }); return; }
+  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: t('Проект не найден') }); return; }
   await assertProjectAccess(id, viewer);
   const rights = await rightsOfViewer(id, viewer);
-  if (!rights) { res.status(404).json({ error: 'Проект не найден' }); return; }
+  if (!rights) { res.status(404).json({ error: t('Проект не найден') }); return; }
   const [code, options] = await Promise.all([getProjectCode(id, viewer), projectRepoOptions()]);
   // Проекту без ключа предлагаем ключ из названия — подставить его решает человек.
   const suggestedTaskKey = code.taskKey || rights.edit !== true ? null : await suggestKeyForProject(id);
@@ -282,13 +282,13 @@ boardsRouter.get('/projects/:id/code', wrap(async (req, res) => {
 
 boardsRouter.put('/projects/:id/code', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (!viewer.isStaff) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (!viewer.isStaff) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: 'Проект не найден' }); return; }
+  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: t('Проект не найден') }); return; }
   await assertProjectAccess(id, viewer);
   const rights = await rightsOfViewer(id, viewer);
-  if (!rights) { res.status(404).json({ error: 'Проект не найден' }); return; }
-  if (!rights.edit) { res.status(403).json({ error: 'Нет права менять проект' }); return; }
+  if (!rights) { res.status(404).json({ error: t('Проект не найден') }); return; }
+  if (!rights.edit) { res.status(403).json({ error: t('Нет права менять проект') }); return; }
   // Вложить можно только в проект, который человек сам видит.
   const parentId = (req.body as { parentId?: unknown } | null)?.parentId;
   if (typeof parentId === 'number' && Number.isSafeInteger(parentId) && parentId > 0) {
@@ -314,12 +314,12 @@ async function deploySchemeView(id: number, viewer: Viewer, canManage: boolean) 
 
 boardsRouter.get('/projects/:id/deploy-scheme', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (!viewer.isStaff) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (!viewer.isStaff) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: 'Проект не найден' }); return; }
+  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: t('Проект не найден') }); return; }
   await assertProjectAccess(id, viewer);
   const rights = await rightsOfViewer(id, viewer);
-  if (!rights) { res.status(404).json({ error: 'Проект не найден' }); return; }
+  if (!rights) { res.status(404).json({ error: t('Проект не найден') }); return; }
   res.json(await deploySchemeView(id, viewer, rights.edit === true));
 }));
 
@@ -348,7 +348,7 @@ boardsRouter.get('/projects/:id/deploy-scheme/impact', wrap(async (req, res) => 
   const raw = req.query.parentId;
   const parentId = raw === undefined ? undefined : raw === '' ? null : Number(raw);
   if (parentId != null) {
-    if (!Number.isSafeInteger(parentId) || parentId <= 0) { res.status(400).json({ error: 'Неверный родительский проект' }); return; }
+    if (!Number.isSafeInteger(parentId) || parentId <= 0) { res.status(400).json({ error: t('Неверный родительский проект') }); return; }
     await assertProjectAccess(parentId, viewer);
   }
   res.json(await schemeImpact(id, viewer, parentId));
@@ -358,18 +358,18 @@ boardsRouter.get('/projects/:id/deploy-scheme/impact', wrap(async (req, res) => 
 // менять проект, а команду и доступ по-прежнему ведут маршруты /records/:id/assignees.
 boardsRouter.get('/projects/my-roles', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (!viewer.isStaff) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (!viewer.isStaff) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   res.json(await myProjectRoles(viewer));
 }));
 
 boardsRouter.get('/projects/:id/members', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (!viewer.isStaff) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (!viewer.isStaff) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: 'Проект не найден' }); return; }
+  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: t('Проект не найден') }); return; }
   await assertProjectAccess(id, viewer);
   const rights = await rightsOfViewer(id, viewer);
-  if (!rights) { res.status(404).json({ error: 'Проект не найден' }); return; }
+  if (!rights) { res.status(404).json({ error: t('Проект не найден') }); return; }
   res.json({ members: await projectMembers(id), canManage: rights.edit === true });
 }));
 
@@ -377,17 +377,17 @@ boardsRouter.put('/projects/:id/members/:userId/roles', wrap(async (req, res) =>
   const id = await projectToManage(req, res);
   if (id == null) return;
   const userId = Number(req.params.userId);
-  if (!Number.isInteger(userId) || userId <= 0) { res.status(404).json({ error: 'Сотрудник не найден' }); return; }
+  if (!Number.isInteger(userId) || userId <= 0) { res.status(404).json({ error: t('Сотрудник не найден') }); return; }
   res.json({ members: await saveMemberRoles(id, userId, req.body, viewerOf(req).userId), canManage: true });
 }));
 
 // Логотип проекта (GitLab #372). Смотреть — кто видит проект; менять — кто вправе менять проект.
 boardsRouter.get('/projects/:id/logo', wrap(async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: 'Логотип не найден' }); return; }
+  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: t('Логотип не найден') }); return; }
   await assertProjectAccess(id, viewerOf(req));
   const data = await getProjectLogo(id);
-  if (!data) { res.status(404).json({ error: 'Логотип не найден' }); return; }
+  if (!data) { res.status(404).json({ error: t('Логотип не найден') }); return; }
   res.set({
     'Content-Type': 'image/jpeg', 'Content-Length': String(data.length),
     'X-Content-Type-Options': 'nosniff', 'Cache-Control': 'private, no-store',
@@ -398,13 +398,13 @@ boardsRouter.get('/projects/:id/logo', wrap(async (req, res) => {
 /** Право менять проект — то же, что у его настроек. Возвращает номер проекта или null, если уже ответили. */
 async function projectToManage(req: express.Request, res: express.Response): Promise<number | null> {
   const viewer = viewerOf(req);
-  if (!viewer.isStaff) { res.status(403).json({ error: 'Доступно сотрудникам' }); return null; }
+  if (!viewer.isStaff) { res.status(403).json({ error: t('Доступно сотрудникам') }); return null; }
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: 'Проект не найден' }); return null; }
+  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: t('Проект не найден') }); return null; }
   await assertProjectAccess(id, viewer);
   const rights = await rightsOfViewer(id, viewer);
-  if (!rights) { res.status(404).json({ error: 'Проект не найден' }); return null; }
-  if (!rights.edit) { res.status(403).json({ error: 'Нет права менять проект' }); return null; }
+  if (!rights) { res.status(404).json({ error: t('Проект не найден') }); return null; }
+  if (!rights.edit) { res.status(403).json({ error: t('Нет права менять проект') }); return null; }
   return id;
 }
 
@@ -433,13 +433,13 @@ boardsRouter.delete('/projects/:id/logo', wrap(async (req, res) => {
 // Удалить можно только пустой проект: с задачами — в архив (правило владельца, GitLab #372).
 boardsRouter.delete('/projects/:id', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (!viewer.isStaff) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (!viewer.isStaff) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: 'Проект не найден' }); return; }
+  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: t('Проект не найден') }); return; }
   await assertProjectAccess(id, viewer);
   const rights = await rightsOfViewer(id, viewer);
-  if (!rights) { res.status(404).json({ error: 'Проект не найден' }); return; }
-  if (!rights.edit) { res.status(403).json({ error: 'Нет права менять проект' }); return; }
+  if (!rights) { res.status(404).json({ error: t('Проект не найден') }); return; }
+  if (!rights.edit) { res.status(403).json({ error: t('Нет права менять проект') }); return; }
   res.json({ ok: true, ...(await deleteEmptyProject(id, viewer)) });
 }));
 
@@ -454,9 +454,9 @@ boardsRouter.post('/projects/:id/sync-issues', wrap(async (req, res) => {
 // Не аналитика, а поле карточки — доступно всем, кто видит проект.
 boardsRouter.get('/projects/:id/progress', wrap(async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: 'Проект не найден' }); return; }
+  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: t('Проект не найден') }); return; }
   const progress = await projectTaskProgress(id, viewerOf(req));
-  if (!progress) { res.status(404).json({ error: 'Проект не найден' }); return; }
+  if (!progress) { res.status(404).json({ error: t('Проект не найден') }); return; }
   res.json(progress);
 }));
 
@@ -509,7 +509,7 @@ boardsRouter.post('/boards/unarchive', wrap(async (req, res) => {
 
 boardsRouter.post('/boards/:id/close', wrap(async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: 'Доска не найдена' }); return; }
+  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: t('Доска не найдена') }); return; }
   await assertBoardManage(id, viewerOf(req));
   const { carryToBoardId, carryoverBoardId, carryoverRelease, carryoverReleaseId, forceLeaveOpen, goalAchieved, decisions } = closeSchema.parse(req.body ?? {});
   const targetBoardId = carryoverBoardId ?? carryToBoardId ?? null;
@@ -554,7 +554,7 @@ const columnCreateSchema = z.object({
 
 boardsRouter.post('/boards/:id/columns', wrap(async (req, res) => {
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: 'Доска не найдена' }); return; }
+  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: t('Доска не найдена') }); return; }
   await assertBoardManage(id, viewerOf(req));
   const { name, stage } = columnCreateSchema.parse(req.body);
   res.status(201).json(await createColumn(id, name, stage, viewerOf(req)));
@@ -566,13 +566,13 @@ boardsRouter.delete('/boards/:id/columns/:columnId', wrap(async (req, res) => {
   const boardId = Number(req.params.id);
   const columnId = Number(req.params.columnId);
   if (!Number.isInteger(boardId) || !Number.isInteger(columnId)) {
-    res.status(404).json({ error: 'Колонка не найдена' }); return;
+    res.status(404).json({ error: t('Колонка не найдена') }); return;
   }
   await assertColumnManage(columnId, viewerOf(req), boardId);
   const moveToRaw = req.query.moveTo;
   const moveTo = moveToRaw != null && String(moveToRaw).length > 0 ? Number(moveToRaw) : null;
   if (moveTo != null && !Number.isInteger(moveTo)) {
-    res.status(400).json({ error: 'Неверная колонка для переноса' }); return;
+    res.status(400).json({ error: t('Неверная колонка для переноса') }); return;
   }
   res.json(await deleteColumn(boardId, columnId, moveTo, viewerOf(req)));
 }));
@@ -597,7 +597,7 @@ boardsRouter.post('/boards/move', wrap(async (req, res) => {
   // становиться обходным путём к чужим задачам.
   const record = await getRecord(recordId, viewerOf(req));
   if (!record) {
-    return res.status(404).json({ error: 'Запись не найдена' });
+    return res.status(404).json({ error: t('Запись не найдена') });
   }
   await assertMayChangeTask(recordId, req.auth!.userId);
   // Обращение ведут его исполнитель и owner/admin (helpdesk/rights.ts): перенос
@@ -615,7 +615,7 @@ boardsRouter.post('/boards/move', wrap(async (req, res) => {
       )).rows[0]?.typeKey ?? null);
   if (typeKey !== 'task') {
     return res.status(400).json({
-      error: 'На доску разработки можно добавлять только задачи. Для передачи обращения используйте «В разработку».',
+      error: t('На доску разработки можно добавлять только задачи. Для передачи обращения используйте «В разработку».'),
     });
   }
 

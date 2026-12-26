@@ -18,6 +18,7 @@ import type { Role } from '../auth';
 import { mayHandleTicket } from './ticket-contact';
 import { canTakeFromList } from './ticket-list';
 import { CLOSED_TICKET_STATUSES } from './ticket-queue';
+import { t, tp } from '@/i18n';
 
 export interface BulkTakeFailure { id: number; reason: string }
 export interface BulkTakeResult { taken: number[]; failed: BulkTakeFailure[]; warnings?: BulkTakeFailure[] }
@@ -55,12 +56,12 @@ async function eachTicket(
 
 /** Берёт по одному; отказ одного не останавливает остальные. */
 export function takeTickets(ids: readonly number[], take: (id: number) => Promise<unknown>): Promise<BulkTakeResult> {
-  return eachTicket(ids, take, 'Не удалось взять обращение');
+  return eachTicket(ids, take, t('Не удалось взять обращение'));
 }
 
 /** Закрывает как спам по одному (POST /records/:id/spam, helpdesk/spam.ts). */
 export function spamTickets(ids: readonly number[], spam: (id: number) => Promise<unknown>): Promise<BulkTakeResult> {
-  return eachTicket(ids, spam, 'Не удалось закрыть как спам');
+  return eachTicket(ids, spam, t('Не удалось закрыть как спам'));
 }
 
 interface SpamActor { id: number; role: Role; isStaff?: boolean }
@@ -79,16 +80,12 @@ export function spamableIds(
 }
 
 export function ticketsWord(n: number): string {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return 'обращение';
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'обращения';
-  return 'обращений';
+  return tp(n, ['обращение', 'обращения', 'обращений'], ['ticket', 'tickets']);
 }
 
 /** «из 2 обращений»: после «из» — родительный падеж, у 2–4 он тоже «обращений». */
 function ofTicketsWord(n: number): string {
-  return n % 10 === 1 && n % 100 !== 11 ? 'обращения' : 'обращений';
+  return tp(n, ['обращения', 'обращений', 'обращений'], ['ticket', 'tickets']);
 }
 
 interface SummaryTitles { all(n: number): string; some(done: number, total: number): string; none(total: number): string }
@@ -97,9 +94,9 @@ function summarize(result: BulkTakeResult, titles: SummaryTitles): BulkTakeSumma
   const total = result.taken.length + result.failed.length;
   const issues = [...result.failed, ...(result.warnings ?? [])];
   const reasons = issues.slice(0, MAX_REASONS).map((f) => `№${f.id}: ${f.reason}`);
-  if (issues.length > MAX_REASONS) reasons.push(`и ещё ${issues.length - MAX_REASONS}`);
+  if (issues.length > MAX_REASONS) reasons.push(t('и ещё {v0}', { v0: issues.length - MAX_REASONS }));
   if (result.warnings?.length) {
-    return { level: 'warning', title: `Назначено вам ${result.taken.length} из ${total}. Без перехода в работу — ${result.warnings.length}`, reasons };
+    return { level: 'warning', title: t('Назначено вам {v0} из {v1}. Без перехода в работу — {v2}', { v0: result.taken.length, v1: total, v2: result.warnings.length }), reasons };
   }
   if (!result.failed.length) return { level: 'success', title: titles.all(result.taken.length), reasons };
   if (!result.taken.length) return { level: 'error', title: titles.none(total), reasons };
@@ -109,17 +106,17 @@ function summarize(result: BulkTakeResult, titles: SummaryTitles): BulkTakeSumma
 /** Итог одним уведомлением: сколько взято и почему не взялись остальные. */
 export function bulkTakeSummary(result: BulkTakeResult): BulkTakeSummary {
   return summarize(result, {
-    all: (n) => `Взято ${n} ${ticketsWord(n)}`,
-    some: (done, total) => `Взято ${done} из ${total} ${ofTicketsWord(total)}`,
-    none: (total) => `Не удалось взять ${total} ${ticketsWord(total)}`,
+    all: (n) => t('Взято {v0} {v1}', { v0: n, v1: ticketsWord(n) }),
+    some: (done, total) => t('Взято {v0} из {v1} {v2}', { v0: done, v1: total, v2: ofTicketsWord(total) }),
+    none: (total) => t('Не удалось взять {v0} {v1}', { v0: total, v1: ticketsWord(total) }),
   });
 }
 
 /** Итог «Спам N»: сколько закрыто и почему не закрылись остальные. */
 export function bulkSpamSummary(result: BulkTakeResult): BulkTakeSummary {
   return summarize(result, {
-    all: (n) => `Закрыто как спам: ${n} ${ticketsWord(n)}`,
-    some: (done, total) => `Закрыто как спам: ${done} из ${total} ${ofTicketsWord(total)}`,
-    none: (total) => `Не удалось закрыть как спам ${total} ${ticketsWord(total)}`,
+    all: (n) => t('Закрыто как спам: {v0} {v1}', { v0: n, v1: ticketsWord(n) }),
+    some: (done, total) => t('Закрыто как спам: {v0} из {v1} {v2}', { v0: done, v1: total, v2: ofTicketsWord(total) }),
+    none: (total) => t('Не удалось закрыть как спам {v0} {v1}', { v0: total, v1: ticketsWord(total) }),
   });
 }

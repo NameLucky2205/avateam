@@ -3,6 +3,7 @@ import {ref,watch,onBeforeUnmount} from 'vue';
 import {api} from '../api';
 import {Button} from '@/components/ui/button';
 import {Input} from '@/components/ui/input';
+import { t } from '@/i18n';
 const props=defineProps<{modelValue:number|null; title?:string|null}>();
 const emit=defineEmits<{ 'update:modelValue':[value:number|null]; 'update:title':[value:string|null] }>();
 const query=ref('');
@@ -38,9 +39,9 @@ onBeforeUnmount(()=>{if(timer)clearTimeout(timer);sequence++;});
         size="xs"
         class="h-auto px-1.5 py-0.5 text-xs font-normal text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)]"
         @click="clear"
-      >Убрать</Button>
+      >{{ t('Убрать') }}</Button>
     </div>
-    <Input v-model="query" placeholder="Организация или ИП: название, ИНН" />
+    <Input v-model="query" :placeholder="t('Организация или ИП: название, ИНН')" />
     <Button
       v-for="hit in hits"
       :key="hit.id"

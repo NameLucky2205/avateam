@@ -1,5 +1,6 @@
 // Справочники и пресет таблицы правил «событие MR → статус» в настройках доски (GitLab #355).
 import type { BoardColumn, GitMrRule, GitMrRuleEvent } from '../api';
+import { i18n, t } from '@/i18n';
 
 export interface TaskStatusOption {
   key: string;
@@ -7,17 +8,17 @@ export interface TaskStatusOption {
 }
 
 export const GIT_MR_EVENT_OPTIONS: ReadonlyArray<{ value: GitMrRuleEvent; label: string }> = [
-  { value: 'draft', label: 'Черновик' },
-  { value: 'opened', label: 'Открыт' },
-  { value: 'merged', label: 'Влит' },
+  { value: 'draft', label: i18n('Черновик') },
+  { value: 'opened', label: i18n('Открыт') },
+  { value: 'merged', label: i18n('Влит') },
 ];
 
 export const DEFAULT_TASK_STATUS_OPTIONS: readonly TaskStatusOption[] = [
-  { key: 'new', name: 'Новая' },
-  { key: 'in_progress', name: 'В работе' },
-  { key: 'review', name: 'На проверке' },
-  { key: 'done', name: 'Выполнена' },
-  { key: 'cancelled', name: 'Отменена' },
+  { key: 'new', name: i18n('Новая') },
+  { key: 'in_progress', name: i18n('В работе') },
+  { key: 'review', name: i18n('На проверке') },
+  { key: 'done', name: i18n('Выполнена') },
+  { key: 'cancelled', name: i18n('Отменена') },
 ];
 
 /** Пресет кнопки «Стандартные: staging → На проверке, main → Выполнена». */
@@ -35,8 +36,10 @@ export function mergeTaskStatusOptions(
   rules: readonly GitMrRule[] | null = null,
 ): TaskStatusOption[] {
   const seen = new Map<string, TaskStatusOption>();
-  for (const s of base.length ? base : DEFAULT_TASK_STATUS_OPTIONS) {
-    if (!seen.has(s.key)) seen.set(s.key, { key: s.key, name: s.name });
+  const source = base.length ? base : DEFAULT_TASK_STATUS_OPTIONS;
+  const translateDefaults = !base.length;
+  for (const s of source) {
+    if (!seen.has(s.key)) seen.set(s.key, { key: s.key, name: translateDefaults ? t(s.name) : s.name });
   }
   for (const col of columns) {
     if (col.statusKey && !seen.has(col.statusKey)) {

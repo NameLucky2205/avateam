@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 // Клиентская проверка допустимости смены статуса по графу переходов типа объекта (#244).
 // Повторяет правило сервера (apps/api/src/records/status.ts):
 //   - пустой граф → разрешены любые переходы;
@@ -61,7 +62,7 @@ export function forbiddenTransitionMessage(
   reason?: 'process' | 'role',
 ): string {
   if (reason === 'role') {
-    return `Переход из «${fromLabel}» в «${toLabel}» недоступен вашей роли`;
+    return t('Переход из «{v0}» в «{v1}» недоступен вашей роли', { v0: fromLabel, v1: toLabel });
   }
-  return `Переход из «${fromLabel}» в «${toLabel}» запрещён правилами процесса`;
+  return t('Переход из «{v0}» в «{v1}» запрещён правилами процесса', { v0: fromLabel, v1: toLabel });
 }

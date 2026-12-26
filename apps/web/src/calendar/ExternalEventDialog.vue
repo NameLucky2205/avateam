@@ -14,6 +14,7 @@ import { CalendarDays, MapPin, Link2, ExternalLink } from '@/components/icons';
 import type { CalendarEvent } from '../api';
 import { calendarEventDayKey } from './calendar-layout';
 import { calendarTimeZone } from './calendar-timezone';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   open: boolean;
@@ -37,7 +38,7 @@ function when(): string {
   if (!ev) return '';
   const start = new Date(ev.startAt);
   const timeZone = calendarTimeZone.value;
-  if (ev.allDay) return `${start.toLocaleDateString('ru', { timeZone, day: 'numeric', month: 'long' })}, весь день`;
+  if (ev.allDay) return t('{v0}, весь день', { v0: start.toLocaleDateString('ru', { timeZone, day: 'numeric', month: 'long' }) });
   const from = start.toLocaleString('ru', { ...DATE_FMT, timeZone });
   if (!ev.endAt) return from;
   const end = new Date(ev.endAt);
@@ -66,10 +67,7 @@ const meetingLink = computed<string | null>(() => {
           ></span>
           <span class="min-w-0 break-words">{{ event.title }}</span>
         </DialogTitle>
-        <DialogDescription>
-          Событие внешнего календаря{{ calendarName ? ` «${calendarName}»` : '' }} — здесь только для чтения.
-          Правки делаются в самом календаре.
-        </DialogDescription>
+        <DialogDescription> {{ t('Событие внешнего календаря') }}{{ calendarName ? ` «${calendarName}»` : '' }} {{ t('— здесь только для чтения. Правки делаются в самом календаре.') }} </DialogDescription>
       </DialogHeader>
 
       <div class="flex flex-col gap-3 text-sm">
@@ -89,13 +87,13 @@ const meetingLink = computed<string | null>(() => {
           class="inline-flex items-center gap-2 text-primary underline-offset-2 hover:underline"
         >
           <Link2 class="size-4 shrink-0" />
-          <span class="min-w-0 truncate">Открыть встречу</span>
+          <span class="min-w-0 truncate">{{ t('Открыть встречу') }}</span>
           <ExternalLink class="size-3.5 shrink-0 opacity-70" />
         </a>
       </div>
 
       <DialogFooter>
-        <Button variant="outline" @click="openProxy = false">Закрыть</Button>
+        <Button variant="outline" @click="openProxy = false">{{ t('Закрыть') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

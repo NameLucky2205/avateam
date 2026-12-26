@@ -23,6 +23,7 @@
 import type pg from 'pg';
 import { emit } from '../events.js';
 import { projectVisibilitySql } from './project-access.js';
+import { t } from '@avateam/shared';
 
 /** Статус записи в момент постановки на доску. */
 export interface PlacedTaskStatus {
@@ -76,7 +77,7 @@ export function closedTaskConflict(
     ? `Положите её в колонку «${matchingColumnName}» или подтвердите возврат в работу.`
     : 'Подтвердите возврат в работу или оставьте задачу вне этой доски.';
   return Object.assign(
-    new Error(`Задача «${status}»: в колонке «${columnName}» она вернётся в работу. ${where}`),
+    new Error(t('Задача «{v0}»: в колонке «{v1}» она вернётся в работу. {v2}', { v0: status, v1: columnName, v2: where })),
     { status: 409, code: CLOSED_TASK_CODE },
   );
 }

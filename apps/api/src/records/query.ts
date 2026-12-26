@@ -21,6 +21,7 @@ import {
 } from './scope.js';
 import { assigneesOfMany } from './assignees.js';
 import { addTicketReplyAccess } from '../helpdesk/reply-access.js';
+import { t } from '@avateam/shared';
 
 export async function listRecords(
   objectTypeKey: string,
@@ -215,7 +216,7 @@ export async function buildSearchWhere(
      * полной базе, и отличить сбой от честной пустоты было невозможно. Ровно
      * так выглядели однократные «0 записей» в списке сделок.
      */
-    if (!ot) throw Object.assign(new Error(`Тип объекта «${opts.objectTypeKey}» не найден`), { status: 404 });
+    if (!ot) throw Object.assign(new Error(t('Тип объекта «{v0}» не найден', { v0: opts.objectTypeKey })), { status: 404 });
     if (viewer.role === 'member' && !(await can(ot.id, 'member', 'view'))) return null;
     params.push(ot.id);
     where.push(`r.object_type_id=$${params.length}`);
@@ -326,7 +327,7 @@ export async function countRecordsByBuckets(viewer: Viewer, opts: CountOpts): Pr
 async function countRecordsByBucketsInPermissionContext(viewer: Viewer, opts: CountOpts): Promise<CountResult> {
   const names = Object.keys(opts.buckets ?? {});
   if (names.length > MAX_BUCKETS) {
-    throw Object.assign(new Error(`Слишком много корзин (максимум ${MAX_BUCKETS})`), { status: 400 });
+    throw Object.assign(new Error(t('Слишком много корзин (максимум {v0})', { v0: MAX_BUCKETS })), { status: 400 });
   }
   const empty: CountResult = {
     counts: Object.fromEntries(names.map((n) => [n, 0])),

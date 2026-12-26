@@ -1,3 +1,4 @@
+import { i18n, intlLocale, t } from '@/i18n';
 // Фронтовые утилиты COMPOSITE-полей: типы значений, проверка типа, форматирование
 // и пустые значения. Чистые функции без any. Источник правды по схемам/ключам —
 // пакет @avateam/shared (./composite-fields там же), здесь — UI-ориентированные
@@ -73,33 +74,33 @@ export interface CompositeSubfieldUi {
 
 const SUBFIELDS: Readonly<Record<CompositeFieldType, ReadonlyArray<CompositeSubfieldUi>>> = {
   address: [
-    { key: 'street', label: 'Улица', kind: 'string' },
-    { key: 'city', label: 'Город', kind: 'string' },
-    { key: 'region', label: 'Регион', kind: 'string' },
-    { key: 'postcode', label: 'Индекс', kind: 'string' },
-    { key: 'country', label: 'Страна', kind: 'string' }
+    { key: 'street', label: i18n('Улица'), kind: 'string' },
+    { key: 'city', label: i18n('Город'), kind: 'string' },
+    { key: 'region', label: i18n('Регион'), kind: 'string' },
+    { key: 'postcode', label: i18n('Индекс'), kind: 'string' },
+    { key: 'country', label: i18n('Страна'), kind: 'string' }
   ],
   currency: [
-    { key: 'amount', label: 'Сумма', kind: 'number' },
-    { key: 'code', label: 'Валюта', kind: 'string' }
+    { key: 'amount', label: i18n('Сумма'), kind: 'number' },
+    { key: 'code', label: i18n('Валюта'), kind: 'string' }
   ],
   phone_field: [
-    { key: 'number', label: 'Номер', kind: 'string' },
-    { key: 'label', label: 'Метка', kind: 'string' }
+    { key: 'number', label: i18n('Номер'), kind: 'string' },
+    { key: 'label', label: i18n('Метка'), kind: 'string' }
   ],
   email_field: [
-    { key: 'address', label: 'Адрес', kind: 'string' },
-    { key: 'label', label: 'Метка', kind: 'string' }
+    { key: 'address', label: i18n('Адрес'), kind: 'string' },
+    { key: 'label', label: i18n('Метка'), kind: 'string' }
   ],
   fullname: [
-    { key: 'first', label: 'Имя', kind: 'string' },
-    { key: 'last', label: 'Фамилия', kind: 'string' }
+    { key: 'first', label: i18n('Имя'), kind: 'string' },
+    { key: 'last', label: i18n('Фамилия'), kind: 'string' }
   ]
 };
 
 /** Подполя составного типа (для рендера набора инпутов). Пустой массив для прочих. */
 export function compositeSubfields(type: string): ReadonlyArray<CompositeSubfieldUi> {
-  return isCompositeType(type) ? SUBFIELDS[type as CompositeFieldType] : [];
+  return isCompositeType(type) ? SUBFIELDS[type as CompositeFieldType].map((f) => ({ ...f, label: t(f.label) })) : [];
 }
 
 // ─── Форматирование значения в строку (для списков/read-only) ─────────────────
@@ -120,14 +121,14 @@ function formatCurrency(value: CurrencyValue): string {
   const code = s(value.code);
   if (amount == null) return code;
   try {
-    return new Intl.NumberFormat('ru-RU', {
+    return new Intl.NumberFormat(intlLocale(), {
       style: 'currency',
       currency: code || 'RUB',
       maximumFractionDigits: 2
     }).format(amount);
   } catch {
     // Неизвестный код валюты — показываем число + код как есть.
-    const num = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(amount);
+    const num = new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 2 }).format(amount);
     return code ? `${num} ${code}` : num;
   }
 }
@@ -180,11 +181,11 @@ export function formatCalc(value: unknown, output?: string): string {
 
   if (typeof value === 'number') {
     if (!Number.isFinite(value)) return '—';
-    return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(value);
+    return new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 2 }).format(value);
   }
 
   if (typeof value === 'boolean') {
-    return value ? 'Да' : 'Нет';
+    return value ? t('Да') : t('Нет');
   }
 
   if (typeof value === 'string') {
@@ -193,13 +194,13 @@ export function formatCalc(value: unknown, output?: string): string {
 
     if (output === 'date') {
       const ms = Date.parse(trimmed);
-      return Number.isFinite(ms) ? new Date(ms).toLocaleDateString('ru-RU') : trimmed;
+      return Number.isFinite(ms) ? new Date(ms).toLocaleDateString(intlLocale()) : trimmed;
     }
 
     if (output === 'number' || output === 'money' || output === 'percentage') {
       const num = Number(trimmed);
       return Number.isFinite(num)
-        ? new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(num)
+        ? new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 2 }).format(num)
         : trimmed;
     }
 

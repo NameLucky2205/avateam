@@ -21,6 +21,7 @@ import {
   Loader2, Trash2, Pencil, Plus, ShieldCheck, RefreshCw, Mail, Star,
   Inbox, Send, PlugZap, LogIn,
 } from '@/components/icons';
+import { t as tr } from '@/i18n';
 
 const boxes = ref<MailMailbox[]>([]);
 const loading = ref(false);
@@ -55,20 +56,20 @@ function hoursSince(iso: string | null): number | null {
  */
 function statusOf(b: MailMailbox): BoxStatus {
   const live = liveCheck.value.get(b.id);
-  if (live === 'ok') return { kind: 'ok', label: 'Подключено' };
-  if (live === 'fail') return { kind: 'fail', label: 'Нет связи' };
-  if (b.lastError) return { kind: 'fail', label: 'Ошибка' };
+  if (live === 'ok') return { kind: 'ok', label: tr('Подключено') };
+  if (live === 'fail') return { kind: 'fail', label: tr('Нет связи') };
+  if (b.lastError) return { kind: 'fail', label: tr('Ошибка') };
 
   const sinceSuccess = hoursSince(b.lastSuccessAt);
   if (b.lastSyncAt && sinceSuccess != null && sinceSuccess > MUTE_HOURS) {
-    return { kind: 'warn', label: `Не отвечает ${Math.floor(sinceSuccess / 24)} дн.` };
+    return { kind: 'warn', label: tr('Не отвечает {v0} дн.', { v0: Math.floor(sinceSuccess / 24) }) };
   }
   const sinceInbound = hoursSince(b.lastInboundAt);
   if (sinceInbound != null && sinceInbound > MUTE_HOURS * 3) {
-    return { kind: 'warn', label: `Писем нет ${Math.floor(sinceInbound / 24)} дн.` };
+    return { kind: 'warn', label: tr('Писем нет {v0} дн.', { v0: Math.floor(sinceInbound / 24) }) };
   }
-  if (b.lastSyncAt) return { kind: 'ok', label: 'Подключено' };
-  return { kind: 'unknown', label: 'Не проверялся' };
+  if (b.lastSyncAt) return { kind: 'ok', label: tr('Подключено') };
+  return { kind: 'unknown', label: tr('Не проверялся') };
 }
 const STATUS_DOT: Record<BoxStatus['kind'], string> = {
   ok: 'bg-status-success-icon',
@@ -90,10 +91,10 @@ async function checkConnection(b: MailMailbox): Promise<void> {
       smtpUseIncoming: b.smtpUseIncoming,
     });
     liveCheck.value = new Map(liveCheck.value).set(b.id, 'ok');
-    toast.success('Связь с сервером есть', { description: `${b.email} — приём и отправка отвечают` });
+    toast.success(tr('Связь с сервером есть'), { description: tr('{v0} — приём и отправка отвечают', { v0: b.email }) });
   } catch (e) {
     liveCheck.value = new Map(liveCheck.value).set(b.id, 'fail');
-    toast.error('Нет связи с сервером', { description: e instanceof Error ? e.message : undefined });
+    toast.error(tr('Нет связи с сервером'), { description: e instanceof Error ? e.message : undefined });
   } finally {
     testingRowId.value = null;
   }
@@ -108,14 +109,14 @@ const teamFeedSaving = ref<number | null>(null);
 async function toggleTeamFeed(b: MailMailbox): Promise<void> {
   if (teamFeedSaving.value != null || b.supportLine) return;
   const next = !b.teamFeed;
-  if (next && !(await confirmAction(`Сделать ${b.email} рабочим ящиком?`, TEAM_FEED_HELP))) return;
+  if (next && !(await confirmAction(tr('Сделать {v0} рабочим ящиком?', { v0: b.email }), TEAM_FEED_HELP))) return;
   teamFeedSaving.value = b.id;
   try {
     await api.mail.setTeamFeed(b.id, next);
     boxes.value = boxes.value.map(x => (x.id === b.id ? { ...x, teamFeed: next } : x));
-    toast.success(next ? 'Ящик рабочий: переписка с клиентами видна команде' : 'Ящик снова личный: коллеги его писем не видят');
+    toast.success(next ? tr('Ящик рабочий: переписка с клиентами видна команде') : tr('Ящик снова личный: коллеги его писем не видят'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось изменить отметку ящика');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось изменить отметку ящика'));
   } finally {
     teamFeedSaving.value = null;
   }
@@ -127,7 +128,7 @@ async function load(): Promise<void> {
   try {
     boxes.value = await api.mail.mailboxes();
   } catch (e) {
-    loadError.value = e instanceof Error ? e.message : 'Не удалось загрузить ящики';
+    loadError.value = e instanceof Error ? e.message : tr('Не удалось загрузить ящики');
   } finally {
     loading.value = false;
   }
@@ -158,31 +159,31 @@ const PROVIDERS: Record<ProviderKey, ProviderPreset> = {
     label: 'Google (Gmail)',
     imapHost: 'imap.gmail.com', imapPort: 993, smtpHost: 'smtp.gmail.com', smtpPort: 465,
     appPassUrl: 'https://myaccount.google.com/apppasswords',
-    hint: 'Google не принимает обычный пароль ящика. Включите двухэтапную аутентификацию и создайте «пароль приложения» — введите его в поле «Пароль».',
+    hint: tr('Google не принимает обычный пароль ящика. Включите двухэтапную аутентификацию и создайте «пароль приложения» — введите его в поле «Пароль».'),
   },
   outlook: {
     label: 'Outlook / Microsoft 365',
     imapHost: 'outlook.office365.com', imapPort: 993, smtpHost: 'smtp.office365.com', smtpPort: 587,
     appPassUrl: 'https://account.live.com/proofs/AppPassword',
-    hint: 'Для личных аккаунтов с двухфакторной защитой создайте «пароль приложения». Для рабочих Microsoft 365 IMAP может быть отключён администратором.',
+    hint: tr('Для личных аккаунтов с двухфакторной защитой создайте «пароль приложения». Для рабочих Microsoft 365 IMAP может быть отключён администратором.'),
   },
   yandex: {
-    label: 'Яндекс',
+    label: tr('Яндекс'),
     imapHost: 'imap.yandex.ru', imapPort: 993, smtpHost: 'smtp.yandex.ru', smtpPort: 465,
     appPassUrl: 'https://id.yandex.ru/security/app-passwords',
-    hint: 'Создайте «пароль приложения» (Почта → IMAP) — обычный пароль Яндекс ID не подойдёт.',
+    hint: tr('Создайте «пароль приложения» (Почта → IMAP) — обычный пароль Яндекс ID не подойдёт.'),
   },
   mailru: {
     label: 'Mail.ru / VK WorkMail',
     imapHost: 'imap.mail.ru', imapPort: 993, smtpHost: 'smtp.mail.ru', smtpPort: 465,
     appPassUrl: 'https://id.mail.ru/security',
-    hint: 'Создайте «пароль для внешних приложений» — обычный пароль не подойдёт.',
+    hint: tr('Создайте «пароль для внешних приложений» — обычный пароль не подойдёт.'),
   },
   beget: {
     label: 'Beget',
     imapHost: 'imap.beget.com', imapPort: 993, smtpHost: 'smtp.beget.com', smtpPort: 465,
   },
-  custom: { label: 'Другой (вручную)' },
+  custom: { label: tr('Другой (вручную)') },
 };
 const PROVIDER_ORDER: readonly ProviderKey[] = ['google', 'outlook', 'yandex', 'mailru', 'beget', 'custom'];
 
@@ -193,7 +194,7 @@ const provider = ref<ProviderKey>('custom');
 const OAUTH_OF: Partial<Record<ProviderKey, { key: string; title: string }>> = {
   google: { key: 'google', title: 'Google' },
   outlook: { key: 'microsoft', title: 'Microsoft' },
-  yandex: { key: 'yandex', title: 'Яндекс' },
+  yandex: { key: 'yandex', title: tr('Яндекс') },
 };
 // Какие провайдеры реально настроены на сервере (есть ключи приложения).
 const oauthConfigured = ref<Record<string, boolean>>({});
@@ -210,7 +211,7 @@ async function connectViaOAuth(): Promise<void> {
   try {
     const { url } = await api.mail.oauthStart(target.key);
     const popup = window.open(url, 'mail-oauth', 'width=540,height=700');
-    if (!popup) { toast.error('Браузер заблокировал всплывающее окно — разрешите popup для этого сайта'); return; }
+    if (!popup) { toast.error(tr('Браузер заблокировал всплывающее окно — разрешите popup для этого сайта')); return; }
     const before = boxes.value.length;
     // Ждём закрытия окна (успех/отмена), затем перечитываем список.
     await new Promise<void>((resolve) => {
@@ -220,9 +221,9 @@ async function connectViaOAuth(): Promise<void> {
       setTimeout(() => { clearInterval(timer); resolve(); }, 3 * 60_000);
     });
     await load();
-    if (boxes.value.length > before) toast.success('Ящик подключён через окно входа', { description: target.title });
+    if (boxes.value.length > before) toast.success(tr('Ящик подключён через окно входа'), { description: target.title });
   } catch (e) {
-    toast.error(`Вход через ${target.title} недоступен`, { description: e instanceof Error ? e.message : undefined });
+    toast.error(tr('Вход через {v0} недоступен', { v0: target.title }), { description: e instanceof Error ? e.message : undefined });
   } finally {
     oauthBusy.value = false;
   }
@@ -282,9 +283,9 @@ async function discoverFolders(): Promise<void> {
   discovering.value = true;
   try {
     discoveredFolders.value = await api.mail.mailboxFolders(editingId.value);
-    toast.success(`Сервер сообщил о ${discoveredFolders.value.length} папках`);
+    toast.success(tr('Сервер сообщил о {v0} папках', { v0: discoveredFolders.value.length }));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось получить папки с сервера');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось получить папки с сервера'));
   } finally {
     discovering.value = false;
   }
@@ -319,9 +320,9 @@ function onOutgoingSsl(v: boolean): void {
 async function onLeaveCopies(v: boolean): Promise<void> {
   if (v) { form.leaveCopies = true; return; }
   const ok = await openConfirmDialog({
-    title: 'Отключить хранение копий на сервере?',
-    message: 'После успешной загрузки в Team ERP письма будут БЕЗВОЗВРАТНО удалены с почтового ящика-источника (режим как у POP3). Копий на сервере не останется.',
-    confirmLabel: 'Отключить', destructive: true,
+    title: tr('Отключить хранение копий на сервере?'),
+    message: tr('После успешной загрузки в Team ERP письма будут БЕЗВОЗВРАТНО удалены с почтового ящика-источника (режим как у POP3). Копий на сервере не останется.'),
+    confirmLabel: tr('Отключить'), destructive: true,
   });
   form.leaveCopies = !ok; // отказ → копии остаются (галочка не снимается)
 }
@@ -375,7 +376,7 @@ async function persist(): Promise<number | null> {
     await load();
     return saved.id;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить ящик');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось сохранить ящик'));
     return null;
   } finally {
     saving.value = false;
@@ -384,7 +385,7 @@ async function persist(): Promise<number | null> {
 
 async function onSave(): Promise<void> {
   const id = await persist();
-  if (id != null) { toast.success('Почтовый ящик сохранён'); resetForm(); }
+  if (id != null) { toast.success(tr('Почтовый ящик сохранён')); resetForm(); }
 }
 
 async function onSaveAndTest(): Promise<void> {
@@ -393,10 +394,10 @@ async function onSaveAndTest(): Promise<void> {
   testing.value = true;
   try {
     await api.mail.testMailbox({ ...buildInput(), id });
-    toast.success('Соединение успешно', { description: `${form.email.trim()} — IMAP + SMTP` });
+    toast.success(tr('Соединение успешно'), { description: `${form.email.trim()} — IMAP + SMTP` });
     resetForm();
   } catch (e) {
-    toast.error('Не удалось подключиться', { description: e instanceof Error ? e.message : undefined });
+    toast.error(tr('Не удалось подключиться'), { description: e instanceof Error ? e.message : undefined });
   } finally {
     testing.value = false;
   }
@@ -409,9 +410,9 @@ async function reclassifyNow(): Promise<void> {
   reclassifying.value = true;
   try {
     const r = await api.mail.reclassify();
-    toast.success(`Разобрано: переложено ${r.changed + r.bulkDemoted} из ${r.scanned} писем`);
+    toast.success(tr('Разобрано: переложено {v0} из {v1} писем', { v0: r.changed + r.bulkDemoted, v1: r.scanned }));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось разобрать письма');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось разобрать письма'));
   } finally {
     reclassifying.value = false;
   }
@@ -422,10 +423,10 @@ async function syncNow(b: MailMailbox): Promise<void> {
   syncingId.value = b.id;
   try {
     const res = await api.mail.syncMailbox(b.id);
-    toast.success(res.inserted > 0 ? `Принято новых писем: ${res.inserted}` : 'Новых писем нет', { description: b.email });
+    toast.success(res.inserted > 0 ? tr('Принято новых писем: {v0}', { v0: res.inserted }) : tr('Новых писем нет'), { description: b.email });
     await load();
   } catch (e) {
-    toast.error('Ошибка синхронизации', { description: e instanceof Error ? e.message : undefined });
+    toast.error(tr('Ошибка синхронизации'), { description: e instanceof Error ? e.message : undefined });
   } finally {
     syncingId.value = null;
   }
@@ -433,15 +434,15 @@ async function syncNow(b: MailMailbox): Promise<void> {
 
 async function removeBox(b: MailMailbox): Promise<void> {
   if (deletingId.value !== null) return;
-  if (!(await confirmAction(`Удалить почтовый ящик «${b.email}»? Приём и отправка для него будут отключены.`, {'effect': 'Подключение почтового ящика будет удалено.', 'scope': 'Приём и отправка писем через выбранное подключение.', 'undo': 'Для возобновления работы подключите ящик заново.'}))) return;
+  if (!(await confirmAction(tr('Удалить почтовый ящик «{v0}»? Приём и отправка для него будут отключены.', { v0: b.email }), {'effect': tr('Подключение почтового ящика будет удалено.'), 'scope': tr('Приём и отправка писем через выбранное подключение.'), 'undo': tr('Для возобновления работы подключите ящик заново.')}))) return;
   deletingId.value = b.id;
   try {
     await api.mail.deleteMailbox(b.id);
-    toast.success(`Ящик «${b.email}» удалён`);
+    toast.success(tr('Ящик «{v0}» удалён', { v0: b.email }));
     if (editingId.value === b.id) resetForm();
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить ящик');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось удалить ящик'));
   } finally {
     deletingId.value = null;
   }
@@ -449,7 +450,7 @@ async function removeBox(b: MailMailbox): Promise<void> {
 
 // Дата с годом, без года — только сегодняшнее время (аудит почты 16.10.2026, M9).
 function fmtSync(iso: string | null): string {
-  if (!iso) return 'ещё не синхронизировался';
+  if (!iso) return tr('ещё не синхронизировался');
   return formatMailMoment(iso);
 }
 
@@ -459,10 +460,10 @@ function fmtSync(iso: string | null): string {
  * «Отправленные» ERP отсюда — человеку важно видеть, что это работает.
  */
 function sentLine(b: MailMailbox): string {
-  if (b.sentFolder === '') return 'Отправленные с сервера не забираются';
-  if (b.sentFolder == null) return 'Папка «Отправленные» определится при синхронизации';
-  const when = b.sentSyncedAt ? `прочитана ${formatMailMoment(b.sentSyncedAt)}` : 'ещё не прочитана';
-  return `Отправленные: ${b.sentFolder} · ${when}`;
+  if (b.sentFolder === '') return tr('Отправленные с сервера не забираются');
+  if (b.sentFolder == null) return tr('Папка «Отправленные» определится при синхронизации');
+  const when = b.sentSyncedAt ? tr('прочитана {v0}', { v0: formatMailMoment(b.sentSyncedAt) }) : tr('ещё не прочитана');
+  return tr('Отправленные: {v0} · {v1}', { v0: b.sentFolder, v1: when });
 }
 
 /** Microsoft через окно входа шлёт письма через Graph — копию в Sent Items кладёт сам. */
@@ -481,7 +482,7 @@ const busy = computed<boolean>(() => saving.value || testing.value);
     <!-- список ящиков -->
     <section class="min-w-0 space-y-2">
       <div class="flex items-center gap-2">
-        <div class="flex-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">Подключённые ящики</div>
+        <div class="flex-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ tr('Подключённые ящики') }}</div>
         <!-- Переразбор всей почты по полкам: нужен после подключения ящика с историей
              (новые ящики разбираются сами после первой синхронизации). -->
         <Button
@@ -493,16 +494,14 @@ const busy = computed<boolean>(() => saving.value || testing.value);
           @click="reclassifyNow"
         >
           <Loader2 v-if="reclassifying" class="size-3.5 animate-spin" />
-          <Inbox v-else class="size-3.5" />
-          Разобрать по полкам
-        </Button>
+          <Inbox v-else class="size-3.5" /> {{ tr('Разобрать по полкам') }} </Button>
       </div>
 
       <div v-if="loading" class="grid place-items-center py-6 text-muted-foreground"><Loader2 class="size-5 animate-spin" /></div>
 
       <Banner v-else-if="loadError" tone="danger" :title="loadError">
         <template #actions>
-          <Button type="button" variant="destructive-soft" size="xs" @click="load">Повторить</Button>
+          <Button type="button" variant="destructive-soft" size="xs" @click="load">{{ tr('Повторить') }}</Button>
         </template>
       </Banner>
 
@@ -512,12 +511,11 @@ const busy = computed<boolean>(() => saving.value || testing.value);
           <div class="min-w-0 flex-1">
             <div class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
               <span class="min-w-0 truncate text-sm font-medium text-foreground">{{ b.email }}</span>
-              <span v-if="b.isDefault" class="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"><Star class="size-2.5" /> по умолчанию</span>
+              <span v-if="b.isDefault" class="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"><Star class="size-2.5" /> {{ tr('по умолчанию') }}</span>
               <span v-if="b.authType === 'oauth'" class="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
-                <LogIn class="size-2.5" />
-                через {{ b.oauthProvider === 'google' ? 'Google' : b.oauthProvider === 'microsoft' ? 'Microsoft' : 'Яндекс' }}
+                <LogIn class="size-2.5" /> {{ tr('через') }} {{ b.oauthProvider === 'google' ? 'Google' : b.oauthProvider === 'microsoft' ? 'Microsoft' : tr('Яндекс') }}
               </span>
-              <span v-if="!b.enabled" class="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">приём выкл</span>
+              <span v-if="!b.enabled" class="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{{ tr('приём выкл') }}</span>
               <Button
                 type="button"
                 variant="ghost"
@@ -528,11 +526,11 @@ const busy = computed<boolean>(() => saving.value || testing.value);
                 :data-test="`team-feed-${b.id}`"
                 :aria-pressed="b.teamFeed || b.supportLine"
                 :disabled="b.supportLine || teamFeedSaving != null"
-                :title="b.supportLine ? 'Ящик поддержки: его письма команда видит всегда'
-                  : b.teamFeed ? 'Переписка с клиентами видна команде в карточке контрагента. Нажмите, чтобы сделать ящик личным'
-                  : 'Письма видите только вы. Нажмите, чтобы переписка с клиентами была видна команде в карточке контрагента'"
+                :title="b.supportLine ? tr('Ящик поддержки: его письма команда видит всегда')
+                  : b.teamFeed ? tr('Переписка с клиентами видна команде в карточке контрагента. Нажмите, чтобы сделать ящик личным')
+                  : tr('Письма видите только вы. Нажмите, чтобы переписка с клиентами была видна команде в карточке контрагента')"
                 @click="toggleTeamFeed(b)"
-              >{{ b.supportLine ? 'ящик поддержки' : b.teamFeed ? 'рабочий: виден команде' : 'личный' }}</Button>
+              >{{ b.supportLine ? tr('ящик поддержки') : b.teamFeed ? tr('рабочий: виден команде') : tr('личный') }}</Button>
               <!-- статус связи с сервером (как «Подключено» в Outlook) -->
               <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium"
                 :class="statusOf(b).kind === 'fail' ? 'text-destructive'
@@ -546,7 +544,7 @@ const busy = computed<boolean>(() => saving.value || testing.value);
               IMAP {{ b.incomingHost }}:{{ b.incomingPort }} · SMTP {{ b.outgoingHost }}:{{ b.outgoingPort }} · {{ fmtSync(b.lastSyncAt) }}
               <!-- Дата последнего письма отвечает на вопрос, который к «Подключено»
                    не сводится: доходит ли до нас почта вообще. -->
-              <template v-if="b.lastInboundAt"> · последнее письмо {{ fmtSync(b.lastInboundAt) }}</template>
+              <template v-if="b.lastInboundAt"> {{ tr('· последнее письмо') }} {{ fmtSync(b.lastInboundAt) }}</template>
             </div>
             <div class="truncate text-[11px] text-muted-foreground" :title="b.sentFolder ?? undefined">{{ sentLine(b) }}</div>
             <div v-if="b.sentError" class="text-[11px] text-status-warning-fg" :title="b.sentError">{{ b.sentError }}</div>
@@ -559,11 +557,7 @@ const busy = computed<boolean>(() => saving.value || testing.value);
             <div
               v-else-if="statusOf(b).kind === 'warn'"
               class="text-[11px] text-status-warning-fg"
-            >
-              Соединение проходит, но писем не приходит.
-              <span class="text-muted-foreground">
-                Проверьте, тот ли это сервер: у переехавшего ящика адрес IMAP меняется.
-              </span>
+            > {{ tr('Соединение проходит, но писем не приходит.') }} <span class="text-muted-foreground"> {{ tr('Проверьте, тот ли это сервер: у переехавшего ящика адрес IMAP меняется.') }} </span>
             </div>
             <!-- Ошибку подключения объясняем словами, а сырой текст держим в
                  подсказке: по «wrong version number» решение не принимается. -->
@@ -572,20 +566,20 @@ const busy = computed<boolean>(() => saving.value || testing.value);
                 {{ explainMailError(b.lastError)!.title }}.
                 <span class="text-muted-foreground">{{ explainMailError(b.lastError)!.hint }}</span>
               </template>
-              <template v-else>ошибка: {{ b.lastError }}</template>
+              <template v-else>{{ tr('ошибка:') }} {{ b.lastError }}</template>
             </div>
           </div>
-          <ButtonGroup :attached="false" class="shrink-0 gap-0.5" :aria-label="`Действия с ящиком ${b.email}`">
-            <Button type="button" variant="ghost" size="icon-xs" class="shrink-0 text-muted-foreground hover:text-foreground" :disabled="testingRowId === b.id" title="Проверить соединение" aria-label="Проверить соединение" @click="checkConnection(b)">
+          <ButtonGroup :attached="false" class="shrink-0 gap-0.5" :aria-label="tr('Действия с ящиком {v0}', { v0: b.email })">
+            <Button type="button" variant="ghost" size="icon-xs" class="shrink-0 text-muted-foreground hover:text-foreground" :disabled="testingRowId === b.id" :title="tr('Проверить соединение')" :aria-label="tr('Проверить соединение')" @click="checkConnection(b)">
               <Loader2 v-if="testingRowId === b.id" class="size-4 animate-spin" />
               <PlugZap v-else class="size-4" />
             </Button>
-            <Button type="button" variant="ghost" size="icon-xs" class="shrink-0 text-muted-foreground hover:text-foreground" :disabled="syncingId === b.id" title="Синхронизировать сейчас" aria-label="Синхронизировать" @click="syncNow(b)">
+            <Button type="button" variant="ghost" size="icon-xs" class="shrink-0 text-muted-foreground hover:text-foreground" :disabled="syncingId === b.id" :title="tr('Синхронизировать сейчас')" :aria-label="tr('Синхронизировать')" @click="syncNow(b)">
               <Loader2 v-if="syncingId === b.id" class="size-4 animate-spin" />
               <RefreshCw v-else class="size-4" />
             </Button>
-            <Button type="button" variant="ghost" size="icon-xs" class="shrink-0 text-muted-foreground hover:text-foreground" title="Редактировать" aria-label="Редактировать" @click="startEdit(b)"><Pencil class="size-4" /></Button>
-            <Button type="button" variant="ghost" size="icon-xs" class="shrink-0 text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)]" :disabled="deletingId === b.id" title="Удалить" aria-label="Удалить" @click="removeBox(b)">
+            <Button type="button" variant="ghost" size="icon-xs" class="shrink-0 text-muted-foreground hover:text-foreground" :title="tr('Редактировать')" :aria-label="tr('Редактировать')" @click="startEdit(b)"><Pencil class="size-4" /></Button>
+            <Button type="button" variant="ghost" size="icon-xs" class="shrink-0 text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)]" :disabled="deletingId === b.id" :title="tr('Удалить')" :aria-label="tr('Удалить')" @click="removeBox(b)">
               <Loader2 v-if="deletingId === b.id" class="size-4 animate-spin" />
               <Trash2 v-else class="size-4" />
             </Button>
@@ -593,13 +587,13 @@ const busy = computed<boolean>(() => saving.value || testing.value);
         </li>
       </ul>
 
-      <p v-else class="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">Пока нет подключённых ящиков.</p>
+      <p v-else class="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">{{ tr('Пока нет подключённых ящиков.') }}</p>
     </section>
 
     <!-- форма ящика -->
     <section class="min-w-0 space-y-4 rounded-lg border border-border bg-muted/30 p-3">
       <div class="flex items-center justify-between">
-        <div class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ editingId != null ? 'Редактирование ящика' : 'Новый ящик' }}</div>
+        <div class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ editingId != null ? tr('Редактирование ящика') : tr('Новый ящик') }}</div>
         <Button
           v-if="editingId != null"
           type="button"
@@ -607,13 +601,13 @@ const busy = computed<boolean>(() => saving.value || testing.value);
           size="xs"
           class="h-auto gap-1 px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3"
           @click="resetForm"
-        ><Plus class="size-3" /> Новый</Button>
+        ><Plus class="size-3" /> {{ tr('Новый') }}</Button>
       </div>
 
       <!-- провайдер: сервера подставляются сами -->
       <div class="space-y-1.5">
-        <Label class="text-xs text-muted-foreground">Провайдер почты</Label>
-        <div class="flex flex-wrap gap-1.5" role="group" aria-label="Провайдер почты">
+        <Label class="text-xs text-muted-foreground">{{ tr('Провайдер почты') }}</Label>
+        <div class="flex flex-wrap gap-1.5" role="group" :aria-label="tr('Провайдер почты')">
           <Button
             v-for="key in PROVIDER_ORDER"
             :key="key"
@@ -632,65 +626,63 @@ const busy = computed<boolean>(() => saving.value || testing.value);
         <div v-if="OAUTH_OF[provider]" class="flex flex-wrap items-center gap-2">
           <Button type="button" variant="default" size="sm" :disabled="oauthBusy" @click="connectViaOAuth">
             <Loader2 v-if="oauthBusy" class="size-4 animate-spin" />
-            <LogIn v-else class="size-4" />
-            Войти через {{ OAUTH_OF[provider]?.title }}
+            <LogIn v-else class="size-4" /> {{ tr('Войти через') }} {{ OAUTH_OF[provider]?.title }}
           </Button>
           <span class="text-[11px] text-muted-foreground">
             {{ oauthConfigured[OAUTH_OF[provider]!.key]
-              ? 'откроется окно провайдера — подтвердите, что это вы, и ящик подключится сам'
-              : 'требуются ключи приложения на сервере — кнопка подскажет, чего не хватает' }}
+              ? tr('откроется окно провайдера — подтвердите, что это вы, и ящик подключится сам')
+              : tr('требуются ключи приложения на сервере — кнопка подскажет, чего не хватает') }}
           </span>
         </div>
 
         <p v-if="PROVIDERS[provider].hint" class="rounded-md border border-status-warning-border bg-status-warning-bg px-2.5 py-2 text-[11px] leading-snug text-muted-foreground">
-          {{ OAUTH_OF[provider] ? 'Запасной путь без окна входа: ' : '' }}{{ PROVIDERS[provider].hint }}
+          {{ OAUTH_OF[provider] ? tr('Запасной путь без окна входа: ') : '' }}{{ PROVIDERS[provider].hint }}
           <a
             v-if="PROVIDERS[provider].appPassUrl"
             :href="PROVIDERS[provider].appPassUrl"
             target="_blank" rel="noopener noreferrer"
             class="font-medium text-primary underline"
-          >Создать пароль приложения ↗</a>
+          >{{ tr('Создать пароль приложения ↗') }}</a>
         </p>
       </div>
 
       <!-- общие -->
       <div class="grid grid-cols-2 gap-2">
         <div class="space-y-1.5">
-          <Label for="mb-name" class="text-xs text-muted-foreground">Описание</Label>
-          <Input id="mb-name" v-model="form.name" placeholder="Например: Поддержка" />
+          <Label for="mb-name" class="text-xs text-muted-foreground">{{ tr('Описание') }}</Label>
+          <Input id="mb-name" v-model="form.name" :placeholder="tr('Например: Поддержка')" />
         </div>
         <div class="space-y-1.5">
-          <Label for="mb-email" class="text-xs text-muted-foreground">Адрес эл. почты</Label>
+          <Label for="mb-email" class="text-xs text-muted-foreground">{{ tr('Адрес эл. почты') }}</Label>
           <Input id="mb-email" v-model="form.email" type="email" autocomplete="off" placeholder="a@company.ru" />
-          <p v-if="form.email.trim() && !emailValid" class="text-[11px] text-destructive">Укажите корректный e-mail.</p>
+          <p v-if="form.email.trim() && !emailValid" class="text-[11px] text-destructive">{{ tr('Укажите корректный e-mail.') }}</p>
         </div>
       </div>
       <div class="space-y-1.5">
-        <Label for="mb-pass" class="text-xs text-muted-foreground">Пароль</Label>
-        <PasswordInput id="mb-pass" v-model="form.password" :placeholder="editingId != null ? 'не менять' : 'пароль ящика'" />
+        <Label for="mb-pass" class="text-xs text-muted-foreground">{{ tr('Пароль') }}</Label>
+        <PasswordInput id="mb-pass" v-model="form.password" :placeholder="editingId != null ? tr('не менять') : tr('пароль ящика')" />
       </div>
 
       <!-- у известного провайдера сервера настроены — показываем строку-резюме -->
-      <div v-if="provider !== 'custom'" class="rounded-lg border border-border bg-background px-3 py-2 text-[11px] text-muted-foreground">
-        Сервера настроены автоматически: IMAP {{ form.incomingHost }}:{{ form.incomingPort }} · SMTP {{ form.outgoingHost }}:{{ form.outgoingPort }}
+      <div v-if="provider !== 'custom'" class="rounded-lg border border-border bg-background px-3 py-2 text-[11px] text-muted-foreground"> {{ tr('Сервера настроены автоматически: IMAP') }} {{ form.incomingHost }}:{{ form.incomingPort }} · SMTP {{ form.outgoingHost }}:{{ form.outgoingPort }}
       </div>
 
       <!-- входящий сервер -->
       <div v-show="provider === 'custom'" class="space-y-2 rounded-lg border border-border bg-background p-3">
-        <div class="flex items-center gap-1.5 text-xs font-semibold text-foreground"><Inbox class="size-3.5 text-primary" /> Сервер входящих (IMAP)</div>
+        <div class="flex items-center gap-1.5 text-xs font-semibold text-foreground"><Inbox class="size-3.5 text-primary" /> {{ tr('Сервер входящих (IMAP)') }}</div>
         <div class="grid grid-cols-[1fr_5rem] gap-2">
           <div class="space-y-1.5">
-            <Label for="mb-ihost" class="text-xs text-muted-foreground">Сервер</Label>
+            <Label for="mb-ihost" class="text-xs text-muted-foreground">{{ tr('Сервер') }}</Label>
             <Input id="mb-ihost" v-model="form.incomingHost" autocomplete="off" placeholder="imap.company.ru" />
           </div>
           <div class="space-y-1.5">
-            <Label for="mb-iport" class="text-xs text-muted-foreground">Порт</Label>
+            <Label for="mb-iport" class="text-xs text-muted-foreground">{{ tr('Порт') }}</Label>
             <Input id="mb-iport" type="number" :model-value="form.incomingPort" @update:model-value="form.incomingPort = Number($event) || 993" />
           </div>
         </div>
         <div class="grid grid-cols-[1fr_auto] items-end gap-2">
           <div class="space-y-1.5">
-            <Label for="mb-folder" class="text-xs text-muted-foreground">Папка</Label>
+            <Label for="mb-folder" class="text-xs text-muted-foreground">{{ tr('Папка') }}</Label>
             <Input id="mb-folder" v-model="form.folder" autocomplete="off" placeholder="INBOX" />
           </div>
           <label class="flex cursor-pointer items-center gap-2 rounded-md border border-border px-2.5 py-2 text-sm">
@@ -702,18 +694,17 @@ const busy = computed<boolean>(() => saving.value || testing.value);
 
       <div class="space-y-2 rounded-lg border border-border bg-background p-3">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <span class="text-xs font-semibold">Папки почтового сервера</span>
+          <span class="text-xs font-semibold">{{ tr('Папки почтового сервера') }}</span>
           <Button type="button" size="sm" variant="outline" :disabled="editingId == null || discovering" @click="discoverFolders">
             <Loader2 v-if="discovering" class="size-3.5 animate-spin" />
-            <RefreshCw v-else class="size-3.5" /> Получить папки с сервера
-          </Button>
+            <RefreshCw v-else class="size-3.5" /> {{ tr('Получить папки с сервера') }} </Button>
         </div>
-        <p class="text-xs text-muted-foreground">Спам из каждого ящика забирается автоматически, если сервер помечает его папку как Junk или Spam. Сохраните новый ящик или изменения в существующем, затем запросите список папок с сервера и при необходимости выберите их вручную.</p>
+        <p class="text-xs text-muted-foreground">{{ tr('Спам из каждого ящика забирается автоматически, если сервер помечает его папку как Junk или Spam. Сохраните новый ящик или изменения в существующем, затем запросите список папок с сервера и при необходимости выберите их вручную.') }}</p>
         <div v-if="selectableFolders.length" class="grid gap-2 sm:grid-cols-2">
           <div class="space-y-1">
-            <Label class="text-xs">Входящие</Label>
+            <Label class="text-xs">{{ tr('Входящие') }}</Label>
             <Select :model-value="form.folder || 'INBOX'" @update:model-value="form.folder = String($event)">
-              <SelectTrigger class="w-full" aria-label="Входящие">
+              <SelectTrigger class="w-full" :aria-label="tr('Входящие')">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -723,28 +714,28 @@ const busy = computed<boolean>(() => saving.value || testing.value);
             </Select>
           </div>
           <div class="space-y-1">
-            <Label class="text-xs">Спам</Label>
+            <Label class="text-xs">{{ tr('Спам') }}</Label>
             <Select :model-value="toSelectFolder(form.spamFolder)" @update:model-value="form.spamFolder = fromSelectFolder($event)">
-              <SelectTrigger class="w-full" aria-label="Спам">
+              <SelectTrigger class="w-full" :aria-label="tr('Спам')">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="__auto__">Определять автоматически</SelectItem>
-                <SelectItem :value="FOLDER_NONE">Не забирать спам</SelectItem>
+                <SelectItem value="__auto__">{{ tr('Определять автоматически') }}</SelectItem>
+                <SelectItem :value="FOLDER_NONE">{{ tr('Не забирать спам') }}</SelectItem>
                 <SelectItem v-if="form.spamFolder && form.spamFolder !== '__auto__' && !selectableFolders.some((f) => f.path === form.spamFolder)" :value="form.spamFolder">{{ form.spamFolder }}</SelectItem>
                 <SelectItem v-for="f in selectableFolders" :key="f.path" :value="f.path">{{ f.path }}{{ f.role ? ` (${f.role})` : '' }}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div class="space-y-1">
-            <Label class="text-xs">Отправленные</Label>
+            <Label class="text-xs">{{ tr('Отправленные') }}</Label>
             <Select :model-value="toSelectFolder(form.sentFolder)" @update:model-value="form.sentFolder = fromSelectFolder($event)">
-              <SelectTrigger class="w-full" aria-label="Отправленные">
+              <SelectTrigger class="w-full" :aria-label="tr('Отправленные')">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="__auto__">Определять автоматически</SelectItem>
-                <SelectItem :value="FOLDER_NONE">Не забирать отправленные</SelectItem>
+                <SelectItem value="__auto__">{{ tr('Определять автоматически') }}</SelectItem>
+                <SelectItem :value="FOLDER_NONE">{{ tr('Не забирать отправленные') }}</SelectItem>
                 <SelectItem v-if="form.sentFolder && form.sentFolder !== '__auto__' && !selectableFolders.some((f) => f.path === form.sentFolder)" :value="form.sentFolder">{{ form.sentFolder }}</SelectItem>
                 <SelectItem v-for="f in selectableFolders" :key="f.path" :value="f.path">{{ f.path }}{{ f.role ? ` (${f.role})` : '' }}</SelectItem>
               </SelectContent>
@@ -753,38 +744,35 @@ const busy = computed<boolean>(() => saving.value || testing.value);
         </div>
         <div v-else class="space-y-2">
           <Select :model-value="toSelectFolder(form.spamFolder)" @update:model-value="form.spamFolder = fromSelectFolder($event)">
-            <SelectTrigger class="w-full" aria-label="Режим получения спама">
+            <SelectTrigger class="w-full" :aria-label="tr('Режим получения спама')">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="__auto__">Определять папку спама автоматически</SelectItem>
-              <SelectItem :value="FOLDER_NONE">Не забирать спам</SelectItem>
-              <SelectItem v-if="form.spamFolder && form.spamFolder !== '__auto__'" :value="form.spamFolder">Своя папка: {{ form.spamFolder }}</SelectItem>
+              <SelectItem value="__auto__">{{ tr('Определять папку спама автоматически') }}</SelectItem>
+              <SelectItem :value="FOLDER_NONE">{{ tr('Не забирать спам') }}</SelectItem>
+              <SelectItem v-if="form.spamFolder && form.spamFolder !== '__auto__'" :value="form.spamFolder">{{ tr('Своя папка:') }} {{ form.spamFolder }}</SelectItem>
             </SelectContent>
           </Select>
-          <label class="block space-y-1 text-xs">Или укажите имя папки вручную
-            <Input :model-value="form.spamFolder === '__auto__' ? '' : form.spamFolder" placeholder="Например: Junk или Spam" @update:model-value="form.spamFolder = String($event)" />
+          <label class="block space-y-1 text-xs">{{ tr('Или укажите имя папки вручную') }} <Input :model-value="form.spamFolder === '__auto__' ? '' : form.spamFolder" :placeholder="tr('Например: Junk или Spam')" @update:model-value="form.spamFolder = String($event)" />
           </label>
           <Select :model-value="toSelectFolder(form.sentFolder)" @update:model-value="form.sentFolder = fromSelectFolder($event)">
-            <SelectTrigger class="w-full" aria-label="Папка «Отправленные»">
+            <SelectTrigger class="w-full" :aria-label="tr('Папка «Отправленные»')">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="__auto__">Определять папку «Отправленные» автоматически</SelectItem>
-              <SelectItem :value="FOLDER_NONE">Не забирать отправленные</SelectItem>
-              <SelectItem v-if="form.sentFolder && form.sentFolder !== '__auto__'" :value="form.sentFolder">Своя папка: {{ form.sentFolder }}</SelectItem>
+              <SelectItem value="__auto__">{{ tr('Определять папку «Отправленные» автоматически') }}</SelectItem>
+              <SelectItem :value="FOLDER_NONE">{{ tr('Не забирать отправленные') }}</SelectItem>
+              <SelectItem v-if="form.sentFolder && form.sentFolder !== '__auto__'" :value="form.sentFolder">{{ tr('Своя папка:') }} {{ form.sentFolder }}</SelectItem>
             </SelectContent>
           </Select>
         </div>
-        <p class="text-xs text-muted-foreground">Письма, отправленные не из Team ERP — из Outlook, с телефона, из веб-почты, — забираются из папки «Отправленные» и встают в ту же переписку.</p>
+        <p class="text-xs text-muted-foreground">{{ tr('Письма, отправленные не из Team ERP — из Outlook, с телефона, из веб-почты, — забираются из папки «Отправленные» и встают в ту же переписку.') }}</p>
         <label class="flex items-start gap-2 text-sm" :class="appendSentByServer ? 'opacity-60' : 'cursor-pointer'">
           <Checkbox class="mt-0.5" :model-value="form.appendSent && !appendSentByServer" :disabled="appendSentByServer" @update:model-value="form.appendSent = $event === true" />
-          <span>
-            Сохранять отправленное из ERP в папку «Отправленные» на сервере
-            <span class="block text-[11px] text-muted-foreground">
+          <span> {{ tr('Сохранять отправленное из ERP в папку «Отправленные» на сервере') }} <span class="block text-[11px] text-muted-foreground">
               {{ appendSentByServer
-                ? 'Microsoft кладёт копию сама — галочка не нужна.'
-                : 'Включайте, если письма из ERP не видны в «Отправленных» Outlook или телефона. Gmail и Microsoft 365 кладут копию сами — для них включать не нужно, будет две копии.' }}
+                ? tr('Microsoft кладёт копию сама — галочка не нужна.')
+                : tr('Включайте, если письма из ERP не видны в «Отправленных» Outlook или телефона. Gmail и Microsoft 365 кладут копию сами — для них включать не нужно, будет две копии.') }}
             </span>
           </span>
         </label>
@@ -793,23 +781,23 @@ const busy = computed<boolean>(() => saving.value || testing.value);
       <!-- поведение приёма: видно при любом провайдере -->
       <label class="flex cursor-pointer items-center gap-2 text-sm">
         <Checkbox :model-value="form.leaveCopies" @update:model-value="onLeaveCopies($event === true)" />
-        <span>Оставлять копии сообщений на сервере</span>
+        <span>{{ tr('Оставлять копии сообщений на сервере') }}</span>
       </label>
       <label class="flex cursor-pointer items-center gap-2 text-sm">
         <Checkbox :model-value="form.enabled" @update:model-value="form.enabled = $event === true" />
-        <span>Забирать письма автоматически (фоновый поллер)</span>
+        <span>{{ tr('Забирать письма автоматически (фоновый поллер)') }}</span>
       </label>
 
       <!-- исходящий сервер -->
       <div v-show="provider === 'custom'" class="space-y-2 rounded-lg border border-border bg-background p-3">
-        <div class="flex items-center gap-1.5 text-xs font-semibold text-foreground"><Send class="size-3.5 text-primary" /> Сервер исходящих (SMTP)</div>
+        <div class="flex items-center gap-1.5 text-xs font-semibold text-foreground"><Send class="size-3.5 text-primary" /> {{ tr('Сервер исходящих (SMTP)') }}</div>
         <div class="grid grid-cols-[1fr_5rem] gap-2">
           <div class="space-y-1.5">
-            <Label for="mb-ohost" class="text-xs text-muted-foreground">Сервер</Label>
+            <Label for="mb-ohost" class="text-xs text-muted-foreground">{{ tr('Сервер') }}</Label>
             <Input id="mb-ohost" v-model="form.outgoingHost" autocomplete="off" placeholder="smtp.company.ru" />
           </div>
           <div class="space-y-1.5">
-            <Label for="mb-oport" class="text-xs text-muted-foreground">Порт</Label>
+            <Label for="mb-oport" class="text-xs text-muted-foreground">{{ tr('Порт') }}</Label>
             <Input id="mb-oport" type="number" :model-value="form.outgoingPort" @update:model-value="form.outgoingPort = Number($event) || 465" />
           </div>
         </div>
@@ -819,36 +807,32 @@ const busy = computed<boolean>(() => saving.value || testing.value);
         </label>
         <label class="flex cursor-pointer items-center gap-2 text-sm">
           <Checkbox :model-value="form.smtpUseIncoming" @update:model-value="form.smtpUseIncoming = $event === true" />
-          <span>Использовать данные сервера входящей почты</span>
+          <span>{{ tr('Использовать данные сервера входящей почты') }}</span>
         </label>
         <div v-if="!form.smtpUseIncoming" class="grid grid-cols-2 gap-2 border-t pt-2.5">
           <div class="space-y-1.5">
-            <Label for="mb-suser" class="text-xs text-muted-foreground">Логин SMTP</Label>
-            <Input id="mb-suser" v-model="form.smtpUser" autocomplete="off" placeholder="логин отправки" />
+            <Label for="mb-suser" class="text-xs text-muted-foreground">{{ tr('Логин SMTP') }}</Label>
+            <Input id="mb-suser" v-model="form.smtpUser" autocomplete="off" :placeholder="tr('логин отправки')" />
           </div>
           <div class="space-y-1.5">
-            <Label for="mb-spass" class="text-xs text-muted-foreground">Пароль SMTP</Label>
-            <PasswordInput id="mb-spass" v-model="form.smtpPass" :placeholder="editingId != null ? 'не менять' : 'пароль SMTP'" />
+            <Label for="mb-spass" class="text-xs text-muted-foreground">{{ tr('Пароль SMTP') }}</Label>
+            <PasswordInput id="mb-spass" v-model="form.smtpPass" :placeholder="editingId != null ? tr('не менять') : tr('пароль SMTP')" />
           </div>
         </div>
       </div>
 
       <label class="flex cursor-pointer items-center gap-2 text-sm">
         <Checkbox :model-value="form.isDefault" @update:model-value="form.isDefault = $event === true" />
-        <span>Использовать по умолчанию для отправки</span>
+        <span>{{ tr('Использовать по умолчанию для отправки') }}</span>
       </label>
 
       <div class="flex flex-wrap items-center justify-end gap-2 border-t pt-3">
-        <Button v-if="editingId != null" type="button" variant="ghost" size="sm" :disabled="busy" @click="resetForm">Отмена</Button>
+        <Button v-if="editingId != null" type="button" variant="ghost" size="sm" :disabled="busy" @click="resetForm">{{ tr('Отмена') }}</Button>
         <Button type="button" variant="outline" size="sm" :disabled="!formValid || busy" @click="onSaveAndTest">
           <Loader2 v-if="testing" class="size-4 animate-spin" />
-          <ShieldCheck v-else class="size-4" />
-          Сохранить и протестировать
-        </Button>
+          <ShieldCheck v-else class="size-4" /> {{ tr('Сохранить и протестировать') }} </Button>
         <Button type="button" variant="default" size="sm" :disabled="!formValid || busy" @click="onSave">
-          <Loader2 v-if="saving && !testing" class="size-4 animate-spin" />
-          Сохранить
-        </Button>
+          <Loader2 v-if="saving && !testing" class="size-4 animate-spin" /> {{ tr('Сохранить') }} </Button>
       </div>
     </section>
   </div>

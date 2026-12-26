@@ -17,6 +17,7 @@ import { Loader2, Paperclip, Plus, Video, X } from '@/components/icons';
 // Разбор буфера общий с быстрой карточкой доски: там те же снимки экрана без
 // имени. Потолки свои — см. ниже.
 import { pickPastedFiles } from '../dev/paste-files';
+import { t } from '@/i18n';
 
 const props = defineProps<{ reportId: number }>();
 
@@ -46,7 +47,7 @@ async function load(): Promise<void> {
     files.value = await api.bugReportFiles(props.reportId);
     for (const f of files.value) if (f.isImage || f.isVideo) void loadPreview(f);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось загрузить вложения');
+    toast.error(e instanceof Error ? e.message : t('Не удалось загрузить вложения'));
   } finally {
     loading.value = false;
   }
@@ -79,13 +80,13 @@ async function openFile(f: BugReportFile): Promise<void> {
     }
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось открыть файл');
+    toast.error(e instanceof Error ? e.message : t('Не удалось открыть файл'));
   }
 }
 
 async function upload(picked: readonly File[]): Promise<void> {
   const { accepted, tooBig } = pickPastedFiles([...picked], MAX_FILE_BYTES);
-  for (const name of tooBig) toast.error(`«${name}» больше ${MAX_FILE_MB} МБ — такой файл сервер не примет`);
+  for (const name of tooBig) toast.error(t('«{v0}» больше {v1} МБ — такой файл сервер не примет', { v0: name, v1: MAX_FILE_MB }));
   if (accepted.length === 0) return;
 
   /*
@@ -94,14 +95,14 @@ async function upload(picked: readonly File[]): Promise<void> {
    */
   const free = Math.max(0, MAX_FILES - files.value.length);
   if (free === 0) {
-    toast.error(`К репорту уже приложено ${MAX_FILES} файлов`, {
-      description: 'Уберите лишние или заведите отдельный репорт.',
+    toast.error(t('К репорту уже приложено {v0} файлов', { v0: MAX_FILES }), {
+      description: t('Уберите лишние или заведите отдельный репорт.'),
     });
     return;
   }
   const batch = accepted.slice(0, free);
   if (batch.length < accepted.length) {
-    toast.warning(`Приложим ${batch.length} из ${accepted.length}: больше ${MAX_FILES} файлов репорт не держит`);
+    toast.warning(t('Приложим {v0} из {v1}: больше {v2} файлов репорт не держит', { v0: batch.length, v1: accepted.length, v2: MAX_FILES }));
   }
 
   uploading.value += batch.length;
@@ -112,7 +113,7 @@ async function upload(picked: readonly File[]): Promise<void> {
         files.value = [...files.value, added];
         if (added.isImage || added.isVideo) void loadPreview(added);
       } catch (e) {
-        toast.error(`«${name}»: ${e instanceof Error ? e.message : 'не приложился'}`);
+        toast.error(`«${name}»: ${e instanceof Error ? e.message : t('не приложился')}`);
       }
     }
   } finally {
@@ -122,7 +123,7 @@ async function upload(picked: readonly File[]): Promise<void> {
 
 /** Убрать вложение: потолок в десять файлов без этого превратился бы в тупик. */
 async function remove(file: BugReportFile): Promise<void> {
-  if (!(await confirmAction(`Убрать «${file.filename}» из репорта?`, {'effect': 'Вложение будет удалено из сообщения об ошибке.', 'scope': 'Только выбранный файл.', 'undo': 'Прикрепите файл заново, если у вас осталась копия.'}))) return;
+  if (!(await confirmAction(t('Убрать «{v0}» из репорта?', { v0: file.filename }), {'effect': t('Вложение будет удалено из сообщения об ошибке.'), 'scope': t('Только выбранный файл.'), 'undo': t('Прикрепите файл заново, если у вас осталась копия.')}))) return;
   try {
     await api.deleteBugReportFile(props.reportId, file.id);
     files.value = files.value.filter((f) => f.id !== file.id);
@@ -130,7 +131,7 @@ async function remove(file: BugReportFile): Promise<void> {
     if (gone) URL.revokeObjectURL(gone);
     previews.value = rest;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось убрать файл');
+    toast.error(e instanceof Error ? e.message : t('Не удалось убрать файл'));
   }
 }
 
@@ -158,8 +159,8 @@ function pick(): void {
 
 function sizeLabel(bytes: number): string {
   return bytes >= 1024 * 1024
-    ? `${(bytes / 1024 / 1024).toFixed(1)} МБ`
-    : `${Math.max(1, Math.round(bytes / 1024))} КБ`;
+    ? t('{v0} МБ', { v0: (bytes / 1024 / 1024).toFixed(1) })
+    : t('{v0} КБ', { v0: Math.max(1, Math.round(bytes / 1024)) });
 }
 
 onMounted(load);
@@ -177,8 +178,7 @@ onMounted(load);
     @drop.prevent="onDrop"
   >
     <div class="mb-1.5 flex items-center gap-2">
-      <h3 class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-        Вложения<template v-if="files.length"> · {{ files.length }} из {{ MAX_FILES }}</template>
+      <h3 class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Вложения') }}<template v-if="files.length"> · {{ files.length }} {{ t('из') }} {{ MAX_FILES }}</template>
       </h3>
       <span class="flex-1"></span>
       <Loader2 v-if="uploading > 0" class="size-3.5 animate-spin text-muted-foreground" />
@@ -189,15 +189,14 @@ onMounted(load);
         class="h-auto gap-1 px-1.5 py-0.5 text-muted-foreground hover:text-foreground disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
         :disabled="files.length >= MAX_FILES"
         :title="files.length >= MAX_FILES
-          ? `Больше ${MAX_FILES} файлов репорт не держит — уберите лишние`
-          : `До ${MAX_FILES} файлов, каждый не больше ${MAX_FILE_MB} МБ`"
+          ? t('Больше {v0} файлов репорт не держит — уберите лишние', { v0: MAX_FILES })
+          : t('До {v0} файлов, каждый не больше {v1} МБ', { v0: MAX_FILES, v1: MAX_FILE_MB })"
         @click="pick"
       >
-        <Plus class="size-3.5" /> Приложить
-      </Button>
+        <Plus class="size-3.5" /> {{ t('Приложить') }} </Button>
     </div>
 
-    <p v-if="loading" class="py-1 text-xs text-muted-foreground">Загрузка…</p>
+    <p v-if="loading" class="py-1 text-xs text-muted-foreground">{{ t('Загрузка…') }}</p>
     <ul v-else-if="files.length" class="flex flex-wrap gap-1.5">
       <li v-for="f in files" :key="f.id" class="flex items-stretch">
         <ButtonGroup :aria-label="f.filename">
@@ -227,8 +226,8 @@ onMounted(load);
             variant="destructive-soft"
             size="icon-xs"
             class="h-auto w-6 shrink-0 [&_svg:not(.v5b-glass-icon)]:size-3"
-            :aria-label="`Убрать ${f.filename}`"
-            title="Убрать из репорта"
+            :aria-label="t('Убрать {v0}', { v0: f.filename })"
+            :title="t('Убрать из репорта')"
             @click="remove(f)"
           >
             <X class="size-3" />
@@ -242,11 +241,7 @@ onMounted(load);
         <video :src="previews[vf.id]" controls class="max-h-56 w-full rounded bg-background" />
       </div>
     </div>
-    <p v-else class="py-1 text-xs text-muted-foreground">
-      Пусто. Перетащите файл сюда, вставьте снимок из буфера или нажмите «Приложить».
-    </p>
-    <p class="mt-1 text-[11px] text-muted-foreground">
-      До {{ MAX_FILES }} файлов, каждый не больше {{ MAX_FILE_MB }} МБ.
-    </p>
+    <p v-else class="py-1 text-xs text-muted-foreground"> {{ t('Пусто. Перетащите файл сюда, вставьте снимок из буфера или нажмите «Приложить».') }} </p>
+    <p class="mt-1 text-[11px] text-muted-foreground"> {{ t('До') }} {{ MAX_FILES }} {{ t('файлов, каждый не больше') }} {{ MAX_FILE_MB }} {{ t('МБ.') }} </p>
   </section>
 </template>

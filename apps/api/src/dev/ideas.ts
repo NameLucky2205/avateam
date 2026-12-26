@@ -23,6 +23,7 @@ import {
   type IdeaCounts,
   type IdeaStatus,
 } from './ideas-rules.js';
+import { t as tr } from '@avateam/shared';
 
 export type { DecideIdeaInput } from './ideas-decide.js';
 
@@ -602,7 +603,7 @@ export async function addDevIdeaOption(
         [acc, ideaId],
       );
       if (existing.length >= MAX_OPTIONS_PER_IDEA) {
-        throw httpError(400, `В замысле не больше ${MAX_OPTIONS_PER_IDEA} вариантов`);
+        throw httpError(400, tr('В замысле не больше {v0} вариантов', { v0: MAX_OPTIONS_PER_IDEA }));
       }
       const label = nextOptionLabel(existing.map((r) => r.label));
       const { rows } = await client.query<{ id: string }>(
@@ -670,7 +671,7 @@ export async function addDevIdeaComment(ideaId: number, rawBody: string, viewer:
     const body = rawBody.trim();
     if (!body) throw httpError(400, 'Напишите текст комментария');
     if (body.length > MAX_IDEA_COMMENT_LEN) {
-      throw httpError(400, `Комментарий не должен превышать ${MAX_IDEA_COMMENT_LEN} символов`);
+      throw httpError(400, tr('Комментарий не должен превышать {v0} символов', { v0: MAX_IDEA_COMMENT_LEN }));
     }
     const { rows } = await pool.query<{ id: string; created_at: Date }>(
       `INSERT INTO dev_idea_comments (account_id, idea_id, author_id, body)

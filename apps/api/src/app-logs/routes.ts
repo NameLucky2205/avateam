@@ -16,6 +16,7 @@ import { requireRole } from '../auth/middleware.js';
 import { LOG_LEVELS, isLogLevelName } from './config.js';
 import type { BatcherStats } from './batcher.js';
 import { listLogModules, queryAppLogs, type LogsDb } from './store.js';
+import { t } from '@avateam/shared';
 
 export interface AppLogsRouterDeps {
   /** Пул базы логов; null — журнал в базе не подключён. */
@@ -123,9 +124,9 @@ export function createAppLogsRouter(deps: AppLogsRouterDeps): express.Router {
     if (!parsed.success) { res.status(400).json({ error: firstIssue(parsed.error) }); return; }
     const query: ListQuery = parsed.data;
     const cursor = query.cursor ? decodeCursor(query.cursor) : undefined;
-    if (cursor === null) { res.status(400).json({ error: 'cursor: неверный курсор, откройте журнал заново' }); return; }
+    if (cursor === null) { res.status(400).json({ error: t('cursor: неверный курсор, откройте журнал заново') }); return; }
     if (query.from && query.to && query.from >= query.to) {
-      res.status(400).json({ error: 'Начало периода должно быть раньше конца' });
+      res.status(400).json({ error: t('Начало периода должно быть раньше конца') });
       return;
     }
 

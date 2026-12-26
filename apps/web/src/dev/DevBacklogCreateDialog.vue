@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import DevSelect from './DevSelect.vue';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   kind: 'task' | 'sprint' | null;
@@ -45,32 +46,32 @@ function submit(): void {
 <template>
   <Dialog :open="kind != null" @update:open="(v) => { if (!v) emit('close'); }">
     <DialogContent class="sm:max-w-md">
-      <DialogHeader><DialogTitle>{{ kind === 'sprint' ? 'Новый спринт' : 'Новая задача в бэклог' }}</DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle>{{ kind === 'sprint' ? t('Новый спринт') : t('Новая задача в бэклог') }}</DialogTitle></DialogHeader>
       <form id="backlog-create-form" class="flex flex-col gap-3 text-sm" @submit.prevent="submit">
         <label class="flex flex-col gap-1">
-          <span class="text-xs font-medium text-muted-foreground">Название</span>
-          <Input v-model="title" maxlength="200" data-test="create-title" :placeholder="kind === 'sprint' ? 'Спринт 26' : 'Что нужно сделать'" />
+          <span class="text-xs font-medium text-muted-foreground">{{ t('Название') }}</span>
+          <Input v-model="title" maxlength="200" data-test="create-title" :placeholder="kind === 'sprint' ? t('Спринт 26') : t('Что нужно сделать')" />
         </label>
         <label v-if="boards.length > 1" class="flex flex-col gap-1">
-          <span class="text-xs font-medium text-muted-foreground">Доска</span>
+          <span class="text-xs font-medium text-muted-foreground">{{ t('Доска') }}</span>
           <DevSelect
             v-model="boardId"
             :options="boardOptions"
-            placeholder="Выберите доску"
+            :placeholder="t('Выберите доску')"
             data-test="create-board"
-            aria-label="Доска"
+            :aria-label="t('Доска')"
             class="h-9 w-full text-sm"
           />
         </label>
         <div v-if="kind === 'sprint'" class="flex flex-wrap gap-3">
-          <label class="flex flex-1 flex-col gap-1"><span class="text-xs font-medium text-muted-foreground">Начало</span><Input v-model="startsOn" type="date" data-test="create-start" /></label>
-          <label class="flex flex-1 flex-col gap-1"><span class="text-xs font-medium text-muted-foreground">Конец</span><Input v-model="endsOn" type="date" data-test="create-end" /></label>
+          <label class="flex flex-1 flex-col gap-1"><span class="text-xs font-medium text-muted-foreground">{{ t('Начало') }}</span><Input v-model="startsOn" type="date" data-test="create-start" /></label>
+          <label class="flex flex-1 flex-col gap-1"><span class="text-xs font-medium text-muted-foreground">{{ t('Конец') }}</span><Input v-model="endsOn" type="date" data-test="create-end" /></label>
         </div>
-        <p v-if="datesWrong" role="alert" class="text-xs text-destructive">Конец раньше начала</p>
+        <p v-if="datesWrong" role="alert" class="text-xs text-destructive">{{ t('Конец раньше начала') }}</p>
       </form>
       <DialogFooter>
-        <Button type="button" variant="outline" @click="emit('close')">Отмена</Button>
-        <Button type="submit" form="backlog-create-form" data-test="create-submit" :disabled="!ready || submitting">{{ submitting ? 'Сохраняем…' : 'Создать' }}</Button>
+        <Button type="button" variant="outline" @click="emit('close')">{{ t('Отмена') }}</Button>
+        <Button type="submit" form="backlog-create-form" data-test="create-submit" :disabled="!ready || submitting">{{ submitting ? t('Сохраняем…') : t('Создать') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

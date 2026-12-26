@@ -56,6 +56,7 @@ import {
   requireString,
   type McpTool,
 } from './args.js';
+import { t as tr } from '@avateam/shared';
 
 const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 const RELEASE_STATUS_FILTERS = ['draft', 'planned', 'active', 'released', 'archived', 'open'] as const;
@@ -90,9 +91,9 @@ function parseOptionalNullableString(obj: Record<string, unknown>, field: string
   if (raw === undefined) return undefined;
   const trimmed = raw.trim();
   if (trimmed.length > maxLen) {
-    throw new InvalidToolArgs(`Поле "${field}" длиннее ${maxLen} символов`, {
+    throw new InvalidToolArgs(tr('Поле "{v0}" длиннее {v1} символов', { v0: field, v1: maxLen }), {
       code: 'invalid_args',
-      hint: `Сократите значение "${field}" до ${maxLen} символов.`,
+      hint: tr('Сократите значение "{v0}" до {v1} символов.', { v0: field, v1: maxLen }),
     });
   }
   return trimmed || null;
@@ -103,9 +104,9 @@ function parseOptionalNullableDay(obj: Record<string, unknown>, field: string): 
   if (obj[field] === null) return null;
   const raw = optionalString(obj, field);
   if (!raw || !ISO_DAY.test(raw.trim())) {
-    throw new InvalidToolArgs(`Поле "${field}" должно быть датой ГГГГ-ММ-ДД или null`, {
+    throw new InvalidToolArgs(tr('Поле "{v0}" должно быть датой ГГГГ-ММ-ДД или null', { v0: field }), {
       code: 'invalid_args',
-      hint: `Передайте дату формата YYYY-MM-DD (например "2026-12-30") или null в поле "${field}".`,
+      hint: tr('Передайте дату формата YYYY-MM-DD (например "2026-12-30") или null в поле "{v0}".', { v0: field }),
     });
   }
   return raw.trim();
@@ -151,13 +152,13 @@ function requireTaskIds(obj: Record<string, unknown>): number[] {
     throw new InvalidToolArgs('Укажите "recordId" или непустой массив "recordIds"', {
       code: 'missing_field',
       missing: ['recordId'],
-      hint: `Передайте id задачи в "recordId" или список до ${MAX_RELEASE_TASKS} id в "recordIds".`,
+      hint: tr('Передайте id задачи в "recordId" или список до {v0} id в "recordIds".', { v0: MAX_RELEASE_TASKS }),
     });
   }
   if (unique.length > MAX_RELEASE_TASKS) {
-    throw new InvalidToolArgs(`За раз можно передать не более ${MAX_RELEASE_TASKS} задач`, {
+    throw new InvalidToolArgs(tr('За раз можно передать не более {v0} задач', { v0: MAX_RELEASE_TASKS }), {
       code: 'invalid_args',
-      hint: `Разбейте список задач на пачки не более ${MAX_RELEASE_TASKS} шт.`,
+      hint: tr('Разбейте список задач на пачки не более {v0} шт.', { v0: MAX_RELEASE_TASKS }),
     });
   }
   return unique;
@@ -295,7 +296,7 @@ export const releaseTools: McpTool[] = [
       const productId = requireId(obj, 'productId');
       const name = requireString(obj, 'name');
       if (name.length > MAX_RELEASE_NAME_LEN) {
-        throw new InvalidToolArgs(`Название релиза длиннее ${MAX_RELEASE_NAME_LEN} символов`);
+        throw new InvalidToolArgs(tr('Название релиза длиннее {v0} символов', { v0: MAX_RELEASE_NAME_LEN }));
       }
       const version = parseOptionalNullableString(obj, 'version', MAX_RELEASE_VERSION);
       const goal = parseOptionalNullableString(obj, 'goal', MAX_RELEASE_TEXT);
@@ -316,7 +317,7 @@ export const releaseTools: McpTool[] = [
         }
         if (product.gaps.length > 0) {
           throw Object.assign(
-            new Error(`У продукта не хватает: ${product.gaps.join(', ')}. Без этого релиз не завести`),
+            new Error(tr('У продукта не хватает: {v0}. Без этого релиз не завести', { v0: product.gaps.join(', ') })),
             { status: 409, code: 'product_incomplete', missing: product.gaps },
           );
         }

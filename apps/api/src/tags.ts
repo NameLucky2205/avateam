@@ -10,6 +10,7 @@
 import { pool, tx } from './db.js';
 import { accountId } from './metamodel.js';
 import { recordReadScopeSql, type Viewer } from './records.js';
+import { t } from '@avateam/shared';
 
 export interface Tag {
   id: number;
@@ -31,7 +32,7 @@ function cleanName(raw: unknown): string {
   if (typeof raw !== 'string') badRequest('Название тега — строка');
   const name = String(raw).replace(/\s+/g, ' ').trim();
   if (!name) throw badRequest('Название тега не может быть пустым');
-  if (name.length > MAX_NAME) throw badRequest(`Название тега не длиннее ${MAX_NAME} символов`);
+  if (name.length > MAX_NAME) throw badRequest(t('Название тега не длиннее {v0} символов', { v0: MAX_NAME }));
   return name;
 }
 

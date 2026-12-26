@@ -24,6 +24,7 @@ import { visibleProjectsAmong, visibleProjectTitles } from './visible-projects.j
 import { assertNoFreshWikiSecret, assertWikiReadable, assertWikiStaff, wikiFactsForViewer, wikiVisibleSql } from './wiki-access.js';
 import { wikiEditVerdict } from './wiki-rights.js';
 import { syncWikiLinks } from './wiki-links.js';
+import { t as tr } from '@avateam/shared';
 
 const MAX_WIKI_PAGES = 5000;
 
@@ -484,7 +485,7 @@ export async function ensureWikiReleasePage(boardId: number, viewer: Viewer): Pr
          RETURNING id`,
         [acc, safeTitle, blocksJson, isRestricted ? 'restricted' : 'all', card.productId, boardId, viewer.userId, MAX_WIKI_PAGES],
       );
-      if (!rows[0]) throw httpError(400, `Не больше ${MAX_WIKI_PAGES} страниц`);
+      if (!rows[0]) throw httpError(400, tr('Не больше {v0} страниц', { v0: MAX_WIKI_PAGES }));
       const pageId = Number(rows[0].id);
 
       const grants = [...editorGrantIds];

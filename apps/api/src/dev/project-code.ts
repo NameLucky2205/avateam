@@ -15,6 +15,7 @@ import { openReleaseCount, productGaps, visibleProductsOf, type ProductRef } fro
 import { projectLogoUrl } from './project-logo.js';
 import type { Viewer } from '../records.js';
 import { visibleCounterpartyTitles, visibleProjectsAmong } from './visible-projects.js';
+import { t } from '@avateam/shared';
 
 export const PROJECT_CODE_MODES = ['gitlab', 'external', 'none'] as const;
 export type ProjectCodeMode = (typeof PROJECT_CODE_MODES)[number];
@@ -138,7 +139,7 @@ export function normalizeProjectCodeInput(raw: unknown): ProjectCodeInput {
   }
   // Новый клиент присылает kind. Старый — только isProduct: галочка означала «внутренний».
   if ('kind' in o && o.kind != null && normalizeProjectKind(o.kind) === null) {
-    throw badRequest(`Тип проекта должен быть одним из: ${PROJECT_KINDS.join(', ')}`);
+    throw badRequest(t('Тип проекта должен быть одним из: {v0}', { v0: PROJECT_KINDS.join(', ') }));
   }
   const kind = 'kind' in o ? normalizeProjectKind(o.kind) : (o.isProduct === true ? 'internal' : null);
   const parentGiven = 'parentId' in o && o.parentId !== undefined;
@@ -180,9 +181,9 @@ export function normalizeProjectCodeInput(raw: unknown): ProjectCodeInput {
 /** Необязательное текстовое поле: нет в запросе — undefined, иначе строка без краевых пробелов. */
 function textField(value: unknown, max: number, label: string): string | undefined {
   if (value === undefined) return undefined;
-  if (value !== null && typeof value !== 'string') throw badRequest(`${label}: нужен текст`);
+  if (value !== null && typeof value !== 'string') throw badRequest(t('{v0}: нужен текст', { v0: label }));
   const text = (value ?? '').trim();
-  if (text.length > max) throw badRequest(`${label}: не длиннее ${max} знаков`);
+  if (text.length > max) throw badRequest(t('{v0}: не длиннее {v1} знаков', { v0: label, v1: max }));
   return text;
 }
 
@@ -339,7 +340,7 @@ export async function saveProjectCode(projectId: number, raw: unknown, viewer: V
     }
     if (wasRoot && !isRoot) {
       const open = await openReleaseCount(projectId, client);
-      if (open) throw Object.assign(new Error(`У продукта есть незакрытые релизы (${open}) — сначала закройте их`), { status: 409 });
+      if (open) throw Object.assign(new Error(t('У продукта есть незакрытые релизы ({v0}) — сначала закройте их', { v0: open })), { status: 409 });
     }
     if (newParent !== null) {
       if (newParent === projectId) throw badRequest('Проект не может входить сам в себя');
@@ -369,7 +370,7 @@ export async function saveProjectCode(projectId: number, raw: unknown, viewer: V
           WHERE k.account_id = $1 AND k.key = $2 FOR UPDATE OF k`, [acc, newKey]);
       const taken = owner.rows[0];
       if (taken && Number(taken.project_id) !== projectId) {
-        throw badRequest(`Ключ ${newKey} уже выдан проекту «${taken.title ?? taken.project_id}»`);
+        throw badRequest(t('Ключ {v0} уже выдан проекту «{v1}»', { v0: newKey, v1: taken.title ?? taken.project_id }));
       }
       if (!taken) {
         await client.query(
@@ -411,7 +412,7 @@ export async function saveProjectCode(projectId: number, raw: unknown, viewer: V
     // После записи: «код ведётся» и репозитории могли прийти этой же формой.
     if (isRoot && !wasRoot) {
       const gaps = await productGaps(projectId, client);
-      if (gaps.length) throw Object.assign(new Error(`Чтобы отметить проект продуктом, не хватает: ${gaps.join(', ')}`), { status: 409 });
+      if (gaps.length) throw Object.assign(new Error(t('Чтобы отметить проект продуктом, не хватает: {v0}', { v0: gaps.join(', ') })), { status: 409 });
     }
   });
   return getProjectCode(projectId, viewer);

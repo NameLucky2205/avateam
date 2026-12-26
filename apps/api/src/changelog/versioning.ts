@@ -1,3 +1,4 @@
+import { t } from '@avateam/shared';
 // Когда выходит новая версия.
 //
 // Решение владельца 22.11.2026: номер версии меняется не на каждой выкладке —
@@ -24,7 +25,7 @@ type Triple = [number, number, number];
 
 function parseVersion(v: string): Triple {
   const m = /^(\d+)\.(\d+)\.(\d+)$/.exec(v.trim());
-  if (!m) throw new Error(`Номер версии «${v}» — не MAJOR.MINOR.PATCH`);
+  if (!m) throw new Error(t('Номер версии «{v0}» — не MAJOR.MINOR.PATCH', { v0: v }));
   return [Number(m[1]), Number(m[2]), Number(m[3])];
 }
 

@@ -3,6 +3,7 @@
 // Сводка — очки и прогресс; колонки — текущая раскладка карточек.
 import type { WikiBlock } from '../api';
 import { KanbanSquare, AlertTriangle } from '@/components/icons';
+import { t } from '@/i18n';
 
 defineProps<{ block: Extract<WikiBlock, { type: 'board' }> }>();
 const emit = defineEmits<{ (e: 'open-record', id: number): void }>();
@@ -18,19 +19,18 @@ function share(done: number, total: number): number {
       <KanbanSquare class="size-4 text-muted-foreground" />
       <template v-if="block.name">
         <span class="font-semibold">{{ block.name }}</span>
-        <span v-if="block.closedAt" class="text-xs text-muted-foreground">— спринт закрыт</span>
+        <span v-if="block.closedAt" class="text-xs text-muted-foreground">{{ t('— спринт закрыт') }}</span>
         <span class="flex-1"></span>
-        <span class="text-[11px] text-muted-foreground">состояние на момент открытия страницы</span>
+        <span class="text-[11px] text-muted-foreground">{{ t('состояние на момент открытия страницы') }}</span>
       </template>
       <span v-else class="inline-flex items-center gap-1.5 text-muted-foreground">
-        <AlertTriangle class="size-3.5" /> Доска удалена — блок больше ничего не показывает
-      </span>
+        <AlertTriangle class="size-3.5" /> {{ t('Доска удалена — блок больше ничего не показывает') }} </span>
     </div>
 
     <template v-if="block.name && block.summary">
       <div class="flex flex-wrap items-baseline gap-x-3 text-sm">
-        <span>{{ block.summary.donePoints }} из {{ block.summary.totalPoints }} очков</span>
-        <span class="text-muted-foreground">{{ block.summary.doneCards }} из {{ block.summary.totalCards }} задач</span>
+        <span>{{ block.summary.donePoints }} {{ t('из') }} {{ block.summary.totalPoints }} {{ t('очков') }}</span>
+        <span class="text-muted-foreground">{{ block.summary.doneCards }} {{ t('из') }} {{ block.summary.totalCards }} {{ t('задач') }}</span>
         <span class="ml-auto font-semibold tabular-nums">
           {{ share(block.summary.donePoints, block.summary.totalPoints) }}%
         </span>
@@ -71,7 +71,7 @@ function share(done: number, total: number): number {
             <span class="tabular-nums text-muted-foreground">#{{ c.seq ?? c.id }}</span>
             {{ c.title }}
           </li>
-          <li v-if="col.cards.length === 0" class="px-1.5 py-1 text-xs text-muted-foreground">пусто</li>
+          <li v-if="col.cards.length === 0" class="px-1.5 py-1 text-xs text-muted-foreground">{{ t('пусто') }}</li>
         </ul>
       </div>
     </div>

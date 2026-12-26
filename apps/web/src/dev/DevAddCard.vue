@@ -21,6 +21,7 @@ import { withReturnReasonPrompt } from '../records/return-reason-prompt';
 import { boardCardKey, boardNumberTitle, isDoneTarget } from './board-cards';
 import DevBlockedMoveDialog from './DevBlockedMoveDialog.vue';
 import DevReturnReasonDialog from './DevReturnReasonDialog.vue';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   boardId: number;
@@ -71,7 +72,7 @@ watch(q, (value) => {
     } catch (e) {
       if (!searchGuard.isCurrent(ticket)) return;
       items.value = [];
-      searchError.value = e instanceof Error ? e.message : 'Не удалось найти задачи';
+      searchError.value = e instanceof Error ? e.message : t('Не удалось найти задачи');
     } finally {
       if (searchGuard.isCurrent(ticket)) loading.value = false;
     }
@@ -147,13 +148,13 @@ async function add(c: BoardCandidate, columnId: number, reopen: boolean, trigger
     emit('added', id);
     if (dialog !== blockerDialog.value) return;
     if (columnId !== props.columnId) {
-      const name = props.columns.find((x) => x.id === columnId)?.name ?? 'колонку её статуса';
-      toast.success(`Задача добавлена в «${name}», статус «${c.statusName ?? 'прежний'}» не изменился`);
+      const name = props.columns.find((x) => x.id === columnId)?.name ?? t('колонку её статуса');
+      toast.success(t('Задача добавлена в «{v0}», статус «{v1}» не изменился', { v0: name, v1: c.statusName ?? t('прежний') }));
     }
     open.value = false;
   } catch (e) {
     if (boardId === props.boardId && (submitted || dialog === blockerDialog.value)) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось добавить задачу на доску');
+      toast.error(e instanceof Error ? e.message : t('Не удалось добавить задачу на доску'));
     }
   } finally {
     adding.value = null;
@@ -174,7 +175,7 @@ async function add(c: BoardCandidate, columnId: number, reopen: boolean, trigger
       <div class="border-b border-border p-2">
         <div class="relative">
           <Search class="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
-          <Input v-model="q" class="h-8 pl-7 text-sm" placeholder="Номер или часть названия" />
+          <Input v-model="q" class="h-8 pl-7 text-sm" :placeholder="t('Номер или часть названия')" />
         </div>
       </div>
 
@@ -197,23 +198,18 @@ async function add(c: BoardCandidate, columnId: number, reopen: boolean, trigger
             class="justify-start"
             @click="choose(choice)"
           >{{ choiceLabel(choice) }}</Button>
-          <Button type="button" size="sm" variant="ghost" class="justify-start" @click="pending = null">Отмена</Button>
+          <Button type="button" size="sm" variant="ghost" class="justify-start" @click="pending = null">{{ t('Отмена') }}</Button>
         </div>
       </div>
 
       <div v-else class="max-h-72 overflow-y-auto p-1">
         <div v-if="loading" class="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground">
-          <Loader2 class="size-3.5 animate-spin" /> Ищем…
-        </div>
-        <p v-else-if="q.trim().length < MIN_QUERY" class="px-2 py-3 text-xs text-muted-foreground">
-          Введите хотя бы два знака
-        </p>
+          <Loader2 class="size-3.5 animate-spin" /> {{ t('Ищем…') }} </div>
+        <p v-else-if="q.trim().length < MIN_QUERY" class="px-2 py-3 text-xs text-muted-foreground"> {{ t('Введите хотя бы два знака') }} </p>
         <p v-else-if="searchError" class="px-2 py-3 text-xs text-destructive">
           {{ searchError }}
         </p>
-        <p v-else-if="items.length === 0" class="px-2 py-3 text-xs text-muted-foreground">
-          Ничего не нашлось
-        </p>
+        <p v-else-if="items.length === 0" class="px-2 py-3 text-xs text-muted-foreground"> {{ t('Ничего не нашлось') }} </p>
         <Button
           v-for="c in items"
           :key="c.id"

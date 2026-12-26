@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 // Дерево вики с папками (багрепорты №10/№11) — чистая логика без Vue.
 //
 // Папка — узел kind='folder', контейнер для страниц и других папок любой
@@ -257,9 +258,9 @@ export function resolveCreateParentId(nodes: readonly WikiNode[], selectedId: nu
 export function formatWikiLocation(
   nodes: readonly WikiNode[], parentId: number | null, rootLabel: string,
 ): string {
-  if (parentId == null) return `в «${rootLabel}»`;
+  if (parentId == null) return t('в «{v0}»', { v0: rootLabel });
   const parent = nodes.find((n) => n.id === parentId);
-  if (!parent) return `в «${rootLabel}»`;
+  if (!parent) return t('в «{v0}»', { v0: rootLabel });
   const parts = [rootLabel, ...ancestorsOf(nodes, parentId).map((n) => n.title), parent.title];
-  return `в «${parts.join(' / ')}»`;
+  return t('в «{v0}»', { v0: parts.join(' / ') });
 }

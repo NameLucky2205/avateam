@@ -12,6 +12,7 @@ import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableR
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Plus, Pencil, Trash2 } from '@/components/icons';
+import { t } from '@/i18n';
 
 // --- props ---
 const props = defineProps<{ objectTypeKey: string }>();
@@ -79,7 +80,7 @@ const error = ref('');
 const DEFAULT_COLOR = '#1f86c7';
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : t('Непредвиденная ошибка');
 }
 
 async function load(): Promise<void> {
@@ -113,7 +114,7 @@ const statusNameByKey = computed<Record<string, string>>(() => {
 });
 const workflowNameById = computed<Record<number, string>>(() => {
   const map: Record<number, string> = {};
-  for (const w of workflows.value) map[w.id] = w.active ? w.name : `${w.name} (выкл)`;
+  for (const w of workflows.value) map[w.id] = w.active ? w.name : t('{v0} (выкл)', { v0: w.name });
   return map;
 });
 
@@ -127,7 +128,7 @@ function workflowLabel(b: ButtonRow): string {
     return workflowNameById.value[b.workflowId] ?? `#${b.workflowId}`;
   }
   if (b.scenarioId != null) {
-    return `устаревшее #${b.scenarioId}`;
+    return t('устаревшее #{v0}', { v0: b.scenarioId });
   }
   return DASH;
 }
@@ -170,7 +171,7 @@ const form = reactive<ButtonForm>(emptyForm());
 const saving = ref(false);
 
 const isEdit = computed(() => form.id != null);
-const modalTitle = computed(() => (isEdit.value ? 'Изменить кнопку' : 'Новая кнопка'));
+const modalTitle = computed(() => (isEdit.value ? t('Изменить кнопку') : t('Новая кнопка')));
 
 // прокси для reka Select (строковый v-model; '' = «нет», поэтому используем 'none' как sentinel)
 const NONE = 'none';
@@ -275,7 +276,7 @@ async function submit(): Promise<void> {
 
 // --- удаление (DELETE) ---
 async function removeButton(b: ButtonRow): Promise<void> {
-  if (!(await confirmAction(`Удалить кнопку «${b.label}»?`, {'effect': 'Кнопка действия исчезнет из интерфейса записей.', 'scope': 'Выбранная кнопка; выполненные ранее действия не отменяются.', 'undo': 'Настройте кнопку заново.'}))) return;
+  if (!(await confirmAction(t('Удалить кнопку «{v0}»?', { v0: b.label }), {'effect': t('Кнопка действия исчезнет из интерфейса записей.'), 'scope': t('Выбранная кнопка; выполненные ранее действия не отменяются.'), 'undo': t('Настройте кнопку заново.')}))) return;
   try {
     await req<unknown>(`/api/buttons/${b.id}`, { method: 'DELETE' });
     await load();
@@ -287,11 +288,11 @@ async function removeButton(b: ButtonRow): Promise<void> {
 
 <template>
   <div class="mb-4 flex items-center gap-3">
-    <h3 class="text-lg font-semibold text-foreground">Кнопки</h3>
+    <h3 class="text-lg font-semibold text-foreground">{{ t('Кнопки') }}</h3>
     <span class="rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{{ buttons.length }}</span>
-    <span v-if="loading" class="text-xs text-muted-foreground">· загрузка…</span>
+    <span v-if="loading" class="text-xs text-muted-foreground">{{ t('· загрузка…') }}</span>
     <div class="flex-1"></div>
-    <Button type="button" variant="default" size="sm" @click="openCreate"><Plus class="size-4" /> Кнопка</Button>
+    <Button type="button" variant="default" size="sm" @click="openCreate"><Plus class="size-4" /> {{ t('Кнопка') }}</Button>
   </div>
 
   <Banner v-if="error" tone="danger">
@@ -302,10 +303,10 @@ async function removeButton(b: ButtonRow): Promise<void> {
     <Table>
       <TableHeader>
         <TableRow>
-          <TableHead>Кнопка</TableHead>
-          <TableHead>Целевой статус</TableHead>
-          <TableHead>Сценарий</TableHead>
-          <TableHead class="w-40">Поведение</TableHead>
+          <TableHead>{{ t('Кнопка') }}</TableHead>
+          <TableHead>{{ t('Целевой статус') }}</TableHead>
+          <TableHead>{{ t('Сценарий') }}</TableHead>
+          <TableHead class="w-40">{{ t('Поведение') }}</TableHead>
           <TableHead class="w-28 text-right"></TableHead>
         </TableRow>
       </TableHeader>
@@ -321,29 +322,26 @@ async function removeButton(b: ButtonRow): Promise<void> {
           <TableCell :class="{ 'text-muted-foreground': b.workflowId == null && b.scenarioId == null }">{{ workflowLabel(b) }}</TableCell>
           <TableCell>
             <div class="flex flex-wrap gap-1">
-              <span v-if="b.inMenu" class="rounded-md bg-[oklch(0.62_0.13_255)] px-2 py-0.5 text-xs font-medium text-white">в меню</span>
-              <span v-if="b.silent" class="rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">тихо</span>
+              <span v-if="b.inMenu" class="rounded-md bg-[oklch(0.62_0.13_255)] px-2 py-0.5 text-xs font-medium text-white">{{ t('в меню') }}</span>
+              <span v-if="b.silent" class="rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground">{{ t('тихо') }}</span>
               <span v-if="!b.inMenu && !b.silent" class="text-muted-foreground">—</span>
             </div>
           </TableCell>
           <TableCell class="text-right whitespace-nowrap">
-            <ButtonGroup :attached="false" class="gap-0.5" :aria-label="`Действия с кнопкой ${b.label}`">
-              <Button type="button" variant="ghost" size="icon-sm" aria-label="Изменить кнопку" @click="openEdit(b)"><Pencil class="size-4" /></Button>
+            <ButtonGroup :attached="false" class="gap-0.5" :aria-label="t('Действия с кнопкой {v0}', { v0: b.label })">
+              <Button type="button" variant="ghost" size="icon-sm" :aria-label="t('Изменить кнопку')" @click="openEdit(b)"><Pencil class="size-4" /></Button>
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-sm"
                 class="text-destructive hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)]"
-                aria-label="Удалить кнопку"
+                :aria-label="t('Удалить кнопку')"
                 @click="removeButton(b)"
               ><Trash2 class="size-4" /></Button>
             </ButtonGroup>
           </TableCell>
         </TableRow>
-        <TableEmpty v-if="!buttons.length && !loading" :colspan="5">
-          Кнопок пока нет. Создайте кнопку, чтобы менять статус или запускать сценарий
-          прямо с карточки записи.
-        </TableEmpty>
+        <TableEmpty v-if="!buttons.length && !loading" :colspan="5"> {{ t('Кнопок пока нет. Создайте кнопку, чтобы менять статус или запускать сценарий прямо с карточки записи.') }} </TableEmpty>
       </TableBody>
     </Table>
   </div>
@@ -356,20 +354,20 @@ async function removeButton(b: ButtonRow): Promise<void> {
       <div class="flex flex-col gap-4">
         <!-- живой предпросмотр -->
         <div class="flex items-center gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
-          <span class="text-[11px] uppercase tracking-wide text-muted-foreground">Предпросмотр</span>
+          <span class="text-[11px] uppercase tracking-wide text-muted-foreground">{{ t('Предпросмотр') }}</span>
           <span
             class="inline-block whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold text-white shadow-[inset_0_-1px_0_rgba(0,0,0,0.12)]"
             :style="{ background: form.color }"
-          >{{ form.label.trim() || 'Кнопка' }}</span>
+          >{{ form.label.trim() || t('Кнопка') }}</span>
         </div>
 
         <div class="flex flex-col gap-1.5">
-          <Label>Название</Label>
-          <Input v-model="form.label" placeholder="Например, В работу" />
+          <Label>{{ t('Название') }}</Label>
+          <Input v-model="form.label" :placeholder="t('Например, В работу')" />
         </div>
 
         <div class="flex flex-col gap-1.5">
-          <Label>Цвет</Label>
+          <Label>{{ t('Цвет') }}</Label>
           <input
             type="color"
             v-model="form.color"
@@ -378,24 +376,24 @@ async function removeButton(b: ButtonRow): Promise<void> {
         </div>
 
         <div class="flex flex-col gap-1.5">
-          <Label>Целевой статус</Label>
+          <Label>{{ t('Целевой статус') }}</Label>
           <Select :model-value="statusSelectValue()" @update:model-value="setTargetStatus">
-            <SelectTrigger><SelectValue placeholder="— нет —" /></SelectTrigger>
+            <SelectTrigger><SelectValue :placeholder="t('— нет —')" /></SelectTrigger>
             <SelectContent>
-              <SelectItem :value="NONE">— нет —</SelectItem>
+              <SelectItem :value="NONE">{{ t('— нет —') }}</SelectItem>
               <SelectItem v-for="s in statuses" :key="s.key" :value="s.key">{{ s.name }}</SelectItem>
             </SelectContent>
           </Select>
         </div>
 
         <div class="flex flex-col gap-1.5">
-          <Label>Запустить сценарий</Label>
+          <Label>{{ t('Запустить сценарий') }}</Label>
           <Select :model-value="workflowSelectValue()" @update:model-value="setWorkflow">
-            <SelectTrigger><SelectValue placeholder="— нет —" /></SelectTrigger>
+            <SelectTrigger><SelectValue :placeholder="t('— нет —')" /></SelectTrigger>
             <SelectContent>
-              <SelectItem :value="NONE">— нет —</SelectItem>
+              <SelectItem :value="NONE">{{ t('— нет —') }}</SelectItem>
               <SelectItem v-for="wf in workflows" :key="wf.id" :value="String(wf.id)">
-                {{ wf.active ? wf.name : `${wf.name} (выкл)` }}
+                {{ wf.active ? wf.name : t('{v0} (выкл)', { v0: wf.name }) }}
               </SelectItem>
             </SelectContent>
           </Select>
@@ -404,17 +402,17 @@ async function removeButton(b: ButtonRow): Promise<void> {
         <div class="flex flex-col gap-2">
           <label class="flex items-center gap-2 text-sm text-foreground">
             <input type="checkbox" v-model="form.inMenu" class="size-4 accent-primary" />
-            <span>Показывать в меню</span>
+            <span>{{ t('Показывать в меню') }}</span>
           </label>
           <label class="flex items-center gap-2 text-sm text-foreground">
             <input type="checkbox" v-model="form.silent" class="size-4 accent-primary" />
-            <span>Не уведомлять</span>
+            <span>{{ t('Не уведомлять') }}</span>
           </label>
         </div>
 
         <div v-if="statuses.length" class="flex flex-col gap-2">
-          <Label>Показывать на статусах</Label>
-          <ButtonGroup :attached="false" aria-label="Показывать на статусах" class="flex-wrap gap-2">
+          <Label>{{ t('Показывать на статусах') }}</Label>
+          <ButtonGroup :attached="false" :aria-label="t('Показывать на статусах')" class="flex-wrap gap-2">
             <Button
               v-for="s in statuses"
               :key="s.key"
@@ -432,19 +430,17 @@ async function removeButton(b: ButtonRow): Promise<void> {
             </Button>
           </ButtonGroup>
           <small class="text-[11px] text-muted-foreground">
-            {{ form.showStatusKeys.length ? 'Кнопка видна только на выбранных статусах' : 'Пусто — кнопка видна на всех статусах' }}
+            {{ form.showStatusKeys.length ? t('Кнопка видна только на выбранных статусах') : t('Пусто — кнопка видна на всех статусах') }}
           </small>
         </div>
 
-        <Banner v-if="!hasAction" tone="warning" class="px-3 py-2 text-xs">
-          Кнопка должна задавать целевой статус или запускать сценарий.
-        </Banner>
+        <Banner v-if="!hasAction" tone="warning" class="px-3 py-2 text-xs"> {{ t('Кнопка должна задавать целевой статус или запускать сценарий.') }} </Banner>
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="outline" size="default" @click="closeModal">Отмена</Button>
+        <Button type="button" variant="outline" size="default" @click="closeModal">{{ t('Отмена') }}</Button>
         <Button type="button" variant="default" size="default" :disabled="!canSave || saving" @click="submit">
-          {{ saving ? 'Сохранение…' : 'Сохранить' }}
+          {{ saving ? t('Сохранение…') : t('Сохранить') }}
         </Button>
       </DialogFooter>
     </DialogContent>

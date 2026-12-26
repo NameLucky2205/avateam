@@ -18,7 +18,7 @@ import { recordAuthEvent } from './security/login-guard.js';
 import { hashPassword } from './auth/password.js';
 import { normalizeMailboxAddress } from './mailbox-address.js';
 import { distinctSurname, personDisplayName } from './user-name.js';
-import { normalizeSections, SECTIONS } from '@avateam/shared';
+import { normalizeSections, SECTIONS, t } from '@avateam/shared';
 
 // ─── Контракт (camelCase в JSON; совпадает с фронтом) ─────────────────────────
 
@@ -162,7 +162,7 @@ function httpError(status: number, message: string): Error {
 
 function profileText(value: string | undefined, maximum: number, label: string): string {
   const text = (value ?? '').trim();
-  if (text.length > maximum) throw httpError(400, `${label}: не больше ${maximum} символов`);
+  if (text.length > maximum) throw httpError(400, t('{v0}: не больше {v1} символов', { v0: label, v1: maximum }));
   return text;
 }
 
@@ -371,7 +371,7 @@ async function assertAgentOwner(
 
 export async function createUser(input: CreateUserInput): Promise<AdminUser> {
   if (input.password.length < PASSWORD_MIN_LEN) {
-    throw httpError(400, `Пароль должен быть не короче ${PASSWORD_MIN_LEN} символов`);
+    throw httpError(400, t('Пароль должен быть не короче {v0} символов', { v0: PASSWORD_MIN_LEN }));
   }
   const { password: _password, ...rest } = input;
   return createUserWithHash({ ...rest, passwordHash: await hashPassword(input.password) });
@@ -554,7 +554,7 @@ export async function updateUser(
       if (unknown.length) {
         throw httpError(
           400,
-          `Неизвестные разделы: ${unknown.join(', ')}. Допустимые: ${SECTIONS.map((s) => s.key).join(', ')}`
+          t('Неизвестные разделы: {v0}. Допустимые: {v1}', { v0: unknown.join(', '), v1: SECTIONS.map((s) => s.key).join(', ') })
         );
       }
     }
@@ -568,7 +568,7 @@ export async function updateUser(
   }
   if (patch.password !== undefined) {
     if (patch.password.length < PASSWORD_MIN_LEN) {
-      throw httpError(400, `Пароль должен быть не короче ${PASSWORD_MIN_LEN} символов`);
+      throw httpError(400, t('Пароль должен быть не короче {v0} символов', { v0: PASSWORD_MIN_LEN }));
     }
     sets.push(`password_hash = $${vals.push(await hashPassword(patch.password))}`);
   }
@@ -661,7 +661,7 @@ export async function updateUser(
 /** Сбросить пароль пользователя (хеш + update + отзыв всех сессий). Отдельный метод для ясности. */
 export async function resetPassword(id: number, password: string): Promise<AdminUser> {
   if (password.length < PASSWORD_MIN_LEN) {
-    throw httpError(400, `Пароль должен быть не короче ${PASSWORD_MIN_LEN} символов`);
+    throw httpError(400, t('Пароль должен быть не короче {v0} символов', { v0: PASSWORD_MIN_LEN }));
   }
   const acc = await accountId();
   const passwordHash = await hashPassword(password);

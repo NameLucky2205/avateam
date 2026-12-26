@@ -15,6 +15,7 @@ import { toast } from '@/components/ui/sonner';
 import {
   Video, CalendarPlus, Copy, Check, ExternalLink, Clock,
 } from '@/components/icons';
+import { t, intlLocale } from '@/i18n';
 
 const props = defineProps<{ messageId: number }>();
 
@@ -26,11 +27,11 @@ const copied = ref<string | null>(null);
 
 // Во сколько напомнить до начала. 0 — без напоминания.
 const REMINDERS: ReadonlyArray<{ value: number; label: string }> = [
-  { value: 0, label: 'без напоминания' },
-  { value: 10, label: 'за 10 минут' },
-  { value: 30, label: 'за 30 минут' },
-  { value: 60, label: 'за час' },
-  { value: 1440, label: 'за сутки' },
+  { value: 0, label: t('без напоминания') },
+  { value: 10, label: t('за 10 минут') },
+  { value: 30, label: t('за 30 минут') },
+  { value: 60, label: t('за час') },
+  { value: 1440, label: t('за сутки') },
 ];
 const remindMin = ref(30);
 const duration = ref(60);
@@ -75,7 +76,7 @@ const startLabel = computed<string>(() => {
   if (!iso) return '';
   // С годом: «16 октября, 14:00» у письма прошлого года читалось как
   // предстоящая встреча (аудит почты 16.10.2026, M9).
-  return new Date(iso).toLocaleString('ru-RU', {
+  return new Date(iso).toLocaleString(intlLocale(), {
     timeZone: calendarTimeZone.value,
     day: '2-digit', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit',
   });
@@ -86,10 +87,10 @@ const details = computed(() => {
   const m = meeting.value;
   if (!m) return [];
   return [
-    { key: 'conf', label: 'Номер конференции', value: m.conferenceId },
-    { key: 'pin', label: 'ПИН-код', value: m.pin },
-    { key: 'pwd', label: 'Пароль', value: m.password },
-    { key: 'tel', label: 'Телефон', value: m.phone },
+    { key: 'conf', label: t('Номер конференции'), value: m.conferenceId },
+    { key: 'pin', label: t('ПИН-код'), value: m.pin },
+    { key: 'pwd', label: t('Пароль'), value: m.password },
+    { key: 'tel', label: t('Телефон'), value: m.phone },
   ].filter((d): d is { key: string; label: string; value: string } => Boolean(d.value));
 });
 
@@ -99,7 +100,7 @@ async function copy(key: string, value: string): Promise<void> {
     copied.value = key;
     setTimeout(() => { if (copied.value === key) copied.value = null; }, 1500);
   } catch {
-    toast.error('Не удалось скопировать');
+    toast.error(t('Не удалось скопировать'));
   }
 }
 
@@ -109,7 +110,7 @@ async function addToCalendar(): Promise<void> {
   const start = combineMeetingDate(date ?? '', time ?? '', false, calendarTimeZone.value);
   const startAt = start?.toISOString() ?? null;
   if (!startAt) {
-    toast.error('Укажите время встречи — в письме его нет');
+    toast.error(t('Укажите время встречи — в письме его нет'));
     return;
   }
   adding.value = true;
@@ -123,9 +124,9 @@ async function addToCalendar(): Promise<void> {
     const when = remindMin.value > 0
       ? REMINDERS.find((r) => r.value === remindMin.value)?.label ?? ''
       : '';
-    toast.success(when ? `Встреча в календаре, напомним ${when}` : 'Встреча добавлена в календарь');
+    toast.success(when ? t('Встреча в календаре, напомним {v0}', { v0: when }) : t('Встреча добавлена в календарь'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось добавить встречу');
+    toast.error(e instanceof Error ? e.message : t('Не удалось добавить встречу'));
   } finally {
     adding.value = false;
   }
@@ -136,7 +137,7 @@ async function addToCalendar(): Promise<void> {
   <section
     v-if="meeting && !loading"
     class="mb-3 rounded-xl border border-primary/25 bg-primary/[0.04] p-3"
-    aria-label="Встреча из письма"
+    :aria-label="t('Встреча из письма')"
   >
     <div class="flex flex-wrap items-center gap-2">
       <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
@@ -144,12 +145,12 @@ async function addToCalendar(): Promise<void> {
       </span>
       <div class="min-w-0 flex-1">
         <p class="truncate text-sm font-medium text-foreground">
-          {{ meeting.platformName ?? 'Видеовстреча' }}
+          {{ meeting.platformName ?? t('Видеовстреча') }}
         </p>
         <p v-if="startLabel" class="flex items-center gap-1 text-xs text-muted-foreground">
           <Clock class="size-3" /> {{ startLabel }} · {{ calendarTimeZone }}
         </p>
-        <p v-else class="text-xs text-muted-foreground">Времени в письме нет — укажите вручную</p>
+        <p v-else class="text-xs text-muted-foreground">{{ t('Времени в письме нет — укажите вручную') }}</p>
       </div>
 
       <a
@@ -159,8 +160,7 @@ async function addToCalendar(): Promise<void> {
         rel="noopener noreferrer"
         class="inline-flex shrink-0 items-center gap-1.5 rounded-md bg-primary px-3 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
       >
-        <ExternalLink class="size-3.5" /> Подключиться
-      </a>
+        <ExternalLink class="size-3.5" /> {{ t('Подключиться') }} </a>
     </div>
 
     <!-- реквизиты входа: копируются в один клик, чтобы не выискивать их в тексте -->
@@ -173,8 +173,8 @@ async function addToCalendar(): Promise<void> {
           variant="ghost"
           size="icon-xs"
           class="size-6 rounded text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3"
-          :title="`Скопировать: ${d.label}`"
-          :aria-label="`Скопировать: ${d.label}`"
+          :title="t('Скопировать: {v0}', { v0: d.label })"
+          :aria-label="t('Скопировать: {v0}', { v0: d.label })"
           @click="copy(d.key, d.value)"
         >
           <component :is="copied === d.key ? Check : Copy" class="size-3" />
@@ -187,21 +187,21 @@ async function addToCalendar(): Promise<void> {
         v-model="manualStart"
         type="datetime-local"
         class="h-8 rounded-md border border-input bg-background px-2 text-xs"
-        aria-label="Время встречи"
+        :aria-label="t('Время встречи')"
       />
       <Select :model-value="String(duration)" @update:model-value="onDurationChange">
-        <SelectTrigger class="h-8 w-auto min-w-24 text-xs" aria-label="Длительность">
+        <SelectTrigger class="h-8 w-auto min-w-24 text-xs" :aria-label="t('Длительность')">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="30">30 мин</SelectItem>
-          <SelectItem value="60">1 час</SelectItem>
-          <SelectItem value="90">1,5 часа</SelectItem>
-          <SelectItem value="120">2 часа</SelectItem>
+          <SelectItem value="30">{{ t('30 мин') }}</SelectItem>
+          <SelectItem value="60">{{ t('1 час') }}</SelectItem>
+          <SelectItem value="90">{{ t('1,5 часа') }}</SelectItem>
+          <SelectItem value="120">{{ t('2 часа') }}</SelectItem>
         </SelectContent>
       </Select>
       <Select :model-value="String(remindMin)" @update:model-value="onRemindChange">
-        <SelectTrigger class="h-8 w-auto min-w-32 text-xs" aria-label="Напоминание">
+        <SelectTrigger class="h-8 w-auto min-w-32 text-xs" :aria-label="t('Напоминание')">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
@@ -211,7 +211,7 @@ async function addToCalendar(): Promise<void> {
 
       <Button size="sm" class="h-8 text-xs" :disabled="adding || added" @click="addToCalendar">
         <component :is="added ? Check : CalendarPlus" class="size-3.5" />
-        {{ added ? 'В календаре' : 'Добавить в календарь' }}
+        {{ added ? t('В календаре') : t('Добавить в календарь') }}
       </Button>
     </div>
   </section>

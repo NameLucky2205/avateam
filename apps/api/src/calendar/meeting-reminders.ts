@@ -1,3 +1,4 @@
+import { t } from '@avateam/shared';
 import { tx } from '../db.js';
 import { notifyMany } from '../notifications.js';
 import { recordVisibleTo, type Viewer } from '../records.js';
@@ -31,6 +32,6 @@ export async function sendMeetingReminder(account: number, id: number): Promise<
       if (user.role === 'member' && (await rules(user.typeId)).get('all_day')?.canView === false) continue;
       if (await recordVisibleTo(event.crm_id, user)) recipients.push(user.userId);
     }
-    if (recipients.length) await notifyMany(account, recipients, 'reminder', 'Скоро начнётся встреча', event.crm_id, db);
+    if (recipients.length) await notifyMany(account, recipients, 'reminder', t('Скоро начнётся встреча'), event.crm_id, db);
   });
 }

@@ -1,3 +1,4 @@
+import { i18n, t } from '@/i18n';
 /*
  * Закрытая задача встаёт на доску — что предложить человеку.
  *
@@ -63,9 +64,9 @@ export function closedPlacementChoices(
 
 /** Пояснение к подтверждению возврата в работу: результат, область, отмена (action-help.md). */
 export const REOPEN_HELP = {
-  effect: 'Задача встанет в колонку и вернётся в работу: её статус станет статусом колонки.',
-  scope: 'Только эта задача; подзадачи не меняются.',
-  undo: 'Выполните задачу снова — кружком на карточке или в её карточке.',
+  effect: i18n('Задача встанет в колонку и вернётся в работу: её статус станет статусом колонки.'),
+  scope: i18n('Только эта задача; подзадачи не меняются.'),
+  undo: i18n('Выполните задачу снова — кружком на карточке или в её карточке.'),
 } as const;
 
 /** Сервер отказал: колонка вернула бы закрытую задачу в работу (409, code closed_task). */
@@ -89,14 +90,15 @@ export interface MoveConsent {
 
 /** Пояснение к подтверждению переноса сверх лимита (action-help.md). */
 export const WIP_HELP = {
-  effect: 'Карточка встанет в колонку, и в ней станет больше задач, чем договорились вести одновременно.',
-  scope: 'Только эта задача; лимит колонки не меняется.',
-  undo: 'Перенесите карточку обратно или поднимите лимит в меню колонки.',
+  effect: i18n('Карточка встанет в колонку, и в ней станет больше задач, чем договорились вести одновременно.'),
+  scope: i18n('Только эта задача; лимит колонки не меняется.'),
+  undo: i18n('Перенесите карточку обратно или поднимите лимит в меню колонки.'),
 } as const;
 
 /** Пояснение к вопросу по его виду. */
 export function consentHelp(kind: MoveConsentKind): { effect: string; scope: string; undo: string } {
-  return kind === 'wip' ? WIP_HELP : REOPEN_HELP;
+  const h = kind === 'wip' ? WIP_HELP : REOPEN_HELP;
+  return { effect: t(h.effect), scope: t(h.scope), undo: t(h.undo) };
 }
 
 /** Самое большее вопросов на один перенос: о закрытой задаче и о лимите. */
@@ -127,7 +129,7 @@ export async function moveWithReopenConsent(
       const kind: MoveConsentKind | null = isClosedTaskConflict(e) ? 'reopen' : isWipLimitConflict(e) ? 'wip' : null;
       const already = kind === 'reopen' ? consent?.reopen : consent?.overWip;
       if (!kind || already || asked >= MAX_CONSENTS) throw e;
-      const fallback = kind === 'wip' ? 'В колонке нет места по лимиту.' : 'Задача закрыта и вернётся в работу.';
+      const fallback = kind === 'wip' ? t('В колонке нет места по лимиту.') : t('Задача закрыта и вернётся в работу.');
       if (!(await ask(e instanceof Error ? e.message : fallback, kind))) return false;
       consent = { ...consent, ...(kind === 'reopen' ? { reopen: true } : { overWip: true }) };
     }
@@ -136,15 +138,15 @@ export async function moveWithReopenConsent(
 
 /** Подпись варианта на кнопке. */
 export function choiceLabel(choice: PlacementChoice): string {
-  if (choice.kind === 'matching') return `Положить в «${choice.column.name}»`;
-  if (choice.kind === 'reopen') return `Вернуть в работу — в «${choice.column.name}»`;
-  return `Всё равно в «${choice.column.name}»`;
+  if (choice.kind === 'matching') return t('Положить в «{v0}»', { v0: choice.column.name });
+  if (choice.kind === 'reopen') return t('Вернуть в работу — в «{v0}»', { v0: choice.column.name });
+  return t('Всё равно в «{v0}»', { v0: choice.column.name });
 }
 
 /** Пояснение над вариантами: что случится, если положить в выбранную колонку. */
 export function closedPlacementNotice(task: PlacementTask, column: PlacementColumn): string {
-  const status = task.statusName?.trim() || 'закрыта';
+  const status = task.statusName?.trim() || t('закрыта');
   return task.placed
-    ? `Задача «${status}». Её статус ведёт другая доска: в «${column.name}» она останется «${status}».`
-    : `Задача «${status}». В колонке «${column.name}» она вернётся в работу.`;
+    ? t('Задача «{v0}». Её статус ведёт другая доска: в «{v1}» она останется «{v2}».', { v0: status, v1: column.name, v2: status })
+    : t('Задача «{v0}». В колонке «{v1}» она вернётся в работу.', { v0: status, v1: column.name });
 }

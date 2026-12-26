@@ -2,7 +2,7 @@
 // принять, отложить (до даты / до ответа автора), отклонить с причиной + закрытие
 // GitLab issue, склейка дубля с переносом вложений, наблюдателей и ссылок (GitLab #354, #157).
 
-import { normalizeTaskSeverity } from '@avateam/shared';
+import { intlLocale, normalizeTaskSeverity, t } from '@avateam/shared';
 import { assertAssignableUsers } from '../assignee-validation.js';
 import { pool } from '../db.js';
 import { assertMayHandleTicket } from '../helpdesk/rights.js';
@@ -702,15 +702,15 @@ export async function snoozeIntakeRecord(
   );
 
   const dateLabel = snoozedDate
-    ? snoozedDate.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' })
+    ? snoozedDate.toLocaleDateString(intlLocale(), { day: '2-digit', month: '2-digit', year: 'numeric' })
     : null;
   let baseText: string;
   if (dateLabel && waitAuthorReply) {
-    baseText = `Отложено до ${dateLabel} и до ответа автора`;
+    baseText = t('Отложено до {date} и до ответа автора', { date: dateLabel });
   } else if (dateLabel) {
-    baseText = `Отложено до ${dateLabel}`;
+    baseText = t('Отложено до {date}', { date: dateLabel });
   } else {
-    baseText = 'Отложено до ответа автора';
+    baseText = t('Отложено до ответа автора');
   }
   await addComment(recordId, reason ? `${baseText}: ${reason}` : baseText, viewer.userId, { viewer });
 

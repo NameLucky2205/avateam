@@ -5,6 +5,7 @@
  */
 import type { MailAddress, MailMessageDetail, MailSendInput } from '../api';
 import { prefixedSubject, quoteBody } from './mail-types';
+import { t as tr } from '@/i18n';
 
 const escapeHtml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const lower = (s: string | null | undefined): string => (s ?? '').trim().toLowerCase();
@@ -38,9 +39,9 @@ export interface QuickReplyContext {
 
 /** Почему ответ нельзя отправить; null — можно. */
 export function quickReplyError(text: string, base: Pick<MailMessageDetail, 'direction' | 'from' | 'to'> | null, own: readonly string[]): string | null {
-  if (!base) return 'Отвечать не на что';
-  if (!text.trim()) return 'Напишите ответ';
-  if (!quickReplyRecipients(base, own).length) return 'В переписке нет внешнего адресата — откройте полный ответ';
+  if (!base) return tr('Отвечать не на что');
+  if (!text.trim()) return tr('Напишите ответ');
+  if (!quickReplyRecipients(base, own).length) return tr('В переписке нет внешнего адресата — откройте полный ответ');
   return null;
 }
 
@@ -48,12 +49,12 @@ export function quickReplyError(text: string, base: Pick<MailMessageDetail, 'dir
 export function quickReplyBody(base: MailMessageDetail, text: string, ctx: QuickReplyContext): MailSendInput {
   const quote = quoteBody(base.bodyText);
   const who = base.from.name || base.from.email;
-  const quoteHtml = quote ? `<p><br></p><blockquote>${escapeHtml(`${who} писал(а):`)}<br>${escapeHtml(base.bodyText).replace(/\r?\n/g, '<br>')}</blockquote>` : '';
+  const quoteHtml = quote ? `<p><br></p><blockquote>${escapeHtml(tr('{v0} писал(а):', { v0: who }))}<br>${escapeHtml(base.bodyText).replace(/\r?\n/g, '<br>')}</blockquote>` : '';
   const account = ctx.accounts.find((a) => lower(a.email) === lower(base.mailboxEmail));
   return {
     to: quickReplyRecipients(base, ctx.own).map((a) => a.email).join(', '),
     subject: prefixedSubject('Re', base.subject),
-    text: [text.trim(), quote ? `${who} писал(а):\n${quote}` : ''].filter(Boolean).join('\n\n'),
+    text: [text.trim(), quote ? tr('{v0} писал(а):\n{v1}', { v0: who, v1: quote }) : ''].filter(Boolean).join('\n\n'),
     html: `${textToHtml(text)}${ctx.signatureHtml ? `<p><br></p>${ctx.signatureHtml}` : ''}${quoteHtml}`,
     inReplyTo: base.id,
     accountId: account?.id ?? null,

@@ -6,6 +6,7 @@
 // упоминания, а поведение на незнакомых тегах у него непредсказуемо.
 
 import { withAnchors, tocHtml, stripToc } from './page-toc';
+import { t } from '@/i18n';
 
 /** Экранировать символы, которые Markdown принял бы за разметку. */
 function escapeMd(text: string): string {
@@ -161,7 +162,7 @@ ${anchored}
 
 /** Отдать файл на скачивание. Имя чистим: слэш в имени ломает сохранение. */
 export function downloadFile(name: string, content: string, mime: string): void {
-  const safe = name.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 120) || 'документ';
+  const safe = name.replace(/[\\/:*?"<>|]+/g, ' ').trim().slice(0, 120) || t('документ');
   const url = URL.createObjectURL(new Blob([content], { type: `${mime};charset=utf-8` }));
   const a = document.createElement('a');
   a.href = url;

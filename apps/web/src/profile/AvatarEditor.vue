@@ -7,6 +7,7 @@ import { userAvatarApi } from './user-avatar-api';
 import type { AvatarProfile } from './user-avatar-state';
 import { DEFAULT_AVATAR_CROP, type AvatarCrop } from '@avateam/shared';
 import AvatarCropper from './AvatarCropper.vue';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   userId: number;
@@ -46,13 +47,13 @@ function selectFile(event: Event) {
   const file = input.files?.[0];
   if (!file) return;
   clearSelection(); error.value = ''; notice.value = '';
-  if (!TYPES.has(file.type)) { error.value = 'Выберите изображение JPEG, PNG, WebP или GIF.'; return; }
-  if (file.size === 0) { error.value = 'Файл пуст. Выберите другое изображение.'; return; }
-  if (file.size > MAX_BYTES) { error.value = 'Размер фото должен быть не больше 5 МБ.'; return; }
+  if (!TYPES.has(file.type)) { error.value = t('Выберите изображение JPEG, PNG, WebP или GIF.'); return; }
+  if (file.size === 0) { error.value = t('Файл пуст. Выберите другое изображение.'); return; }
+  if (file.size > MAX_BYTES) { error.value = t('Размер фото должен быть не больше 5 МБ.'); return; }
   try {
     preview.value = URL.createObjectURL(file);
     selected.value = file;
-  } catch { error.value = 'Не удалось открыть фото. Выберите файл ещё раз.'; }
+  } catch { error.value = t('Не удалось открыть фото. Выберите файл ещё раз.'); }
 }
 async function savePhoto() {
   const file = selected.value;
@@ -70,15 +71,15 @@ async function change(kind: 'upload' | 'remove', request: () => Promise<AvatarPr
   try {
     const profile = await request();
     if (ticket !== generation || userId !== props.userId) return;
-    if (profile.userId !== userId) throw new Error('Сервер вернул фото другого пользователя. Повторите попытку.');
+    if (profile.userId !== userId) throw new Error(t('Сервер вернул фото другого пользователя. Повторите попытку.'));
     currentPhoto.value = profile.avatarUrl; currentVersion.value = profile.avatarVersion;
     clearSelection();
     applyAvatarChange(profile);
     emit('changed', profile);
-    notice.value = kind === 'upload' ? 'Фото сохранено' : 'Фото удалено';
+    notice.value = kind === 'upload' ? t('Фото сохранено') : t('Фото удалено');
   } catch (e) {
     if (ticket === generation && userId === props.userId) {
-      error.value = e instanceof Error ? e.message : 'Не удалось изменить фото. Повторите попытку.';
+      error.value = e instanceof Error ? e.message : t('Не удалось изменить фото. Повторите попытку.');
     }
   } finally {
     if (ticket === generation) { operation.value = null; emit('busy', false); }
@@ -95,30 +96,30 @@ onBeforeUnmount(() => { generation++; clearSelection(); if (busy.value) emit('bu
 </script>
 
 <template>
-  <section class="space-y-3" aria-label="Фото пользователя" :aria-busy="busy">
+  <section class="space-y-3" :aria-label="t('Фото пользователя')" :aria-busy="busy">
     <div class="flex flex-wrap items-center gap-4">
       <UserAvatar :user-id="userId" :name="name" :avatar-url="currentPhoto" :avatar-version="currentVersion" :fixed-size="80" class="size-20 shrink-0 text-xl" />
       <div class="min-w-0 flex-1 space-y-2">
-        <p class="text-sm font-medium">Фото профиля</p>
-        <p class="text-xs text-muted-foreground">JPEG, PNG, WebP или GIF, до 5 МБ. Фото будет видно коллегам в TeamERP.</p>
-        <input :id="inputId" ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="sr-only" aria-label="Выбрать фото профиля" :disabled="busy || disabled" @change="selectFile" />
+        <p class="text-sm font-medium">{{ t('Фото профиля') }}</p>
+        <p class="text-xs text-muted-foreground">{{ t('JPEG, PNG, WebP или GIF, до 5 МБ. Фото будет видно коллегам в TeamERP.') }}</p>
+        <input :id="inputId" ref="fileInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" class="sr-only" :aria-label="t('Выбрать фото профиля')" :disabled="busy || disabled" @change="selectFile" />
         <div class="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" size="sm" :disabled="busy || disabled" @click="fileInput?.click()">{{ currentPhoto ? 'Изменить фото' : 'Выбрать фото' }}</Button>
-          <Button v-if="currentPhoto && !selected" type="button" variant="ghost" size="sm" :disabled="busy || disabled" @click="removePhoto">{{ operation === 'remove' ? 'Удаляем…' : 'Удалить фото' }}</Button>
+          <Button type="button" variant="outline" size="sm" :disabled="busy || disabled" @click="fileInput?.click()">{{ currentPhoto ? t('Изменить фото') : t('Выбрать фото') }}</Button>
+          <Button v-if="currentPhoto && !selected" type="button" variant="ghost" size="sm" :disabled="busy || disabled" @click="removePhoto">{{ operation === 'remove' ? t('Удаляем…') : t('Удалить фото') }}</Button>
         </div>
       </div>
     </div>
     <div v-if="selected" class="space-y-2 rounded-md border bg-muted/30 p-3">
-      <p class="break-all text-xs text-muted-foreground">{{ selected.name }} · Фото ещё не сохранено</p>
-      <p v-if="selected.type === 'image/gif'" class="text-xs text-muted-foreground">Для GIF сохранится первый кадр.</p>
+      <p class="break-all text-xs text-muted-foreground">{{ selected.name }} {{ t('· Фото ещё не сохранено') }}</p>
+      <p v-if="selected.type === 'image/gif'" class="text-xs text-muted-foreground">{{ t('Для GIF сохранится первый кадр.') }}</p>
       <AvatarCropper v-if="preview" :key="preview" :src="preview" :disabled="busy || disabled" @change="crop = $event" @ready="cropReady = $event" />
       <div class="flex flex-wrap gap-2">
-        <Button type="button" size="sm" :disabled="busy || disabled || !cropReady" @click="savePhoto">{{ operation === 'upload' ? 'Сохраняем…' : 'Сохранить фото' }}</Button>
-        <Button type="button" variant="ghost" size="sm" :disabled="busy || disabled" @click="cancelSelection">Отменить выбор</Button>
+        <Button type="button" size="sm" :disabled="busy || disabled || !cropReady" @click="savePhoto">{{ operation === 'upload' ? t('Сохраняем…') : t('Сохранить фото') }}</Button>
+        <Button type="button" variant="ghost" size="sm" :disabled="busy || disabled" @click="cancelSelection">{{ t('Отменить выбор') }}</Button>
       </div>
     </div>
     <p v-if="error" class="text-sm text-destructive" role="alert">{{ error }}</p>
     <p v-if="notice" class="text-sm text-muted-foreground" role="status">{{ notice }}</p>
-    <p class="text-xs text-muted-foreground">Сохранение и удаление фото применяются сразу. Кнопка «Отмена» в карточке не отменяет эти изменения.</p>
+    <p class="text-xs text-muted-foreground">{{ t('Сохранение и удаление фото применяются сразу. Кнопка «Отмена» в карточке не отменяет эти изменения.') }}</p>
   </section>
 </template>

@@ -24,6 +24,7 @@ import { toast } from '@/components/ui/sonner';
 import {
   Archive, ArchiveRestore, Bookmark, Check, ChevronDown, Globe, Link2, Lock, Pencil, Plus, RotateCcw, Save, Users,
 } from '@/components/icons';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   projectId?: number | null;
@@ -108,7 +109,7 @@ async function load(): Promise<void> {
   } catch (e) {
     if (seq === loadSeq) {
       views.value = [];
-      toast.error(e instanceof Error ? e.message : 'Не удалось загрузить сохранённые виды');
+      toast.error(e instanceof Error ? e.message : t('Не удалось загрузить сохранённые виды'));
     }
   } finally {
     if (seq === loadSeq) loading.value = false;
@@ -157,7 +158,7 @@ async function submitSave(): Promise<void> {
   if (saving.value || typeof api.devViews?.create !== 'function') return;
   const name = saveName.value.trim();
   if (!name) {
-    toast.error('Укажите название вида');
+    toast.error(t('Укажите название вида'));
     return;
   }
   saving.value = true;
@@ -178,11 +179,11 @@ async function submitSave(): Promise<void> {
     saveOpen.value = false;
     toast.success(
       created.visibility === 'project'
-        ? `Вид проекта «${created.name}» сохранён`
-        : `Личный вид «${created.name}» сохранён`,
+        ? t('Вид проекта «{v0}» сохранён', { v0: created.name })
+        : t('Личный вид «{v0}» сохранён', { v0: created.name }),
     );
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить вид');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить вид'));
   } finally {
     saving.value = false;
   }
@@ -199,9 +200,9 @@ async function overwriteActiveView(): Promise<void> {
       sortBy: props.sortBy ?? null,
     });
     views.value = views.value.map((v) => (v.id === updated.id ? updated : v));
-    toast.success(`Отбор вида «${updated.name}» обновлён`);
+    toast.success(t('Отбор вида «{v0}» обновлён', { v0: updated.name }));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось обновить вид');
+    toast.error(e instanceof Error ? e.message : t('Не удалось обновить вид'));
   } finally {
     busyId.value = null;
   }
@@ -217,7 +218,7 @@ async function submitRename(): Promise<void> {
   if (!target || renaming.value || typeof api.devViews?.update !== 'function') return;
   const nextName = renameValue.value.trim();
   if (!nextName) {
-    toast.error('Укажите название вида');
+    toast.error(t('Укажите название вида'));
     return;
   }
   renaming.value = true;
@@ -225,9 +226,9 @@ async function submitRename(): Promise<void> {
     const updated = await api.devViews.update(target.id, { name: nextName });
     views.value = views.value.map((v) => (v.id === updated.id ? updated : v));
     renameTarget.value = null;
-    toast.success(`Вид переименован в «${updated.name}»`);
+    toast.success(t('Вид переименован в «{v0}»', { v0: updated.name }));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось переименовать вид');
+    toast.error(e instanceof Error ? e.message : t('Не удалось переименовать вид'));
   } finally {
     renaming.value = false;
   }
@@ -242,11 +243,11 @@ async function toggleVisibility(view: DevSavedView): Promise<void> {
     views.value = views.value.map((v) => (v.id === updated.id ? updated : v));
     toast.success(
       nextVisibility === 'project'
-        ? `Вид «${updated.name}» открыт для проекта`
-        : `Вид «${updated.name}» стал личным`,
+        ? t('Вид «{v0}» открыт для проекта', { v0: updated.name })
+        : t('Вид «{v0}» стал личным', { v0: updated.name }),
     );
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось изменить доступ к виду');
+    toast.error(e instanceof Error ? e.message : t('Не удалось изменить доступ к виду'));
   } finally {
     busyId.value = null;
   }
@@ -255,10 +256,10 @@ async function toggleVisibility(view: DevSavedView): Promise<void> {
 async function archiveView(view: DevSavedView): Promise<void> {
   if (!view.canEdit || busyId.value != null || typeof api.devViews?.archive !== 'function') return;
   if (view.visibility === 'project') {
-    const ok = await confirmAction(`Убрать вид проекта «${view.name}» в архив?`, {
-      effect: 'Вид исчезнет из основного списка видов у участников проекта.',
-      scope: 'Все участники проекта с доступом к виду.',
-      undo: 'Можно вернуть из раздела «Архив» в этом же меню.',
+    const ok = await confirmAction(t('Убрать вид проекта «{v0}» в архив?', { v0: view.name }), {
+      effect: t('Вид исчезнет из основного списка видов у участников проекта.'),
+      scope: t('Все участники проекта с доступом к виду.'),
+      undo: t('Можно вернуть из раздела «Архив» в этом же меню.'),
     });
     if (!ok) return;
   }
@@ -271,9 +272,9 @@ async function archiveView(view: DevSavedView): Promise<void> {
       appliedHashId = null;
       writeHash('devView', null);
     }
-    toast.success(`Вид «${updated.name}» убран в архив`);
+    toast.success(t('Вид «{v0}» убран в архив', { v0: updated.name }));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось убрать вид в архив');
+    toast.error(e instanceof Error ? e.message : t('Не удалось убрать вид в архив'));
   } finally {
     busyId.value = null;
   }
@@ -285,9 +286,9 @@ async function unarchiveView(view: DevSavedView): Promise<void> {
   try {
     const updated = await api.devViews.unarchive(view.id);
     views.value = views.value.map((v) => (v.id === updated.id ? updated : v));
-    toast.success(`Вид «${updated.name}» восстановлен`);
+    toast.success(t('Вид «{v0}» восстановлен', { v0: updated.name }));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось восстановить вид');
+    toast.error(e instanceof Error ? e.message : t('Не удалось восстановить вид'));
   } finally {
     busyId.value = null;
   }
@@ -307,9 +308,9 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
   const link = `${base}#${[...map.entries()].map(([k, v]) => `${k}=${v}`).join('&')}`;
   try {
     await navigator.clipboard?.writeText(link);
-    toast.success('Ссылка на вид скопирована');
+    toast.success(t('Ссылка на вид скопирована'));
   } catch {
-    toast.info(`Ссылка на вид: ${link}`);
+    toast.info(t('Ссылка на вид: {v0}', { v0: link }));
   }
 }
 </script>
@@ -327,19 +328,18 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
           data-test="dev-views-trigger"
         >
           <Bookmark class="size-3.5 shrink-0" aria-hidden="true" />
-          <span class="max-w-40 truncate">{{ activeView ? activeView.name : 'Свой вид' }}</span>
+          <span class="max-w-40 truncate">{{ activeView ? activeView.name : t('Свой вид') }}</span>
           <ChevronDown class="!size-3 shrink-0 opacity-60" aria-hidden="true" />
         </Button>
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="start" class="w-76">
-        <div v-if="loading" class="px-2.5 py-2 text-xs text-muted-foreground">Загрузка видов…</div>
+        <div v-if="loading" class="px-2.5 py-2 text-xs text-muted-foreground">{{ t('Загрузка видов…') }}</div>
 
         <template v-else>
           <template v-if="privateViews.length">
             <DropdownMenuLabel class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <Lock class="size-3" aria-hidden="true" /> Личные виды
-            </DropdownMenuLabel>
+              <Lock class="size-3" aria-hidden="true" /> {{ t('Личные виды') }} </DropdownMenuLabel>
             <div
               v-for="v in privateViews"
               :key="v.id"
@@ -359,8 +359,8 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 shrink-0 rounded text-muted-foreground hover:bg-accent hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Скопировать ссылку на вид"
-                :aria-label="`Скопировать ссылку на вид «${v.name}»`"
+                :title="t('Скопировать ссылку на вид')"
+                :aria-label="t('Скопировать ссылку на вид «{v0}»', { v0: v.name })"
                 :data-test="`dev-view-link-${v.id}`"
                 @click.stop="copyShareLink(v)"
               >
@@ -372,8 +372,8 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 shrink-0 rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Переименовать вид"
-                :aria-label="`Переименовать вид «${v.name}»`"
+                :title="t('Переименовать вид')"
+                :aria-label="t('Переименовать вид «{v0}»', { v0: v.name })"
                 :disabled="busyId === v.id"
                 :data-test="`dev-view-rename-${v.id}`"
                 @click.stop="openRenameDialog(v)"
@@ -386,8 +386,8 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 shrink-0 rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Открыть для проекта"
-                :aria-label="`Открыть вид «${v.name}» для проекта`"
+                :title="t('Открыть для проекта')"
+                :aria-label="t('Открыть вид «{v0}» для проекта', { v0: v.name })"
                 :disabled="busyId === v.id"
                 :data-test="`dev-view-share-${v.id}`"
                 @click.stop="toggleVisibility(v)"
@@ -400,8 +400,8 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 shrink-0 rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Убрать в архив"
-                :aria-label="`Убрать вид «${v.name}» в архив`"
+                :title="t('Убрать в архив')"
+                :aria-label="t('Убрать вид «{v0}» в архив', { v0: v.name })"
                 :disabled="busyId === v.id"
                 :data-test="`dev-view-archive-${v.id}`"
                 @click.stop="archiveView(v)"
@@ -414,8 +414,7 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
           <template v-if="projectViews.length">
             <DropdownMenuSeparator v-if="privateViews.length" />
             <DropdownMenuLabel class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <Users class="size-3" aria-hidden="true" /> Виды проекта
-            </DropdownMenuLabel>
+              <Users class="size-3" aria-hidden="true" /> {{ t('Виды проекта') }} </DropdownMenuLabel>
             <div
               v-for="v in projectViews"
               :key="v.id"
@@ -435,8 +434,8 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 shrink-0 rounded text-muted-foreground hover:bg-accent hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Скопировать ссылку на вид"
-                :aria-label="`Скопировать ссылку на вид «${v.name}»`"
+                :title="t('Скопировать ссылку на вид')"
+                :aria-label="t('Скопировать ссылку на вид «{v0}»', { v0: v.name })"
                 :data-test="`dev-view-link-${v.id}`"
                 @click.stop="copyShareLink(v)"
               >
@@ -448,8 +447,8 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 shrink-0 rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Переименовать вид"
-                :aria-label="`Переименовать вид «${v.name}»`"
+                :title="t('Переименовать вид')"
+                :aria-label="t('Переименовать вид «{v0}»', { v0: v.name })"
                 :disabled="busyId === v.id"
                 :data-test="`dev-view-rename-${v.id}`"
                 @click.stop="openRenameDialog(v)"
@@ -462,8 +461,8 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 shrink-0 rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Сделать личным"
-                :aria-label="`Сделать вид «${v.name}» личным`"
+                :title="t('Сделать личным')"
+                :aria-label="t('Сделать вид «{v0}» личным', { v0: v.name })"
                 :disabled="busyId === v.id"
                 :data-test="`dev-view-share-${v.id}`"
                 @click.stop="toggleVisibility(v)"
@@ -476,8 +475,8 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 shrink-0 rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Убрать в архив"
-                :aria-label="`Убрать вид «${v.name}» в архив`"
+                :title="t('Убрать в архив')"
+                :aria-label="t('Убрать вид «{v0}» в архив', { v0: v.name })"
                 :disabled="busyId === v.id"
                 :data-test="`dev-view-archive-${v.id}`"
                 @click.stop="archiveView(v)"
@@ -490,9 +489,7 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
           <div
             v-if="!privateViews.length && !projectViews.length"
             class="px-2.5 py-2 text-xs text-muted-foreground"
-          >
-            Сохранённых видов пока нет
-          </div>
+          > {{ t('Сохранённых видов пока нет') }} </div>
 
           <template v-if="archivedViews.length">
             <DropdownMenuSeparator />
@@ -504,7 +501,7 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
               data-test="dev-views-toggle-archive"
               @click.stop="showArchived = !showArchived"
             >
-              <span>Архив ({{ archivedViews.length }})</span>
+              <span>{{ t('Архив (') }}{{ archivedViews.length }})</span>
               <ChevronDown class="size-3.5 transition-transform" :class="showArchived ? 'rotate-180' : ''" aria-hidden="true" />
             </Button>
             <div v-if="showArchived" class="space-y-0.5 px-1 pb-1" data-test="dev-views-archived-list">
@@ -521,8 +518,8 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
                   variant="ghost"
                   size="icon-xs"
                   class="size-6 shrink-0 rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                  title="Восстановить из архива"
-                  :aria-label="`Восстановить вид «${v.name}»`"
+                  :title="t('Восстановить из архива')"
+                  :aria-label="t('Восстановить вид «{v0}»', { v0: v.name })"
                   :disabled="busyId === v.id"
                   :data-test="`dev-view-unarchive-${v.id}`"
                   @click.stop="unarchiveView(v)"
@@ -541,23 +538,21 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
           data-test="dev-views-overwrite"
           @select="overwriteActiveView"
         >
-          <Save class="size-3.5" aria-hidden="true" /> Обновить «{{ activeView.name }}»
+          <Save class="size-3.5" aria-hidden="true" /> {{ t('Обновить «') }}{{ activeView.name }}»
         </DropdownMenuItem>
         <DropdownMenuItem
           class="min-h-7 cursor-pointer gap-1.5 text-xs font-medium"
           data-test="dev-views-open-save"
           @select="openSaveDialog"
         >
-          <Plus class="size-3.5" aria-hidden="true" /> Сохранить текущий вид…
-        </DropdownMenuItem>
+          <Plus class="size-3.5" aria-hidden="true" /> {{ t('Сохранить текущий вид…') }} </DropdownMenuItem>
         <DropdownMenuItem
           v-if="activeView"
           class="min-h-7 cursor-pointer gap-1.5 text-xs text-muted-foreground"
           data-test="dev-views-reset"
           @select="resetView"
         >
-          <RotateCcw class="size-3.5" aria-hidden="true" /> Сбросить активный вид
-        </DropdownMenuItem>
+          <RotateCcw class="size-3.5" aria-hidden="true" /> {{ t('Сбросить активный вид') }} </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
 
@@ -565,19 +560,17 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
     <Dialog :open="saveOpen" @update:open="(v) => (saveOpen = v)">
       <DialogContent class="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>Сохранить свой вид</DialogTitle>
-          <DialogDescription>
-            Сохранит текущие фильтры, группировку и сортировку. По ссылке на вид каждый увидит только доступные ему задачи.
-          </DialogDescription>
+          <DialogTitle>{{ t('Сохранить свой вид') }}</DialogTitle>
+          <DialogDescription> {{ t('Сохранит текущие фильтры, группировку и сортировку. По ссылке на вид каждый увидит только доступные ему задачи.') }} </DialogDescription>
         </DialogHeader>
 
         <form class="space-y-3" @submit.prevent="submitSave">
           <div class="space-y-1.5">
-            <label for="dev-saved-view-name" class="text-xs font-medium text-foreground">Название вида</label>
+            <label for="dev-saved-view-name" class="text-xs font-medium text-foreground">{{ t('Название вида') }}</label>
             <Input
               id="dev-saved-view-name"
               v-model="saveName"
-              placeholder="Например: Критичные баги без оценки"
+              :placeholder="t('Например: Критичные баги без оценки')"
               maxlength="200"
               data-test="dev-view-name-input"
             />
@@ -589,13 +582,13 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
               data-test="dev-view-project-checkbox"
               @update:model-value="(v) => (saveForProject = v === true)"
             />
-            <span>Открыть для всех участников проекта</span>
+            <span>{{ t('Открыть для всех участников проекта') }}</span>
           </label>
 
           <DialogFooter>
-            <Button type="button" variant="ghost" size="default" @click="saveOpen = false">Отмена</Button>
+            <Button type="button" variant="ghost" size="default" @click="saveOpen = false">{{ t('Отмена') }}</Button>
             <Button type="submit" variant="default" size="default" :disabled="saving || !saveName.trim()" data-test="dev-view-save-submit">
-              {{ saving ? 'Сохраняем…' : 'Сохранить' }}
+              {{ saving ? t('Сохраняем…') : t('Сохранить') }}
             </Button>
           </DialogFooter>
         </form>
@@ -606,13 +599,13 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
     <Dialog :open="renameTarget !== null" @update:open="(v) => { if (!v) renameTarget = null; }">
       <DialogContent class="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>Переименовать вид</DialogTitle>
-          <DialogDescription>Укажите новое название сохранённого вида.</DialogDescription>
+          <DialogTitle>{{ t('Переименовать вид') }}</DialogTitle>
+          <DialogDescription>{{ t('Укажите новое название сохранённого вида.') }}</DialogDescription>
         </DialogHeader>
 
         <form class="space-y-3" @submit.prevent="submitRename">
           <div class="space-y-1.5">
-            <label for="dev-saved-view-rename" class="text-xs font-medium text-foreground">Название</label>
+            <label for="dev-saved-view-rename" class="text-xs font-medium text-foreground">{{ t('Название') }}</label>
             <Input
               id="dev-saved-view-rename"
               v-model="renameValue"
@@ -621,10 +614,8 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
             />
           </div>
           <DialogFooter>
-            <Button type="button" variant="ghost" size="default" @click="renameTarget = null">Отмена</Button>
-            <Button type="submit" variant="default" size="default" :disabled="renaming || !renameValue.trim()" data-test="dev-view-rename-submit">
-              Сохранить
-            </Button>
+            <Button type="button" variant="ghost" size="default" @click="renameTarget = null">{{ t('Отмена') }}</Button>
+            <Button type="submit" variant="default" size="default" :disabled="renaming || !renameValue.trim()" data-test="dev-view-rename-submit"> {{ t('Сохранить') }} </Button>
           </DialogFooter>
         </form>
       </DialogContent>

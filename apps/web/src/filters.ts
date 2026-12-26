@@ -3,6 +3,8 @@
 // сохранённых пользователем фильтров. Здесь описаны тип условий, набор системных
 // фильтров по базовому типу объекта и чистая функция сопоставления записи с условиями.
 
+import { i18n, t } from '@/i18n';
+
 export interface FilterConditions {
   mine?: boolean; // текущий юзер среди исполнителей
   authorMine?: boolean; // текущий юзер — автор (если поле есть; иначе игнор)
@@ -34,36 +36,36 @@ export interface SystemFilter {
  * (решение владельца 18.10.2026, жучки №163, №172). Отсюда их удаляет тот,
  * у кого право есть. Фильтр есть у каждого типа: пометить можно любую запись.
  */
-const DELETE_REQUESTED: SystemFilter = { id: 'delete-requested', name: 'На удаление', icon: 'Trash2', conditions: { deleteRequested: true } };
+const DELETE_REQUESTED: SystemFilter = { id: 'delete-requested', name: i18n('На удаление'), icon: 'Trash2', conditions: { deleteRequested: true } };
 
 // Общие фильтры доступны для любого базового типа. «Все» всегда первым (по умолчанию).
 const COMMON_FILTERS: SystemFilter[] = [
-  { id: 'all', name: 'Все', icon: 'Inbox', conditions: {} },
-  { id: 'mine', name: 'Мои', icon: 'User', conditions: { mine: true, notDeleteRequested: true } },
-  { id: 'open', name: 'Открытые', icon: 'CircleDot', conditions: { statusState: 'open', notDeleteRequested: true } },
-  { id: 'done', name: 'Завершённые', icon: 'CheckCircle2', conditions: { statusState: 'done' } },
-  { id: 'unassigned', name: 'Без исполнителя', icon: 'UserX', conditions: { unassigned: true, notDeleteRequested: true } },
+  { id: 'all', name: i18n('Все'), icon: 'Inbox', conditions: {} },
+  { id: 'mine', name: i18n('Мои'), icon: 'User', conditions: { mine: true, notDeleteRequested: true } },
+  { id: 'open', name: i18n('Открытые'), icon: 'CircleDot', conditions: { statusState: 'open', notDeleteRequested: true } },
+  { id: 'done', name: i18n('Завершённые'), icon: 'CheckCircle2', conditions: { statusState: 'done' } },
+  { id: 'unassigned', name: i18n('Без исполнителя'), icon: 'UserX', conditions: { unassigned: true, notDeleteRequested: true } },
 ];
 
 // «Вчера» (срок = вчера) и «Мои долги» (мои просроченные открытые) — общие для
 // задач и сделок (Planfix-стиль «долгов»).
 const DEBT_FILTERS: SystemFilter[] = [
-  { id: 'yesterday', name: 'Вчера', icon: 'CalendarClock', conditions: { statusState: 'open', due: 'yesterday', notDeleteRequested: true } },
-  { id: 'my-debts', name: 'Мои долги', icon: 'AlarmClock', conditions: { mine: true, statusState: 'open', due: 'overdue', notDeleteRequested: true } },
+  { id: 'yesterday', name: i18n('Вчера'), icon: 'CalendarClock', conditions: { statusState: 'open', due: 'yesterday', notDeleteRequested: true } },
+  { id: 'my-debts', name: i18n('Мои долги'), icon: 'AlarmClock', conditions: { mine: true, statusState: 'open', due: 'overdue', notDeleteRequested: true } },
 ];
 
 const TASK_FILTERS: SystemFilter[] = [
-  { id: 'today', name: 'Сегодня', icon: 'CalendarClock', conditions: { statusState: 'open', due: 'today', notDeleteRequested: true } },
+  { id: 'today', name: i18n('Сегодня'), icon: 'CalendarClock', conditions: { statusState: 'open', due: 'today', notDeleteRequested: true } },
   ...DEBT_FILTERS,
-  { id: 'overdue', name: 'Просроченные', icon: 'AlarmClock', conditions: { statusState: 'open', due: 'overdue', notDeleteRequested: true } },
-  { id: 'week', name: 'На неделю', icon: 'CalendarRange', conditions: { statusState: 'open', due: 'week', notDeleteRequested: true } },
+  { id: 'overdue', name: i18n('Просроченные'), icon: 'AlarmClock', conditions: { statusState: 'open', due: 'overdue', notDeleteRequested: true } },
+  { id: 'week', name: i18n('На неделю'), icon: 'CalendarRange', conditions: { statusState: 'open', due: 'week', notDeleteRequested: true } },
 ];
 
 const DEAL_FILTERS: SystemFilter[] = [
-  { id: 'in-progress', name: 'В работе', icon: 'Loader', conditions: { statusState: 'open', notDeleteRequested: true } },
+  { id: 'in-progress', name: i18n('В работе'), icon: 'Loader', conditions: { statusState: 'open', notDeleteRequested: true } },
   ...DEBT_FILTERS,
-  { id: 'won', name: 'Выиграны', icon: 'Trophy', conditions: { statusKey: 'won', notDeleteRequested: true } },
-  { id: 'lost', name: 'Проиграны', icon: 'XCircle', conditions: { statusKey: 'lost', notDeleteRequested: true } },
+  { id: 'won', name: i18n('Выиграны'), icon: 'Trophy', conditions: { statusKey: 'won', notDeleteRequested: true } },
+  { id: 'lost', name: i18n('Проиграны'), icon: 'XCircle', conditions: { statusKey: 'lost', notDeleteRequested: true } },
 ];
 
 /*
@@ -75,25 +77,25 @@ const DEAL_FILTERS: SystemFilter[] = [
  * (никто не взял) и что сейчас на нём (решение владельца 12.10.2026).
  */
 const TICKET_FILTERS: SystemFilter[] = [
-  { id: 'all', name: 'Все', icon: 'Inbox', conditions: {} },
+  { id: 'all', name: i18n('Все'), icon: 'Inbox', conditions: {} },
   // Очередь — без перенесённых из Planfix: 1 432 открытых обращения без
   // исполнителя-учётки лежали «в очереди» с ожиданием ~867 дней (аудит
   // 16.10.2026). То же условие считает «Сейчас в очереди» (helpdesk/stats.ts).
   // И без помеченных «На удаление»: влитый дубль обращения в очереди не ждёт (GitLab #90).
-  { id: 'queue', name: 'Очередь', icon: 'Hand', conditions: { statusState: 'open', unassigned: true, notLegacy: true, notDeleteRequested: true } },
-  { id: 'line-1', name: '1-я линия', icon: 'Headphones', conditions: { statusState: 'open', supportLine: 'l1', notLegacy: true, notDeleteRequested: true } },
-  { id: 'line-2', name: '2-я линия', icon: 'Layers', conditions: { statusState: 'open', supportLine: 'l2', notLegacy: true, notDeleteRequested: true } },
-  { id: 'mine-open', name: 'Мои в работе', icon: 'User', conditions: { mine: true, statusState: 'open', notDeleteRequested: true } },
+  { id: 'queue', name: i18n('Очередь'), icon: 'Hand', conditions: { statusState: 'open', unassigned: true, notLegacy: true, notDeleteRequested: true } },
+  { id: 'line-1', name: i18n('1-я линия'), icon: 'Headphones', conditions: { statusState: 'open', supportLine: 'l1', notLegacy: true, notDeleteRequested: true } },
+  { id: 'line-2', name: i18n('2-я линия'), icon: 'Layers', conditions: { statusState: 'open', supportLine: 'l2', notLegacy: true, notDeleteRequested: true } },
+  { id: 'mine-open', name: i18n('Мои в работе'), icon: 'User', conditions: { mine: true, statusState: 'open', notDeleteRequested: true } },
   // «Нашего»: последнее слово за клиентом, ответить должны мы. Было «Ждут ответа» —
   // рядом со статусом «Ждёт клиента» (ждём мы) читалось наоборот, и «4 при
   // десятках в «Ждёт клиента»» принимали за сломанный счётчик (жучок №140).
-  { id: 'waiting', name: 'Ждут нашего ответа', icon: 'MessageCircle', conditions: { statusState: 'open', clientWaiting: true, notDeleteRequested: true } },
+  { id: 'waiting', name: i18n('Ждут нашего ответа'), icon: 'MessageCircle', conditions: { statusState: 'open', clientWaiting: true, notDeleteRequested: true } },
   // Срок ответа прошёл (AVA-61420): раньше просроченные видно было только
   // глазами по красному «просрочен …» в колонке. Без перенесённых из Planfix и
   // помеченных на удаление — как у «Очереди»: в эту линию они не поступали.
-  { id: 'sla-overdue', name: 'Просроченные', icon: 'AlarmClock', conditions: { statusState: 'open', slaOverdue: true, notLegacy: true, notDeleteRequested: true } },
-  { id: 'open', name: 'Открытые', icon: 'CircleDot', conditions: { statusState: 'open', notDeleteRequested: true } },
-  { id: 'done', name: 'Завершённые', icon: 'CheckCircle2', conditions: { statusState: 'done' } },
+  { id: 'sla-overdue', name: i18n('Просроченные'), icon: 'AlarmClock', conditions: { statusState: 'open', slaOverdue: true, notLegacy: true, notDeleteRequested: true } },
+  { id: 'open', name: i18n('Открытые'), icon: 'CircleDot', conditions: { statusState: 'open', notDeleteRequested: true } },
+  { id: 'done', name: i18n('Завершённые'), icon: 'CheckCircle2', conditions: { statusState: 'done' } },
 ];
 
 /**
@@ -110,8 +112,8 @@ const TICKET_FILTERS: SystemFilter[] = [
  * ничего не отбирают, выглядят как сломанные фильтры.
  */
 const REFERENCE_FILTERS: SystemFilter[] = [
-  { id: 'all', name: 'Все', icon: 'Inbox', conditions: {} },
-  { id: 'mine', name: 'Мои', icon: 'User', conditions: { mine: true, notDeleteRequested: true } },
+  { id: 'all', name: i18n('Все'), icon: 'Inbox', conditions: {} },
+  { id: 'mine', name: i18n('Мои'), icon: 'User', conditions: { mine: true, notDeleteRequested: true } },
 ];
 
 export interface DefaultFilterRoleContext {
@@ -138,7 +140,7 @@ export function defaultFilterIdFor(key: string, ctx?: DefaultFilterRoleContext):
     ctx?.isSupportL2
     || roleKey === 'support-l2'
     || roleKey === 'support_l2'
-    || /(?:^|[\s(/-])(?:2-?я\s+лин|2\s+лин|вторая\s+лин|l2(?=$|[\s)/-]))/i.test(roleName)
+    || /(?:^|[\s(/-])(?:2-?я\s+лин|2\s+лин|вторая\s+лин|tier[\s-]*2(?=$|[\s)/-])|line[\s-]*2(?=$|[\s)/-])|2nd\s+line(?=$|[\s)/-])|l2(?=$|[\s)/-]))/i.test(roleName)
   ) {
     return 'line-2';
   }
@@ -146,7 +148,7 @@ export function defaultFilterIdFor(key: string, ctx?: DefaultFilterRoleContext):
     ctx?.isSupportL1
     || roleKey === 'support-l1'
     || roleKey === 'support_l1'
-    || /(?:^|[\s(/-])(?:1-?я\s+лин|1\s+лин|первая\s+лин|l1(?=$|[\s)/-]))/i.test(roleName)
+    || /(?:^|[\s(/-])(?:1-?я\s+лин|1\s+лин|первая\s+лин|tier[\s-]*1(?=$|[\s)/-])|line[\s-]*1(?=$|[\s)/-])|1st\s+line(?=$|[\s)/-])|l1(?=$|[\s)/-]))/i.test(roleName)
   ) {
     return 'line-1';
   }
@@ -154,7 +156,7 @@ export function defaultFilterIdFor(key: string, ctx?: DefaultFilterRoleContext):
     ctx?.isDev
     || roleKey === 'dev-role'
     || roleKey === 'dev'
-    || /(?:^|[\s(/-])разработчик/i.test(roleName)
+    || /(?:^|[\s(/-])(?:разработчик|developer(?=$|[\s)/-]|s(?=$|[\s)/-])))/i.test(roleName)
   ) {
     return 'mine-open';
   }
@@ -162,11 +164,16 @@ export function defaultFilterIdFor(key: string, ctx?: DefaultFilterRoleContext):
 }
 
 export function systemFiltersFor(key: string, base?: string): SystemFilter[] {
-  if (key === 'deal') return [...COMMON_FILTERS, ...DEAL_FILTERS, DELETE_REQUESTED];
-  if (key === 'ticket') return [...TICKET_FILTERS, DELETE_REQUESTED];
-  if (key === 'task' || base === 'task') return [...COMMON_FILTERS, ...TASK_FILTERS, DELETE_REQUESTED];
-  if (base === 'contact') return [...REFERENCE_FILTERS, DELETE_REQUESTED];
-  return [...COMMON_FILTERS, DELETE_REQUESTED];
+  const list = key === 'deal'
+    ? [...COMMON_FILTERS, ...DEAL_FILTERS, DELETE_REQUESTED]
+    : key === 'ticket'
+      ? [...TICKET_FILTERS, DELETE_REQUESTED]
+      : key === 'task' || base === 'task'
+        ? [...COMMON_FILTERS, ...TASK_FILTERS, DELETE_REQUESTED]
+        : base === 'contact'
+          ? [...REFERENCE_FILTERS, DELETE_REQUESTED]
+          : [...COMMON_FILTERS, DELETE_REQUESTED];
+  return list.map((f) => ({ ...f, name: t(f.name) }));
 }
 
 // ── контекст и сопоставление ──

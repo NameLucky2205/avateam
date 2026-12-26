@@ -18,6 +18,7 @@ import { api, type MailContactSuggestion } from '../api';
 import { addrFull } from './mail-types';
 import { addChip, chipsFromValue, composeAddresses, isEmailLike, splitTyped } from './address-chips';
 import { X } from '@/components/icons';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   modelValue: string;
@@ -205,7 +206,7 @@ onBeforeUnmount(() => {
         :class="isEmailLike(addr)
           ? 'border-border bg-muted/60 text-foreground'
           : 'border-destructive/50 bg-destructive/10 text-destructive'"
-        :title="isEmailLike(addr) ? addr : `Адрес выглядит неверным: ${addr}`"
+        :title="isEmailLike(addr) ? addr : t('Адрес выглядит неверным: {v0}', { v0: addr })"
         data-address-chip
       >
         <span class="min-w-0 truncate">{{ addr }}</span>
@@ -213,7 +214,7 @@ onBeforeUnmount(() => {
           role="button"
           tabindex="0"
           class="grid size-4 shrink-0 cursor-pointer place-items-center rounded-full text-muted-foreground transition-colors hover:bg-muted-foreground/15 hover:text-foreground"
-          :aria-label="`Убрать адрес ${addr}`"
+          :aria-label="t('Убрать адрес {v0}', { v0: addr })"
           @mousedown.prevent
           @click.stop.prevent="removeChip(i)"
           @keydown.enter.prevent="removeChip(i)"

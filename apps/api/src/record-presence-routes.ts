@@ -4,6 +4,7 @@ import { rateLimit } from 'express-rate-limit';
 import { requireAuth, viewerOf } from './auth/middleware.js';
 import { recordVisibleTo } from './records.js';
 import { leaveRecordVisit, listRecordViewers, listRecordVisits, touchRecordVisit } from './record-presence.js';
+import { t } from '@avateam/shared';
 
 export const recordPresenceRouter: express.Router = express.Router();
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) =>
@@ -21,11 +22,11 @@ async function readableRecord(req: Request, res: Response): Promise<number | nul
   const id = recordIdSchema.parse(req.params.id);
   res.set('Cache-Control', 'no-store');
   if (!viewerOf(req).isStaff) {
-    res.status(403).json({ error: 'Присутствие и история посещений доступны сотрудникам' });
+    res.status(403).json({ error: t('Присутствие и история посещений доступны сотрудникам') });
     return null;
   }
   if (!(await recordVisibleTo(id, viewerOf(req)))) {
-    res.status(404).json({ error: 'Запись не найдена' });
+    res.status(404).json({ error: t('Запись не найдена') });
     return null;
   }
   return id;
@@ -47,7 +48,7 @@ recordPresenceRouter.post('/records/:id/presence/leave', requireAuth, heartbeatL
   const id = recordIdSchema.parse(req.params.id);
   res.set('Cache-Control', 'no-store');
   if (!viewerOf(req).isStaff) {
-    res.status(403).json({ error: 'Присутствие и история посещений доступны сотрудникам' });
+    res.status(403).json({ error: t('Присутствие и история посещений доступны сотрудникам') });
     return;
   }
   // Уход с удалённой или уже недоступной карточки идемпотентен: не возвращаем 404

@@ -4,6 +4,7 @@ import { AlertCircle, AlertTriangle, CheckCircle2, Info, X } from '@/components/
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { bannerVariants, type BannerTone } from '.';
+import { t } from '@/i18n';
 
 const props = withDefaults(defineProps<{
   tone?: BannerTone;
@@ -15,11 +16,11 @@ const props = withDefaults(defineProps<{
 }>(), {
   tone: 'info',
   dismissible: false,
-  dismissLabel: 'Скрыть уведомление',
   hideIcon: false,
 });
 
 const emit = defineEmits<{ dismiss: [] }>();
+const resolvedDismissLabel = computed(() => props.dismissLabel ?? t('Скрыть уведомление'));
 
 const TONE_ICONS: Readonly<Record<BannerTone, Component>> = {
   neutral: Info,
@@ -64,7 +65,7 @@ const iconComponent = computed(() => TONE_ICONS[props.tone]);
       variant="ghost"
       size="icon-xs"
       class="-mr-1 -mt-0.5 size-6 shrink-0 text-current opacity-75 hover:bg-current/10 hover:text-current hover:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-      :aria-label="dismissLabel"
+      :aria-label="resolvedDismissLabel"
       @click="emit('dismiss')"
     >
       <X variant="mono" class="size-3.5" />

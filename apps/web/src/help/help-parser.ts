@@ -1,10 +1,11 @@
-// Разбор и поиск системных статей справки Team ERP (help/*.md).
+// Разбор и поиск системных статей справки Team ERP (help/*.md и help/en/*.md).
 //
 // Без v-html и сторонних markdown-библиотек: каждое правило даёт строго типизированный
 // AST-узел (заголовок, абзац, список, Banner-врезка, таблица, жирный текст, клавиша).
 // Это исключает XSS по конструкции и не раздувает бандл.
 
 import { isGlassIconName, type GlassIconName } from '@avateam/design-kit';
+import { getLocale, intlLocale, type Locale } from '@avateam/shared';
 import type { BannerTone } from '@/components/ui/banner';
 import type { ChangelogHistory, WhatsNewEntry } from '../api';
 
@@ -94,12 +95,95 @@ export const HELP_CATEGORY_ORDER: readonly string[] = [
   'Настройки',
 ];
 
-const CALLOUT_META: Readonly<Record<string, { readonly tone: BannerTone; readonly title: string }>> = {
-  NOTE: { tone: 'info', title: 'На заметку' },
-  TIP: { tone: 'success', title: 'Совет' },
-  IMPORTANT: { tone: 'warning', title: 'Важно' },
-  WARNING: { tone: 'danger', title: 'Внимание' },
+export const HELP_CATEGORY_ORDER_EN: readonly string[] = [
+  'Basics',
+  'Work',
+  'Communications',
+  'Sales & Finance',
+  'Development & Knowledge',
+  'Analytics & AI',
+  'Settings',
+];
+
+export function getHelpCategoryOrder(locale: Locale = getLocale()): readonly string[] {
+  return locale === 'en' ? HELP_CATEGORY_ORDER_EN : HELP_CATEGORY_ORDER;
+}
+
+export function localizeHelpCategory(category: string, locale: Locale = getLocale()): string {
+  const ruIdx = HELP_CATEGORY_ORDER.indexOf(category);
+  if (ruIdx !== -1) return (locale === 'en' ? HELP_CATEGORY_ORDER_EN : HELP_CATEGORY_ORDER)[ruIdx]!;
+  const enIdx = HELP_CATEGORY_ORDER_EN.indexOf(category);
+  if (enIdx !== -1) return (locale === 'en' ? HELP_CATEGORY_ORDER_EN : HELP_CATEGORY_ORDER)[enIdx]!;
+  return category;
+}
+
+/** Bidirectional mapping between canonical RU CHANGE_SECTIONS and English display labels. */
+export const HELP_CHANGELOG_SECTION_PAIRS: readonly (readonly [string, string])[] = [
+  ['Почта', 'Mail'],
+  ['Задачи и проекты', 'Tasks & Projects'],
+  ['Обращения', 'Tickets'],
+  ['Звонки', 'Calls'],
+  ['Сделки и клиенты', 'Deals & Companies'],
+  ['Договоры и документы', 'Contracts & Documents'],
+  ['Финансы', 'Finance'],
+  ['Календарь', 'Calendar'],
+  ['Отчёты', 'Reports'],
+  ['Сотрудники и профиль', 'Team & Profile'],
+  ['Разработка', 'Development'],
+  ['Ассистент', 'AI Assistant'],
+  ['Настройки и права', 'Settings & Permissions'],
+  ['Общее', 'General'],
+];
+
+const CHANGELOG_TO_RU = new Map<string, string>(
+  HELP_CHANGELOG_SECTION_PAIRS.flatMap(([ru, en]) => [
+    [ru, ru],
+    [en, ru],
+  ]),
+);
+
+const CHANGELOG_TO_EN = new Map<string, string>(
+  HELP_CHANGELOG_SECTION_PAIRS.flatMap(([ru, en]) => [
+    [ru, en],
+    [en, en],
+  ]),
+);
+
+/** Normalize a RU or EN changelog section name to the canonical backend CHANGE_SECTIONS key. */
+export function toCanonicalChangelogSection(section: string | null | undefined): string | null {
+  if (!section) return null;
+  const trimmed = section.trim();
+  if (!trimmed) return null;
+  return CHANGELOG_TO_RU.get(trimmed) ?? trimmed;
+}
+
+/** Localize a changelog section label for UI display. */
+export function localizeChangelogSection(section: string, locale: Locale = getLocale()): string {
+  const trimmed = section.trim();
+  if (locale === 'en') return CHANGELOG_TO_EN.get(trimmed) ?? trimmed;
+  return CHANGELOG_TO_RU.get(trimmed) ?? trimmed;
+}
+
+const CALLOUT_META_BY_LOCALE: Readonly<
+  Record<Locale, Readonly<Record<string, { readonly tone: BannerTone; readonly title: string }>>>
+> = {
+  ru: {
+    NOTE: { tone: 'info', title: 'На заметку' },
+    TIP: { tone: 'success', title: 'Совет' },
+    IMPORTANT: { tone: 'warning', title: 'Важно' },
+    WARNING: { tone: 'danger', title: 'Внимание' },
+  },
+  en: {
+    NOTE: { tone: 'info', title: 'Note' },
+    TIP: { tone: 'success', title: 'Tip' },
+    IMPORTANT: { tone: 'warning', title: 'Important' },
+    WARNING: { tone: 'danger', title: 'Warning' },
+  },
 };
+
+export function getCalloutMeta(locale: Locale = getLocale()) {
+  return CALLOUT_META_BY_LOCALE[locale];
+}
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,64}$/;
 
@@ -164,7 +248,11 @@ function isTableSeparator(line: string): boolean {
   return cells.length > 0 && cells.every((c) => /^:?-{2,}:?$/.test(c));
 }
 
-function parseBody(body: string): { blocks: HelpBlock[]; headings: HelpHeading[]; plainParts: string[] } {
+function parseBody(
+  body: string,
+  locale: Locale = 'ru',
+): { blocks: HelpBlock[]; headings: HelpHeading[]; plainParts: string[] } {
+  const calloutMeta = CALLOUT_META_BY_LOCALE[locale];
   const lines = body.replace(/\r/g, '').split('\n');
   const blocks: HelpBlock[] = [];
   const headings: HelpHeading[] = [];
@@ -214,7 +302,7 @@ function parseBody(body: string): { blocks: HelpBlock[]; headings: HelpHeading[]
       }
       const first = quoteLines[0] ?? '';
       const marker = /^\[!(NOTE|TIP|IMPORTANT|WARNING)\]\s*(.*)$/.exec(first);
-      const meta = marker ? CALLOUT_META[marker[1]!]! : CALLOUT_META.NOTE!;
+      const meta = marker ? calloutMeta[marker[1]!]! : calloutMeta.NOTE!;
       const textLines = marker
         ? [marker[2]!, ...quoteLines.slice(1)].filter((s) => s.trim().length > 0)
         : quoteLines.filter((s) => s.trim().length > 0);
@@ -302,7 +390,7 @@ function parseBody(body: string): { blocks: HelpBlock[]; headings: HelpHeading[]
 }
 
 /** Разобрать файл справки help/<slug>.md. Бросает понятную ошибку при нарушении формата. */
-export function parseHelpArticle(filename: string, raw: string): HelpArticle {
+export function parseHelpArticle(filename: string, raw: string, locale: Locale = 'ru'): HelpArticle {
   const m = /^\s*---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/.exec(raw);
   if (!m) throw new Error(`${filename}: отсутствует шапка frontmatter между строками «---»`);
 
@@ -340,7 +428,7 @@ export function parseHelpArticle(filename: string, raw: string): HelpArticle {
   const keywords = splitCsv(fields.get('keywords'));
   const related = splitCsv(fields.get('related'));
 
-  const { blocks, headings, plainParts } = parseBody(m[2]!);
+  const { blocks, headings, plainParts } = parseBody(m[2]!, locale);
   if (blocks.length === 0) throw new Error(`${filename}: пустое содержимое статьи`);
 
   const searchText = [title, summary, keywords.join(' '), plainParts.join(' ')]
@@ -378,8 +466,11 @@ export function filterAccessibleHelp(
   }));
 }
 
-/** Сгруппировать статьи по категориям в фиксированном порядке. */
-export function groupHelpByCategory(articles: readonly HelpArticle[]): HelpCategoryGroup[] {
+/** Сгруппировать статьи по категориям в фиксированном порядке (поддерживает RU и EN категории). */
+export function groupHelpByCategory(
+  articles: readonly HelpArticle[],
+  locale: Locale = getLocale(),
+): HelpCategoryGroup[] {
   const byCat = new Map<string, HelpArticle[]>();
   for (const a of articles) {
     const list = byCat.get(a.category) ?? [];
@@ -387,14 +478,18 @@ export function groupHelpByCategory(articles: readonly HelpArticle[]): HelpCateg
     byCat.set(a.category, list);
   }
   const rank = (cat: string): number => {
-    const idx = HELP_CATEGORY_ORDER.indexOf(cat);
-    return idx === -1 ? HELP_CATEGORY_ORDER.length : idx;
+    const ruIdx = HELP_CATEGORY_ORDER.indexOf(cat);
+    if (ruIdx !== -1) return ruIdx;
+    const enIdx = HELP_CATEGORY_ORDER_EN.indexOf(cat);
+    if (enIdx !== -1) return enIdx;
+    return HELP_CATEGORY_ORDER.length;
   };
+  const tag = intlLocale(locale);
   return [...byCat.entries()]
-    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b, 'ru'))
+    .sort(([a], [b]) => rank(a) - rank(b) || a.localeCompare(b, tag))
     .map(([category, list]) => ({
       category,
-      articles: [...list].sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, 'ru')),
+      articles: [...list].sort((a, b) => a.order - b.order || a.title.localeCompare(b.title, tag)),
     }));
 }
 
@@ -452,13 +547,19 @@ export function recentUpdatesForSection(
   history: ChangelogHistory | null,
   changelogSection: string | null,
   limit = 4,
+  locale: Locale = getLocale(),
 ): HelpChangelogItem[] {
-  if (!history || !changelogSection) return [];
+  const canonicalTarget = toCanonicalChangelogSection(changelogSection);
+  if (!history || !canonicalTarget) return [];
   const items: HelpChangelogItem[] = [];
+  const pendingLabel = locale === 'en' ? 'Update' : 'Обновление';
+
+  const matchesSection = (entrySection: string): boolean =>
+    toCanonicalChangelogSection(entrySection) === canonicalTarget;
 
   for (const entry of history.pending) {
-    if (entry.section === changelogSection) {
-      items.push({ entry, versionLabel: 'Обновление' });
+    if (matchesSection(entry.section)) {
+      items.push({ entry, versionLabel: pendingLabel });
     }
   }
 
@@ -467,7 +568,7 @@ export function recentUpdatesForSection(
   );
   for (const rel of sortedReleases) {
     for (const entry of rel.entries) {
-      if (entry.section === changelogSection) {
+      if (matchesSection(entry.section)) {
         items.push({ entry, versionLabel: `v${rel.version}` });
       }
     }

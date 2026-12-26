@@ -13,6 +13,7 @@ import type { Viewer } from './records.js';
 import { projectRecordScopeSql } from './dev/project-access.js';
 import { displayNameSql } from './user-name.js';
 import { assertActivityAdmin, AUTH_MATCH } from './user-activity.js';
+import { t } from '@avateam/shared';
 
 export const JOURNAL_KINDS = ['login', 'session', 'view', 'action'] as const;
 export type JournalKind = (typeof JOURNAL_KINDS)[number];
@@ -95,7 +96,7 @@ export async function listActivityJournal(viewer: Viewer, opts: JournalOptions, 
   assertActivityAdmin(viewer);
   if (!(opts.from < opts.to)) throw Object.assign(new Error('Начало периода должно быть раньше конца'), { status: 400 });
   if (opts.to.getTime() - opts.from.getTime() > MAX_JOURNAL_DAYS * 86_400_000) {
-    throw Object.assign(new Error(`Период — не больше ${MAX_JOURNAL_DAYS} дней`), { status: 400 });
+    throw Object.assign(new Error(t('Период — не больше {v0} дней', { v0: MAX_JOURNAL_DAYS })), { status: 400 });
   }
   const acc = await accountId();
   if (opts.userId !== undefined) {

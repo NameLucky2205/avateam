@@ -2,6 +2,7 @@
 // и признак обязательного комментария перехода (GitLab #153).
 
 import type { BoardCard, BoardColumn, BoardStatusTransitions } from '../api/boards';
+import { i18n, t } from '@/i18n';
 
 export interface ColumnDropCheck {
   allowed: boolean;
@@ -9,7 +10,7 @@ export interface ColumnDropCheck {
   reason?: string;
 }
 
-export const FORBIDDEN_TRANSITION_HINT = 'Переход запрещён';
+export const FORBIDDEN_TRANSITION_HINT = i18n('Переход запрещён');
 
 /**
  * Можно ли положить перетаскиваемую карточку в целевую колонку и нужен ли
@@ -51,7 +52,7 @@ export function evaluateColumnDrop(
     : transitions.wildcard;
   const match = allowedList.find((t) => t.toStatusKey === targetColumn.statusKey);
   if (!match) {
-    return { allowed: false, requireComment: false, reason: FORBIDDEN_TRANSITION_HINT };
+    return { allowed: false, requireComment: false, reason: t(FORBIDDEN_TRANSITION_HINT) };
   }
   return { allowed: true, requireComment: match.requireComment };
 }

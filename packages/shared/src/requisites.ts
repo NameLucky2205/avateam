@@ -10,6 +10,8 @@
  * отправки. Сообщения по-русски и говорят, что исправить.
  */
 
+import { t } from './i18n/core.js';
+
 /** Контрольная сумма ИНН (10 цифр — организация, 12 — ИП и физлицо). */
 export function isValidInn(value: string): boolean {
   if (!/^(\d{10}|\d{12})$/.test(value) || /^0+$/.test(value)) return false;
@@ -48,8 +50,8 @@ export function phoneError(raw: string): string | null {
   const value = raw.trim();
   if (!value) return null;
   const rest = value.replace(PHONE_EXTENSION, '');
-  if (/\p{L}/u.test(rest)) return 'Телефон: только цифры, пробелы, скобки, «+» и «-»';
-  if (rest.replace(/\D/g, '').length < PHONE_MIN_DIGITS) return 'Телефон: слишком мало цифр — укажите номер полностью';
+  if (/\p{L}/u.test(rest)) return t('Телефон: только цифры, пробелы, скобки, «+» и «-»');
+  if (rest.replace(/\D/g, '').length < PHONE_MIN_DIGITS) return t('Телефон: слишком мало цифр — укажите номер полностью');
   return null;
 }
 
@@ -60,19 +62,19 @@ type RequisiteCheck = (value: string) => string | null;
 
 const REQUISITE_CHECKS: Readonly<Record<string, RequisiteCheck>> = {
   inn: (v) => {
-    if (!/^(\d{10}|\d{12})$/.test(v)) return 'ИНН — 10 цифр у организации или 12 у ИП, без пробелов и букв';
-    return isValidInn(v) ? null : `ИНН ${v} не проходит проверку контрольной суммы — проверьте цифры`;
+    if (!/^(\d{10}|\d{12})$/.test(v)) return t('ИНН — 10 цифр у организации или 12 у ИП, без пробелов и букв');
+    return isValidInn(v) ? null : t('ИНН {value} не проходит проверку контрольной суммы — проверьте цифры', { value: v });
   },
   // Пятый и шестой знаки КПП с 2014 года бывают латинскими буквами.
-  kpp: (v) => (/^\d{4}[\dA-Z]{2}\d{3}$/.test(v) ? null : 'КПП — 9 знаков: цифры, в 5-й и 6-й позиции допустимы латинские буквы'),
+  kpp: (v) => (/^\d{4}[\dA-Z]{2}\d{3}$/.test(v) ? null : t('КПП — 9 знаков: цифры, в 5-й и 6-й позиции допустимы латинские буквы')),
   ogrn: (v) => {
-    if (!/^(\d{13}|\d{15})$/.test(v)) return 'ОГРН — 13 цифр, ОГРНИП — 15 цифр';
-    return isValidOgrn(v) ? null : `ОГРН ${v} не проходит проверку контрольной цифры — проверьте цифры`;
+    if (!/^(\d{13}|\d{15})$/.test(v)) return t('ОГРН — 13 цифр, ОГРНИП — 15 цифр');
+    return isValidOgrn(v) ? null : t('ОГРН {value} не проходит проверку контрольной цифры — проверьте цифры', { value: v });
   },
   // Иностранный банк: SWIFT вместо БИК и IBAN вместо счёта — тоже допустимы.
-  bank_bik: (v) => (/^\d{9}$/.test(v) || SWIFT_RE.test(v) ? null : 'БИК — 9 цифр (у иностранного банка — SWIFT)'),
-  bank_account: (v) => (/^\d{20}$/.test(v) || isIban(v) ? null : 'Расчётный счёт — 20 цифр (у иностранного банка — IBAN)'),
-  bank_corr: (v) => (/^\d{20}$/.test(v) || isIban(v) ? null : 'Корр. счёт — 20 цифр (у иностранного банка — IBAN)'),
+  bank_bik: (v) => (/^\d{9}$/.test(v) || SWIFT_RE.test(v) ? null : t('БИК — 9 цифр (у иностранного банка — SWIFT)')),
+  bank_account: (v) => (/^\d{20}$/.test(v) || isIban(v) ? null : t('Расчётный счёт — 20 цифр (у иностранного банка — IBAN)')),
+  bank_corr: (v) => (/^\d{20}$/.test(v) || isIban(v) ? null : t('Корр. счёт — 20 цифр (у иностранного банка — IBAN)')),
 };
 
 /** Ключи data, формат которых проверяется как реквизит. */
@@ -85,7 +87,7 @@ export const REQUISITE_KEYS: readonly string[] = Object.keys(REQUISITE_CHECKS);
 export function requisiteError(key: string, raw: unknown): string | null {
   const check = REQUISITE_CHECKS[key];
   if (!check || raw == null) return null;
-  if (typeof raw !== 'string') return 'Реквизит должен быть строкой';
+  if (typeof raw !== 'string') return t('Реквизит должен быть строкой');
   const value = raw.trim();
   return value ? check(value) : null;
 }

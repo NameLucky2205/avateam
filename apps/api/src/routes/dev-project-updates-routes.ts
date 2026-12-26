@@ -18,6 +18,7 @@ import {
 import { readProjectsOverview } from '../dev/projects-overview.js';
 import { boundedArray } from '../security/bounded-array.js';
 import { createApiRouter, wrap } from './shared.js';
+import { t } from '@avateam/shared';
 
 export const devProjectUpdatesRouter = createApiRouter();
 
@@ -76,7 +77,7 @@ devProjectUpdatesRouter.get('/dev/projects/health-summary', wrap(async (req, res
 // показатели работы — только сотрудникам, как и аналитика проектов.
 devProjectUpdatesRouter.get('/dev/projects/overview', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (!viewer.isStaff) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (!viewer.isStaff) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   res.json(await readProjectsOverview(viewer));
 }));
 

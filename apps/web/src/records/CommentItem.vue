@@ -17,6 +17,7 @@ import {
   reactionsOf, isDeleted, isHidden, isEdited, canManageComment, canEditComment,
   QUICK_REACTIONS, type MentionUser,
 } from './record-detail';
+import { t } from '@/i18n';
 // Тот же редактор, что у нового комментария: правка не должна терять оформление.
 const RichCommentEditor = defineAsyncComponent(() => import('./RichCommentEditor.vue'));
 
@@ -158,19 +159,18 @@ watch(() => props.action.editedAt, cancelEdit);
           v-if="hidden"
           class="gap-1 border-status-warning-border bg-status-warning-bg text-status-warning-fg text-[10px]"
         >
-          <Lock class="size-3" /> Внутренний
-        </Badge>
+          <Lock class="size-3" /> {{ t('Внутренний') }} </Badge>
         <Badge v-if="mark" :class="mark.cls" class="text-[10px]">{{ mark.label }}</Badge>
         <Badge
           v-if="mergedFrom" variant="outline" class="text-[10px]"
-          :title="`Перенесено при объединении из записи #${mergedFrom}`"
-        >из #{{ mergedFrom }}</Badge>
+          :title="t('Перенесено при объединении из записи #{v0}', { v0: mergedFrom })"
+        >{{ t('из #') }}{{ mergedFrom }}</Badge>
         <span class="text-xs text-muted-foreground">{{ formatDateTime(action.createdAt) }}</span>
-        <span v-if="edited && !deleted" class="text-xs text-muted-foreground">(изменено)</span>
+        <span v-if="edited && !deleted" class="text-xs text-muted-foreground">{{ t('(изменено)') }}</span>
       </div>
 
       <!-- удалённый комментарий -->
-      <p v-if="deleted" class="mt-1 text-sm italic text-muted-foreground">Комментарий удалён</p>
+      <p v-if="deleted" class="mt-1 text-sm italic text-muted-foreground">{{ t('Комментарий удалён') }}</p>
 
       <!-- режим правки -->
       <div v-else-if="editing" class="mt-1.5">
@@ -178,17 +178,15 @@ watch(() => props.action.editedAt, cancelEdit);
           ref="editorRef"
           :users="users ?? []"
           :initial-html="editInitialHtml"
-          placeholder="Текст комментария…"
+          :placeholder="t('Текст комментария…')"
           @input="onEditInput"
           @submit="submitEdit"
         />
         <div class="mt-1.5 flex items-center gap-1.5">
           <Button type="button" variant="default" size="sm" :disabled="!hasEditText" @click="submitEdit">
-            <Check class="size-4" /> Сохранить
-          </Button>
+            <Check class="size-4" /> {{ t('Сохранить') }} </Button>
           <Button type="button" variant="ghost" size="sm" @click="cancelEdit">
-            <X class="size-4" /> Отмена
-          </Button>
+            <X class="size-4" /> {{ t('Отмена') }} </Button>
         </div>
       </div>
 
@@ -239,8 +237,8 @@ watch(() => props.action.editedAt, cancelEdit);
                 variant="outline"
                 size="icon-xs"
                 class="size-6 rounded-full border-dashed bg-transparent text-muted-foreground shadow-none hover:border-primary hover:bg-transparent hover:text-primary [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Добавить реакцию"
-                aria-label="Добавить реакцию"
+                :title="t('Добавить реакцию')"
+                :aria-label="t('Добавить реакцию')"
               ><SmilePlus class="size-3.5" /></Button>
             </PopoverTrigger>
             <PopoverContent class="w-auto p-1" align="start">
@@ -265,7 +263,7 @@ watch(() => props.action.editedAt, cancelEdit);
             size="xs"
             class="h-auto gap-1 rounded-full px-2 py-0.5 text-xs font-normal text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
             @click="emit('reply', action)"
-          ><Reply class="size-3.5" /> Ответить</Button>
+          ><Reply class="size-3.5" /> {{ t('Ответить') }}</Button>
 
           <!-- закрепить/открепить (верхний уровень, по правам) -->
           <Button
@@ -276,12 +274,12 @@ watch(() => props.action.editedAt, cancelEdit);
             :selected="Boolean(action.isPinned)"
             class="h-auto gap-1 rounded-full px-2 py-0.5 text-xs font-normal [&_svg:not(.v5b-glass-icon)]:size-3.5"
             :class="action.isPinned ? '' : 'text-muted-foreground hover:text-foreground'"
-            :title="action.isPinned ? 'Открепить' : 'Закрепить'"
+            :title="action.isPinned ? t('Открепить') : t('Закрепить')"
             @click="emit('pin', { actionId: action.id, pinned: !action.isPinned })"
           >
             <PinOff v-if="action.isPinned" class="size-3.5" />
             <Pin v-else class="size-3.5" />
-            {{ action.isPinned ? 'Открепить' : 'Закрепить' }}
+            {{ action.isPinned ? t('Открепить') : t('Закрепить') }}
           </Button>
 
           <!-- править: только автор комментария -->
@@ -292,7 +290,7 @@ watch(() => props.action.editedAt, cancelEdit);
             size="xs"
             class="h-auto gap-1 rounded-full px-2 py-0.5 text-xs font-normal text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
             @click="startEdit"
-          ><Pencil class="size-3.5" /> Править</Button>
+          ><Pencil class="size-3.5" /> {{ t('Править') }}</Button>
 
           <!-- удалить (по правам) -->
           <Button
@@ -302,7 +300,7 @@ watch(() => props.action.editedAt, cancelEdit);
             size="xs"
             class="h-auto gap-1 rounded-full px-2 py-0.5 text-xs font-normal text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] [&_svg:not(.v5b-glass-icon)]:size-3.5"
             @click="emit('delete', action.id)"
-          ><Trash2 class="size-3.5" /> Удалить</Button>
+          ><Trash2 class="size-3.5" /> {{ t('Удалить') }}</Button>
         </template>
       </div>
     </div>

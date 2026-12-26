@@ -1,3 +1,5 @@
+import { i18n } from '@/i18n';
+
 // 12 цветов шапки колонки + «без цвета» — как в Weeek (13 вариантов).
 // Значения в oklch: hsl(var(--…)) в этом проекте не работает.
 export interface ColumnColor {
@@ -7,19 +9,19 @@ export interface ColumnColor {
 }
 
 export const COLUMN_COLORS: readonly ColumnColor[] = [
-  { key: 'none', label: 'Без цвета', value: null },
-  { key: 'red', label: 'Красный', value: 'oklch(0.63 0.21 25)' },
-  { key: 'orange', label: 'Оранжевый', value: 'oklch(0.70 0.17 55)' },
-  { key: 'amber', label: 'Янтарный', value: 'oklch(0.76 0.16 85)' },
-  { key: 'green', label: 'Зелёный', value: 'oklch(0.65 0.15 150)' },
-  { key: 'teal', label: 'Морской', value: 'oklch(0.65 0.12 190)' },
-  { key: 'cyan', label: 'Голубой', value: 'oklch(0.70 0.12 220)' },
-  { key: 'blue', label: 'Синий', value: 'oklch(0.60 0.17 260)' },
-  { key: 'violet', label: 'Фиолетовый', value: 'oklch(0.58 0.19 290)' },
-  { key: 'pink', label: 'Розовый', value: 'oklch(0.68 0.19 350)' },
-  { key: 'brown', label: 'Коричневый', value: 'oklch(0.55 0.08 60)' },
-  { key: 'slate', label: 'Серый', value: 'oklch(0.55 0.02 260)' },
-  { key: 'dark', label: 'Тёмный', value: 'oklch(0.35 0.02 260)' },
+  { key: 'none', label: i18n('Без цвета'), value: null },
+  { key: 'red', label: i18n('Красный'), value: 'oklch(0.63 0.21 25)' },
+  { key: 'orange', label: i18n('Оранжевый'), value: 'oklch(0.70 0.17 55)' },
+  { key: 'amber', label: i18n('Янтарный'), value: 'oklch(0.76 0.16 85)' },
+  { key: 'green', label: i18n('Зелёный'), value: 'oklch(0.65 0.15 150)' },
+  { key: 'teal', label: i18n('Морской'), value: 'oklch(0.65 0.12 190)' },
+  { key: 'cyan', label: i18n('Голубой'), value: 'oklch(0.70 0.12 220)' },
+  { key: 'blue', label: i18n('Синий'), value: 'oklch(0.60 0.17 260)' },
+  { key: 'violet', label: i18n('Фиолетовый'), value: 'oklch(0.58 0.19 290)' },
+  { key: 'pink', label: i18n('Розовый'), value: 'oklch(0.68 0.19 350)' },
+  { key: 'brown', label: i18n('Коричневый'), value: 'oklch(0.55 0.08 60)' },
+  { key: 'slate', label: i18n('Серый'), value: 'oklch(0.55 0.02 260)' },
+  { key: 'dark', label: i18n('Тёмный'), value: 'oklch(0.35 0.02 260)' },
 ];
 
 /** Приоритет — конвенция модуля задач: 1 высокий, 2 средний, 3 низкий. */

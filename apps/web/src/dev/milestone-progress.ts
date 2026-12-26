@@ -1,3 +1,4 @@
+import { intlLocale } from '@/i18n';
 /**
  * Доска «Вехи» (жучок №245): ход каждой вехи и всей доски — как вехи GitLab.
  *
@@ -43,7 +44,7 @@ function compareMilestones(a: Milestone, b: Milestone): number {
   const ad = a.card.dueAt ? Date.parse(a.card.dueAt) : Number.POSITIVE_INFINITY;
   const bd = b.card.dueAt ? Date.parse(b.card.dueAt) : Number.POSITIVE_INFINITY;
   if (ad !== bd) return ad < bd ? -1 : 1;
-  return a.card.title.localeCompare(b.card.title, 'ru', { numeric: true });
+  return a.card.title.localeCompare(b.card.title, intlLocale(), { numeric: true });
 }
 
 /** Вехи доски с ходом каждой, в порядке показа. */

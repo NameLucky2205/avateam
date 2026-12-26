@@ -11,6 +11,9 @@
 // отдельным механизмом, который уже действует. Две ручки для одного и того же
 // расходились бы, и было бы непонятно, какая главнее.
 
+import { getLocale, type Locale } from './i18n/core.js';
+import { SYSTEM_SECTIONS, localizeSystemName } from './i18n/metamodel.js';
+
 /** Раздел интерфейса. */
 export interface SectionDef {
   key: string;
@@ -73,6 +76,19 @@ export function normalizeSections(keys: readonly string[]): string[] {
  * Сопоставление по префиксу с проверкой границы: «/mail» закрывает «/mail/…»,
  * но не «/mailboxes».
  */
+export function sectionLabel(key: string, locale: Locale = getLocale()): string {
+  const def = SECTIONS.find((s) => s.key === key);
+  const fallback = def?.label ?? key;
+  return localizeSystemName(SYSTEM_SECTIONS[key], fallback, locale);
+}
+
+export function getLocalizedSections(locale: Locale = getLocale()): SectionDef[] {
+  return SECTIONS.map((s) => ({
+    ...s,
+    label: localizeSystemName(SYSTEM_SECTIONS[s.key], s.label, locale),
+  }));
+}
+
 export function sectionOfApiPath(path: string): string | null {
   const clean = path.split('?')[0] ?? '';
   for (const section of SECTIONS) {

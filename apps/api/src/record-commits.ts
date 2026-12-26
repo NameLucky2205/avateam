@@ -4,6 +4,7 @@ import { ensureRepo, listRepos } from './git/repos.js';
 import { linkCommit, recordGitLinks, unlinkCommit, type CommitView } from './git/links.js';
 import { isSha, parseGitUrl, sameCommit } from './git/urls.js';
 import { catchUpLink } from './git/deployments.js';
+import { t } from '@avateam/shared';
 
 /**
  * Ссылки на код в записи, приложенные руками или агентом.
@@ -26,7 +27,7 @@ function badRequest(message: string): Error {
 export function validateCommitUrl(value: unknown): string {
   if (typeof value !== 'string' || !value.trim()) throw badRequest('Ссылка на коммит обязательна');
   const raw = value.trim();
-  if (raw.length > MAX_URL_CHARS) throw badRequest(`Ссылка не длиннее ${MAX_URL_CHARS} символов`);
+  if (raw.length > MAX_URL_CHARS) throw badRequest(t('Ссылка не длиннее {v0} символов', { v0: MAX_URL_CHARS }));
   let parsed: URL;
   try {
     parsed = new URL(raw);

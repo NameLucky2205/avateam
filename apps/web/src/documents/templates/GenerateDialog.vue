@@ -12,6 +12,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { localToday } from '../home-model';
 import { templatesApi, type DocxTemplate, type EditionPreview } from './templates-api';
 import { contactIdOf, FIELD_STATE_TEXT, fillPlaces, sourceHref, type ContactChoice } from './view';
+import { t as tr } from '@/i18n';
 
 const props = defineProps<{
   open: boolean;
@@ -31,7 +32,7 @@ const preview = ref<EditionPreview | null>(null);
 const busy = ref(false);
 const error = ref('');
 
-const errorText = (e: unknown): string => (e instanceof Error ? e.message : 'Не получилось. Повторите попытку.');
+const errorText = (e: unknown): string => (e instanceof Error ? e.message : tr('Не получилось. Повторите попытку.'));
 
 async function loadTemplates(): Promise<void> {
   error.value = '';
@@ -102,8 +103,8 @@ const needsSettings = computed(() => places.value.some((p) => p.href?.includes('
 
 const numberText = computed(() => {
   const n = preview.value?.number;
-  if (!n?.value) return 'без номера';
-  return n.fromCard ? `${n.value} — из карточки` : `будет присвоен ${n.value}`;
+  if (!n?.value) return tr('без номера');
+  return n.fromCard ? tr('{v0} — из карточки', { v0: n.value }) : tr('будет присвоен {v0}', { v0: n.value });
 });
 
 async function generate(): Promise<void> {
@@ -125,17 +126,15 @@ async function generate(): Promise<void> {
   <Dialog :open="open" @update:open="(v) => emit('update:open', v)">
     <DialogContent class="sm:max-w-3xl">
       <DialogHeader>
-        <DialogTitle>{{ supersedes ? 'Сформировать заново' : 'Сформировать договор' }}</DialogTitle>
-        <DialogDescription>
-          Значения берутся из карточек. Новая редакция не заменяет файл прежней — обе остаются в документах.
-        </DialogDescription>
+        <DialogTitle>{{ supersedes ? tr('Сформировать заново') : tr('Сформировать договор') }}</DialogTitle>
+        <DialogDescription> {{ tr('Значения берутся из карточек. Новая редакция не заменяет файл прежней — обе остаются в документах.') }} </DialogDescription>
       </DialogHeader>
       <div class="grid min-w-0 gap-3 sm:grid-cols-3">
         <div class="grid min-w-0 gap-1 text-sm">
-          <span>Шаблон</span>
+          <span>{{ tr('Шаблон') }}</span>
           <Select v-model="templateIdValue" :disabled="busy || loadingPreview || !templates.length">
-            <SelectTrigger class="w-full min-w-0" aria-label="Шаблон">
-              <SelectValue class="truncate" placeholder="Выберите шаблон" />
+            <SelectTrigger class="w-full min-w-0" :aria-label="tr('Шаблон')">
+              <SelectValue class="truncate" :placeholder="tr('Выберите шаблон')" />
             </SelectTrigger>
             <SelectContent class="max-w-[min(28rem,calc(100vw-2rem))]">
               <SelectItem v-for="t in templates" :key="t.id" :value="String(t.id)" class="break-words">
@@ -145,35 +144,33 @@ async function generate(): Promise<void> {
           </Select>
         </div>
         <div class="grid min-w-0 gap-1 text-sm">
-          <span>Контактное лицо</span>
+          <span>{{ tr('Контактное лицо') }}</span>
           <Select v-model="contactChoiceValue" :disabled="busy || loadingPreview">
-            <SelectTrigger class="w-full min-w-0" aria-label="Контактное лицо">
+            <SelectTrigger class="w-full min-w-0" :aria-label="tr('Контактное лицо')">
               <SelectValue class="truncate" />
             </SelectTrigger>
             <SelectContent class="max-w-[min(24rem,calc(100vw-2rem))]">
-              <SelectItem value="terms">Из условий сделки</SelectItem>
-              <SelectItem value="none">Без контакта</SelectItem>
+              <SelectItem value="terms">{{ tr('Из условий сделки') }}</SelectItem>
+              <SelectItem value="none">{{ tr('Без контакта') }}</SelectItem>
               <SelectItem v-for="c in contacts" :key="c.id" :value="String(c.id)" class="break-words">{{ c.title }}</SelectItem>
             </SelectContent>
           </Select>
         </div>
-        <label class="grid min-w-0 gap-1 text-sm">Дата договора
-          <input v-model="docDate" type="date" class="h-9 w-full min-w-0 rounded-lg border border-control bg-surface-card px-3 text-sm" :disabled="busy || loadingPreview">
+        <label class="grid min-w-0 gap-1 text-sm">{{ tr('Дата договора') }} <input v-model="docDate" type="date" class="h-9 w-full min-w-0 rounded-lg border border-control bg-surface-card px-3 text-sm" :disabled="busy || loadingPreview">
         </label>
       </div>
-      <p v-if="!templates.length && !error" class="text-sm text-muted-foreground">
-        Для этого типа записи нет действующих шаблонов Word. Загрузить шаблон может администратор: «{{ TEMPLATES_SETTINGS }}».
+      <p v-if="!templates.length && !error" class="text-sm text-muted-foreground"> {{ tr('Для этого типа записи нет действующих шаблонов Word. Загрузить шаблон может администратор: «') }}{{ TEMPLATES_SETTINGS }}».
       </p>
-      <p v-if="preview" class="text-sm">Номер: <strong>{{ numberText }}</strong> · редакция {{ preview.edition }} · шаблон v{{ preview.version }}</p>
+      <p v-if="preview" class="text-sm">{{ tr('Номер:') }} <strong>{{ numberText }}</strong> {{ tr('· редакция') }} {{ preview.edition }} {{ tr('· шаблон v') }}{{ preview.version }}</p>
       <div v-if="preview" class="max-h-80 overflow-auto rounded-md border">
         <table class="w-full text-sm">
           <thead class="sticky top-0 bg-table-header text-left">
-            <tr><th class="p-2">Поле</th><th class="p-2">Значение</th><th class="p-2">Откуда</th></tr>
+            <tr><th class="p-2">{{ tr('Поле') }}</th><th class="p-2">{{ tr('Значение') }}</th><th class="p-2">{{ tr('Откуда') }}</th></tr>
           </thead>
           <tbody>
             <tr v-for="f in preview.fields" :key="f.key" :class="f.state !== 'filled' && !f.optional ? 'bg-destructive/10' : ''">
-              <td class="p-2">{{ f.label }}<span v-if="f.optional" class="text-muted-foreground"> (необязательное)</span></td>
-              <td class="p-2">{{ f.value ?? FIELD_STATE_TEXT[f.state] }}</td>
+              <td class="p-2">{{ f.label }}<span v-if="f.optional" class="text-muted-foreground"> {{ tr('(необязательное)') }}</span></td>
+              <td class="p-2">{{ f.value ?? (FIELD_STATE_TEXT[f.state] ? tr(FIELD_STATE_TEXT[f.state]) : '') }}</td>
               <td class="p-2 text-muted-foreground">
                 <a v-if="sourceHref(f.sourceLink)" :href="sourceHref(f.sourceLink)!" target="_blank" rel="noopener" class="text-primary hover:underline">{{ f.source }}</a>
                 <template v-else>{{ f.source }}</template>
@@ -183,30 +180,25 @@ async function generate(): Promise<void> {
         </table>
       </div>
       <div v-if="preview?.missing.length" class="grid gap-1 text-sm" role="alert">
-        <p class="text-destructive">Чтобы сформировать договор, заполните:</p>
+        <p class="text-destructive">{{ tr('Чтобы сформировать договор, заполните:') }}</p>
         <ul class="grid gap-1 pl-4">
           <li v-for="place in places" :key="place.source" class="list-disc">
             <span class="text-destructive">{{ place.labels.join(', ') }}</span>
             <span class="text-muted-foreground"> — {{ place.source }}</span>
-            <a v-if="place.href" :href="place.href" target="_blank" rel="noopener" class="ml-1 text-primary hover:underline">Открыть</a>
+            <a v-if="place.href" :href="place.href" target="_blank" rel="noopener" class="ml-1 text-primary hover:underline">{{ tr('Открыть') }}</a>
           </li>
         </ul>
-        <p class="text-xs text-muted-foreground">
-          Ссылки открываются в новой вкладке. Заполнив, нажмите «Обновить» — окно перечитает поля.
-          <template v-if="needsSettings"> Настройки шаблонов меняют владелец и администратор.</template>
+        <p class="text-xs text-muted-foreground"> {{ tr('Ссылки открываются в новой вкладке. Заполнив, нажмите «Обновить» — окно перечитает поля.') }} <template v-if="needsSettings"> {{ tr('Настройки шаблонов меняют владелец и администратор.') }}</template>
         </p>
       </div>
       <p v-for="w in preview?.warnings ?? []" :key="w" class="text-sm text-status-warning-fg" role="status">{{ w }}</p>
-      <p v-if="preview?.hidden.length" class="text-sm text-destructive" role="alert">
-        Вам не видны поля: {{ preview.hidden.join(', ') }}. Сформирует администратор.
-      </p>
+      <p v-if="preview?.hidden.length" class="text-sm text-destructive" role="alert"> {{ tr('Вам не видны поля:') }} {{ preview.hidden.join(', ') }}{{ tr('. Сформирует администратор.') }} </p>
       <p v-if="error" class="text-sm text-destructive" role="alert">{{ error }}</p>
       <DialogFooter>
-        <Button variant="ghost" :disabled="busy" @click="emit('update:open', false)">Отмена</Button>
-        <Button variant="outline" :disabled="busy || loadingPreview || !templateId" @click="refresh">Обновить</Button>
+        <Button variant="ghost" :disabled="busy" @click="emit('update:open', false)">{{ tr('Отмена') }}</Button>
+        <Button variant="outline" :disabled="busy || loadingPreview || !templateId" @click="refresh">{{ tr('Обновить') }}</Button>
         <Button :disabled="busy || !preview?.canGenerate || !previewCurrent" @click="generate">
-          <Loader2 v-if="busy || loadingPreview" class="size-4 animate-spin" />Сформировать
-        </Button>
+          <Loader2 v-if="busy || loadingPreview" class="size-4 animate-spin" />{{ tr('Сформировать') }} </Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

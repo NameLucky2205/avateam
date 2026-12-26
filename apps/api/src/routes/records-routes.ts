@@ -4,6 +4,7 @@ import {
   recordCreateSchema, recordUpdateSchema, statusChangeSchema,
   recordSearchSchema, recordCountsSchema, recordBatchSchema, recordMoveSchema,
   recordLinkSchema, recordImportSchema, RETURN_REASON_REQUIRED_CODE, type TaskReturnReason,
+  t,
 } from '@avateam/shared';
 import { pool } from '../db.js';
 import { accountId } from '../metamodel.js';
@@ -86,7 +87,7 @@ recordsRouter.get('/records/funnel', wrap(async (req, res) => {
   const teamId = z.coerce.number().int().positive().optional().parse(req.query.team);
   const overviewScope = z.enum(['mine', 'team', 'all']).optional().parse(req.query.overviewScope);
   const funnel = await getFunnel(key, viewer, { ...taskViewQuerySchema.parse(req.query), teamId, overviewScope });
-  if (!funnel) return res.status(404).json({ error: 'Тип объекта не найден' });
+  if (!funnel) return res.status(404).json({ error: t('Тип объекта не найден') });
   res.json(funnel);
 }));
 
@@ -95,7 +96,7 @@ const funnelSearchSchema = recordSearchSchema.extend({ objectTypeKey: z.string()
 recordsRouter.post('/records/funnel', wrap(async (req, res) => {
   const search = funnelSearchSchema.parse(req.body ?? {});
   const funnel = await getFunnel(search.objectTypeKey, viewerOf(req), { search });
-  if (!funnel) return res.status(404).json({ error: 'Тип объекта не найден' });
+  if (!funnel) return res.status(404).json({ error: t('Тип объекта не найден') });
   res.json(funnel);
 }));
 
@@ -170,13 +171,13 @@ recordsRouter.post('/records/batch', wrap(async (req, res) => {
   // Наружу отдаём только клиентские ошибки (status<500); pg-детали схемы (500) — обобщаем.
   const errMsg = (e: unknown): string => {
     const st = (e as { status?: number })?.status;
-    return e instanceof Error && typeof st === 'number' && st < 500 ? e.message : 'Ошибка операции';
+    return e instanceof Error && typeof st === 'number' && st < 500 ? t(e.message) : t('Ошибка операции');
   };
 
   for (const create of input.create ?? []) {
     try {
       if (!(await can(create.objectTypeKey, role, 'create'))) {
-        results.push({ op: 'create', ok: false, error: 'Нет прав на создание этого типа' });
+        results.push({ op: 'create', ok: false, error: t('Нет прав на создание этого типа') });
         continue;
       }
       const rec = await createRecord(create, userId);
@@ -189,11 +190,11 @@ recordsRouter.post('/records/batch', wrap(async (req, res) => {
     try {
       const typeKey = await recordObjectTypeKey(u.id);
       if (typeKey && !(await can(typeKey, role, 'edit'))) {
-        results.push({ op: 'update', ok: false, id: u.id, error: 'Нет прав на редактирование' });
+        results.push({ op: 'update', ok: false, id: u.id, error: t('Нет прав на редактирование') });
         continue;
       }
       if (!(await recordVisibleTo(u.id, viewer))) {
-        results.push({ op: 'update', ok: false, id: u.id, error: 'Запись не найдена' });
+        results.push({ op: 'update', ok: false, id: u.id, error: t('Запись не найдена') });
         continue;
       }
       // Пакет — не обход: наблюдатель и посторонний задачу не меняют (жучок №230).
@@ -322,7 +323,7 @@ recordsRouter.post('/records/export', wrap(async (req, res) => {
 recordsRouter.post('/records/import', wrap(async (req, res) => {
   const { objectTypeKey, csv, dryRun } = recordImportSchema.parse(req.body);
   if (!(await can(objectTypeKey, req.auth!.role, 'create'))) {
-    return res.status(403).json({ error: 'Недостаточно прав: создание записей этого типа запрещено' });
+    return res.status(403).json({ error: t('Недостаточно прав: создание записей этого типа запрещено') });
   }
   res.json(await importRecordsCsv(objectTypeKey, csv, req.auth!.userId, dryRun === true));
 }));
@@ -349,7 +350,7 @@ recordsRouter.get('/records/trash', wrap(async (req, res) => {
 recordsRouter.get('/records/:id', wrap(async (req, res) => {
   const viewer = viewerOf(req);
   const rec = await getRecord(Number(req.params.id), viewer);
-  if (!rec) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!rec) return res.status(404).json({ error: t('Запись не найдена') });
   res.json(rec);
 }));
 
@@ -363,7 +364,7 @@ recordsRouter.get('/records/:id/page', wrap(async (req, res) => {
   const viewer = viewerOf(req);
   const id = Number(req.params.id);
   if (!(await getRecord(id, viewer))) {
-    return res.status(404).json({ error: 'Запись не найдена' });
+    return res.status(404).json({ error: t('Запись не найдена') });
   }
   res.json(await getRecordPage(id));
 }));
@@ -373,11 +374,11 @@ recordsRouter.put('/records/:id/page', wrap(async (req, res) => {
   const viewer = viewerOf(req);
   const id = Number(req.params.id);
   if (!(await getRecord(id, viewer))) {
-    return res.status(404).json({ error: 'Запись не найдена' });
+    return res.status(404).json({ error: t('Запись не найдена') });
   }
   const typeKey = await recordObjectTypeKey(id);
   if (!typeKey || !(await can(typeKey, req.auth!.role, 'edit'))) {
-    return res.status(403).json({ error: 'Недостаточно прав: редактирование записей этого типа запрещено' });
+    return res.status(403).json({ error: t('Недостаточно прав: редактирование записей этого типа запрещено') });
   }
   // Описание — такая же правка задачи, как название: постановщик, исполнитель,
   // администратор (GitLab #129, проверка всех путей правки чужой записи).
@@ -390,9 +391,9 @@ recordsRouter.put('/records/:id/page', wrap(async (req, res) => {
 recordsRouter.get('/records/:id/actions', wrap(async (req, res) => {
   const viewer = viewerOf(req);
   const id = Number(req.params.id);
-  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: t('Запись не найдена') });
   const before = Math.trunc(Number(req.query.before) || 0);
-  if (!before) return res.status(400).json({ error: 'Не указан курсор before' });
+  if (!before) return res.status(400).json({ error: t('Не указан курсор before') });
   const limit = req.query.limit ? Math.trunc(Number(req.query.limit)) : undefined;
   res.json(await listRecordActionsBefore(id, before, limit, viewer));
 }));
@@ -407,7 +408,7 @@ recordsRouter.post('/records', wrap(async (req, res) => {
   }
   const typeKey = parsed?.objectTypeKey ?? recordCreateSchema.shape.objectTypeKey.parse(req.body.objectTypeKey);
   if (!(await can(typeKey, req.auth!.role, 'create'))) {
-    return res.status(403).json({ error: 'Недостаточно прав: создание записей этого типа запрещено' });
+    return res.status(403).json({ error: t('Недостаточно прав: создание записей этого типа запрещено') });
   }
   const input = parsed ?? recordCreateSchema.parse(req.body);
   // Двойной клик «Создать» — одна запись: повтор с тем же ключом формы
@@ -430,10 +431,10 @@ recordsRouter.patch('/records/:id', wrap(async (req, res) => {
   // Детальные права: редактирование записи данного типа. Тип берём из самой записи.
   const typeKey = await recordObjectTypeKey(id);
   if (typeKey && !(await can(typeKey, req.auth!.role, 'edit'))) {
-    return res.status(403).json({ error: 'Недостаточно прав: редактирование записей этого типа запрещено' });
+    return res.status(403).json({ error: t('Недостаточно прав: редактирование записей этого типа запрещено') });
   }
   // Row-scope: member не правит запись вне своей видимости (даже при can_edit по типу).
-  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: t('Запись не найдена') });
   await assertMayHandleTicket(id, { userId: req.auth!.userId, role: req.auth!.role });
   await updateRecordWithoutResult(id, patch, req.auth!.userId);
   res.json(await getRecord(id, viewer));
@@ -446,9 +447,9 @@ recordsRouter.post('/records/:id/status', wrap(async (req, res) => {
   // Смена статуса — это редактирование записи: те же детальные права.
   const typeKey = await recordObjectTypeKey(id);
   if (typeKey && !(await can(typeKey, req.auth!.role, 'edit'))) {
-    return res.status(403).json({ error: 'Недостаточно прав: редактирование записей этого типа запрещено' });
+    return res.status(403).json({ error: t('Недостаточно прав: редактирование записей этого типа запрещено') });
   }
-  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: t('Запись не найдена') });
   await assertMayChangeTask(id, req.auth!.userId);
   // Роль актора + комментарий перехода — для гвардов перехода (allowed_roles/require_comment).
   // Обращение с исполнителем меняют только он и owner/admin (helpdesk/rights.ts).
@@ -466,13 +467,13 @@ recordsRouter.post('/records/:id/move', wrap(async (req, res) => {
   const viewer = viewerOf(req);
   // Видимость — ПЕРВОЙ проверкой: иначе по коду 403 vs 404 можно узнать о существовании
   // невидимой записи. После неё fromTypeKey гарантированно не null.
-  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: t('Запись не найдена') });
   const fromTypeKey = await recordObjectTypeKey(id);
   if (fromTypeKey && !(await can(fromTypeKey, req.auth!.role, 'edit'))) {
-    return res.status(403).json({ error: 'Недостаточно прав: редактирование исходного типа запрещено' });
+    return res.status(403).json({ error: t('Недостаточно прав: редактирование исходного типа запрещено') });
   }
   if (!(await can(targetTypeKey, req.auth!.role, 'create'))) {
-    return res.status(403).json({ error: 'Недостаточно прав: создание записей целевого типа запрещено' });
+    return res.status(403).json({ error: t('Недостаточно прав: создание записей целевого типа запрещено') });
   }
   // Смена типа меняет запись: правило задачи и наблюдатель — как у статуса.
   await assertMayChangeTask(id, req.auth!.userId);
@@ -486,7 +487,7 @@ recordsRouter.post('/records/:id/move', wrap(async (req, res) => {
 recordsRouter.get('/records/:id/children', wrap(async (req, res) => {
   const viewer = viewerOf(req);
   const parent = await getRecord(Number(req.params.id), viewer);
-  if (!parent) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!parent) return res.status(404).json({ error: t('Запись не найдена') });
   const params: unknown[] = [Number(req.params.id), await accountId()];
   const readScope = recordReadScopeSql(viewer, params);
   const rows = (await pool.query(
@@ -566,7 +567,7 @@ recordsRouter.post('/records/:id/clone', wrap(async (req, res) => {
   const viewer = viewerOf(req);
   const typeKey = await recordObjectTypeKey(id);
   if (typeKey && !(await can(typeKey, req.auth!.role, 'create'))) {
-    return res.status(403).json({ error: 'Недостаточно прав: создание записей этого типа запрещено' });
+    return res.status(403).json({ error: t('Недостаточно прав: создание записей этого типа запрещено') });
   }
   res.status(201).json(await cloneRecord(id, req.auth!.userId, viewer));
 }));

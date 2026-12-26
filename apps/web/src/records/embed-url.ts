@@ -13,6 +13,8 @@
  * Чистые функции без Vue: их проверяют тестами (embed-url.test.ts).
  */
 
+import { i18n, t } from '@/i18n';
+
 export type EmbedKind = 'google-doc' | 'google-sheet' | 'google-slide' | 'figma';
 
 export interface Embed {
@@ -26,9 +28,9 @@ export interface Embed {
 }
 
 const GOOGLE_KINDS: ReadonlyArray<{ path: string; kind: EmbedKind; label: string; tail: string }> = [
-  { path: 'document', kind: 'google-doc', label: 'Google Документ', tail: 'preview' },
-  { path: 'spreadsheets', kind: 'google-sheet', label: 'Google Таблица', tail: 'preview' },
-  { path: 'presentation', kind: 'google-slide', label: 'Google Презентация', tail: 'embed' },
+  { path: 'document', kind: 'google-doc', label: i18n('Google Документ'), tail: 'preview' },
+  { path: 'spreadsheets', kind: 'google-sheet', label: i18n('Google Таблица'), tail: 'preview' },
+  { path: 'presentation', kind: 'google-slide', label: i18n('Google Презентация'), tail: 'embed' },
 ];
 
 /** Хосты Figma, у которых есть встраивание. */
@@ -59,7 +61,7 @@ export function embedOf(raw: string): Embed | null {
       kind: found.kind,
       src: `https://docs.google.com/${found.path}/d/${id}/${found.tail}`,
       href: url.toString(),
-      label: found.label,
+      label: t(found.label),
     };
   }
 

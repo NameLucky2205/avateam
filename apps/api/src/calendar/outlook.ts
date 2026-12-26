@@ -10,6 +10,7 @@
 import { encryptSecret, decryptSecret } from '../security/crypto.js';
 import { fetchWithTimeout } from '../http/fetch-timeout.js';
 import type { CalendarProvider, ProviderEvent } from './provider.js';
+import { t as tr } from '@avateam/shared';
 
 const GRAPH_BASE = 'https://graph.microsoft.com/v1.0';
 const TOKEN_URL = process.env.MS_MAIL_TOKEN_URL
@@ -80,7 +81,7 @@ async function refreshAccessToken(refreshToken: string): Promise<{ accessToken: 
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: body.toString(),
   }, { timeoutMs: REQUEST_TIMEOUT_MS, what: 'Microsoft: обновление токена' });
-  if (!r.ok) throw new Error(`Microsoft: обновление токена не удалось (HTTP ${r.status})`);
+  if (!r.ok) throw new Error(tr('Microsoft: обновление токена не удалось (HTTP {v0})', { v0: r.status }));
   const t = (await r.json()) as TokenResponse;
   if (!t.access_token) throw new Error('Microsoft: пустой access_token при обновлении');
   return {

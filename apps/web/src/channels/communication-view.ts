@@ -1,7 +1,8 @@
 import type { CommunicationChannel, CommunicationQueueEntry } from '@avateam/shared';
+import { i18n, intlLocale, t } from '@/i18n';
 
 export const COMMUNICATION_CHANNELS: ReadonlyArray<{ key: CommunicationChannel; label: string; color: string }> = [
-  { key: 'phone', label: 'Телефон', color: '#b7791f' },
+  { key: 'phone', label: i18n('Телефон'), color: '#b7791f' },
   { key: 'telegram', label: 'Telegram', color: '#229ed9' },
   { key: 'whatsapp', label: 'WhatsApp', color: '#178a4c' },
   { key: 'max', label: 'MAX', color: '#6852b5' },
@@ -9,19 +10,20 @@ export const COMMUNICATION_CHANNELS: ReadonlyArray<{ key: CommunicationChannel; 
 ];
 
 export function communicationChannelLabel(channel: CommunicationChannel | null): string {
-  return COMMUNICATION_CHANNELS.find((item) => item.key === channel)?.label ?? 'Обращение';
+  const raw = COMMUNICATION_CHANNELS.find((item) => item.key === channel)?.label;
+  return raw ? t(raw) : t('Обращение');
 }
 
 export function communicationRecordLabels(typeKey: string): { label: string; openLabel: string } {
   const labels = new Map([
-    ['ticket', { label: 'Обращение', openLabel: 'Открыть обращение' }],
-    ['contact', { label: 'Контакт', openLabel: 'Открыть контакт' }],
-    ['counterparty', { label: 'Контрагент', openLabel: 'Открыть контрагента' }],
-    ['task', { label: 'Задача', openLabel: 'Открыть задачу' }],
-    ['deal', { label: 'Сделка', openLabel: 'Открыть сделку' }],
-    ['contract', { label: 'Договор', openLabel: 'Открыть договор' }],
+    ['ticket', { label: t('Обращение'), openLabel: t('Открыть обращение') }],
+    ['contact', { label: t('Контакт'), openLabel: t('Открыть контакт') }],
+    ['counterparty', { label: t('Контрагент'), openLabel: t('Открыть контрагента') }],
+    ['task', { label: t('Задача'), openLabel: t('Открыть задачу') }],
+    ['deal', { label: t('Сделка'), openLabel: t('Открыть сделку') }],
+    ['contract', { label: t('Договор'), openLabel: t('Открыть договор') }],
   ]);
-  return labels.get(typeKey) ?? { label: 'Запись', openLabel: 'Открыть запись' };
+  return labels.get(typeKey) ?? { label: t('Запись'), openLabel: t('Открыть запись') };
 }
 
 export function communicationResult(entry: CommunicationQueueEntry): { label: string; tone: string } {
@@ -31,54 +33,54 @@ export function communicationResult(entry: CommunicationQueueEntry): { label: st
   if (entry.channel === 'phone') {
     switch (entry.call?.outcome) {
       case 'answered':
-        if (entry.call.answerEvidence === 'operator') return { label: 'Ответил сотрудник', tone: positive };
-        return { label: entry.call.answerEvidence === 'pbx' ? 'Соединён с АТС' : 'Соединение установлено', tone: muted };
-      case 'missed': return { label: 'Пропущен', tone: negative };
-      case 'not_answered': return { label: 'Не дозвонились', tone: negative };
-      default: return { label: 'Результат неизвестен', tone: muted };
+        if (entry.call.answerEvidence === 'operator') return { label: t('Ответил сотрудник'), tone: positive };
+        return { label: entry.call.answerEvidence === 'pbx' ? t('Соединён с АТС') : t('Соединение установлено'), tone: muted };
+      case 'missed': return { label: t('Пропущен'), tone: negative };
+      case 'not_answered': return { label: t('Не дозвонились'), tone: negative };
+      default: return { label: t('Результат неизвестен'), tone: muted };
     }
   }
   switch (entry.response.status) {
-    case 'answered': return { label: 'Ответ отправлен', tone: positive };
-    case 'unanswered': return { label: 'Нет ответа', tone: negative };
-    case 'queued': return { label: 'Ответ в очереди', tone: 'border-border bg-muted text-foreground' };
-    case 'failed': return { label: 'Ответ не отправлен', tone: negative };
-    default: return { label: 'Результат неизвестен', tone: muted };
+    case 'answered': return { label: t('Ответ отправлен'), tone: positive };
+    case 'unanswered': return { label: t('Нет ответа'), tone: negative };
+    case 'queued': return { label: t('Ответ в очереди'), tone: 'border-border bg-muted text-foreground' };
+    case 'failed': return { label: t('Ответ не отправлен'), tone: negative };
+    default: return { label: t('Результат неизвестен'), tone: muted };
   }
 }
 
 export function processingLabel(state: CommunicationQueueEntry['processing']['status']): string {
-  return { needs_reply: 'Требует ответа', in_progress: 'В работе', handled: 'Обработано' }[state] ?? 'Статус неизвестен';
+  return { needs_reply: t('Требует ответа'), in_progress: t('В работе'), handled: t('Обработано') }[state] ?? t('Статус неизвестен');
 }
 
 export function exactCommunicationTime(value: string): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? 'Время неизвестно' : date.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  return Number.isNaN(date.getTime()) ? t('Время неизвестно') : date.toLocaleString(intlLocale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 }
 
 export function shortCommunicationTime(value: string): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  return Number.isNaN(date.getTime()) ? '—' : date.toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' });
 }
 
 export function shortCommunicationDate(value: string): string {
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? 'Дата неизвестна' : date.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit' });
+  return Number.isNaN(date.getTime()) ? t('Дата неизвестна') : date.toLocaleDateString(intlLocale(), { day: '2-digit', month: '2-digit' });
 }
 
 export function communicationDuration(seconds: number | null | undefined): string {
-  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return 'Нет данных';
+  if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return t('Нет данных');
   const whole = Math.floor(seconds);
   const hours = Math.floor(whole / 3600);
   const minutes = Math.floor((whole % 3600) / 60);
   const rest = whole % 60;
-  return [hours ? `${hours} ч` : '', minutes ? `${minutes} мин` : '', rest || !whole ? `${rest} с` : ''].filter(Boolean).join(' ');
+  return [hours ? t('{v0} ч', { v0: hours }) : '', minutes ? t('{v0} мин', { v0: minutes }) : '', rest || !whole ? t('{v0} с', { v0: rest }) : ''].filter(Boolean).join(' ');
 }
 
 export function callRouteState(state: string): string {
   const labels = new Map([
-    ['new', 'Вызов поступил'], ['calling', 'Дозвон'], ['connected', 'Соединение'],
-    ['disconnected', 'Соединение завершено'], ['end', 'Вызов завершён'],
+    ['new', t('Вызов поступил')], ['calling', t('Дозвон')], ['connected', t('Соединение')],
+    ['disconnected', t('Соединение завершено')], ['end', t('Вызов завершён')],
   ]);
   return labels.get(state) ?? state;
 }
@@ -104,7 +106,7 @@ export function formatCommunicationAddress(value: string): string {
 
 export function communicationClientName(entry: CommunicationQueueEntry): string {
   const name = entry.contact?.title?.trim() || entry.recipient?.trim();
-  return name ? formatCommunicationAddress(name) : 'Клиент не определён';
+  return name ? formatCommunicationAddress(name) : t('Клиент не определён');
 }
 
 /**
@@ -114,14 +116,15 @@ export function communicationClientName(entry: CommunicationQueueEntry): string 
  */
 export function communicationSummary(entry: CommunicationQueueEntry): string {
   if (entry.channel === 'phone') {
-    const kind = entry.direction === 'out' ? 'Исходящий звонок' : 'Входящий звонок';
+    const kind = entry.direction === 'out' ? t('Исходящий звонок') : t('Входящий звонок');
     const seconds = entry.call?.durationSeconds;
     return seconds != null && seconds > 0 ? `${kind} · ${communicationDuration(seconds)}` : kind;
   }
-  return normalizedText(entry.text ?? '') || 'Сообщение без текста';
+  return normalizedText(entry.text ?? '') || t('Сообщение без текста');
 }
 
-const AUTO_CALL_TITLE_WORDS = new Set(['входящий', 'исходящий', 'пропущенный', 'звонок', 'вызов', 'от', 'с', 'на', 'номер', 'номера']);
+// i18n-ignore: telephony auto-title stopwords (RU + EN) for deduplicating call captions
+const AUTO_CALL_TITLE_WORDS = new Set(['входящий', 'исходящий', 'пропущенный', 'звонок', 'вызов', 'от', 'с', 'на', 'номер', 'номера', 'incoming', 'outgoing', 'missed', 'call', 'from', 'to', 'number']);
 
 /**
  * Название связанной карточки показываем, только если оно что-то добавляет.
@@ -157,10 +160,10 @@ const startOfDay = (date: Date): number => new Date(date.getFullYear(), date.get
 
 export function communicationDayLabel(date: Date, now: Date = new Date()): string {
   const daysAgo = Math.round((startOfDay(now) - startOfDay(date)) / DAY_MS);
-  if (daysAgo === 0) return 'Сегодня';
-  if (daysAgo === 1) return 'Вчера';
+  if (daysAgo === 0) return t('Сегодня');
+  if (daysAgo === 1) return t('Вчера');
   const sameYear = date.getFullYear() === now.getFullYear();
-  const text = date.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) })
+  const text = date.toLocaleDateString(intlLocale(), { weekday: 'long', day: 'numeric', month: 'long', ...(sameYear ? {} : { year: 'numeric' }) })
     .replace(/\s*г\.$/, '');
   return text.charAt(0).toUpperCase() + text.slice(1);
 }
@@ -175,7 +178,7 @@ export function groupCommunicationsByDay(entries: readonly CommunicationQueueEnt
     const day = valid ? localDay(date) : 'unknown';
     const last = groups.at(-1);
     if (last && last.key.startsWith(`${day}:`)) return [...groups.slice(0, -1), { ...last, entries: [...last.entries, entry] }];
-    return [...groups, { key: `${day}:${groups.length}`, label: valid ? communicationDayLabel(date, now) : 'Дата неизвестна', entries: [entry] }];
+    return [...groups, { key: `${day}:${groups.length}`, label: valid ? communicationDayLabel(date, now) : t('Дата неизвестна'), entries: [entry] }];
   }, []);
 }
 
@@ -188,11 +191,11 @@ export function incomingWindow(range: { dateFrom: string; dateTo: string; timeZo
 
 export type CommunicationPeriod = 'all' | 'today' | 'week' | 'month' | 'custom';
 export const COMMUNICATION_PERIODS: ReadonlyArray<{ key: CommunicationPeriod; label: string }> = [
-  { key: 'all', label: 'За всё время' },
-  { key: 'today', label: 'Сегодня' },
-  { key: 'week', label: 'За 7 дней' },
-  { key: 'month', label: 'За 30 дней' },
-  { key: 'custom', label: 'Свой период' },
+  { key: 'all', label: i18n('За всё время') },
+  { key: 'today', label: i18n('Сегодня') },
+  { key: 'week', label: i18n('За 7 дней') },
+  { key: 'month', label: i18n('За 30 дней') },
+  { key: 'custom', label: i18n('Свой период') },
 ];
 const PERIOD_DAYS = { today: 1, week: 7, month: 30 } as const;
 
@@ -208,11 +211,11 @@ export function communicationPeriodRange(period: Exclude<CommunicationPeriod, 'c
  * добавочного: «доб. 21» ничего не говорит тому, кто не помнит номера наизусть.
  */
 export function communicationAnsweredBy(entry: CommunicationQueueEntry): string {
-  if (entry.response.answeredBy) return `ответил ${entry.response.answeredBy.name}`;
+  if (entry.response.answeredBy) return t('ответил {v0}', { v0: entry.response.answeredBy.name });
   const person = entry.call?.answeredBy;
   const name = entry.call?.initiatedBy?.name || person?.employeeName || person?.displayName;
-  if (name) return entry.direction === 'out' ? `звонил ${name}` : `принял ${name}`;
-  return person?.extension ? `доб. ${person.extension}` : '';
+  if (name) return entry.direction === 'out' ? t('звонил {v0}', { v0: name }) : t('принял {v0}', { v0: name });
+  return person?.extension ? t('доб. {v0}', { v0: person.extension }) : '';
 }
 
 /** Есть ли у звонка сохранённая запись разговора — чтобы в журнале было видно, что можно послушать. */

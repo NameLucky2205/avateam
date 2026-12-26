@@ -14,6 +14,7 @@ import {
   updateDevIdea,
 } from '../dev/ideas.js';
 import { createApiRouter, recordIdSchema, wrap } from './shared.js';
+import { t } from '@avateam/shared';
 
 export const devIdeasRouter = createApiRouter();
 
@@ -70,21 +71,21 @@ const decideSchema = z.object({
 
 devIdeasRouter.get('/dev/ideas', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (viewer.isStaff === false) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (viewer.isStaff === false) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const projectId = recordIdSchema.parse(req.query.projectId);
   res.json(await listDevIdeas(projectId, viewer));
 }));
 
 devIdeasRouter.post('/dev/ideas', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (viewer.isStaff === false) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (viewer.isStaff === false) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const input = createIdeaSchema.parse(req.body ?? {});
   res.status(201).json(await createDevIdea(input, viewer));
 }));
 
 devIdeasRouter.patch('/dev/ideas/:id', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (viewer.isStaff === false) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (viewer.isStaff === false) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const id = recordIdSchema.parse(req.params.id);
   const input = updateIdeaSchema.parse(req.body ?? {});
   res.json(await updateDevIdea(id, input, viewer));
@@ -92,7 +93,7 @@ devIdeasRouter.patch('/dev/ideas/:id', wrap(async (req, res) => {
 
 devIdeasRouter.post('/dev/ideas/:id/options', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (viewer.isStaff === false) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (viewer.isStaff === false) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const id = recordIdSchema.parse(req.params.id);
   const input = optionSchema.parse(req.body ?? {});
   res.status(201).json(await addDevIdeaOption(id, input, viewer));
@@ -100,7 +101,7 @@ devIdeasRouter.post('/dev/ideas/:id/options', wrap(async (req, res) => {
 
 devIdeasRouter.put('/dev/ideas/:id/vote', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (viewer.isStaff === false) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (viewer.isStaff === false) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const id = recordIdSchema.parse(req.params.id);
   const { optionId } = voteSchema.parse(req.body ?? {});
   res.json(await toggleDevIdeaVote(id, optionId, viewer));
@@ -108,7 +109,7 @@ devIdeasRouter.put('/dev/ideas/:id/vote', wrap(async (req, res) => {
 
 devIdeasRouter.post('/dev/ideas/:id/comments', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (viewer.isStaff === false) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (viewer.isStaff === false) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const id = recordIdSchema.parse(req.params.id);
   const { body } = commentSchema.parse(req.body ?? {});
   res.status(201).json({ comment: await addDevIdeaComment(id, body, viewer) });
@@ -116,7 +117,7 @@ devIdeasRouter.post('/dev/ideas/:id/comments', wrap(async (req, res) => {
 
 devIdeasRouter.post('/dev/ideas/:id/decide', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (viewer.isStaff === false) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (viewer.isStaff === false) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const id = recordIdSchema.parse(req.params.id);
   const input = decideSchema.parse(req.body ?? {});
   res.json(await decideDevIdea(id, input, viewer));

@@ -4,6 +4,7 @@ import { accountId } from '../metamodel.js';
 import { readScopeOf } from '../dev/project-access.js';
 import { recordReadScopeSql, type Viewer } from '../records.js';
 import { InvalidToolArgs } from './args.js';
+import { t } from '@avateam/shared';
 
 export interface StatusPreviewInput {
   recordId: number;
@@ -27,7 +28,7 @@ export async function previewSetStatus(input: StatusPreviewInput): Promise<Recor
   )).rows[0];
 
   if (!target) {
-    throw new InvalidToolArgs(`Статус "${input.statusKey}" не найден для типа "${input.objectTypeKey}"`, {
+    throw new InvalidToolArgs(t('Статус "{v0}" не найден для типа "{v1}"', { v0: input.statusKey, v1: input.objectTypeKey }), {
       code: 'invalid_status',
       hint: 'Проверьте доступные статусы типа через list_object_types или карточку записи.',
     });

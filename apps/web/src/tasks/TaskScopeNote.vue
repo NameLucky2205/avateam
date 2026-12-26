@@ -10,6 +10,7 @@ import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import { currentUser } from '../auth';
 import { setTaskViewScope, taskViewScope } from './task-view-scope';
+import { t } from '@/i18n';
 
 const mode = computed(() => taskViewScope.value.mode);
 /** «Все задачи» доступны сотрудникам; клиенту снимать срез некуда. */
@@ -17,13 +18,13 @@ const canShowAll = computed(() => currentUser.value != null && currentUser.value
 const label = computed(() => {
   switch (mode.value) {
     case 'user':
-      return 'Показаны задачи выбранного сотрудника';
+      return t('Показаны задачи выбранного сотрудника');
     case 'created':
-      return 'Показаны задачи, где вы постановщик';
+      return t('Показаны задачи, где вы постановщик');
     case 'watching':
-      return 'Показаны задачи, за которыми вы наблюдаете';
+      return t('Показаны задачи, за которыми вы наблюдаете');
     default:
-      return 'Показаны только ваши задачи — где вы исполнитель';
+      return t('Показаны только ваши задачи — где вы исполнитель');
   }
 });
 </script>
@@ -42,6 +43,6 @@ const label = computed(() => {
       size="xs"
       class="h-auto min-h-6 px-0 py-0 text-xs text-[var(--color-accent-text)] underline-offset-2"
       @click="setTaskViewScope({ mode: 'all' })"
-    >Показать все</Button>
+    >{{ t('Показать все') }}</Button>
   </span>
 </template>

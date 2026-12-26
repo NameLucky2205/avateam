@@ -24,6 +24,7 @@ import {
   type BoardSavedView,
   type BoardViewFilters,
 } from '../api/views';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   boardId: number | null;
@@ -63,7 +64,7 @@ async function load(boardId: number | null): Promise<void> {
   } catch (e) {
     if (seq === loadSeq) {
       views.value = [];
-      toast.error(e instanceof Error ? e.message : 'Не удалось загрузить сохранённые виды');
+      toast.error(e instanceof Error ? e.message : t('Не удалось загрузить сохранённые виды'));
     }
   } finally {
     if (seq === loadSeq) loading.value = false;
@@ -87,7 +88,7 @@ async function saveView(): Promise<void> {
   if (props.boardId == null || saving.value) return;
   const name = saveName.value.trim();
   if (!name) {
-    toast.error('Укажите название вида');
+    toast.error(t('Укажите название вида'));
     return;
   }
   saving.value = true;
@@ -100,9 +101,9 @@ async function saveView(): Promise<void> {
     views.value = [...views.value, created];
     activeViewId.value = created.id;
     saveOpen.value = false;
-    toast.success(created.isShared ? `Общий вид «${created.name}» сохранён` : `Вид «${created.name}» сохранён`);
+    toast.success(created.isShared ? t('Общий вид «{v0}» сохранён', { v0: created.name }) : t('Вид «{v0}» сохранён', { v0: created.name }));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить вид');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить вид'));
   } finally {
     saving.value = false;
   }
@@ -115,9 +116,9 @@ async function toggleShare(view: BoardSavedView): Promise<void> {
     const nextShared = !view.isShared;
     const updated = await boardViewsApi.update(view.id, { isShared: nextShared });
     views.value = views.value.map((v) => (v.id === view.id ? updated : v));
-    toast.success(nextShared ? `Вид «${view.name}» открыт для команды` : `Вид «${view.name}» стал личным`);
+    toast.success(nextShared ? t('Вид «{v0}» открыт для команды', { v0: view.name }) : t('Вид «{v0}» стал личным', { v0: view.name }));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось изменить доступ к виду');
+    toast.error(e instanceof Error ? e.message : t('Не удалось изменить доступ к виду'));
   } finally {
     busyId.value = null;
   }
@@ -127,18 +128,18 @@ async function removeView(view: BoardSavedView): Promise<void> {
   if (busyId.value != null) return;
   const ok = await confirmAction(
     view.isShared
-      ? `Удалить общий вид «${view.name}» для всей команды?`
-      : `Удалить сохранённый вид «${view.name}»?`,
+      ? t('Удалить общий вид «{v0}» для всей команды?', { v0: view.name })
+      : t('Удалить сохранённый вид «{v0}»?', { v0: view.name }),
     view.isShared
       ? {
-          effect: 'Общий вид исчезнет из списка видов доски у всех участников.',
-          scope: 'Все участники этой доски потеряют доступ к набору фильтров.',
-          undo: 'Восстановления нет — вид придётся настроить и сохранить заново.',
+          effect: t('Общий вид исчезнет из списка видов доски у всех участников.'),
+          scope: t('Все участники этой доски потеряют доступ к набору фильтров.'),
+          undo: t('Восстановления нет — вид придётся настроить и сохранить заново.'),
         }
       : {
-          effect: 'Сохранённый вид исчезнет из вашего списка видов доски.',
-          scope: 'Только ваш личный набор фильтров на этой доске.',
-          undo: 'Восстановления нет — вид придётся сохранить заново.',
+          effect: t('Сохранённый вид исчезнет из вашего списка видов доски.'),
+          scope: t('Только ваш личный набор фильтров на этой доске.'),
+          undo: t('Восстановления нет — вид придётся сохранить заново.'),
         },
   );
   if (!ok) return;
@@ -147,9 +148,9 @@ async function removeView(view: BoardSavedView): Promise<void> {
     await boardViewsApi.remove(view.id);
     views.value = views.value.filter((v) => v.id !== view.id);
     if (activeViewId.value === view.id) activeViewId.value = null;
-    toast.success(`Вид «${view.name}» удалён`);
+    toast.success(t('Вид «{v0}» удалён', { v0: view.name }));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить вид');
+    toast.error(e instanceof Error ? e.message : t('Не удалось удалить вид'));
   } finally {
     busyId.value = null;
   }
@@ -169,19 +170,18 @@ async function removeView(view: BoardSavedView): Promise<void> {
           data-test="board-views-trigger"
         >
           <Bookmark class="size-3.5 shrink-0" />
-          <span class="max-w-36 truncate">{{ activeView ? activeView.name : 'Виды' }}</span>
+          <span class="max-w-36 truncate">{{ activeView ? activeView.name : t('Виды') }}</span>
           <ChevronDown class="!size-3 shrink-0 opacity-60" />
         </Button>
       </DropdownMenuTrigger>
 
       <DropdownMenuContent align="start" class="w-64">
-        <div v-if="loading" class="px-2 py-2 text-xs text-muted-foreground">Загрузка видов…</div>
+        <div v-if="loading" class="px-2 py-2 text-xs text-muted-foreground">{{ t('Загрузка видов…') }}</div>
 
         <template v-else>
           <template v-if="personalViews.length">
             <DropdownMenuLabel class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <Lock class="size-3" /> Личные виды
-            </DropdownMenuLabel>
+              <Lock class="size-3" /> {{ t('Личные виды') }} </DropdownMenuLabel>
             <div
               v-for="v in personalViews"
               :key="v.id"
@@ -202,7 +202,7 @@ async function removeView(view: BoardSavedView): Promise<void> {
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 shrink-0 rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Сделать общим для команды"
+                :title="t('Сделать общим для команды')"
                 :disabled="busyId === v.id"
                 :data-test="`board-view-share-${v.id}`"
                 @click.stop="toggleShare(v)"
@@ -215,7 +215,7 @@ async function removeView(view: BoardSavedView): Promise<void> {
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 shrink-0 rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Удалить вид"
+                :title="t('Удалить вид')"
                 :disabled="busyId === v.id"
                 :data-test="`board-view-delete-${v.id}`"
                 @click.stop="removeView(v)"
@@ -228,8 +228,7 @@ async function removeView(view: BoardSavedView): Promise<void> {
           <template v-if="sharedViews.length">
             <DropdownMenuSeparator v-if="personalViews.length" />
             <DropdownMenuLabel class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <Users class="size-3" /> Общие виды
-            </DropdownMenuLabel>
+              <Users class="size-3" /> {{ t('Общие виды') }} </DropdownMenuLabel>
             <div
               v-for="v in sharedViews"
               :key="v.id"
@@ -250,7 +249,7 @@ async function removeView(view: BoardSavedView): Promise<void> {
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 shrink-0 rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Сделать личным"
+                :title="t('Сделать личным')"
                 :disabled="busyId === v.id"
                 :data-test="`board-view-share-${v.id}`"
                 @click.stop="toggleShare(v)"
@@ -263,7 +262,7 @@ async function removeView(view: BoardSavedView): Promise<void> {
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 shrink-0 rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Удалить вид"
+                :title="t('Удалить вид')"
                 :disabled="busyId === v.id"
                 :data-test="`board-view-delete-${v.id}`"
                 @click.stop="removeView(v)"
@@ -276,9 +275,7 @@ async function removeView(view: BoardSavedView): Promise<void> {
           <div
             v-if="!personalViews.length && !sharedViews.length"
             class="px-2 py-2 text-xs text-muted-foreground"
-          >
-            Сохранённых видов пока нет
-          </div>
+          > {{ t('Сохранённых видов пока нет') }} </div>
         </template>
 
         <DropdownMenuSeparator />
@@ -287,27 +284,24 @@ async function removeView(view: BoardSavedView): Promise<void> {
           data-test="board-views-open-save"
           @select="openSaveDialog"
         >
-          <Plus class="size-3.5" /> Сохранить текущий вид…
-        </DropdownMenuItem>
+          <Plus class="size-3.5" /> {{ t('Сохранить текущий вид…') }} </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
 
     <Dialog :open="saveOpen" @update:open="(v) => (saveOpen = v)">
       <DialogContent class="sm:max-w-sm">
         <DialogHeader>
-          <DialogTitle>Сохранить вид доски</DialogTitle>
-          <DialogDescription>
-            Сохранит текущие фильтры (исполнитель, серьёзность, компонент, окружение, поиск).
-          </DialogDescription>
+          <DialogTitle>{{ t('Сохранить вид доски') }}</DialogTitle>
+          <DialogDescription> {{ t('Сохранит текущие фильтры (исполнитель, серьёзность, компонент, окружение, поиск).') }} </DialogDescription>
         </DialogHeader>
 
         <form class="space-y-3" @submit.prevent="saveView">
           <div class="space-y-1.5">
-            <label for="board-view-name" class="text-xs font-medium text-foreground">Название вида</label>
+            <label for="board-view-name" class="text-xs font-medium text-foreground">{{ t('Название вида') }}</label>
             <Input
               id="board-view-name"
               v-model="saveName"
-              placeholder="Например: Мои срочные задачи"
+              :placeholder="t('Например: Мои срочные задачи')"
               maxlength="200"
               data-test="board-view-name-input"
             />
@@ -320,14 +314,12 @@ async function removeView(view: BoardSavedView): Promise<void> {
               class="size-3.5 rounded border-input accent-primary"
               data-test="board-view-shared-checkbox"
             />
-            <span>Общий вид (виден всем участникам этой доски)</span>
+            <span>{{ t('Общий вид (виден всем участникам этой доски)') }}</span>
           </label>
 
           <DialogFooter>
-            <Button type="button" variant="ghost" size="default" @click="saveOpen = false">Отмена</Button>
-            <Button type="submit" variant="default" size="default" :disabled="saving || !saveName.trim()" data-test="board-view-save-submit">
-              Сохранить
-            </Button>
+            <Button type="button" variant="ghost" size="default" @click="saveOpen = false">{{ t('Отмена') }}</Button>
+            <Button type="submit" variant="default" size="default" :disabled="saving || !saveName.trim()" data-test="board-view-save-submit"> {{ t('Сохранить') }} </Button>
           </DialogFooter>
         </form>
       </DialogContent>

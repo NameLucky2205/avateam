@@ -19,6 +19,7 @@ import { Button } from '@/components/ui/button';
 import CounterpartyPicker from './CounterpartyPicker.vue';
 import { looksLikePhone, newOrganizationBody, newOrganizationError, quickContactPatch } from './quick-contact';
 import { useCreateDuplicates } from './use-create-duplicates';
+import { t } from '@/i18n';
 
 const props = defineProps<{ contactId: number; contactTitle: string | null }>();
 const emit = defineEmits<{ saved: [] }>();
@@ -58,7 +59,7 @@ async function save(): Promise<void> {
       // Проверка дублей могла ещё не ответить: «Сохранить», нажатое сразу после ввода, не должно её обойти.
       const hits = await duplicates.settle();
       if (contact !== props.contactId) return;
-      if (hits.length && !duplicates.acknowledged.value) { error.value = 'Такая организация уже есть — выберите её из списка ниже или подтвердите создание новой'; return; }
+      if (hits.length && !duplicates.acknowledged.value) { error.value = t('Такая организация уже есть — выберите её из списка ниже или подтвердите создание новой'); return; }
       createdId = (await api.createRecord(newOrganizationBody({ title: orgTitle.value, inn: orgInn.value }))).id;
     }
     const body = createdId != null
@@ -70,9 +71,9 @@ async function save(): Promise<void> {
     emit('saved');
   } catch (e) {
     if (contact !== props.contactId) return;
-    const reason = e instanceof Error ? e.message : 'Не удалось сохранить контакт';
+    const reason = e instanceof Error ? e.message : t('Не удалось сохранить контакт');
     // Организация создана, а привязать не вышло: не создаём вторую при повторе — выбираем созданную.
-    if (createdId != null) { useExisting(createdId, orgTitle.value.trim() || null); error.value = `Организация №${createdId} создана, но не привязана: ${reason}. Нажмите «Сохранить» ещё раз.`; } else error.value = reason;
+    if (createdId != null) { useExisting(createdId, orgTitle.value.trim() || null); error.value = t('Организация №{v0} создана, но не привязана: {v1}. Нажмите «Сохранить» ещё раз.', { v0: createdId, v1: reason }); } else error.value = reason;
   } finally {
     if (contact === props.contactId) saving.value = false;
   }
@@ -82,12 +83,12 @@ async function save(): Promise<void> {
 <template>
   <form class="grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-start" data-test="quick-contact" @submit.prevent="save">
     <label class="grid gap-1 text-xs text-muted-foreground">
-      {{ phoneTitle ? 'Имя клиента (сейчас вместо имени номер)' : 'Имя клиента' }}
-      <Input v-model="name" :placeholder="phoneTitle ? 'Как зовут клиента' : (contactTitle ?? '')" maxlength="200" data-test="quick-contact-name" />
+      {{ phoneTitle ? t('Имя клиента (сейчас вместо имени номер)') : t('Имя клиента') }}
+      <Input v-model="name" :placeholder="phoneTitle ? t('Как зовут клиента') : (contactTitle ?? '')" maxlength="200" data-test="quick-contact-name" />
     </label>
     <div class="grid gap-1 text-xs text-muted-foreground">
       <span class="flex items-center justify-between gap-2">
-        {{ creating ? 'Новая организация' : 'Организация клиента' }}
+        {{ creating ? t('Новая организация') : t('Организация клиента') }}
         <Button
           v-if="!creating"
           type="button"
@@ -96,7 +97,7 @@ async function save(): Promise<void> {
           class="h-auto p-0 text-xs font-normal"
           data-test="quick-contact-new-org"
           @click="startCreating"
-        >Нет в списке — создать</Button>
+        >{{ t('Нет в списке — создать') }}</Button>
         <Button
           v-else
           type="button"
@@ -105,15 +106,15 @@ async function save(): Promise<void> {
           class="h-auto p-0 text-xs font-normal"
           data-test="quick-contact-pick-org"
           @click="stopCreating"
-        >Выбрать из списка</Button>
+        >{{ t('Выбрать из списка') }}</Button>
       </span>
       <CounterpartyPicker v-if="!creating" v-model="counterpartyId" :title="pickedTitle" />
       <template v-else>
-        <Input v-model="orgTitle" placeholder="Название организации или ИП" maxlength="300" aria-label="Название новой организации" data-test="quick-contact-org-title" />
-        <Input v-model="orgInn" placeholder="ИНН (необязательно)" inputmode="numeric" maxlength="12" aria-label="ИНН новой организации" data-test="quick-contact-org-inn" />
+        <Input v-model="orgTitle" :placeholder="t('Название организации или ИП')" maxlength="300" :aria-label="t('Название новой организации')" data-test="quick-contact-org-title" />
+        <Input v-model="orgInn" :placeholder="t('ИНН (необязательно)')" inputmode="numeric" maxlength="12" :aria-label="t('ИНН новой организации')" data-test="quick-contact-org-inn" />
         <p v-if="orgError && (orgTitle || orgInn)" class="text-destructive" data-test="quick-contact-org-error">{{ orgError }}</p>
         <div v-if="duplicates.hits.value.length" class="rounded-md border border-status-warning-border bg-status-warning-bg p-2 text-status-warning-fg" data-test="quick-contact-duplicates">
-          <p>Похожая организация уже есть — выберите её, чтобы не завести вторую:</p>
+          <p>{{ t('Похожая организация уже есть — выберите её, чтобы не завести вторую:') }}</p>
           <Button
             v-for="hit in duplicates.hits.value" :key="hit.id"
             type="button"
@@ -122,12 +123,12 @@ async function save(): Promise<void> {
             class="mt-1 block h-auto w-full justify-start whitespace-normal rounded px-2 py-1 text-left text-sm font-normal text-foreground hover:bg-background"
             :data-test="`quick-contact-duplicate-${hit.id}`"
             @click="useExisting(hit.id, hit.title)"
-          >{{ hit.title }}<span v-if="hit.inn" class="text-muted-foreground"> · ИНН {{ hit.inn }}</span></Button>
-          <label class="mt-2 flex items-center gap-2"><input v-model="duplicates.acknowledged.value" type="checkbox" data-test="quick-contact-duplicate-ack" /> Это другая организация — создать новую</label>
+          >{{ hit.title }}<span v-if="hit.inn" class="text-muted-foreground"> {{ t('· ИНН') }} {{ hit.inn }}</span></Button>
+          <label class="mt-2 flex items-center gap-2"><input v-model="duplicates.acknowledged.value" type="checkbox" data-test="quick-contact-duplicate-ack" /> {{ t('Это другая организация — создать новую') }}</label>
         </div>
       </template>
     </div>
-    <Button type="submit" variant="default" size="sm" class="sm:mt-5" :disabled="!canSave || saving" data-test="quick-contact-save">{{ saving ? 'Сохраняем…' : creating ? 'Создать и сохранить' : 'Сохранить' }}</Button>
+    <Button type="submit" variant="default" size="sm" class="sm:mt-5" :disabled="!canSave || saving" data-test="quick-contact-save">{{ saving ? t('Сохраняем…') : creating ? t('Создать и сохранить') : t('Сохранить') }}</Button>
     <p v-if="error" class="text-xs text-destructive sm:col-span-3" role="alert">{{ error }}</p>
   </form>
 </template>

@@ -9302,3 +9302,10 @@ END $$;
 ALTER TABLE email_messages DROP CONSTRAINT IF EXISTS email_messages_brand_check;
 ALTER TABLE email_messages ADD CONSTRAINT email_messages_brand_check
   CHECK (brand IS NULL OR brand ~ '^[a-z0-9][a-z0-9_-]{0,31}$');
+
+-- section: 0367_user_locale
+ALTER TABLE users
+  ADD COLUMN IF NOT EXISTS locale TEXT CHECK (locale IS NULL OR locale IN ('ru', 'en'));
+
+COMMENT ON COLUMN users.locale IS
+  'Preferred UI/API locale (ru | en); NULL inherits the server/edition default.';

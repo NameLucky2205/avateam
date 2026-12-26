@@ -10,6 +10,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/sonner';
 import DevTag from './DevTag.vue';
+import { t, intlLocale } from '@/i18n';
 
 const props = defineProps<{
   recordId: number;
@@ -44,7 +45,7 @@ const hasDesignData = computed(() => Boolean(spec.value?.figmaUrl || spec.value?
 function formatApprovedDate(iso: string | null): string {
   if (!iso) return '';
   try {
-    return new Date(iso).toLocaleDateString('ru-RU', {
+    return new Date(iso).toLocaleDateString(intlLocale(), {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
@@ -58,7 +59,7 @@ function validateFigmaDraft(raw: string): string {
   const v = raw.trim();
   if (!v) return '';
   if (!FIGMA_RE.test(v)) {
-    return 'Укажите ссылку вида https://figma.com/… или https://www.figma.com/…';
+    return t('Укажите ссылку вида https://figma.com/… или https://www.figma.com/…');
   }
   return '';
 }
@@ -157,9 +158,9 @@ async function saveDesign(): Promise<void> {
     spec.value = res;
     emit('loaded', res);
     editing.value = false;
-    toast.success('Данные о макете сохранены');
+    toast.success(t('Данные о макете сохранены'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить данные о макете');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить данные о макете'));
   } finally {
     saving.value = false;
   }
@@ -172,9 +173,9 @@ async function approve(): Promise<void> {
     const res = await api.devDesign.approve(props.recordId);
     spec.value = res;
     emit('loaded', res);
-    toast.success('Макет согласован');
+    toast.success(t('Макет согласован'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось согласовать макет');
+    toast.error(e instanceof Error ? e.message : t('Не удалось согласовать макет'));
   } finally {
     saving.value = false;
   }
@@ -187,9 +188,9 @@ async function clearApproval(): Promise<void> {
     const res = await api.devDesign.clearApproval(props.recordId);
     spec.value = res;
     emit('loaded', res);
-    toast.success('Согласование снято');
+    toast.success(t('Согласование снято'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось снять согласование');
+    toast.error(e instanceof Error ? e.message : t('Не удалось снять согласование'));
   } finally {
     saving.value = false;
   }
@@ -200,18 +201,15 @@ async function clearApproval(): Promise<void> {
   <section
     v-if="spec || loading"
     class="border-b border-border py-3 text-sm"
-    aria-label="Дизайн и макет Figma"
+    :aria-label="t('Дизайн и макет Figma')"
     data-test="task-design-box"
   >
     <div class="flex flex-wrap items-center gap-2">
       <Palette class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-      <span class="font-medium">Дизайн и макет</span>
-      <DevTag v-if="spec?.approvedAt" small tone="success" data-test="design-approved-badge">
-        Согласовал {{ spec.approvedByName || 'сотрудник' }} · {{ formatApprovedDate(spec.approvedAt) }}
+      <span class="font-medium">{{ t('Дизайн и макет') }}</span>
+      <DevTag v-if="spec?.approvedAt" small tone="success" data-test="design-approved-badge"> {{ t('Согласовал') }} {{ spec.approvedByName || t('сотрудник') }} · {{ formatApprovedDate(spec.approvedAt) }}
       </DevTag>
-      <DevTag v-else-if="hasDesignData" small tone="warning" data-test="design-pending-badge">
-        Макет не согласован
-      </DevTag>
+      <DevTag v-else-if="hasDesignData" small tone="warning" data-test="design-pending-badge"> {{ t('Макет не согласован') }} </DevTag>
       <span class="flex-1"></span>
       <Button
         v-if="canEditDesign && !editing"
@@ -223,7 +221,7 @@ async function clearApproval(): Promise<void> {
         @click="startEdit"
       >
         <Pencil class="size-3.5" aria-hidden="true" />
-        {{ hasDesignData ? 'Изменить' : 'Привязать макет' }}
+        {{ hasDesignData ? t('Изменить') : t('Привязать макет') }}
       </Button>
     </div>
 
@@ -241,7 +239,7 @@ async function clearApproval(): Promise<void> {
     <!-- Просмотр -->
     <div v-if="!editing && hasDesignData" class="mt-2 space-y-2 text-xs">
       <div v-if="spec?.designTask" class="flex flex-wrap items-center gap-2" data-test="design-task-row">
-        <span class="text-muted-foreground">Ждёт макет:</span>
+        <span class="text-muted-foreground">{{ t('Ждёт макет:') }}</span>
         <span
           v-if="spec.designTask.hidden"
           class="inline-flex min-h-6 items-center gap-1 rounded border border-border bg-muted/50 px-2 py-0.5 text-xs text-muted-foreground"
@@ -297,9 +295,7 @@ async function clearApproval(): Promise<void> {
           data-test="design-approve-btn"
           @click="approve"
         >
-          <Check class="size-3.5" aria-hidden="true" />
-          Согласовать макет
-        </Button>
+          <Check class="size-3.5" aria-hidden="true" /> {{ t('Согласовать макет') }} </Button>
         <Button
           v-else
           type="button"
@@ -310,22 +306,16 @@ async function clearApproval(): Promise<void> {
           data-test="design-unapprove-btn"
           @click="clearApproval"
         >
-          <X class="size-3.5" aria-hidden="true" />
-          Снять согласование
-        </Button>
+          <X class="size-3.5" aria-hidden="true" /> {{ t('Снять согласование') }} </Button>
       </div>
     </div>
 
-    <p v-else-if="!editing && !loading" class="mt-1 text-xs text-muted-foreground">
-      Ссылка на кадр Figma и задача дизайна не привязаны.
-    </p>
+    <p v-else-if="!editing && !loading" class="mt-1 text-xs text-muted-foreground"> {{ t('Ссылка на кадр Figma и задача дизайна не привязаны.') }} </p>
 
     <!-- Редактирование -->
     <form v-if="editing" class="mt-2.5 space-y-2.5 rounded-md border border-border bg-muted/20 p-2.5 text-xs" @submit.prevent="saveDesign">
       <div class="space-y-1">
-        <label class="block font-medium text-foreground" :for="`figma-url-${recordId}`">
-          Ссылка на кадр Figma
-        </label>
+        <label class="block font-medium text-foreground" :for="`figma-url-${recordId}`"> {{ t('Ссылка на кадр Figma') }} </label>
         <Input
           :id="`figma-url-${recordId}`"
           v-model="figmaDraft"
@@ -339,9 +329,7 @@ async function clearApproval(): Promise<void> {
       </div>
 
       <div class="space-y-1">
-        <label class="block font-medium text-foreground" :for="`design-task-${recordId}`">
-          Задача дизайна («ждёт макет»)
-        </label>
+        <label class="block font-medium text-foreground" :for="`design-task-${recordId}`"> {{ t('Задача дизайна («ждёт макет»)') }} </label>
         <div v-if="designTaskDraftId" class="flex items-center gap-2 rounded-md border border-control bg-background px-2 py-1">
           <span class="min-w-0 flex-1 truncate font-medium">{{ designTaskDraftLabel || `#${designTaskDraftId}` }}</span>
           <Button
@@ -349,7 +337,7 @@ async function clearApproval(): Promise<void> {
             variant="ghost"
             size="icon-xs"
             class="size-6 shrink-0 rounded text-muted-foreground hover:bg-muted hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
-            aria-label="Отвязать задачу дизайна"
+            :aria-label="t('Отвязать задачу дизайна')"
             @click="clearDesignTaskDraft"
           >
             <Trash2 class="size-3.5" aria-hidden="true" />
@@ -360,7 +348,7 @@ async function clearApproval(): Promise<void> {
             :id="`design-task-${recordId}`"
             v-model="taskQuery"
             type="text"
-            placeholder="Найти задачу дизайна по названию или номеру…"
+            :placeholder="t('Найти задачу дизайна по названию или номеру…')"
             class="h-8 text-xs"
             data-test="design-task-search"
             @input="onTaskSearchInput"
@@ -383,12 +371,8 @@ async function clearApproval(): Promise<void> {
       </div>
 
       <div class="flex flex-wrap items-center gap-2 pt-1">
-        <Button type="submit" variant="default" size="sm" class="h-7 text-xs" :disabled="saving || Boolean(figmaError)" data-test="design-save-btn">
-          Сохранить
-        </Button>
-        <Button type="button" size="sm" variant="ghost" class="h-7 text-xs" :disabled="saving" @click="cancelEdit">
-          Отмена
-        </Button>
+        <Button type="submit" variant="default" size="sm" class="h-7 text-xs" :disabled="saving || Boolean(figmaError)" data-test="design-save-btn"> {{ t('Сохранить') }} </Button>
+        <Button type="button" size="sm" variant="ghost" class="h-7 text-xs" :disabled="saving" @click="cancelEdit"> {{ t('Отмена') }} </Button>
       </div>
     </form>
   </section>

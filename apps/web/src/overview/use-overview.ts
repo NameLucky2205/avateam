@@ -12,6 +12,7 @@
 import { computed, ref, type ComputedRef, type Ref } from 'vue';
 import type { Component } from 'vue';
 import type { OverviewPeriod, OverviewScope } from '../api';
+import { i18n } from '@/i18n';
 import {
   LayoutDashboard,
   Sun,
@@ -40,16 +41,16 @@ export interface OverviewSection {
  * тому, что рендерит OverviewDashboard (см. якоря `id="ov-${key}"`).
  */
 export const SECTIONS: readonly OverviewSection[] = [
-  { key: 'kpi', label: 'Показатели', icon: LayoutDashboard },
-  { key: 'myday', label: 'Мой день', icon: Sun },
-  { key: 'calendar', label: 'Календарь', icon: CalendarDays },
-  { key: 'sales', label: 'Продажи по времени', icon: LineChart },
-  { key: 'sources', label: 'Источники', icon: PieChart },
-  { key: 'workload', label: 'Поставлено за период', icon: BarChart3 },
-  { key: 'funnel', label: 'Воронка', icon: Filter },
-  { key: 'tops', label: 'Топы', icon: Trophy },
-  { key: 'deadlines', label: 'Дедлайны', icon: CalendarClock },
-  { key: 'activity', label: 'Активность', icon: Activity },
+  { key: 'kpi', label: i18n('Показатели'), icon: LayoutDashboard },
+  { key: 'myday', label: i18n('Мой день'), icon: Sun },
+  { key: 'calendar', label: i18n('Календарь'), icon: CalendarDays },
+  { key: 'sales', label: i18n('Продажи по времени'), icon: LineChart },
+  { key: 'sources', label: i18n('Источники'), icon: PieChart },
+  { key: 'workload', label: i18n('Поставлено за период'), icon: BarChart3 },
+  { key: 'funnel', label: i18n('Воронка'), icon: Filter },
+  { key: 'tops', label: i18n('Топы'), icon: Trophy },
+  { key: 'deadlines', label: i18n('Дедлайны'), icon: CalendarClock },
+  { key: 'activity', label: i18n('Активность'), icon: Activity },
 ] as const;
 
 /** Опция периода для сегмент-контролов (шапка + левая панель). */
@@ -64,16 +65,16 @@ export interface ScopeOption {
 }
 
 export const PERIOD_OPTIONS: readonly PeriodOption[] = [
-  { value: 'today', label: 'Сегодня' },
-  { value: 'week', label: 'Неделя' },
-  { value: 'month', label: 'Месяц' },
-  { value: 'quarter', label: 'Квартал' },
+  { value: 'today', label: i18n('Сегодня') },
+  { value: 'week', label: i18n('Неделя') },
+  { value: 'month', label: i18n('Месяц') },
+  { value: 'quarter', label: i18n('Квартал') },
 ] as const;
 
 export const SCOPE_OPTIONS: readonly ScopeOption[] = [
-  { value: 'mine', label: 'Мои' },
-  { value: 'team', label: 'Команда' },
-  { value: 'all', label: 'Все' },
+  { value: 'mine', label: i18n('Мои') },
+  { value: 'team', label: i18n('Команда') },
+  { value: 'all', label: i18n('Все') },
 ] as const;
 
 /** Публичный интерфейс стора (refs + методы). Без any в сигнатурах. */

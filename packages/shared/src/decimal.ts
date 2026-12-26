@@ -17,6 +17,8 @@
  * прошло проверку, то и посчитается в сумме.
  */
 
+import { getLocale, i18n, t } from './i18n/core.js';
+
 /** Целая часть — не длиннее 15 цифр: предел numericTextSql (amount-sql.ts). */
 export const DECIMAL_MAX_INT_DIGITS = 15;
 /** Дробная часть — не длиннее 6 цифр: предел numericTextSql (amount-sql.ts). */
@@ -118,16 +120,19 @@ export function numberFieldBounds(type: string, options: unknown): NumberFieldBo
   };
 }
 
-/** «1000000000000» → «1 000 000 000 000» (неразрывные пробелы; не зависит от ICU). */
+/** «1000000000000» → «1 000 000 000 000» (ru) / «1,000,000,000,000» (en); не зависит от ICU. */
 export function formatDecimalPlain(n: number): string {
   const [int, frac] = String(n).split('.');
   const sign = int!.startsWith('-') ? '-' : '';
   const digits = sign ? int!.slice(1) : int!;
-  const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-  return `${sign}${grouped}${frac ? `,${frac}` : ''}`;
+  const isEn = getLocale() === 'en';
+  const sep = isEn ? ',' : '\u00a0';
+  const dec = isEn ? '.' : ',';
+  const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
+  return `${sign}${grouped}${frac ? `${dec}${frac}` : ''}`;
 }
 
-export const DECIMAL_HINT = 'цифры, пробелы между разрядами и запятая перед дробной частью, например 1 234,50';
+export const DECIMAL_HINT = i18n('цифры, пробелы между разрядами и запятая перед дробной частью, например 1 234,50');
 
 /**
  * Ошибка значения числового поля — один текст для формы и сервера. null —
@@ -143,26 +148,35 @@ export function numberFieldError(field: NumberFieldLike, value: unknown): string
   if (!parsed.ok) {
     if (parsed.error === 'too_long') {
       const negative = String(value).trim().replace(MINUS_LIKE, '-').startsWith('-');
-      if (negative && bounds.min !== null) return `Поле «${label}» не может быть меньше ${formatDecimalPlain(bounds.min)}`;
+      if (negative && bounds.min !== null) {
+        return t('Поле «{label}» не может быть меньше {min}', { label, min: formatDecimalPlain(bounds.min) });
+      }
       return bounds.max !== null
-        ? `Поле «${label}» не может быть больше ${formatDecimalPlain(bounds.max)}`
-        : `Поле «${label}»: слишком большое число — не больше ${DECIMAL_MAX_INT_DIGITS} цифр до запятой`;
+        ? t('Поле «{label}» не может быть больше {max}', { label, max: formatDecimalPlain(bounds.max) })
+        : t('Поле «{label}»: слишком большое число — не больше {digits} цифр до запятой', {
+            label,
+            digits: DECIMAL_MAX_INT_DIGITS,
+          });
     }
     if (parsed.error === 'fraction') {
       return bounds.decimals === 0
-        ? `Поле «${label}» должно быть целым числом`
-        : `Поле «${label}»: не больше ${bounds.decimals} знаков после запятой`;
+        ? t('Поле «{label}» должно быть целым числом', { label })
+        : t('Поле «{label}»: не больше {decimals} знаков после запятой', { label, decimals: bounds.decimals });
     }
-    return `Поле «${label}» должно быть числом: ${DECIMAL_HINT}`;
+    return t('Поле «{label}» должно быть числом: {hint}', { label, hint: t(DECIMAL_HINT) });
   }
   const n = parsed.value;
-  if (bounds.integer && !Number.isInteger(n)) return `Поле «${label}» должно быть целым числом`;
+  if (bounds.integer && !Number.isInteger(n)) return t('Поле «{label}» должно быть целым числом', { label });
   if (parsed.fractionDigits > bounds.decimals) {
     return bounds.decimals === 0
-      ? `Поле «${label}» должно быть целым числом`
-      : `Поле «${label}»: не больше ${bounds.decimals} знаков после запятой`;
+      ? t('Поле «{label}» должно быть целым числом', { label })
+      : t('Поле «{label}»: не больше {decimals} знаков после запятой', { label, decimals: bounds.decimals });
   }
-  if (bounds.min !== null && n < bounds.min) return `Поле «${label}» не может быть меньше ${formatDecimalPlain(bounds.min)}`;
-  if (bounds.max !== null && n > bounds.max) return `Поле «${label}» не может быть больше ${formatDecimalPlain(bounds.max)}`;
+  if (bounds.min !== null && n < bounds.min) {
+    return t('Поле «{label}» не может быть меньше {min}', { label, min: formatDecimalPlain(bounds.min) });
+  }
+  if (bounds.max !== null && n > bounds.max) {
+    return t('Поле «{label}» не может быть больше {max}', { label, max: formatDecimalPlain(bounds.max) });
+  }
   return null;
 }

@@ -14,7 +14,7 @@
  * спорный случай, который человек может подтвердить, а опечатка в дне или
  * числе. Сообщение говорит, что поправить.
  */
-import { zonedParts } from '@avateam/shared';
+import { zonedParts, t } from '@avateam/shared';
 
 /** Предел примечания — один на создание, правку и поле ввода (web: TIME_NOTE_MAX). */
 export const MAX_TIME_NOTE = 500;
@@ -52,7 +52,7 @@ export function zonedToday(now: Date, timeZone: string): string {
 export function validateTimeNote(note: string | null | undefined): string {
   const text = (note ?? '').trim();
   if (text.length > MAX_TIME_NOTE) {
-    throw badRequest(`Примечание к времени — не длиннее ${MAX_TIME_NOTE} символов, сейчас ${text.length}. Сократите его.`);
+    throw badRequest(t('Примечание к времени — не длиннее {v0} символов, сейчас {v1}. Сократите его.', { v0: MAX_TIME_NOTE, v1: text.length }));
   }
   return text;
 }
@@ -61,7 +61,7 @@ export function validateTimeNote(note: string | null | undefined): string {
 export function assertNotFutureDay(day: string, today: string): void {
   // Строки YYYY-MM-DD сравниваются как даты.
   if (day > today) {
-    throw badRequest(`Нельзя записать время на ${formatDay(day)} — этот день ещё не наступил. Укажите сегодняшний или прошедший день.`);
+    throw badRequest(t('Нельзя записать время на {v0} — этот день ещё не наступил. Укажите сегодняшний или прошедший день.', { v0: formatDay(day) }));
   }
 }
 

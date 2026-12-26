@@ -6,18 +6,19 @@
 // Разделы уходят только ключу, которому соответствующие инструменты разрешены:
 // остальным они — лишние токены в контексте и подсказка о том, чего ключ не может.
 
+import { i18n, t } from '@avateam/shared';
 import { keyAllowsTool, MAIL_KEY_TOOLS } from './key-policy.js';
 
-export const MAIL_GUIDE = `ПОЧТА (личная почта владельца ключа).
+export const MAIL_GUIDE = i18n(`ПОЧТА (личная почта владельца ключа).
 • Начни с mail_list_mailboxes и mail_list_folders: id ящиков, папки, полки и счётчики.
 • Изменения — mail_update_messages и mail_apply_rule — сначала с dry_run (по умолчанию true): покажи
   человеку, сколько писем и какие затронет; dry_run=false — после согласия. Предел max_affected (до 1000).
 • Удаление — только в корзину. Письма в «Исходящих» не трогаются.
 • Ящики сотрудников (mirrorId) — только чтение и только у администратора; каждый просмотр — в журнале.
 • Чтобы разобранное не возвращалось — правило: mail_create_rule (условие + полка/папка/прочитано),
-  затем mail_apply_rule для накопившегося.`;
+  затем mail_apply_rule для накопившегося.`);
 
-export const BUG_REPORTING_GUIDE = `ЗАВЕДЕНИЕ БАГОВ И РАЗБОР (create_record, triage_record, link_records, attach_file).
+export const BUG_REPORTING_GUIDE = i18n(`ЗАВЕДЕНИЕ БАГОВ И РАЗБОР (create_record, triage_record, link_records, attach_file).
 • Перед созданием нового бага сначала проверь дубли через search_records (и при необходимости list_bug_reports);
   если такой баг уже есть — дополни существующую карточку через add_comment и свяжи через link_records (kind="duplicate").
 • Обязательные поля бага: где (компонент/страница), шаги воспроизведения (data.steps / «Шаги»),
@@ -29,15 +30,15 @@ export const BUG_REPORTING_GUIDE = `ЗАВЕДЕНИЕ БАГОВ И РАЗБО�
   P0 (priority=1) — простой/потеря данных/безопасность/блокер;
   P1 (priority=1) — сломан ключевой сценарий без обхода;
   P2 (priority=2) — есть обходной путь или заметный дефект;
-  P3 (priority=3) — косметика и мелкие дефекты UX.`;
+  P3 (priority=3) — косметика и мелкие дефекты UX.`);
 
-export const DEV_SPRINT_SAFETY_GUIDE = `БЭКЛОГ, СПРИНТЫ, ПУТЬ КОДА И БЕЗОПАСНЫЕ ПОВТОРЫ.
+export const DEV_SPRINT_SAFETY_GUIDE = i18n(`БЭКЛОГ, СПРИНТЫ, ПУТЬ КОДА И БЕЗОПАСНЫЕ ПОВТОРЫ.
 • Перед закрытием задачи сверь путь кода через get_task_code_path (поле onProd — доехал ли код до прода).
 • Массовые и необратимые действия (bulk_set_estimate, close_sprint) по умолчанию идут с dry_run=true:
   сначала покажи предпросмотр человеку, затем повтори с dry_run=false. set_status, triage_record,
   sprint_assign и sprint_remove также поддерживают dry_run=true для проверки без изменений.
 • На мутирующие вызовы передавай idempotencyKey (или заголовок Idempotency-Key): повтор с тем же
-  ключом и аргументами вернёт прежний ответ без создания дубля (TTL 24ч).`;
+  ключом и аргументами вернёт прежний ответ без создания дубля (TTL 24ч).`);
 
 const DEV_GUIDE_TOOLS = [
   'bulk_set_estimate',
@@ -53,13 +54,13 @@ const DEV_GUIDE_TOOLS = [
 export function toolGuide(allowedTools: readonly string[] | null): string {
   const sections: string[] = [];
   if (keyAllowsTool(allowedTools, 'create_record')) {
-    sections.push(BUG_REPORTING_GUIDE);
+    sections.push(t(BUG_REPORTING_GUIDE));
   }
   if (DEV_GUIDE_TOOLS.some((name) => keyAllowsTool(allowedTools, name))) {
-    sections.push(DEV_SPRINT_SAFETY_GUIDE);
+    sections.push(t(DEV_SPRINT_SAFETY_GUIDE));
   }
   if ([...MAIL_KEY_TOOLS].some((name) => keyAllowsTool(allowedTools, name))) {
-    sections.push(MAIL_GUIDE);
+    sections.push(t(MAIL_GUIDE));
   }
   return sections.join('\n\n');
 }

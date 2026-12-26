@@ -7,23 +7,23 @@ import { api, type MoneyDetails, type MoneyDetailsQuery } from '../api';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetClose, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { AlertTriangle, Loader2, X } from '@/components/icons';
+import { formatNumber, intlLocale, t } from '@/i18n';
 
 const props = defineProps<{ query: MoneyDetailsQuery; title: string; subtitle: string }>();
 const emit = defineEmits<{ close: [] }>();
 
 const { report: details, loading, error, load } = useFinanceLoad<MoneyDetails>(
   () => api.finance.moneyDetails(props.query),
-  'Не удалось загрузить платежи',
+  t('Не удалось загрузить платежи'),
   () => emit('close'),
 );
 watch(() => props.query, () => { void load(); }, { deep: true });
 onMounted(() => { void load(); });
 
-const nf = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const money = (v: number) => nf.format(v);
+const money = (v: number) => formatNumber(v, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const dateLabel = (iso: string) => {
   const d = new Date(`${iso}T12:00:00`);
-  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+  return Number.isNaN(d.getTime()) ? iso : d.toLocaleDateString(intlLocale(), { day: '2-digit', month: '2-digit', year: 'numeric' });
 };
 </script>
 
@@ -41,7 +41,7 @@ const dateLabel = (iso: string) => {
           <p class="text-xs text-muted-foreground">{{ subtitle }}</p>
         </div>
         <SheetClose as-child>
-          <Button type="button" variant="ghost" size="icon-sm" aria-label="Закрыть"><X class="size-4" /></Button>
+          <Button type="button" variant="ghost" size="icon-sm" :aria-label="t('Закрыть')"><X class="size-4" /></Button>
         </SheetClose>
       </header>
 
@@ -53,19 +53,18 @@ const dateLabel = (iso: string) => {
         <div v-if="details.error" class="mx-4 mt-3 flex items-start gap-2 rounded-lg border border-[var(--tone-warning-border)] bg-[var(--tone-warning-bg)] px-3 py-2 text-xs text-[var(--tone-warning-fg)]">
           <AlertTriangle class="mt-0.5 size-3.5 shrink-0" /> {{ details.error }}
         </div>
-        <p class="px-4 py-2 text-sm">
-          Платежей: <b class="tabular-nums">{{ details.count }}</b> на <b class="tabular-nums">{{ money(details.total) }} ₽</b>
-          <span v-if="details.truncated" class="text-muted-foreground"> · показаны последние {{ details.payments.length }}</span>
+        <p class="px-4 py-2 text-sm"> {{ t('Платежей:') }} <b class="tabular-nums">{{ details.count }}</b> {{ t('на') }} <b class="tabular-nums">{{ money(details.total) }} ₽</b>
+          <span v-if="details.truncated" class="text-muted-foreground"> {{ t('· показаны последние') }} {{ details.payments.length }}</span>
         </p>
-        <div tabindex="0" role="region" aria-label="Список платежей" class="min-h-0 flex-1 overflow-auto">
-          <p v-if="details.payments.length === 0" class="px-4 py-8 text-center text-sm text-muted-foreground">Платежей не найдено.</p>
+        <div tabindex="0" role="region" :aria-label="t('Список платежей')" class="min-h-0 flex-1 overflow-auto">
+          <p v-if="details.payments.length === 0" class="px-4 py-8 text-center text-sm text-muted-foreground">{{ t('Платежей не найдено.') }}</p>
           <table v-else class="w-full border-collapse text-sm tabular-nums">
             <thead class="sticky top-0 z-[var(--z-sticky-head,20)] bg-surface-card">
               <tr class="border-b border-border text-xs text-muted-foreground">
-                <th class="px-4 py-1.5 text-left font-medium">Дата</th>
-                <th class="px-2 py-1.5 text-left font-medium">С кем</th>
-                <th class="px-2 py-1.5 text-left font-medium">Документ · счёт</th>
-                <th class="px-4 py-1.5 text-right font-medium">Сумма</th>
+                <th class="px-4 py-1.5 text-left font-medium">{{ t('Дата') }}</th>
+                <th class="px-2 py-1.5 text-left font-medium">{{ t('С кем') }}</th>
+                <th class="px-2 py-1.5 text-left font-medium">{{ t('Документ · счёт') }}</th>
+                <th class="px-4 py-1.5 text-right font-medium">{{ t('Сумма') }}</th>
               </tr>
             </thead>
             <tbody>

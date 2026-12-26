@@ -10,6 +10,7 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import { mirrorApi, type ConnectMailboxResult, type ImapServerHint } from './mailbox-mirrors';
+import { t } from '@/i18n';
 
 const emit = defineEmits<{
   (e: 'connected', result: ConnectMailboxResult): void;
@@ -44,7 +45,7 @@ const staff = computed(() => people.value.filter((p) => p.kind !== 'agent' && p.
 
 onMounted(async () => {
   try { people.value = await api.users(); }
-  catch (e) { error.value = e instanceof Error ? e.message : 'Не удалось загрузить сотрудников'; }
+  catch (e) { error.value = e instanceof Error ? e.message : t('Не удалось загрузить сотрудников'); }
 });
 
 async function loadHint(): Promise<void> {
@@ -75,7 +76,7 @@ async function submit(): Promise<void> {
     password.value = '';
     emit('connected', result);
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось подключить ящик';
+    error.value = e instanceof Error ? e.message : t('Не удалось подключить ящик');
   } finally {
     busy.value = false;
   }
@@ -83,50 +84,42 @@ async function submit(): Promise<void> {
 </script>
 
 <template>
-  <form class="space-y-2 border-t border-border pt-2" aria-label="Подключить ящик сотрудника" @submit.prevent="submit()">
-    <p class="text-xs text-muted-foreground">
-      Ящик подключится сотруднику — письма появятся в его почте. Пароль хранится зашифрованным.
-    </p>
+  <form class="space-y-2 border-t border-border pt-2" :aria-label="t('Подключить ящик сотрудника')" @submit.prevent="submit()">
+    <p class="text-xs text-muted-foreground"> {{ t('Ящик подключится сотруднику — письма появятся в его почте. Пароль хранится зашифрованным.') }} </p>
     <div class="space-y-1 text-xs">
-      <span>Чей ящик</span>
+      <span>{{ t('Чей ящик') }}</span>
       <Select :model-value="ownerId || NO_OWNER" :disabled="busy" @update:model-value="onOwnerChange">
-        <SelectTrigger class="h-8 w-full text-xs" aria-label="Чей ящик">
-          <SelectValue placeholder="Выберите сотрудника" />
+        <SelectTrigger class="h-8 w-full text-xs" :aria-label="t('Чей ящик')">
+          <SelectValue :placeholder="t('Выберите сотрудника')" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem :value="NO_OWNER">Выберите сотрудника</SelectItem>
+          <SelectItem :value="NO_OWNER">{{ t('Выберите сотрудника') }}</SelectItem>
           <SelectItem v-for="p in staff" :key="p.id" :value="String(p.id)">{{ p.name.trim() || p.login }}</SelectItem>
         </SelectContent>
       </Select>
     </div>
-    <label class="block text-xs">Адрес
-      <input v-model="email" type="email" class="mt-1 w-full rounded border border-border bg-background p-1.5"
+    <label class="block text-xs">{{ t('Адрес') }} <input v-model="email" type="email" class="mt-1 w-full rounded border border-border bg-background p-1.5"
         placeholder="name@example.com" autocomplete="off" :disabled="busy" @blur="loadHint()" />
     </label>
-    <label class="block text-xs">Пароль от ящика
-      <input v-model="password" type="password" class="mt-1 w-full rounded border border-border bg-background p-1.5"
+    <label class="block text-xs">{{ t('Пароль от ящика') }} <input v-model="password" type="password" class="mt-1 w-full rounded border border-border bg-background p-1.5"
         autocomplete="new-password" :disabled="busy" />
     </label>
-    <p v-if="hint && hintFor === email.trim()" class="text-xs text-muted-foreground">
-      Сервер: {{ hint.imapHost }}:{{ hint.imapPort }}{{ hint.useSsl ? ', SSL' : '' }} — как у других ящиков домена.
-    </p>
+    <p v-if="hint && hintFor === email.trim()" class="text-xs text-muted-foreground"> {{ t('Сервер:') }} {{ hint.imapHost }}:{{ hint.imapPort }}{{ hint.useSsl ? ', SSL' : '' }} {{ t('— как у других ящиков домена.') }} </p>
     <template v-if="needServer">
-      <p class="text-xs text-muted-foreground">Ящиков этого домена в ERP ещё нет — укажите IMAP-сервер.</p>
-      <label class="block text-xs">IMAP-сервер
-        <input v-model="imapHost" class="mt-1 w-full rounded border border-border bg-background p-1.5" placeholder="imap.example.ru" :disabled="busy" />
+      <p class="text-xs text-muted-foreground">{{ t('Ящиков этого домена в ERP ещё нет — укажите IMAP-сервер.') }}</p>
+      <label class="block text-xs">{{ t('IMAP-сервер') }} <input v-model="imapHost" class="mt-1 w-full rounded border border-border bg-background p-1.5" placeholder="imap.example.ru" :disabled="busy" />
       </label>
       <div class="flex items-end gap-2">
-        <label class="block w-24 text-xs">Порт
-          <input v-model.number="imapPort" type="number" min="1" max="65535" class="mt-1 w-full rounded border border-border bg-background p-1.5" :disabled="busy" />
+        <label class="block w-24 text-xs">{{ t('Порт') }} <input v-model.number="imapPort" type="number" min="1" max="65535" class="mt-1 w-full rounded border border-border bg-background p-1.5" :disabled="busy" />
         </label>
         <label class="flex items-center gap-1.5 pb-1.5 text-xs"><input v-model="useSsl" type="checkbox" :disabled="busy" /> SSL</label>
       </div>
     </template>
-    <p v-if="busy" class="text-xs" role="status">Проверяем вход на почтовом сервере…</p>
+    <p v-if="busy" class="text-xs" role="status">{{ t('Проверяем вход на почтовом сервере…') }}</p>
     <p v-if="error" class="text-xs text-destructive" role="alert">{{ error }}</p>
     <div class="flex gap-1">
-      <Button size="sm" type="submit" :disabled="!canSubmit">Подключить и смотреть</Button>
-      <Button size="sm" variant="ghost" type="button" :disabled="busy" @click="emit('cancel')">Отмена</Button>
+      <Button size="sm" type="submit" :disabled="!canSubmit">{{ t('Подключить и смотреть') }}</Button>
+      <Button size="sm" variant="ghost" type="button" :disabled="busy" @click="emit('cancel')">{{ t('Отмена') }}</Button>
     </div>
   </form>
 </template>

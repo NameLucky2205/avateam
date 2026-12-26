@@ -1,5 +1,5 @@
 import { req } from '../http';
-import type { AvatarDisplaySize } from '@avateam/shared';
+import type { AvatarDisplaySize, Locale } from '@avateam/shared';
 
 export interface OwnProfile {
   id: number;
@@ -14,6 +14,7 @@ export interface OwnProfile {
   avatarDisplaySize: AvatarDisplaySize;
   avatarUrl: string | null;
   avatarVersion: number;
+  locale?: Locale | null;
 }
 
 export interface OwnProfilePatch {
@@ -24,6 +25,7 @@ export interface OwnProfilePatch {
   phone: string;
   jobTitle: string;
   department: string;
+  locale?: Locale | null;
   currentPassword?: string;
 }
 

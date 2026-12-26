@@ -30,6 +30,7 @@ import DevProjectHistoryPanel from './DevProjectHistoryPanel.vue';
 import DevProjectTeam from './DevProjectTeam.vue';
 import { PHONE_ROW } from './phone-row';
 import { parseSettingsSection, SETTINGS_SECTION_KEY, settingsSections, type SettingsSection } from './project-settings';
+import { t } from '@/i18n';
 
 const ProjectRules = defineAsyncComponent(() => import('../workflows/ProjectRules.vue'));
 
@@ -85,7 +86,7 @@ async function load(): Promise<void> {
   ]);
   if (current !== request) return;
   if (project.status === 'rejected') {
-    error.value = project.reason instanceof Error && project.reason.message ? project.reason.message : 'Не удалось загрузить проект';
+    error.value = project.reason instanceof Error && project.reason.message ? project.reason.message : t('Не удалось загрузить проект');
     return;
   }
   detail.value = project.value;
@@ -122,15 +123,15 @@ async function rename(): Promise<void> {
   renaming.value = true;
   try {
     await api.updateRecord(props.projectId, { title });
-    toast.success('Проект переименован');
+    toast.success(t('Проект переименован'));
     onProjectSaved();
   } catch (e) {
-    toast.error(e instanceof Error && e.message ? e.message : 'Не удалось переименовать проект');
+    toast.error(e instanceof Error && e.message ? e.message : t('Не удалось переименовать проект'));
   } finally {
     renaming.value = false;
   }
 }
-const VISIBILITY_TEXT = { all: 'всем сотрудникам', private: 'только создателю', selected: 'выбранным людям' } as const;
+const VISIBILITY_TEXT = { all: t('всем сотрудникам'), private: t('только создателю'), selected: t('выбранным людям') } as const;
 
 // ——— Доски проекта
 const mine = computed(() => props.boards.filter((b) => b.projectId === props.projectId));
@@ -158,9 +159,9 @@ const card = 'rounded-card border border-border bg-card p-3 sm:p-4';
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-3 md:flex-row" data-test="project-settings">
     <!-- На телефоне и планшете в портрете разделы — полосой, которая прокручивается вбок. -->
-    <nav aria-label="Разделы настроек" class="shrink-0 md:w-56 md:overflow-y-auto lg:w-60">
+    <nav :aria-label="t('Разделы настроек')" class="shrink-0 md:w-56 md:overflow-y-auto lg:w-60">
       <div ref="strip" class="flex gap-1.5 overflow-x-auto p-0.5 [scrollbar-width:none] md:flex-col md:gap-0.5 md:rounded-card md:border md:border-border md:bg-card md:p-2 [&::-webkit-scrollbar]:hidden">
-        <p class="hidden px-2 pb-1 pt-1 text-xs font-medium uppercase tracking-wide text-muted-foreground md:block">Настройки</p>
+        <p class="hidden px-2 pb-1 pt-1 text-xs font-medium uppercase tracking-wide text-muted-foreground md:block">{{ t('Настройки') }}</p>
         <Button
           v-for="s in sections"
           :key="s.key"
@@ -185,33 +186,33 @@ const card = 'rounded-card border border-border bg-card p-3 sm:p-4';
       </header>
 
       <div v-if="error" role="alert" :class="card" class="flex flex-wrap items-center gap-2 text-sm text-destructive">
-        {{ error }} <Button type="button" size="sm" variant="outline" @click="load">Повторить</Button>
+        {{ error }} <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
       </div>
-      <p v-else-if="!detail" role="status" class="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 class="size-4 animate-spin" /> Загружаем настройки…</p>
+      <p v-else-if="!detail" role="status" class="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 class="size-4 animate-spin" /> {{ t('Загружаем настройки…') }}</p>
 
       <template v-else>
         <!-- Основное -->
         <template v-if="section.key === 'about'">
           <form :class="card" class="space-y-1.5" @submit.prevent="rename">
-            <label for="ps-name" class="text-sm font-medium">Название</label>
+            <label for="ps-name" class="text-sm font-medium">{{ t('Название') }}</label>
             <div class="flex flex-wrap gap-2">
               <Input id="ps-name" v-model="name" class="min-w-0 flex-1 basis-56" :disabled="!canEdit" data-test="settings-name" />
-              <Button v-if="canEdit" type="submit" variant="default" size="default" :disabled="!name.trim() || name.trim() === detail.name || renaming" data-test="settings-name-save">Сохранить</Button>
+              <Button v-if="canEdit" type="submit" variant="default" size="default" :disabled="!name.trim() || name.trim() === detail.name || renaming" data-test="settings-name-save">{{ t('Сохранить') }}</Button>
             </div>
           </form>
           <div :class="card">
-            <h3 class="mb-2 text-sm font-medium">Описание, заказчик и логотип</h3>
+            <h3 class="mb-2 text-sm font-medium">{{ t('Описание, заказчик и логотип') }}</h3>
             <DevProjectHeader :project-id="projectId" :name="detail.name" :code="detail.code" :projects="nodes" @saved="onProjectSaved" />
           </div>
           <div :class="card">
-            <h3 class="text-sm font-medium">Тип, вложенность и ключ задач</h3>
+            <h3 class="text-sm font-medium">{{ t('Тип, вложенность и ключ задач') }}</h3>
             <DevProjectCode class="!px-0 !pb-0" part="about" :project-id="projectId" :repositories="[]" :projects="nodes" @saved="onProjectSaved" />
           </div>
           <div :class="card" data-test="settings-visibility">
-            <h3 class="mb-2 text-sm font-medium">Видимость</h3>
+            <h3 class="mb-2 text-sm font-medium">{{ t('Видимость') }}</h3>
             <DevProjectDialog v-if="visibility?.canManage" open inline :project-id="projectId" @saved="onProjectSaved" />
-            <p v-else-if="visibility" class="text-xs text-muted-foreground">Проект открыт {{ VISIBILITY_TEXT[visibility.mode] }}. Менять видимость может его создатель.</p>
-            <p v-else class="text-xs text-muted-foreground">Не удалось узнать, кому открыт проект. Обновите страницу.</p>
+            <p v-else-if="visibility" class="text-xs text-muted-foreground">{{ t('Проект открыт') }} {{ VISIBILITY_TEXT[visibility.mode] }}{{ t('. Менять видимость может его создатель.') }}</p>
+            <p v-else class="text-xs text-muted-foreground">{{ t('Не удалось узнать, кому открыт проект. Обновите страницу.') }}</p>
           </div>
         </template>
 
@@ -221,7 +222,7 @@ const card = 'rounded-card border border-border bg-card p-3 sm:p-4';
 
         <!-- Доска и автоматизация: доска выбирается одинаково -->
         <template v-else-if="section.key === 'board' || section.key === 'automation'">
-          <div v-if="openBoards.length || (section.key === 'board' && canCreateBoard)" class="flex flex-wrap items-center gap-1.5" :class="PHONE_ROW" role="group" aria-label="Доска проекта">
+          <div v-if="openBoards.length || (section.key === 'board' && canCreateBoard)" class="flex flex-wrap items-center gap-1.5" :class="PHONE_ROW" role="group" :aria-label="t('Доска проекта')">
             <Button
               v-for="b in openBoards"
               :key="b.id"
@@ -242,40 +243,39 @@ const card = 'rounded-card border border-border bg-card p-3 sm:p-4';
               data-test="settings-board-create"
               class="h-auto min-h-7 gap-1 rounded-full border-dashed bg-transparent px-2.5 py-1 text-xs font-normal text-muted-foreground shadow-none hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
               @click="createBoard"
-            ><Plus class="size-3.5" /> Доска</Button>
+            ><Plus class="size-3.5" /> {{ t('Доска') }}</Button>
           </div>
-          <p v-if="!board" :class="card" class="text-sm text-muted-foreground" data-test="settings-no-board">
-            У проекта нет открытых досок.{{ closedBoards.length ? ' Закрытые — в разделе «Архив проекта».' : '' }}
+          <p v-if="!board" :class="card" class="text-sm text-muted-foreground" data-test="settings-no-board"> {{ t('У проекта нет открытых досок.') }}{{ closedBoards.length ? t(' Закрытые — в разделе «Архив проекта».') : '' }}
           </p>
           <template v-else-if="section.key === 'board'">
             <div :class="card">
               <DevBoardColumns :key="board.id" :board="board" :can-manage="canManageBoard" @changed="(moved) => emit('changed', moved)" />
             </div>
             <div :class="card">
-              <h3 class="mb-3 text-sm font-medium">Параметры доски</h3>
+              <h3 class="mb-3 text-sm font-medium">{{ t('Параметры доски') }}</h3>
               <div v-if="canManageBoard" class="max-w-2xl">
                 <DevBoardSettings
                   open inline :board="board" :projects="projectOptions"
                   @updated="emit('changed', false)" @deleted="(id) => emit('board-deleted', id)"
                 />
               </div>
-              <p v-else class="text-xs text-muted-foreground">Менять доску может администратор, её создатель или создатель проекта.</p>
+              <p v-else class="text-xs text-muted-foreground">{{ t('Менять доску может администратор, её создатель или создатель проекта.') }}</p>
             </div>
           </template>
           <div v-else :class="card">
-            <h3 class="mb-2 text-sm font-medium">Правила доски «{{ board.name }}»</h3>
+            <h3 class="mb-2 text-sm font-medium">{{ t('Правила доски «') }}{{ board.name }}»</h3>
             <DevBoardAutomation v-if="canManageBoard" open inline class="max-w-2xl" :board="board" @updated="emit('changed', true)" />
-            <p v-else class="text-xs text-muted-foreground">Менять правила может администратор, создатель доски или создатель проекта.</p>
+            <p v-else class="text-xs text-muted-foreground">{{ t('Менять правила может администратор, создатель доски или создатель проекта.') }}</p>
           </div>
           <div v-if="section.key === 'automation'" :class="card" data-test="settings-project-rules">
-            <h3 class="mb-2 text-sm font-medium">Правила проекта и журнал</h3>
+            <h3 class="mb-2 text-sm font-medium">{{ t('Правила проекта и журнал') }}</h3>
             <ProjectRules v-if="managesRules" :key="projectId" :project-id="projectId" />
-            <p v-else class="text-xs text-muted-foreground">Правила проекта ведут владелец и администратор аккаунта.</p>
+            <p v-else class="text-xs text-muted-foreground">{{ t('Правила проекта ведут владелец и администратор аккаунта.') }}</p>
           </div>
         </template>
 
         <div v-else-if="section.key === 'intake'" :class="card">
-          <h3 class="mb-2 text-sm font-medium">Дежурные по разбору (по кругу)</h3>
+          <h3 class="mb-2 text-sm font-medium">{{ t('Дежурные по разбору (по кругу)') }}</h3>
           <DevIntakeDutyDialog open inline class="max-w-xl" :project-id="projectId" :users="users" />
         </div>
 
@@ -290,41 +290,39 @@ const card = 'rounded-card border border-border bg-card p-3 sm:p-4';
 
         <div v-else-if="section.key === 'history'" :class="card" class="space-y-3">
           <DevProjectHistoryPanel :project-id="projectId" />
-          <p class="text-xs text-muted-foreground">
-            Кто менял команду и роли — в ленте
-            <a :href="recordPath(projectId)" target="_blank" rel="noopener noreferrer" class="text-primary hover:underline">карточки проекта</a>.
+          <p class="text-xs text-muted-foreground"> {{ t('Кто менял команду и роли — в ленте') }} <a :href="recordPath(projectId)" target="_blank" rel="noopener noreferrer" class="text-primary hover:underline">{{ t('карточки проекта') }}</a>.
           </p>
         </div>
 
         <template v-else>
           <div :class="card" class="space-y-2 text-sm" data-test="settings-archive">
-            <h3 class="font-medium">Убрать проект в архив</h3>
-            <p class="text-xs text-muted-foreground">Доски проекта закроются, открытые задачи сменят статус. Ничего не удаляется: доски вернутся отсюда же, а отменённые архивацией задачи получат прежний статус.</p>
-            <Button v-if="actions.archive" type="button" size="sm" variant="outline" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" data-test="settings-archive-run" @click="emit('manage', 'archive', projectId)"><Archive class="size-3.5" /> В архив</Button>
+            <h3 class="font-medium">{{ t('Убрать проект в архив') }}</h3>
+            <p class="text-xs text-muted-foreground">{{ t('Доски проекта закроются, открытые задачи сменят статус. Ничего не удаляется: доски вернутся отсюда же, а отменённые архивацией задачи получат прежний статус.') }}</p>
+            <Button v-if="actions.archive" type="button" size="sm" variant="outline" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" data-test="settings-archive-run" @click="emit('manage', 'archive', projectId)"><Archive class="size-3.5" /> {{ t('В архив') }}</Button>
             <p v-else class="text-xs text-muted-foreground">
-              {{ openBoards.length ? 'Архивировать может администратор, создатель досок или создатель проекта.' : 'Открытых досок нет — проект уже в архиве или досок у него не было.' }}
+              {{ openBoards.length ? t('Архивировать может администратор, создатель досок или создатель проекта.') : t('Открытых досок нет — проект уже в архиве или досок у него не было.') }}
             </p>
           </div>
           <div v-if="closedBoards.length" :class="card" class="space-y-2 text-sm">
             <div class="flex flex-wrap items-center justify-between gap-2">
-              <h3 class="font-medium">Доски в архиве · {{ closedBoards.length }}</h3>
-              <Button v-if="closedBoards.length > 1 && mayManageBoards(closedBoards)" type="button" size="sm" variant="outline" data-test="settings-unarchive-all" @click="emit('unarchive', closedBoards.map((b) => b.id))">Вернуть все</Button>
+              <h3 class="font-medium">{{ t('Доски в архиве ·') }} {{ closedBoards.length }}</h3>
+              <Button v-if="closedBoards.length > 1 && mayManageBoards(closedBoards)" type="button" size="sm" variant="outline" data-test="settings-unarchive-all" @click="emit('unarchive', closedBoards.map((b) => b.id))">{{ t('Вернуть все') }}</Button>
             </div>
             <ul class="divide-y divide-border">
               <li v-for="b in closedBoards" :key="b.id" class="flex items-center gap-2 py-1.5">
                 <span class="min-w-0 flex-1 truncate">{{ b.name }}</span>
-                <Button v-if="mayManageBoards([b])" type="button" size="sm" variant="ghost" class="h-7 text-xs [&_svg:not(.v5b-glass-icon)]:size-3.5" data-test="settings-unarchive" @click="emit('unarchive', [b.id])"><RotateCcw class="size-3.5" /> Вернуть</Button>
+                <Button v-if="mayManageBoards([b])" type="button" size="sm" variant="ghost" class="h-7 text-xs [&_svg:not(.v5b-glass-icon)]:size-3.5" data-test="settings-unarchive" @click="emit('unarchive', [b.id])"><RotateCcw class="size-3.5" /> {{ t('Вернуть') }}</Button>
               </li>
             </ul>
           </div>
           <div v-if="actions.remove" :class="card" class="space-y-2 text-sm">
-            <h3 class="font-medium">Удалить пустой проект</h3>
+            <h3 class="font-medium">{{ t('Удалить пустой проект') }}</h3>
             <p class="text-xs text-muted-foreground">
               {{ detail.tasks.total === 0
-                ? 'Проект без задач можно удалить: он уйдёт в Корзину на 30 дней.'
-                : `В проекте есть задачи (${detail.tasks.total}) — удалить его нельзя, только убрать в архив.` }}
+                ? t('Проект без задач можно удалить: он уйдёт в Корзину на 30 дней.')
+                : t('В проекте есть задачи ({v0}) — удалить его нельзя, только убрать в архив.', { v0: detail.tasks.total }) }}
             </p>
-            <Button v-if="detail.tasks.total === 0" type="button" size="sm" variant="outline" class="text-destructive hover:text-destructive" data-test="settings-remove" @click="emit('manage', 'remove', projectId)">Удалить проект</Button>
+            <Button v-if="detail.tasks.total === 0" type="button" size="sm" variant="outline" class="text-destructive hover:text-destructive" data-test="settings-remove" @click="emit('manage', 'remove', projectId)">{{ t('Удалить проект') }}</Button>
           </div>
         </template>
       </template>

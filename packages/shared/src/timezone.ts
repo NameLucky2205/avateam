@@ -9,6 +9,8 @@
 // Реализация на Intl, без библиотек: сдвиг пояса берём у самой платформы,
 // поэтому переходы на летнее время и исторические сдвиги учитываются сами.
 
+import { t } from './i18n/core.js';
+
 /** Пояс по умолчанию, если у аккаунта он не задан. */
 export const DEFAULT_TIMEZONE = 'UTC';
 
@@ -123,7 +125,7 @@ export function zonedDateStart(tz: string, year: number, month: number, day: num
   if (![year, month, day].every(Number.isInteger) || year <= 0 ||
     !Number.isFinite(naive.getTime()) || naive.getUTCFullYear() !== year ||
     naive.getUTCMonth() + 1 !== month || naive.getUTCDate() !== day || !isValidTimezone(tz)) {
-    throw new RangeError('Некорректная календарная дата или часовой пояс');
+    throw new RangeError(t('Некорректная календарная дата или часовой пояс'));
   }
   const sameDay = (at: number): boolean => {
     const p = zonedParts(new Date(at), tz);
@@ -152,7 +154,10 @@ export function zonedDateStart(tz: string, year: number, month: number, day: num
     }
     return new Date(inside);
   }
-  throw new RangeError(`Календарный день ${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')} не существует в поясе ${tz}`);
+  throw new RangeError(t('Календарный день {date} не существует в поясе {tz}', {
+    date: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
+    tz,
+  }));
 }
 
 /** Начало местных суток (момент времени), в которые попадает instant. */

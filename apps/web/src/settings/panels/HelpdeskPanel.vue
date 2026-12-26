@@ -23,6 +23,7 @@ import { formatReaction, slaSettingsError, type SlaSettings, type TicketSlaStatu
 import { api, type TeamRow } from '../../api';
 import HelpdeskRoutingPanel from './HelpdeskRoutingPanel.vue';
 import HelpdeskSlaPreview from './HelpdeskSlaPreview.vue';
+import { t as tr } from '@/i18n';
 
 interface LineOperator { id: number; name: string }
 interface Line {
@@ -53,10 +54,10 @@ interface HelpdeskSettings {
   slaStatuses: TicketSlaStatus[];
 }
 
-const CHANNEL_LABEL: Record<string, string> = { telegram: 'Telegram', max: 'MAX', whatsapp: 'WhatsApp', email: 'Почта' };
-const AUTO_HINT = 'Выключено — обращение падает в общую очередь, уведомление получают все операторы линии, '
-  + 'исполнителем становится тот, кто первым нажал «Взять в работу». Включено — новое обращение сразу получает '
-  + 'оператор, у которого сегодня меньше всего обращений; при равенстве — у кого меньше открытых, дальше по очереди.';
+const CHANNEL_LABEL: Record<string, string> = { telegram: 'Telegram', max: 'MAX', whatsapp: 'WhatsApp', email: tr('Почта') };
+const AUTO_HINT = tr('Выключено — обращение падает в общую очередь, уведомление получают все операторы линии, ')
+  + tr('исполнителем становится тот, кто первым нажал «Взять в работу». Включено — новое обращение сразу получает ')
+  + tr('оператор, у которого сегодня меньше всего обращений; при равенстве — у кого меньше открытых, дальше по очереди.');
 
 const data = ref<HelpdeskSettings | null>(null);
 const loading = ref(true);
@@ -65,14 +66,14 @@ const error = ref('');
 const auto = computed(() => data.value?.distribution.mode === 'auto');
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : tr('Непредвиденная ошибка');
 }
 
 const teams = ref<TeamRow[]>([]);
 
 // ─── SLA: рабочее время и лимиты по уровню клиента ──────────────────────────
-const SLA_LEVELS = ['Приоритетный', 'Стандартный', 'Базовый'] as const;
-const WEEK = [[1, 'Пн'], [2, 'Вт'], [3, 'Ср'], [4, 'Чт'], [5, 'Пт'], [6, 'Сб'], [7, 'Вс']] as const;
+const SLA_LEVELS = [tr('Приоритетный'), tr('Стандартный'), tr('Базовый')] as const;
+const WEEK = [[1, tr('Пн')], [2, tr('Вт')], [3, tr('Ср')], [4, tr('Чт')], [5, tr('Пт')], [6, tr('Сб')], [7, tr('Вс')]] as const;
 interface SlaDraft {
   workHours: boolean; timeZone: string; days: number[]; from: string; to: string; overnight: boolean;
   levels: Record<string, { new: string; in_progress: string }>;
@@ -114,7 +115,7 @@ const slaProblem = computed(() => draftSettings.value && slaSettingsError(draftS
 
 function statusLimit(key: string): string {
   const status = data.value?.slaStatuses?.find(s => s.key === key);
-  return status ? String(status.minutes ?? 'без срока') : '—';
+  return status ? String(status.minutes ?? tr('без срока')) : '—';
 }
 
 async function saveSla(): Promise<void> {
@@ -124,7 +125,7 @@ async function saveSla(): Promise<void> {
   try {
     data.value = await req<HelpdeskSettings>('/api/helpdesk/sla', { method: 'PUT', body: JSON.stringify(body) });
     slaDraft.value = toDraft(data.value.sla);
-    toast.success('SLA сохранён — новые сроки действуют для новых обращений и смен статуса');
+    toast.success(tr('SLA сохранён — новые сроки действуют для новых обращений и смен статуса'));
   } catch (e) {
     toast.error(message(e));
   } finally {
@@ -138,7 +139,7 @@ interface HelpdeskStats { days: number; operators: OperatorReaction[]; queue: { 
 const PERIODS = [1, 7, 30, 90] as const;
 const PERIOD_OPTIONS: ReadonlyArray<SegmentedOption<number>> = PERIODS.map((d) => ({
   value: d,
-  label: d === 1 ? 'Сутки' : `${d} дней`,
+  label: d === 1 ? tr('Сутки') : tr('{v0} дней', { v0: d }),
 }));
 const stats = ref<HelpdeskStats | null>(null);
 const statsDays = ref<number>(7);
@@ -152,7 +153,7 @@ async function loadStats(days: number): Promise<void> {
     stats.value = await req<HelpdeskStats>(`/api/helpdesk/stats?days=${days}`);
   } catch (e) {
     stats.value = null;
-    statsError.value = `Сводку по реакции загрузить не удалось: ${message(e)}`;
+    statsError.value = tr('Сводку по реакции загрузить не удалось: {v0}', { v0: message(e) });
   }
 }
 
@@ -165,7 +166,7 @@ const templatesSaving = ref(false);
  * целиком, и «пустой» список поверх настоящего стёр бы все шаблоны.
  */
 const templatesError = ref('');
-const TEMPLATE_HINT = 'Подстановки: {{клиент}} — имя клиента, {{номер}} — номер обращения, {{оператор}} — кто отвечает.';
+const TEMPLATE_HINT = tr('Подстановки: {{клиент}} — имя клиента, {{номер}} — номер обращения, {{оператор}} — кто отвечает.');
 
 function addTemplate(): void {
   templates.value = [...templates.value, { id: `t${Date.now()}`, title: '', text: '' }];
@@ -179,7 +180,7 @@ async function saveTemplates(): Promise<void> {
   try {
     const clean = templates.value.filter((t) => t.title.trim() && t.text.trim());
     templates.value = await req<TemplateDraft[]>('/api/helpdesk/reply-templates', { method: 'PUT', body: JSON.stringify(clean) });
-    toast.success('Шаблоны ответов сохранены');
+    toast.success(tr('Шаблоны ответов сохранены'));
   } catch (e) {
     toast.error(message(e));
   } finally {
@@ -199,7 +200,7 @@ async function saveMailbox(box: SupportMailbox, patch: Partial<Pick<SupportMailb
   try {
     data.value = await req<HelpdeskSettings>(`/api/helpdesk/mailboxes/${box.id}`, { method: 'PUT', body: JSON.stringify(next) });
     if (patch.supportLine !== undefined) {
-      toast.success(next.supportLine ? `Письма на ${box.address} теперь становятся обращениями` : `${box.address} больше не ящик поддержки`);
+      toast.success(next.supportLine ? tr('Письма на {v0} теперь становятся обращениями', { v0: box.address }) : tr('{v0} больше не ящик поддержки', { v0: box.address }));
     }
   } catch (e) {
     toast.error(message(e));
@@ -218,12 +219,12 @@ async function saveTeamFeed(box: SupportMailbox, input: HTMLInputElement): Promi
   // возвращаем его руками, иначе он показывал бы «виден команде» у личного ящика.
   const revert = (): void => { input.checked = box.teamFeed || box.supportLine; };
   if (savingBox.value != null || !data.value) { revert(); return; }
-  if (teamFeed && !(await confirmAction(`Сделать ${box.address} рабочим ящиком?`, TEAM_FEED_HELP))) { revert(); return; }
+  if (teamFeed && !(await confirmAction(tr('Сделать {v0} рабочим ящиком?', { v0: box.address }), TEAM_FEED_HELP))) { revert(); return; }
   savingBox.value = box.id;
   try {
     await api.mail.setTeamFeed(box.id, teamFeed);
     data.value = { ...data.value, mailboxes: data.value.mailboxes.map(b => (b.id === box.id ? { ...b, teamFeed } : b)) };
-    toast.success(teamFeed ? `Переписка ${box.address} с клиентами видна команде` : `${box.address} снова личный: коллеги его писем не видят`);
+    toast.success(teamFeed ? tr('Переписка {v0} с клиентами видна команде', { v0: box.address }) : tr('{v0} снова личный: коллеги его писем не видят', { v0: box.address }));
   } catch (e) {
     revert();
     toast.error(message(e));
@@ -240,14 +241,14 @@ async function load(): Promise<void> {
     // Без списка команд выбор у ящика показал бы «по умолчанию» вместо
     // настоящей команды — говорим, что список не пришёл.
     const parts = partialLoad();
-    teams.value = await parts.part(api.teams(), [], 'команды');
+    teams.value = await parts.part(api.teams(), [], tr('команды'));
     const partsMessage = parts.message();
     if (partsMessage) toast.error(partsMessage, { id: 'helpdesk-parts' });
     try {
       templates.value = await req<TemplateDraft[]>('/api/helpdesk/reply-templates');
     } catch (e) {
       templates.value = [];
-      templatesError.value = `Шаблоны не загрузились: ${message(e)}. Сохранение отключено, чтобы не затереть их пустым списком — обновите страницу.`;
+      templatesError.value = tr('Шаблоны не загрузились: {v0}. Сохранение отключено, чтобы не затереть их пустым списком — обновите страницу.', { v0: message(e) });
     }
     void loadStats(statsDays.value);
     data.value = await req<HelpdeskSettings>('/api/helpdesk/settings');
@@ -266,7 +267,7 @@ async function setAuto(value: boolean): Promise<void> {
     data.value = await req<HelpdeskSettings>('/api/helpdesk/settings', {
       method: 'PUT', body: JSON.stringify({ mode: value ? 'auto' : 'queue' }),
     });
-    toast.success(value ? 'Новые обращения будут распределяться автоматически' : 'Новые обращения снова падают в общую очередь');
+    toast.success(value ? tr('Новые обращения будут распределяться автоматически') : tr('Новые обращения снова падают в общую очередь'));
   } catch (e) {
     toast.error(message(e));
   } finally {
@@ -284,9 +285,9 @@ function lineTitle(l: Line): string {
 }
 
 function sourceText(l: Line): string {
-  if (l.source === 'bot') return 'операторы из настроек бота';
-  if (l.source === 'team') return `вся команда «${l.teamName ?? '—'}»`;
-  return 'операторов нет — обращения ждут в очереди без уведомлений';
+  if (l.source === 'bot') return tr('операторы из настроек бота');
+  if (l.source === 'team') return tr('вся команда «{v0}»', { v0: l.teamName ?? '—' });
+  return tr('операторов нет — обращения ждут в очереди без уведомлений');
 }
 
 onMounted(load);
@@ -295,53 +296,44 @@ onMounted(load);
 <template>
   <div class="space-y-5">
     <div v-if="loading" class="flex items-center gap-2 text-sm text-muted-foreground">
-      <Loader2 class="size-4 animate-spin" />Загружаем…
-    </div>
+      <Loader2 class="size-4 animate-spin" />{{ tr('Загружаем…') }} </div>
     <p v-else-if="error" class="text-sm text-destructive">{{ error }}</p>
     <template v-else-if="data">
       <MailToggle
         :model-value="auto"
-        label="Распределять обращения автоматически"
+        :label="tr('Распределять обращения автоматически')"
         :hint="AUTO_HINT"
         :disabled="saving"
         @update:model-value="setAuto"
       />
       <HelpdeskRoutingPanel :lines="data.lines" :mailboxes="data.mailboxes" />
-      <p class="text-xs text-muted-foreground">
-        Действует на новые обращения. Уже распределённые остаются у своих исполнителей. Время реакции — от поступления
-        до «Взять в работу» — видно в карточке обращения.
-      </p>
+      <p class="text-xs text-muted-foreground"> {{ tr('Действует на новые обращения. Уже распределённые остаются у своих исполнителей. Время реакции — от поступления до «Взять в работу» — видно в карточке обращения.') }} </p>
 
       <section class="space-y-2">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h3 class="text-sm font-medium">Время реакции операторов</h3>
+          <h3 class="text-sm font-medium">{{ tr('Время реакции операторов') }}</h3>
           <SegmentedControl
             :model-value="statsDays"
             :options="PERIOD_OPTIONS"
             mode="radio"
             size="xs"
-            aria-label="Период"
+            :aria-label="tr('Период')"
             @update:model-value="loadStats"
           />
         </div>
         <Banner v-if="statsError" tone="danger">
           {{ statsError }}
           <template #actions>
-            <Button type="button" variant="destructive-soft" size="xs" @click="loadStats(statsDays)">
-              Повторить
-            </Button>
+            <Button type="button" variant="destructive-soft" size="xs" @click="loadStats(statsDays)"> {{ tr('Повторить') }} </Button>
           </template>
         </Banner>
-        <p v-if="stats" class="text-xs text-muted-foreground">
-          Сейчас в очереди: <b class="text-foreground">{{ stats.queue.waiting }}</b>
-          <template v-if="stats.queue.oldestWaitingSeconds != null">, самое давнее ждёт {{ formatReaction(stats.queue.oldestWaitingSeconds) }}</template>.
-          Время реакции — от поступления обращения до «Взять в работу».
-        </p>
+        <p v-if="stats" class="text-xs text-muted-foreground"> {{ tr('Сейчас в очереди:') }} <b class="text-foreground">{{ stats.queue.waiting }}</b>
+          <template v-if="stats.queue.oldestWaitingSeconds != null">{{ tr(', самое давнее ждёт') }} {{ formatReaction(stats.queue.oldestWaitingSeconds) }}</template>{{ tr('. Время реакции — от поступления обращения до «Взять в работу».') }} </p>
         <table v-if="stats?.operators.length" class="w-full text-sm">
           <thead>
             <tr class="text-left text-xs text-muted-foreground">
-              <th class="py-1 font-normal">Оператор</th><th class="py-1 font-normal">Взял</th>
-              <th class="py-1 font-normal">Медиана</th><th class="py-1 font-normal">Среднее</th>
+              <th class="py-1 font-normal">{{ tr('Оператор') }}</th><th class="py-1 font-normal">{{ tr('Взял') }}</th>
+              <th class="py-1 font-normal">{{ tr('Медиана') }}</th><th class="py-1 font-normal">{{ tr('Среднее') }}</th>
             </tr>
           </thead>
           <tbody>
@@ -351,35 +343,30 @@ onMounted(load);
             </tr>
           </tbody>
         </table>
-        <p v-else-if="stats" class="text-xs text-muted-foreground">За выбранный период обращения в работу не брали.</p>
+        <p v-else-if="stats" class="text-xs text-muted-foreground">{{ tr('За выбранный период обращения в работу не брали.') }}</p>
       </section>
 
       <section v-if="slaDraft" class="space-y-2">
-        <h3 class="text-sm font-medium">SLA: сроки ответа</h3>
-        <p class="text-xs text-muted-foreground">
-          Сколько минут обращение может быть в статусе «Новое» (никто не взял) и «В работе» — для каждого уровня клиента.
-          Для пустого поля действует лимит статуса. Если срок в статусе отключён, лимит уровня не применяется.
-          «Приоритетный» — есть действующий договор,
-          «Стандартный» — организация без договора, «Базовый» — организация не указана.
-        </p>
+        <h3 class="text-sm font-medium">{{ tr('SLA: сроки ответа') }}</h3>
+        <p class="text-xs text-muted-foreground"> {{ tr('Сколько минут обращение может быть в статусе «Новое» (никто не взял) и «В работе» — для каждого уровня клиента. Для пустого поля действует лимит статуса. Если срок в статусе отключён, лимит уровня не применяется. «Приоритетный» — есть действующий договор, «Стандартный» — организация без договора, «Базовый» — организация не указана.') }} </p>
         <table class="text-sm">
           <thead><tr class="text-left text-xs text-muted-foreground">
-            <th class="pr-3 font-normal">Уровень</th><th class="pr-3 font-normal">«Новое», мин</th><th class="font-normal">«В работе», мин</th>
+            <th class="pr-3 font-normal">{{ tr('Уровень') }}</th><th class="pr-3 font-normal">{{ tr('«Новое», мин') }}</th><th class="font-normal">{{ tr('«В работе», мин') }}</th>
           </tr></thead>
           <tbody>
             <tr v-for="l in SLA_LEVELS" :key="l">
               <td class="py-1 pr-3">{{ l }}</td>
-              <td class="py-1 pr-3"><input v-model="slaDraft.levels[l]!.new" inputmode="numeric" class="h-8 w-24 rounded-md border border-input bg-background px-2" :aria-label="`${l}: лимит «Новое», минут`" :placeholder="statusLimit('new')" /></td>
-              <td class="py-1"><input v-model="slaDraft.levels[l]!.in_progress" inputmode="numeric" class="h-8 w-24 rounded-md border border-input bg-background px-2" :aria-label="`${l}: лимит «В работе», минут`" :placeholder="statusLimit('in_progress')" /></td>
+              <td class="py-1 pr-3"><input v-model="slaDraft.levels[l]!.new" inputmode="numeric" class="h-8 w-24 rounded-md border border-input bg-background px-2" :aria-label="tr('{v0}: лимит «Новое», минут', { v0: l })" :placeholder="statusLimit('new')" /></td>
+              <td class="py-1"><input v-model="slaDraft.levels[l]!.in_progress" inputmode="numeric" class="h-8 w-24 rounded-md border border-input bg-background px-2" :aria-label="tr('{v0}: лимит «В работе», минут', { v0: l })" :placeholder="statusLimit('in_progress')" /></td>
             </tr>
           </tbody>
         </table>
-        <MailToggle v-model="slaDraft.workHours" label="Считать только рабочее время"
-          hint="Срок идёт только в выбранные дни и часы. Остаток времени переносится на начало следующей смены." />
-        <MailToggle v-if="slaDraft.workHours" v-model="slaDraft.overnight" label="Смена заканчивается на следующий день"
-          hint="Отметьте дни начала смены. Например, для работы с пятницы 22:00 до субботы 06:00 выберите пятницу." />
+        <MailToggle v-model="slaDraft.workHours" :label="tr('Считать только рабочее время')"
+          :hint="tr('Срок идёт только в выбранные дни и часы. Остаток времени переносится на начало следующей смены.')" />
+        <MailToggle v-if="slaDraft.workHours" v-model="slaDraft.overnight" :label="tr('Смена заканчивается на следующий день')"
+          :hint="tr('Отметьте дни начала смены. Например, для работы с пятницы 22:00 до субботы 06:00 выберите пятницу.')" />
         <div v-if="slaDraft.workHours" class="flex flex-wrap items-center gap-2 text-sm">
-          <ButtonGroup aria-label="Рабочие дни">
+          <ButtonGroup :aria-label="tr('Рабочие дни')">
             <Button
               v-for="[d, label] in WEEK"
               :key="d"
@@ -392,57 +379,50 @@ onMounted(load);
               @click="toggleDay(d)"
             >{{ label }}</Button>
           </ButtonGroup>
-          <span class="ml-2 text-xs text-muted-foreground">с</span>
-          <input v-model="slaDraft.from" type="time" class="h-8 rounded-md border border-input bg-background px-2" aria-label="Начало рабочего дня" />
-          <span class="text-xs text-muted-foreground">до</span>
-          <input v-model="slaDraft.to" type="time" class="h-8 rounded-md border border-input bg-background px-2" aria-label="Конец рабочего дня" />
-          <input v-model="slaDraft.timeZone" class="h-8 w-44 rounded-md border border-input bg-background px-2" aria-label="Часовой пояс" placeholder="Europe/Moscow" />
+          <span class="ml-2 text-xs text-muted-foreground">{{ tr('с') }}</span>
+          <input v-model="slaDraft.from" type="time" class="h-8 rounded-md border border-input bg-background px-2" :aria-label="tr('Начало рабочего дня')" />
+          <span class="text-xs text-muted-foreground">{{ tr('до') }}</span>
+          <input v-model="slaDraft.to" type="time" class="h-8 rounded-md border border-input bg-background px-2" :aria-label="tr('Конец рабочего дня')" />
+          <input v-model="slaDraft.timeZone" class="h-8 w-44 rounded-md border border-input bg-background px-2" :aria-label="tr('Часовой пояс')" placeholder="Europe/Moscow" />
         </div>
         <p v-if="slaProblem" role="alert" class="text-xs text-destructive">{{ slaProblem }}</p>
         <HelpdeskSlaPreview v-show="!slaProblem" :settings="slaProblem ? null : draftSettings"
           :statuses="data.slaStatuses ?? []" :levels="SLA_LEVELS" />
-        <Button type="button" variant="default" size="sm" :disabled="slaSaving || !!slaProblem" @click="saveSla">{{ slaSaving ? 'Сохраняем…' : 'Сохранить SLA' }}</Button>
+        <Button type="button" variant="default" size="sm" :disabled="slaSaving || !!slaProblem" @click="saveSla">{{ slaSaving ? tr('Сохраняем…') : tr('Сохранить SLA') }}</Button>
       </section>
 
       <section class="space-y-2">
-        <h3 class="text-sm font-medium">Шаблоны ответов клиенту</h3>
-        <p class="text-xs text-muted-foreground">
-          Готовые фразы выбираются в поле «Ответ клиенту» карточки обращения. {{ TEMPLATE_HINT }}
+        <h3 class="text-sm font-medium">{{ tr('Шаблоны ответов клиенту') }}</h3>
+        <p class="text-xs text-muted-foreground"> {{ tr('Готовые фразы выбираются в поле «Ответ клиенту» карточки обращения.') }} {{ TEMPLATE_HINT }}
         </p>
         <p v-if="templatesError" class="text-xs text-destructive">{{ templatesError }}</p>
         <div v-for="t in templates" :key="t.id" class="space-y-1.5 rounded-lg border p-3">
           <div class="flex items-center gap-2">
             <input v-model="t.title" class="h-8 flex-1 rounded-md border border-input bg-background px-2 text-sm"
-              placeholder="Название, например «Приняли обращение»" maxlength="80" :aria-label="'Название шаблона'" />
-            <Button type="button" variant="destructive-soft" size="xs" @click="removeTemplate(t.id)">Удалить</Button>
+              :placeholder="tr('Название, например «Приняли обращение»')" maxlength="80" :aria-label="tr('Название шаблона')" />
+            <Button type="button" variant="destructive-soft" size="xs" @click="removeTemplate(t.id)">{{ tr('Удалить') }}</Button>
           </div>
           <textarea v-model="t.text" rows="3" maxlength="4000"
             class="w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm"
-            placeholder="Здравствуйте, {{клиент}}! Обращение №{{номер}} принято, ответим в течение часа." aria-label="Текст шаблона" />
+            :placeholder="tr('Здравствуйте, {{клиент}}! Обращение №{{номер}} принято, ответим в течение часа.')" :aria-label="tr('Текст шаблона')" />
         </div>
         <div class="flex gap-2">
-          <Button type="button" variant="outline" size="sm" :disabled="templates.length >= 50" @click="addTemplate">Добавить шаблон</Button>
-          <Button type="button" variant="default" size="sm" :disabled="templatesSaving || !!templatesError" @click="saveTemplates">{{ templatesSaving ? 'Сохраняем…' : 'Сохранить шаблоны' }}</Button>
+          <Button type="button" variant="outline" size="sm" :disabled="templates.length >= 50" @click="addTemplate">{{ tr('Добавить шаблон') }}</Button>
+          <Button type="button" variant="default" size="sm" :disabled="templatesSaving || !!templatesError" @click="saveTemplates">{{ templatesSaving ? tr('Сохраняем…') : tr('Сохранить шаблоны') }}</Button>
         </div>
       </section>
 
       <section class="space-y-2">
-        <h3 class="text-sm font-medium">Ящики поддержки</h3>
-        <p class="text-xs text-muted-foreground">
-          Письмо клиента в отмеченный ящик становится обращением: попадает в очередь команды, ему ставится срок SLA,
-          а ответ из карточки обращения уходит письмом с этого же ящика. Автоответы и рассылки обращениями не становятся.
-          Ящики подключают сотрудники в «Моя почта». Отметка «Переписка видна команде» делает ящик рабочим:
-          его письма клиентам и от клиентов появляются в карточке контрагента у всех, кому она видна. Личные ящики
-          без отметки в общую ленту не попадают.
-        </p>
-        <p v-if="!data.mailboxes.length" class="text-xs text-muted-foreground">Подключённых ящиков нет.</p>
+        <h3 class="text-sm font-medium">{{ tr('Ящики поддержки') }}</h3>
+        <p class="text-xs text-muted-foreground"> {{ tr('Письмо клиента в отмеченный ящик становится обращением: попадает в очередь команды, ему ставится срок SLA, а ответ из карточки обращения уходит письмом с этого же ящика. Автоответы и рассылки обращениями не становятся. Ящики подключают сотрудники в «Моя почта». Отметка «Переписка видна команде» делает ящик рабочим: его письма клиентам и от клиентов появляются в карточке контрагента у всех, кому она видна. Личные ящики без отметки в общую ленту не попадают.') }} </p>
+        <p v-if="!data.mailboxes.length" class="text-xs text-muted-foreground">{{ tr('Подключённых ящиков нет.') }}</p>
         <ul v-else class="divide-y rounded-lg border">
           <li v-for="box in data.mailboxes" :key="box.id" class="flex flex-wrap items-center gap-3 px-3 py-2 text-sm">
             <div class="min-w-0 flex-1">
               <MailToggle
                 :model-value="box.supportLine"
                 :label="box.address"
-                :hint="`Подключён у: ${box.ownerName}${box.enabled ? '' : ' · приём выключен'}`"
+                :hint="tr('Подключён у: {v0}{v1}', { v0: box.ownerName, v1: box.enabled ? '' : tr(' · приём выключен') })"
                 :disabled="savingBox != null"
                 @update:model-value="(v) => saveMailbox(box, { supportLine: v })"
               />
@@ -450,7 +430,7 @@ onMounted(load);
             <label
               class="flex items-center gap-1.5 text-xs"
               :class="box.supportLine ? 'text-muted-foreground' : 'cursor-pointer'"
-              :title="box.supportLine ? 'Письма ящика поддержки команда видит всегда' : 'Письма этого ящика, привязанные к контактам, видны в карточке контрагента'"
+              :title="box.supportLine ? tr('Письма ящика поддержки команда видит всегда') : tr('Письма этого ящика, привязанные к контактам, видны в карточке контрагента')"
             >
               <input
                 type="checkbox"
@@ -459,33 +439,31 @@ onMounted(load);
                 :checked="box.teamFeed || box.supportLine"
                 :disabled="box.supportLine || savingBox != null"
                 @change="saveTeamFeed(box, $event.target as HTMLInputElement)"
-              />
-              Переписка видна команде
-            </label>
+              /> {{ tr('Переписка видна команде') }} </label>
             <select
               v-if="box.supportLine"
               class="h-8 rounded-md border border-input bg-background px-2 text-xs"
               :value="box.teamId ?? ''"
               :disabled="savingBox != null"
-              :aria-label="`Команда обращений ящика ${box.address}`"
+              :aria-label="tr('Команда обращений ящика {v0}', { v0: box.address })"
               @change="saveMailbox(box, { teamId: ($event.target as HTMLSelectElement).value ? Number(($event.target as HTMLSelectElement).value) : null })"
             >
-              <option value="">Команда по умолчанию</option>
-              <option v-for="t in teams" :key="t.id" :value="t.id">Команда «{{ t.name }}»</option>
+              <option value="">{{ tr('Команда по умолчанию') }}</option>
+              <option v-for="t in teams" :key="t.id" :value="t.id">{{ tr('Команда «') }}{{ t.name }}»</option>
             </select>
           </li>
         </ul>
       </section>
 
       <section class="space-y-2">
-        <h3 class="text-sm font-medium">Линии и их операторы</h3>
+        <h3 class="text-sm font-medium">{{ tr('Линии и их операторы') }}</h3>
         <ul class="divide-y rounded-lg border">
           <!-- Ключ не botId: у ящиков поддержки и «без бота» он null у всех, и Vue
                путал строки (аудит 16.10.2026). Канал и название различают линии. -->
           <li v-for="l in data.lines" :key="lineKey(l)" class="space-y-0.5 px-3 py-2 text-sm">
             <div class="flex flex-wrap items-baseline gap-x-2">
               <span class="font-medium">{{ lineTitle(l) }}</span>
-              <span v-if="!l.isActive" class="text-xs text-muted-foreground">выключен</span>
+              <span v-if="!l.isActive" class="text-xs text-muted-foreground">{{ tr('выключен') }}</span>
               <span class="text-xs text-muted-foreground">— {{ sourceText(l) }}</span>
             </div>
             <div v-if="l.operators.length" class="text-xs text-muted-foreground">
@@ -493,10 +471,7 @@ onMounted(load);
             </div>
           </li>
         </ul>
-        <p class="text-xs text-muted-foreground">
-          Операторов линии задают в «Настройки → Каналы». Если у бота их нет, обращения линии получает вся его
-          команда.
-        </p>
+        <p class="text-xs text-muted-foreground"> {{ tr('Операторов линии задают в «Настройки → Каналы». Если у бота их нет, обращения линии получает вся его команда.') }} </p>
       </section>
     </template>
   </div>

@@ -10,6 +10,7 @@ import { displayNameSql } from '../user-name.js';
 import { httpError } from '../dev/intake-common.js';
 import { assertWikiEditable, assertWikiReadable, assertWikiStaff, wikiVisibleSql } from '../dev/wiki-access.js';
 import type { WikiSpace } from '../dev/wiki-rights.js';
+import { t } from '@avateam/shared';
 
 export const KB_FEEDBACK_KINDS = ['helpful', 'outdated'] as const;
 export type KbFeedbackKind = (typeof KB_FEEDBACK_KINDS)[number];
@@ -149,7 +150,7 @@ async function assertUsersInAccount(acc: number, userIds: readonly number[], db:
   const unique = [...new Set(userIds)];
   if (!unique.length) throw httpError(400, 'Выберите хотя бы одного сотрудника');
   if (unique.length > MAX_ACK_USERS) {
-    throw httpError(400, `За раз можно назначить ознакомление не более чем ${MAX_ACK_USERS} сотрудникам`);
+    throw httpError(400, t('За раз можно назначить ознакомление не более чем {v0} сотрудникам', { v0: MAX_ACK_USERS }));
   }
   const { rows } = await db.query<{ id: string }>(
     `SELECT id FROM users WHERE account_id = $1 AND id = ANY($2::bigint[]) AND status = 'active'`,
@@ -182,7 +183,7 @@ async function assertReadablePagesInAccount(
 ): Promise<number[]> {
   const unique = normalizePageIds(pageIds);
   if (unique.length > MAX_PACK_PAGES) {
-    throw httpError(400, `В наборе может быть не более ${MAX_PACK_PAGES} статей`);
+    throw httpError(400, t('В наборе может быть не более {v0} статей', { v0: MAX_PACK_PAGES }));
   }
   if (!unique.length) return [];
   const canHelpdesk = await canReadHelpdeskKnowledge(viewer, acc);

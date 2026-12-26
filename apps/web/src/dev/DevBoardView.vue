@@ -47,7 +47,6 @@ import DevSprintDialog, { type SprintForm } from './DevSprintDialog.vue';
 import {
   columnMeaning, lateBadgeTooltip, matchesPick, pickChips, sprintOfBoard, sprintOfList, sprintTotals, type PickContext, type SprintInfo, type SprintPick,
 } from './sprint-view';
-import { plural } from './intake-rows';
 import DevBoardLegend from './DevBoardLegend.vue';
 import DevBlockedMoveDialog from './DevBlockedMoveDialog.vue';
 import DevReturnReasonDialog from './DevReturnReasonDialog.vue';
@@ -132,6 +131,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { Phone, Users2, Settings, SlidersHorizontal, LayoutGrid, List, ListFilter, Flag, Star, Archive, Check, Bot, Zap, SearchX, GlassIcon } from '@/components/icons';
 import { readHash, writeHash, writeHashKeys } from '../records/view-hash';
 import TaskScopePicker from '../tasks/TaskScopePicker.vue';
+import { t, intlLocale, tp } from '@/i18n';
 
 const emit = defineEmits<{ (e: 'open-record', id: number): void }>();
 
@@ -250,9 +250,9 @@ const DevOverview = defineAsyncComponent(() => import('./DevOverview.vue'));
 const DevCodeView = defineAsyncComponent(() => import('./DevCodeView.vue'));
 const DevPeopleView = defineAsyncComponent(() => import('./DevPeopleView.vue'));
 const DevProjectSettings = defineAsyncComponent(() => import('./DevProjectSettings.vue'));
-const DevReleasesScreen = asyncScreen(() => import('./DevReleasesScreen.vue'), 'Загружаем релизы…');
-const DevIdeasView = asyncScreen(() => import('./DevIdeasView.vue'), 'Загружаем замыслы…');
-const DevQaQueueView = asyncScreen(() => import('./DevQaQueueView.vue'), 'Загружаем очередь проверки…');
+const DevReleasesScreen = asyncScreen(() => import('./DevReleasesScreen.vue'), t('Загружаем релизы…'));
+const DevIdeasView = asyncScreen(() => import('./DevIdeasView.vue'), t('Загружаем замыслы…'));
+const DevQaQueueView = asyncScreen(() => import('./DevQaQueueView.vue'), t('Загружаем очередь проверки…'));
 
 // Deep-link на вики-статью: #view=dev&wiki=<id> («поделиться статьёй», №9).
 const wikiLinkId = parseLinkId(readHash('wiki'));
@@ -364,8 +364,8 @@ function onProjectDrop(name: string): void {
   const g = boardGroups.value.find((x) => x.name === name);
   if (!g) return;
   const open = g.boards.filter((b) => !b.closedAt);
-  if (open.length === 0) { toast.info('В проекте нет открытых досок'); return; }
-  if (!mayManageBoards(open)) { toast.error('Архивировать доски проекта может создатель доски или проекта и администратор'); return; }
+  if (open.length === 0) { toast.info(t('В проекте нет открытых досок')); return; }
+  if (!mayManageBoards(open)) { toast.error(t('Архивировать доски проекта может создатель доски или проекта и администратор')); return; }
   archiveConfirm.value = {
     name,
     boards: open.length,
@@ -382,11 +382,11 @@ async function confirmArchive(): Promise<void> {
   if (ids.length === 0) return;
   try {
     const res = await api.boards.archive(ids);
-    toast.success(`В архиве: досок ${res.boards}, задач со сменой статуса ${res.tasks}`);
+    toast.success(t('В архиве: досок {v0}, задач со сменой статуса {v1}', { v0: res.boards, v1: res.tasks }));
     await loadBoards();
     await loadCards();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось перенести в архив');
+    toast.error(e instanceof Error ? e.message : t('Не удалось перенести в архив'));
   }
 }
 
@@ -506,8 +506,8 @@ const projectNames = ref(new Map<number, string>());
 const projectTitle = computed<string>(() => {
   const id = currentProjectId.value;
   if (id != null) return groupOfProject(id)?.name ?? projectNames.value.get(id) ?? `№ ${id}`;
-  if (screen.value !== 'board') return 'Все проекты';
-  return activeBoard.value ? NO_PROJECT : 'не выбран';
+  if (screen.value !== 'board') return t('Все проекты');
+  return activeBoard.value ? t(NO_PROJECT) : t('не выбран');
 });
 /** Проекты для экранов, которые умеют сужаться: один проект или выбранный продукт. */
 const screenProjectIds = computed<Set<number> | null>(() =>
@@ -645,25 +645,25 @@ async function renameProject(group: string): Promise<void> {
   if (group === ARCHIVE_GROUP || group === NO_PROJECT) return;
   const project = boardGroups.value.find((g) => g.name === group);
   const projectId = project?.projectId ?? null;
-  if (projectId == null) { toast.error('У проекта нет карточки — переименовать нечего'); return; }
+  if (projectId == null) { toast.error(t('У проекта нет карточки — переименовать нечего')); return; }
   const title = project?.title ?? group;
   const next = await openPromptDialog({
-    title: `Переименовать проект «${title}»`,
-    message: 'Новое название проекта:',
+    title: t('Переименовать проект «{v0}»', { v0: title }),
+    message: t('Новое название проекта:'),
     defaultValue: title,
     required: true,
-    confirmLabel: 'Сохранить',
+    confirmLabel: t('Сохранить'),
   });
   if (next == null) return;
   const name = next.trim();
   if (!name || name === title) return;
   try {
     await api.updateRecord(projectId, { title: name });
-    toast.success('Проект переименован');
+    toast.success(t('Проект переименован'));
     if (pickedGroup.value === group) pickedGroup.value = name;
     await loadBoards();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось переименовать проект');
+    toast.error(e instanceof Error ? e.message : t('Не удалось переименовать проект'));
   }
 }
 
@@ -685,14 +685,14 @@ async function onProjectCreated(result: { projectId: number; title: string; boar
     await loadBoards();
     if (product) {
       openProjectSettings(result.projectId, 'code');
-      toast.info(`«${result.title}» создан. Отметьте «Сам продукт» — и он сможет выпускать релизы`);
+      toast.info(t('«{v0}» создан. Отметьте «Сам продукт» — и он сможет выпускать релизы', { v0: result.title }));
       return;
     }
     pickedGroup.value = null;
     screen.value = 'board';
     await selectBoard(result.board.id, true);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Проект создан, но не удалось обновить список досок');
+    toast.error(e instanceof Error ? e.message : t('Проект создан, но не удалось обновить список досок'));
   }
 }
 
@@ -731,18 +731,18 @@ function manageProject(action: 'visibility' | 'rename' | 'archive' | 'remove', p
 /** Удалить пустой проект. С задачами сервер откажет и назовёт причину — её и показываем. */
 async function removeEmptyProject(projectId: number, title: string): Promise<void> {
   const ok = await openConfirmDialog({
-    title: `Удалить проект «${title}»?`,
-    message: 'Удалить можно только проект без задач. Он уйдёт в Корзину на 30 дней, его пустые доски скроются. Проект с задачами не удаляется — его убирают в архив.',
-    confirmLabel: 'Удалить',
+    title: t('Удалить проект «{v0}»?', { v0: title }),
+    message: t('Удалить можно только проект без задач. Он уйдёт в Корзину на 30 дней, его пустые доски скроются. Проект с задачами не удаляется — его убирают в архив.'),
+    confirmLabel: t('Удалить'),
   });
   if (!ok) return;
   try {
     await api.boards.deleteProject(projectId);
-    toast.success(`Проект «${title}» удалён — он в Корзине`);
+    toast.success(t('Проект «{v0}» удалён — он в Корзине', { v0: title }));
     if (currentProjectId.value === projectId) await navigate('projects', null);
     await loadBoards();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить проект');
+    toast.error(e instanceof Error ? e.message : t('Не удалось удалить проект'));
   }
 }
 
@@ -769,7 +769,7 @@ function askArchiveProject(group: string): void {
   const g = boardGroups.value.find((x) => x.name === group);
   if (!g) return;
   const open = g.boards.filter((b) => !b.closedAt);
-  if (open.length === 0) { toast.info('В проекте нет открытых досок'); return; }
+  if (open.length === 0) { toast.info(t('В проекте нет открытых досок')); return; }
   archiveConfirm.value = {
     name: group,
     boards: open.length,
@@ -786,11 +786,11 @@ async function unarchive(boardIds: number[]): Promise<void> {
   if (boardIds.length === 0) return;
   try {
     const res = await api.boards.unarchive(boardIds);
-    toast.success(`Из архива: досок ${res.boards}, задач восстановлено ${res.tasks}`);
+    toast.success(t('Из архива: досок {v0}, задач восстановлено {v1}', { v0: res.boards, v1: res.tasks }));
     await loadBoards();
     await loadCards();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось вернуть из архива');
+    toast.error(e instanceof Error ? e.message : t('Не удалось вернуть из архива'));
   }
 }
 
@@ -811,17 +811,17 @@ async function moveCardToBoard(boardId: number): Promise<void> {
   // первая колонка («Бэклог») вернула бы её в работу (жучки №148, №158).
   const column = (card?.statusActive === false ? columnForStatus(target?.columns ?? [], card.statusKey) : null)
     ?? target?.columns[0];
-  if (!column) { toast.error('На доске нет колонок — некуда положить'); return; }
+  if (!column) { toast.error(t('На доске нет колонок — некуда положить')); return; }
   const from = activeBoardId.value ?? undefined;
   try {
     if (isDoneTarget(column) && !(await blockerDialog.value?.ask(card ?? cardId, column.name))) return;
     const moved = await moveClosingChildren(cardId, column.id, undefined, from);
     if (!moved) return;
-    toast.success(`Задача перенесена: ${target?.name ?? 'доска'} → ${column.name}`);
+    toast.success(t('Задача перенесена: {v0} → {v1}', { v0: target?.name ?? t('доска'), v1: column.name }));
     // Счётчик доски-получателя — с сервера: своих карточек её у нас нет (№135).
     await Promise.all([loadCards(), loadBoards()]);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось перенести задачу');
+    toast.error(e instanceof Error ? e.message : t('Не удалось перенести задачу'));
   }
 }
 
@@ -882,23 +882,23 @@ onMounted(() => window.addEventListener('keydown', onBoardFiltersKeydown));
 onBeforeUnmount(() => window.removeEventListener('keydown', onBoardFiltersKeydown));
 
 const severityFilterOptions = [
-  { value: '' as TaskSeverity | '', label: 'Серьёзность: все' },
+  { value: '' as TaskSeverity | '', label: t('Серьёзность: все') },
   ...TASK_SEVERITY_OPTIONS.map((opt) => ({ value: opt.value as TaskSeverity | '', label: opt.label })),
 ];
 const componentFilterOptions = computed(() => [
-  { value: '', label: 'Компонент: все' },
+  { value: '', label: t('Компонент: все') },
   ...metaFilterOptions.value.components.map((comp) => ({ value: comp, label: comp })),
 ]);
 const environmentFilterOptions = computed(() => [
-  { value: '', label: 'Окружение: все' },
+  { value: '', label: t('Окружение: все') },
   ...metaFilterOptions.value.environments.map((env) => ({ value: env, label: env })),
 ]);
 const disciplineFilterOptions = [
-  { value: '' as TaskDiscipline | typeof NO_DISCIPLINE | '', label: 'Направление: все' },
+  { value: '' as TaskDiscipline | typeof NO_DISCIPLINE | '', label: t('Направление: все') },
   ...TASK_DISCIPLINE_OPTIONS.map((opt) => ({ value: opt.value as TaskDiscipline | typeof NO_DISCIPLINE | '', label: opt.label })),
-  { value: NO_DISCIPLINE as TaskDiscipline | typeof NO_DISCIPLINE | '', label: 'Без направления' },
+  { value: NO_DISCIPLINE as TaskDiscipline | typeof NO_DISCIPLINE | '', label: t('Без направления') },
 ];
-const gitFilterOptions = GIT_FILTERS.map((f) => ({ value: f.key, label: f.label }));
+const gitFilterOptions = computed(() => GIT_FILTERS.map((f) => ({ value: f.key, label: t(f.label) })));
 const filterText = ref('');
 /** Тег и быстрый отбор — только на экране «Спринт» (GitLab #391). */
 const filterTag = ref('');
@@ -1037,7 +1037,7 @@ const sprintInfo = computed<SprintInfo | null>(() => {
   };
 });
 const sprintTitle = computed(() => sprintInfo.value?.name
-  ?? (sprintSelection.value.mode === 'backlog' ? 'Вне спринта' : activeBoard.value?.name ?? ''));
+  ?? (sprintSelection.value.mode === 'backlog' ? t('Вне спринта') : activeBoard.value?.name ?? ''));
 /** Карточки выбранного спринта до фильтров: из них шапка, счётчики отборов и «скрыто». */
 const scopeCards = computed<BoardCard[]>(() => {
   const ids = activeSprintFilterRecordIds.value;
@@ -1099,7 +1099,7 @@ const missedOf = (c: BoardCard): number => {
 };
 const isLate = (c: BoardCard): boolean => sprintMode.value && pickContext.value.late?.has(c.id) === true;
 const lateDetailsById = computed(() => new Map((selectedSprint.value?.lateDetails ?? []).map((d) => [d.recordId, d])));
-const cardTags = computed(() => [...new Set(scopeCards.value.flatMap((c) => c.tags))].sort((a, b) => a.localeCompare(b, 'ru')));
+const cardTags = computed(() => [...new Set(scopeCards.value.flatMap((c) => c.tags))].sort((a, b) => a.localeCompare(b, intlLocale())));
 
 const activeBoardSprint = computed(() => openBoardSprints.value.find((s) => s.state === 'active') ?? null);
 /** Закрыть можно идущий: выбран другой спринт — кнопки нет, чтобы не закрыть не тот. */
@@ -1116,7 +1116,7 @@ async function onCardAdded(recordId?: number): Promise<void> {
     try {
       await api.devSprints.assignRecords(boardId, sprint.id, [recordId]);
     } catch (e) {
-      toast.error(`Задача на доске, но в «${sprint.name}» не попала: ${e instanceof Error ? e.message : 'ошибка сервера'}`);
+      toast.error(t('Задача на доске, но в «{v0}» не попала: {v1}', { v0: sprint.name, v1: e instanceof Error ? e.message : t('ошибка сервера') }));
     }
   }
   if (boardId === activeBoardId.value) await loadCards();
@@ -1211,11 +1211,11 @@ async function saveBoardPlan(value: SprintForm): Promise<void> {
   boardPlanSaving.value = true;
   try {
     await api.boards.update(activeBoardId.value, { ...value, goal: value.goal || null });
-    toast.success('Спринт сохранён');
+    toast.success(t('Спринт сохранён'));
     boardPlanOpen.value = false;
     await onBoardUpdated();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить спринт');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить спринт'));
   } finally {
     boardPlanSaving.value = false;
   }
@@ -1228,14 +1228,14 @@ const moreActions = computed<MoreAction[]>(() => {
   const manage = open && canManageBoard.value;
   const inner = !isSprintBoard.value;
   return [
-    ...(manage && inner ? [{ key: 'create', label: 'Новый спринт…', run: () => sprintsBarRef.value?.openCreate() }] : []),
+    ...(manage && inner ? [{ key: 'create', label: t('Новый спринт…'), run: () => sprintsBarRef.value?.openCreate() }] : []),
     ...(open && inner && openBoardSprints.value.length > 0
-      ? [{ key: 'assign', label: 'Распределить в спринт…', run: () => sprintsBarRef.value?.openAssign() }] : []),
+      ? [{ key: 'assign', label: t('Распределить в спринт…'), run: () => sprintsBarRef.value?.openAssign() }] : []),
     ...(manage && sprintInfo.value && sprintInfo.value.state !== 'closed'
-      ? [{ key: 'plan', label: 'Даты, цель и ёмкость…', run: openSprintPlan }] : []),
-    ...(manage ? [{ key: 'automation', label: `Автоматизация: ${activeBoard.value?.moveOnStatus ? 'вкл' : 'выкл'}`, run: () => { automationOpen.value = true; } }] : []),
-    ...(isManager.value ? [{ key: 'discipline', label: 'Направление из тегов…', run: () => { disciplineTransferOpen.value = true; } }] : []),
-    { key: 'refresh', label: 'Обновить', run: () => { void loadCards(); } },
+      ? [{ key: 'plan', label: t('Даты, цель и ёмкость…'), run: openSprintPlan }] : []),
+    ...(manage ? [{ key: 'automation', label: t('Автоматизация: {v0}', { v0: activeBoard.value?.moveOnStatus ? t('вкл') : t('выкл') }), run: () => { automationOpen.value = true; } }] : []),
+    ...(isManager.value ? [{ key: 'discipline', label: t('Направление из тегов…'), run: () => { disciplineTransferOpen.value = true; } }] : []),
+    { key: 'refresh', label: t('Обновить'), run: () => { void loadCards(); } },
   ];
 });
 function runMore(action: MoreAction): void {
@@ -1320,7 +1320,7 @@ function cardEstimateLabel(c: BoardCard): string {
   return c.estimate == null ? '?' : formatEstimate(c.estimate, activeBoardScale.value);
 }
 function cardEstimateTitle(c: BoardCard): string {
-  if (c.canChange === false) return 'Оценка — менять её может постановщик или исполнитель';
+  if (c.canChange === false) return t('Оценка — менять её может постановщик или исполнитель');
   return estimateTooltip(c.estimate, activeBoardScale.value);
 }
 
@@ -1525,7 +1525,7 @@ async function loadBoards(): Promise<void> {
       await applyStartChoice(startChoice(linkId));
     }
   } catch (e) {
-    if (generation === boardsGeneration) error.value = e instanceof Error && e.message ? e.message : 'Список недоступен';
+    if (generation === boardsGeneration) error.value = e instanceof Error && e.message ? e.message : t('Список недоступен');
   } finally {
     if (generation === boardsGeneration) loading.value = false;
   }
@@ -1638,7 +1638,7 @@ async function loadCards(): Promise<void> {
     void loadSprintFacts();
   } catch (e) {
     if (generation === cardsGeneration) {
-      const msg = e instanceof Error ? e.message : 'Не удалось загрузить карточки';
+      const msg = e instanceof Error ? e.message : t('Не удалось загрузить карточки');
       cardsError.value = msg;
       // Карточки этой доски уже на экране — хватит тоста; пустую доску
       // объясняет полоса над колонками.
@@ -1825,7 +1825,7 @@ async function executeCardMove(card: BoardCard, columnId: number, rank: number, 
     await reloadSummary();
   } catch (e) {
     if (generation === cardsGeneration) cards.value = before;
-    toast.error(e instanceof Error ? e.message : 'Не удалось перенести карточку');
+    toast.error(e instanceof Error ? e.message : t('Не удалось перенести карточку'));
   } finally {
     refreshGuard.end();
   }
@@ -1850,14 +1850,14 @@ async function onDrop(columnId: number, beforeCardId?: number): Promise<void> {
   if (id === null || id === beforeCardId) return;
   const card = cards.value.find((c) => c.id === id);
   if (!card) return;
-  if (card.canChange === false) { toast.error('Вы наблюдатель этой задачи — двигать её нельзя'); return; }
+  if (card.canChange === false) { toast.error(t('Вы наблюдатель этой задачи — двигать её нельзя')); return; }
 
   const targetCol = activeBoard.value?.columns.find((c) => c.id === columnId);
   const dropCheck = targetCol
     ? evaluateColumnDrop(card, targetCol, boardTransitions.value)
     : { allowed: true, requireComment: false };
   if (!dropCheck.allowed) {
-    toast.error(dropCheck.reason ?? FORBIDDEN_TRANSITION_HINT);
+    toast.error(dropCheck.reason ?? t(FORBIDDEN_TRANSITION_HINT));
     return;
   }
 
@@ -1898,9 +1898,9 @@ async function setColumnStage(columnId: number, stage: string): Promise<void> {
   try {
     await api.boards.patchColumn(columnId, { stage });
     await loadBoards();
-    toast.success('Стадия колонки изменена');
+    toast.success(t('Стадия колонки изменена'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось изменить стадию');
+    toast.error(e instanceof Error ? e.message : t('Не удалось изменить стадию'));
   }
 }
 
@@ -1942,7 +1942,7 @@ async function dropColumnOn(targetId: number): Promise<void> {
     await api.boards.reorderColumns(board.id, order);
   } catch (e) {
     if (generation === boardsGeneration && scope === taskScopeKey.value) boards.value = before;
-    toast.error(e instanceof Error ? e.message : 'Не удалось переставить колонки');
+    toast.error(e instanceof Error ? e.message : t('Не удалось переставить колонки'));
   }
 }
 
@@ -1958,7 +1958,7 @@ async function setColumnColor(columnId: number, color: string | null): Promise<v
     await api.boards.patchColumn(columnId, { color });
   } catch (e) {
     if (generation === boardsGeneration && scope === taskScopeKey.value) boards.value = prevBoards;
-    toast.error(e instanceof Error ? e.message : 'Не удалось сменить цвет');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сменить цвет'));
   }
 }
 
@@ -1972,34 +1972,34 @@ async function removeColumn(col: { id: number; name: string }): Promise<void> {
   if (!board) return;
   const cards = cardsOf(col.id).length;
   const others = board.columns.filter((c) => c.id !== col.id);
-  if (others.length === 0) { toast.error('Нельзя удалить единственную колонку'); return; }
+  if (others.length === 0) { toast.error(t('Нельзя удалить единственную колонку')); return; }
 
   let moveTo: number | null = null;
   if (cards > 0) {
     const names = others.map((c, i) => `${i + 1}. ${c.name}`).join('\n');
     const answer = await openPromptDialog({
-      title: `Удалить колонку «${col.name}»?`,
-      message: `В колонке ${cards} задач. Куда их перенести?\n\n${names}\n\nУкажите номер колонки:`,
+      title: t('Удалить колонку «{v0}»?', { v0: col.name }),
+      message: t('В колонке {v0} задач. Куда их перенести?\n\n{v1}\n\nУкажите номер колонки:', { v0: cards, v1: names }),
       defaultValue: '1',
       required: true,
-      confirmLabel: 'Перенести и удалить',
+      confirmLabel: t('Перенести и удалить'),
     });
     if (answer == null) return;
     const idx = Number(answer.trim()) - 1;
     const target = others[idx];
-    if (!target) { toast.error('Такой колонки нет'); return; }
+    if (!target) { toast.error(t('Такой колонки нет')); return; }
     moveTo = target.id;
-  } else if (!(await confirmAction(`Удалить пустую колонку «${col.name}»?`, {'effect': 'Колонка исчезнет с доски.', 'scope': 'Только выбранная пустая колонка.', 'undo': 'Создайте колонку заново и настройте её правила.'}))) {
+  } else if (!(await confirmAction(t('Удалить пустую колонку «{v0}»?', { v0: col.name }), {'effect': t('Колонка исчезнет с доски.'), 'scope': t('Только выбранная пустая колонка.'), 'undo': t('Создайте колонку заново и настройте её правила.')}))) {
     return;
   }
 
   try {
     const { moved } = await api.boards.deleteColumn(board.id, col.id, moveTo);
-    toast.success(moved > 0 ? `Колонка удалена, задач перенесено: ${moved}` : 'Колонка удалена');
+    toast.success(moved > 0 ? t('Колонка удалена, задач перенесено: {v0}', { v0: moved }) : t('Колонка удалена'));
     await loadBoards();
     await loadCards();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить колонку');
+    toast.error(e instanceof Error ? e.message : t('Не удалось удалить колонку'));
   }
 }
 
@@ -2020,14 +2020,14 @@ async function renameColumn(columnId: number, raw: string): Promise<void> {
     await api.boards.patchColumn(columnId, { name });
   } catch (e) {
     if (generation === boardsGeneration && scope === taskScopeKey.value) boards.value = prev;
-    toast.error(e instanceof Error ? e.message : 'Не удалось переименовать колонку');
+    toast.error(e instanceof Error ? e.message : t('Не удалось переименовать колонку'));
   }
 }
 
 async function setWipLimit(columnId: number, raw: string): Promise<void> {
   const limit = parseWipLimit(raw);
   if (limit === undefined) {
-    toast.error('Предел — целое число задач');
+    toast.error(t('Предел — целое число задач'));
     return;
   }
   const prevBoards = boards.value;
@@ -2041,7 +2041,7 @@ async function setWipLimit(columnId: number, raw: string): Promise<void> {
     await api.boards.patchColumn(columnId, { wipLimit: limit });
   } catch (e) {
     if (generation === boardsGeneration && scope === taskScopeKey.value) boards.value = prevBoards;
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить предел');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить предел'));
   }
 }
 
@@ -2051,18 +2051,18 @@ function dueClass(c: BoardCard): string {
 }
 
 function shortDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short', year: 'numeric' });
+  return new Date(iso).toLocaleDateString(intlLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 async function removeCard(card: BoardCard): Promise<void> {
   if (activeBoardId.value === null) return;
   const boardName = activeBoard.value?.name;
   const ok = await confirmAction(
-    boardName ? `Снять «${card.title}» с доски «${boardName}»?` : `Снять «${card.title}» с доски?`,
+    boardName ? t('Снять «{v0}» с доски «{v1}»?', { v0: card.title, v1: boardName }) : t('Снять «{v0}» с доски?', { v0: card.title }),
     {
-      effect: 'Карточка исчезнет с этой доски, сама задача останется в системе.',
-      scope: 'Только размещение на текущей доске; сама задача и её история не удаляются.',
-      undo: 'Добавьте задачу обратно на доску через кнопку поиска карточек в колонке.',
+      effect: t('Карточка исчезнет с этой доски, сама задача останется в системе.'),
+      scope: t('Только размещение на текущей доске; сама задача и её история не удаляются.'),
+      undo: t('Добавьте задачу обратно на доску через кнопку поиска карточек в колонке.'),
     },
   );
   if (!ok) return;
@@ -2079,11 +2079,11 @@ async function removeCard(card: BoardCard): Promise<void> {
     // Проект закрытой доски сервер оставляет задаче, чтобы она не открылась
     // всем, — говорим об этом, а не меняем молча (жучок №158).
     toast.success(keptProject
-      ? `Карточка снята с доски. Задача осталась в закрытом проекте «${keptProject.title ?? `#${keptProject.id}`}»`
-      : 'Карточка снята с доски');
+      ? t('Карточка снята с доски. Задача осталась в закрытом проекте «{v0}»', { v0: keptProject.title ?? `#${keptProject.id}` })
+      : t('Карточка снята с доски'));
   } catch (e) {
     if (generation === cardsGeneration) cards.value = before;
-    toast.error(e instanceof Error ? e.message : 'Не удалось снять карточку');
+    toast.error(e instanceof Error ? e.message : t('Не удалось снять карточку'));
   }
 }
 
@@ -2099,7 +2099,7 @@ async function saveEstimatePoints(card: BoardCard, points: number | null): Promi
     await api.boards.setEstimate(card.id, points);
     await loadCards();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить оценку');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить оценку'));
   }
 }
 
@@ -2109,7 +2109,7 @@ async function saveEstimate(card: BoardCard): Promise<void> {
   const parsed = parseEstimate(estimateInput.value, activeBoardScale.value);
   editingEstimate.value = null;
   if (parsed === 'invalid') {
-    toast.error('Некорректная оценка');
+    toast.error(t('Некорректная оценка'));
     return;
   }
   await saveEstimatePoints(card, parsed);
@@ -2141,7 +2141,7 @@ async function saveColumnName(): Promise<void> {
       ...b,
       columns: b.columns.map((c) => (c.id === id ? { ...c, name: previous } : c)),
     }));
-    toast.error(e instanceof Error ? e.message : 'Не удалось переименовать колонку');
+    toast.error(e instanceof Error ? e.message : t('Не удалось переименовать колонку'));
   }
 }
 
@@ -2163,7 +2163,7 @@ async function addColumn(): Promise<void> {
       b.id === activeBoardId.value ? { ...b, columns: [...b.columns, col] } : b
     );
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось добавить колонку');
+    toast.error(e instanceof Error ? e.message : t('Не удалось добавить колонку'));
   }
 }
 
@@ -2175,7 +2175,7 @@ async function completeSubtask(sub: { id: number; done: boolean }): Promise<void
     await api.setStatus(sub.id, 'done');
     await loadCards();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось завершить подзадачу');
+    toast.error(e instanceof Error ? e.message : t('Не удалось завершить подзадачу'));
   }
 }
 
@@ -2207,9 +2207,9 @@ function statusBadge(c: BoardCard): string | null {
 async function uncompleteCard(c: BoardCard): Promise<void> {
   const board = activeBoard.value;
   const step = uncompleteStep(board?.columns ?? [], board?.moveOnStatus === true, c.columnId);
-  if (!step) { toast.error('Некуда вернуть: на доске нет рабочей колонки'); return; }
+  if (!step) { toast.error(t('Некуда вернуть: на доске нет рабочей колонки')); return; }
   if (step.kind === 'status') {
-    await setCardStatus(c, step.statusKey, 'Задача снова в работе', 'Не удалось вернуть задачу');
+    await setCardStatus(c, step.statusKey, t('Задача снова в работе'), t('Не удалось вернуть задачу'));
     return;
   }
   const back = step.column;
@@ -2231,10 +2231,10 @@ async function uncompleteCard(c: BoardCard): Promise<void> {
       return;
     }
     await loadCards();
-    toast.success(`Задача вернулась в «${back.name}»`);
+    toast.success(t('Задача вернулась в «{v0}»', { v0: back.name }));
   } catch (e) {
     if (generation === cardsGeneration) cards.value = before;
-    toast.error(e instanceof Error ? e.message : 'Не удалось вернуть задачу');
+    toast.error(e instanceof Error ? e.message : t('Не удалось вернуть задачу'));
   } finally {
     refreshGuard.end();
   }
@@ -2277,13 +2277,13 @@ async function completeCard(c: BoardCard): Promise<void> {
      */
     const named = board?.columns.find((x) => /готов/i.test(x.name));
     toast.error(named
-      ? `У колонки «${named.name}» не задана стадия «Готово». Меню колонки → «Что значит колонка»`
-      : 'На доске нет колонки со стадией «Готово». Задайте её в меню колонки');
+      ? t('У колонки «{v0}» не задана стадия «Готово». Меню колонки → «Что значит колонка»', { v0: named.name })
+      : t('На доске нет колонки со стадией «Готово». Задайте её в меню колонки'));
     return;
   }
   if ((c.blockedByCount || c.git?.unreleased) && !(await blockerDialog.value?.ask(c, step.kind === 'move' ? step.column.name : undefined))) return;
   if (step.kind === 'status') {
-    await setCardStatus(c, step.statusKey, 'Задача выполнена', 'Не удалось выполнить задачу');
+    await setCardStatus(c, step.statusKey, t('Задача выполнена'), t('Не удалось выполнить задачу'));
     return;
   }
   const done = step.column;
@@ -2301,10 +2301,10 @@ async function completeCard(c: BoardCard): Promise<void> {
     // оставались прежними (аудит QA 16.10.2026, L7).
     if (statusChanged) await loadCards();
     else void reloadSummary();
-    toast.success('Задача выполнена');
+    toast.success(t('Задача выполнена'));
   } catch (e) {
     if (generation === cardsGeneration) cards.value = before;
-    toast.error(e instanceof Error ? e.message : 'Не удалось выполнить задачу');
+    toast.error(e instanceof Error ? e.message : t('Не удалось выполнить задачу'));
   } finally {
     refreshGuard.end();
   }
@@ -2391,8 +2391,7 @@ onMounted(async () => {
          один красный текст без выхода. Стало: раздел живёт, ошибка — полосой
          над вкладками с «Повторить». -->
     <div v-if="loading && !boards.length && !error" class="flex items-center gap-2 p-6 text-sm text-muted-foreground">
-      <Loader2 class="size-4 animate-spin" /> Загрузка досок…
-    </div>
+      <Loader2 class="size-4 animate-spin" /> {{ t('Загрузка досок…') }} </div>
 
     <template v-else>
       <div
@@ -2400,7 +2399,7 @@ onMounted(async () => {
         role="alert"
         class="flex items-center gap-3 rounded-md border border-[var(--tone-danger-border)] bg-[var(--tone-danger-bg)] px-3 py-2 text-sm text-[var(--tone-danger-fg)]"
       >
-        <span class="min-w-0 flex-1">Не удалось загрузить доски: {{ error }}</span>
+        <span class="min-w-0 flex-1">{{ t('Не удалось загрузить доски:') }} {{ error }}</span>
         <Button
           type="button"
           variant="outline"
@@ -2408,16 +2407,14 @@ onMounted(async () => {
           class="h-auto min-h-6 shrink-0 rounded-md border-[var(--tone-danger-border)] bg-transparent px-2 py-0.5 text-xs font-normal text-[var(--tone-danger-fg)] shadow-none hover:border-[var(--tone-danger-border)] hover:bg-[var(--tone-danger-bg)] disabled:opacity-50"
           :disabled="loading"
           @click="loadBoards()"
-        >
-          Повторить
-        </Button>
+        > {{ t('Повторить') }} </Button>
       </div>
 
       <!-- Уровень 1 — над проектами; уровень 2 — внутри проекта (GitLab #387). -->
       <div class="flex min-w-0 flex-col gap-1.5 border-b border-border/80" :class="level === 'project' ? 'pb-0' : 'pb-2'">
         <div class="flex min-w-0 flex-wrap items-center gap-2">
           <DevNavTabs
-            class="max-w-full" name="top" label="Разработка: над проектами" panel-id="dev-screen"
+            class="max-w-full" name="top" :label="t('Разработка: над проектами')" panel-id="dev-screen"
             :items="topItems" :current="activeTopItem(screen, currentProjectId)" @open="openTop"
           />
           <div class="ml-auto flex shrink-0 items-center gap-2">
@@ -2426,13 +2423,13 @@ onMounted(async () => {
               variant="outline"
               size="xs"
               data-test="dev-glossary-btn"
-              aria-label="Словарь раздела «Разработка»"
-              title="Словарь раздела «Разработка»: продукт, релиз, веха, спринт, разбор, бэклог"
+              :aria-label="t('Словарь раздела «Разработка»')"
+              :title="t('Словарь раздела «Разработка»: продукт, релиз, веха, спринт, разбор, бэклог')"
               class="shrink-0 gap-1.5 rounded-md border-border/60 bg-background px-2 text-muted-foreground shadow-none hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
               @click="openGlossary()"
             >
               <BookOpen class="size-3.5" aria-hidden="true" />
-              <span class="hidden sm:inline">Словарь</span>
+              <span class="hidden sm:inline">{{ t('Словарь') }}</span>
             </Button>
             <!-- «Чьи задачи» — здесь, а не в шапке приложения (22.11.2026). -->
             <TaskScopePicker v-if="level === 'top' && screen !== 'mine'" />
@@ -2465,7 +2462,7 @@ onMounted(async () => {
           />
           <!-- На телефоне пункты — своей строкой под переключателем. -->
           <DevNavTabs
-            class="order-last w-full md:order-none md:w-auto md:flex-1" name="project" :label="`Проект «${projectTitle}»`" panel-id="dev-screen"
+            class="order-last w-full md:order-none md:w-auto md:flex-1" name="project" :label="t('Проект «{v0}»', { v0: projectTitle })" panel-id="dev-screen"
             :items="projectItems" :current="screen" @open="openInProject"
           />
           <TaskScopePicker class="ml-auto" />
@@ -2671,25 +2668,20 @@ onMounted(async () => {
             class="m-4 rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground"
           >
             <SearchX class="mx-auto mb-2 size-6 opacity-60" />
-            <p class="font-medium text-foreground">Доска #{{ missingBoardId }} не найдена или у вас нет к ней доступа</p>
-            <p class="mx-auto mt-1 max-w-md text-xs">
-              Её могли удалить, или она в проекте, который вам не открыт. Если ссылку прислали
-              по делу — попросите владельца проекта открыть вам доступ.
-            </p>
+            <p class="font-medium text-foreground">{{ t('Доска #') }}{{ missingBoardId }} {{ t('не найдена или у вас нет к ней доступа') }}</p>
+            <p class="mx-auto mt-1 max-w-md text-xs"> {{ t('Её могли удалить, или она в проекте, который вам не открыт. Если ссылку прислали по делу — попросите владельца проекта открыть вам доступ.') }} </p>
             <Button
               type="button"
               variant="outline"
               size="xs"
               class="mt-3 h-auto gap-1 rounded-md border-border px-3 py-1.5 text-xs font-medium text-foreground shadow-none hover:bg-muted"
               @click="openDefaultBoard()"
-            >
-              Открыть мою доску
-            </Button>
+            > {{ t('Открыть мою доску') }} </Button>
           </div>
           <div v-else-if="boards.length === 0" class="m-4 flex flex-col items-center justify-center rounded-xl border border-dashed border-border bg-card/60 px-6 py-12 text-center">
             <GlassIcon name="overview" :size="56" class="mb-3" />
-            <p class="text-sm font-semibold text-foreground">Досок пока нет</p>
-            <p class="mt-1 mb-4 max-w-xs text-xs text-muted-foreground">Создайте первую доску проекта, чтобы планировать спринты и отслеживать задачи разработки.</p>
+            <p class="text-sm font-semibold text-foreground">{{ t('Досок пока нет') }}</p>
+            <p class="mt-1 mb-4 max-w-xs text-xs text-muted-foreground">{{ t('Создайте первую доску проекта, чтобы планировать спринты и отслеживать задачи разработки.') }}</p>
             <Button
               v-if="isManager"
               type="button"
@@ -2698,8 +2690,7 @@ onMounted(async () => {
               class="h-auto gap-1.5 rounded-lg px-3.5 py-2 text-xs shadow-[inset_0_1px_0_rgba(255,255,255,0.22),0_1px_2px_rgba(15,23,42,0.12)] [&_svg:not(.v5b-glass-icon)]:size-3.5"
               @click="createOpen = true"
             >
-              <Plus class="size-3.5" /> Создать доску
-            </Button>
+              <Plus class="size-3.5" /> {{ t('Создать доску') }} </Button>
           </div>
 
 
@@ -2709,7 +2700,7 @@ onMounted(async () => {
             class="m-4 rounded-md border border-dashed border-border p-8 text-center text-sm text-muted-foreground"
           >
             <GlassIcon name="archive" :size="48" class="mx-auto mb-3" />
-            <p class="mb-3">Открытых досок нет — закрытые лежат в «Архиве»</p>
+            <p class="mb-3">{{ t('Открытых досок нет — закрытые лежат в «Архиве»') }}</p>
             <!-- Заводить доску — по праву (GitLab #133), как и «Добавить доску» слева. -->
             <Button
               v-if="canCreateBoard"
@@ -2719,8 +2710,7 @@ onMounted(async () => {
               class="h-auto gap-1 rounded-md px-3 py-1.5 text-xs [&_svg:not(.v5b-glass-icon)]:size-3.5"
               @click="createOpen = true"
             >
-              <Plus class="size-3.5" /> Создать доску
-            </Button>
+              <Plus class="size-3.5" /> {{ t('Создать доску') }} </Button>
           </div>
 
           <template v-else>
@@ -2732,14 +2722,14 @@ onMounted(async () => {
                 :cards-ready="cardsState === 'ready'" :can-manage="canManageBoard"
                 @fill="openSprintPlan()" @retry="loadSprintFacts()"
               >
-                <Button v-if="canManageBoard && !activeBoard?.closedAt" type="button" size="sm" variant="outline" data-test="sprint-add-column" @click="openNewColumn"><Plus /> Колонка</Button>
-                <Button v-if="canManageBoard && !activeBoard?.closedAt" type="button" size="sm" variant="outline" data-test="sprint-board-settings" @click="boardSettingsOpen = true">Настройки доски</Button>
+                <Button v-if="canManageBoard && !activeBoard?.closedAt" type="button" size="sm" variant="outline" data-test="sprint-add-column" @click="openNewColumn"><Plus /> {{ t('Колонка') }}</Button>
+                <Button v-if="canManageBoard && !activeBoard?.closedAt" type="button" size="sm" variant="outline" data-test="sprint-board-settings" @click="boardSettingsOpen = true">{{ t('Настройки доски') }}</Button>
                 <DevBoardDisplayMenu :display="display" @change="(patch) => Object.assign(display, patch)">
-                  <Button type="button" size="sm" variant="outline" title="Что показывать на карточках: поля, подзадачи, выполненные">Карточки <ChevronDown class="!size-3 opacity-60" /></Button>
+                  <Button type="button" size="sm" variant="outline" :title="t('Что показывать на карточках: поля, подзадачи, выполненные')">{{ t('Карточки') }} <ChevronDown class="!size-3 opacity-60" /></Button>
                 </DevBoardDisplayMenu>
                 <Popover v-model:open="moreOpen">
                   <PopoverTrigger as-child>
-                    <Button type="button" size="sm" variant="outline" data-test="sprint-more">Ещё <ChevronDown class="!size-3 opacity-60" /></Button>
+                    <Button type="button" size="sm" variant="outline" data-test="sprint-more">{{ t('Ещё') }} <ChevronDown class="!size-3 opacity-60" /></Button>
                   </PopoverTrigger>
                   <PopoverContent align="end" class="w-60 p-1">
                     <Button
@@ -2756,9 +2746,9 @@ onMounted(async () => {
                     </div>
                   </PopoverContent>
                 </Popover>
-                <Button v-if="canCloseSprint" type="button" size="sm" variant="outline" data-test="sprint-close" @click="isSprintBoard ? (closeOpen = true) : sprintsBarRef?.openClose()">Закрыть спринт…</Button>
-                <Button v-if="canStartSprint" type="button" size="sm" variant="outline" data-test="sprint-start" @click="sprintsBarRef?.start()">Запустить спринт…</Button>
-                <Button v-if="!activeBoard?.closedAt && (activeBoard?.columns.length ?? 0) > 0" type="button" variant="default" size="sm" class="max-md:order-first" data-test="sprint-new-task" @click="openNewTask"><Plus /> Новая задача</Button>
+                <Button v-if="canCloseSprint" type="button" size="sm" variant="outline" data-test="sprint-close" @click="isSprintBoard ? (closeOpen = true) : sprintsBarRef?.openClose()">{{ t('Закрыть спринт…') }}</Button>
+                <Button v-if="canStartSprint" type="button" size="sm" variant="outline" data-test="sprint-start" @click="sprintsBarRef?.start()">{{ t('Запустить спринт…') }}</Button>
+                <Button v-if="!activeBoard?.closedAt && (activeBoard?.columns.length ?? 0) > 0" type="button" variant="default" size="sm" class="max-md:order-first" data-test="sprint-new-task" @click="openNewTask"><Plus /> {{ t('Новая задача') }}</Button>
               </DevSprintHeader>
 
               <div class="flex min-w-0 flex-wrap items-center gap-2 text-sm">
@@ -2766,13 +2756,13 @@ onMounted(async () => {
                   v-if="!asideOpen"
                   type="button"
                   size="sm" variant="ghost" class="px-2 md:hidden" data-test="sprint-boards-panel" :aria-expanded="asideOpen"
-                  aria-label="Развернуть панель досок"
-                  title="Панель досок: порядок, архив, перенос карточки на другую доску"
+                  :aria-label="t('Развернуть панель досок')"
+                  :title="t('Панель досок: порядок, архив, перенос карточки на другую доску')"
                   @click="asideOpen = true"
                 ><PanelLeft /></Button>
-                <ButtonGroup aria-label="Как показать">
+                <ButtonGroup :aria-label="t('Как показать')">
                   <Button
-                    v-for="m in ([['kanban', 'Доски'], ['list', 'Список']] as const)" :key="m[0]"
+                    v-for="m in ([['kanban', t('Доски')], ['list', t('Список')]] as const)" :key="m[0]"
                     type="button" variant="outline" size="sm" :aria-pressed="boardMode === m[0]"
                     class="text-xs shadow-none"
                     :class="boardMode === m[0] ? '' : 'text-muted-foreground hover:text-foreground'"
@@ -2786,7 +2776,7 @@ onMounted(async () => {
                   @select="(v) => sprintsBarRef?.select(v)" @board="(id) => selectBoard(id, true)" @history="sprintsBarRef?.openHistory()"
                 />
                 <input
-                  v-model="filterText" aria-label="Найти по названию или номеру" placeholder="Найти по названию или №"
+                  v-model="filterText" :aria-label="t('Найти по названию или номеру')" :placeholder="t('Найти по названию или №')"
                   class="h-8 min-w-[10rem] flex-1 rounded-lg border border-control bg-background px-3 text-xs outline-none placeholder:text-muted-foreground focus-visible:focus-ring sm:w-52 sm:flex-none"
                 />
                 <DevBoardAssigneeFilter v-slot="{ label, active }" v-model="filterAssignees" :users="users">
@@ -2807,10 +2797,10 @@ onMounted(async () => {
                   @apply="applyDevSavedView"
                   @reset="resetDevSavedView"
                 />
-                <span v-if="filteredCount > 0" class="text-xs text-muted-foreground" data-test="sprint-hidden">скрыто: {{ filteredCount }}</span>
+                <span v-if="filteredCount > 0" class="text-xs text-muted-foreground" data-test="sprint-hidden">{{ t('скрыто:') }} {{ filteredCount }}</span>
               </div>
 
-              <div class="flex min-w-0 flex-wrap items-center gap-1.5" :class="PHONE_ROW" role="group" aria-label="Быстрый отбор">
+              <div class="flex min-w-0 flex-wrap items-center gap-1.5" :class="PHONE_ROW" role="group" :aria-label="t('Быстрый отбор')">
                 <Button
                   v-for="chip in sprintChips" :key="chip.key" type="button" variant="outline" size="xs"
                   :data-test="`sprint-chip-${chip.key}`" :aria-pressed="activePick === chip.key"
@@ -2830,8 +2820,8 @@ onMounted(async () => {
                   variant="ghost"
                   size="icon-xs"
                   class="shrink-0 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground md:hidden"
-                  title="Развернуть панель досок"
-                  aria-label="Развернуть панель досок"
+                  :title="t('Развернуть панель досок')"
+                  :aria-label="t('Развернуть панель досок')"
                   @click="asideOpen = true"
                 >
                   <PanelLeft class="size-4" />
@@ -2842,7 +2832,7 @@ onMounted(async () => {
                 >{{ activeBoard?.name }}</span>
                 <span class="mx-0.5 h-4 w-px shrink-0 bg-border"></span>
                 <!-- режим показа: доски или список, как в Weeek -->
-                <ButtonGroup class="shrink-0" aria-label="Режим показа">
+                <ButtonGroup class="shrink-0" :aria-label="t('Режим показа')">
                   <Button
                     type="button"
                     variant="outline"
@@ -2852,8 +2842,7 @@ onMounted(async () => {
                     :class="boardMode === 'kanban' ? 'font-medium' : 'font-normal text-muted-foreground hover:text-foreground'"
                     @click="boardMode = 'kanban'"
                   >
-                    <LayoutGrid class="size-3.5" /> Доски
-                  </Button>
+                    <LayoutGrid class="size-3.5" /> {{ t('Доски') }} </Button>
                   <Button
                     type="button"
                     variant="outline"
@@ -2863,8 +2852,7 @@ onMounted(async () => {
                     :class="boardMode === 'list' ? 'font-medium' : 'font-normal text-muted-foreground hover:text-foreground'"
                     @click="boardMode = 'list'"
                   >
-                    <List class="size-3.5" /> Список
-                  </Button>
+                    <List class="size-3.5" /> {{ t('Список') }} </Button>
                   <Button
                     v-if="activeBoard?.kind === 'milestones'"
                     type="button"
@@ -2875,14 +2863,13 @@ onMounted(async () => {
                     :class="boardMode === 'milestones' ? 'font-medium' : 'font-normal text-muted-foreground hover:text-foreground'"
                     @click="boardMode = 'milestones'"
                   >
-                    <Flag class="size-3.5" /> Вехи
-                  </Button>
+                    <Flag class="size-3.5" /> {{ t('Вехи') }} </Button>
                 </ButtonGroup>
                 <input
                   v-model="filterText"
-                  aria-label="Найти по названию или номеру"
+                  :aria-label="t('Найти по названию или номеру')"
                   class="h-7 min-w-[10rem] flex-1 rounded-md border border-control bg-background px-2.5 outline-none placeholder:text-muted-foreground focus:border-primary sm:w-48 sm:flex-none"
-                  placeholder="Найти по названию или №"
+                  :placeholder="t('Найти по названию или №')"
                 />
                 <DevBoardAssigneeFilter v-slot="{ label, active }" v-model="filterAssignees" :users="users">
                   <Button
@@ -2905,11 +2892,11 @@ onMounted(async () => {
                   :class="activeBoardFilterCount > 0 || boardFiltersOpen
                     ? ''
                     : 'text-muted-foreground hover:text-foreground'"
-                  title="Фильтры по просрочке, блокерам, серьёзности, компоненту, окружению и направлению"
+                  :title="t('Фильтры по просрочке, блокерам, серьёзности, компоненту, окружению и направлению')"
                   @click="boardFiltersOpen = !boardFiltersOpen"
                 >
                   <ListFilter class="size-3.5" aria-hidden="true" />
-                  <span>Фильтры<template v-if="activeBoardFilterCount > 0"> · {{ activeBoardFilterCount }}</template></span>
+                  <span>{{ t('Фильтры') }}<template v-if="activeBoardFilterCount > 0"> · {{ activeBoardFilterCount }}</template></span>
                   <ChevronDown class="!size-3 opacity-60 transition-transform" :class="boardFiltersOpen ? 'rotate-180' : ''" aria-hidden="true" />
                 </Button>
                 <DevBoardSavedViews
@@ -2926,8 +2913,7 @@ onMounted(async () => {
                   @apply="applyDevSavedView"
                   @reset="resetDevSavedView"
                 />
-                <span v-if="filteredCount > 0" class="shrink-0 text-muted-foreground">
-                  скрыто: {{ filteredCount }}
+                <span v-if="filteredCount > 0" class="shrink-0 text-muted-foreground"> {{ t('скрыто:') }} {{ filteredCount }}
                 </span>
                 <div class="flex max-w-full flex-wrap items-center gap-1 md:ml-auto md:shrink-0" :class="PHONE_ROW">
                 <!-- Что показывать на карточках: переименовано из «Вид» → «Карточки», чтобы не путать с «Виды». -->
@@ -2938,23 +2924,22 @@ onMounted(async () => {
                     size="xs"
                     data-test="board-display-trigger"
                     class="shrink-0 gap-1 rounded-md px-2 font-normal text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                    title="Что показывать на карточках: порядок, поля, подзадачи, выполненные"
+                    :title="t('Что показывать на карточках: порядок, поля, подзадачи, выполненные')"
                   >
-                    <SlidersHorizontal class="size-3.5" aria-hidden="true" /> Карточки
-                  </Button>
+                    <SlidersHorizontal class="size-3.5" aria-hidden="true" /> {{ t('Карточки') }} </Button>
                 </DevBoardDisplayMenu>
                 <Button
                   type="button"
                   variant="ghost"
                   size="icon-xs"
                   class="shrink-0 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground disabled:pointer-events-auto disabled:opacity-50 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                  title="Обновить задачи доски"
-                  aria-label="Обновить"
+                  :title="t('Обновить задачи доски')"
+                  :aria-label="t('Обновить')"
                   :disabled="cardsLoading"
                   @click="loadCards()"
                 >
                   <RefreshCw class="size-3.5" :class="cardsLoading ? 'animate-spin' : ''" aria-hidden="true" />
-                  <span class="sr-only">Обновить</span>
+                  <span class="sr-only">{{ t('Обновить') }}</span>
                 </Button>
                 <DevExportMenu
                   v-if="activeBoard"
@@ -2972,11 +2957,10 @@ onMounted(async () => {
                   size="xs"
                   data-test="toolbar-sprint-create-btn"
                   class="shrink-0 gap-1 rounded-md px-2 font-normal text-muted-foreground shadow-none hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                  title="Создать спринт на этой доске"
+                  :title="t('Создать спринт на этой доске')"
                   @click="sprintsBarRef?.openCreate()"
                 >
-                  <Plus class="size-3.5" aria-hidden="true" /> Спринт
-                </Button>
+                  <Plus class="size-3.5" aria-hidden="true" /> {{ t('Спринт') }} </Button>
                 <Button
                   v-if="activeBoard && !activeBoard.closedAt && activeBoard.kind === 'sprint' && canManageBoard"
                   type="button"
@@ -2985,8 +2969,7 @@ onMounted(async () => {
                   class="shrink-0 gap-1 rounded-md px-2 text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
                   @click="closeOpen = true"
                 >
-                  <Lock class="size-3.5" aria-hidden="true" /> Закрыть спринт
-                </Button>
+                  <Lock class="size-3.5" aria-hidden="true" /> {{ t('Закрыть спринт') }} </Button>
                 <Button
                   v-if="activeBoard && !activeBoard.closedAt && activeBoard.kind === 'milestones' && canManageBoard"
                   type="button"
@@ -2995,20 +2978,19 @@ onMounted(async () => {
                   class="shrink-0 gap-1 rounded-md px-2 text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
                   @click="releaseCloseOpen = true"
                 >
-                  <Lock class="size-3.5" aria-hidden="true" /> Закрыть релиз
-                </Button>
+                  <Lock class="size-3.5" aria-hidden="true" /> {{ t('Закрыть релиз') }} </Button>
                 <Button
                   v-if="activeBoard && !activeBoard.closedAt && canManageBoard"
                   type="button"
                   variant="ghost"
                   size="icon-xs"
                   class="shrink-0 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                  title="Настройки доски: имя, тип, сроки, цель"
-                  aria-label="Настройки доски"
+                  :title="t('Настройки доски: имя, тип, сроки, цель')"
+                  :aria-label="t('Настройки доски')"
                   @click="boardSettingsOpen = true"
                 >
                   <Settings class="size-3.5" aria-hidden="true" />
-                  <span class="sr-only">Настройки доски</span>
+                  <span class="sr-only">{{ t('Настройки доски') }}</span>
                 </Button>
                 <!-- Автоматизация — отдельной кнопкой с индикатором состояния автопереноса. -->
                 <Button
@@ -3019,9 +3001,9 @@ onMounted(async () => {
                   class="relative shrink-0 rounded-md hover:bg-muted [&_svg:not(.v5b-glass-icon)]:size-3.5"
                   :class="activeBoard.moveOnStatus ? 'text-primary' : 'text-muted-foreground hover:text-foreground'"
                   :title="activeBoard.moveOnStatus
-                    ? 'Автоматизация: вкл — перенос карточки в колонку статуса при смене статуса задачи'
-                    : 'Автоматизация: переносить ли карточку в колонку статуса при смене статуса задачи'"
-                  :aria-label="activeBoard.moveOnStatus ? 'Автоматизация: вкл' : 'Автоматизация'"
+                    ? t('Автоматизация: вкл — перенос карточки в колонку статуса при смене статуса задачи')
+                    : t('Автоматизация: переносить ли карточку в колонку статуса при смене статуса задачи')"
+                  :aria-label="activeBoard.moveOnStatus ? t('Автоматизация: вкл') : t('Автоматизация')"
                   @click="automationOpen = true"
                 >
                   <Zap class="size-3.5" aria-hidden="true" />
@@ -3030,7 +3012,7 @@ onMounted(async () => {
                     class="absolute right-1 top-1 size-1.5 rounded-full bg-primary"
                     aria-hidden="true"
                   />
-                  <span class="sr-only">Автоматизация{{ activeBoard.moveOnStatus ? ': вкл' : '' }}</span>
+                  <span class="sr-only">{{ t('Автоматизация') }}{{ activeBoard.moveOnStatus ? t(': вкл') : '' }}</span>
                 </Button>
                 </div>
               </div>
@@ -3050,7 +3032,7 @@ onMounted(async () => {
                     ? 'border-[var(--tone-danger-border)] bg-[var(--tone-danger-bg)] text-[var(--tone-danger-fg)] hover:border-[var(--tone-danger-border)] hover:bg-[var(--tone-danger-bg)]'
                     : 'text-muted-foreground hover:text-foreground'"
                   @click="filterOverdue = !filterOverdue"
-                >Просроченные</Button>
+                >{{ t('Просроченные') }}</Button>
                 <Button
                   type="button"
                   variant="outline"
@@ -3060,9 +3042,9 @@ onMounted(async () => {
                   :class="filterBlocker === 'blocked'
                     ? 'border-[var(--tone-danger-border)] bg-[var(--tone-danger-bg)] text-[var(--tone-danger-fg)] hover:border-[var(--tone-danger-border)] hover:bg-[var(--tone-danger-bg)]'
                     : 'text-muted-foreground hover:text-foreground'"
-                  title="Показать только задачи с открытыми блокерами"
+                  :title="t('Показать только задачи с открытыми блокерами')"
                   @click="toggleBlockerFilter('blocked')"
-                >Заблокированные</Button>
+                >{{ t('Заблокированные') }}</Button>
                 <Button
                   type="button"
                   variant="outline"
@@ -3072,15 +3054,15 @@ onMounted(async () => {
                   :class="filterBlocker === 'blocking'
                     ? 'border-[var(--tone-warning-border)] bg-[var(--tone-warning-bg)] text-[var(--tone-warning-fg)] hover:border-[var(--tone-warning-border)] hover:bg-[var(--tone-warning-bg)]'
                     : 'text-muted-foreground hover:text-foreground'"
-                  title="Показать только задачи, которые блокируют другие открытые задачи"
+                  :title="t('Показать только задачи, которые блокируют другие открытые задачи')"
                   @click="toggleBlockerFilter('blocking')"
-                >Блокирует</Button>
+                >{{ t('Блокирует') }}</Button>
                 <DevSelect
                   v-model="filterSeverity"
                   :options="severityFilterOptions"
                   data-test="filter-severity"
-                  aria-label="Фильтр по серьёзности"
-                  title="Фильтр по серьёзности (P0–P3)"
+                  :aria-label="t('Фильтр по серьёзности')"
+                  :title="t('Фильтр по серьёзности (P0–P3)')"
                   class="h-7 w-auto gap-1.5 rounded-md border-control bg-background px-2 text-xs shadow-none"
                   :class="filterSeverity ? 'text-foreground' : 'text-muted-foreground'"
                 />
@@ -3088,8 +3070,8 @@ onMounted(async () => {
                   v-model="filterComponent"
                   :options="componentFilterOptions"
                   data-test="filter-component"
-                  aria-label="Фильтр по компоненту"
-                  title="Фильтр по компоненту"
+                  :aria-label="t('Фильтр по компоненту')"
+                  :title="t('Фильтр по компоненту')"
                   class="h-7 w-auto gap-1.5 rounded-md border-control bg-background px-2 text-xs shadow-none"
                   :class="filterComponent ? 'text-foreground' : 'text-muted-foreground'"
                 />
@@ -3097,8 +3079,8 @@ onMounted(async () => {
                   v-model="filterEnvironment"
                   :options="environmentFilterOptions"
                   data-test="filter-environment"
-                  aria-label="Фильтр по окружению"
-                  title="Фильтр по окружению"
+                  :aria-label="t('Фильтр по окружению')"
+                  :title="t('Фильтр по окружению')"
                   class="h-7 w-auto gap-1.5 rounded-md border-control bg-background px-2 text-xs shadow-none"
                   :class="filterEnvironment ? 'text-foreground' : 'text-muted-foreground'"
                 />
@@ -3106,8 +3088,8 @@ onMounted(async () => {
                   v-model="filterDiscipline"
                   :options="disciplineFilterOptions"
                   data-test="filter-discipline"
-                  aria-label="Фильтр по направлению работы"
-                  title="Фильтр по направлению работы"
+                  :aria-label="t('Фильтр по направлению работы')"
+                  :title="t('Фильтр по направлению работы')"
                   class="h-7 w-auto gap-1.5 rounded-md border-control bg-background px-2 text-xs shadow-none"
                   :class="filterDiscipline ? 'text-foreground' : 'text-muted-foreground'"
                 />
@@ -3119,16 +3101,16 @@ onMounted(async () => {
                   size="xs"
                   data-test="discipline-transfer-open"
                   class="rounded-md px-2 font-normal text-muted-foreground shadow-none hover:text-foreground"
-                  title="Проставить направление задачам по их тегам — с предпросмотром"
+                  :title="t('Проставить направление задачам по их тегам — с предпросмотром')"
                   @click="disciplineTransferOpen = true"
-                >из тегов…</Button>
+                >{{ t('из тегов…') }}</Button>
                 <DevSelect
                   v-if="boardHasGit || filterGit !== 'all'"
                   v-model="filterGit"
                   :options="gitFilterOptions"
                   data-test="filter-git"
-                  aria-label="Фильтр по коду задачи"
-                  title="Отбор по коду задачи: пайплайн, выкладка, MR"
+                  :aria-label="t('Фильтр по коду задачи')"
+                  :title="t('Отбор по коду задачи: пайплайн, выкладка, MR')"
                   class="h-7 w-auto gap-1.5 rounded-md border-control bg-background px-2 text-xs shadow-none"
                   :class="filterGit === 'all' ? 'text-muted-foreground' : 'text-foreground'"
                 />
@@ -3140,7 +3122,7 @@ onMounted(async () => {
                   data-test="board-filters-reset"
                   class="ml-auto rounded-md px-2 text-muted-foreground hover:bg-muted hover:text-foreground"
                   @click="resetBoardFilters"
-                >Сбросить</Button>
+                >{{ t('Сбросить') }}</Button>
               </div>
             </div>
 
@@ -3167,23 +3149,21 @@ onMounted(async () => {
               class="flex flex-col gap-0.5 self-start rounded-md bg-muted px-2.5 py-1.5 text-xs text-muted-foreground"
             >
               <span class="inline-flex items-center gap-1.5 font-medium text-foreground">
-                <CheckCircle2 class="size-3.5" /> {{ closedView?.title ?? 'Доска закрыта' }}
+                <CheckCircle2 class="size-3.5" /> {{ closedView?.title ?? t('Доска закрыта') }}
               </span>
               <template v-if="closedView">
                 <span>{{ closedView.result }}</span>
                 <span>{{ closedView.now }}</span>
-                <span v-if="summary?.closing?.movedTo.length" class="flex flex-wrap items-center gap-x-1.5">
-                  Задачи доски теперь ведутся на:
-                  <Button
-                    v-for="t in summary.closing.movedTo"
-                    :key="t.boardId"
+                <span v-if="summary?.closing?.movedTo.length" class="flex flex-wrap items-center gap-x-1.5"> {{ t('Задачи доски теперь ведутся на:') }} <Button
+                    v-for="target in summary.closing.movedTo"
+                    :key="target.boardId"
                     type="button"
                     variant="link"
                     size="xs"
                     class="h-auto px-0 py-0 text-xs font-medium text-foreground underline-offset-2"
-                    :title="`Открыть доску «${t.name}»`"
-                    @click="selectBoard(t.boardId)"
-                  >«{{ t.name }}» — {{ t.cards }}</Button>
+                    :title="t('Открыть доску «{v0}»', { v0: target.name })"
+                    @click="selectBoard(target.boardId)"
+                  >«{{ target.name }}» — {{ target.cards }}</Button>
                 </span>
               </template>
             </div>
@@ -3209,9 +3189,7 @@ onMounted(async () => {
                 @click="toggleSprint"
               >
                 <ChevronDown v-if="sprintOpen" class="size-3.5 shrink-0" aria-hidden="true" />
-                <ChevronRight v-else class="size-3.5 shrink-0" aria-hidden="true" />
-                Сводка спринта и график сгорания
-              </Button>
+                <ChevronRight v-else class="size-3.5 shrink-0" aria-hidden="true" /> {{ t('Сводка спринта и график сгорания') }} </Button>
               <DevSprintPanel v-if="sprintOpen" :summary="summary" class="mt-1" />
             </div>
 
@@ -3220,7 +3198,7 @@ onMounted(async () => {
               role="alert"
               class="flex items-center gap-3 rounded-md border border-[var(--tone-danger-border)] bg-[var(--tone-danger-bg)] px-3 py-2 text-sm text-[var(--tone-danger-fg)]"
             >
-              <span class="min-w-0 flex-1">Не удалось загрузить задачи доски: {{ cardsError }}</span>
+              <span class="min-w-0 flex-1">{{ t('Не удалось загрузить задачи доски:') }} {{ cardsError }}</span>
               <Button
                 type="button"
                 variant="outline"
@@ -3228,9 +3206,7 @@ onMounted(async () => {
                 class="h-auto min-h-6 shrink-0 rounded-md border-[var(--tone-danger-border)] bg-transparent px-2 py-0.5 text-xs font-normal text-[var(--tone-danger-fg)] shadow-none hover:border-[var(--tone-danger-border)] hover:bg-[var(--tone-danger-bg)] disabled:opacity-50"
                 :disabled="cardsLoading"
                 @click="loadCards()"
-              >
-                Повторить
-              </Button>
+              > {{ t('Повторить') }} </Button>
             </div>
 
             <DevBoardList
@@ -3262,7 +3238,7 @@ onMounted(async () => {
               class="flex min-w-0 items-center gap-1.5 md:hidden"
               :class="PHONE_ROW"
               role="group"
-              aria-label="Колонки доски"
+              :aria-label="t('Колонки доски')"
               data-test="board-mobile-columns"
             >
               <Button
@@ -3291,7 +3267,7 @@ onMounted(async () => {
                 :key="col.id"
                 :data-column-id="col.id"
                 :data-drop-allowed="isColumnDisallowed(col.id) ? 'false' : 'true'"
-                :title="isColumnDisallowed(col.id) ? FORBIDDEN_TRANSITION_HINT : undefined"
+                :title="isColumnDisallowed(col.id) ? t(FORBIDDEN_TRANSITION_HINT) : undefined"
                 class="flex h-full min-h-0 w-[268px] shrink-0 flex-col overflow-hidden rounded-lg border border-border/50 transition-all max-md:snap-start 2xl:w-[288px]"
                 :class="[
                   isColumnDisallowed(col.id) ? 'opacity-45 cursor-not-allowed bg-muted/40' : sprintMode ? 'bg-muted/40' : 'bg-muted/25',
@@ -3346,7 +3322,7 @@ onMounted(async () => {
                     data-test="board-col-stage-warning"
                     class="inline-flex shrink-0 items-center text-status-warning-icon"
                     :title="canManageBoard && !activeBoard?.closedAt
-                      ? `${columnStageMismatch(col.name, col.stage)!.message}. Исправить — в меню колонки «⋯» или в настройках проекта.`
+                      ? t('{v0}. Исправить — в меню колонки «⋯» или в настройках проекта.', { v0: columnStageMismatch(col.name, col.stage)!.message })
                       : `${columnStageMismatch(col.name, col.stage)!.message}.`"
                     :aria-label="columnStageMismatch(col.name, col.stage)!.message"
                   >
@@ -3357,20 +3333,20 @@ onMounted(async () => {
                     :class="wipState(col) === 'over' ? 'bg-[var(--tone-danger-bg)] font-semibold text-[var(--tone-danger-fg)]'
                       : wipState(col) === 'reached' ? 'bg-status-success-bg font-semibold text-status-success-fg'
                       : 'bg-muted text-muted-foreground'"
-                    :title="col.wipLimit != null ? `Предел одновременной работы: ${col.wipLimit}` : undefined"
+                    :title="col.wipLimit != null ? t('Предел одновременной работы: {v0}', { v0: col.wipLimit }) : undefined"
                   >{{ cardsOf(col.id).length }}<template v-if="col.wipLimit != null">/{{ col.wipLimit }}</template></span>
                   <!-- Закрытые задачи в рабочей колонке — ложная загрузка
                        (жучок №134). Их не двигаем, но и не прячем в счётчике. -->
                   <span
                     v-if="closedInOpenColumn(visibleCards, col) > 0"
                     class="text-xs tabular-nums text-muted-foreground"
-                    :title="`Из них закрыто по статусу: ${closedInOpenColumn(visibleCards, col)}. Это выполненные или отменённые задачи, которые лежат в рабочей колонке. Скрыть их — «Карточки» → «Выполненные и отменённые задачи».`"
-                  >закр. {{ closedInOpenColumn(visibleCards, col) }}</span>
+                    :title="t('Из них закрыто по статусу: {v0}. Это выполненные или отменённые задачи, которые лежат в рабочей колонке. Скрыть их — «Карточки» → «Выполненные и отменённые задачи».', { v0: closedInOpenColumn(visibleCards, col) })"
+                  >{{ t('закр.') }} {{ closedInOpenColumn(visibleCards, col) }}</span>
                   <span
                     v-if="pointsOf(col.id) > 0"
                     class="text-xs tabular-nums text-muted-foreground"
-                    title="Сумма оценок колонки"
-                  >{{ pointsOf(col.id) }} оч.</span>
+                    :title="t('Сумма оценок колонки')"
+                  >{{ pointsOf(col.id) }} {{ t('оч.') }}</span>
                   <DevExportMenu
                     v-if="activeBoard"
                     compact
@@ -3378,7 +3354,7 @@ onMounted(async () => {
                     :params="{ ...boardExportParams, columnId: col.id }"
                     :cards="cardsOf(col.id)"
                     :disabled="cardsLoading || cardsState !== 'ready'"
-                    :label="`Выгрузить колонку «${col.name}»`"
+                    :label="t('Выгрузить колонку «{v0}»', { v0: col.name })"
                     :fallback-name="`${activeBoard.name} — ${col.name}`"
                   />
                   <DropdownMenu v-if="canManageBoard">
@@ -3388,13 +3364,13 @@ onMounted(async () => {
                         variant="ghost"
                         size="icon-xs"
                         class="size-6 shrink-0 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-                        title="Настроить колонку"
+                        :title="t('Настроить колонку')"
                       >
                         <MoreHorizontal class="size-4" />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" class="w-56">
-                      <DropdownMenuLabel>Название</DropdownMenuLabel>
+                      <DropdownMenuLabel>{{ t('Название') }}</DropdownMenuLabel>
                       <div class="px-2 pb-2">
                         <input
                           type="text"
@@ -3404,12 +3380,10 @@ onMounted(async () => {
                           @keydown.enter.prevent="renameColumn(col.id, ($event.target as HTMLInputElement).value)"
                           @blur="renameColumn(col.id, ($event.target as HTMLInputElement).value)"
                         />
-                        <p class="mt-1 text-xs leading-snug text-muted-foreground">
-                          Или двойной щелчок по названию колонки на доске.
-                        </p>
+                        <p class="mt-1 text-xs leading-snug text-muted-foreground"> {{ t('Или двойной щелчок по названию колонки на доске.') }} </p>
                       </div>
                       <DropdownMenuSeparator />
-                      <DropdownMenuLabel>Цвет шапки</DropdownMenuLabel>
+                      <DropdownMenuLabel>{{ t('Цвет шапки') }}</DropdownMenuLabel>
                       <div class="grid grid-cols-7 gap-1 px-2 pb-2">
                         <Button
                           v-for="cc in COLUMN_COLORS"
@@ -3420,25 +3394,23 @@ onMounted(async () => {
                           class="size-6 rounded-full p-0 shadow-none transition-transform hover:scale-110 motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
                           :class="col.color === cc.value ? 'border-foreground hover:border-foreground' : 'border-border'"
                           :style="cc.value ? { backgroundColor: cc.value } : undefined"
-                          :title="cc.label"
+                          :title="t(cc.label)"
                           @click="setColumnColor(col.id, cc.value)"
                         >
                           <X v-if="!cc.value" class="size-3 text-muted-foreground" />
                         </Button>
                       </div>
                       <DropdownMenuSeparator />
-                      <DropdownMenuLabel>Что значит колонка</DropdownMenuLabel>
+                      <DropdownMenuLabel>{{ t('Что значит колонка') }}</DropdownMenuLabel>
                       <div class="px-2 pb-2">
                         <DevSelect
                           :model-value="col.stage"
-                          :options="COLUMN_STAGES"
-                          aria-label="Стадия колонки"
+                          :options="COLUMN_STAGES.map((s) => ({ ...s, label: t(s.label) }))"
+                          :aria-label="t('Стадия колонки')"
                           class="h-7 w-full rounded border-control bg-background px-2 text-xs shadow-none"
                           @update:model-value="(v) => setColumnStage(col.id, String(v))"
                         />
-                        <p class="mt-1 text-xs text-muted-foreground">
-                          Кружок «выполнить» ищет колонку со стадией «Готово», а не с таким названием.
-                        </p>
+                        <p class="mt-1 text-xs text-muted-foreground"> {{ t('Кружок «выполнить» ищет колонку со стадией «Готово», а не с таким названием.') }} </p>
                         <div
                           v-if="columnStageMismatch(col.name, col.stage)"
                           role="status"
@@ -3456,30 +3428,28 @@ onMounted(async () => {
                             data-test="board-col-menu-stage-fix"
                             class="mt-1.5 h-auto w-full whitespace-normal rounded border-status-warning-border bg-background/80 px-2 py-1 text-center text-xs font-medium text-status-warning-fg shadow-none hover:border-status-warning-border hover:bg-background"
                             @click="setColumnStage(col.id, columnStageMismatch(col.name, col.stage)!.expected)"
-                          >Поставить «{{ columnStageMismatch(col.name, col.stage)!.expectedLabel }}»</Button>
+                          >{{ t('Поставить «') }}{{ columnStageMismatch(col.name, col.stage)!.expectedLabel }}»</Button>
                         </div>
                       </div>
                       <DropdownMenuSeparator />
-                      <DropdownMenuLabel>Предел задач (WIP)</DropdownMenuLabel>
+                      <DropdownMenuLabel>{{ t('Предел задач (WIP)') }}</DropdownMenuLabel>
                       <div class="flex items-center gap-2 px-2 pb-2">
                         <input
                           type="number"
                           min="1"
                           class="h-7 w-20 rounded border border-control bg-background px-1.5 text-xs"
-                          placeholder="нет"
+                          :placeholder="t('нет')"
                           :value="col.wipLimit ?? ''"
                           @keydown.enter.prevent="setWipLimit(col.id, ($event.target as HTMLInputElement).value)"
                           @blur="setWipLimit(col.id, ($event.target as HTMLInputElement).value)"
                         />
-                        <span class="text-xs text-muted-foreground">пусто — без предела</span>
+                        <span class="text-xs text-muted-foreground">{{ t('пусто — без предела') }}</span>
                       </div>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem
                         class="text-destructive focus:text-destructive"
                         @click="removeColumn(col)"
-                      >
-                        Удалить колонку
-                      </DropdownMenuItem>
+                      > {{ t('Удалить колонку') }} </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </header>
@@ -3489,9 +3459,7 @@ onMounted(async () => {
                   v-if="isColumnDisallowed(col.id)"
                   data-test="column-transition-forbidden"
                   class="mx-2 mt-1 rounded border border-[var(--tone-danger-border)] bg-[var(--tone-danger-bg)] px-2 py-0.5 text-center text-xs font-medium text-[var(--tone-danger-fg)]"
-                >
-                  Переход запрещён
-                </div>
+                > {{ t('Переход запрещён') }} </div>
 
                 <!-- добавление сразу под шапкой, как в Weeek -->
                 <div class="flex items-center gap-1 px-1 py-1">
@@ -3518,7 +3486,7 @@ onMounted(async () => {
                       variant="ghost"
                       size="icon-xs"
                       class="size-6 shrink-0 rounded-md text-muted-foreground hover:bg-background hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                      title="Добавить существующую задачу"
+                      :title="t('Добавить существующую задачу')"
                     >
                       <Search class="size-3.5" />
                     </Button>
@@ -3563,20 +3531,20 @@ onMounted(async () => {
                         v-if="c.component"
                         data-test="card-component"
                         class="inline-flex items-center rounded border border-border/70 bg-muted/50 px-1 py-px text-xs font-medium text-muted-foreground"
-                        :title="`Компонент: ${c.component}`"
+                        :title="t('Компонент: {v0}', { v0: c.component })"
                       >{{ c.component }}</span>
                       <span
                         v-if="c.environment"
                         data-test="card-environment"
                         class="inline-flex items-center rounded border border-border/70 bg-muted/40 px-1 py-px text-xs text-muted-foreground"
-                        :title="`Окружение: ${c.environment}`"
+                        :title="t('Окружение: {v0}', { v0: c.environment })"
                       >{{ c.environment }}</span>
                       <span
                         v-if="c.discipline"
                         data-test="card-discipline"
                         class="inline-flex items-center rounded border px-1 py-px text-xs"
                         :class="DISCIPLINE_BADGE_CLASS"
-                        :title="`Направление: ${disciplineLabel(c.discipline)}`"
+                        :title="t('Направление: {v0}', { v0: disciplineLabel(c.discipline) })"
                       >{{ disciplineLabel(c.discipline) }}</span>
                       <Phone v-if="display.ttype && c.ttype === 'call'" class="size-3" />
                       <Users2 v-else-if="display.ttype && c.ttype === 'meet'" class="size-3" />
@@ -3585,10 +3553,10 @@ onMounted(async () => {
                       <span
                         v-if="statusBadge(c)"
                         class="rounded bg-muted px-1 py-px font-medium text-foreground/70"
-                        :title="`Задача в статусе «${statusBadge(c)}», а карточка — в колонке «${columnOf(c)?.name ?? ''}». Колонку доска сама не меняет.`"
+                        :title="t('Задача в статусе «{v0}», а карточка — в колонке «{v1}». Колонку доска сама не меняет.', { v0: statusBadge(c), v1: columnOf(c)?.name ?? '' })"
                       >{{ statusBadge(c) }}</span>
                       <span v-if="display.overdue && !isDoneCard(c) && overdueDays(c.dueAt) > 0" data-test="card-overdue" class="font-semibold text-destructive">
-                        {{ overdueDays(c.dueAt) }} {{ plural(overdueDays(c.dueAt), 'день', 'дня', 'дней') }}
+                        {{ overdueDays(c.dueAt) }} {{ tp(overdueDays(c.dueAt), ['день', 'дня', 'дней'], ['day', 'days']) }}
                       </span>
                       <!-- Открыт этот же спринт — его название на каждой карточке лишнее, остаётся кнопка «сменить». -->
                       <Button
@@ -3598,8 +3566,8 @@ onMounted(async () => {
                         size="icon-xs"
                         data-test="card-sprint-change"
                         class="size-6 shrink-0 rounded text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                        :aria-label="`Спринт: ${selectedSprint.name}. Сменить`"
-                        :title="`Спринт: ${selectedSprint.name}. Сменить`"
+                        :aria-label="t('Спринт: {v0}. Сменить', { v0: selectedSprint.name })"
+                        :title="t('Спринт: {v0}. Сменить', { v0: selectedSprint.name })"
                         @click.stop="canMoveCard(c) ? sprintsBarRef?.openAssignForCard(c.id) : undefined"
                       ><CalendarRange class="size-3.5" /></Button>
                       <Button
@@ -3612,7 +3580,7 @@ onMounted(async () => {
                         :class="cardOpenSprintById.get(c.id)?.state === 'active'
                           ? 'border-status-success-border bg-status-success-bg text-status-success-fg hover:border-status-success-border hover:bg-status-success-bg'
                           : 'border-border/70 bg-muted/60 text-muted-foreground hover:text-foreground'"
-                        :title="`Спринт: ${cardOpenSprintById.get(c.id)?.name}`"
+                        :title="t('Спринт: {v0}', { v0: cardOpenSprintById.get(c.id)?.name })"
                         @click.stop="canMoveCard(c) ? sprintsBarRef?.openAssignForCard(c.id) : undefined"
                       ><span class="truncate">{{ cardOpenSprintById.get(c.id)?.name }}</span></Button>
                       <!-- Видны под курсором и с клавиатуры поверх угла карточки: в строке они держали
@@ -3628,15 +3596,15 @@ onMounted(async () => {
                           size="xs"
                           data-test="card-sprint-assign"
                           class="h-auto min-h-6 rounded border-dashed border-control bg-transparent px-1.5 py-0 text-xs font-normal text-muted-foreground shadow-none hover:border-primary hover:text-foreground"
-                          title="Включить задачу в спринт"
+                          :title="t('Включить задачу в спринт')"
                           @click.stop="sprintsBarRef?.openAssignForCard(c.id)"
-                        >В спринт</Button>
+                        >{{ t('В спринт') }}</Button>
                         <Button
                           type="button"
                           variant="ghost"
                           size="icon-xs"
                           class="size-6 shrink-0 rounded text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                          title="Снять с доски" aria-label="Снять с доски"
+                          :title="t('Снять с доски')" :aria-label="t('Снять с доски')"
                           @click.stop="removeCard(c)"
                         >
                           <X class="size-3.5" />
@@ -3676,7 +3644,7 @@ onMounted(async () => {
                         :model-value="c.estimate ?? null"
                         :options="activeEstimateSelectOptions"
                         default-open
-                        aria-label="Оценка карточки"
+                        :aria-label="t('Оценка карточки')"
                         data-test="card-estimate-select"
                         class="h-6 w-auto min-w-14 border-primary bg-background px-1.5 text-xs shadow-none"
                         @click.stop
@@ -3687,7 +3655,7 @@ onMounted(async () => {
                         v-else-if="editingEstimate === c.id"
                         v-model="estimateInput"
                         class="w-12 rounded border border-primary bg-background px-1 text-xs outline-none"
-                        placeholder="очки"
+                        :placeholder="t('очки')"
                         @click.stop
                         @keydown.enter.prevent="saveEstimate(c)"
                         @keydown.esc.prevent="editingEstimate = null"
@@ -3710,12 +3678,12 @@ onMounted(async () => {
                         size="icon-xs"
                         class="group size-6 shrink-0 rounded-full hover:bg-muted/60"
                         :title="activeBoard?.closedAt
-                          ? 'Спринт закрыт — задачу выполняют в её карточке'
+                          ? t('Спринт закрыт — задачу выполняют в её карточке')
                           : c.canChange === false
-                            ? 'Вы наблюдатель этой задачи — менять её нельзя'
+                            ? t('Вы наблюдатель этой задачи — менять её нельзя')
                             : isDoneCard(c)
-                              ? `${statusBadge(c) ?? 'Выполнена'} — щёлкните, чтобы вернуть в работу`
-                              : 'Выполнить задачу'"
+                              ? t('{v0} — щёлкните, чтобы вернуть в работу', { v0: statusBadge(c) ?? t('Выполнена') })
+                              : t('Выполнить задачу')"
                         @click.stop="!canMoveCard(c)
                           ? undefined
                           : isDoneCard(c) ? uncompleteCard(c) : completeCard(c)"
@@ -3727,18 +3695,18 @@ onMounted(async () => {
 
                     <!-- Что требует внимания — под исполнителем, как в макете «Спринта». -->
                     <div v-if="hasSignals(c)" class="mt-1.5 flex flex-wrap items-center gap-1" data-test="card-signals">
-                      <DevTag small v-if="c.frozen && display.priority" tone="info" title="Задача на паузе" data-test="card-frozen-badge">заморожена</DevTag>
+                      <DevTag small v-if="c.frozen && display.priority" tone="info" :title="t('Задача на паузе')" data-test="card-frozen-badge">{{ t('заморожена') }}</DevTag>
                       <DevTag small v-if="(c.blockedByCount ?? 0) > 0" tone="danger" data-test="card-blocked-badge" :title="blockedBadgeTitle(c)">{{ blockedBadgeLabel(c) }}</DevTag>
                       <DevTag small v-if="hasCrossProjectBlocker(c)" tone="warning" data-test="card-cross-project-blocker-badge" :title="crossProjectBlockerTitle(c)">{{ crossProjectBlockerLabel(c) }}</DevTag>
                       <DevTag small
                         v-if="(c.blockingCount ?? 0) > 0" tone="warning" data-test="card-blocking-badge"
-                        :title="`Блокирует открытых задач: ${c.blockingCount}`"
-                      >Блокирует {{ c.blockingCount }}</DevTag>
-                      <DevTag small v-if="isLate(c)" tone="neutral" data-test="card-late-badge" :title="lateBadgeTooltip(lateDetailsById.get(c.id))">вне плана</DevTag>
+                        :title="t('Блокирует открытых задач: {v0}', { v0: c.blockingCount })"
+                      >{{ t('Блокирует') }} {{ c.blockingCount }}</DevTag>
+                      <DevTag small v-if="isLate(c)" tone="neutral" data-test="card-late-badge" :title="lateBadgeTooltip(lateDetailsById.get(c.id))">{{ t('вне плана') }}</DevTag>
                       <DevTag small
                         v-if="returnsOf(c) > 0" tone="danger" data-test="card-returned-badge"
-                        :title="`Задачу возвращали с проверки или из закрытых: ${returnsOf(c)} ${plural(returnsOf(c), 'раз', 'раза', 'раз')}`"
-                      >возврат {{ returnsOf(c) }}</DevTag>
+                        :title="t('Задачу возвращали с проверки или из закрытых: {v0} {v1}', { v0: returnsOf(c), v1: tp(returnsOf(c), ['раз', 'раза', 'раз'], ['time', 'times']) })"
+                      >{{ t('возврат') }} {{ returnsOf(c) }}</DevTag>
                       <DevTag small v-if="missedOf(c) > 0" tone="warning" data-test="card-missed-badge" :title="missedHint(missedOf(c))">{{ missedText(missedOf(c)) }}</DevTag>
                       <DevTag small
                         v-if="cardSlaById.get(c.id)" :tone="cardSlaById.get(c.id)!.tone" data-test="sla-risk-badge" :title="cardSlaById.get(c.id)?.title"
@@ -3767,7 +3735,7 @@ onMounted(async () => {
                           variant="ghost"
                           size="icon-xs"
                           class="group -my-1 -ml-1 size-6 shrink-0 rounded-full hover:bg-muted/60 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                          :title="sub.done ? 'Выполнена' : 'Выполнить подзадачу'"
+                          :title="sub.done ? t('Выполнена') : t('Выполнить подзадачу')"
                           @click.stop="completeSubtask(sub)"
                         >
                           <CheckCircle2 v-if="sub.done" class="size-3.5 text-status-success-fg" />
@@ -3811,7 +3779,7 @@ onMounted(async () => {
                     v-if="cardsOf(col.id).length === 0 && cardsState !== 'error'"
                     class="px-2 py-4 text-center text-xs text-muted-foreground"
                   >
-                    {{ cardsState === 'ready' ? 'пусто' : 'Загружаем…' }}
+                    {{ cardsState === 'ready' ? t('пусто') : t('Загружаем…') }}
                   </p>
                 </div>
               </section>
@@ -3823,7 +3791,7 @@ onMounted(async () => {
                   ref="newColumnInput"
                   v-model="newColumnName"
                   class="w-full rounded-md border border-primary bg-background px-2.5 py-1.5 text-sm outline-none"
-                  placeholder="Название колонки"
+                  :placeholder="t('Название колонки')"
                   @keydown.enter.prevent="addColumn()"
                   @keydown.esc.prevent="addingColumn = false"
                   @blur="addColumn()"
@@ -3835,7 +3803,7 @@ onMounted(async () => {
                   size="sm"
                   class="h-auto w-full justify-start rounded-md border-dashed border-border bg-transparent px-2.5 py-1.5 text-left text-sm font-normal text-muted-foreground shadow-none hover:bg-row-hover hover:text-foreground motion-safe:active:translate-y-0"
                   @click="addingColumn = true"
-                >+ Добавить колонку</Button>
+                >{{ t('+ Добавить колонку') }}</Button>
               </div>
             </div>
 
@@ -3868,25 +3836,22 @@ onMounted(async () => {
 
     <Dialog :open="pendingTransition !== null" @update:open="(v) => { if (!v) { pendingTransition = null; transitionComment = ''; } }">
       <DialogContent class="sm:max-w-md">
-        <DialogHeader><DialogTitle>Комментарий к переходу</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{{ t('Комментарий к переходу') }}</DialogTitle></DialogHeader>
         <div class="space-y-2 text-sm" data-test="transition-comment-dialog">
-          <p class="text-muted-foreground">
-            Для переноса «<span class="font-medium text-foreground">{{ pendingTransition?.cardTitle }}</span>»
-            в «<span class="font-medium text-foreground">{{ pendingTransition?.columnName }}</span>» требуется комментарий.
-          </p>
+          <p class="text-muted-foreground"> {{ t('Для переноса «') }}<span class="font-medium text-foreground">{{ pendingTransition?.cardTitle }}</span>{{ t('» в «') }}<span class="font-medium text-foreground">{{ pendingTransition?.columnName }}</span>{{ t('» требуется комментарий.') }} </p>
           <textarea
             v-model="transitionComment"
             rows="3"
             autofocus
             data-test="transition-comment-input"
             class="w-full rounded-md border border-control bg-background px-2.5 py-2 text-sm outline-none placeholder:text-muted-foreground focus:border-primary"
-            placeholder="Укажите комментарий перехода…"
+            :placeholder="t('Укажите комментарий перехода…')"
             @keydown.meta.enter.prevent="confirmTransitionComment()"
             @keydown.ctrl.enter.prevent="confirmTransitionComment()"
           ></textarea>
         </div>
         <DialogFooter>
-          <Button type="button" variant="ghost" size="default" @click="pendingTransition = null; transitionComment = ''">Отмена</Button>
+          <Button type="button" variant="ghost" size="default" @click="pendingTransition = null; transitionComment = ''">{{ t('Отмена') }}</Button>
           <Button
             type="button"
             variant="default"
@@ -3894,28 +3859,21 @@ onMounted(async () => {
             data-test="transition-comment-submit"
             :disabled="!transitionComment.trim()"
             @click="confirmTransitionComment()"
-          >Перенести</Button>
+          >{{ t('Перенести') }}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
 
     <Dialog :open="archiveConfirm !== null" @update:open="(v) => { if (!v) archiveConfirm = null; }">
       <DialogContent class="sm:max-w-md">
-        <DialogHeader><DialogTitle>Перенести «{{ archiveConfirm?.name }}» в архив</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{{ t('Перенести «') }}{{ archiveConfirm?.name }}{{ t('» в архив') }}</DialogTitle></DialogHeader>
         <div class="space-y-2 text-sm">
-          <p>
-            Закроются доски: <b>{{ archiveConfirm?.boards }}</b>.
-            Задачи на них — <b>{{ archiveConfirm?.tasks }}</b> — и все их подзадачи
-            получат статус «Отменена».
-          </p>
-          <p class="text-xs text-muted-foreground">
-            Действие массовое: каждая смена статуса попадёт в историю задач.
-            Вернуть можно только вручную.
-          </p>
+          <p> {{ t('Закроются доски:') }} <b>{{ archiveConfirm?.boards }}</b>{{ t('. Задачи на них —') }} <b>{{ archiveConfirm?.tasks }}</b> {{ t('— и все их подзадачи получат статус «Отменена».') }} </p>
+          <p class="text-xs text-muted-foreground"> {{ t('Действие массовое: каждая смена статуса попадёт в историю задач. Вернуть можно только вручную.') }} </p>
         </div>
         <DialogFooter>
-          <Button type="button" variant="ghost" size="default" @click="archiveConfirm = null">Отмена</Button>
-          <Button type="button" variant="destructive" size="default" @click="confirmArchive">В архив</Button>
+          <Button type="button" variant="ghost" size="default" @click="archiveConfirm = null">{{ t('Отмена') }}</Button>
+          <Button type="button" variant="destructive" size="default" @click="confirmArchive">{{ t('В архив') }}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

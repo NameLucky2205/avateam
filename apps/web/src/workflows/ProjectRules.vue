@@ -5,13 +5,14 @@ import { confirmAction } from '@/lib/action-help';
 import { Button } from '@/components/ui/button';
 import RunsList from './RunsList.vue';
 import type { WorkflowRun } from './workflow-types';
+import { t } from '@/i18n';
 
 const props = defineProps<{ projectId: number }>();
-const fields = { priority: 'Приоритет', severity: 'Критичность', component: 'Компонент', environment: 'Окружение' };
-const events = { created: 'Задача создана', field_changed: 'Изменилось поле', schedule: 'По расписанию' };
-const actions = { set_field: 'Изменить поле', create_record: 'Создать задачу', notify: 'Уведомить меня', http_request: 'Вызвать вебхук' };
+const fields = { priority: t('Приоритет'), severity: t('Критичность'), component: t('Компонент'), environment: t('Окружение') };
+const events = { created: t('Задача создана'), field_changed: t('Изменилось поле'), schedule: t('По расписанию') };
+const actions = { set_field: t('Изменить поле'), create_record: t('Создать задачу'), notify: t('Уведомить меня'), http_request: t('Вызвать вебхук') };
 const schedules: Record<string, string> = {
-  '1h': 'Каждый час', '0 9 * * *': 'Каждый день в 9:00', '0 9 * * 1-5': 'По будням в 9:00', '0 9 * * 1': 'По понедельникам в 9:00',
+  '1h': t('Каждый час'), '0 9 * * *': t('Каждый день в 9:00'), '0 9 * * 1-5': t('По будням в 9:00'), '0 9 * * 1': t('По понедельникам в 9:00'),
 };
 type Field = keyof typeof fields;
 type Rule = {
@@ -47,7 +48,7 @@ async function request(action: () => Promise<void>): Promise<void> {
   if (busy.value) return;
   busy.value = true; error.value = '';
   try { await action(); }
-  catch (e) { error.value = e instanceof Error ? e.message : 'Не удалось выполнить запрос'; }
+  catch (e) { error.value = e instanceof Error ? e.message : t('Не удалось выполнить запрос'); }
   finally { busy.value = false; }
 }
 
@@ -91,8 +92,8 @@ function save(): void {
 }
 
 async function remove(rule: Rule): Promise<void> {
-  if (!await confirmAction(`Удалить правило «${rule.name}»?`, {
-    effect: 'Удалится и журнал срабатываний.', scope: 'Только это правило проекта.', undo: 'Восстановить правило нельзя.',
+  if (!await confirmAction(t('Удалить правило «{v0}»?', { v0: rule.name }), {
+    effect: t('Удалится и журнал срабатываний.'), scope: t('Только это правило проекта.'), undo: t('Восстановить правило нельзя.'),
   })) return;
   await request(async () => {
     await req(endpoint(`/${rule.id}`), { method: 'DELETE' });
@@ -103,84 +104,78 @@ async function remove(rule: Rule): Promise<void> {
 
 <template>
   <div class="space-y-3 text-sm" data-test="project-rules">
-    <p class="text-xs text-muted-foreground">Мои правила действуют на всех досках проекта. Действия выполняются с моими правами.</p>
+    <p class="text-xs text-muted-foreground">{{ t('Мои правила действуют на всех досках проекта. Действия выполняются с моими правами.') }}</p>
     <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
-    <p v-if="busy" role="status" class="text-muted-foreground">Загрузка…</p>
+    <p v-if="busy" role="status" class="text-muted-foreground">{{ t('Загрузка…') }}</p>
     <template v-if="journal">
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <h3 class="font-medium">Срабатывания · {{ journal.name }}</h3>
-        <Button size="sm" variant="outline" :disabled="busy" @click="openRuns(journal)">Обновить</Button>
+        <h3 class="font-medium">{{ t('Срабатывания ·') }} {{ journal.name }}</h3>
+        <Button size="sm" variant="outline" :disabled="busy" @click="openRuns(journal)">{{ t('Обновить') }}</Button>
       </div>
       <RunsList :runs="runs" :loading="busy" />
-      <Button v-if="runs.length < total" size="sm" variant="outline" :disabled="busy" @click="openRuns(journal, true)">Ещё</Button>
-      <Button size="sm" variant="ghost" :disabled="busy" @click="back">К правилам</Button>
+      <Button v-if="runs.length < total" size="sm" variant="outline" :disabled="busy" @click="openRuns(journal, true)">{{ t('Ещё') }}</Button>
+      <Button size="sm" variant="ghost" :disabled="busy" @click="back">{{ t('К правилам') }}</Button>
     </template>
     <form v-else-if="draft" class="space-y-3" @submit.prevent="save">
       <fieldset :disabled="busy" class="space-y-3">
-        <label>Название правила<input v-model.trim="draft.name" maxlength="200" required /></label>
-        <label>Когда
-          <select v-model="draft.event" data-test="project-rule-event">
+        <label>{{ t('Название правила') }}<input v-model.trim="draft.name" maxlength="200" required /></label>
+        <label>{{ t('Когда') }} <select v-model="draft.event" data-test="project-rule-event">
             <option v-for="(label, key) in events" :key="key" :value="key">{{ label }}</option>
           </select>
         </label>
-        <label v-if="draft.event === 'field_changed'">Поле задачи
-          <select v-model="draft.fieldKey">
+        <label v-if="draft.event === 'field_changed'">{{ t('Поле задачи') }} <select v-model="draft.fieldKey">
             <option v-for="(label, key) in fields" :key="key" :value="key">{{ label }}</option>
           </select>
         </label>
-        <label v-if="draft.event === 'schedule'">Расписание в часовом поясе компании
-          <select v-model="draft.cron">
+        <label v-if="draft.event === 'schedule'">{{ t('Расписание в часовом поясе компании') }} <select v-model="draft.cron">
             <option v-if="!schedules[draft.cron]" :value="draft.cron">{{ draft.cron }}</option>
             <option v-for="(label, key) in schedules" :key="key" :value="key">{{ label }}</option>
           </select>
         </label>
-        <label>Что сделать
-          <select v-model="draft.action" data-test="project-rule-action">
+        <label>{{ t('Что сделать') }} <select v-model="draft.action" data-test="project-rule-action">
             <option v-for="(label, key) in actions" :key="key" :value="key">{{ label }}</option>
           </select>
         </label>
         <template v-if="draft.action === 'set_field'">
-          <label v-if="draft.event === 'schedule'">Номер задачи проекта<input v-model.number="draft.targetTaskId" type="number" min="1" required /></label>
-          <label>Какое поле изменить
-            <select v-model="draft.field" @change="draft.value = draft.field === 'priority' ? '2' : draft.field === 'severity' ? 'P2' : ''">
+          <label v-if="draft.event === 'schedule'">{{ t('Номер задачи проекта') }}<input v-model.number="draft.targetTaskId" type="number" min="1" required /></label>
+          <label>{{ t('Какое поле изменить') }} <select v-model="draft.field" @change="draft.value = draft.field === 'priority' ? '2' : draft.field === 'severity' ? 'P2' : ''">
               <option v-for="(label, key) in fields" :key="key" :value="key">{{ label }}</option>
             </select>
           </label>
-          <label>Новое значение
-            <select v-if="draft.field === 'priority' || draft.field === 'severity'" v-model="draft.value">
+          <label>{{ t('Новое значение') }} <select v-if="draft.field === 'priority' || draft.field === 'severity'" v-model="draft.value">
               <option v-for="choice in draft.field === 'priority' ? ['1', '2', '3'] : ['P0', 'P1', 'P2', 'P3']" :key="choice">{{ choice }}</option>
             </select>
             <input v-else v-model.trim="draft.value" maxlength="100" required />
           </label>
         </template>
         <template v-else-if="draft.action === 'create_record'">
-          <label>Название новой задачи для меня<input v-model.trim="draft.title" maxlength="300" required /></label>
-          <label>Срок в днях с момента запуска<input v-model.number="draft.dueInDays" type="number" min="1" max="365" required /></label>
+          <label>{{ t('Название новой задачи для меня') }}<input v-model.trim="draft.title" maxlength="300" required /></label>
+          <label>{{ t('Срок в днях с момента запуска') }}<input v-model.number="draft.dueInDays" type="number" min="1" max="365" required /></label>
         </template>
-        <label v-else-if="draft.action === 'notify'">Текст уведомления<input v-model.trim="draft.text" maxlength="500" required /></label>
+        <label v-else-if="draft.action === 'notify'">{{ t('Текст уведомления') }}<input v-model.trim="draft.text" maxlength="500" required /></label>
         <template v-else>
-          <label>HTTPS-адрес вебхука<input v-model.trim="draft.url" type="url" required maxlength="2000" /></label>
-          <p class="text-xs text-muted-foreground">POST отправит тип события, номер проекта и номер задачи, если он есть.</p>
+          <label>{{ t('HTTPS-адрес вебхука') }}<input v-model.trim="draft.url" type="url" required maxlength="2000" /></label>
+          <p class="text-xs text-muted-foreground">{{ t('POST отправит тип события, номер проекта и номер задачи, если он есть.') }}</p>
         </template>
-        <label class="inline-flex items-center gap-2"><input v-model="draft.active" type="checkbox" />Правило включено</label>
+        <label class="inline-flex items-center gap-2"><input v-model="draft.active" type="checkbox" />{{ t('Правило включено') }}</label>
         <div class="flex flex-wrap gap-2">
-          <Button type="submit" :disabled="busy || !draft.name">Сохранить правило</Button>
-          <Button type="button" variant="ghost" :disabled="busy" @click="back">Отмена</Button>
+          <Button type="submit" :disabled="busy || !draft.name">{{ t('Сохранить правило') }}</Button>
+          <Button type="button" variant="ghost" :disabled="busy" @click="back">{{ t('Отмена') }}</Button>
         </div>
       </fieldset>
     </form>
     <template v-else>
-      <Button size="sm" :disabled="busy" @click="draft = draftOf()">Новое правило</Button>
-      <p v-if="!busy && !error && !list.length" class="text-muted-foreground">В этом проекте у вас пока нет правил.</p>
+      <Button size="sm" :disabled="busy" @click="draft = draftOf()">{{ t('Новое правило') }}</Button>
+      <p v-if="!busy && !error && !list.length" class="text-muted-foreground">{{ t('В этом проекте у вас пока нет правил.') }}</p>
       <article v-for="rule in list" :key="rule.id" class="space-y-2 rounded-md border p-3">
-        <h3 class="break-words font-medium">{{ rule.name }} · {{ rule.active ? 'Включено' : 'Отключено' }}</h3>
+        <h3 class="break-words font-medium">{{ rule.name }} · {{ rule.active ? t('Включено') : t('Отключено') }}</h3>
         <p v-if="rule.steps[0]" class="text-xs text-muted-foreground">
-          {{ rule.trigger.event ? events[rule.trigger.event] : 'По расписанию' }} → {{ actions[rule.steps[0].type] }}
+          {{ rule.trigger.event ? events[rule.trigger.event] : t('По расписанию') }} → {{ actions[rule.steps[0].type] }}
         </p>
         <div class="flex flex-wrap gap-1">
-          <Button size="sm" :disabled="busy" variant="outline" @click="openRuns(rule)">Журнал</Button>
-          <Button size="sm" :disabled="busy" variant="ghost" @click="draft = draftOf(rule)">Изменить</Button>
-          <Button size="sm" :disabled="busy" variant="ghost" @click="remove(rule)">Удалить</Button>
+          <Button size="sm" :disabled="busy" variant="outline" @click="openRuns(rule)">{{ t('Журнал') }}</Button>
+          <Button size="sm" :disabled="busy" variant="ghost" @click="draft = draftOf(rule)">{{ t('Изменить') }}</Button>
+          <Button size="sm" :disabled="busy" variant="ghost" @click="remove(rule)">{{ t('Удалить') }}</Button>
         </div>
       </article>
     </template>

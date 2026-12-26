@@ -220,8 +220,8 @@ describe('UX-06/07/09/24 structural checks: header labels and unified focus-ring
     const header = appVue.slice(headerStart, headerEnd);
 
     expect(header).not.toContain('AI Ask');
-    expect(header).toContain('aria-label="Спросить ИИ"');
-    expect(header).toContain('title="Спросить ИИ"');
+    expect(header).toMatch(/:?aria-label="(?:t\(')?Спросить ИИ(?:'\))?"/);
+    expect(header).toMatch(/:?title="(?:t\(')?Спросить ИИ(?:'\))?"/);
     expect(header).toContain('xl:inline-flex');
     expect(header).toContain('Сообщить о проблеме');
   });

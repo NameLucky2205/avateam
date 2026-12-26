@@ -9,6 +9,7 @@ import { isDueOverdue, priorityFill } from './board-colors';
 import { boardNumberTitle } from './board-cards';
 import { dayWithYear } from './dev-dates';
 import { useReportLoad } from './report-load';
+import { t } from '@/i18n';
 
 const emit = defineEmits<{ 'open-record': [id: number] }>();
 const { data: developer, loading, error, load } = useReportLoad(() => api.boards.developerReport());
@@ -29,7 +30,7 @@ onMounted(load);
 </script>
 
 <template>
-  <ReportBlock title="На мне" data-test="report-mine">
+  <ReportBlock :title="t('На мне')" data-test="report-mine">
     <template #actions>
       <DevExportMenu endpoint="/api/dev/export/tasks" :params="{ scope: 'mine' }" :cards="cards" :disabled="loading || !!error" fallback-name="Мои задачи" compact />
     </template>
@@ -37,17 +38,14 @@ onMounted(load);
       <ReportLoadState :loading="loading" :error="error" @retry="load" />
       <template v-if="!loading && !error">
         <div v-if="developer" class="flex flex-wrap gap-x-4 gap-y-1 text-sm">
-          <span><b>{{ developer.points }}</b> очков на мне</span>
-          <span><b>{{ developer.inProgress }}</b> в работе</span>
+          <span><b>{{ developer.points }}</b> {{ t('очков на мне') }}</span>
+          <span><b>{{ developer.inProgress }}</b> {{ t('в работе') }}</span>
           <span :class="developer.overdue > 0 ? 'text-destructive' : ''">
-            <b>{{ developer.overdue }}</b> просрочено
-          </span>
-          <span class="text-muted-foreground">закрыто за 30 дней: {{ developer.closedLast30 }}</span>
+            <b>{{ developer.overdue }}</b> {{ t('просрочено') }} </span>
+          <span class="text-muted-foreground">{{ t('закрыто за 30 дней:') }} {{ developer.closedLast30 }}</span>
         </div>
 
-        <div v-if="cards.length === 0" class="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground">
-          На вас сейчас ничего не назначено на открытых досках
-        </div>
+        <div v-if="cards.length === 0" class="rounded-md border border-dashed border-border p-6 text-center text-sm text-muted-foreground"> {{ t('На вас сейчас ничего не назначено на открытых досках') }} </div>
 
         <ul v-else class="divide-y divide-border rounded-lg border border-border">
           <li
@@ -70,7 +68,7 @@ onMounted(load);
                 {{ c.boardName }} · {{ c.columnName }}
               </span>
             </span>
-            <span v-if="c.estimate != null" class="shrink-0 text-xs tabular-nums">{{ c.estimate }} оч.</span>
+            <span v-if="c.estimate != null" class="shrink-0 text-xs tabular-nums">{{ c.estimate }} {{ t('оч.') }}</span>
             <span v-if="c.dueAt" class="shrink-0 text-xs" :class="overdueClass(c.dueAt, c.stage)">
               {{ dayWithYear(c.dueAt) }}
             </span>

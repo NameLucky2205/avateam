@@ -21,6 +21,7 @@ import {
   asObject, optionalBoolean, optionalEnum, optionalId, optionalIdList, optionalIsoDate, optionalLimit,
   optionalString, requireId, InvalidToolArgs, NOT_FOUND, type McpTool,
 } from './args.js';
+import { t } from '@avateam/shared';
 
 const MAX_IDS = 1000;
 const LIST_DEFAULT = 30;
@@ -48,7 +49,7 @@ export const CRITERIA_PROPERTIES: Record<string, unknown> = {
 /** Разобрать условия отбора из аргументов. */
 export function parseCriteria(obj: Record<string, unknown>): MessageCriteria {
   const ids = optionalIdList(obj, 'ids');
-  if (ids && ids.length > MAX_IDS) throw new InvalidToolArgs(`Не больше ${MAX_IDS} id за вызов`);
+  if (ids && ids.length > MAX_IDS) throw new InvalidToolArgs(t('Не больше {v0} id за вызов', { v0: MAX_IDS }));
   const c: MessageCriteria = {
     mailboxId: optionalId(obj, 'mailboxId'),
     folder: optionalEnum(obj, 'folder', AGENT_FOLDERS),

@@ -1,6 +1,7 @@
 /** Проверка полного списка до первой записи: API, создание и MCP одинаковы. */
 import { pool } from './db.js';
 import type { AssigneeRole } from './record-roles.js';
+import { t } from '@avateam/shared';
 
 /**
  * Служебная учётка из миграции 0193. Вид после миграции меняется, поэтому
@@ -22,9 +23,9 @@ export async function assertAssignableUsers(
   );
   const found = new Map(rows.map((row) => [Number(row.id), row.status]));
   const missing = ids.filter((id) => !found.has(id));
-  if (missing.length) throw Object.assign(new Error(`Сотрудник не найден: ${missing.join(', ')}`), { status: 400 });
+  if (missing.length) throw Object.assign(new Error(t('Сотрудник не найден: {v0}', { v0: missing.join(', ') })), { status: 400 });
   const blocked = ids.filter((id) => found.get(id) === 'blocked');
-  if (blocked.length) throw Object.assign(new Error(`Сотрудник заблокирован — назначить нельзя: ${blocked.join(', ')}`), { status: 400 });
+  if (blocked.length) throw Object.assign(new Error(t('Сотрудник заблокирован — назначить нельзя: {v0}', { v0: blocked.join(', ') })), { status: 400 });
   if (role === 'assignee' && rows.some((row) => row.canBeAssignee === false && !current.includes(Number(row.id)))) {
     throw Object.assign(new Error('Служебную учётную запись нельзя назначить исполнителем'), { status: 400 });
   }

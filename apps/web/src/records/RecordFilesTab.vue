@@ -27,6 +27,7 @@ import { attachmentOrigin, canManageAttachment, findSameName } from './attachmen
 import { browseAttachments, previewKind, type AttachmentGrouping } from './attachment-browser';
 import AttachmentThumbnail from './AttachmentThumbnail.vue';
 import { ImageMarkupDialog, useImageMarkup } from './use-image-markup';
+import { t, intlLocale } from '@/i18n';
 
 const props = defineProps<{
   recordId: number;
@@ -73,7 +74,7 @@ async function load(recordId: number): Promise<void> {
     if (request === loadGeneration) attachments.value = loaded;
   } catch (e) {
     if (request !== loadGeneration) return;
-    error.value = e instanceof Error ? e.message : 'Не удалось загрузить файлы';
+    error.value = e instanceof Error ? e.message : t('Не удалось загрузить файлы');
     attachments.value = [];
   } finally {
     if (request === loadGeneration) loading.value = false;
@@ -107,7 +108,7 @@ async function compare(att: RecordAttachment): Promise<void> {
     comparison.value = await templatesApi.compare(props.recordId, att.id);
     diffOpen.value = true;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сверить файл');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сверить файл'));
   } finally { busyId.value = null; }
 }
 
@@ -119,28 +120,28 @@ async function compare(att: RecordAttachment): Promise<void> {
  */
 async function makeTemplate(att: RecordAttachment): Promise<void> {
   const name = await openPromptDialog({
-    title: 'Новый шаблон договора',
-    message: 'Название шаблона договора:',
+    title: t('Новый шаблон договора'),
+    message: t('Название шаблона договора:'),
     defaultValue: att.filename.replace(/\.docx$/i, ''),
     required: true,
-    confirmLabel: 'Продолжить',
+    confirmLabel: t('Продолжить'),
   });
   if (name == null || !name.trim()) return;
-  if (!(await confirmAction(`Сделать шаблоном «${name.trim()}»?`, {
-    effect: 'Текст файла станет виден всем сотрудникам: по шаблону сможет формировать договоры любой, кто правит записи этого типа.',
-    scope: 'Копия файла в шаблонах договоров. Вложение и запись не меняются; исходный файл шаблона скачивает только администратор.',
-    undo: `Выключите шаблон в «${TEMPLATES_SETTINGS}».`,
+  if (!(await confirmAction(t('Сделать шаблоном «{v0}»?', { v0: name.trim() }), {
+    effect: t('Текст файла станет виден всем сотрудникам: по шаблону сможет формировать договоры любой, кто правит записи этого типа.'),
+    scope: t('Копия файла в шаблонах договоров. Вложение и запись не меняются; исходный файл шаблона скачивает только администратор.'),
+    undo: t('Выключите шаблон в «{v0}».', { v0: TEMPLATES_SETTINGS }),
   }))) return;
   busyId.value = att.id;
   try {
     const template = await templatesApi.fromAttachment(att.id, name.trim(), props.objectTypeKey ?? null);
     const fieldCount = template.current?.fields.length ?? 0;
     toast.success(fieldCount
-      ? `Шаблон «${template.name}» создан, полей для подстановки: ${fieldCount}`
-      : `Шаблон «${template.name}» создан, но полей в нём нет — договор по нему будет копией файла. `
-        + 'Вставьте поля {{…}} в файл и загрузите новую версию в настройках шаблонов.');
+      ? t('Шаблон «{v0}» создан, полей для подстановки: {v1}', { v0: template.name, v1: fieldCount })
+      : t('Шаблон «{v0}» создан, но полей в нём нет — договор по нему будет копией файла. ', { v0: template.name })
+        + t('Вставьте поля {{…}} в файл и загрузите новую версию в настройках шаблонов.'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сделать шаблон');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сделать шаблон'));
   } finally { busyId.value = null; }
 }
 
@@ -233,7 +234,7 @@ async function uploadFiles(files: FileList | File[] | null, revision?: RecordAtt
     }
   } catch (e) {
     if (!request.signal.aborted && recordId === props.recordId) {
-      error.value = e instanceof Error ? e.message : 'Не удалось загрузить файл';
+      error.value = e instanceof Error ? e.message : t('Не удалось загрузить файл');
     }
   } finally {
     controller = null;
@@ -268,28 +269,28 @@ async function saveRename(att: RecordAttachment): Promise<void> {
   try {
     const res = await api.renameRecordAttachment(props.recordId, att.id, name, att.version);
     attachments.value = attachments.value.map((a) => (a.id === att.id ? { ...a, filename: res.filename } : a));
-    toast.success('Файл переименован');
+    toast.success(t('Файл переименован'));
     emit('changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось переименовать файл');
+    toast.error(e instanceof Error ? e.message : t('Не удалось переименовать файл'));
   }
 }
 
 async function removeFile(att: RecordAttachment): Promise<void> {
-  const all = (att.version ?? 1) > 1 ? ' и все его версии' : '';
-  if (!(await confirmAction(`Удалить файл «${att.filename}»${all}?`, {
-    effect: 'Файл исчезнет из записи, в ленте останется отметка, кто и когда его удалил.',
-    scope: 'Только этот файл этой записи. Такой же файл в других записях и письмах не затрагивается.',
-    undo: 'Восстановить нельзя — приложите файл заново.',
+  const all = (att.version ?? 1) > 1 ? t(' и все его версии') : '';
+  if (!(await confirmAction(t('Удалить файл «{v0}»{v1}?', { v0: att.filename, v1: all }), {
+    effect: t('Файл исчезнет из записи, в ленте останется отметка, кто и когда его удалил.'),
+    scope: t('Только этот файл этой записи. Такой же файл в других записях и письмах не затрагивается.'),
+    undo: t('Восстановить нельзя — приложите файл заново.'),
   }))) return;
   busyId.value = att.id;
   try {
     await api.deleteRecordAttachment(props.recordId, att.id, att.version);
     attachments.value = attachments.value.filter((a) => a.id !== att.id);
-    toast.success('Файл удалён');
+    toast.success(t('Файл удалён'));
     emit('changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить файл');
+    toast.error(e instanceof Error ? e.message : t('Не удалось удалить файл'));
   } finally {
     busyId.value = null;
   }
@@ -312,7 +313,7 @@ async function download(att: RecordAttachment): Promise<void> {
     a.click();
     URL.revokeObjectURL(url);
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось скачать файл';
+    error.value = e instanceof Error ? e.message : t('Не удалось скачать файл');
   }
 }
 
@@ -331,14 +332,14 @@ function factsLine(att: RecordAttachment): string {
 
 function ru(isoDate: string): string {
   const d = new Date(isoDate);
-  return Number.isNaN(d.getTime()) ? isoDate : d.toLocaleDateString('ru-RU');
+  return Number.isNaN(d.getTime()) ? isoDate : d.toLocaleDateString(intlLocale());
 }
 
 /** Дата загрузки файла («ДД.ММ.ГГГГ, ЧЧ:ММ»). */
 function formatCreatedAt(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString('ru-RU', {
+  return d.toLocaleString(intlLocale(), {
     day: '2-digit', month: '2-digit', year: 'numeric',
     hour: '2-digit', minute: '2-digit',
   });
@@ -357,9 +358,7 @@ function formatCreatedAt(iso: string): string {
       @drop.prevent="onDrop"
     >
       <Paperclip class="size-4 shrink-0 text-muted-foreground" />
-      <span class="min-w-0 flex-1 text-xs text-muted-foreground">
-        Перетащите файл сюда или выберите на диске — он останется в записи.
-      </span>
+      <span class="min-w-0 flex-1 text-xs text-muted-foreground"> {{ t('Перетащите файл сюда или выберите на диске — он останется в записи.') }} </span>
       <input
         ref="fileInput"
         type="file"
@@ -368,24 +367,24 @@ function formatCreatedAt(iso: string): string {
         @change="uploadFiles(($event.target as HTMLInputElement).files)"
       />
       <input ref="versionInput" type="file" class="hidden" @change="versionChosen" @cancel="versionTarget = null" />
-      <Button v-if="uploading" type="button" size="sm" variant="outline" @click="cancelUpload">Отмена</Button>
+      <Button v-if="uploading" type="button" size="sm" variant="outline" @click="cancelUpload">{{ t('Отмена') }}</Button>
       <Button type="button" size="sm" variant="outline" :disabled="uploading" @click="fileInput?.click()">
-        {{ uploading ? 'Загружаем…' : 'Приложить файл' }}
+        {{ uploading ? t('Загружаем…') : t('Приложить файл') }}
       </Button>
     </div>
 
     <div v-if="attachments.length" class="mb-3 flex flex-wrap items-center gap-2">
-      <input v-model="fileQuery" type="search" aria-label="Поиск файлов записи" placeholder="Найти файл"
+      <input v-model="fileQuery" type="search" :aria-label="t('Поиск файлов записи')" :placeholder="t('Найти файл')"
         class="h-9 min-w-40 flex-1 rounded-md border border-control bg-background px-3 text-sm" />
       <Select :model-value="grouping" @update:model-value="grouping = $event as AttachmentGrouping">
-        <SelectTrigger class="h-9 w-auto min-w-44 text-sm" aria-label="Группировать файлы">
-          <SelectValue placeholder="Без группировки" />
+        <SelectTrigger class="h-9 w-auto min-w-44 text-sm" :aria-label="t('Группировать файлы')">
+          <SelectValue :placeholder="t('Без группировки')" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="none">Без группировки</SelectItem>
-          <SelectItem value="type">По виду файла</SelectItem>
-          <SelectItem value="source">По источнику</SelectItem>
-          <SelectItem value="date">По дате загрузки</SelectItem>
+          <SelectItem value="none">{{ t('Без группировки') }}</SelectItem>
+          <SelectItem value="type">{{ t('По виду файла') }}</SelectItem>
+          <SelectItem value="source">{{ t('По источнику') }}</SelectItem>
+          <SelectItem value="date">{{ t('По дате загрузки') }}</SelectItem>
         </SelectContent>
       </Select>
     </div>
@@ -408,9 +407,7 @@ function formatCreatedAt(iso: string): string {
     <Banner v-else-if="error" tone="danger">
       {{ error }}
       <template #actions>
-        <Button type="button" variant="link" size="xs" class="h-auto p-0 text-current underline" @click="load(recordId)">
-          Обновить список
-        </Button>
+        <Button type="button" variant="link" size="xs" class="h-auto p-0 text-current underline" @click="load(recordId)"> {{ t('Обновить список') }} </Button>
       </template>
     </Banner>
 
@@ -420,17 +417,14 @@ function formatCreatedAt(iso: string): string {
         <span class="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-muted text-muted-foreground">
           <FolderOpen class="size-7" />
         </span>
-        <p class="text-sm font-medium text-foreground">Файлов нет</p>
-        <p class="mt-1 text-xs text-muted-foreground">
-          Приложите файл кнопкой выше или перетащите его сюда. Вложения писем тоже
-          попадают в этот список.
-        </p>
+        <p class="text-sm font-medium text-foreground">{{ t('Файлов нет') }}</p>
+        <p class="mt-1 text-xs text-muted-foreground"> {{ t('Приложите файл кнопкой выше или перетащите его сюда. Вложения писем тоже попадают в этот список.') }} </p>
       </div>
     </div>
 
     <!-- список вложений -->
     <TooltipProvider v-else :delay-duration="200">
-      <p v-if="!attachmentGroups.length" role="status" class="py-8 text-center text-sm text-muted-foreground">По этому запросу файлов нет.</p>
+      <p v-if="!attachmentGroups.length" role="status" class="py-8 text-center text-sm text-muted-foreground">{{ t('По этому запросу файлов нет.') }}</p>
       <div v-for="group in attachmentGroups" :key="group.key" class="mb-3">
       <h3 v-if="group.label" class="mb-2 text-xs font-semibold text-muted-foreground">{{ group.label }} · {{ group.items.length }}</h3>
       <ul class="flex flex-col gap-2">
@@ -445,7 +439,7 @@ function formatCreatedAt(iso: string): string {
               v-if="renamingId === att.id"
               v-model="renameDraft"
               class="h-7 w-full rounded-md border border-input bg-background px-2 text-sm"
-              aria-label="Новое имя файла"
+              :aria-label="t('Новое имя файла')"
               maxlength="200"
               @keydown.enter.prevent="saveRename(att)"
               @keydown.esc.prevent="cancelRename"
@@ -454,7 +448,7 @@ function formatCreatedAt(iso: string): string {
             <p v-else class="truncate text-sm font-medium text-foreground" :title="att.filename">
               {{ att.filename }}
             </p>
-            <span v-if="'isHidden' in att && att.isHidden" class="inline-flex rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">Внутренний файл</span>
+            <span v-if="'isHidden' in att && att.isHidden" class="inline-flex rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">{{ t('Внутренний файл') }}</span>
             <p class="text-xs text-muted-foreground">
               {{ formatBytes(att.size) }} · {{ formatCreatedAt(att.createdAt) }}<template v-if="attachmentOrigin(att)"> · {{ attachmentOrigin(att) }}</template>
             </p>
@@ -466,9 +460,7 @@ function formatCreatedAt(iso: string): string {
                 size="xs"
                 class="h-auto min-h-6 px-0 py-0 text-xs font-normal"
                 @click="preview(att, true)"
-              >
-                Версия {{ att.version }} · История и сравнение
-              </Button>
+              > {{ t('Версия') }} {{ att.version }} {{ t('· История и сравнение') }} </Button>
               <Button
                 v-if="att.canRevise"
                 type="button"
@@ -477,7 +469,7 @@ function formatCreatedAt(iso: string): string {
                 class="h-auto min-h-6 px-0 py-0 text-xs font-normal disabled:opacity-50"
                 :disabled="uploading || busyId === att.id"
                 @click="chooseVersion(att)"
-              >Новая версия</Button>
+              >{{ t('Новая версия') }}</Button>
             </div>
             <!-- Что распозналось в документе. Показываем только найденное:
                  пустые поля означают, что формулировки в тексте нет. -->
@@ -488,7 +480,7 @@ function formatCreatedAt(iso: string): string {
               {{ att.extracted.subject }}
             </p>
           </div>
-          <ButtonGroup :attached="false" aria-label="Действия с файлом" class="shrink-0 gap-1">
+          <ButtonGroup :attached="false" :aria-label="t('Действия с файлом')" class="shrink-0 gap-1">
             <Tooltip v-if="att.hasContent && previewKind(att)">
               <TooltipTrigger as-child>
                 <Button
@@ -496,13 +488,13 @@ function formatCreatedAt(iso: string): string {
                   variant="ghost"
                   size="icon-sm"
                   class="shrink-0 text-muted-foreground hover:text-foreground"
-                  aria-label="Предпросмотр файла"
+                  :aria-label="t('Предпросмотр файла')"
                   @click="preview(att)"
                 >
                   <Eye class="size-4" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Предпросмотр</TooltipContent>
+              <TooltipContent>{{ t('Предпросмотр') }}</TooltipContent>
             </Tooltip>
             <Tooltip>
               <TooltipTrigger as-child>
@@ -514,7 +506,7 @@ function formatCreatedAt(iso: string): string {
                     class="shrink-0 text-muted-foreground hover:text-foreground"
                     :class="!att.hasContent ? 'opacity-50' : ''"
                     :disabled="!att.hasContent"
-                    aria-label="Скачать файл"
+                    :aria-label="t('Скачать файл')"
                     @click="download(att)"
                   >
                     <Download class="size-4" />
@@ -522,7 +514,7 @@ function formatCreatedAt(iso: string): string {
                 </span>
               </TooltipTrigger>
               <TooltipContent>
-                {{ att.hasContent ? 'Скачать' : 'Содержимое файла не перенесено' }}
+                {{ att.hasContent ? t('Скачать') : t('Содержимое файла не перенесено') }}
               </TooltipContent>
             </Tooltip>
             <Tooltip v-if="compareAllowed && (att.version ?? 1) === 1 && isContractFile(att)">
@@ -533,13 +525,13 @@ function formatCreatedAt(iso: string): string {
                   size="icon-sm"
                   class="shrink-0 text-muted-foreground hover:text-foreground"
                   :disabled="busyId === att.id"
-                  aria-label="Сверить с шаблоном"
+                  :aria-label="t('Сверить с шаблоном')"
                   @click="compare(att)"
                 >
                   <FileSearch class="size-4" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Сверить с шаблоном и нашими редакциями</TooltipContent>
+              <TooltipContent>{{ t('Сверить с шаблоном и нашими редакциями') }}</TooltipContent>
             </Tooltip>
             <Tooltip v-if="canMakeTemplate && (att.version ?? 1) === 1 && att.hasContent && isDocx(att)">
               <TooltipTrigger as-child>
@@ -549,13 +541,13 @@ function formatCreatedAt(iso: string): string {
                   size="icon-sm"
                   class="shrink-0 text-muted-foreground hover:text-foreground"
                   :disabled="busyId === att.id"
-                  aria-label="Сделать шаблоном"
+                  :aria-label="t('Сделать шаблоном')"
                   @click="makeTemplate(att)"
                 >
                   <FilePlus2 class="size-4" />
                 </Button>
               </TooltipTrigger>
-              <TooltipContent>Сделать шаблоном договора</TooltipContent>
+              <TooltipContent>{{ t('Сделать шаблоном договора') }}</TooltipContent>
             </Tooltip>
             <template v-if="canManageAttachment(att, viewer)">
               <Tooltip>
@@ -566,13 +558,13 @@ function formatCreatedAt(iso: string): string {
                     size="icon-sm"
                     class="shrink-0 text-muted-foreground hover:text-foreground"
                     :disabled="busyId === att.id"
-                    aria-label="Переименовать файл"
+                    :aria-label="t('Переименовать файл')"
                     @click="startRename(att)"
                   >
                     <Pencil class="size-4" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Переименовать</TooltipContent>
+                <TooltipContent>{{ t('Переименовать') }}</TooltipContent>
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger as-child>
@@ -582,13 +574,13 @@ function formatCreatedAt(iso: string): string {
                     size="icon-sm"
                     class="shrink-0 text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)]"
                     :disabled="busyId === att.id"
-                    aria-label="Удалить файл"
+                    :aria-label="t('Удалить файл')"
                     @click="removeFile(att)"
                   >
                     <Trash2 class="size-4" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Удалить</TooltipContent>
+                <TooltipContent>{{ t('Удалить') }}</TooltipContent>
               </Tooltip>
             </template>
           </ButtonGroup>
@@ -604,17 +596,13 @@ function formatCreatedAt(iso: string): string {
     <!-- Тот же файл ещё раз: спрашиваем, а не плодим неотличимые копии (№177). -->
     <Dialog :open="duplicate != null" @update:open="(v: boolean) => { if (!v) answerDuplicate('skip') }">
       <DialogContent class="max-w-md">
-        <DialogHeader><DialogTitle>Файл уже есть</DialogTitle></DialogHeader>
-        <p class="text-sm text-muted-foreground">
-          В записи уже лежит «{{ duplicate?.name }}». Что сделать с новым?
-        </p>
-        <p v-if="duplicate && !duplicate.canReplace" class="text-xs text-muted-foreground">
-          Добавить новую версию этого файла нельзя. Вы можете загрузить отдельный файл.
-        </p>
+        <DialogHeader><DialogTitle>{{ t('Файл уже есть') }}</DialogTitle></DialogHeader>
+        <p class="text-sm text-muted-foreground"> {{ t('В записи уже лежит «') }}{{ duplicate?.name }}{{ t('». Что сделать с новым?') }} </p>
+        <p v-if="duplicate && !duplicate.canReplace" class="text-xs text-muted-foreground"> {{ t('Добавить новую версию этого файла нельзя. Вы можете загрузить отдельный файл.') }} </p>
         <div class="flex flex-wrap justify-end gap-2 border-t border-border pt-3">
-          <Button type="button" variant="outline" size="default" @click="answerDuplicate('skip')">Не загружать</Button>
-          <Button type="button" variant="outline" size="default" @click="answerDuplicate('keep')">Оставить оба</Button>
-          <Button v-if="duplicate?.canReplace" type="button" variant="default" size="default" @click="answerDuplicate('replace')">Добавить версию</Button>
+          <Button type="button" variant="outline" size="default" @click="answerDuplicate('skip')">{{ t('Не загружать') }}</Button>
+          <Button type="button" variant="outline" size="default" @click="answerDuplicate('keep')">{{ t('Оставить оба') }}</Button>
+          <Button v-if="duplicate?.canReplace" type="button" variant="default" size="default" @click="answerDuplicate('replace')">{{ t('Добавить версию') }}</Button>
         </div>
       </DialogContent>
     </Dialog>

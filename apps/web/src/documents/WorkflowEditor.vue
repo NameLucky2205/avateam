@@ -8,6 +8,7 @@ import { api } from '../api';
 import { workflowApi } from './api';
 import { errorText } from './format';
 import { initialAmount, normalizeAmount } from './editor-terms';
+import { t } from '@/i18n';
 
 const props = defineProps<{ open: boolean; detail: WorkflowCaseDetail }>();
 const emit = defineEmits<{ 'update:open': [value: boolean]; saved: [detail: WorkflowCaseDetail] }>();
@@ -80,11 +81,11 @@ async function save(): Promise<void> {
   const trimmedLossReason = lossReason.value.trim();
   if (isDeal.value && stageChanging) {
     if (isLostStage.value && !trimmedLossReason) {
-      error.value = 'Укажите причину проигрыша сделки в поле «Причина проигрыша»';
+      error.value = t('Укажите причину проигрыша сделки в поле «Причина проигрыша»');
       return;
     }
     if (isActiveDealStage.value && !trimmedNextAction) {
-      error.value = 'Укажите следующее действие по сделке';
+      error.value = t('Укажите следующее действие по сделке');
       return;
     }
   }
@@ -126,28 +127,28 @@ async function save(): Promise<void> {
 <template>
   <Dialog :open="open" @update:open="value => { if (!busy) emit('update:open', value) }">
     <DialogContent class="max-h-[90vh] overflow-auto sm:max-w-xl">
-      <DialogHeader><DialogTitle>Условия и исполнение</DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle>{{ t('Условия и исполнение') }}</DialogTitle></DialogHeader>
       <p class="dw-muted">{{ detail.record.title }}</p>
       <form class="dw-form" @submit.prevent="save">
         <div class="dw-form-grid">
-          <label>Стоимость<input v-model="amount" class="dw-input" type="text" inputmode="decimal" placeholder="Не указана">
-            <span v-if="normalizedAmount.fromCard" class="dw-muted">из карточки договора</span></label>
-          <label>Валюта<select v-model="currency" class="dw-select"><option>RUB</option><option>USD</option><option>EUR</option><option>CNY</option></select></label>
-          <label>Плановый срок<input v-model="plannedDueAt" type="date" class="dw-input"></label>
-          <label>Фактическое выполнение<input v-model="actualCompletedAt" type="date" class="dw-input"></label>
+          <label>{{ t('Стоимость') }}<input v-model="amount" class="dw-input" type="text" inputmode="decimal" :placeholder="t('Не указана')">
+            <span v-if="normalizedAmount.fromCard" class="dw-muted">{{ t('из карточки договора') }}</span></label>
+          <label>{{ t('Валюта') }}<select v-model="currency" class="dw-select"><option>RUB</option><option>USD</option><option>EUR</option><option>CNY</option></select></label>
+          <label>{{ t('Плановый срок') }}<input v-model="plannedDueAt" type="date" class="dw-input"></label>
+          <label>{{ t('Фактическое выполнение') }}<input v-model="actualCompletedAt" type="date" class="dw-input"></label>
         </div>
         <!-- «Без этапа» выбрать было можно, а сохранить нельзя: этап молча оставался
              прежним (GitLab #125). Снять этап нельзя — пункт есть, только пока этапа нет. -->
-        <label>Этап<select v-model="stage" class="dw-select"><option v-if="!detail.record.stage" value="" disabled>Без этапа — выберите этап</option><option v-for="item in detail.stages" :key="item.key" :value="item.key">{{ item.name }}</option></select></label>
-        <label v-if="isDeal">Следующее действие<input v-model="nextAction" class="dw-input" :required="stage !== detail.record.stage && isActiveDealStage" maxlength="500" placeholder="Например: позвонить клиенту, отправить КП"></label>
-        <label v-if="isLostStage">Причина проигрыша<input v-model="lossReason" class="dw-input" required maxlength="500" placeholder="Почему сделка не состоялась"></label>
-        <label v-if="stage && stage !== detail.record.stage">Комментарий к переходу<textarea v-model="stageComment" class="dw-input" placeholder="Почему меняется этап"></textarea></label>
-        <label>Контактное лицо<select v-model="contactId" class="dw-select"><option value="">Не выбрано</option><option v-for="person in detail.contacts" :key="person.id" :value="String(person.id)">{{ person.title }}</option></select></label>
-        <label>Условия оплаты<textarea v-model="paymentTerms" class="dw-input" placeholder="Аванс, сроки оплаты, основания для выставления счетов"></textarea></label>
-        <label>Заметки и аналитика<textarea v-model="notes" class="dw-input" placeholder="Договорённости, особенности клиента, следующие действия"></textarea></label>
-        <p class="dw-muted">Оплаты и подписание подтверждаются источниками. Изменение этапа не подтверждает поступление денег или подпись клиента.</p>
+        <label>{{ t('Этап') }}<select v-model="stage" class="dw-select"><option v-if="!detail.record.stage" value="" disabled>{{ t('Без этапа — выберите этап') }}</option><option v-for="item in detail.stages" :key="item.key" :value="item.key">{{ item.name }}</option></select></label>
+        <label v-if="isDeal">{{ t('Следующее действие') }}<input v-model="nextAction" class="dw-input" :required="stage !== detail.record.stage && isActiveDealStage" maxlength="500" :placeholder="t('Например: позвонить клиенту, отправить КП')"></label>
+        <label v-if="isLostStage">{{ t('Причина проигрыша') }}<input v-model="lossReason" class="dw-input" required maxlength="500" :placeholder="t('Почему сделка не состоялась')"></label>
+        <label v-if="stage && stage !== detail.record.stage">{{ t('Комментарий к переходу') }}<textarea v-model="stageComment" class="dw-input" :placeholder="t('Почему меняется этап')"></textarea></label>
+        <label>{{ t('Контактное лицо') }}<select v-model="contactId" class="dw-select"><option value="">{{ t('Не выбрано') }}</option><option v-for="person in detail.contacts" :key="person.id" :value="String(person.id)">{{ person.title }}</option></select></label>
+        <label>{{ t('Условия оплаты') }}<textarea v-model="paymentTerms" class="dw-input" :placeholder="t('Аванс, сроки оплаты, основания для выставления счетов')"></textarea></label>
+        <label>{{ t('Заметки и аналитика') }}<textarea v-model="notes" class="dw-input" :placeholder="t('Договорённости, особенности клиента, следующие действия')"></textarea></label>
+        <p class="dw-muted">{{ t('Оплаты и подписание подтверждаются источниками. Изменение этапа не подтверждает поступление денег или подпись клиента.') }}</p>
         <p v-if="error" class="dw-error" role="alert">{{ error }}</p>
-        <div class="dw-dialog-footer"><Button type="button" variant="outline" :disabled="busy" @click="emit('update:open', false)">Отмена</Button><Button type="submit" :disabled="busy">{{ busy ? 'Сохраняем…' : 'Сохранить' }}</Button></div>
+        <div class="dw-dialog-footer"><Button type="button" variant="outline" :disabled="busy" @click="emit('update:open', false)">{{ t('Отмена') }}</Button><Button type="submit" :disabled="busy">{{ busy ? t('Сохраняем…') : t('Сохранить') }}</Button></div>
       </form>
     </DialogContent>
   </Dialog>

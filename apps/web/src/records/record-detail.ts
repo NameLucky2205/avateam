@@ -4,6 +4,7 @@
 import type { ActionPayload, FieldRow, RecordAction, RecordFull } from '../api';
 import { describeChecklistChange } from './checklist-diff';
 import { decimalOrNull, formatDecimalPlain, formatReturnReason, isTaskReturnReason, numberFieldBounds, numberFieldError } from '@avateam/shared';
+import { formatMoney, i18n, intlLocale, t } from '@/i18n';
 
 export type { ActionPayload, RecordAction };
 
@@ -134,13 +135,14 @@ const CHANNELS: Readonly<Record<string, ChannelMeta>> = {
   telegram: { label: 'Telegram', color: '#2aabee' },
   whatsapp: { label: 'WhatsApp', color: '#25d366' },
   max: { label: 'MAX', color: '#7c3aed' },
-  phone: { label: 'Телефон', color: '#64748b' },
+  phone: { label: i18n('Телефон'), color: '#64748b' },
 };
 
 const FALLBACK_CHANNEL_COLOR = '#94a3b8';
 
 export function channelMeta(channel: string): ChannelMeta {
-  return CHANNELS[channel] ?? { label: channel, color: FALLBACK_CHANNEL_COLOR };
+  const found = CHANNELS[channel];
+  return found ? { ...found, label: t(found.label) } : { label: channel, color: FALLBACK_CHANNEL_COLOR };
 }
 
 /** Бейдж ИИ / сценарий по payload.by (тот же контракт, что actionMark в RecordsView). */
@@ -151,8 +153,8 @@ export interface ActionMark {
 
 export function actionMark(a: RecordAction): ActionMark | null {
   const by = (a.payload as { by?: unknown } | null)?.by;
-  if (by === 'ai') return { label: 'ИИ', cls: 'bg-[oklch(0.55_0.16_295)] text-white border-transparent' };
-  if (by === 'scenario') return { label: 'сценарий', cls: 'bg-[oklch(0.6_0.1_175)] text-white border-transparent' };
+  if (by === 'ai') return { label: t('ИИ'), cls: 'bg-[oklch(0.55_0.16_295)] text-white border-transparent' };
+  if (by === 'scenario') return { label: t('сценарий'), cls: 'bg-[oklch(0.6_0.1_175)] text-white border-transparent' };
   return null;
 }
 
@@ -200,18 +202,21 @@ export interface SystemActionNaming {
 interface FieldChange { key?: unknown; label?: unknown; old?: unknown; new?: unknown; note?: unknown }
 
 /** Приоритет хранится числом: в ленте нужна подпись, а не «1». */
-const PRIORITY_NAMES: Record<number, string> = { 1: 'Высокий', 2: 'Средний', 3: 'Низкий' };
+const PRIORITY_NAMES: Record<number, string> = { 1: i18n('Высокий'), 2: i18n('Средний'), 3: i18n('Низкий') };
 const MAX_VALUE_LEN = 40;
 
 /** Значение поля для ленты; сложные значения (объекты, длинный текст) не показываем. */
 function valueText(key: string, value: unknown): string | null {
   if (value == null || value === '') return '—';
-  if (key === 'priority' && typeof value === 'number') return PRIORITY_NAMES[value] ?? String(value);
-  if (typeof value === 'boolean') return value ? 'да' : 'нет';
+  if (key === 'priority' && typeof value === 'number') {
+    const label = PRIORITY_NAMES[value];
+    return label ? t(label) : String(value);
+  }
+  if (typeof value === 'boolean') return value ? t('да') : t('нет');
   if (typeof value === 'number') return String(value);
   if (typeof value === 'string') {
     const iso = /^\d{4}-\d{2}-\d{2}(T|$)/.test(value) ? new Date(value) : null;
-    if (iso && !Number.isNaN(iso.getTime())) return iso.toLocaleDateString('ru-RU');
+    if (iso && !Number.isNaN(iso.getTime())) return iso.toLocaleDateString(intlLocale());
     return value.length > MAX_VALUE_LEN ? null : value;
   }
   return null;
@@ -225,31 +230,31 @@ const isInternalKey = (key: string): boolean => key.startsWith('_');
  * поэтому без этой таблички лента показывала бы «изменил поля: dueAt, tags».
  */
 const BUILTIN_FIELD_NAMES: Record<string, string> = {
-  title: 'Название',
-  tags: 'Метки',
-  priority: 'Приоритет',
-  dueAt: 'Срок',
-  startAt: 'Старт',
-  reminderAt: 'Напоминание',
-  recurrence: 'Повтор',
-  teamId: 'Команда',
-  projectId: 'Проект',
-  parentId: 'Родитель',
-  counterpartyId: 'Контрагент',
-  assignees: 'Исполнители',
-  checklist: 'Чек-лист',
+  title: i18n('Название'),
+  tags: i18n('Метки'),
+  priority: i18n('Приоритет'),
+  dueAt: i18n('Срок'),
+  startAt: i18n('Старт'),
+  reminderAt: i18n('Напоминание'),
+  recurrence: i18n('Повтор'),
+  teamId: i18n('Команда'),
+  projectId: i18n('Проект'),
+  parentId: i18n('Родитель'),
+  counterpartyId: i18n('Контрагент'),
+  assignees: i18n('Исполнители'),
+  checklist: i18n('Чек-лист'),
 };
 
 function statusText(p: Record<string, unknown>, naming: SystemActionNaming): string {
   const from = naming.status(numOrNull(p.from), strOrNull(p.fromKey));
   const to = naming.status(numOrNull(p.to), strOrNull(p.toKey));
   const base = from && to
-    ? `сменил статус: ${from} → ${to}`
+    ? t('сменил статус: {v0} → {v1}', { v0: from, v1: to })
     : to
-      ? `перевёл в «${to}»`
+      ? t('перевёл в «{v0}»', { v0: to })
       : from
-        ? `сменил статус с «${from}»`
-        : 'сменил статус';
+        ? t('сменил статус с «{v0}»', { v0: from })
+        : t('сменил статус');
   const rawReason = strOrNull(p.returnReason);
   if (rawReason && isTaskReturnReason(rawReason)) {
     return `${base} — ${formatReturnReason(rawReason, strOrNull(p.returnNote))}`;
@@ -260,11 +265,11 @@ function statusText(p: Record<string, unknown>, naming: SystemActionNaming): str
 function fieldsText(p: Record<string, unknown>, naming: SystemActionNaming): string {
   const changes = Array.isArray(p.changes) ? (p.changes as FieldChange[]) : [];
   const keys = changes.map((c) => strOrNull(c.key) ?? strOrNull(c.label)).filter((k): k is string => !!k);
-  if (!keys.length) return 'изменил поля';
+  if (!keys.length) return t('изменил поля');
 
   const visible = keys.filter((k) => !isInternalKey(k));
   const hidden = keys.length - visible.length;
-  if (!visible.length) return `изменил служебные поля (${hidden})`;
+  if (!visible.length) return t('изменил служебные поля ({v0})', { v0: hidden });
 
   /*
    * Имя поля: встроенное, из метамодели, иначе подпись, которую сервер
@@ -279,7 +284,7 @@ function fieldsText(p: Record<string, unknown>, naming: SystemActionNaming): str
     if (key && label && label !== key) labelOf.set(key, label);
   }
   const nameOf = (k: string): string => {
-    if (BUILTIN_FIELD_NAMES[k]) return BUILTIN_FIELD_NAMES[k];
+    if (BUILTIN_FIELD_NAMES[k]) return t(BUILTIN_FIELD_NAMES[k]);
     const fromMeta = naming.field(k);
     return fromMeta !== k ? fromMeta : labelOf.get(k) ?? k;
   };
@@ -291,23 +296,29 @@ function fieldsText(p: Record<string, unknown>, naming: SystemActionNaming): str
     // Чек-лист — пунктами: «добавлен пункт «…»», а не массивы (жучок №178).
     if (key === 'checklist') {
       const lines = describeChecklistChange(change.old, change.new);
-      if (lines.length) return `чек-лист: ${lines.join('; ')}`;
+      if (lines.length) return t('чек-лист: {v0}', { v0: lines.join('; ') });
     }
     const from = valueText(key, change.old);
     const to = valueText(key, change.new);
     // Пояснение источника: «срок взят из спринта …» (№60681).
     const note = strOrNull(change.note);
-    if (to != null) return `изменил поле «${nameOf(key)}»: ${from ?? '…'} → ${to}${note ? ` (${note})` : ''}`;
+    if (to != null) {
+      return note
+        ? t('изменил поле «{v0}»: {v1} → {v2} ({v3})', { v0: nameOf(key), v1: from ?? '…', v2: to, v3: note })
+        : t('изменил поле «{v0}»: {v1} → {v2}', { v0: nameOf(key), v1: from ?? '…', v2: to });
+    }
   }
   const shown = visible.slice(0, 4).map(nameOf).join(', ');
   const rest = visible.length - Math.min(visible.length, 4) + hidden;
-  return `изменил поля: ${shown}${rest > 0 ? ` и ещё ${rest}` : ''}`;
+  return rest > 0
+    ? t('изменил поля: {v0} и ещё {v1}', { v0: shown, v1: rest })
+    : t('изменил поля: {v0}', { v0: shown });
 }
 
 const SYSTEM_KINDS: Record<string, string> = {
-  column_move: 'перенёс карточку на доске',
-  board_add: 'добавил карточку на доску',
-  board_remove: 'убрал карточку с доски',
+  column_move: i18n('перенёс карточку на доске'),
+  board_add: i18n('добавил карточку на доску'),
+  board_remove: i18n('убрал карточку с доски'),
 };
 
 /**
@@ -321,7 +332,8 @@ export function systemActionText(a: RecordAction, naming: SystemActionNaming): s
   if (a.type === 'status_change' || a.type === 'status_changed') return statusText(p, naming);
   if (a.type === 'field_change') return fieldsText(p, naming);
   const kind = strOrNull(p.kind);
-  return (kind && SYSTEM_KINDS[kind]) || 'служебное действие';
+  const kindLabel = kind ? SYSTEM_KINDS[kind] : null;
+  return (kindLabel ? t(kindLabel) : null) || t('служебное действие');
 }
 
 function numOrNull(v: unknown): number | null {
@@ -521,12 +533,12 @@ const DATE_FMT: Intl.DateTimeFormatOptions = {
 
 export function formatDateTime(iso: string | null): string {
   if (!iso) return '';
-  return new Date(iso).toLocaleString('ru-RU', DATE_FMT);
+  return new Date(iso).toLocaleString(intlLocale(), DATE_FMT);
 }
 
 export function formatDate(iso: string | null): string {
   if (!iso) return '';
-  return new Date(iso).toLocaleDateString('ru-RU');
+  return new Date(iso).toLocaleDateString(intlLocale());
 }
 
 const DATE_INPUT_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -618,10 +630,10 @@ export function fieldOptions(f: FieldRow): string[] {
 /** Отображение значения поля (для read-only мест). */
 export function formatFieldValue(f: FieldRow, value: unknown): string {
   if (value == null || value === '') return '—';
-  if (f.type === 'checkbox') return value ? 'да' : 'нет';
+  if (f.type === 'checkbox') return value ? t('да') : t('нет');
   if (f.type === 'money') {
     const n = decimalOrNull(value);
-    return n === null ? String(value) : `${n.toLocaleString('ru-RU')} ₽`;
+    return n === null ? String(value) : formatMoney(n);
   }
   if (Array.isArray(value)) return value.join(', ');
   return String(value);

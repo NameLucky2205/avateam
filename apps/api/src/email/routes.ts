@@ -6,7 +6,7 @@ import {
   mailConvertAssigneeIdsSchema,
   mailRecordAttachmentIdsSchema,
 } from '../security/bounded-array.js';
-import { MAIL_BRAND_KEYS } from '@avateam/shared';
+import { MAIL_BRAND_KEYS, t } from '@avateam/shared';
 import {
   listFolders, listMessages, getMessage, sendMessage, saveDraft,
   markRead, setStar, moveTo, removeMessage,
@@ -93,7 +93,7 @@ function parseFolder(raw: unknown): MailFolderKey {
   const v = String(raw);
   if (!(FOLDER_KEYS as readonly string[]).includes(v)) {
     throw Object.assign(
-      new Error(`Неизвестная папка: ${v}. Доступные: ${FOLDER_KEYS.join(', ')}`),
+      new Error(t('Неизвестная папка: {v0}. Доступные: {v1}', { v0: v, v1: FOLDER_KEYS.join(', ') })),
       { status: 400 }
     );
   }
@@ -245,12 +245,12 @@ emailRouter.get('/mail/category-counts', wrap(async (req, res) => {
 // хранилище по storage_key; отдаём как вложение с корректным именем.
 emailRouter.get('/mail/attachments/:id/download', wrap(async (req, res) => {
   const att = await attachmentForViewer(viewerOf(req), Number(req.params.id));
-  if (!att) { res.status(404).json({ error: 'Вложение не найдено' }); return; }
+  if (!att) { res.status(404).json({ error: t('Вложение не найдено') }); return; }
   let buf: Buffer;
   try {
     buf = await readStored(att.storageKey);
   } catch {
-    res.status(410).json({ error: 'Содержимое вложения недоступно' });
+    res.status(410).json({ error: t('Содержимое вложения недоступно') });
     return;
   }
   res.setHeader('Content-Type', safeDownloadMime(att.mimeType));
@@ -327,7 +327,7 @@ emailRouter.post('/mail/rules', wrap(async (req, res) => {
   const scope = await resolveScope(viewerOf(req), input.existingAccount ?? null);
   // resolveScope falls back to all for read queries; a write must never broaden.
   if (input.existingAccount != null && scope.kind === 'all') {
-    res.status(404).json({ error: 'Почтовый ящик не найден' });
+    res.status(404).json({ error: t('Почтовый ящик не найден') });
     return;
   }
   const rule = await createRule(req.auth!.userId, input);
@@ -340,19 +340,19 @@ emailRouter.post('/mail/rules', wrap(async (req, res) => {
 emailRouter.patch('/mail/rules/:id', wrap(async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id <= 0) {
-    res.status(404).json({ error: 'Правило не найдено' });
+    res.status(404).json({ error: t('Правило не найдено') });
     return;
   }
   const input = ruleSchema.parse(req.body);
   const scope = await resolveScope(viewerOf(req), input.existingAccount ?? null);
   // resolveScope falls back to all for read queries; a write must never broaden.
   if (input.existingAccount != null && scope.kind === 'all') {
-    res.status(404).json({ error: 'Почтовый ящик не найден' });
+    res.status(404).json({ error: t('Почтовый ящик не найден') });
     return;
   }
   const rule = await updateRule(req.auth!.userId, id, input);
   if (!rule) {
-    res.status(404).json({ error: 'Правило не найдено' });
+    res.status(404).json({ error: t('Правило не найдено') });
     return;
   }
   const moved = input.applyToExisting ? await applyRule(req.auth!.userId, rule, { scope, folder: input.existingFolder, overrideManual: input.overrideManual }) : 0;
@@ -362,12 +362,12 @@ emailRouter.patch('/mail/rules/:id', wrap(async (req, res) => {
 emailRouter.delete('/mail/rules/:id', wrap(async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {
-    res.status(404).json({ error: 'Правило не найдено' });
+    res.status(404).json({ error: t('Правило не найдено') });
     return;
   }
   const ok = await deleteRule(req.auth!.userId, id);
   if (!ok) {
-    res.status(404).json({ error: 'Правило не найдено' });
+    res.status(404).json({ error: t('Правило не найдено') });
     return;
   }
   res.json({ ok: true });
@@ -398,13 +398,13 @@ emailRouter.post('/mail/filters', wrap(async (req, res) => {
 emailRouter.patch('/mail/filters/:id', wrap(async (req, res) => {
   const id = filterIdOf(req.params.id);
   if (id == null) {
-    res.status(404).json({ error: 'Фильтр не найден' });
+    res.status(404).json({ error: t('Фильтр не найден') });
     return;
   }
   const input = filterInputSchema.parse(req.body);
   const updated = await updateMailFilter(req.auth!.userId, id, input);
   if (!updated) {
-    res.status(404).json({ error: 'Фильтр не найден' });
+    res.status(404).json({ error: t('Фильтр не найден') });
     return;
   }
   res.json(updated);
@@ -413,12 +413,12 @@ emailRouter.patch('/mail/filters/:id', wrap(async (req, res) => {
 emailRouter.delete('/mail/filters/:id', wrap(async (req, res) => {
   const id = filterIdOf(req.params.id);
   if (id == null) {
-    res.status(404).json({ error: 'Фильтр не найден' });
+    res.status(404).json({ error: t('Фильтр не найден') });
     return;
   }
   const ok = await deleteMailFilter(req.auth!.userId, id);
   if (!ok) {
-    res.status(404).json({ error: 'Фильтр не найден' });
+    res.status(404).json({ error: t('Фильтр не найден') });
     return;
   }
   res.json({ ok: true });
@@ -430,7 +430,7 @@ emailRouter.get('/mail/messages/:id/meeting', wrap(async (req, res) => {
   const viewer = viewerOf(req);
   const id = Number(req.params.id);
   const msg = await getMessage(viewer, id);
-  if (!msg) return res.status(404).json({ error: 'Письмо не найдено' });
+  if (!msg) return res.status(404).json({ error: t('Письмо не найдено') });
 
   const meeting = await meetingOf(msg, viewer.userId);
 
@@ -458,19 +458,19 @@ emailRouter.post('/mail/messages/:id/meeting', wrap(async (req, res) => {
   const viewer = viewerOf(req);
   const input = meetingAddSchema.parse(req.body);
   const msg = await getMessage(viewer, Number(req.params.id));
-  if (!msg) return res.status(404).json({ error: 'Письмо не найдено' });
+  if (!msg) return res.status(404).json({ error: t('Письмо не найдено') });
 
   const info = await meetingOf(msg, viewer.userId);
   const startAt = input.startAt ?? info?.startAt ?? null;
   if (!startAt) {
-    return res.status(400).json({ error: 'В письме нет времени встречи — укажите его вручную' });
+    return res.status(400).json({ error: t('В письме нет времени встречи — укажите его вручную') });
   }
   const durationMin = input.durationMinutes ?? 60;
   const endAt = new Date(new Date(startAt).getTime() + durationMin * 60_000).toISOString();
 
   // У календаря свой тип роли — берём её из сессии напрямую, а не из MailViewer.
   const meetingInput = {
-    title: input.title ?? info?.title ?? 'Встреча',
+    title: input.title ?? info?.title ?? t('Встреча'),
     startAt,
     endAt,
     allDay: false,
@@ -529,10 +529,10 @@ function htmlLinks(html: string | null): string {
 function joinDetails(info: MeetingInfo | null): string | null {
   if (!info) return null;
   const parts = [info.joinUrl, info.platformName];
-  if (info.conferenceId) parts.push(`конференция ${info.conferenceId}`);
-  if (info.pin) parts.push(`ПИН ${info.pin}`);
-  if (info.password) parts.push(`пароль ${info.password}`);
-  if (info.phone) parts.push(`тел. ${info.phone}`);
+  if (info.conferenceId) parts.push(t('конференция {id}', { id: info.conferenceId }));
+  if (info.pin) parts.push(t('ПИН {pin}', { pin: info.pin }));
+  if (info.password) parts.push(t('пароль {password}', { password: info.password }));
+  if (info.phone) parts.push(t('тел. {phone}', { phone: info.phone }));
   const line = parts.filter(Boolean).join(' · ');
   return line || null;
 }
@@ -617,7 +617,7 @@ emailRouter.post('/mail/messages/:id/label', wrap(async (req, res) => {
 
 emailRouter.get('/mail/messages/:id', wrap(async (req, res) => {
   const message = await getMessage(viewerOf(req), Number(req.params.id));
-  if (!message) return res.status(404).json({ error: 'Письмо не найдено' });
+  if (!message) return res.status(404).json({ error: t('Письмо не найдено') });
   res.json(message);
 }));
 
@@ -625,7 +625,7 @@ emailRouter.post('/mail/send', wrap(async (req, res) => {
   const input = sendSchema.parse(req.body);
   const viewer = viewerOf(req);
   if (input.recordAttachmentIds?.length && !input.recordId) {
-    res.status(400).json({ error: 'Файлы записи прикладываются только к письму из её окна' }); return;
+    res.status(400).json({ error: t('Файлы записи прикладываются только к письму из её окна') }); return;
   }
   if (input.recordId) await assertMailRecord(viewer, input.recordId);
   // Письмо написал человек — ждёт в «Исходящих» его задержку отправки.
@@ -652,10 +652,10 @@ emailRouter.post(
   express.raw({ type: '*/*', limit: MAIL_ATTACHMENT_MAX_BYTES + 1024 * 1024 }),
   wrap(async (req, res) => {
     const draftId = positiveId(req.params.id);
-    if (draftId == null) { res.status(404).json({ error: 'Черновик не найден' }); return; }
+    if (draftId == null) { res.status(404).json({ error: t('Черновик не найден') }); return; }
     const body = req.body as unknown;
-    if (!Buffer.isBuffer(body) || body.length === 0) { res.status(400).json({ error: 'Пустой файл' }); return; }
-    const name = typeof req.query.name === 'string' ? req.query.name : 'файл';
+    if (!Buffer.isBuffer(body) || body.length === 0) { res.status(400).json({ error: t('Пустой файл') }); return; }
+    const name = typeof req.query.name === 'string' ? req.query.name : t('файл');
     const rawMime = typeof req.headers['x-file-type'] === 'string' ? req.headers['x-file-type'] : null;
     const mime = sanitizeUploadedAttachmentMime(rawMime, body);
     const mailboxId = await ownMailboxId(viewerOf(req));
@@ -666,7 +666,7 @@ emailRouter.post(
 emailRouter.delete('/mail/drafts/:id/attachments/:attachmentId', wrap(async (req, res) => {
   const draftId = positiveId(req.params.id);
   const attachmentId = positiveId(req.params.attachmentId);
-  if (draftId == null || attachmentId == null) { res.status(404).json({ error: 'Вложение не найдено' }); return; }
+  if (draftId == null || attachmentId == null) { res.status(404).json({ error: t('Вложение не найдено') }); return; }
   await removeDraftAttachment(await ownMailboxId(viewerOf(req)), draftId, attachmentId);
   res.json({ ok: true });
 }));
@@ -689,7 +689,7 @@ emailRouter.get('/mail/people', wrap(async (req, res) => {
 }));
 emailRouter.get('/mail/people/feed', wrap(async (req, res) => {
   const feed = await personFeed(viewerOf(req), String(req.query.key ?? ''));
-  if (!feed) return res.status(400).json({ error: 'Собеседник не указан' });
+  if (!feed) return res.status(400).json({ error: t('Собеседник не указан') });
   res.json(feed);
 }));
 
@@ -852,7 +852,7 @@ emailRouter.post('/mail/imap-accounts/test', wrap(async (req, res) => {
 // Ручной прогон синхронизации одного ящика («Синхронизировать сейчас»).
 emailRouter.post('/mail/imap-accounts/:id/sync', wrap(async (req, res) => {
   const row = await syncRowOf(viewerOf(req), Number(req.params.id));
-  if (!row) { res.status(404).json({ error: 'IMAP-ящик не найден' }); return; }
+  if (!row) { res.status(404).json({ error: t('IMAP-ящик не найден') }); return; }
   // Под блокировкой ящика: параллельный проход того же ящика → 409 (M4).
   const { inserted } = await syncAccountLocked(row);
   res.json({ ok: true, inserted });
@@ -893,12 +893,12 @@ emailRouter.get('/mail/mailboxes', wrap(async (req, res) => {
 emailRouter.get('/mail/mailboxes/:id/folders', wrap(async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isSafeInteger(id) || id <= 0) {
-    res.status(404).json({ error: 'Ящик не найден' });
+    res.status(404).json({ error: t('Ящик не найден') });
     return;
   }
   const row = await syncRowOf(viewerOf(req), id);
   if (!row) {
-    res.status(404).json({ error: 'Ящик не найден' });
+    res.status(404).json({ error: t('Ящик не найден') });
     return;
   }
   res.json(await discoverImapFolders(row));
@@ -946,7 +946,7 @@ emailRouter.post('/mail/oauth/:provider/start', wrap(async (req, res) => {
 // Синхронизация ящика (id = id IMAP-якоря) — переиспользуем IMAP-движок.
 emailRouter.post('/mail/mailboxes/:id/sync', wrap(async (req, res) => {
   const row = await syncRowOf(viewerOf(req), Number(req.params.id));
-  if (!row) { res.status(404).json({ error: 'Ящик не найден' }); return; }
+  if (!row) { res.status(404).json({ error: t('Ящик не найден') }); return; }
   const isFirstSync = row.lastSyncAt == null;
   const { inserted } = await syncAccountLocked(row);
   // Первичная загрузка нового ящика → сразу разобрать историю по полкам.

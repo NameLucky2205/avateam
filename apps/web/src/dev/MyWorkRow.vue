@@ -13,6 +13,7 @@ import PriorityMark from './PriorityMark.vue';
 import { compactDayWithYear } from './dev-dates';
 import { estimateTooltip, formatEstimate } from './estimate-scale';
 import { stepLabel } from './my-work';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   task: WorkTask;
@@ -55,8 +56,8 @@ const blockers = computed(() => props.task.blockedBy.map((b) => b.key).join(', '
       variant="ghost"
       size="icon-xs"
       class="group/done size-6 shrink-0 rounded-full disabled:pointer-events-auto motion-safe:active:translate-y-0"
-      :title="closed ? 'Выполнена' : 'Выполнить задачу'"
-      :aria-label="closed ? 'Выполнена' : 'Выполнить задачу'"
+      :title="closed ? t('Выполнена') : t('Выполнить задачу')"
+      :aria-label="closed ? t('Выполнена') : t('Выполнить задачу')"
       :disabled="completing || closed"
       @click.stop="emit('complete', $event)"
     >
@@ -80,8 +81,8 @@ const blockers = computed(() => props.task.blockedBy.map((b) => b.key).join(', '
           tone="warning"
           data-test="work-returned"
           :title="task.returnReason?.note || task.returnReason?.label || undefined"
-        >вернули с проверки{{ task.returnReason ? ` · ${task.returnReason.label}` : '' }}</DevTag>
-        <DevTag small v-if="blockers" tone="danger" :title="task.blockedBy.map((b) => `${b.key} — ${b.title}`).join('\n')">ждёт {{ blockers }}</DevTag>
+        >{{ t('вернули с проверки') }}{{ task.returnReason ? ` · ${task.returnReason.label}` : '' }}</DevTag>
+        <DevTag small v-if="blockers" tone="danger" :title="task.blockedBy.map((b) => `${b.key} — ${b.title}`).join('\n')">{{ t('ждёт') }} {{ blockers }}</DevTag>
       </p>
     </div>
 
@@ -98,16 +99,16 @@ const blockers = computed(() => props.task.blockedBy.map((b) => b.key).join(', '
 
     <!-- Релиз и срок -->
     <div class="col-start-2 row-start-3 flex min-w-0 flex-wrap gap-x-2 text-xs text-muted-foreground @2xl:col-start-auto @2xl:row-start-auto @2xl:block">
-      <p v-if="task.release" class="truncate font-medium text-foreground" :title="`Релиз: ${task.release.title}`">{{ task.release.title }}</p>
-      <p v-if="task.dueAt" :class="overdue ? 'font-semibold text-destructive' : ''" data-test="work-due">до {{ compactDayWithYear(task.dueAt) }}</p>
-      <p v-else-if="!task.release">без срока</p>
+      <p v-if="task.release" class="truncate font-medium text-foreground" :title="t('Релиз: {v0}', { v0: task.release.title })">{{ task.release.title }}</p>
+      <p v-if="task.dueAt" :class="overdue ? 'font-semibold text-destructive' : ''" data-test="work-due">{{ t('до') }} {{ compactDayWithYear(task.dueAt) }}</p>
+      <p v-else-if="!task.release">{{ t('без срока') }}</p>
     </div>
 
     <span
       v-if="estimates || estimate"
       class="col-start-3 row-start-1 whitespace-nowrap text-right text-xs tabular-nums text-muted-foreground @2xl:col-start-auto @2xl:row-start-auto"
       :title="estimate ? estimateTooltip(task.estimate, task.estimateScale) : undefined"
-    >{{ !estimate ? '' : task.estimateScale === 'tshirt' ? estimate : `${estimate} оч.` }}</span>
+    >{{ !estimate ? '' : task.estimateScale === 'tshirt' ? estimate : t('{v0} оч.', { v0: estimate }) }}</span>
 
     <Button
       v-if="action" type="button" variant="outline" size="sm"

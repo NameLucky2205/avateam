@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Plus, Trash2 } from '@/components/icons';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   open: boolean;
@@ -98,95 +99,92 @@ function submit(): void {
   <Dialog :open="open" @update:open="emit('update:open', $event)">
     <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-xl" data-test="idea-dialog">
       <DialogHeader>
-        <DialogTitle>{{ editing ? 'Править замысел' : 'Новый замысел' }}</DialogTitle>
-        <DialogDescription>
-          Зафиксируйте проблему, для кого это и как поймёте успех — задачи и эпик появятся только после решения «делаем».
-        </DialogDescription>
+        <DialogTitle>{{ editing ? t('Править замысел') : t('Новый замысел') }}</DialogTitle>
+        <DialogDescription> {{ t('Зафиксируйте проблему, для кого это и как поймёте успех — задачи и эпик появятся только после решения «делаем».') }} </DialogDescription>
       </DialogHeader>
 
       <form class="flex flex-col gap-3" @submit.prevent="submit">
         <div class="flex flex-col gap-1">
-          <label for="idea-title" class="text-xs font-medium text-muted-foreground">Название замысла *</label>
-          <Input id="idea-title" v-model="title" required maxlength="240" placeholder="Например: Выгрузка для аудита заказчика" />
+          <label for="idea-title" class="text-xs font-medium text-muted-foreground">{{ t('Название замысла *') }}</label>
+          <Input id="idea-title" v-model="title" required maxlength="240" :placeholder="t('Например: Выгрузка для аудита заказчика')" />
         </div>
 
         <div class="flex flex-col gap-1">
-          <label for="idea-summary" class="text-xs font-medium text-muted-foreground">Коротко для списка</label>
-          <Input id="idea-summary" v-model="summary" maxlength="600" placeholder="Одно предложение: что болит и зачем обсуждаем" />
+          <label for="idea-summary" class="text-xs font-medium text-muted-foreground">{{ t('Коротко для списка') }}</label>
+          <Input id="idea-summary" v-model="summary" maxlength="600" :placeholder="t('Одно предложение: что болит и зачем обсуждаем')" />
         </div>
 
         <div class="flex flex-col gap-1">
-          <label for="idea-problem" class="text-xs font-medium text-muted-foreground">Проблема</label>
+          <label for="idea-problem" class="text-xs font-medium text-muted-foreground">{{ t('Проблема') }}</label>
           <textarea
             id="idea-problem"
             v-model="problem"
             rows="3"
             maxlength="4000"
             class="w-full rounded-md border border-control bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:focus-ring"
-            placeholder="Какая ситуация сейчас и сколько времени или денег на ней теряется"
+            :placeholder="t('Какая ситуация сейчас и сколько времени или денег на ней теряется')"
           />
         </div>
 
         <div class="grid gap-3 sm:grid-cols-2">
           <div class="flex flex-col gap-1">
-            <label for="idea-audience" class="text-xs font-medium text-muted-foreground">Для кого</label>
-            <Input id="idea-audience" v-model="audience" maxlength="500" placeholder="Заказчики, команда, роль" />
+            <label for="idea-audience" class="text-xs font-medium text-muted-foreground">{{ t('Для кого') }}</label>
+            <Input id="idea-audience" v-model="audience" maxlength="500" :placeholder="t('Заказчики, команда, роль')" />
           </div>
           <div class="flex flex-col gap-1">
-            <label for="idea-source" class="text-xs font-medium text-muted-foreground">Откуда пришло</label>
-            <Input id="idea-source" v-model="sourceLabel" maxlength="200" placeholder="Совещание, 3 обращения, поддержка" />
+            <label for="idea-source" class="text-xs font-medium text-muted-foreground">{{ t('Откуда пришло') }}</label>
+            <Input id="idea-source" v-model="sourceLabel" maxlength="200" :placeholder="t('Совещание, 3 обращения, поддержка')" />
           </div>
         </div>
 
         <div class="flex flex-col gap-1">
-          <label for="idea-success" class="text-xs font-medium text-muted-foreground">Как поймём, что сработало</label>
-          <Input id="idea-success" v-model="successCriteria" maxlength="2000" placeholder="Заказчик выгружает сам, запросов к нам нет" />
+          <label for="idea-success" class="text-xs font-medium text-muted-foreground">{{ t('Как поймём, что сработало') }}</label>
+          <Input id="idea-success" v-model="successCriteria" maxlength="2000" :placeholder="t('Заказчик выгружает сам, запросов к нам нет')" />
         </div>
 
         <div class="grid gap-3 sm:grid-cols-2">
           <div class="flex flex-col gap-1">
-            <label for="idea-estimate" class="text-xs font-medium text-muted-foreground">Ориентир оценки</label>
-            <Input id="idea-estimate" v-model="estimateHint" maxlength="80" placeholder="~5–21 оч." />
+            <label for="idea-estimate" class="text-xs font-medium text-muted-foreground">{{ t('Ориентир оценки') }}</label>
+            <Input id="idea-estimate" v-model="estimateHint" maxlength="80" :placeholder="t('~5–21 оч.')" />
           </div>
           <div v-if="!isDecided" class="flex flex-col gap-1">
-            <label for="idea-status" class="text-xs font-medium text-muted-foreground">Состояние</label>
+            <label for="idea-status" class="text-xs font-medium text-muted-foreground">{{ t('Состояние') }}</label>
             <select
               id="idea-status"
               v-model="status"
               class="h-9 rounded-md border border-control bg-background px-2.5 text-sm text-foreground outline-none focus-visible:focus-ring"
             >
-              <option value="draft">Сырое</option>
-              <option value="discussing">Обсуждаем</option>
-              <option value="ready">Ждёт решения</option>
+              <option value="draft">{{ t('Сырое') }}</option>
+              <option value="discussing">{{ t('Обсуждаем') }}</option>
+              <option value="ready">{{ t('Ждёт решения') }}</option>
             </select>
           </div>
         </div>
 
         <div v-if="!editing" class="flex flex-col gap-2 rounded-lg border border-border bg-muted/30 p-3">
           <div class="flex items-center justify-between">
-            <span class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Варианты реализации (необязательно)</span>
+            <span class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Варианты реализации (необязательно)') }}</span>
             <Button type="button" size="sm" variant="ghost" class="h-7 px-2 text-xs" @click="addOptionRow">
-              <Plus class="size-3.5" /> Вариант
-            </Button>
+              <Plus class="size-3.5" /> {{ t('Вариант') }} </Button>
           </div>
           <div v-for="(opt, idx) in options" :key="idx" class="flex flex-col gap-1.5 rounded-md border border-border bg-card p-2">
             <div class="flex items-center gap-2">
-              <Input v-model="opt.title" maxlength="240" :placeholder="`Вариант ${['А', 'Б', 'В', 'Г', 'Д', 'Е', 'Ж', 'З'][idx] ?? idx + 1}: например, Отчёт в разделе «Отчёты»`" />
-              <Button type="button" size="sm" variant="ghost" class="h-8 w-8 shrink-0 p-0 text-muted-foreground" aria-label="Убрать вариант" @click="removeOptionRow(idx)">
+              <Input v-model="opt.title" maxlength="240" :placeholder="t('Вариант {v0}: например, Отчёт в разделе «Отчёты»', { v0: t('А,Б,В,Г,Д,Е,Ж,З').split(',')[idx] ?? idx + 1 })" />
+              <Button type="button" size="sm" variant="ghost" class="h-8 w-8 shrink-0 p-0 text-muted-foreground" :aria-label="t('Убрать вариант')" @click="removeOptionRow(idx)">
                 <Trash2 class="size-3.5" />
               </Button>
             </div>
             <div class="grid gap-2 sm:grid-cols-2">
-              <Input v-model="opt.estimateHint" maxlength="80" placeholder="Оценка, например ~5 очков" />
-              <Input v-model="opt.details" maxlength="600" placeholder="Пояснение: руками по кнопке · спринт 24" />
+              <Input v-model="opt.estimateHint" maxlength="80" :placeholder="t('Оценка, например ~5 очков')" />
+              <Input v-model="opt.details" maxlength="600" :placeholder="t('Пояснение: руками по кнопке · спринт 24')" />
             </div>
           </div>
         </div>
 
         <DialogFooter>
-          <Button type="button" variant="outline" :disabled="saving" @click="emit('update:open', false)">Отмена</Button>
+          <Button type="button" variant="outline" :disabled="saving" @click="emit('update:open', false)">{{ t('Отмена') }}</Button>
           <Button type="submit" :disabled="saving || !title.trim()" data-test="idea-save-btn">
-            {{ saving ? 'Сохраняем…' : editing ? 'Сохранить' : 'Создать замысел' }}
+            {{ saving ? t('Сохраняем…') : editing ? t('Сохранить') : t('Создать замысел') }}
           </Button>
         </DialogFooter>
       </form>

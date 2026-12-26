@@ -10,6 +10,7 @@ import {
 import { CheckCircle2, ExternalLink, Paperclip, Trash2 } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import DevSelect from './DevSelect.vue';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   results: unknown;
@@ -56,8 +57,8 @@ function resetForm(): void {
 
 function addLink(): void {
   const clean = normalizeTaskResultUrl(url.value);
-  if (!clean) { problem.value = 'Нужна ссылка вида https://…'; return; }
-  if (items.value.some((r) => r.kind === 'link' && r.url === clean)) { problem.value = 'Эта ссылка уже в результате'; return; }
+  if (!clean) { problem.value = t('Нужна ссылка вида https://…'); return; }
+  if (items.value.some((r) => r.kind === 'link' && r.url === clean)) { problem.value = t('Эта ссылка уже в результате'); return; }
   const next = normalizeTaskResults([...items.value, { kind: 'link', url: clean, title: title.value }]);
   emit('set-results', next);
   resetForm();
@@ -80,15 +81,15 @@ function remove(index: number): void {
 </script>
 
 <template>
-  <section class="border-b border-border py-3 text-sm" data-block="results" aria-label="Результат задачи">
+  <section class="border-b border-border py-3 text-sm" data-block="results" :aria-label="t('Результат задачи')">
     <div class="flex items-center gap-2">
       <CheckCircle2 class="size-4 shrink-0 text-muted-foreground" />
-      <span class="font-medium">Результат</span>
+      <span class="font-medium">{{ t('Результат') }}</span>
       <span v-if="items.length" class="text-xs text-muted-foreground" data-test="results-count">{{ items.length }}</span>
       <span v-else class="min-w-0 flex-1 truncate text-xs text-muted-foreground" data-test="results-empty">
         {{ insteadOfCode
-          ? 'у проекта нет кода — результат задачи указывают ссылкой или файлом'
-          : 'ссылка или файл, если результат задачи не код' }}
+          ? t('у проекта нет кода — результат задачи указывают ссылкой или файлом')
+          : t('ссылка или файл, если результат задачи не код') }}
       </span>
       <span class="flex-1"></span>
       <Button
@@ -99,12 +100,12 @@ function remove(index: number): void {
         data-test="results-add"
         class="h-auto min-h-6 shrink-0 px-1.5 py-0 font-normal text-muted-foreground hover:text-foreground"
         @click="adding = true"
-      >+ Ссылка</Button>
+      >{{ t('+ Ссылка') }}</Button>
       <DevSelect
         v-if="mayEdit && !full && freeFiles.length"
         data-test="results-file-select"
-        aria-label="Отметить файл задачи результатом"
-        placeholder="+ Файл задачи"
+        :aria-label="t('Отметить файл задачи результатом')"
+        :placeholder="t('+ Файл задачи')"
         class="h-6 w-auto max-w-44 shrink-0 border-transparent bg-transparent px-1.5 text-xs text-muted-foreground shadow-none hover:border-control"
         :options="freeFileOptions"
         :model-value="null"
@@ -125,7 +126,7 @@ function remove(index: number): void {
         </template>
         <template v-else>
           <Paperclip class="size-3.5 shrink-0 text-muted-foreground" />
-          <span v-if="fileMissing(r)" data-test="result-file-missing" class="min-w-0 truncate text-muted-foreground line-through" title="Файл удалён из задачи">{{ fileTitle(r) }}</span>
+          <span v-if="fileMissing(r)" data-test="result-file-missing" class="min-w-0 truncate text-muted-foreground line-through" :title="t('Файл удалён из задачи')">{{ fileTitle(r) }}</span>
           <Button
             v-else
             type="button"
@@ -133,7 +134,7 @@ function remove(index: number): void {
             size="xs"
             data-test="result-file"
             class="h-auto min-w-0 max-w-full justify-start p-0 text-left text-sm font-normal text-primary"
-            :title="`Скачать ${fileTitle(r)}`"
+            :title="t('Скачать {v0}', { v0: fileTitle(r) })"
             @click="emit('open-file', r.attachmentId)"
           ><span class="truncate">{{ fileTitle(r) }}</span></Button>
         </template>
@@ -145,8 +146,8 @@ function remove(index: number): void {
           size="icon-xs"
           data-test="result-remove"
           class="size-6 shrink-0 rounded text-muted-foreground opacity-60 hover:bg-destructive/10 hover:text-destructive hover:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-          :title="r.kind === 'link' ? 'Убрать ссылку из результата' : 'Убрать файл из результата (в задаче файл останется)'"
-          :aria-label="`Убрать из результата: ${r.kind === 'link' ? r.title : fileTitle(r)}`"
+          :title="r.kind === 'link' ? t('Убрать ссылку из результата') : t('Убрать файл из результата (в задаче файл останется)')"
+          :aria-label="t('Убрать из результата: {v0}', { v0: r.kind === 'link' ? r.title : fileTitle(r) })"
           @click="remove(i)"
         ><Trash2 class="size-3.5" /></Button>
       </li>
@@ -158,8 +159,8 @@ function remove(index: number): void {
         type="text"
         maxlength="2000"
         data-test="results-url"
-        aria-label="Ссылка на результат"
-        placeholder="https://… — презентация, ролик, макет, документ"
+        :aria-label="t('Ссылка на результат')"
+        :placeholder="t('https://… — презентация, ролик, макет, документ')"
         class="h-7 min-w-48 flex-1 rounded border border-border bg-background px-1.5 text-sm outline-none focus:border-primary"
         @input="problem = ''"
       />
@@ -168,12 +169,12 @@ function remove(index: number): void {
         type="text"
         maxlength="200"
         data-test="results-title"
-        aria-label="Название результата"
-        placeholder="Название (необязательно)"
+        :aria-label="t('Название результата')"
+        :placeholder="t('Название (необязательно)')"
         class="h-7 w-44 rounded border border-border bg-background px-1.5 text-sm outline-none focus:border-primary"
       />
-      <Button type="submit" variant="default" size="xs" data-test="results-save" class="rounded px-2">Добавить</Button>
-      <Button type="button" variant="ghost" size="xs" class="px-1.5 font-normal text-muted-foreground hover:text-foreground" @click="resetForm">Отмена</Button>
+      <Button type="submit" variant="default" size="xs" data-test="results-save" class="rounded px-2">{{ t('Добавить') }}</Button>
+      <Button type="button" variant="ghost" size="xs" class="px-1.5 font-normal text-muted-foreground hover:text-foreground" @click="resetForm">{{ t('Отмена') }}</Button>
       <p v-if="problem" class="w-full text-xs text-destructive" data-test="results-problem" role="alert">{{ problem }}</p>
     </form>
   </section>

@@ -1,3 +1,5 @@
+import { i18n, t } from '@/i18n';
+
 // Приоритет и теги задачи хранятся в свободном records.data (JSONB):
 //   data.priority: 1|2|3  (1 — высокий)
 //   data.tags: string[]
@@ -41,13 +43,14 @@ export interface PriorityDef {
 }
 
 export const PRIORITIES: readonly PriorityDef[] = [
-  { level: 1, label: 'Высокий', dot: 'bg-status-danger-icon', text: 'text-status-danger-fg', ring: 'ring-red-500/40 bg-status-danger-bg text-status-danger-fg' },
-  { level: 2, label: 'Средний', dot: 'bg-status-warning-icon', text: 'text-status-warning-fg', ring: 'ring-amber-500/40 bg-status-warning-bg text-status-warning-fg' },
-  { level: 3, label: 'Низкий', dot: 'bg-slate-400', text: 'text-slate-500', ring: 'ring-slate-400/40 bg-slate-400/10 text-slate-600' },
+  { level: 1, label: i18n('Высокий'), dot: 'bg-status-danger-icon', text: 'text-status-danger-fg', ring: 'ring-red-500/40 bg-status-danger-bg text-status-danger-fg' },
+  { level: 2, label: i18n('Средний'), dot: 'bg-status-warning-icon', text: 'text-status-warning-fg', ring: 'ring-amber-500/40 bg-status-warning-bg text-status-warning-fg' },
+  { level: 3, label: i18n('Низкий'), dot: 'bg-slate-400', text: 'text-slate-500', ring: 'ring-slate-400/40 bg-slate-400/10 text-slate-600' },
 ];
 
 export function priorityDef(level: number | null | undefined): PriorityDef | null {
-  return PRIORITIES.find((p) => p.level === level) ?? null;
+  const def = PRIORITIES.find((p) => p.level === level);
+  return def ? { ...def, label: t(def.label) } : null;
 }
 
 interface HasData { data?: Record<string, unknown> | null }

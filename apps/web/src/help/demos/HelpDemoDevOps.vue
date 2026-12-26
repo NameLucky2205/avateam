@@ -2,7 +2,8 @@
 // Интерактивные мини-экраны для разработки, базы знаний, отчётов, ИИ и настроек:
 // dev, knowledge, reports, assistant, settings.
 
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
+import { getLocale } from '@avateam/shared';
 import {
   ArrowRight, Check, GlassIcon, Send, Sparkles,
 } from '@/components/icons';
@@ -13,10 +14,15 @@ import { ButtonGroup } from '@/components/ui/button-group';
 import { Checkbox } from '@/components/ui/checkbox';
 import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
 import { Toolbar, ToolbarGroup } from '@/components/ui/toolbar';
+import { bi } from '../help-i18n';
 import type { HelpDemoId } from '../help-parser';
 import HelpDemoShell, { type DemoEvent, type DemoEventTone } from './HelpDemoShell.vue';
 
 const props = defineProps<{ demoId: Extract<HelpDemoId, 'dev' | 'knowledge' | 'reports' | 'assistant' | 'settings'> }>();
+
+const locale = computed(() => getLocale());
+const isEn = computed(() => locale.value === 'en');
+const L = <T>(ru: T, en: T): T => bi(ru, en, locale.value);
 
 const events = ref<DemoEvent[]>([]);
 let seq = 0;
@@ -25,81 +31,140 @@ function pushEvent(badge: string, tone: DemoEventTone, title: string, detail: st
 }
 
 // ── 10. dev: доска спринта, перенос колонки и жучок ──
-type DevCol = 'В работе' | 'Проверка QA' | 'Готово';
-const devCol = ref<DevCol>('В работе');
+type DevColKey = 'in_progress' | 'qa' | 'done';
+const devCol = ref<DevColKey>('in_progress');
 const bugSent = ref(false);
 
-function moveDevCard(next: DevCol): void {
+function devColLabel(col: DevColKey): string {
+  if (col === 'in_progress') return L('В работе', 'In Progress');
+  if (col === 'qa') return L('Проверка QA', 'QA Review');
+  return L('Готово', 'Done');
+}
+
+function moveDevCard(next: DevColKey): void {
   devCol.value = next;
-  pushEvent('Доска спринта', next === 'Готово' ? 'success' : 'info', `Задача #452 перенесена в «${next}»`, 'Обновлён прогресс спринта, связанный MR !305 синхронизирован с GitLab.');
+  const label = devColLabel(next);
+  pushEvent(
+    L('Доска спринта', 'Sprint Board'),
+    next === 'done' ? 'success' : 'info',
+    L(`Задача #452 перенесена в «${label}»`, `Issue #452 moved to "${label}"`),
+    L(
+      'Обновлён прогресс спринта, связанный MR !305 синхронизирован с GitLab.',
+      'Sprint progress updated and linked MR !305 synced with GitLab.',
+    ),
+  );
 }
 function sendDemoBug(): void {
   bugSent.value = true;
-  pushEvent('Жучок → Разбор', 'warning', 'Багрепорт создан со скриншотом и логом консоли', 'Задача сразу попала во входящий Разбор разработки с привязкой к текущему экрану.');
+  pushEvent(
+    L('Жучок → Разбор', 'Bug Report → Triage'),
+    'warning',
+    L('Багрепорт создан со скриншотом и логом консоли', 'Bug Report created with screenshot and console log'),
+    L(
+      'Задача сразу попала во входящий Разбор разработки с привязкой к текущему экрану.',
+      'The report landed straight in Development Triage linked to the active screen.',
+    ),
+  );
 }
 
 // ── 11. knowledge: пространства и быстрая вставка / и [[ ──
 type KbSpace = 'company' | 'helpdesk';
 const kbSpace = ref<KbSpace>('company');
-const KB_SPACE_OPTS: readonly SegmentedOption<KbSpace>[] = [
-  { value: 'company', label: 'База знаний компании' },
-  { value: 'helpdesk', label: 'Поддержка' },
+const kbSpaceOpts = computed<readonly SegmentedOption<KbSpace>[]>(() => [
+  { value: 'company', label: L('База знаний компании', 'Company Knowledge Base') },
+  { value: 'helpdesk', label: L('Поддержка', 'Support') },
+]);
+
+const initialKbBlocks = (): string[] => [
+  L('Регламент согласования договоров (Компания)', 'Contract Approval Policy (Company)'),
 ];
-const insertedBlocks = ref<string[]>(['Регламент согласования договоров (Компания)']);
+const insertedBlocks = ref<string[]>(initialKbBlocks());
 
 function onKbSpaceChange(next: KbSpace): void {
   kbSpace.value = next;
   insertedBlocks.value = [
     next === 'helpdesk'
-      ? 'Готовый ответ поддержки: «Сбой синхронизации 1С» (Поддержка)'
-      : 'Регламент согласования договоров (Компания)',
+      ? L('Готовый ответ поддержки: «Сбой синхронизации 1С» (Поддержка)', 'Support Playbook: "1C Sync Troubleshooting" (Support)')
+      : L('Регламент согласования договоров (Компания)', 'Contract Approval Policy (Company)'),
   ];
   pushEvent(
-    'Пространство БЗ',
+    L('Пространство БЗ', 'KB Space'),
     'info',
-    next === 'helpdesk' ? 'Открыто пространство «База знаний поддержки»' : 'Открыто пространство «База знаний компании»',
     next === 'helpdesk'
-      ? 'Статьи поддержки доступны операторам прямо в боковой панели карточки обращения.'
-      : 'Внутренние регламенты и инструкции отделов компании.',
+      ? L('Открыто пространство «База знаний поддержки»', 'Switched to "Support Knowledge Base"')
+      : L('Открыто пространство «База знаний компании»', 'Switched to "Company Knowledge Base"'),
+    next === 'helpdesk'
+      ? L('Статьи поддержки доступны операторам прямо в боковой панели карточки обращения.', 'Support articles are available to agents directly inside the Ticket side panel.')
+      : L('Внутренние регламенты и инструкции отделов компании.', 'Internal company policies and department guides.'),
   );
 }
 
 function insertWikiBlock(snippet: string, label: string): void {
   insertedBlocks.value = [...insertedBlocks.value, snippet];
-  pushEvent('Редактор вики', 'success', `Добавлено: ${label}`, 'Заголовки автоматически обновляют правое оглавление, а [[ссылки]] переживают переименование статьи.');
+  pushEvent(
+    L('Редактор вики', 'Wiki Editor'),
+    'success',
+    L(`Добавлено: ${label}`, `Inserted: ${label}`),
+    L(
+      'Заголовки автоматически обновляют правое оглавление, а [[ссылки]] переживают переименование статьи.',
+      'Headings automatically update the right-hand table of contents, and [[links]] survive article renames.',
+    ),
+  );
 }
 
 // ── 12. reports: сравнение периодов и drill-down ──
 const comparePrev = ref(true);
 const drilledMonth = ref<string | null>(null);
 const subscribed = ref(false);
-const BARS = [
-  { month: 'Окт', val: 42, prev: 35, pct: 68, records: '14 сделок на 2 840 000 ₽' },
-  { month: 'Ноя', val: 51, prev: 44, pct: 82, records: '19 сделок на 3 910 000 ₽' },
-  { month: 'Дек', val: 62, prev: 52, pct: 100, records: '24 сделки на 4 850 000 ₽' },
-] as const;
+const bars = computed(() =>
+  isEn.value
+    ? ([
+        { month: 'Oct', val: 42, prev: 35, pct: 68, records: '14 deals totaling $28,400' },
+        { month: 'Nov', val: 51, prev: 44, pct: 82, records: '19 deals totaling $39,100' },
+        { month: 'Dec', val: 62, prev: 52, pct: 100, records: '24 deals totaling $48,500' },
+      ] as const)
+    : ([
+        { month: 'Окт', val: 42, prev: 35, pct: 68, records: '14 сделок на 2 840 000 ₽' },
+        { month: 'Ноя', val: 51, prev: 44, pct: 82, records: '19 сделок на 3 910 000 ₽' },
+        { month: 'Дек', val: 62, prev: 52, pct: 100, records: '24 сделки на 4 850 000 ₽' },
+      ] as const),
+);
 
-function drillBar(bar: (typeof BARS)[number]): void {
+function drillBar(bar: { readonly month: string; readonly records: string }): void {
   drilledMonth.value = `${bar.month}: ${bar.records}`;
-  pushEvent('Drill-down', 'info', `Открыта расшифровка за ${bar.month}`, `${bar.records} — клик по столбцу открывает реальный отфильтрованный список записей.`);
+  pushEvent(
+    'Drill-down',
+    'info',
+    L(`Открыта расшифровка за ${bar.month}`, `Opened breakdown for ${bar.month}`),
+    L(
+      `${bar.records} — клик по столбцу открывает реальный отфильтрованный список записей.`,
+      `${bar.records} — clicking a bar opens the filtered list of underlying records.`,
+    ),
+  );
 }
 
 // ── 13. assistant: ИИ-ассистент и проверка прав RBAC ──
 type DemoRole = 'owner' | 'member';
 const demoRole = ref<DemoRole>('owner');
-const ROLE_OPTS: readonly SegmentedOption<DemoRole>[] = [
-  { value: 'owner', label: 'Роль: Владелец' },
-  { value: 'member', label: 'Роль: Сотрудник' },
-];
+const roleOpts = computed<readonly SegmentedOption<DemoRole>[]>(() => [
+  { value: 'owner', label: L('Роль: Владелец', 'Role: Owner') },
+  { value: 'member', label: L('Роль: Сотрудник', 'Role: Member') },
+]);
 const aiAnswer = ref<{ question: string; text: string; restricted: boolean } | null>(null);
+
 function onDemoRoleChange(next: DemoRole): void {
   demoRole.value = next;
   aiAnswer.value = null;
   pushEvent(
-    'Смена роли',
+    L('Смена роли', 'Role Switch'),
     'info',
-    next === 'owner' ? 'Выбрана роль «Владелец» (полный доступ)' : 'Выбрана роль «Сотрудник» (раздел Финансы закрыт)',
-    'Предыдущий ответ очищен — задайте вопрос заново, чтобы проверить фильтрацию по правам.',
+    next === 'owner'
+      ? L('Выбрана роль «Владелец» (полный доступ)', 'Selected role "Owner" (full access)')
+      : L('Выбрана роль «Сотрудник» (раздел Финансы закрыт)', 'Selected role "Member" (Finance restricted)'),
+    L(
+      'Предыдущий ответ очищен — задайте вопрос заново, чтобы проверить фильтрацию по правам.',
+      'Previous answer cleared — ask again to verify RBAC enforcement.',
+    ),
   );
 }
 
@@ -107,45 +172,84 @@ function askAiDemo(question: string, kind: 'tasks' | 'finance'): void {
   if (kind === 'finance' && demoRole.value === 'member') {
     aiAnswer.value = {
       question,
-      text: 'Раздел «Финансы» закрыт вашей ролью. Ассистент отвечает только по разделам, к которым у вас есть доступ.',
+      text: L(
+        'Раздел «Финансы» закрыт вашей ролью. Ассистент отвечает только по разделам, к которым у вас есть доступ.',
+        'The Finance section is restricted for your role. The AI Assistant only answers using sections you can access.',
+      ),
       restricted: true,
     };
-    pushEvent('RBAC-защита', 'warning', 'Ассистент скрыл закрытые финансовые данные', 'ИИ работает под тем же профилем прав, что и веб-интерфейс.');
+    pushEvent(
+      L('RBAC-защита', 'RBAC Guard'),
+      'warning',
+      L('Ассистент скрыл закрытые финансовые данные', 'Assistant withheld restricted Finance data'),
+      L(
+        'ИИ работает под тем же профилем прав, что и веб-интерфейс.',
+        'AI runs under the exact same permission profile as the web UI.',
+      ),
+    );
     return;
   }
   aiAnswer.value = {
     question,
     text: kind === 'finance'
-      ? 'Текущая дебиторка — 750 000 ₽ по 2 счетам (СЧ-902 просрочен на 14 дней). Ссылка ведёт прямо в карточку.'
-      : 'На сегодня 3 активные задачи: ЗАД-114 (до 18:00), ЗАД-119 (на проверке), ЗАД-122 (сверка 1С).',
+      ? L(
+          'Текущая дебиторка — 750 000 ₽ по 2 счетам (СЧ-902 просрочен на 14 дней). Ссылка ведёт прямо в карточку.',
+          'Current receivables total $7,500 across 2 invoices (INV-902 is 14 days overdue). Click to open the record.',
+        )
+      : L(
+          'На сегодня 3 активные задачи: ЗАД-114 (до 18:00), ЗАД-119 (на проверке), ЗАД-122 (сверка 1С).',
+          'You have 3 active tasks today: TSK-114 (due 18:00), TSK-119 (in review), TSK-122 (1C reconciliation).',
+        ),
     restricted: false,
   };
-  pushEvent('Ответ ИИ', 'success', `Сформирован ответ на «${question}»`, 'Ассистент сослался на реальные записи с кликабельными переходами.');
+  pushEvent(
+    L('Ответ ИИ', 'AI Response'),
+    'success',
+    L(`Сформирован ответ на «${question}»`, `Generated answer for "${question}"`),
+    L(
+      'Ассистент сослался на реальные записи с кликабельными переходами.',
+      'The assistant cited live records with direct clickable links.',
+    ),
+  );
 }
 
 // ── 14. settings: тема, плотность и уведомления ──
 type DemoTheme = 'light' | 'dark' | 'hc';
 const previewCardTheme = ref<DemoTheme>('light');
-const DEMO_THEME_OPTS: readonly SegmentedOption<DemoTheme>[] = [
-  { value: 'light', label: 'Светлая' },
-  { value: 'dark', label: 'Тёмная' },
-  { value: 'hc', label: 'Контраст AAA' },
-];
+const demoThemeOpts = computed<readonly SegmentedOption<DemoTheme>[]>(() => [
+  { value: 'light', label: L('Светлая', 'Light') },
+  { value: 'dark', label: L('Тёмная', 'Dark') },
+  { value: 'hc', label: L('Контраст AAA', 'High Contrast AAA') },
+]);
 const notifyInApp = ref(true);
 const notifyTg = ref(true);
 
+function demoThemeLabel(t: DemoTheme): string {
+  if (t === 'light') return L('Светлая', 'Light');
+  if (t === 'dark') return L('Тёмная', 'Dark');
+  return L('Высокая контрастность AAA', 'High Contrast AAA');
+}
+
 function setDemoTheme(t: DemoTheme): void {
   previewCardTheme.value = t;
-  const label = t === 'light' ? 'Светлая' : t === 'dark' ? 'Тёмная' : 'Высокая контрастность AAA';
-  pushEvent('Оформление', 'success', `Применена тема «${label}»`, 'Сохраняется немедленно в настройках вашего профиля без перезагрузки страницы.');
+  const label = demoThemeLabel(t);
+  pushEvent(
+    L('Оформление', 'Appearance'),
+    'success',
+    L(`Применена тема «${label}»`, `Applied "${label}" theme`),
+    L(
+      'Сохраняется немедленно в настройках вашего профиля без перезагрузки страницы.',
+      'Saved immediately to your profile without reloading the page.',
+    ),
+  );
 }
 
 function resetDemo(): void {
   events.value = [];
-  devCol.value = 'В работе';
+  devCol.value = 'in_progress';
   bugSent.value = false;
   kbSpace.value = 'company';
-  insertedBlocks.value = ['Регламент согласования договоров (Компания)'];
+  insertedBlocks.value = initialKbBlocks();
   comparePrev.value = true;
   drilledMonth.value = null;
   subscribed.value = false;
@@ -156,39 +260,40 @@ function resetDemo(): void {
   notifyTg.value = true;
 }
 watch(() => props.demoId, resetDemo);
+watch(locale, resetDemo);
 </script>
 
 <template>
   <!-- 10. dev -->
   <HelpDemoShell
     v-if="demoId === 'dev'"
-    title="Доска разработки: движение по колонкам и багрепорт «Жучок»"
-    subtitle="Переведите задачу по колонкам спринта или отправьте демо-жучок"
+    :title="L('Доска разработки: движение по колонкам и багрепорт «Жучок»', 'Development Board: Sprint Columns & Bug Report')"
+    :subtitle="L('Переведите задачу по колонкам спринта или отправьте демо-жучок', 'Move an issue across sprint columns or file a demo Bug Report')"
     icon="git-branch"
-    hint="Нажмите на колонку статуса задачи #452 или кнопку «Сообщить о проблеме (Жучок)»."
+    :hint="L('Нажмите на колонку статуса задачи #452 или кнопку «Сообщить о проблеме (Жучок)».', 'Click a status column for #452 or click “Create Bug Report”.')"
     :events="events"
     @reset="resetDemo"
   >
     <div class="rounded-lg border border-border bg-surface-card p-3 text-xs space-y-2.5">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <p class="font-semibold text-foreground">#452 · Встроенная F1-справка Team ERP</p>
-          <p class="text-[11px] text-muted-foreground">Спринт 18 · GitLab MR !305 · Релиз v0.7</p>
+          <p class="font-semibold text-foreground">{{ L('#452 · Встроенная F1-справка Team ERP', '#452 · Built-in F1 Help Center') }}</p>
+          <p class="text-[11px] text-muted-foreground">{{ L('Спринт 18 · GitLab MR !305 · Релиз v0.7', 'Sprint 18 · GitLab MR !305 · Release v0.7') }}</p>
         </div>
-        <Badge :variant="devCol === 'Готово' ? 'soft-success' : devCol === 'Проверка QA' ? 'soft-warning' : 'soft-info'" class="text-[10px]">
-          {{ devCol }}
+        <Badge :variant="devCol === 'done' ? 'soft-success' : devCol === 'qa' ? 'soft-warning' : 'soft-info'" class="text-[10px]">
+          {{ devColLabel(devCol) }}
         </Badge>
       </div>
 
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <ButtonGroup aria-label="Колонка доски">
-          <Button type="button" variant="outline" size="xs" :selected="devCol === 'В работе'" @click="moveDevCard('В работе')">В работе</Button>
-          <Button type="button" variant="outline" size="xs" :selected="devCol === 'Проверка QA'" @click="moveDevCard('Проверка QA')">Проверка QA</Button>
-          <Button type="button" variant="outline" size="xs" :selected="devCol === 'Готово'" @click="moveDevCard('Готово')">Готово</Button>
+        <ButtonGroup :aria-label="L('Колонка доски', 'Board column')">
+          <Button type="button" variant="outline" size="xs" :selected="devCol === 'in_progress'" @click="moveDevCard('in_progress')">{{ devColLabel('in_progress') }}</Button>
+          <Button type="button" variant="outline" size="xs" :selected="devCol === 'qa'" @click="moveDevCard('qa')">{{ devColLabel('qa') }}</Button>
+          <Button type="button" variant="outline" size="xs" :selected="devCol === 'done'" @click="moveDevCard('done')">{{ devColLabel('done') }}</Button>
         </ButtonGroup>
 
         <Button type="button" variant="outline" size="xs" :selected="bugSent" @click="sendDemoBug">
-          <GlassIcon name="bug" :size="15" /> {{ bugSent ? 'Жучок в Разборе ✓' : 'Создать жучок' }}
+          <GlassIcon name="bug" :size="15" /> {{ bugSent ? L('Жучок в Разборе ✓', 'Bug Report in Triage ✓') : L('Создать жучок', 'Create Bug Report') }}
         </Button>
       </div>
     </div>
@@ -197,23 +302,40 @@ watch(() => props.demoId, resetDemo);
   <!-- 11. knowledge -->
   <HelpDemoShell
     v-else-if="demoId === 'knowledge'"
-    title="Редактор Базы знаний: пространства, /блоки и [[ссылки]]"
-    subtitle="Переключите пространство и вставьте блок или вики-ссылку в статью"
+    :title="L('Редактор Базы знаний: пространства, /блоки и [[ссылки]]', 'Knowledge Base Editor: Spaces, /blocks & [[links]]')"
+    :subtitle="L('Переключите пространство и вставьте блок или вики-ссылку в статью', 'Switch spaces and insert a block or internal wiki link')"
     icon="wiki"
-    hint="Нажмите «/ Таблица» или «[[ Регламент SLA» — увидите, как пополняется статья и оглавление."
+    :hint="L('Нажмите «/ Таблица» или «[[ Регламент SLA» — увидите, как пополняется статья и оглавление.', 'Click “/ Table” or “[[ Link” to see how the article and table of contents update.')"
     :events="events"
     @reset="resetDemo"
   >
-    <Toolbar variant="default" aria-label="Панель редактора вики">
+    <Toolbar variant="default" :aria-label="L('Панель редактора вики', 'Wiki editor toolbar')">
       <ToolbarGroup>
-        <SegmentedControl :model-value="kbSpace" :options="KB_SPACE_OPTS" mode="tab" size="xs" aria-label="Пространство БЗ" @update:model-value="onKbSpaceChange" />
+        <SegmentedControl
+          :model-value="kbSpace"
+          :options="kbSpaceOpts"
+          mode="tab"
+          size="xs"
+          :aria-label="L('Пространство БЗ', 'Knowledge Base space')"
+          @update:model-value="onKbSpaceChange"
+        />
       </ToolbarGroup>
       <ToolbarGroup align="end" class="gap-1.5">
-        <Button type="button" variant="outline" size="xs" @click="insertWikiBlock('Таблица сроков согласования (3 столбца)', 'Таблица через /')">
-          / Таблица
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          @click="insertWikiBlock(L('Таблица сроков согласования (3 столбца)', 'Approval turnaround table (3 columns)'), L('Таблица через /', 'Table via /'))"
+        >
+          {{ L('/ Таблица', '/ Table') }}
         </Button>
-        <Button type="button" variant="outline" size="xs" @click="insertWikiBlock('Ссылка → [[Регламент SLA и поддержки]]', 'Вики-ссылка [[…]]')">
-          [[ Ссылка
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          @click="insertWikiBlock(L('Ссылка → [[Регламент SLA и поддержки]]', 'Link → [[Ticket Triage & SLA Policy]]'), L('Вики-ссылка [[…]]', 'Wiki link [[…]]'))"
+        >
+          {{ L('[[ Ссылка', '[[ Link') }}
         </Button>
       </ToolbarGroup>
     </Toolbar>
@@ -229,26 +351,35 @@ watch(() => props.demoId, resetDemo);
   <!-- 12. reports -->
   <HelpDemoShell
     v-else-if="demoId === 'reports'"
-    title="Конструктор отчётов: сравнение периодов и drill-down"
-    subtitle="Включите сравнение периодов или кликните на любой столбец, чтобы провалиться в записи"
+    :title="L('Конструктор отчётов: сравнение периодов и drill-down', 'Report Builder: Period Comparison & Drill-Down')"
+    :subtitle="L('Включите сравнение периодов или кликните на любой столбец, чтобы провалиться в записи', 'Toggle period comparison or click any bar to drill down into records')"
     icon="chart"
-    hint="Кликните на столбец Окт / Ноя / Дек или переключите «Сравнение периодов»."
+    :hint="L('Кликните на столбец Окт / Ноя / Дек или переключите «Сравнение периодов».', 'Click Oct / Nov / Dec or toggle “Compare with previous period”.')"
     :events="events"
     @reset="resetDemo"
   >
     <div class="flex flex-wrap items-center justify-between gap-2 text-xs">
       <label class="inline-flex cursor-pointer items-center gap-2 text-foreground">
-        <Checkbox :model-value="comparePrev" @update:model-value="comparePrev = !comparePrev; pushEvent('Отчёт', 'info', comparePrev ? 'Включено сравнение с прошлым периодом' : 'Сравнение скрыто', 'Разница показывается в цифрах и процентах с ровным выравниванием столбцов.')" />
-        Сравнить с прошлым периодом
+        <Checkbox
+          :model-value="comparePrev"
+          @update:model-value="comparePrev = !comparePrev; pushEvent(L('Отчёт', 'Report'), 'info', comparePrev ? L('Включено сравнение с прошлым периодом', 'Previous-period comparison enabled') : L('Сравнение скрыто', 'Comparison hidden'), L('Разница показывается в цифрах и процентах с ровным выравниванием столбцов.', 'Deltas appear in absolute values and percentages with tabular alignment.'))"
+        />
+        {{ L('Сравнить с прошлым периодом', 'Compare with previous period') }}
       </label>
-      <Button type="button" variant="outline" size="xs" :selected="subscribed" @click="subscribed = !subscribed; pushEvent('Подписка', 'success', subscribed ? 'Настроена еженедельная рассылка отчёта' : 'Рассылка остановлена', 'Отправленные ранее письма не отзываются.')">
-        {{ subscribed ? 'Рассылка активна ✓' : 'Подписаться на рассылку' }}
+      <Button
+        type="button"
+        variant="outline"
+        size="xs"
+        :selected="subscribed"
+        @click="subscribed = !subscribed; pushEvent(L('Подписка', 'Subscription'), 'success', subscribed ? L('Настроена еженедельная рассылка отчёта', 'Weekly report subscription enabled') : L('Рассылка остановлена', 'Subscription paused'), L('Отправленные ранее письма не отзываются.', 'Previously delivered digests are not recalled.'))"
+      >
+        {{ subscribed ? L('Рассылка активна ✓', 'Subscribed ✓') : L('Подписаться на рассылку', 'Subscribe to Digest') }}
       </Button>
     </div>
 
     <div class="grid grid-cols-3 gap-2">
       <Button
-        v-for="bar in BARS"
+        v-for="bar in bars"
         :key="bar.month"
         type="button"
         variant="outline"
@@ -264,11 +395,11 @@ watch(() => props.demoId, resetDemo);
         <div class="h-2 w-full overflow-hidden rounded-full bg-muted">
           <div class="h-full rounded-full bg-primary" :style="{ width: `${bar.pct}%` }"></div>
         </div>
-        <span class="text-[11px] tabular-nums text-muted-foreground">{{ bar.val }} сделок</span>
+        <span class="text-[11px] tabular-nums text-muted-foreground">{{ L(`${bar.val} сделок`, `${bar.val} deals`) }}</span>
       </Button>
     </div>
 
-    <Banner v-if="drilledMonth" tone="info" title="Расшифровка выбранного столбца">
+    <Banner v-if="drilledMonth" tone="info" :title="L('Расшифровка выбранного столбца', 'Selected bar breakdown')">
       {{ drilledMonth }}
     </Banner>
   </HelpDemoShell>
@@ -276,21 +407,28 @@ watch(() => props.demoId, resetDemo);
   <!-- 13. assistant -->
   <HelpDemoShell
     v-else-if="demoId === 'assistant'"
-    title="ИИ-ассистент: быстрые вопросы и соблюдение прав доступа"
-    subtitle="Переключите роль между «Владелец» и «Сотрудник» и задайте вопрос про финансы"
+    :title="L('ИИ-ассистент: быстрые вопросы и соблюдение прав доступа', 'AI Assistant: Quick Queries & RBAC Enforcement')"
+    :subtitle="L('Переключите роль между «Владелец» и «Сотрудник» и задайте вопрос про финансы', 'Switch between Owner and Member roles and ask about Finance')"
     icon="ai"
-    hint="Выберите роль «Сотрудник» и нажмите «Сводка по финансам» — увидите, как ИИ соблюдает RBAC."
+    :hint="L('Выберите роль «Сотрудник» и нажмите «Сводка по финансам» — увидите, как ИИ соблюдает RBAC.', 'Select “Role: Member” and click “Finance summary” to see RBAC protection in action.')"
     :events="events"
     @reset="resetDemo"
   >
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <SegmentedControl :model-value="demoRole" :options="ROLE_OPTS" mode="radio" size="xs" aria-label="Роль демо-пользователя" @update:model-value="onDemoRoleChange" />
+      <SegmentedControl
+        :model-value="demoRole"
+        :options="roleOpts"
+        mode="radio"
+        size="xs"
+        :aria-label="L('Роль демо-пользователя', 'Demo user role')"
+        @update:model-value="onDemoRoleChange"
+      />
       <div class="flex flex-wrap gap-1.5">
-        <Button type="button" variant="outline" size="xs" @click="askAiDemo('Какие задачи на сегодня?', 'tasks')">
-          <Sparkles class="size-3.5" /> Задачи на сегодня
+        <Button type="button" variant="outline" size="xs" @click="askAiDemo(L('Какие задачи на сегодня?', 'What are my tasks for today?'), 'tasks')">
+          <Sparkles class="size-3.5" /> {{ L('Задачи на сегодня', 'Tasks for today') }}
         </Button>
-        <Button type="button" variant="outline" size="xs" @click="askAiDemo('Сводка по финансам и дебиторке', 'finance')">
-          <Send class="size-3.5" /> Сводка по финансам
+        <Button type="button" variant="outline" size="xs" @click="askAiDemo(L('Сводка по финансам и дебиторке', 'Finance & receivables summary'), 'finance')">
+          <Send class="size-3.5" /> {{ L('Сводка по финансам', 'Finance summary') }}
         </Button>
       </div>
     </div>
@@ -298,7 +436,7 @@ watch(() => props.demoId, resetDemo);
     <Banner
       v-if="aiAnswer"
       :tone="aiAnswer.restricted ? 'warning' : 'info'"
-      :title="`Вопрос: ${aiAnswer.question}`"
+      :title="L(`Вопрос: ${aiAnswer.question}`, `Question: ${aiAnswer.question}`)"
     >
       {{ aiAnswer.text }}
     </Banner>
@@ -307,22 +445,35 @@ watch(() => props.demoId, resetDemo);
   <!-- 14. settings -->
   <HelpDemoShell
     v-else
-    title="Настройки профиля: 3 темы, каналы уведомлений и мгновенное сохранение"
-    subtitle="Переключите тему превью и каналы уведомлений (В системе / Telegram)"
+    :title="L('Настройки профиля: 3 темы, каналы уведомлений и мгновенное сохранение', 'Profile Settings: 3 Themes, Notification Channels & Instant Save')"
+    :subtitle="L('Переключите тему превью и каналы уведомлений (В системе / Telegram)', 'Toggle the preview theme and notification channels (In-App / Telegram)')"
     icon="settings"
-    hint="Покликайте темы оформления и чекбоксы уведомлений — настройки применяются сразу."
+    :hint="L('Покликайте темы оформления и чекбоксы уведомлений — настройки применяются сразу.', 'Click through the themes and notification toggles — settings apply immediately.')"
     :events="events"
     @reset="resetDemo"
   >
     <div class="flex flex-wrap items-center justify-between gap-2">
-      <SegmentedControl :model-value="previewCardTheme" :options="DEMO_THEME_OPTS" mode="radio" size="xs" aria-label="Тема превью" @update:model-value="setDemoTheme" />
+      <SegmentedControl
+        :model-value="previewCardTheme"
+        :options="demoThemeOpts"
+        mode="radio"
+        size="xs"
+        :aria-label="L('Тема превью', 'Preview theme')"
+        @update:model-value="setDemoTheme"
+      />
       <div class="flex items-center gap-3 text-xs">
         <label class="inline-flex cursor-pointer items-center gap-1.5">
-          <Checkbox :model-value="notifyInApp" @update:model-value="notifyInApp = !notifyInApp; pushEvent('Уведомления', 'info', notifyInApp ? 'Внутренние уведомления включены' : 'Внутренние уведомления отключены', 'Изменение сохранено сразу в профиле.')" />
-          В системе
+          <Checkbox
+            :model-value="notifyInApp"
+            @update:model-value="notifyInApp = !notifyInApp; pushEvent(L('Уведомления', 'Notifications'), 'info', notifyInApp ? L('Внутренние уведомления включены', 'In-app notifications enabled') : L('Внутренние уведомления отключены', 'In-app notifications disabled'), L('Изменение сохранено сразу в профиле.', 'Saved immediately to your profile.'))"
+          />
+          {{ L('В системе', 'In-App') }}
         </label>
         <label class="inline-flex cursor-pointer items-center gap-1.5">
-          <Checkbox :model-value="notifyTg" @update:model-value="notifyTg = !notifyTg; pushEvent('Telegram', 'info', notifyTg ? 'Дублирование в Telegram включено' : 'Telegram-уведомления отключены', 'Критические просрочки SLA и упоминания приходят в бот мгновенно.')" />
+          <Checkbox
+            :model-value="notifyTg"
+            @update:model-value="notifyTg = !notifyTg; pushEvent('Telegram', 'info', notifyTg ? L('Дублирование в Telegram включено', 'Telegram mirroring enabled') : L('Telegram-уведомления отключены', 'Telegram notifications disabled'), L('Критические просрочки SLA и упоминания приходят в бот мгновенно.', 'Critical SLA warnings and mentions arrive in the bot instantly.'))"
+          />
           Telegram
         </label>
       </div>
@@ -337,8 +488,8 @@ watch(() => props.demoId, resetDemo);
           : 'border-[#d5d8de] bg-[#ffffff] text-[#111318]'"
     >
       <div>
-        <p class="font-semibold">Предпросмотр интерфейса · {{ previewCardTheme === 'dark' ? 'Тёмная' : previewCardTheme === 'hc' ? 'Высокая контрастность AAA' : 'Светлая' }}</p>
-        <p class="text-[11px] opacity-80">Все кнопки, карточки и панели автоматически подстраиваются под выбранную тему.</p>
+        <p class="font-semibold">{{ L('Предпросмотр интерфейса', 'Interface Preview') }} · {{ demoThemeLabel(previewCardTheme) }}</p>
+        <p class="text-[11px] opacity-80">{{ L('Все кнопки, карточки и панели автоматически подстраиваются под выбранную тему.', 'All buttons, cards, and panels automatically adapt to the selected theme.') }}</p>
       </div>
       <ArrowRight class="size-4 shrink-0 opacity-70" />
     </div>

@@ -2,6 +2,7 @@
 import { onBeforeUnmount, ref, watch, type Ref } from 'vue';
 import { api, type MailThreadNote } from '../api';
 import { toast } from '@/components/ui/sonner';
+import { t } from '@/i18n';
 
 export interface ThreadNotesStore {
   notes: Ref<MailThreadNote[]>;
@@ -35,7 +36,7 @@ export function useThreadNotes(threadKey: Ref<string | null>): ThreadNotesStore 
       if (alive && threadKey.value === key) notes.value = [...notes.value, note];
       return true;
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось сохранить заметку');
+      toast.error(e instanceof Error ? e.message : t('Не удалось сохранить заметку'));
       return false;
     }
   }
@@ -45,7 +46,7 @@ export function useThreadNotes(threadKey: Ref<string | null>): ThreadNotesStore 
       await api.mail.removeThreadNote(id);
       notes.value = notes.value.filter((n) => n.id !== id);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось убрать заметку');
+      toast.error(e instanceof Error ? e.message : t('Не удалось убрать заметку'));
     }
   }
 

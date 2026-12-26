@@ -3,6 +3,7 @@
 // только рисуют.
 import { reactive } from 'vue';
 import type { BoardCardGit } from '../api';
+import { i18n, t } from '@/i18n';
 
 export type GitTone = 'good' | 'bad' | 'wait' | 'muted' | 'info';
 
@@ -16,29 +17,29 @@ export interface GitBadge {
 export type GitFilter = 'all' | 'pipeline-failed' | 'on-test' | 'on-prod' | 'has-mr';
 
 export const GIT_FILTERS: ReadonlyArray<{ key: GitFilter; label: string }> = [
-  { key: 'all', label: 'Код: все' },
-  { key: 'pipeline-failed', label: 'Упал пайплайн' },
-  { key: 'on-test', label: 'На тесте' },
-  { key: 'on-prod', label: 'На проде' },
-  { key: 'has-mr', label: 'Есть MR' },
+  { key: 'all', label: i18n('Код: все') },
+  { key: 'pipeline-failed', label: i18n('Упал пайплайн') },
+  { key: 'on-test', label: i18n('На тесте') },
+  { key: 'on-prod', label: i18n('На проде') },
+  { key: 'has-mr', label: i18n('Есть MR') },
 ];
 
 const MR_LABEL: Record<string, { label: string; tone: GitTone; title: string }> = {
-  draft: { label: 'MR черновик', tone: 'muted', title: 'Merge request — черновик' },
-  opened: { label: 'MR', tone: 'info', title: 'Merge request открыт — на проверке' },
-  merged: { label: 'MR влит', tone: 'good', title: 'Merge request влит' },
-  closed: { label: 'MR закрыт', tone: 'muted', title: 'Merge request закрыт без слияния' },
+  draft: { label: i18n('MR черновик'), tone: 'muted', title: i18n('Merge request — черновик') },
+  opened: { label: 'MR', tone: 'info', title: i18n('Merge request открыт — на проверке') },
+  merged: { label: i18n('MR влит'), tone: 'good', title: i18n('Merge request влит') },
+  closed: { label: i18n('MR закрыт'), tone: 'muted', title: i18n('Merge request закрыт без слияния') },
 };
 
 const PIPELINE_TITLE: Record<string, string> = {
-  success: 'Пайплайн прошёл',
-  failed: 'Пайплайн упал',
-  running: 'Пайплайн идёт',
-  pending: 'Пайплайн ждёт раннера',
-  created: 'Пайплайн создан',
-  canceled: 'Пайплайн отменён',
-  skipped: 'Пайплайн пропущен',
-  manual: 'Пайплайн ждёт ручного запуска',
+  success: i18n('Пайплайн прошёл'),
+  failed: i18n('Пайплайн упал'),
+  running: i18n('Пайплайн идёт'),
+  pending: i18n('Пайплайн ждёт раннера'),
+  created: i18n('Пайплайн создан'),
+  canceled: i18n('Пайплайн отменён'),
+  skipped: i18n('Пайплайн пропущен'),
+  manual: i18n('Пайплайн ждёт ручного запуска'),
 };
 
 export function pipelineTone(status: string): GitTone {
@@ -49,7 +50,8 @@ export function pipelineTone(status: string): GitTone {
 }
 
 export function pipelineTitle(status: string): string {
-  return PIPELINE_TITLE[status] ?? `Пайплайн: ${status}`;
+  const raw = PIPELINE_TITLE[status];
+  return raw ? t(raw) : t('Пайплайн: {v0}', { v0: status });
 }
 
 /** Бейджи карточки по сводке git; без связей с кодом — пусто. */
@@ -58,13 +60,13 @@ export function gitBadges(git: BoardCardGit | undefined): GitBadge[] {
   const out: GitBadge[] = [];
   if (git.mr) {
     const m = MR_LABEL[git.mr];
-    if (m) out.push({ key: 'mr', ...m });
+    if (m) out.push({ key: 'mr', label: t(m.label), tone: m.tone, title: t(m.title) });
   }
   if (git.pipeline) {
     out.push({ key: 'pipeline', label: '●', tone: pipelineTone(git.pipeline), title: pipelineTitle(git.pipeline) });
   }
-  for (const s of git.stages) out.push({ key: `stage-${s}`, label: s, tone: s === 'prod' ? 'good' : 'info', title: `Выложено: ${s}` });
-  if (git.deployFailed) out.push({ key: 'deploy-failed', label: 'Сбой выкладки', tone: 'bad', title: 'Последняя выкладка не прошла — на окружении прежняя версия' });
+  for (const s of git.stages) out.push({ key: `stage-${s}`, label: s, tone: s === 'prod' ? 'good' : 'info', title: t('Выложено: {v0}', { v0: s }) });
+  if (git.deployFailed) out.push({ key: 'deploy-failed', label: t('Сбой выкладки'), tone: 'bad', title: t('Последняя выкладка не прошла — на окружении прежняя версия') });
   return out;
 }
 

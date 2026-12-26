@@ -1,3 +1,4 @@
+import { intlLocale } from '@/i18n';
 const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
 const ISO_DATETIME_RE =
   /^(\d{4})-(\d{2})-(\d{2})[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?$/i;
@@ -60,16 +61,16 @@ function formatDateCell(value: unknown, fieldType: 'date' | 'datetime'): string 
   const isUtcMidnight = tz?.toUpperCase() === 'Z' && hours === 0 && minutes === 0 && seconds === 0;
   if (fieldType === 'date') {
     if (isUtcMidnight || !tz) return `${pad2(day)}.${pad2(month)}.${year}`;
-    return parsed.toLocaleDateString('ru-RU', DATE_FMT);
+    return parsed.toLocaleDateString(intlLocale(), DATE_FMT);
   }
 
   if (isUtcMidnight) return `${pad2(day)}.${pad2(month)}.${year}`;
   const isLocalMidnight =
     parsed.getHours() === 0 && parsed.getMinutes() === 0 && parsed.getSeconds() === 0;
   if (isLocalMidnight) {
-    return parsed.toLocaleDateString('ru-RU', DATE_FMT);
+    return parsed.toLocaleDateString(intlLocale(), DATE_FMT);
   }
-  return parsed.toLocaleString('ru-RU', DATETIME_FMT);
+  return parsed.toLocaleString(intlLocale(), DATETIME_FMT);
 }
 
 /**

@@ -16,7 +16,7 @@ import { accountId } from '../metamodel.js';
 import {
   getRecord, recordVisibleTo, addAssignee, removeAssignee, assertMayChangeTask, assertMayRemoveMembers, type Viewer,
 } from '../records.js';
-import { isTaskReturnReason, TASK_RETURN_REASON_KEYS } from '@avateam/shared';
+import { isTaskReturnReason, TASK_RETURN_REASON_KEYS, t } from '@avateam/shared';
 import { can } from '../permissions.js';
 import { assertMayHandleTicket } from '../helpdesk/rights.js';
 import { displayNameSql } from '../user-name.js';
@@ -37,7 +37,7 @@ const ISO_DAY = /^\d{4}-\d{2}-\d{2}$/;
 
 function optionalDay(obj: Record<string, unknown>, field: string): string | undefined {
   const raw = optionalString(obj, field);
-  if (raw !== undefined && !ISO_DAY.test(raw)) throw new InvalidToolArgs(`Поле "${field}" — дата ГГГГ-ММ-ДД`);
+  if (raw !== undefined && !ISO_DAY.test(raw)) throw new InvalidToolArgs(t('Поле "{v0}" — дата ГГГГ-ММ-ДД', { v0: field }));
   return raw;
 }
 const MAX_USER_LIMIT = 200;
@@ -114,9 +114,9 @@ export const planningTools: McpTool[] = [
     handler: async (args, viewer) => {
       const obj = asObject(args);
       const name = requireString(obj, 'name');
-      if (name.length > BOARD_NAME_MAX) throw new InvalidToolArgs(`Название доски длиннее ${BOARD_NAME_MAX} символов`);
+      if (name.length > BOARD_NAME_MAX) throw new InvalidToolArgs(t('Название доски длиннее {v0} символов', { v0: BOARD_NAME_MAX }));
       const goal = optionalString(obj, 'goal')?.trim();
-      if (goal && goal.length > BOARD_GOAL_MAX) throw new InvalidToolArgs(`Цель доски длиннее ${BOARD_GOAL_MAX} символов`);
+      if (goal && goal.length > BOARD_GOAL_MAX) throw new InvalidToolArgs(t('Цель доски длиннее {v0} символов', { v0: BOARD_GOAL_MAX }));
       const startsOn = optionalDay(obj, 'startsOn');
       const endsOn = optionalDay(obj, 'endsOn');
       if (startsOn && endsOn && endsOn < startsOn) throw new InvalidToolArgs('Окончание доски раньше начала');
@@ -227,7 +227,7 @@ export const planningTools: McpTool[] = [
       const closeChildren = optionalBoolean(obj, 'closeChildren');
       const rawReason = optionalString(obj, 'returnReason');
       if (rawReason !== undefined && !isTaskReturnReason(rawReason)) {
-        throw new InvalidToolArgs(`Поле "returnReason" — одно из: ${TASK_RETURN_REASON_KEYS.join(', ')}`);
+        throw new InvalidToolArgs(t('Поле "returnReason" — одно из: {v0}', { v0: TASK_RETURN_REASON_KEYS.join(', ') }));
       }
       const returnNote = optionalString(obj, 'returnNote');
       const typeKey = await assertMayArrange(recordId, viewer);

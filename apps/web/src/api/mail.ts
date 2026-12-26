@@ -1,13 +1,11 @@
 import type { MailBrandKey } from '@avateam/shared';
 import { req } from '../http';
+import { i18n, t } from '@/i18n';
 
-const MAIL_READ_DEADLINE = {
-  timeoutMs: 15_000,
-  timeoutMessage: 'Почта долго не отвечает. Повторите загрузку.',
-};
+const MAIL_READ_DEADLINE_MSG = i18n('Почта долго не отвечает. Повторите загрузку.');
 
 function readMail<T>(url: string, signal?: AbortSignal): Promise<T> {
-  return req<T>(url, { signal }, MAIL_READ_DEADLINE);
+  return req<T>(url, { signal }, { timeoutMs: 15_000, timeoutMessage: t(MAIL_READ_DEADLINE_MSG) });
 }
 
 // --- модуль «Почта» (почтовый клиент) ---
@@ -402,7 +400,7 @@ export const mailApi = {
     const r = await fetch(`/api/mail/attachments/${id}/download`, {
       headers: { Authorization: `Bearer ${localStorage.getItem('avateam.token') ?? ''}` },
     });
-    if (!r.ok) throw new Error('Не удалось скачать вложение');
+    if (!r.ok) throw new Error(t('Не удалось скачать вложение'));
     return r.blob();
   },
   accountStats: () => readMail<MailAccountStats>('/api/mail/account-stats'),
@@ -437,7 +435,7 @@ export const mailApi = {
     });
     if (!r.ok) {
       const msg = await r.json().catch(() => null) as { error?: string } | null;
-      throw new Error(msg?.error ?? (r.status === 413 ? 'Файл слишком большой для письма' : 'Не удалось приложить файл'));
+      throw new Error(msg?.error ?? (r.status === 413 ? t('Файл слишком большой для письма') : t('Не удалось приложить файл')));
     }
     return await r.json() as MailAttachment;
   },
@@ -570,7 +568,7 @@ export const mailApi = {
   check: () =>
     req<{ inserted: number; checked: number; errors: string[] }>('/api/mail/check', { method: 'POST' }, {
       timeoutMs: 90_000,
-      timeoutMessage: 'Проверка новых писем ещё не завершилась. Загруженные письма доступны; повторите проверку позже.',
+      timeoutMessage: t('Проверка новых писем ещё не завершилась. Загруженные письма доступны; повторите проверку позже.'),
     }),
   // --- OAuth-подключение ящика (окно входа провайдера) ---
   oauthProviders: () => req<Record<string, boolean>>('/api/mail/oauth/providers'),

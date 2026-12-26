@@ -18,6 +18,7 @@ import {
   Archive, ArchiveRestore, ArrowDown, ArrowUp, ChevronRight, Copy, CornerLeftUp, FilePlus, FolderPlus,
   Loader2, Lock, LockOpen, MoreHorizontal, Pencil, Star, Trash2,
 } from '@/components/icons';
+import { t } from '@/i18n';
 
 const props = withDefaults(defineProps<{
   pages: WikiPageMeta[];
@@ -127,7 +128,7 @@ watch(() => props.pages, async (pages) => {
   for (const key of iconKeysToLoad(pages.map((p) => p.icon))) await loadIconUrl(key);
 }, { immediate: true });
 
-const rootLabel = computed(() => (props.supportLayout ? 'База знаний' : 'Вики'));
+const rootLabel = computed(() => (props.supportLayout ? t('База знаний') : t('Вики')));
 const createHint = computed(() => formatWikiLocation(live.value, props.defaultParentId, rootLabel.value));
 
 // ── перетаскивание: внутрь строки, между строк или на верхний уровень ──
@@ -160,18 +161,18 @@ const dropHint = computed(() => {
   if (dragId.value == null) return '';
   const plan = dropPlan.value;
   if (!plan) return blockedReason(dragId.value, dropAt.value);
-  const where = plan.parentId == null ? 'на верхний уровень' : `в «${titleOf(plan.parentId)}»`;
-  return plan.beforeId == null ? `${where}, в конец` : `${where}, перед «${titleOf(plan.beforeId)}»`;
+  const where = plan.parentId == null ? t('на верхний уровень') : t('в «{v0}»', { v0: titleOf(plan.parentId) });
+  return plan.beforeId == null ? t('{v0}, в конец', { v0: where }) : t('{v0}, перед «{v1}»', { v0: where, v1: titleOf(plan.beforeId) });
 });
 
 /** Почему узел сюда не ляжет: нельзя по правилам или он уже здесь. */
 function blockedReason(drag: number, at: typeof dropAt.value): string {
-  if (at == null) return 'Наведите на строку: середина — внутрь, край — между строк';
-  if (at === 'root') return 'Уже на верхнем уровне, последним';
+  if (at == null) return t('Наведите на строку: середина — внутрь, край — между строк');
+  if (at === 'root') return t('Уже на верхнем уровне, последним');
   if (at.targetId === drag || descendantIds(live.value, drag).has(at.targetId)) {
-    return 'Нельзя: в себя и в свою подстраницу';
+    return t('Нельзя: в себя и в свою подстраницу');
   }
-  return 'Уже здесь';
+  return t('Уже здесь');
 }
 
 /** Курсор ушёл из дерева — линия и подсветка не должны висеть на последней строке. */
@@ -266,29 +267,25 @@ function cancelRename(): void {
         size="xs"
         class="h-auto gap-1 rounded-md border-0 px-2 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 active:bg-primary/15 [&_svg:not(.v5b-glass-icon)]:size-3.5"
         data-test="wiki-tree-add-folder"
-        :title="`Новая папка ${createHint}`"
+        :title="t('Новая папка {v0}', { v0: createHint })"
         @click="emit('create', 'folder', defaultParentId)"
       >
-        <FolderPlus class="size-3.5" /> Папка
-      </Button>
+        <FolderPlus class="size-3.5" /> {{ t('Папка') }} </Button>
       <Button
         type="button"
         variant="ghost"
         size="xs"
         class="h-auto gap-1 rounded-md border-0 px-2 py-1.5 text-xs font-medium text-primary hover:bg-primary/10 active:bg-primary/15 [&_svg:not(.v5b-glass-icon)]:size-3.5"
         data-test="wiki-tree-add-page"
-        :title="`Новая страница ${createHint}`"
+        :title="t('Новая страница {v0}', { v0: createHint })"
         @click="emit('create', 'page', defaultParentId)"
       >
-        <FilePlus class="size-3.5" /> Страница
-      </Button>
+        <FilePlus class="size-3.5" /> {{ t('Страница') }} </Button>
     </div>
 
     <!-- Избранное: короткий личный список поверх дерева. Своё у каждого. -->
     <template v-if="favorites.length">
-      <p class="mt-1 px-2 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-        Избранное
-      </p>
+      <p class="mt-1 px-2 pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground"> {{ t('Избранное') }} </p>
       <div
         v-for="fav in favorites"
         :key="`fav-${fav.id}`"
@@ -307,8 +304,8 @@ function cancelRename(): void {
           variant="ghost"
           size="icon-xs"
           class="size-6 shrink-0 rounded border-0 text-status-warning-icon hover:bg-muted-foreground/15 motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
-          title="Убрать из избранного"
-          aria-label="Убрать из избранного"
+          :title="t('Убрать из избранного')"
+          :aria-label="t('Убрать из избранного')"
           @click.stop="emit('favorite', fav)"
         >
           <Star class="size-3 fill-current" />
@@ -318,13 +315,12 @@ function cancelRename(): void {
     </template>
 
     <div v-if="loading" class="flex items-center gap-2 px-2 py-3 text-xs text-muted-foreground">
-      <Loader2 class="size-3.5 animate-spin" /> Загрузка…
-    </div>
+      <Loader2 class="size-3.5 animate-spin" /> {{ t('Загрузка…') }} </div>
     <p v-else-if="error" class="px-2 py-2 text-xs text-destructive">{{ error }}</p>
     <p v-else-if="pages.length === 0" class="px-2 py-3 text-xs leading-relaxed text-muted-foreground">
       {{ supportLayout
-        ? 'Пока пусто. Создайте папку базы знаний, а внутри — статьи: папки вкладываются друг в друга.'
-        : 'Пока пусто. Создайте папку проекта, а внутри — страницы: папки вкладываются друг в друга.' }}
+        ? t('Пока пусто. Создайте папку базы знаний, а внутри — статьи: папки вкладываются друг в друга.')
+        : t('Пока пусто. Создайте папку проекта, а внутри — страницы: папки вкладываются друг в друга.') }}
     </p>
 
     <div
@@ -369,7 +365,7 @@ function cancelRename(): void {
         variant="ghost"
         size="icon-xs"
         class="size-5 shrink-0 rounded border-0 text-muted-foreground hover:bg-muted-foreground/15 motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-        :title="row.expanded ? 'Свернуть' : 'Развернуть'"
+        :title="row.expanded ? t('Свернуть') : t('Развернуть')"
         @click.stop="toggle(row.node.id)"
       >
         <ChevronRight class="size-3.5 transition-transform" :class="row.expanded ? 'rotate-90' : ''" />
@@ -397,12 +393,12 @@ function cancelRename(): void {
       <Lock
         v-if="row.node.adminOnly"
         class="size-3 shrink-0 text-status-warning-fg"
-        aria-label="Только администраторам"
+        :aria-label="t('Только администраторам')"
       />
       <Lock
         v-else-if="row.node.accessMode === 'restricted'"
         class="size-3 shrink-0 text-muted-foreground"
-        aria-label="Доступ только выбранным"
+        :aria-label="t('Доступ только выбранным')"
       />
       <Star v-if="row.node.isFavorite" class="size-3 shrink-0 fill-amber-400 text-status-warning-icon" />
 
@@ -413,35 +409,33 @@ function cancelRename(): void {
         >
           <DropdownMenuTrigger
             class="grid size-6 shrink-0 place-items-center rounded opacity-0 transition-opacity hover:bg-muted-foreground/15 focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
-            title="Действия"
+            :title="t('Действия')"
           >
             <MoreHorizontal class="size-3.5" />
           </DropdownMenuTrigger>
           <!-- Фокус после закрытия не возвращаем на «…»: иначе он отберёт его у поля переименования. -->
           <DropdownMenuContent align="end" class="w-52" @close-auto-focus="(e: Event) => e.preventDefault()">
             <DropdownMenuItem v-if="canManageContent !== false" @select="emit('create', 'page', row.node.id)">
-              <FilePlus class="size-3.5" /> {{ row.node.kind === 'folder' ? 'Страница в папке' : 'Подстраница' }}
+              <FilePlus class="size-3.5" /> {{ row.node.kind === 'folder' ? t('Страница в папке') : t('Подстраница') }}
             </DropdownMenuItem>
             <DropdownMenuItem v-if="canManageContent !== false" @select="emit('create', 'folder', row.node.id)">
-              <FolderPlus class="size-3.5" /> {{ row.node.kind === 'folder' ? 'Папка в папке' : 'Папка внутри' }}
+              <FolderPlus class="size-3.5" /> {{ row.node.kind === 'folder' ? t('Папка в папке') : t('Папка внутри') }}
             </DropdownMenuItem>
             <DropdownMenuSeparator v-if="canManageContent !== false" />
             <DropdownMenuItem @select="emit('favorite', row.node)">
               <Star class="size-3.5" :class="row.node.isFavorite ? 'fill-amber-400 text-status-warning-icon' : ''" />
-              {{ row.node.isFavorite ? 'Убрать из избранного' : 'Добавить в избранное' }}
+              {{ row.node.isFavorite ? t('Убрать из избранного') : t('Добавить в избранное') }}
             </DropdownMenuItem>
             <DropdownMenuItem v-if="canManageContent !== false" @select="emit('duplicate', row.node)">
-              <Copy class="size-3.5" /> Дублировать
-            </DropdownMenuItem>
+              <Copy class="size-3.5" /> {{ t('Дублировать') }} </DropdownMenuItem>
             <DropdownMenuItem v-if="editable(row.node)" @select="startRename(row.node)">
-              <Pencil class="size-3.5" /> Переименовать
-            </DropdownMenuItem>
+              <Pencil class="size-3.5" /> {{ t('Переименовать') }} </DropdownMenuItem>
             <DropdownMenuItem
               v-if="isManager && (row.node.adminOnly || !row.node.restricted)"
               @select="emit('admin-only', row.node, !row.node.adminOnly)"
             >
               <component :is="row.node.adminOnly ? LockOpen : Lock" class="size-3.5" />
-              {{ row.node.adminOnly ? (supportLayout ? 'Открыть командам с доступом' : 'Открыть всем сотрудникам') : 'Только администраторам' }}
+              {{ row.node.adminOnly ? (supportLayout ? t('Открыть командам с доступом') : t('Открыть всем сотрудникам')) : t('Только администраторам') }}
             </DropdownMenuItem>
             <template v-if="editable(row.node)">
               <DropdownMenuSeparator />
@@ -450,27 +444,22 @@ function cancelRename(): void {
                 :disabled="!planWikiShift(live, row.node.id, 'up')"
                 @select="moveBy(row.node.id, planWikiShift(live, row.node.id, 'up'))"
               >
-                <ArrowUp class="size-3.5" /> Выше среди соседей
-              </DropdownMenuItem>
+                <ArrowUp class="size-3.5" /> {{ t('Выше среди соседей') }} </DropdownMenuItem>
               <DropdownMenuItem
                 :disabled="!planWikiShift(live, row.node.id, 'down')"
                 @select="moveBy(row.node.id, planWikiShift(live, row.node.id, 'down'))"
               >
-                <ArrowDown class="size-3.5" /> Ниже среди соседей
-              </DropdownMenuItem>
+                <ArrowDown class="size-3.5" /> {{ t('Ниже среди соседей') }} </DropdownMenuItem>
               <DropdownMenuItem
                 :disabled="!planWikiLevelUp(live, row.node.id)"
                 @select="moveBy(row.node.id, planWikiLevelUp(live, row.node.id))"
               >
-                <CornerLeftUp class="size-3.5" /> Переместить уровнем выше
-              </DropdownMenuItem>
+                <CornerLeftUp class="size-3.5" /> {{ t('Переместить уровнем выше') }} </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem @select="emit('archive', row.node, true)">
-                <Archive class="size-3.5" /> В архив
-              </DropdownMenuItem>
+                <Archive class="size-3.5" /> {{ t('В архив') }} </DropdownMenuItem>
               <DropdownMenuItem v-if="row.node.canDelete !== false" class="text-destructive" @select="emit('remove', row.node)">
-                <Trash2 class="size-3.5" /> Удалить
-              </DropdownMenuItem>
+                <Trash2 class="size-3.5" /> {{ t('Удалить') }} </DropdownMenuItem>
             </template>
           </DropdownMenuContent>
         </DropdownMenu>
@@ -486,8 +475,7 @@ function cancelRename(): void {
         class="mt-2 h-auto min-h-6 w-full justify-start gap-1.5 rounded-md border-0 px-2 py-1 text-xs font-medium uppercase tracking-wide text-muted-foreground hover:bg-muted focus-visible:focus-ring-inset motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
         @click="showArchive = !showArchive"
       >
-        <ChevronRight class="size-3 transition-transform" :class="showArchive ? 'rotate-90' : ''" />
-        Архивные ({{ archivedRoots.length }})
+        <ChevronRight class="size-3 transition-transform" :class="showArchive ? 'rotate-90' : ''" /> {{ t('Архивные (') }}{{ archivedRoots.length }})
       </Button>
       <template v-if="showArchive">
         <div
@@ -508,8 +496,8 @@ function cancelRename(): void {
             variant="ghost"
             size="icon-xs"
             class="size-6 shrink-0 rounded border-0 text-muted-foreground hover:bg-muted-foreground/15 hover:text-foreground motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-            title="Вернуть из архива"
-            aria-label="Вернуть из архива"
+            :title="t('Вернуть из архива')"
+            :aria-label="t('Вернуть из архива')"
             @click.stop="emit('archive', a, false)"
           >
             <ArchiveRestore class="size-3.5" />
@@ -540,9 +528,7 @@ function cancelRename(): void {
         ]"
         @dragover.prevent="onRootDragOver"
         @drop.prevent="onDrop"
-      >
-        На верхний уровень, в конец
-      </div>
+      > {{ t('На верхний уровень, в конец') }} </div>
     </div>
   </aside>
 </template>

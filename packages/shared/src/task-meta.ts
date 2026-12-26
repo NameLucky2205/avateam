@@ -1,14 +1,16 @@
 // Структурированные поля задач разработки: серьёзность (P0–P3), компонент и окружение
 // (GitLab #330, #331, #338). Чистые функции без привязки к Vue/Express — общие для API и веба.
 
+import { i18n, t } from './i18n/core.js';
+
 export const TASK_SEVERITIES = ['P0', 'P1', 'P2', 'P3'] as const;
 export type TaskSeverity = (typeof TASK_SEVERITIES)[number];
 
 export const TASK_SEVERITY_LABELS: Readonly<Record<TaskSeverity, string>> = {
-  P0: 'Критичный',
-  P1: 'Высокий',
-  P2: 'Средний',
-  P3: 'Низкий',
+  P0: i18n('Критичный'),
+  P1: i18n('Высокий'),
+  P2: i18n('Средний'),
+  P3: i18n('Низкий'),
 };
 
 /** Числовой ранг для сортировки: P0 (0) выше P3 (3); без серьёзности — в конец. */
@@ -27,10 +29,10 @@ export const TASK_SEVERITY_OPTIONS: ReadonlyArray<{
   shortLabel: string;
   rank: number;
 }> = [
-  { value: 'P0', label: 'P0 — Критичный', shortLabel: 'Критичный', rank: 0 },
-  { value: 'P1', label: 'P1 — Высокий', shortLabel: 'Высокий', rank: 1 },
-  { value: 'P2', label: 'P2 — Средний', shortLabel: 'Средний', rank: 2 },
-  { value: 'P3', label: 'P3 — Низкий', shortLabel: 'Низкий', rank: 3 },
+  { value: 'P0', label: i18n('P0 — Критичный'), shortLabel: i18n('Критичный'), rank: 0 },
+  { value: 'P1', label: i18n('P1 — Высокий'), shortLabel: i18n('Высокий'), rank: 1 },
+  { value: 'P2', label: i18n('P2 — Средний'), shortLabel: i18n('Средний'), rank: 2 },
+  { value: 'P3', label: i18n('P3 — Низкий'), shortLabel: i18n('Низкий'), rank: 3 },
 ];
 
 export const TASK_COMPONENTS = [
@@ -144,12 +146,12 @@ export function severityRank(value: unknown): number {
 
 export function severityLabel(value: unknown): string {
   const norm = normalizeTaskSeverity(value);
-  return norm ? `${norm} — ${TASK_SEVERITY_LABELS[norm]}` : '—';
+  return norm ? `${norm} — ${t(TASK_SEVERITY_LABELS[norm])}` : '—';
 }
 
 export function severityShortLabel(value: unknown): string {
   const norm = normalizeTaskSeverity(value);
-  return norm ? TASK_SEVERITY_LABELS[norm] : '—';
+  return norm ? t(TASK_SEVERITY_LABELS[norm]) : '—';
 }
 
 /** Нормализует компонент: trim + нижний регистр, пустое → null. */
@@ -311,8 +313,8 @@ export const TASK_DISCIPLINE_LABELS: Readonly<Record<TaskDiscipline, string>> = 
   design: 'UX/UI',
   motion: 'Motion',
   management: 'Management',
-  content: 'Контент',
-  docs: 'Документация',
+  content: i18n('Контент'),
+  docs: i18n('Документация'),
 };
 
 /** Направления, результат которых — код: к ним применимы MR, пайплайны и выкладки. */
@@ -345,7 +347,7 @@ export function normalizeTaskDiscipline(value: unknown): TaskDiscipline | null {
 
 export function disciplineLabel(value: unknown): string {
   const norm = normalizeTaskDiscipline(value);
-  return norm ? TASK_DISCIPLINE_LABELS[norm] : '—';
+  return norm ? t(TASK_DISCIPLINE_LABELS[norm]) : '—';
 }
 
 /** Результат направления — код? Для пустого и неизвестного — null: «не знаем». */
@@ -428,7 +430,7 @@ export function normalizeTaskResults(value: unknown): TaskResult[] {
       const id = Number(row.attachmentId);
       if (!Number.isSafeInteger(id) || id <= 0 || seen.has(`f${id}`)) continue;
       seen.add(`f${id}`);
-      out.push({ kind: 'file', attachmentId: id, title: resultTitle(row.title, `Файл ${id}`) });
+      out.push({ kind: 'file', attachmentId: id, title: resultTitle(row.title, t('Файл {id}', { id })) });
     } else {
       const url = normalizeTaskResultUrl(row.url);
       if (!url || seen.has(`l${url}`)) continue;

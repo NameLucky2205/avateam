@@ -7,6 +7,7 @@ import {
   Inbox, Send, FileText, Star, Archive, Trash2, Clock, ShieldAlert,
 } from '@/components/icons';
 import type { MailAddress, MailFolderKey, MailMessage, MailThread } from '../api';
+import { i18n, intlLocale, t, tp } from '@/i18n';
 
 /** Режим композера: новое письмо / ответ / ответ всем / пересылка. */
 export type ComposeMode = 'new' | 'reply' | 'replyAll' | 'forward';
@@ -54,25 +55,26 @@ export interface FolderMeta {
 
 /** Оформление папок по ключу. Порядок соответствует порядку показа. */
 export const FOLDER_META: Readonly<Record<MailFolderKey, FolderMeta>> = {
-  inbox: { icon: Inbox, label: 'Входящие' },
-  outbox: { icon: Clock, label: 'Исходящие' },
-  sent: { icon: Send, label: 'Отправленные' },
-  drafts: { icon: FileText, label: 'Черновики' },
-  starred: { icon: Star, label: 'Избранное' },
-  archive: { icon: Archive, label: 'Архив' },
-  spam: { icon: ShieldAlert, label: 'Спам' },
-  trash: { icon: Trash2, label: 'Корзина' },
+  inbox: { icon: Inbox, label: i18n('Входящие') },
+  outbox: { icon: Clock, label: i18n('Исходящие') },
+  sent: { icon: Send, label: i18n('Отправленные') },
+  drafts: { icon: FileText, label: i18n('Черновики') },
+  starred: { icon: Star, label: i18n('Избранное') },
+  archive: { icon: Archive, label: i18n('Архив') },
+  spam: { icon: ShieldAlert, label: i18n('Спам') },
+  trash: { icon: Trash2, label: i18n('Корзина') },
 };
 
 /** Метаданные папки с защитой от отсутствия ключа. */
 export function folderMeta(key: MailFolderKey): FolderMeta {
-  return FOLDER_META[key] ?? { icon: Inbox, label: key };
+  const meta = FOLDER_META[key];
+  return meta ? { ...meta, label: t(meta.label) } : { icon: Inbox, label: key };
 }
 
 // Русские названия месяцев в родительном падеже для коротких дат («3 апр»).
 const MONTHS_SHORT: readonly string[] = [
-  'янв', 'фев', 'мар', 'апр', 'мая', 'июн',
-  'июл', 'авг', 'сен', 'окт', 'ноя', 'дек',
+  i18n('янв'), i18n('фев'), i18n('мар'), i18n('апр'), i18n('мая'), i18n('июн'),
+  i18n('июл'), i18n('авг'), i18n('сен'), i18n('окт'), i18n('ноя'), i18n('дек'),
 ];
 
 function pad2(n: number): string {
@@ -80,7 +82,8 @@ function pad2(n: number): string {
 }
 
 function monthShort(monthIndex: number): string {
-  return MONTHS_SHORT[monthIndex] ?? '';
+  const raw = MONTHS_SHORT[monthIndex];
+  return raw ? t(raw) : '';
 }
 
 /**
@@ -114,7 +117,7 @@ export function formatMailMoment(iso: string | null | undefined, now: Date = new
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   const sameDay = d.toDateString() === now.toDateString();
-  if (sameDay) return `сегодня в ${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+  if (sameDay) return t('сегодня в {v0}:{v1}', { v0: pad2(d.getHours()), v1: pad2(d.getMinutes()) });
   return formatMailDateFull(iso);
 }
 
@@ -123,7 +126,7 @@ export function formatMailDateFull(iso: string | null | undefined): string {
   if (!iso) return '';
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString('ru-RU', {
+  return d.toLocaleString(intlLocale(), {
     day: '2-digit', month: '2-digit', year: 'numeric',
     hour: '2-digit', minute: '2-digit',
   });
@@ -150,14 +153,9 @@ export function initials(name: string | null | undefined): string {
   return (first + second).toUpperCase() || '?';
 }
 
-/** Русское склонение «письмо / письма / писем». */
+/** Склонение «письмо / письма / писем» (RU) и «message / messages» (EN). */
 export function pluralLetters(n: number): string {
-  const abs = Math.abs(Math.trunc(n));
-  const mod10 = abs % 10;
-  const mod100 = abs % 100;
-  if (mod10 === 1 && mod100 !== 11) return 'письмо';
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return 'письма';
-  return 'писем';
+  return tp(Math.trunc(n), ['письмо', 'письма', 'писем'], ['message', 'messages']);
 }
 
 const CID_TAG_RE = /\[\s*cid:[^\]]*\]/gi;
@@ -178,7 +176,7 @@ export function cleanMailPreview(raw: string | null | undefined): string {
     .replace(REPLMARKER_RE, ' ')
     .replace(/\s+/g, ' ')
     .trim();
-  if (!cleaned && hadCid) return '[вложение]';
+  if (!cleaned && hadCid) return t('[вложение]');
   return cleaned;
 }
 
@@ -212,20 +210,21 @@ export function cleanMailPlainText(raw: string | null | undefined): string {
     out.push(quotePrefix ? `${quotePrefix} ${stripped}` : stripped);
   }
   const cleaned = out.join('\n').replace(/\n{3,}/g, '\n\n').trim();
-  if (!cleaned && hadCid) return '[вложение]';
+  if (!cleaned && hadCid) return t('[вложение]');
   return cleaned;
 }
 
-const BYTE_UNITS: readonly string[] = ['Б', 'КБ', 'МБ', 'ГБ', 'ТБ'];
+const BYTE_UNITS: readonly string[] = [i18n('Б'), i18n('КБ'), i18n('МБ'), i18n('ГБ'), i18n('ТБ')];
 
 /** Человекочитаемый размер вложения («24,5 КБ»). */
 export function formatBytes(n: number): string {
-  if (!Number.isFinite(n) || n <= 0) return '0 Б';
+  if (!Number.isFinite(n) || n <= 0) return t('0 Б');
   const exp = Math.min(Math.floor(Math.log(n) / Math.log(1024)), BYTE_UNITS.length - 1);
-  const unit = BYTE_UNITS[exp] ?? 'Б';
+  const rawUnit = BYTE_UNITS[exp];
+  const unit = rawUnit ? t(rawUnit) : t('Б');
   const value = n / 1024 ** exp;
   const rounded = exp === 0 ? Math.round(value) : Math.round(value * 10) / 10;
-  return `${rounded.toLocaleString('ru-RU')} ${unit}`;
+  return `${rounded.toLocaleString(intlLocale())} ${unit}`;
 }
 
 /** Отображаемое имя адреса: имя, иначе e-mail. */

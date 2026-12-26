@@ -5,44 +5,45 @@
 import { TEMPLATE_FIELDS, templateAppliesTo, templateFieldByKey } from '@avateam/shared';
 import { homePath, recordPath } from '../../records/record-link';
 import type { CompareFinding, CompareVerdict, DocumentLine, EditionRow, FieldState, PreviewField, SourceLink } from './templates-api';
+import { i18n, t as tr } from '@/i18n';
 
 export type Tone = 'ok' | 'warn' | 'bad' | 'muted';
 export interface Chip { text: string; tone: Tone }
 
 const VERDICTS: Record<CompareVerdict, Chip> = {
-  match: { text: 'соответствует', tone: 'ok' },
-  differs: { text: 'есть отличия', tone: 'warn' },
-  unrelated: { text: 'не похож ни на один шаблон', tone: 'bad' },
-  impossible: { text: 'сверка невозможна', tone: 'muted' },
+  match: { text: i18n('соответствует'), tone: 'ok' },
+  differs: { text: i18n('есть отличия'), tone: 'warn' },
+  unrelated: { text: i18n('не похож ни на один шаблон'), tone: 'bad' },
+  impossible: { text: i18n('сверка невозможна'), tone: 'muted' },
 };
 
 export function verdictChip(verdict: CompareVerdict, summary?: string): Chip {
   const base = VERDICTS[verdict];
-  return verdict === 'differs' && summary ? { ...base, text: summary } : base;
+  return verdict === 'differs' && summary ? { ...base, text: summary } : { ...base, text: tr(base.text) };
 }
 
 // Сноски сверяются с жучка №223 — пункт в них называется так, чтобы его нашли в Word.
 const PARTS: Record<CompareFinding['part'], string> = {
-  body: '', header: ' (верхний колонтитул)', footer: ' (нижний колонтитул)', footnote: ' (сноска)', endnote: ' (концевая сноска)',
+  body: '', header: i18n(' (верхний колонтитул)'), footer: i18n(' (нижний колонтитул)'), footnote: i18n(' (сноска)'), endnote: i18n(' (концевая сноска)'),
 };
 
 /** Заголовок находки в списке слева окна отличий. */
 export function findingTitle(f: CompareFinding): string {
-  const part = PARTS[f.part];
+  const part = PARTS[f.part] ? tr(PARTS[f.part]) : '';
   switch (f.type) {
-    case 'changed': return `Изменён пункт${part}`;
-    case 'added': return `Добавлен пункт${part}`;
-    case 'removed': return `Удалён пункт${part}`;
-    case 'value': return `Другое значение: ${f.field?.label ?? 'поле'}`;
-    case 'revision': return `Непринятая правка${f.author ? ` — ${f.author}` : ''}`;
-    case 'comment': return `Комментарий${f.author ? ` — ${f.author}` : ''}`;
+    case 'changed': return tr('Изменён пункт{v0}', { v0: part });
+    case 'added': return tr('Добавлен пункт{v0}', { v0: part });
+    case 'removed': return tr('Удалён пункт{v0}', { v0: part });
+    case 'value': return tr('Другое значение: {v0}', { v0: f.field?.label ?? tr('поле') });
+    case 'revision': return f.author ? tr('Непринятая правка — {v0}', { v0: f.author }) : tr('Непринятая правка');
+    case 'comment': return f.author ? tr('Комментарий — {v0}', { v0: f.author }) : tr('Комментарий');
   }
 }
 
 /** Подпись находки в списке слева окна отличий без сырых тегов {{...}}. */
 export function findingPreview(f: CompareFinding): string {
   if (f.field) {
-    const actual = f.field.actual || 'пусто';
+    const actual = f.field.actual || tr('пусто');
     return `${f.field.expected} → ${actual}`;
   }
   const raw = f.reference ?? f.document ?? f.text ?? '';
@@ -66,21 +67,23 @@ export function ruDate(iso: string | null): string {
 
 /** «Договор № У-015/26 от 12.10.2026 · ред. 3 · шаблон «Услуги» v2» */
 export function editionTitle(e: EditionRow, templateName: string | null): string {
-  const head = e.number ? `Договор № ${e.number}${e.docDate ? ` от ${ruDate(e.docDate)}` : ''}` : e.name;
-  const template = templateName ? ` · шаблон «${templateName}» v${e.version}` : '';
-  return `${head} · ред. ${e.edition}${template}`;
+  const head = e.number
+    ? (e.docDate ? tr('Договор № {v0} от {v1}', { v0: e.number, v1: ruDate(e.docDate) }) : tr('Договор № {v0}', { v0: e.number }))
+    : e.name;
+  const template = templateName ? tr(' · шаблон «{v0}» v{v1}', { v0: templateName, v1: e.version }) : '';
+  return tr('{v0} · ред. {v1}{v2}', { v0: head, v1: e.edition, v2: template });
 }
 
 /** Отметки строки документа: актуальность, новая версия шаблона, последняя сверка. */
 export function lineChips(line: DocumentLine): Chip[] {
   const chips: Chip[] = [];
-  if (line.changedFields === null) chips.push({ text: 'актуальность не проверить', tone: 'muted' });
-  else if (line.changedFields.length === 0) chips.push({ text: 'актуален', tone: 'ok' });
-  else chips.push({ text: `изменились: ${line.changedFields.map((f) => f.label).join(', ')}`, tone: 'warn' });
-  if (line.newTemplateVersion) chips.push({ text: 'новая версия шаблона', tone: 'warn' });
+  if (line.changedFields === null) chips.push({ text: tr('актуальность не проверить'), tone: 'muted' });
+  else if (line.changedFields.length === 0) chips.push({ text: tr('актуален'), tone: 'ok' });
+  else chips.push({ text: tr('изменились: {v0}', { v0: line.changedFields.map((f) => f.label).join(', ') }), tone: 'warn' });
+  if (line.newTemplateVersion) chips.push({ text: tr('новая версия шаблона'), tone: 'warn' });
   if (line.lastComparison) {
     const v = verdictChip(line.lastComparison.verdict, line.lastComparison.summary);
-    chips.push({ ...v, text: `сверка: ${v.text}` });
+    chips.push({ ...v, text: tr('сверка: {v0}', { v0: v.text }) });
   }
   return chips;
 }
@@ -92,8 +95,8 @@ export function lineChips(line: DocumentLine): Chip[] {
  */
 export const FIELD_STATE_TEXT: Record<FieldState, string> = {
   filled: '',
-  empty: 'Не заполнено',
-  hidden: 'Скрыто правами — сформирует администратор',
+  empty: i18n('Не заполнено'),
+  hidden: i18n('Скрыто правами — сформирует администратор'),
 };
 
 /** Выбор контактного лица в окне формирования: из условий сделки, без контакта или конкретное. */
@@ -111,9 +114,9 @@ export function contactIdOf(choice: ContactChoice): number | null | undefined {
  * админ не знал, что загруженный «для Договора» шаблон увидит и сделка.
  */
 export function appliesLabel(templateTypeKey: string | null, types: ReadonlyArray<{ key: string; name: string }>): string {
-  if (templateTypeKey == null) return 'для записей любого типа';
+  if (templateTypeKey == null) return tr('для записей любого типа');
   const names = types.filter((t) => templateAppliesTo(templateTypeKey, t.key)).map((t) => t.name);
-  return `для записей: ${(names.length ? names : [templateTypeKey]).join(', ')}`;
+  return tr('для записей: {v0}', { v0: (names.length ? names : [templateTypeKey]).join(', ') });
 }
 
 /**

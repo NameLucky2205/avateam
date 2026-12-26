@@ -21,6 +21,7 @@ import {
 } from './communication-view';
 import { CHANNEL_TONE_CLASS, channelAttention, channelStateHint, channelStateTone, type ChannelStatusSummary } from './channel-status';
 import { loadChannelStatuses } from './channel-bots';
+import { t } from '@/i18n';
 
 const props = defineProps<{ teamId?: number | null; overviewWindow?: DateRange }>();
 const emit = defineEmits<{ (e: 'open-record', id: number): void; (e: 'open-settings', screen: string): void }>();
@@ -75,20 +76,20 @@ let refreshTimer: ReturnType<typeof setInterval> | undefined;
 let alive = true;
 
 const statuses: ReadonlyArray<{ key: QueueFilter; title: string; counter: 'all' | 'needsReply' | 'inProgress' | 'handled' }> = [
-  { key: 'needs_reply', title: 'Требуют ответа', counter: 'needsReply' },
-  { key: 'in_progress', title: 'В работе', counter: 'inProgress' },
-  { key: 'handled', title: 'Обработаны', counter: 'handled' },
-  { key: 'all', title: 'Все события', counter: 'all' },
+  { key: 'needs_reply', title: t('Требуют ответа'), counter: 'needsReply' },
+  { key: 'in_progress', title: t('В работе'), counter: 'inProgress' },
+  { key: 'handled', title: t('Обработаны'), counter: 'handled' },
+  { key: 'all', title: t('Все события'), counter: 'all' },
 ];
-const rangeText = computed(() => !page.value ? '—' : !page.value.total ? 'Ничего не найдено' : `${offset.value + 1}–${offset.value + page.value.entries.length} из ${page.value.total}`);
+const rangeText = computed(() => !page.value ? '—' : !page.value.total ? t('Ничего не найдено') : t('{v0}–{v1} из {v2}', { v0: offset.value + 1, v1: offset.value + page.value.entries.length, v2: page.value.total }));
 // Список не сжимается уже своей подписи: «Любой результат» и «Все направления»
 // обрезались, когда поиск забирал ширину. Свободное место отдаётся поиску.
 const selectClass = 'h-9 shrink-0 rounded-md border border-control bg-background pl-2 pr-7 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:flex-1';
 const groups = computed(() => page.value ? groupCommunicationsByDay(page.value.entries) : []);
 const hasNext = computed(() => page.value != null && offset.value + page.value.entries.length < page.value.total);
 const hasFilters = computed(() => channel.value !== 'all' || direction.value !== 'all' || response.value !== 'all' || outcome.value !== 'all' || Boolean(searchInput.value || from.value || to.value));
-const emptyTitle = computed(() => hasFilters.value ? 'По этим условиям ничего не найдено' : status.value === 'needs_reply' ? 'Нет обращений без ответа' : status.value === 'in_progress' ? 'В работе пока нет обращений' : status.value === 'handled' ? 'Обработанных событий пока нет' : 'В журнале пока нет событий');
-const message = (value: unknown) => value instanceof Error ? value.message : 'Не удалось выполнить действие. Повторите попытку.';
+const emptyTitle = computed(() => hasFilters.value ? t('По этим условиям ничего не найдено') : status.value === 'needs_reply' ? t('Нет обращений без ответа') : status.value === 'in_progress' ? t('В работе пока нет обращений') : status.value === 'handled' ? t('Обработанных событий пока нет') : t('В журнале пока нет событий'));
+const message = (value: unknown) => value instanceof Error ? value.message : t('Не удалось выполнить действие. Повторите попытку.');
 
 function params(): URLSearchParams {
   const query = new URLSearchParams({ status: status.value, limit: String(LIMIT), offset: String(offset.value) });
@@ -106,13 +107,13 @@ async function load(reset = true): Promise<void> {
   const generation = listGuard.begin();
   if (reset) page.value = null;
   error.value = '';
-  if (from.value && to.value && from.value > to.value) { loading.value = false; error.value = 'Дата начала должна быть не позже даты окончания.'; return; }
+  if (from.value && to.value && from.value > to.value) { loading.value = false; error.value = t('Дата начала должна быть не позже даты окончания.'); return; }
   void loadStatuses();
   loading.value = true;
   try {
     const result = await req<CommunicationQueuePage>(`/api/inbound/queue?${params()}`, undefined, { timeoutMs: 30_000 });
     if (!alive || !listGuard.isCurrent(generation)) return;
-    if (!result || !Array.isArray(result.entries) || !result.counts) throw new Error('Не удалось прочитать журнал. Повторите загрузку.');
+    if (!result || !Array.isArray(result.entries) || !result.counts) throw new Error(t('Не удалось прочитать журнал. Повторите загрузку.'));
     // После обработки последнего события страница может исчезнуть. Не оставляем
     // оператора на пустой странице, пока в очереди ещё есть клиенты.
     if (result.total > 0 && offset.value >= result.total) {
@@ -186,13 +187,13 @@ onBeforeUnmount(() => { alive = false; listGuard.invalidate(); detailGuard.inval
 </script>
 
 <template>
-  <section aria-label="Журнал коммуникаций" class="min-w-0">
+  <section :aria-label="t('Журнал коммуникаций')" class="min-w-0">
     <div class="mb-4 flex flex-wrap items-start justify-between gap-3">
-      <div><h1 class="text-xl font-semibold tracking-tight">Журнал коммуникаций</h1><p class="mt-1 text-sm text-muted-foreground">Звонки и сообщения клиентов</p></div>
-      <div class="flex items-center gap-3"><span v-if="updatedAt" class="hidden text-xs tabular-nums text-muted-foreground sm:inline" :title="exactCommunicationTime(updatedAt)">Обновлено {{ shortCommunicationTime(updatedAt) }}</span><Button type="button" variant="outline" size="sm" :disabled="loading" @click="load(false)"><RefreshCw class="size-4" :class="loading ? 'animate-spin' : ''" />Обновить</Button><Button v-if="canConfigure" type="button" variant="ghost" size="sm" @click="emit('open-settings', 'channels')"><Settings class="size-4" />Настройки каналов</Button></div>
+      <div><h1 class="text-xl font-semibold tracking-tight">{{ t('Журнал коммуникаций') }}</h1><p class="mt-1 text-sm text-muted-foreground">{{ t('Звонки и сообщения клиентов') }}</p></div>
+      <div class="flex items-center gap-3"><span v-if="updatedAt" class="hidden text-xs tabular-nums text-muted-foreground sm:inline" :title="exactCommunicationTime(updatedAt)">{{ t('Обновлено') }} {{ shortCommunicationTime(updatedAt) }}</span><Button type="button" variant="outline" size="sm" :disabled="loading" @click="load(false)"><RefreshCw class="size-4" :class="loading ? 'animate-spin' : ''" />{{ t('Обновить') }}</Button><Button v-if="canConfigure" type="button" variant="ghost" size="sm" @click="emit('open-settings', 'channels')"><Settings class="size-4" />{{ t('Настройки каналов') }}</Button></div>
     </div>
 
-    <div class="mb-4 flex gap-1 overflow-x-auto border-b pb-2" role="group" aria-label="Статус обработки">
+    <div class="mb-4 flex gap-1 overflow-x-auto border-b pb-2" role="group" :aria-label="t('Статус обработки')">
       <Button
         v-for="item in statuses"
         :key="item.key"
@@ -210,7 +211,7 @@ onBeforeUnmount(() => { alive = false; listGuard.invalidate(); detailGuard.inval
       </Button>
     </div>
 
-    <div class="mb-3 flex flex-wrap items-center gap-1.5" aria-label="Каналы связи">
+    <div class="mb-3 flex flex-wrap items-center gap-1.5" :aria-label="t('Каналы связи')">
       <Button
         type="button"
         variant="outline"
@@ -220,7 +221,7 @@ onBeforeUnmount(() => { alive = false; listGuard.invalidate(); detailGuard.inval
         class="rounded-full text-sm shadow-none"
         :class="channel === 'all' ? 'font-medium' : 'font-normal'"
         @click="selectChannel('all')"
-      >Все каналы</Button>
+      >{{ t('Все каналы') }}</Button>
       <Button
         v-for="item in COMMUNICATION_CHANNELS"
         :key="item.key"
@@ -233,38 +234,38 @@ onBeforeUnmount(() => { alive = false; listGuard.invalidate(); detailGuard.inval
         :class="channel === item.key ? 'font-medium' : 'font-normal'"
         :title="channelHint(item.key)"
         @click="selectChannel(item.key)"
-      ><span class="size-1.5 rounded-full" :style="{ backgroundColor: item.color }" aria-hidden="true"></span>{{ item.label }}<span class="text-xs tabular-nums text-muted-foreground">{{ page ? (page.counts.byChannel[item.key] ?? 0) : '—' }}</span><span class="size-2 rounded-full ring-2 ring-background" :class="channelDot(item.key)" data-channel-state aria-hidden="true"></span><span v-if="channelHint(item.key)" class="sr-only">{{ channelHint(item.key) }}</span></Button>
+      ><span class="size-1.5 rounded-full" :style="{ backgroundColor: item.color }" aria-hidden="true"></span>{{ t(item.label) }}<span class="text-xs tabular-nums text-muted-foreground">{{ page ? (page.counts.byChannel[item.key] ?? 0) : '—' }}</span><span class="size-2 rounded-full ring-2 ring-background" :class="channelDot(item.key)" data-channel-state aria-hidden="true"></span><span v-if="channelHint(item.key)" class="sr-only">{{ channelHint(item.key) }}</span></Button>
     </div>
     <p v-if="canConfigure && attention" class="-mt-1 mb-3 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground" data-channel-attention>
       <span>{{ attention }}</span>
-      <Button type="button" variant="link" size="xs" class="h-auto p-0 font-normal" @click="emit('open-settings', 'channels')">Настроить →</Button>
+      <Button type="button" variant="link" size="xs" class="h-auto p-0 font-normal" @click="emit('open-settings', 'channels')">{{ t('Настроить →') }}</Button>
     </p>
 
-    <Toolbar variant="plain" aria-label="Фильтры журнала" class="mb-4">
-      <label class="relative min-w-48 flex-1"><span class="sr-only">Поиск по клиенту, номеру или тексту</span><Search class="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input v-model="searchInput" class="pl-9" placeholder="Клиент, номер или текст" /></label>
-      <select v-model="response" aria-label="Результат связи" :class="selectClass"><option value="all">Любой результат</option><option value="answered">Есть ответ</option><option value="unanswered">Нет ответа</option><option value="unknown">Результат неизвестен</option><option value="queued">Ответ в очереди</option><option value="failed">Ошибка отправки</option></select>
-      <select v-if="channel === 'phone'" v-model="outcome" aria-label="Результат звонка" :class="selectClass"><option value="all">Все звонки</option><option value="missed">Пропущенные</option><option value="answered">Соединение установлено</option><option value="not_answered">Не дозвонились</option><option value="unknown">Результат неизвестен</option></select>
-      <select v-model="direction" aria-label="Направление" :class="selectClass"><option value="all">Все направления</option><option value="in">Входящие</option><option value="out">Исходящие</option></select>
-      <select v-model="period" aria-label="Период" :class="selectClass"><option v-for="item in COMMUNICATION_PERIODS" :key="item.key" :value="item.key">{{ item.label }}</option></select>
+    <Toolbar variant="plain" :aria-label="t('Фильтры журнала')" class="mb-4">
+      <label class="relative min-w-48 flex-1"><span class="sr-only">{{ t('Поиск по клиенту, номеру или тексту') }}</span><Search class="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input v-model="searchInput" class="pl-9" :placeholder="t('Клиент, номер или текст')" /></label>
+      <select v-model="response" :aria-label="t('Результат связи')" :class="selectClass"><option value="all">{{ t('Любой результат') }}</option><option value="answered">{{ t('Есть ответ') }}</option><option value="unanswered">{{ t('Нет ответа') }}</option><option value="unknown">{{ t('Результат неизвестен') }}</option><option value="queued">{{ t('Ответ в очереди') }}</option><option value="failed">{{ t('Ошибка отправки') }}</option></select>
+      <select v-if="channel === 'phone'" v-model="outcome" :aria-label="t('Результат звонка')" :class="selectClass"><option value="all">{{ t('Все звонки') }}</option><option value="missed">{{ t('Пропущенные') }}</option><option value="answered">{{ t('Соединение установлено') }}</option><option value="not_answered">{{ t('Не дозвонились') }}</option><option value="unknown">{{ t('Результат неизвестен') }}</option></select>
+      <select v-model="direction" :aria-label="t('Направление')" :class="selectClass"><option value="all">{{ t('Все направления') }}</option><option value="in">{{ t('Входящие') }}</option><option value="out">{{ t('Исходящие') }}</option></select>
+      <select v-model="period" :aria-label="t('Период')" :class="selectClass"><option v-for="item in COMMUNICATION_PERIODS" :key="item.key" :value="item.key">{{ t(item.label) }}</option></select>
       <template v-if="period === 'custom'">
-        <label class="flex items-center gap-1.5 text-xs text-muted-foreground">с<Input v-model="from" type="date" aria-label="Дата начала" class="w-36 text-foreground" /></label>
-        <label class="flex items-center gap-1.5 text-xs text-muted-foreground">по<Input v-model="to" type="date" aria-label="Дата окончания" class="w-36 text-foreground" /></label>
+        <label class="flex items-center gap-1.5 text-xs text-muted-foreground">{{ t('с') }}<Input v-model="from" type="date" :aria-label="t('Дата начала')" class="w-36 text-foreground" /></label>
+        <label class="flex items-center gap-1.5 text-xs text-muted-foreground">{{ t('по') }}<Input v-model="to" type="date" :aria-label="t('Дата окончания')" class="w-36 text-foreground" /></label>
       </template>
-      <Button v-if="hasFilters" type="button" variant="ghost" size="sm" class="h-9" @click="resetFilters">Сбросить</Button>
+      <Button v-if="hasFilters" type="button" variant="ghost" size="sm" class="h-9" @click="resetFilters">{{ t('Сбросить') }}</Button>
     </Toolbar>
 
     <Banner v-if="error" tone="danger" class="mb-4">
       {{ error }}
       <template #actions>
-        <Button type="button" variant="outline" size="sm" :disabled="loading" @click="load(false)">Повторить</Button>
+        <Button type="button" variant="outline" size="sm" :disabled="loading" @click="load(false)">{{ t('Повторить') }}</Button>
       </template>
     </Banner>
 
     <div class="overflow-hidden rounded-lg border bg-background" :aria-busy="loading">
-      <div v-if="loading && !page" role="status" class="flex min-h-48 items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 class="size-4 animate-spin" />Загрузка журнала…</div>
-      <div v-else-if="page && !page.entries.length" class="flex min-h-48 flex-col items-center justify-center gap-3 px-5 py-8 text-center"><MessageSquare class="size-6 text-muted-foreground" /><p class="text-sm font-medium">{{ emptyTitle }}</p><Button v-if="hasFilters" type="button" variant="outline" size="sm" @click="resetFilters">Сбросить фильтры</Button></div>
+      <div v-if="loading && !page" role="status" class="flex min-h-48 items-center justify-center gap-2 text-sm text-muted-foreground"><Loader2 class="size-4 animate-spin" />{{ t('Загрузка журнала…') }}</div>
+      <div v-else-if="page && !page.entries.length" class="flex min-h-48 flex-col items-center justify-center gap-3 px-5 py-8 text-center"><MessageSquare class="size-6 text-muted-foreground" /><p class="text-sm font-medium">{{ emptyTitle }}</p><Button v-if="hasFilters" type="button" variant="outline" size="sm" @click="resetFilters">{{ t('Сбросить фильтры') }}</Button></div>
       <template v-else-if="page">
-        <div role="group" aria-label="Обращения">
+        <div role="group" :aria-label="t('Обращения')">
           <section v-for="(group, index) in groups" :key="group.key" :aria-label="group.label">
             <h2 class="bg-muted/40 px-4 py-1.5 text-xs font-medium text-muted-foreground" :class="index ? 'border-y' : 'border-b'">{{ group.label }}</h2>
             <ul class="divide-y">
@@ -275,16 +276,16 @@ onBeforeUnmount(() => { alive = false; listGuard.invalidate(); detailGuard.inval
             </ul>
           </section>
         </div>
-        <div class="flex flex-wrap items-center justify-between gap-3 border-t bg-muted/20 px-4 py-3"><span class="text-xs tabular-nums text-muted-foreground">{{ rangeText }}</span><ButtonGroup aria-label="Страницы журнала"><Button type="button" variant="outline" size="sm" :disabled="loading || offset === 0" aria-label="Предыдущая страница" @click="paginate(-1)"><ChevronLeft class="size-4" />Назад</Button><Button type="button" variant="outline" size="sm" :disabled="loading || !hasNext" aria-label="Следующая страница" @click="paginate(1)">Далее<ChevronRight class="size-4" /></Button></ButtonGroup></div>
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t bg-muted/20 px-4 py-3"><span class="text-xs tabular-nums text-muted-foreground">{{ rangeText }}</span><ButtonGroup :aria-label="t('Страницы журнала')"><Button type="button" variant="outline" size="sm" :disabled="loading || offset === 0" :aria-label="t('Предыдущая страница')" @click="paginate(-1)"><ChevronLeft class="size-4" />{{ t('Назад') }}</Button><Button type="button" variant="outline" size="sm" :disabled="loading || !hasNext" :aria-label="t('Следующая страница')" @click="paginate(1)">{{ t('Далее') }}<ChevronRight class="size-4" /></Button></ButtonGroup></div>
       </template>
-      <div v-else-if="!loading" class="px-5 py-10 text-center text-sm text-muted-foreground">Журнал не загружен.</div>
+      <div v-else-if="!loading" class="px-5 py-10 text-center text-sm text-muted-foreground">{{ t('Журнал не загружен.') }}</div>
     </div>
 
     <CommunicationDetail :open="detailOpen" :detail="detail" :loading="detailLoading" :error="detailError" :busy="busyId != null" @update:open="detailOpen = $event" @retry="detailId != null && loadDetail(detailId)" @open-record="openRecord" @take="updateHandling($event, 'in_progress')" @handle="prepareHandling" @reopen="updateHandling($event, 'needs_reply')" />
     <Dialog :open="handlingTarget != null" @update:open="(value) => { if (!value && busyId == null) handlingTarget = null; }">
-      <DialogContent class="sm:max-w-lg"><DialogHeader><DialogTitle>Результат обработки</DialogTitle><DialogDescription>Зафиксируйте, чем закончился контакт с клиентом.</DialogDescription></DialogHeader>
-        <form @submit.prevent="submitHandling"><label for="communication-handling-note" class="text-sm font-medium">Что сделано</label><Textarea id="communication-handling-note" v-model="handlingNote" aria-label="Результат обработки" class="mt-2 min-h-28" maxlength="2000" placeholder="Например: перезвонили, клиент получил помощь" :disabled="busyId != null" /><p v-if="handlingError" role="alert" class="mt-2 text-sm text-destructive">{{ handlingError }}</p></form>
-        <DialogFooter><Button type="button" variant="ghost" size="default" :disabled="busyId != null" @click="handlingTarget = null">Отмена</Button><Button type="button" variant="default" size="default" :disabled="!handlingNote.trim() || busyId != null" @click="submitHandling"><Loader2 v-if="busyId != null" class="size-4 animate-spin" />Сохранить результат</Button></DialogFooter>
+      <DialogContent class="sm:max-w-lg"><DialogHeader><DialogTitle>{{ t('Результат обработки') }}</DialogTitle><DialogDescription>{{ t('Зафиксируйте, чем закончился контакт с клиентом.') }}</DialogDescription></DialogHeader>
+        <form @submit.prevent="submitHandling"><label for="communication-handling-note" class="text-sm font-medium">{{ t('Что сделано') }}</label><Textarea id="communication-handling-note" v-model="handlingNote" :aria-label="t('Результат обработки')" class="mt-2 min-h-28" maxlength="2000" :placeholder="t('Например: перезвонили, клиент получил помощь')" :disabled="busyId != null" /><p v-if="handlingError" role="alert" class="mt-2 text-sm text-destructive">{{ handlingError }}</p></form>
+        <DialogFooter><Button type="button" variant="ghost" size="default" :disabled="busyId != null" @click="handlingTarget = null">{{ t('Отмена') }}</Button><Button type="button" variant="default" size="default" :disabled="!handlingNote.trim() || busyId != null" @click="submitHandling"><Loader2 v-if="busyId != null" class="size-4 animate-spin" />{{ t('Сохранить результат') }}</Button></DialogFooter>
       </DialogContent>
     </Dialog>
   </section>

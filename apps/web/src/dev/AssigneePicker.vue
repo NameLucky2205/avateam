@@ -24,6 +24,7 @@ import { Button } from '@/components/ui/button';
 import { Check, Search } from '@/components/icons';
 import { pickerGroups, personLabel, isAgent, type Person } from '../lib/people';
 import PersonAvatar from './PersonAvatar.vue';
+import { t } from '@/i18n';
 
 defineOptions({ inheritAttrs: false });
 
@@ -38,10 +39,11 @@ const props = withDefaults(defineProps<{
   /** Показывать ли на самой кнопке аватарки и имя выбранных (false — когда чипы уже нарисованы рядом). */
   showSelected?: boolean;
 }>(), {
-  placeholder: 'Исполнители',
   searchFrom: 8,
   showSelected: true,
 });
+
+const resolvedPlaceholder = computed(() => props.placeholder ?? t('Исполнители'));
 
 const emit = defineEmits<{
   /** Отметить или снять одного — вызывающий решает, что с этим делать. */
@@ -63,11 +65,11 @@ const groups = computed(() => {
 const total = computed(() => props.people.length);
 
 const label = computed<string>(() => {
-  if (!props.showSelected) return props.placeholder;
+  if (!props.showSelected) return resolvedPlaceholder.value;
   const picked = props.people.filter((p) => props.selected.includes(p.id));
-  if (picked.length === 0) return props.placeholder;
+  if (picked.length === 0) return resolvedPlaceholder.value;
   if (picked.length === 1) return personLabel(picked[0]!);
-  return `Выбрано: ${picked.length}`;
+  return t('Выбрано: {v0}', { v0: picked.length });
 });
 </script>
 
@@ -107,7 +109,7 @@ const label = computed<string>(() => {
           <input
             v-model="query"
             class="h-6 min-w-0 flex-1 bg-transparent text-xs outline-none"
-            placeholder="Найти человека"
+            :placeholder="t('Найти человека')"
             @keydown.stop
           />
         </div>
@@ -132,9 +134,7 @@ const label = computed<string>(() => {
         </DropdownMenuItem>
       </template>
 
-      <p v-if="groups.length === 0" class="px-2 py-3 text-center text-xs text-muted-foreground">
-        Никого не нашлось
-      </p>
+      <p v-if="groups.length === 0" class="px-2 py-3 text-center text-xs text-muted-foreground"> {{ t('Никого не нашлось') }} </p>
     </DropdownMenuContent>
   </DropdownMenu>
 </template>

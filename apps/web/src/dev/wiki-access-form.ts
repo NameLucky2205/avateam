@@ -4,6 +4,7 @@
  */
 import type { Person } from '../lib/people';
 import type { TeamRow, WikiAccessInput, WikiAccessLevel, WikiAccessMode } from '../api';
+import { t as tr } from '@/i18n';
 
 export interface AccessRow { kind: 'user' | 'team'; id: number; name: string; level: WikiAccessLevel }
 export interface AccessCandidate { kind: 'user' | 'team'; id: number; name: string; hint: string }
@@ -23,7 +24,7 @@ export function accessCandidates(
   const q = norm(query);
   const fromTeams = teams
     .filter((t) => !taken.has(`team:${t.id}`) && (!q || norm(t.name).includes(q)))
-    .map((t): AccessCandidate => ({ kind: 'team', id: t.id, name: t.name, hint: `команда · ${t.memberCount}` }));
+    .map((t): AccessCandidate => ({ kind: 'team', id: t.id, name: t.name, hint: tr('команда · {v0}', { v0: t.memberCount }) }));
   const fromPeople = people
     .filter((p) => p.kind === 'staff' && p.status === 'active' && p.id !== ownerId && !taken.has(`user:${p.id}`))
     .filter((p) => !q || norm(p.name ?? '').includes(q) || norm(p.login ?? '').includes(q))
@@ -42,10 +43,10 @@ export function toAccessInput(mode: WikiAccessMode, rows: readonly AccessRow[]):
 export function accessSummary(mode: WikiAccessMode, rows: readonly AccessRow[]): string {
   if (mode === 'all') {
     return rows.some((r) => r.level === 'edit')
-      ? 'Читают все сотрудники. Правят автор, администраторы и те, кому выдана правка.'
-      : 'Читают все сотрудники. Правят автор и администраторы.';
+      ? tr('Читают все сотрудники. Правят автор, администраторы и те, кому выдана правка.')
+      : tr('Читают все сотрудники. Правят автор и администраторы.');
   }
   return rows.length
-    ? 'Видят автор, администраторы и перечисленные ниже. Остальным страницы и всего, что в ней, нет.'
-    : 'Видят только автор и администраторы.';
+    ? tr('Видят автор, администраторы и перечисленные ниже. Остальным страницы и всего, что в ней, нет.')
+    : tr('Видят только автор и администраторы.');
 }

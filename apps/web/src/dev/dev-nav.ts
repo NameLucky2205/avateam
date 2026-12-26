@@ -12,6 +12,7 @@
  */
 import type { NavCounts } from '../api';
 import type { DevScreen } from './board-start';
+import { i18n, t } from '@/i18n';
 
 /** Ключ проекта в адресе. */
 export const DEV_PROJECT_KEY = 'project';
@@ -26,16 +27,20 @@ export interface NavItem {
 }
 
 const TOP_ITEMS: readonly NavItem[] = [
-  { key: 'mine', label: 'Моя работа' },
-  { key: 'projects', label: 'Проекты' },
-  { key: 'roadmap', label: 'Релизы', hint: 'Сроки и вехи всех проектов, квартальные цели' },
-  { key: 'qa', label: 'Проверка', hint: 'Очередь QA по всем проектам и готовность релизов' },
-  { key: 'people', label: 'Люди и загрузка' },
-  { key: 'reports', label: 'Отчёты', hint: 'Отчёты по всем проектам' },
+  { key: 'mine', label: i18n('Моя работа') },
+  { key: 'projects', label: i18n('Проекты') },
+  { key: 'roadmap', label: i18n('Релизы'), hint: i18n('Сроки и вехи всех проектов, квартальные цели') },
+  { key: 'qa', label: i18n('Проверка'), hint: i18n('Очередь QA по всем проектам и готовность релизов') },
+  { key: 'people', label: i18n('Люди и загрузка') },
+  { key: 'reports', label: i18n('Отчёты'), hint: i18n('Отчёты по всем проектам') },
 ];
 
 export function topNav(): readonly NavItem[] {
-  return TOP_ITEMS;
+  return TOP_ITEMS.map((item) => ({
+    ...item,
+    label: t(item.label),
+    ...(item.hint ? { hint: t(item.hint) } : {}),
+  }));
 }
 
 /**
@@ -56,7 +61,7 @@ export function activeTopItem(screen: DevScreen, projectId: number | null): DevS
 
 /** Как команда называет свою доску: есть спринты — «Спринт», нет — «Поток». */
 export function boardItemLabel(hasSprints: boolean): string {
-  return hasSprints ? 'Спринт' : 'Поток';
+  return hasSprints ? t('Спринт') : t('Поток');
 }
 
 /**
@@ -64,8 +69,8 @@ export function boardItemLabel(hasSprints: boolean): string {
  * по-своему имя полосу не растягивает — оно остаётся в подсказке.
  */
 function boardItem(hasSprints: boolean, sprint: string | null | undefined): NavItem {
-  if (!sprint) return { key: 'board', label: boardItemLabel(hasSprints), hint: 'Доски проекта' };
-  return { key: 'board', label: /^Спринт \S{1,6}$/.test(sprint) ? sprint : boardItemLabel(true), hint: `Доски проекта. Идёт «${sprint}»` };
+  if (!sprint) return { key: 'board', label: boardItemLabel(hasSprints), hint: t('Доски проекта') };
+  return { key: 'board', label: /^Спринт \S{1,6}$/.test(sprint) ? sprint : boardItemLabel(true), hint: t('Доски проекта. Идёт «{v0}»', { v0: sprint }) };
 }
 
 /**
@@ -77,24 +82,24 @@ export function projectNav(input: { projectId: number | null; hasSprints: boolea
   const board = boardItem(input.hasSprints, input.projectId == null ? null : counts?.sprint);
   if (input.projectId == null) {
     return [
-      { key: 'intake', label: 'Разбор' },
-      { key: 'qa', label: 'Проверка' },
-      ...(input.looseBoards ? [{ ...board, hint: 'Доски без проекта' }] : []),
-      { key: 'wiki', label: 'Вики' },
+      { key: 'intake', label: t('Разбор') },
+      { key: 'qa', label: t('Проверка') },
+      ...(input.looseBoards ? [{ ...board, hint: t('Доски без проекта') }] : []),
+      { key: 'wiki', label: t('Вики') },
     ];
   }
   return [
-    { key: 'overview', label: 'Обзор' },
-    { key: 'ideas', label: 'Замыслы', hint: 'Обсуждение продуктовых идей до решения «делаем» и создания эпика' },
-    { key: 'intake', label: 'Разбор', count: counts?.intake },
-    { key: 'backlog', label: 'Бэклог', count: counts?.backlog, hint: 'Очередь принятых задач: вехи, оценки, что взять в спринт' },
+    { key: 'overview', label: t('Обзор') },
+    { key: 'ideas', label: t('Замыслы'), hint: t('Обсуждение продуктовых идей до решения «делаем» и создания эпика') },
+    { key: 'intake', label: t('Разбор'), count: counts?.intake },
+    { key: 'backlog', label: t('Бэклог'), count: counts?.backlog, hint: t('Очередь принятых задач: вехи, оценки, что взять в спринт') },
     board,
-    { key: 'qa', label: 'Проверка', hint: 'Очередь QA и готовность релизов к выпуску' },
-    { key: 'roadmap', label: 'Релизы', count: counts?.releases || undefined, hint: 'Сроки и вехи проекта' },
-    { key: 'code', label: 'Код и выкладка', hint: 'Репозитории, коммиты, запросы на вливание и схема выкладки проекта' },
-    { key: 'wiki', label: 'Вики' },
-    { key: 'reports', label: 'Отчёты', hint: 'Отчёты по этому проекту' },
-    { key: 'settings', label: 'Настройки', hint: 'Все правила проекта: команда и роли, доски, автоматизация, код и архив' },
+    { key: 'qa', label: t('Проверка'), hint: t('Очередь QA и готовность релизов к выпуску') },
+    { key: 'roadmap', label: t('Релизы'), count: counts?.releases || undefined, hint: t('Сроки и вехи проекта') },
+    { key: 'code', label: t('Код и выкладка'), hint: t('Репозитории, коммиты, запросы на вливание и схема выкладки проекта') },
+    { key: 'wiki', label: t('Вики') },
+    { key: 'reports', label: t('Отчёты'), hint: t('Отчёты по этому проекту') },
+    { key: 'settings', label: t('Настройки'), hint: t('Все правила проекта: команда и роли, доски, автоматизация, код и архив') },
   ];
 }
 

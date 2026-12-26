@@ -1,3 +1,4 @@
+import { i18n, t } from '@/i18n';
 /*
  * Сервер не закрывает запись с открытыми подзадачами без согласия (жучок
  * №226): переход в завершающий статус отвечает 409 с кодом open_children и
@@ -13,9 +14,9 @@ export function isOpenChildrenConflict(e: unknown): boolean {
 
 /** Пояснение к вопросу: результат, область, отмена (action-help.md). */
 export const CLOSE_WITH_CHILDREN_HELP = {
-  effect: 'Открытые подзадачи перейдут в завершающий статус, затем закроется эта задача.',
-  scope: 'Эта задача и её незавершённые подзадачи.',
-  undo: 'Статус каждой подзадачи возвращается вручную в её карточке.',
+  effect: i18n('Открытые подзадачи перейдут в завершающий статус, затем закроется эта задача.'),
+  scope: i18n('Эта задача и её незавершённые подзадачи.'),
+  undo: i18n('Статус каждой подзадачи возвращается вручную в её карточке.'),
 } as const;
 
 /**
@@ -30,8 +31,8 @@ export async function withOpenChildrenConsent<T>(
     return await run();
   } catch (e) {
     if (!isOpenChildrenConflict(e)) throw e;
-    const message = e instanceof Error ? e.message : 'У задачи есть незавершённые подзадачи.';
-    if (!(await ask(`${message}\n\nЗакрыть задачу вместе с подзадачами?`))) return undefined;
+    const message = e instanceof Error ? e.message : t('У задачи есть незавершённые подзадачи.');
+    if (!(await ask(t('{v0}\n\nЗакрыть задачу вместе с подзадачами?', { v0: message })))) return undefined;
     return await run(true);
   }
 }

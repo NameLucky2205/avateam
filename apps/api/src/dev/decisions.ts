@@ -15,6 +15,7 @@ import { projectKeysOfRecords, taskKeyFormatter } from './project-key.js';
 import { visibleProjectTitles } from './visible-projects.js';
 import { getPage } from './wiki.js';
 import { wikiVisibleSql } from './wiki-access.js';
+import { t } from '@avateam/shared';
 
 export const DEV_DECISION_STATUSES = ['active', 'superseded', 'revoked'] as const;
 export type DevDecisionStatus = (typeof DEV_DECISION_STATUSES)[number];
@@ -297,7 +298,7 @@ async function assertRecordsVisible(acc: number, viewer: Viewer, recordIds: read
   const unique = [...new Set(recordIds)];
   if (!unique.length) return [];
   if (unique.length > MAX_DECISION_RECORDS_BATCH) {
-    throw httpError(400, `За раз можно привязать не более ${MAX_DECISION_RECORDS_BATCH} задач`);
+    throw httpError(400, t('За раз можно привязать не более {v0} задач', { v0: MAX_DECISION_RECORDS_BATCH }));
   }
   const params: unknown[] = [acc, unique];
   const scope = recordReadScopeSql(viewer, params, await readScopeForRecords(viewer, unique));

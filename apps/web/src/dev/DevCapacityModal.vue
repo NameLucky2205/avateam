@@ -8,10 +8,11 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import DevSelect from './DevSelect.vue';
+import { t } from '@/i18n';
 
 const MODE_OPTIONS: ReadonlyArray<{ value: CapacityMode; label: string }> = [
-  { value: 'tasks', label: 'По задачам в неделю' },
-  { value: 'hours', label: 'По часам в неделю' },
+  { value: 'tasks', label: t('По задачам в неделю') },
+  { value: 'hours', label: t('По часам в неделю') },
 ];
 
 const props = defineProps<{
@@ -71,11 +72,11 @@ async function handleSubmit(): Promise<void> {
   if (!props.person) return;
   error.value = '';
   if ((form.vacationFrom && !form.vacationTo) || (!form.vacationFrom && form.vacationTo)) {
-    error.value = 'Укажите обе даты отпуска (начало и окончание) или очистите обе';
+    error.value = t('Укажите обе даты отпуска (начало и окончание) или очистите обе');
     return;
   }
   if (form.vacationFrom && form.vacationTo && form.vacationFrom > form.vacationTo) {
-    error.value = 'Дата окончания отпуска не может быть раньше начала';
+    error.value = t('Дата окончания отпуска не может быть раньше начала');
     return;
   }
   saving.value = true;
@@ -90,7 +91,7 @@ async function handleSubmit(): Promise<void> {
     });
     emit('saved');
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось сохранить ёмкость';
+    error.value = e instanceof Error ? e.message : t('Не удалось сохранить ёмкость');
   } finally {
     saving.value = false;
   }
@@ -102,36 +103,33 @@ async function handleSubmit(): Promise<void> {
     <DialogContent
       v-if="person"
       class="sm:max-w-md"
-      description="Настройка недельной ёмкости, часов дежурств и отпуска исполнителя"
+      :description="t('Настройка недельной ёмкости, часов дежурств и отпуска исполнителя')"
       @interact-outside="(e) => { if (saving) e.preventDefault(); }"
       @escape-key-down="(e) => { if (saving) e.preventDefault(); }"
     >
       <div data-test="capacity-modal" class="space-y-3">
         <DialogHeader>
-          <DialogTitle>
-            Недельная ёмкость: {{ person.name }}
+          <DialogTitle> {{ t('Недельная ёмкость:') }} {{ person.name }}
           </DialogTitle>
-          <DialogDescription class="text-xs">
-            Отпуск и часы дежурств автоматически уменьшают эффективную ёмкость и сдвигают даты прогноза.
-          </DialogDescription>
+          <DialogDescription class="text-xs"> {{ t('Отпуск и часы дежурств автоматически уменьшают эффективную ёмкость и сдвигают даты прогноза.') }} </DialogDescription>
         </DialogHeader>
 
         <form class="space-y-3" @submit.prevent="handleSubmit">
         <div>
-          <label for="cap-mode" class="mb-1 block text-xs font-medium text-foreground">Режим учёта нагрузки</label>
+          <label for="cap-mode" class="mb-1 block text-xs font-medium text-foreground">{{ t('Режим учёта нагрузки') }}</label>
           <DevSelect
             id="cap-mode"
             v-model="form.mode"
             :options="MODE_OPTIONS"
             data-test="capacity-mode-select"
-            aria-label="Режим учёта нагрузки"
+            :aria-label="t('Режим учёта нагрузки')"
             class="h-8 w-full text-xs"
           />
         </div>
 
         <div class="grid grid-cols-2 gap-3">
           <div>
-            <label for="cap-tasks" class="mb-1 block text-xs font-medium text-foreground">Задач в неделю</label>
+            <label for="cap-tasks" class="mb-1 block text-xs font-medium text-foreground">{{ t('Задач в неделю') }}</label>
             <input
               id="cap-tasks"
               v-model.number="form.weeklyTasks"
@@ -144,7 +142,7 @@ async function handleSubmit(): Promise<void> {
             />
           </div>
           <div>
-            <label for="cap-hours" class="mb-1 block text-xs font-medium text-foreground">Часов в неделю</label>
+            <label for="cap-hours" class="mb-1 block text-xs font-medium text-foreground">{{ t('Часов в неделю') }}</label>
             <input
               id="cap-hours"
               v-model.number="form.weeklyHours"
@@ -159,9 +157,7 @@ async function handleSubmit(): Promise<void> {
         </div>
 
         <div>
-          <label for="cap-duty" class="mb-1 block text-xs font-medium text-foreground">
-            Дежурства и поддержка (часов в неделю)
-          </label>
+          <label for="cap-duty" class="mb-1 block text-xs font-medium text-foreground"> {{ t('Дежурства и поддержка (часов в неделю)') }} </label>
           <input
             id="cap-duty"
             v-model.number="form.dutyHoursPerWeek"
@@ -176,7 +172,7 @@ async function handleSubmit(): Promise<void> {
 
         <div>
           <div class="mb-1 flex items-center justify-between">
-            <span class="text-xs font-medium text-foreground">Отпуск (с — по)</span>
+            <span class="text-xs font-medium text-foreground">{{ t('Отпуск (с — по)') }}</span>
             <Button
               v-if="form.vacationFrom || form.vacationTo"
               type="button"
@@ -184,13 +180,11 @@ async function handleSubmit(): Promise<void> {
               size="xs"
               class="h-auto border-0 p-0 text-xs font-normal"
               @click="clearVacation"
-            >
-              Очистить отпуск
-            </Button>
+            > {{ t('Очистить отпуск') }} </Button>
           </div>
           <div class="grid grid-cols-2 gap-3">
             <div>
-              <label for="cap-vac-from" class="sr-only">Начало отпуска</label>
+              <label for="cap-vac-from" class="sr-only">{{ t('Начало отпуска') }}</label>
               <input
                 id="cap-vac-from"
                 v-model="form.vacationFrom"
@@ -200,7 +194,7 @@ async function handleSubmit(): Promise<void> {
               />
             </div>
             <div>
-              <label for="cap-vac-to" class="sr-only">Окончание отпуска</label>
+              <label for="cap-vac-to" class="sr-only">{{ t('Окончание отпуска') }}</label>
               <input
                 id="cap-vac-to"
                 v-model="form.vacationTo"
@@ -221,11 +215,9 @@ async function handleSubmit(): Promise<void> {
         </div>
 
         <DialogFooter class="pt-2">
-          <Button type="button" variant="ghost" size="sm" :disabled="saving" @click="handleClose">
-            Отмена
-          </Button>
+          <Button type="button" variant="ghost" size="sm" :disabled="saving" @click="handleClose"> {{ t('Отмена') }} </Button>
           <Button type="submit" variant="default" size="sm" data-test="capacity-save-btn" :disabled="saving">
-            {{ saving ? 'Сохраняем…' : 'Сохранить' }}
+            {{ saving ? t('Сохраняем…') : t('Сохранить') }}
           </Button>
         </DialogFooter>
         </form>

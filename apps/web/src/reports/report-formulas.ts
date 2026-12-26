@@ -7,6 +7,7 @@
 import { evaluateFormula, extractIdentifiers, FormulaError } from '@avateam/shared';
 import type { FormulaScope } from '@avateam/shared';
 import type { ReportPivot, ReportFormulaColumn } from '../api';
+import { t } from '@/i18n';
 
 /**
  * Максимум вычисляемых колонок — столько же принимает бэкенд.
@@ -41,9 +42,9 @@ export function rowScope(
 
 /** Подсказка по доступным именам — показывается рядом с полем ввода. */
 export function scopeLegend(pivot: Readonly<ReportPivot>): string[] {
-  const parts = ['total — итог строки', 'grand — общий итог'];
+  const parts = [t('total — итог строки'), t('grand — общий итог')];
   pivot.columns.forEach((col, i) => {
-    parts.push(`c${i + 1} — «${col.label || '—'}», t${i + 1} — её итог`);
+    parts.push(t('c{v0} — «{v1}», t{v2} — её итог', { v0: i + 1, v1: col.label || '—', v2: i + 1 }));
   });
   return parts;
 }
@@ -55,19 +56,19 @@ export function scopeLegend(pivot: Readonly<ReportPivot>): string[] {
  */
 export function validateFormula(expr: string, pivot: Readonly<ReportPivot>): string | null {
   const trimmed = expr.trim();
-  if (!trimmed) return 'Пустое выражение';
+  if (!trimmed) return t('Пустое выражение');
 
   let refs: string[];
   try {
     refs = extractIdentifiers(trimmed);
   } catch (e) {
-    return e instanceof FormulaError ? e.message : 'Не удалось разобрать выражение';
+    return e instanceof FormulaError ? e.message : t('Не удалось разобрать выражение');
   }
 
   const known = new Set(Object.keys(rowScope(0, pivot)));
   const unknown = refs.filter((r) => !known.has(r));
   if (unknown.length > 0) {
-    return `Неизвестные имена: ${unknown.join(', ')}`;
+    return t('Неизвестные имена: {v0}', { v0: unknown.join(', ') });
   }
   return null;
 }

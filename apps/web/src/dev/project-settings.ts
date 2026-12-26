@@ -7,17 +7,18 @@
  */
 import type { ProjectVisibilityInfo } from '@avateam/shared';
 import type { ProjectCodeMode, ProjectMember } from '../api/boards';
+import { i18n, t } from '@/i18n';
 
 export const SETTINGS_SECTIONS = [
-  { key: 'about', label: 'Основное', hint: 'Название, описание, тип, ключ задач и кто видит проект' },
-  { key: 'team', label: 'Команда и роли', hint: 'Кто работает над проектом и чем занят. Роль доступа и прав не меняет' },
-  { key: 'board', label: 'Доска и колонки', hint: 'Колонки создаёте вы. У каждой указано, какой шаг пути она значит' },
-  { key: 'automation', label: 'Автоматизация', hint: 'Правила, по которым карточки двигаются и закрываются сами' },
-  { key: 'intake', label: 'Разбор', hint: 'Кому по очереди достаются новые задачи из GitLab' },
-  { key: 'code', label: 'Код и репозиторий', hint: 'Где лежит код и какие репозитории относятся к проекту' },
-  { key: 'deploy', label: 'Окружения и выкладка', hint: 'Этапы до прода, ветки, окружения и когда задача «На проверке»' },
-  { key: 'history', label: 'История изменений', hint: 'Сдвиги сроков, вехи, состав и снимки плана' },
-  { key: 'archive', label: 'Архив проекта', hint: 'Убрать проект или доски в архив и вернуть обратно' },
+  { key: 'about', label: i18n('Основное'), hint: i18n('Название, описание, тип, ключ задач и кто видит проект') },
+  { key: 'team', label: i18n('Команда и роли'), hint: i18n('Кто работает над проектом и чем занят. Роль доступа и прав не меняет') },
+  { key: 'board', label: i18n('Доска и колонки'), hint: i18n('Колонки создаёте вы. У каждой указано, какой шаг пути она значит') },
+  { key: 'automation', label: i18n('Автоматизация'), hint: i18n('Правила, по которым карточки двигаются и закрываются сами') },
+  { key: 'intake', label: i18n('Разбор'), hint: i18n('Кому по очереди достаются новые задачи из GitLab') },
+  { key: 'code', label: i18n('Код и репозиторий'), hint: i18n('Где лежит код и какие репозитории относятся к проекту') },
+  { key: 'deploy', label: i18n('Окружения и выкладка'), hint: i18n('Этапы до прода, ветки, окружения и когда задача «На проверке»') },
+  { key: 'history', label: i18n('История изменений'), hint: i18n('Сдвиги сроков, вехи, состав и снимки плана') },
+  { key: 'archive', label: i18n('Архив проекта'), hint: i18n('Убрать проект или доски в архив и вернуть обратно') },
 ] as const;
 
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]['key'];
@@ -26,8 +27,10 @@ export type SettingsSection = (typeof SETTINGS_SECTIONS)[number]['key'];
 export const SETTINGS_SECTION_KEY = 'settings';
 
 /** Разделы проекта. У проекта «без кода» выкладывать нечего — схемы у него нет и в карточке. */
-export function settingsSections(codeMode: ProjectCodeMode | null | undefined): Array<(typeof SETTINGS_SECTIONS)[number]> {
-  return SETTINGS_SECTIONS.filter((section) => section.key !== 'deploy' || codeMode !== 'none');
+export function settingsSections(codeMode: ProjectCodeMode | null | undefined): Array<{ key: SettingsSection; label: string; hint: string }> {
+  return SETTINGS_SECTIONS
+    .filter((section) => section.key !== 'deploy' || codeMode !== 'none')
+    .map((section) => ({ key: section.key, label: t(section.label), hint: t(section.hint) }));
 }
 
 /** Раздел из адреса; незнакомый — «Основное», а не ошибка: адрес правят руками. */
@@ -51,9 +54,9 @@ export function membersWithoutAccess(
 }
 
 export const MEMBERSHIP_OPTIONS = [
-  { value: 'assignee', label: 'Ответственный' },
-  { value: 'participant', label: 'Участник' },
-  { value: 'auditor', label: 'Наблюдатель' },
+  { value: 'assignee', label: i18n('Ответственный') },
+  { value: 'participant', label: i18n('Участник') },
+  { value: 'auditor', label: i18n('Наблюдатель') },
 ] as const;
 export type Membership = (typeof MEMBERSHIP_OPTIONS)[number]['value'];
 

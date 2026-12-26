@@ -21,6 +21,7 @@ import AssigneePicker from './AssigneePicker.vue';
 import DevSelect from './DevSelect.vue';
 import PersonAvatar from './PersonAvatar.vue';
 import { mainMembership, membersWithoutAccess, MEMBERSHIP_OPTIONS, type Membership } from './project-settings';
+import { t } from '@/i18n';
 
 const props = defineProps<{ projectId: number; users: Person[]; visibility: ProjectVisibilityInfo | null }>();
 const emit = defineEmits<{ (e: 'changed'): void }>();
@@ -40,7 +41,7 @@ async function load(): Promise<void> {
     members.value = result.members;
     canManage.value = result.canManage;
   } catch (e) {
-    if (current === request) error.value = e instanceof Error && e.message ? e.message : 'Не удалось загрузить команду';
+    if (current === request) error.value = e instanceof Error && e.message ? e.message : t('Не удалось загрузить команду');
   }
 }
 watch(() => props.projectId, () => { members.value = null; void load(); }, { immediate: true });
@@ -65,7 +66,7 @@ const candidates = computed(() => props.users.filter((u) =>
   canBeAssigned(u) && u.kind !== 'client' && !(members.value ?? []).some((m) => m.userId === u.id)));
 const addAs = ref<Membership>('participant');
 function add(userId: number): void {
-  void run(() => api.addAssignee(props.projectId, userId, addAs.value), 'Не удалось добавить в команду');
+  void run(() => api.addAssignee(props.projectId, userId, addAs.value), t('Не удалось добавить в команду'));
 }
 
 async function toggleRole(member: ProjectMember, role: ProjectRole): Promise<void> {
@@ -76,7 +77,7 @@ async function toggleRole(member: ProjectMember, role: ProjectRole): Promise<voi
     members.value = (await api.boards.saveMemberRoles(props.projectId, member.userId, next)).members;
     emit('changed');
   } catch (e) {
-    toast.error(e instanceof Error && e.message ? e.message : 'Не удалось сохранить роли');
+    toast.error(e instanceof Error && e.message ? e.message : t('Не удалось сохранить роли'));
   } finally {
     busy.value = false;
   }
@@ -91,65 +92,64 @@ async function setMembership(member: ProjectMember, next: Membership): Promise<v
     for (const old of member.membership) {
       if (old !== next && old !== 'auditor') await api.removeAssignee(props.projectId, member.userId, old);
     }
-  }, 'Не удалось изменить отношение к проекту');
+  }, t('Не удалось изменить отношение к проекту'));
 }
 /** Участника наблюдателем не делают: он молча потерял бы право менять проект. */
 const membershipOptionsFor = (member: ProjectMember) =>
   MEMBERSHIP_OPTIONS.map((o) => ({
     value: o.value,
-    label: o.label,
+    label: t(o.label),
     disabled: o.value === 'auditor' && !member.membership.includes('auditor'),
   }));
 
 async function remove(member: ProjectMember): Promise<void> {
-  const ok = await confirmAction(`Убрать из команды: ${member.name}?`, {
-    effect: 'Человек перестанет быть участником проекта. Если доступ давало только участие, проект пропадёт из его списков.',
-    scope: 'Только состав команды. Задачи и назначения на них не меняются.',
-    undo: 'Добавьте человека снова — его роли в проекте вернутся.',
+  const ok = await confirmAction(t('Убрать из команды: {v0}?', { v0: member.name }), {
+    effect: t('Человек перестанет быть участником проекта. Если доступ давало только участие, проект пропадёт из его списков.'),
+    scope: t('Только состав команды. Задачи и назначения на них не меняются.'),
+    undo: t('Добавьте человека снова — его роли в проекте вернутся.'),
   });
-  if (ok) await run(() => api.removeAssignee(props.projectId, member.userId), 'Не удалось убрать из команды');
+  if (ok) await run(() => api.removeAssignee(props.projectId, member.userId), t('Не удалось убрать из команды'));
 }
 </script>
 
 <template>
   <div class="space-y-3 text-xs" data-test="project-team">
     <div v-if="error" role="alert" class="flex flex-wrap items-center gap-2 text-destructive">
-      {{ error }} <Button type="button" size="sm" variant="outline" @click="load">Повторить</Button>
+      {{ error }} <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
     </div>
-    <p v-else-if="!members" role="status" class="flex items-center gap-2 text-muted-foreground"><Loader2 class="size-4 animate-spin" /> Загружаем команду…</p>
+    <p v-else-if="!members" role="status" class="flex items-center gap-2 text-muted-foreground"><Loader2 class="size-4 animate-spin" /> {{ t('Загружаем команду…') }}</p>
     <template v-if="members">
       <div v-if="canManage" class="flex flex-wrap items-center gap-2">
-        <AssigneePicker :people="candidates" :selected="[]" placeholder="+ Добавить в команду" aria-label="Добавить в команду" data-test="team-add" @toggle="add" />
+        <AssigneePicker :people="candidates" :selected="[]" :placeholder="t('+ Добавить в команду')" :aria-label="t('Добавить в команду')" data-test="team-add" @toggle="add" />
         <div class="flex items-center gap-1.5 text-muted-foreground">
-          <span>как</span>
+          <span>{{ t('как') }}</span>
           <DevSelect
-            v-model="addAs" :options="MEMBERSHIP_OPTIONS" aria-label="Отношение при добавлении в команду"
+            v-model="addAs" :options="MEMBERSHIP_OPTIONS.map((o) => ({ ...o, label: t(o.label) }))" :aria-label="t('Отношение при добавлении в команду')"
             data-test="team-add-as"
             class="h-7 w-auto min-w-32 border-control bg-background px-2 text-xs text-foreground shadow-none"
           />
         </div>
       </div>
-      <p v-if="!members.length" class="rounded-md border border-dashed border-border p-4 text-center text-muted-foreground" data-test="team-empty">
-        В команде пока никого.{{ canManage ? ' Добавьте людей и укажите, чем каждый занят.' : '' }}
+      <p v-if="!members.length" class="rounded-md border border-dashed border-border p-4 text-center text-muted-foreground" data-test="team-empty"> {{ t('В команде пока никого.') }}{{ canManage ? t(' Добавьте людей и укажите, чем каждый занят.') : '' }}
       </p>
       <ul v-else class="divide-y divide-border border-y border-border">
         <li v-for="m in members" :key="m.userId" class="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5" data-test="team-member">
           <PersonAvatar :name="m.name" :kind="m.isAgent ? 'agent' : 'person'" class="size-7 text-[10px]" aria-hidden="true" />
           <div class="min-w-0 flex-1 basis-40">
-            <p class="truncate text-sm font-medium">{{ m.name }}<span v-if="m.isAgent" class="font-normal text-muted-foreground"> · агент</span></p>
-            <p v-if="m.blocked" class="text-muted-foreground">учётная запись заблокирована</p>
-            <p v-else-if="blind.has(m.userId)" class="text-status-warning-fg" data-test="team-blind">не видит проект: откройте доступ в «Основном»</p>
+            <p class="truncate text-sm font-medium">{{ m.name }}<span v-if="m.isAgent" class="font-normal text-muted-foreground"> {{ t('· агент') }}</span></p>
+            <p v-if="m.blocked" class="text-muted-foreground">{{ t('учётная запись заблокирована') }}</p>
+            <p v-else-if="blind.has(m.userId)" class="text-status-warning-fg" data-test="team-blind">{{ t('не видит проект: откройте доступ в «Основном»') }}</p>
           </div>
           <div class="flex min-w-0 flex-wrap items-center gap-1" data-test="team-roles">
             <span v-for="role in m.roles" :key="role" class="rounded-full border border-primary/40 bg-primary/10 px-2 py-0.5 text-xs font-medium text-primary">{{ projectRoleLabel(role) }}</span>
-            <span v-if="!m.roles.length" class="text-muted-foreground">роль не указана</span>
+            <span v-if="!m.roles.length" class="text-muted-foreground">{{ t('роль не указана') }}</span>
           </div>
           <DropdownMenu v-if="canManage">
             <DropdownMenuTrigger as-child>
-              <Button type="button" size="sm" variant="outline" class="h-7 px-2 text-xs [&_svg:not(.v5b-glass-icon)]:size-3" :disabled="busy" :aria-label="`Роли: ${m.name}`" data-test="team-roles-edit">Роли <ChevronDown class="size-3" /></Button>
+              <Button type="button" size="sm" variant="outline" class="h-7 px-2 text-xs [&_svg:not(.v5b-glass-icon)]:size-3" :disabled="busy" :aria-label="t('Роли: {v0}', { v0: m.name })" data-test="team-roles-edit">{{ t('Роли') }} <ChevronDown class="size-3" /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" class="w-56">
-              <DropdownMenuLabel class="text-xs font-normal text-muted-foreground">Можно несколько. Доступ не меняется</DropdownMenuLabel>
+              <DropdownMenuLabel class="text-xs font-normal text-muted-foreground">{{ t('Можно несколько. Доступ не меняется') }}</DropdownMenuLabel>
               <DropdownMenuItem
                 v-for="role in PROJECT_ROLES" :key="role.key" class="gap-2" role="menuitemcheckbox" :aria-checked="m.roles.includes(role.key)"
                 @select.prevent="toggleRole(m, role.key)"
@@ -161,31 +161,28 @@ async function remove(member: ProjectMember): Promise<void> {
             :model-value="mainMembership(m.membership)"
             :options="membershipOptionsFor(m)"
             :disabled="busy"
-            :aria-label="`Отношение к проекту: ${m.name}`"
+            :aria-label="t('Отношение к проекту: {v0}', { v0: m.name })"
             data-test="team-membership"
             class="h-7 w-auto min-w-32 border-control bg-background px-2 text-xs shadow-none"
             @update:model-value="(next) => setMembership(m, next)"
           />
-          <span v-else class="text-muted-foreground">{{ MEMBERSHIP_OPTIONS.find((o) => o.value === mainMembership(m.membership))?.label }}</span>
+          <span v-else class="text-muted-foreground">{{ t(MEMBERSHIP_OPTIONS.find((o) => o.value === mainMembership(m.membership))?.label ?? '') }}</span>
           <Button
             v-if="canManage"
             type="button"
             variant="ghost"
             size="icon-xs"
             :disabled="busy"
-            :aria-label="`Убрать из команды: ${m.name}`"
-            title="Убрать из команды"
+            :aria-label="t('Убрать из команды: {v0}', { v0: m.name })"
+            :title="t('Убрать из команды')"
             data-test="team-remove"
             class="rounded text-muted-foreground hover:bg-muted hover:text-destructive disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
             @click="remove(m)"
           ><X class="size-3.5" /></Button>
         </li>
       </ul>
-      <p class="text-muted-foreground">
-        Доступ к проекту дают его видимость и отношение: ответственный и участник работают с проектом, наблюдатель только смотрит.
-        Роль говорит, чем человек занят, и прав не добавляет.
-      </p>
-      <p v-if="!canManage" class="text-muted-foreground" data-test="team-readonly">Менять команду и роли может тот, кто вправе править проект.</p>
+      <p class="text-muted-foreground"> {{ t('Доступ к проекту дают его видимость и отношение: ответственный и участник работают с проектом, наблюдатель только смотрит. Роль говорит, чем человек занят, и прав не добавляет.') }} </p>
+      <p v-if="!canManage" class="text-muted-foreground" data-test="team-readonly">{{ t('Менять команду и роли может тот, кто вправе править проект.') }}</p>
     </template>
   </div>
 </template>

@@ -147,6 +147,9 @@ jobs:
       - name: Lint
         run: pnpm lint
 
+      - name: Verify i18n EN/RU catalog & zero unwrapped Cyrillic
+        run: pnpm i18n:check
+
       - name: Test @avateam/shared
         run: pnpm --filter @avateam/shared test
 

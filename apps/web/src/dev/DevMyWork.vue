@@ -18,7 +18,6 @@ import DevSelect from './DevSelect.vue';
 import DevTag from './DevTag.vue';
 import DevTermHint from './DevTermHint.vue';
 import DevMyTasks from './DevMyTasks.vue';
-import { plural } from './intake-rows';
 import { PHONE_ROW } from './phone-row';
 import MyWorkNewTask from './MyWorkNewTask.vue';
 import MyWorkRow from './MyWorkRow.vue';
@@ -29,6 +28,7 @@ import {
 import { RELEASE_SCOPE_NOTE } from './product-release';
 import { myBoardTasksHint } from './report-labels';
 import { useCompleteTask } from './use-complete-task';
+import { t as tr, intlLocale, tp } from '@/i18n';
 
 const props = defineProps<{ boards: readonly Board[]; users: Person[]; lastBoardId: number | null }>();
 const emit = defineEmits<{
@@ -70,7 +70,7 @@ async function load(): Promise<void> {
     const next = await api.devMyWork.read();
     if (request === generation.value) work.value = next;
   } catch (e) {
-    if (request === generation.value) loadError.value = e instanceof Error ? e.message : 'Не удалось собрать вашу работу';
+    if (request === generation.value) loadError.value = e instanceof Error ? e.message : tr('Не удалось собрать вашу работу');
   } finally {
     if (request === generation.value) loading.value = false;
   }
@@ -111,9 +111,9 @@ function pickEmployee(id: number | null): void {
   employee.value = id;
   scope.value = 'user';
 }
-const employeeName = computed(() => people.value.find((p) => p.id === employee.value)?.name ?? 'сотрудника');
+const employeeName = computed(() => people.value.find((p) => p.id === employee.value)?.name ?? tr('сотрудника'));
 const listTitle = computed(() => (scope.value === 'user'
-  ? `Задачи: ${employeeName.value}` : SCOPES.find((s) => s.key === scope.value)?.label ?? ''));
+  ? tr('Задачи: {v0}', { v0: employeeName.value }) : tr(SCOPES.find((s) => s.key === scope.value)?.label ?? '')));
 
 const { completing, complete } = useCompleteTask(blockerDialog, refresh);
 
@@ -129,20 +129,20 @@ const roleSummary = computed(() => roleSummaryLabel(work.value?.roles));
 const roleLayout = computed(() => blocksForRoles(work.value?.roles));
 const subtitle = computed(() => [
   currentUser.value?.name,
-  new Date().toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
-  ...(decisionsTotal.value ? [`${decisionsTotal.value} ${plural(decisionsTotal.value, 'дело ждёт', 'дела ждут', 'дел ждут')} вас`] : []),
-  ...(reviewsTotal.value ? [`${reviewsTotal.value} на ревью`] : []),
+  new Date().toLocaleDateString(intlLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }),
+  ...(decisionsTotal.value ? [tr('{v0} {v1} вас', { v0: decisionsTotal.value, v1: tp(decisionsTotal.value, ['дело ждёт', 'дела ждут', 'дел ждут'], ['item awaits', 'items await']) })] : []),
+  ...(reviewsTotal.value ? [tr('{v0} на ревью', { v0: reviewsTotal.value })] : []),
 ].filter(Boolean).join(' · '));
 
 const sprintTitle = computed(() => {
   const names = new Set(work.value?.sprints.map((s) => s.name));
-  return names.size === 1 ? `Мои задачи · ${[...names][0]}` : 'Мои задачи в спринтах';
+  return names.size === 1 ? tr('Мои задачи · {v0}', { v0: [...names][0] }) : tr('Мои задачи в спринтах');
 });
 const sprintLeft = computed(() => {
   const sprints = work.value?.sprints ?? [];
   if (sprints.length !== 1) return '';
   const p = sprintProgress(sprints[0]!);
-  return `осталось ${p.total - p.done} из ${p.total} ${p.unit}`;
+  return tr('осталось {v0} из {v1} {v2}', { v0: p.total - p.done, v1: p.total, v2: p.unit });
 });
 
 const productReleases = computed(() => productReleasesOf(work.value));
@@ -172,20 +172,21 @@ function placeOf(t: WorkTask): string {
   return (work.value?.sprints.length ?? 0) > 1 && t.sprintName ? `${place} · ${t.sprintName}` : place;
 }
 function waitingNote(t: WorkTask): string {
-  return [t.projectName ?? t.boardName, t.assignees.map((a) => a.name).join(', ') || 'без исполнителя'].join(' · ');
+  return [t.projectName ?? t.boardName, t.assignees.map((a) => a.name).join(', ') || tr('без исполнителя')].join(' · ');
 }
 function decisionText(d: WorkDecision): string {
-  const place = d.projectName ?? 'без проекта';
-  return d.kind === 'delete'
-    ? `${place} · удалить просит ${d.by ?? 'коллега'}`
-    : `${place} · во входящих${d.at ? ` с ${compactDayWithYear(d.at)}` : ''}`;
+  const place = d.projectName ?? tr('без проекта');
+  if (d.kind === 'delete') return tr('{v0} · удалить просит {v1}', { v0: place, v1: d.by ?? tr('коллега') });
+  return d.at
+    ? tr('{v0} · во входящих с {v1}', { v0: place, v1: compactDayWithYear(d.at) })
+    : tr('{v0} · во входящих', { v0: place });
 }
 function reviewMeta(r: WorkReview): string {
   const branch = r.sourceBranch && r.targetBranch ? `${r.sourceBranch} → ${r.targetBranch}` : r.sourceBranch;
-  return [r.projectName ?? r.repoName, r.author, branch, `обновлён ${compactDayWithYear(r.updatedAt)}`].filter(Boolean).join(' · ');
+  return [r.projectName ?? r.repoName, r.author, branch, tr('обновлён {v0}', { v0: compactDayWithYear(r.updatedAt) })].filter(Boolean).join(' · ');
 }
 function meetingTime(e: CalendarEvent): string {
-  return e.allDay ? 'весь день' : new Date(e.startAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  return e.allDay ? tr('весь день') : new Date(e.startAt).toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' });
 }
 const releasePercent = (r: { total: number; completed: number }): number => (r.total ? Math.floor((100 * r.completed) / r.total) : 0);
 
@@ -202,32 +203,31 @@ const headLink = 'h-auto min-h-6 rounded p-0';
     <header class="flex flex-wrap items-start gap-x-4 gap-y-2">
       <div class="min-w-0 grow basis-full sm:basis-0">
         <div class="flex flex-wrap items-center gap-2">
-          <h1 class="text-xl font-semibold">Моя работа</h1>
+          <h1 class="text-xl font-semibold">{{ tr('Моя работа') }}</h1>
           <span
             v-if="roleSummary"
             data-test="my-work-roles"
-            title="Порядок блоков экрана подстроен под ваши роли в проектах"
+            :title="tr('Порядок блоков экрана подстроен под ваши роли в проектах')"
             class="rounded-full border border-border/70 bg-muted/60 px-2 py-0.5 text-xs text-muted-foreground"
           >{{ roleSummary }}</span>
         </div>
         <p class="mt-0.5 text-xs text-muted-foreground" data-test="my-work-subtitle">{{ subtitle }}</p>
       </div>
       <Button type="button" variant="ghost" size="sm" :disabled="loading" @click="refresh">
-        <RefreshCw :class="loading ? 'animate-spin' : ''" /> Обновить всё
-      </Button>
-      <Button type="button" variant="default" size="sm" data-test="my-work-create" @click="creating = true"><Plus /> Новая задача</Button>
+        <RefreshCw :class="loading ? 'animate-spin' : ''" /> {{ tr('Обновить всё') }} </Button>
+      <Button type="button" variant="default" size="sm" data-test="my-work-create" @click="creating = true"><Plus /> {{ tr('Новая задача') }}</Button>
     </header>
 
-    <div v-if="staff" role="group" aria-label="Чьи задачи показать" class="mt-3 flex flex-wrap gap-2" :class="PHONE_ROW">
+    <div v-if="staff" role="group" :aria-label="tr('Чьи задачи показать')" class="mt-3 flex flex-wrap gap-2" :class="PHONE_ROW">
       <Button
         v-for="s in SCOPES" :key="s.key" type="button" variant="outline" size="sm"
         :selected="scope === s.key" :aria-pressed="scope === s.key"
         class="gap-1 rounded-full text-xs"
         :class="scope === s.key ? '' : 'text-muted-foreground hover:text-foreground'"
         @click="pickScope(s.key)"
-      >{{ s.label }}<span v-if="scopeCount(work, s.key) !== null" class="tabular-nums"> · {{ scopeCount(work, s.key) }}</span></Button>
+      >{{ tr(s.label) }}<span v-if="scopeCount(work, s.key) !== null" class="tabular-nums"> · {{ scopeCount(work, s.key) }}</span></Button>
       <DevSelect
-        v-if="privileged" data-test="my-work-employee" aria-label="Задачи сотрудника" placeholder="Задачи сотрудника"
+        v-if="privileged" data-test="my-work-employee" :aria-label="tr('Задачи сотрудника')" :placeholder="tr('Задачи сотрудника')"
         :options="employeeChoices" :model-value="employee" :class="[pill, 'w-auto max-w-56', scope === 'user' ? pillOn : pillOff]"
         @update:model-value="pickEmployee"
       />
@@ -235,17 +235,16 @@ const headLink = 'h-auto min-h-6 rounded p-0';
 
     <DevMyTasks
       v-if="scope !== 'mine'" :ref="setList" class="mt-4" :scope="scope" :user-id="employee"
-      :title="listTitle" hint="по всем доступным доскам" @open-record="(id) => emit('open-record', id)"
+      :title="listTitle" :hint="tr('по всем доступным доскам')" @open-record="(id) => emit('open-record', id)"
     />
 
     <template v-else>
       <p v-if="loadError" role="alert" class="mt-4 flex flex-wrap items-center gap-2 rounded-card border border-status-danger-border bg-status-danger-bg px-4 py-3 text-sm text-status-danger-fg">
         {{ loadError }}
-        <Button type="button" variant="link" size="xs" class="h-auto min-h-6 p-0 text-sm text-current underline" @click="refresh">Повторить</Button>
+        <Button type="button" variant="link" size="xs" class="h-auto min-h-6 p-0 text-sm text-current underline" @click="refresh">{{ tr('Повторить') }}</Button>
       </p>
       <div v-else-if="!work" class="flex items-center gap-2 p-6 text-sm text-muted-foreground">
-        <Loader2 class="size-4 animate-spin" /> Собираем вашу работу…
-      </div>
+        <Loader2 class="size-4 animate-spin" /> {{ tr('Собираем вашу работу…') }} </div>
 
       <DevBlockedMoveDialog :key="generation" ref="blockerDialog" />
 
@@ -253,25 +252,22 @@ const headLink = 'h-auto min-h-6 rounded p-0';
         <div class="grid min-w-0 gap-4">
           <Card v-if="nothing" class="flex flex-col items-center gap-2 p-10 text-center" data-test="my-work-empty">
             <CheckCircle2 class="size-8 text-status-success-fg" />
-            <p class="font-medium">Сейчас вас ничего не ждёт</p>
-            <p class="max-w-md text-sm text-muted-foreground">
-              На вас нет открытых задач на досках, и никто не ждёт вашего решения. Возьмите задачу с доски проекта или запишите новую.
-            </p>
+            <p class="font-medium">{{ tr('Сейчас вас ничего не ждёт') }}</p>
+            <p class="max-w-md text-sm text-muted-foreground"> {{ tr('На вас нет открытых задач на досках, и никто не ждёт вашего решения. Возьмите задачу с доски проекта или запишите новую.') }} </p>
           </Card>
 
           <template v-for="block in mainBlocks" :key="block">
             <section v-if="block === 'decisions'" aria-labelledby="my-work-decisions" class="@container" data-test="block-decisions">
-              <h2 id="my-work-decisions" class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Ждёт вашего решения · {{ decisionsTotal }}
+              <h2 id="my-work-decisions" class="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ tr('Ждёт вашего решения ·') }} {{ decisionsTotal }}
               </h2>
               <div class="grid gap-3 @lg:grid-cols-2 @4xl:grid-cols-3">
                 <Card v-for="d in work!.decisions.items" :key="`${d.kind}-${d.id}`" class="flex flex-col gap-1.5 p-4">
-                  <DevTag :tone="d.kind === 'delete' ? 'danger' : 'info'">{{ d.kind === 'delete' ? 'Просят удалить' : 'Разбор входящих' }}</DevTag>
+                  <DevTag :tone="d.kind === 'delete' ? 'danger' : 'info'">{{ d.kind === 'delete' ? tr('Просят удалить') : tr('Разбор входящих') }}</DevTag>
                   <p class="line-clamp-2 break-words text-sm font-medium" :title="d.title">{{ d.title }}</p>
                   <p class="text-xs text-muted-foreground">{{ d.key }} · {{ decisionText(d) }}</p>
                   <div class="mt-auto flex flex-wrap gap-2 pt-1.5">
-                    <Button v-if="d.kind === 'intake'" type="button" variant="default" size="sm" @click="emit('open-intake', d.projectId)">Разобрать</Button>
-                    <Button type="button" size="sm" variant="outline" @click="emit('open-record', d.id)">Открыть</Button>
+                    <Button v-if="d.kind === 'intake'" type="button" variant="default" size="sm" @click="emit('open-intake', d.projectId)">{{ tr('Разобрать') }}</Button>
+                    <Button type="button" size="sm" variant="outline" @click="emit('open-record', d.id)">{{ tr('Открыть') }}</Button>
                   </div>
                 </Card>
               </div>
@@ -279,8 +275,8 @@ const headLink = 'h-auto min-h-6 rounded p-0';
 
             <Card v-else-if="block === 'reviews'" class="@container overflow-hidden" data-test="block-reviews">
               <div :class="blockHead">
-                <h2 :class="blockTitle">Ждут моего ревью · {{ work!.reviews!.total }}</h2>
-                <span>открытые MR из GitLab</span>
+                <h2 :class="blockTitle">{{ tr('Ждут моего ревью ·') }} {{ work!.reviews!.total }}</h2>
+                <span>{{ tr('открытые MR из GitLab') }}</span>
               </div>
               <article
                 v-for="r in work!.reviews!.items"
@@ -313,9 +309,7 @@ const headLink = 'h-auto min-h-6 rounded p-0';
                     rel="noopener noreferrer"
                     data-test="review-open-mr"
                     class="inline-flex min-h-7 items-center gap-1 rounded border border-primary/30 bg-primary/10 px-2.5 text-xs font-medium text-primary transition-colors hover:bg-primary/15 focus-visible:focus-ring"
-                  >
-                    Открыть MR
-                    <ExternalLink class="size-3" aria-hidden="true" />
+                  > {{ tr('Открыть MR') }} <ExternalLink class="size-3" aria-hidden="true" />
                   </a>
                 </div>
               </article>
@@ -325,7 +319,7 @@ const headLink = 'h-auto min-h-6 rounded p-0';
               <div :class="blockHead">
                 <h2 :class="blockTitle">{{ sprintTitle }} · {{ work!.sprint.total }}</h2>
                 <span v-if="sprintLeft">{{ sprintLeft }}</span>
-                <Button v-if="work!.sprints.length === 1" type="button" variant="link" size="xs" :class="headLink" @click="emit('open-board', work!.sprints[0]!.boardId)">Открыть спринт</Button>
+                <Button v-if="work!.sprints.length === 1" type="button" variant="link" size="xs" :class="headLink" @click="emit('open-board', work!.sprints[0]!.boardId)">{{ tr('Открыть спринт') }}</Button>
               </div>
               <MyWorkRow
                 v-for="t in work!.sprint.items" :key="t.id" :task="t" completable :completing="completing" v-bind="sprintAction(t)" :note="placeOf(t)" :estimates="hasEstimates(work!.sprint.items)"
@@ -335,8 +329,8 @@ const headLink = 'h-auto min-h-6 rounded p-0';
 
             <Card v-else-if="block === 'waiting'" class="@container overflow-hidden" data-test="block-waiting">
               <div :class="blockHead">
-                <h2 :class="blockTitle">Я жду от других · {{ work!.waiting.total }}</h2>
-                <Button v-if="work!.waiting.total > work!.waiting.items.length" type="button" variant="link" size="xs" :class="headLink" @click="pickScope('created')">Все поставленные мной</Button>
+                <h2 :class="blockTitle">{{ tr('Я жду от других ·') }} {{ work!.waiting.total }}</h2>
+                <Button v-if="work!.waiting.total > work!.waiting.items.length" type="button" variant="link" size="xs" :class="headLink" @click="pickScope('created')">{{ tr('Все поставленные мной') }}</Button>
               </div>
               <MyWorkRow
                 v-for="t in waitingRows" :key="t.id" :task="t" :note="waitingNote(t)"
@@ -345,20 +339,20 @@ const headLink = 'h-auto min-h-6 rounded p-0';
               />
               <div v-if="waitingExtra" class="border-t border-border/60 px-4 py-2">
                 <Button type="button" variant="link" size="xs" :class="headLink" :aria-expanded="waitingOpen" @click="waitingOpen = !waitingOpen">
-                  {{ waitingOpen ? 'Свернуть' : `Показать ещё ${waitingExtra}` }}
+                  {{ waitingOpen ? tr('Свернуть') : tr('Показать ещё {v0}', { v0: waitingExtra }) }}
                 </Button>
               </div>
             </Card>
 
             <Card v-else-if="block === 'released'" class="@container overflow-hidden" data-test="block-released">
               <div :class="blockHead">
-                <h2 :class="blockTitle">Моё дошло до прода · {{ work!.released.total }}</h2>
-                <span>{{ work!.sprints.length ? 'с начала спринта' : 'за две недели' }}, по данным о выкладках</span>
+                <h2 :class="blockTitle">{{ tr('Моё дошло до прода ·') }} {{ work!.released.total }}</h2>
+                <span>{{ work!.sprints.length ? tr('с начала спринта') : tr('за две недели') }}{{ tr(', по данным о выкладках') }}</span>
               </div>
               <MyWorkRow
                 v-for="t in work!.released.items" :key="t.id" :task="t" :completing="completing" :note="placeOf(t)" :estimates="hasEstimates(work!.released.items)"
-                :action="t.statusActive === false ? 'Открыть' : 'Завершить'"
-                :need="t.statusActive !== false ? 'на проде — проверьте и закройте' : undefined"
+                :action="t.statusActive === false ? tr('Открыть') : tr('Завершить')"
+                :need="t.statusActive !== false ? tr('на проде — проверьте и закройте') : undefined"
                 @open="emit('open-record', t.id)"
                 @act="(event) => t.statusActive === false ? emit('open-record', t.id) : complete(t, event)"
               />
@@ -366,13 +360,13 @@ const headLink = 'h-auto min-h-6 rounded p-0';
 
             <DevMyTasks
               v-else-if="block === 'rest'" :ref="setList" scope="mine" :exclude="shown" quiet-empty
-              :title="work?.sprint.items.length ? 'Остальные мои задачи' : 'Мои задачи на досках'" :hint="`· ${myBoardTasksHint}`"
+              :title="work?.sprint.items.length ? tr('Остальные мои задачи') : tr('Мои задачи на досках')" :hint="`· ${tr(myBoardTasksHint)}`"
               @open-record="(id) => emit('open-record', id)" @completed="load" @loaded="(n) => restTotal = n"
             />
           </template>
         </div>
 
-        <aside v-if="sideBlocks.length" class="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-1" aria-label="Спринт, релизы, вехи и встречи">
+        <aside v-if="sideBlocks.length" class="grid min-w-0 gap-4 md:grid-cols-2 xl:grid-cols-1" :aria-label="tr('Спринт, релизы, вехи и встречи')">
           <template v-for="block in sideBlocks" :key="block">
             <template v-if="block === 'sprints'">
               <Card v-for="s in work!.sprints.slice(0, 3)" :key="`${s.boardId}-${s.id}`" class="p-4" data-test="block-my-sprint">
@@ -382,15 +376,14 @@ const headLink = 'h-auto min-h-6 rounded p-0';
                   @click="emit('open-board', s.boardId)"
                 >
                   <span class="flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
-                    <span class="truncate font-semibold uppercase tracking-wide">Мой спринт · {{ s.name }}</span>
-                    <span v-if="s.endsOn" class="shrink-0">до {{ compactDayWithYear(s.endsOn) }}</span>
+                    <span class="truncate font-semibold uppercase tracking-wide">{{ tr('Мой спринт ·') }} {{ s.name }}</span>
+                    <span v-if="s.endsOn" class="shrink-0">{{ tr('до') }} {{ compactDayWithYear(s.endsOn) }}</span>
                   </span>
                   <span class="mt-2 block text-sm">
-                    <span class="text-xl font-semibold tabular-nums">{{ sprintProgress(s).done }}</span>
-                    из {{ sprintProgress(s).total }} {{ sprintProgress(s).unit }}
+                    <span class="text-xl font-semibold tabular-nums">{{ sprintProgress(s).done }}</span> {{ tr('из') }} {{ sprintProgress(s).total }} {{ sprintProgress(s).unit }}
                   </span>
                 </Button>
-                <Progress class="mt-2" :model-value="sprintProgress(s).percent" :aria-label="`Сделано ${sprintProgress(s).percent}%`" />
+                <Progress class="mt-2" :model-value="sprintProgress(s).percent" :aria-label="tr('Сделано {v0}%', { v0: sprintProgress(s).percent })" />
                 <p class="mt-2 text-xs" :class="deadlineLabel(s.endsOn).late ? 'text-destructive' : 'text-muted-foreground'">
                   {{ s.boardName }} · {{ deadlineLabel(s.endsOn).text }}
                 </p>
@@ -400,10 +393,10 @@ const headLink = 'h-auto min-h-6 rounded p-0';
             <Card v-else-if="block === 'releases'" class="p-4" data-test="block-releases">
               <div class="flex items-center justify-between gap-2 text-xs">
                 <div class="flex items-center gap-1">
-                  <h2 class="font-semibold uppercase tracking-wide text-muted-foreground">Релизы продуктов</h2>
+                  <h2 class="font-semibold uppercase tracking-wide text-muted-foreground">{{ tr('Релизы продуктов') }}</h2>
                   <DevTermHint term="release" />
                 </div>
-                <Button type="button" variant="link" size="xs" :class="headLink" @click="emit('open-releases')">Все</Button>
+                <Button type="button" variant="link" size="xs" :class="headLink" @click="emit('open-releases')">{{ tr('Все') }}</Button>
               </div>
               <Button
                 v-for="r in productReleases" :key="r.id" type="button" variant="ghost" size="sm"
@@ -414,19 +407,19 @@ const headLink = 'h-auto min-h-6 rounded p-0';
                   <span class="min-w-0 truncate font-medium" :title="r.title">{{ r.title }}</span>
                   <span v-if="r.dueAt" class="shrink-0 text-xs tabular-nums text-muted-foreground">{{ compactDayWithYear(r.dueAt) }}</span>
                 </span>
-                <Progress class="mt-1.5 h-1.5" :model-value="releasePercent(r)" :aria-label="`Готово ${releasePercent(r)}%`" />
+                <Progress class="mt-1.5 h-1.5" :model-value="releasePercent(r)" :aria-label="tr('Готово {v0}%', { v0: releasePercent(r) })" />
                 <span class="mt-1 flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
-                  <span class="min-w-0 truncate">{{ r.projectName ?? 'Без проекта' }}{{ r.total ? ` · ${r.completed} из ${r.total}` : '' }}</span>
+                  <span class="min-w-0 truncate">{{ r.projectName ?? tr('Без проекта') }}{{ r.total ? tr(' · {v0} из {v1}', { v0: r.completed, v1: r.total }) : '' }}</span>
                   <span class="shrink-0" :class="deadlineLabel(r.dueAt).late ? 'font-medium text-destructive' : ''">{{ deadlineLabel(r.dueAt).text }}</span>
                 </span>
               </Button>
-              <p class="mt-3 text-xs text-muted-foreground" data-test="releases-scope">Готовность — {{ RELEASE_SCOPE_NOTE }}.</p>
+              <p class="mt-3 text-xs text-muted-foreground" data-test="releases-scope">{{ tr('Готовность —') }} {{ tr(RELEASE_SCOPE_NOTE) }}.</p>
             </Card>
 
             <Card v-else-if="block === 'milestones'" class="p-4" data-test="block-milestones">
               <div class="flex items-center justify-between gap-2 text-xs">
-                <h2 class="font-semibold uppercase tracking-wide text-muted-foreground">Вехи</h2>
-                <Button type="button" variant="link" size="xs" :class="headLink" @click="emit('open-releases')">Все</Button>
+                <h2 class="font-semibold uppercase tracking-wide text-muted-foreground">{{ tr('Вехи') }}</h2>
+                <Button type="button" variant="link" size="xs" :class="headLink" @click="emit('open-releases')">{{ tr('Все') }}</Button>
               </div>
               <Button
                 v-for="m in dueMilestones" :key="m.id" type="button" variant="ghost" size="sm"
@@ -435,21 +428,21 @@ const headLink = 'h-auto min-h-6 rounded p-0';
               >
                 <span class="flex items-baseline justify-between gap-2 text-sm">
                   <span class="flex min-w-0 items-center gap-1.5">
-                    <DevTag tone="neutral" class="shrink-0">Веха</DevTag>
+                    <DevTag tone="neutral" class="shrink-0">{{ tr('Веха') }}</DevTag>
                     <span class="min-w-0 truncate font-medium" :title="m.title">{{ m.title }}</span>
                   </span>
                   <span v-if="m.dueAt" class="shrink-0 text-xs tabular-nums text-muted-foreground">{{ compactDayWithYear(m.dueAt) }}</span>
                 </span>
-                <Progress class="mt-1.5 h-1.5" :model-value="releasePercent(m)" :aria-label="`Готово ${releasePercent(m)}%`" />
+                <Progress class="mt-1.5 h-1.5" :model-value="releasePercent(m)" :aria-label="tr('Готово {v0}%', { v0: releasePercent(m) })" />
                 <span class="mt-1 flex items-baseline justify-between gap-2 text-xs text-muted-foreground">
-                  <span class="min-w-0 truncate">{{ m.projectName ?? 'Без проекта' }}{{ m.total ? ` · ${m.completed} из ${m.total}` : '' }}</span>
+                  <span class="min-w-0 truncate">{{ m.projectName ?? tr('Без проекта') }}{{ m.total ? tr(' · {v0} из {v1}', { v0: m.completed, v1: m.total }) : '' }}</span>
                   <span class="shrink-0" :class="deadlineLabel(m.dueAt).late ? 'font-medium text-destructive' : ''">{{ deadlineLabel(m.dueAt).text }}</span>
                 </span>
               </Button>
             </Card>
 
             <Card v-else class="p-4" data-test="block-meetings">
-              <h2 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Ближайшие встречи</h2>
+              <h2 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ tr('Ближайшие встречи') }}</h2>
               <ul class="mt-2 grid gap-2.5">
                 <li v-for="e in meetings" :key="e.id" class="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-2 text-sm">
                   <span class="text-xs text-muted-foreground">

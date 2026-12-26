@@ -21,6 +21,7 @@ import { taskScopeKey, taskViewScope } from '../tasks/task-view-scope';
 import { COLUMN_STAGES, columnStageMismatch, parseWipLimit, shiftColumn, type ColumnStageMismatch } from './board-columns';
 import { moveInOrder } from './board-prefs';
 import DevSelect from './DevSelect.vue';
+import { t } from '@/i18n';
 
 const props = defineProps<{ board: Board; canManage: boolean }>();
 /** changed — перечитать доску; moved — при этом переехали и карточки. */
@@ -28,6 +29,11 @@ const emit = defineEmits<{ (e: 'changed', moved: boolean): void }>();
 
 const editable = computed(() => props.canManage && !props.board.closedAt);
 const busy = ref(false);
+
+function columnColorLabel(color: string | null | undefined): string {
+  const preset = COLUMN_COLORS.find((c) => c.value === color);
+  return preset ? t(preset.label) : t('свой');
+}
 
 /** Порядок на экране: свой, пока сервер не ответил, иначе колонка прыгала бы назад. */
 const pendingOrder = ref<number[] | null>(null);
@@ -112,29 +118,29 @@ async function rename(col: BoardColumn): Promise<void> {
   const raw = drafts.value[`name:${col.id}`];
   const name = (raw ?? col.name).trim().slice(0, 60);
   // Колонка без названия не читается — возвращаем прежнее.
-  if (name && name !== col.name) await run(() => api.boards.patchColumn(col.id, { name }), 'Не удалось переименовать колонку');
+  if (name && name !== col.name) await run(() => api.boards.patchColumn(col.id, { name }), t('Не удалось переименовать колонку'));
   forget('name', col, raw);
 }
 async function setStage(col: BoardColumn, stage: string): Promise<void> {
   if (stage === col.stage) return;
-  await run(() => api.boards.patchColumn(col.id, { stage }), 'Не удалось изменить шаг пути');
+  await run(() => api.boards.patchColumn(col.id, { stage }), t('Не удалось изменить шаг пути'));
 }
 async function setLimit(col: BoardColumn): Promise<void> {
   const raw = drafts.value[`limit:${col.id}`];
   if (raw === undefined) return;
   const wipLimit = parseWipLimit(raw);
-  if (wipLimit === undefined) toast.error('Предел — целое число задач');
-  else if (wipLimit !== col.wipLimit) await run(() => api.boards.patchColumn(col.id, { wipLimit }), 'Не удалось сохранить предел');
+  if (wipLimit === undefined) toast.error(t('Предел — целое число задач'));
+  else if (wipLimit !== col.wipLimit) await run(() => api.boards.patchColumn(col.id, { wipLimit }), t('Не удалось сохранить предел'));
   forget('limit', col, raw);
 }
 function setColor(col: BoardColumn, color: string | null): void {
-  if (color !== col.color) void run(() => api.boards.patchColumn(col.id, { color }), 'Не удалось сменить цвет');
+  if (color !== col.color) void run(() => api.boards.patchColumn(col.id, { color }), t('Не удалось сменить цвет'));
 }
 
 async function saveOrder(order: number[] | null): Promise<void> {
   if (!order || busy.value) return;
   pendingOrder.value = order;
-  const ok = await run(() => api.boards.reorderColumns(props.board.id, order), 'Не удалось переставить колонки');
+  const ok = await run(() => api.boards.reorderColumns(props.board.id, order), t('Не удалось переставить колонки'));
   if (!ok) pendingOrder.value = null;
 }
 const ids = computed(() => columns.value.map((c) => c.id));
@@ -154,28 +160,28 @@ const newName = ref('');
 async function add(): Promise<void> {
   const name = newName.value.trim();
   if (!name) return;
-  if (await run(() => api.boards.addColumn(props.board.id, name), 'Не удалось добавить колонку')) newName.value = '';
+  if (await run(() => api.boards.addColumn(props.board.id, name), t('Не удалось добавить колонку'))) newName.value = '';
 }
 
 /** Колонка с задачами, которую хотят убрать: сначала спрашиваем, куда перенести. */
 const removing = ref<{ id: number; moveTo: number } | null>(null);
 async function askRemove(col: BoardColumn): Promise<void> {
   const others = columns.value.filter((c) => c.id !== col.id);
-  if (!others.length) { toast.error('Нельзя удалить единственную колонку'); return; }
+  if (!others.length) { toast.error(t('Нельзя удалить единственную колонку')); return; }
   if (countOf(col.id) !== 0) {
     removing.value = { id: col.id, moveTo: others[0]!.id };
     return;
   }
-  const ok = await confirmAction(`Удалить пустую колонку «${col.name}»?`, {
-    effect: 'Колонка исчезнет с доски.', scope: 'Только выбранная пустая колонка.', undo: 'Создайте колонку заново и настройте её правила.',
+  const ok = await confirmAction(t('Удалить пустую колонку «{v0}»?', { v0: col.name }), {
+    effect: t('Колонка исчезнет с доски.'), scope: t('Только выбранная пустая колонка.'), undo: t('Создайте колонку заново и настройте её правила.'),
   });
   if (ok) await remove(col, null);
 }
 async function remove(col: BoardColumn, moveTo: number | null): Promise<void> {
   await run(async () => {
     const { moved } = await api.boards.deleteColumn(props.board.id, col.id, moveTo);
-    toast.success(moved > 0 ? `Колонка удалена, задач перенесено: ${moved}` : 'Колонка удалена');
-  }, 'Не удалось удалить колонку', true);
+    toast.success(moved > 0 ? t('Колонка удалена, задач перенесено: {v0}', { v0: moved }) : t('Колонка удалена'));
+  }, t('Не удалось удалить колонку'), true);
   removing.value = null;
   // Не вышло — возможно, в колонку успели положить задачу: числа устарели.
   void loadCounts();
@@ -191,9 +197,9 @@ const mismatchOf = (col: BoardColumn): ColumnStageMismatch | null =>
 <template>
   <div data-test="board-columns">
     <div class="hidden grid-cols-[4.75rem_minmax(0,1.3fr)_minmax(0,1fr)_5rem_4.5rem_2rem] items-center gap-2 border-b border-border px-1 pb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground lg:grid">
-      <span>Порядок</span><span>Название</span><span>Значит шаг пути</span><span>Предел</span><span>Карточек</span><span class="sr-only">Удалить</span>
+      <span>{{ t('Порядок') }}</span><span>{{ t('Название') }}</span><span>{{ t('Значит шаг пути') }}</span><span>{{ t('Предел') }}</span><span>{{ t('Карточек') }}</span><span class="sr-only">{{ t('Удалить') }}</span>
     </div>
-    <ol aria-label="Колонки доски по порядку">
+    <ol :aria-label="t('Колонки доски по порядку')">
       <li
         v-for="(col, i) in columns" :key="col.id" data-test="column-row"
         class="border-b border-border py-2 transition-colors"
@@ -205,19 +211,19 @@ const mismatchOf = (col: BoardColumn): ColumnStageMismatch | null =>
         <div class="grid grid-cols-[4.75rem_minmax(0,1fr)_2rem] items-center gap-2 px-1 lg:grid-cols-[4.75rem_minmax(0,1.3fr)_minmax(0,1fr)_5rem_4.5rem_2rem]">
           <div class="flex items-center gap-0.5">
             <span
-              v-if="editable" class="hidden cursor-grab text-muted-foreground lg:block" title="Перетащить колонку" draggable="true"
+              v-if="editable" class="hidden cursor-grab text-muted-foreground lg:block" :title="t('Перетащить колонку')" draggable="true"
               @dragstart="dragging = col.id" @dragend="dragging = null; over = null"
             ><GripVertical class="size-4" aria-hidden="true" /></span>
             <Button
               type="button" variant="ghost" size="icon-xs"
               class="size-6 rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-              :disabled="!editable || busy || i === 0" :aria-label="`Поднять колонку «${col.name}»`" data-test="column-up"
+              :disabled="!editable || busy || i === 0" :aria-label="t('Поднять колонку «{v0}»', { v0: col.name })" data-test="column-up"
               @click="saveOrder(shiftColumn(ids, col.id, -1))"
             ><ArrowUp class="size-3.5" /></Button>
             <Button
               type="button" variant="ghost" size="icon-xs"
               class="size-6 rounded text-muted-foreground hover:bg-muted hover:text-foreground disabled:opacity-30 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-              :disabled="!editable || busy || i === columns.length - 1" :aria-label="`Опустить колонку «${col.name}»`" data-test="column-down"
+              :disabled="!editable || busy || i === columns.length - 1" :aria-label="t('Опустить колонку «{v0}»', { v0: col.name })" data-test="column-down"
               @click="saveOrder(shiftColumn(ids, col.id, 1))"
             ><ArrowDown class="size-3.5" /></Button>
           </div>
@@ -228,14 +234,14 @@ const mismatchOf = (col: BoardColumn): ColumnStageMismatch | null =>
                 <Button
                   type="button" variant="outline" size="icon-xs"
                   class="size-6 shrink-0 rounded-full border-border p-0 shadow-none disabled:pointer-events-auto motion-safe:active:translate-y-0"
-                  :disabled="!editable" :aria-label="`Цвет колонки «${col.name}»: ${COLUMN_COLORS.find((c) => c.value === col.color)?.label ?? 'свой'}`"
-                  title="Цвет шапки" data-test="column-color"
+                  :disabled="!editable" :aria-label="t('Цвет колонки «{v0}»: {v1}', { v0: col.name, v1: columnColorLabel(col.color) })"
+                  :title="t('Цвет шапки')" data-test="column-color"
                 ><span class="size-3 rounded-full" :class="col.color ? '' : 'border border-dashed border-muted-foreground'" :style="col.color ? { backgroundColor: col.color } : undefined"></span></Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start" class="w-56">
                 <div class="grid grid-cols-7 gap-1 p-1">
                   <DropdownMenuItem
-                    v-for="cc in COLUMN_COLORS" :key="cc.key" :aria-label="cc.label" :title="cc.label"
+                    v-for="cc in COLUMN_COLORS" :key="cc.key" :aria-label="t(cc.label)" :title="t(cc.label)"
                     class="grid size-6 place-items-center rounded-full border p-0"
                     :class="col.color === cc.value ? 'border-foreground' : 'border-border'"
                     :style="cc.value ? { backgroundColor: cc.value } : undefined"
@@ -246,7 +252,7 @@ const mismatchOf = (col: BoardColumn): ColumnStageMismatch | null =>
             </DropdownMenu>
             <input
               :value="typed('name', col)" :class="cell" class="min-w-0 flex-1 font-medium" maxlength="60" :disabled="!editable"
-              :aria-label="`Название колонки ${i + 1}`" data-test="column-name"
+              :aria-label="t('Название колонки {v0}', { v0: i + 1 })" data-test="column-name"
               @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
               @input="type('name', col, $event)"
               @blur="rename(col)"
@@ -255,28 +261,28 @@ const mismatchOf = (col: BoardColumn): ColumnStageMismatch | null =>
 
           <div class="order-last col-span-3 flex flex-wrap items-center gap-2 lg:order-none lg:contents">
             <DevSelect
-              :model-value="col.stage" :options="COLUMN_STAGES" :disabled="!editable"
-              :aria-label="`Что значит колонка «${col.name}»`" data-test="column-stage"
+              :model-value="col.stage" :options="COLUMN_STAGES.map((s) => ({ ...s, label: t(s.label) }))" :disabled="!editable"
+              :aria-label="t('Что значит колонка «{v0}»', { v0: col.name })" data-test="column-stage"
               class="h-8 min-w-0 flex-1 border-control bg-background px-2 text-xs shadow-none lg:w-full"
               @update:model-value="(stage) => setStage(col, stage)"
             />
-            <span class="text-xs text-muted-foreground lg:hidden" aria-hidden="true">предел</span>
+            <span class="text-xs text-muted-foreground lg:hidden" aria-hidden="true">{{ t('предел') }}</span>
             <input
-              type="number" min="1" :value="typed('limit', col)" :class="cell" class="w-14 lg:w-20" placeholder="нет" :disabled="!editable"
-              title="Предел задач в колонке (WIP); пусто — без предела" :aria-label="`Предел задач в колонке «${col.name}»`" data-test="column-limit"
+              type="number" min="1" :value="typed('limit', col)" :class="cell" class="w-14 lg:w-20" :placeholder="t('нет')" :disabled="!editable"
+              :title="t('Предел задач в колонке (WIP); пусто — без предела')" :aria-label="t('Предел задач в колонке «{v0}»', { v0: col.name })" data-test="column-limit"
               @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
               @input="type('limit', col, $event)"
               @blur="setLimit(col)"
             />
             <span class="text-xs tabular-nums text-muted-foreground" data-test="column-count">
-              {{ countOf(col.id) ?? '—' }}<span class="lg:hidden"> карт.</span>
+              {{ countOf(col.id) ?? '—' }}<span class="lg:hidden"> {{ t('карт.') }}</span>
             </span>
           </div>
 
           <Button
             v-if="editable" type="button" variant="ghost" size="icon-xs" :disabled="busy || columns.length === 1" data-test="column-remove"
             class="rounded text-muted-foreground hover:bg-muted hover:text-destructive disabled:pointer-events-auto disabled:opacity-30 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-            :aria-label="`Удалить колонку «${col.name}»`" :title="columns.length === 1 ? 'Единственную колонку удалить нельзя' : 'Удалить колонку'"
+            :aria-label="t('Удалить колонку «{v0}»', { v0: col.name })" :title="columns.length === 1 ? t('Единственную колонку удалить нельзя') : t('Удалить колонку')"
             @click="askRemove(col)"
           ><Trash2 class="size-3.5" /></Button>
           <span v-else></span>
@@ -289,7 +295,7 @@ const mismatchOf = (col: BoardColumn): ColumnStageMismatch | null =>
           class="mt-1.5 flex flex-wrap items-center gap-x-2 gap-y-1 rounded-md border border-status-warning-border bg-status-warning-bg px-2.5 py-1.5 text-xs text-status-warning-fg"
         >
           <AlertTriangle class="size-3.5 shrink-0 text-status-warning-icon" aria-hidden="true" />
-          <span class="min-w-0 flex-1">{{ mismatchOf(col)!.message }}. От значения зависят завершение задачи, аналитика и отчёты.</span>
+          <span class="min-w-0 flex-1">{{ mismatchOf(col)!.message }}{{ t('. От значения зависят завершение задачи, аналитика и отчёты.') }}</span>
           <Button
             v-if="editable"
             type="button"
@@ -298,31 +304,29 @@ const mismatchOf = (col: BoardColumn): ColumnStageMismatch | null =>
             data-test="column-stage-fix"
             class="h-auto shrink-0 rounded border-status-warning-border bg-background/80 px-2 py-0.5 text-xs font-medium text-status-warning-fg shadow-none hover:border-status-warning-border hover:bg-background"
             @click="setStage(col, mismatchOf(col)!.expected)"
-          >Поставить «{{ mismatchOf(col)!.expectedLabel }}»</Button>
+          >{{ t('Поставить «') }}{{ mismatchOf(col)!.expectedLabel }}»</Button>
         </div>
 
-        <div v-if="removing?.id === col.id" role="group" aria-label="Куда перенести задачи" class="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/40 p-2 text-xs" data-test="column-move">
-          <span>{{ countOf(col.id) == null ? 'В колонке могут быть задачи.' : `В колонке карточек: ${countOf(col.id)}.` }} Перенести их в</span>
+        <div v-if="removing?.id === col.id" role="group" :aria-label="t('Куда перенести задачи')" class="mt-2 flex flex-wrap items-center gap-2 rounded-md border border-border bg-muted/40 p-2 text-xs" data-test="column-move">
+          <span>{{ countOf(col.id) == null ? t('В колонке могут быть задачи.') : t('В колонке карточек: {v0}.', { v0: countOf(col.id) }) }} {{ t('Перенести их в') }}</span>
           <DevSelect
             v-model="removing.moveTo"
             :options="columns.filter((x) => x.id !== col.id).map((c) => ({ value: c.id, label: c.name }))"
-            aria-label="Колонка для переноса" data-test="column-move-to"
+            :aria-label="t('Колонка для переноса')" data-test="column-move-to"
             class="h-8 w-auto min-w-36 border-control bg-background px-2 text-xs shadow-none"
           />
-          <Button type="button" size="sm" variant="destructive" :disabled="busy" data-test="column-move-run" @click="remove(col, removing.moveTo)">Перенести и удалить</Button>
-          <Button type="button" size="sm" variant="ghost" @click="removing = null">Отмена</Button>
+          <Button type="button" size="sm" variant="destructive" :disabled="busy" data-test="column-move-run" @click="remove(col, removing.moveTo)">{{ t('Перенести и удалить') }}</Button>
+          <Button type="button" size="sm" variant="ghost" @click="removing = null">{{ t('Отмена') }}</Button>
         </div>
       </li>
     </ol>
     <form v-if="editable" class="flex flex-wrap items-center gap-2 pt-3" @submit.prevent="add">
-      <Input v-model="newName" class="h-8 w-48 text-xs" maxlength="60" placeholder="Новая колонка" aria-label="Название новой колонки" data-test="column-new" />
-      <Button type="submit" size="sm" variant="outline" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" :disabled="!newName.trim() || busy" data-test="column-add"><Plus class="size-3.5" /> Колонка</Button>
-      <p class="min-w-48 flex-1 text-xs text-muted-foreground">
-        Две колонки могут значить один шаг. Колонку с задачами можно удалить, только перенеся их в другую.
-      </p>
+      <Input v-model="newName" class="h-8 w-48 text-xs" maxlength="60" :placeholder="t('Новая колонка')" :aria-label="t('Название новой колонки')" data-test="column-new" />
+      <Button type="submit" size="sm" variant="outline" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" :disabled="!newName.trim() || busy" data-test="column-add"><Plus class="size-3.5" /> {{ t('Колонка') }}</Button>
+      <p class="min-w-48 flex-1 text-xs text-muted-foreground"> {{ t('Две колонки могут значить один шаг. Колонку с задачами можно удалить, только перенеся их в другую.') }} </p>
     </form>
     <p v-else class="pt-3 text-xs text-muted-foreground" data-test="columns-readonly">
-      {{ board.closedAt ? 'Доска закрыта: колонки доступны только для чтения.' : 'Менять колонки может администратор, создатель доски или создатель проекта.' }}
+      {{ board.closedAt ? t('Доска закрыта: колонки доступны только для чтения.') : t('Менять колонки может администратор, создатель доски или создатель проекта.') }}
     </p>
   </div>
 </template>

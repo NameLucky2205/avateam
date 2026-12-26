@@ -11,7 +11,7 @@ import {
 import { hasDateOnly, withZonedDates } from '../record-dates.js';
 import { can, assertCanEditFields, hiddenFieldKeys } from '../permissions.js';
 import type { RecordCreate } from '@avateam/shared';
-import { COMPOSITE_FIELD_BY_KEY, isTaskSeverity } from '@avateam/shared';
+import { COMPOSITE_FIELD_BY_KEY, isTaskSeverity, t } from '@avateam/shared';
 import { stripCalcKeys } from '../calc.js';
 import {
   normalizeDateFields,
@@ -47,13 +47,13 @@ export function validateCompositeData(
     const value = data[f.key];
     if (value == null) continue; // очистка значения — допустимо
     if (typeof value !== 'object' || Array.isArray(value)) {
-      throw Object.assign(new Error(`Поле «${f.name}» должно быть объектом подполей`), { status: 400 });
+      throw Object.assign(new Error(t('Поле «{v0}» должно быть объектом подполей', { v0: f.name })), { status: 400 });
     }
     const parsed = def.schema.safeParse(value);
     if (!parsed.success) {
       const issue = parsed.error.issues[0];
       const detail = issue ? `${issue.path.join('.')}: ${issue.message}` : 'некорректное значение';
-      throw Object.assign(new Error(`Поле «${f.name}»: ${detail}`), { status: 400 });
+      throw Object.assign(new Error(t('Поле «{v0}»: {v1}', { v0: f.name, v1: detail })), { status: 400 });
     }
   }
 }
@@ -169,7 +169,7 @@ export async function assertNoDuplicateFields(
     )).rows[0] as { id: number } | undefined;
     if (dup) {
       throw Object.assign(
-        new Error(`Поле «${f.name || f.key}»: значение «${text}» уже занято записью #${dup.id}`),
+        new Error(t('Поле «{v0}»: значение «{v1}» уже занято записью #{v2}', { v0: f.name || f.key, v1: text, v2: dup.id })),
         { status: 400 }
       );
     }
@@ -254,7 +254,7 @@ export async function prepareRecordCreate(
    */
   const status = input.statusKey ? statusByKey(ot, input.statusKey) : initialStatus(ot);
   if (input.statusKey && !status) {
-    throw Object.assign(new Error(`Неизвестный статус: ${input.statusKey}`), { status: 400 });
+    throw Object.assign(new Error(t('Неизвестный статус: {v0}', { v0: input.statusKey })), { status: 400 });
   }
   if (actorId != null) assertDealRules({ typeKey: ot.key, data: userData, status, mode: 'create' });
   return { ot, userData, status };

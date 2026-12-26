@@ -1,6 +1,7 @@
 // Загрузка одной части отчёта: «Считаем…», ошибка с повтором и защита от опоздавшего ответа.
 import { ref, type Ref } from 'vue';
 import { createLatestGuard } from '../lib/latest';
+import { t } from '@/i18n';
 
 export interface ReportLoad<T> { data: Ref<T | null>; loading: Ref<boolean>; error: Ref<string>; load: () => Promise<void> }
 
@@ -20,7 +21,7 @@ export function useReportLoad<T>(read: () => Promise<T> | null): ReportLoad<T> {
       const result = await request;
       if (guard.isCurrent(ticket)) data.value = result;
     } catch (e) {
-      if (guard.isCurrent(ticket)) error.value = e instanceof Error && e.message ? e.message : 'Не удалось построить отчёт';
+      if (guard.isCurrent(ticket)) error.value = e instanceof Error && e.message ? e.message : t('Не удалось построить отчёт');
     } finally {
       if (guard.isCurrent(ticket)) loading.value = false;
     }

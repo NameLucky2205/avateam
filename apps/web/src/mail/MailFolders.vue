@@ -9,6 +9,7 @@ import { useMail } from './use-mail';
 import { folderMeta } from './mail-types';
 import { Button } from '@/components/ui/button';
 import { Pencil, LogIn, ChevronDown, Filter, Plus, SlidersHorizontal, Trash2, X, GlassIcon, type GlassIconName } from '@/components/icons';
+import { t } from '@/i18n';
 
 const FOLDER_GLASS: Readonly<Record<string, GlassIconName>> = {
   inbox: 'inbox',
@@ -91,9 +92,9 @@ const totalUnread = computed<number>(() => accountStats.value?.all.unread ?? 0);
 
 const activeAccountLabel = computed<string>(() => {
   const id = activeAccountId.value;
-  if (id === 'unassigned') return 'Без ящика';
-  if (id == null) return 'Все ящики';
-  return mailAccounts.value.find((a) => a.id === id)?.email ?? 'Все ящики';
+  if (id === 'unassigned') return t('Без ящика');
+  if (id == null) return t('Все ящики');
+  return mailAccounts.value.find((a) => a.id === id)?.email ?? t('Все ящики');
 });
 
 // Локальное состояние диалога настроек почты.
@@ -108,8 +109,8 @@ const editingFilter = ref<SavedMailFilter | null>(null);
 const savingFilter = ref(false);
 
 function accountLabel(a: MailFilterConditions['account']): string {
-  if (a === 'unassigned') return 'без ящика';
-  return mailAccounts.value.find((m) => m.id === a)?.email ?? 'выбранный ящик';
+  if (a === 'unassigned') return t('без ящика');
+  return mailAccounts.value.find((m) => m.id === a)?.email ?? t('выбранный ящик');
 }
 
 function summaryOf(f: SavedMailFilter): string {
@@ -137,7 +138,7 @@ async function onFilterSave(
     await mail.saveFilter(payload);
     filterDialogOpen.value = false;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить фильтр');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить фильтр'));
   } finally {
     savingFilter.value = false;
   }
@@ -145,11 +146,11 @@ async function onFilterSave(
 
 async function dropFilter(f: SavedMailFilter): Promise<void> {
   mirrors.close();
-  if (!(await confirmAction(`Удалить фильтр «${f.name}»?`, {'effect': 'Сохранённый фильтр исчезнет из списка.', 'scope': 'Только фильтр; письма не удаляются.', 'undo': 'Создайте фильтр заново с нужными условиями.'}))) return;
+  if (!(await confirmAction(t('Удалить фильтр «{v0}»?', { v0: f.name }), {'effect': t('Сохранённый фильтр исчезнет из списка.'), 'scope': t('Только фильтр; письма не удаляются.'), 'undo': t('Создайте фильтр заново с нужными условиями.')}))) return;
   try {
     await mail.removeFilter(f.id);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить фильтр');
+    toast.error(e instanceof Error ? e.message : t('Не удалось удалить фильтр'));
   }
 }
 </script>
@@ -158,8 +159,7 @@ async function dropFilter(f: SavedMailFilter): Promise<void> {
   <aside class="flex w-full flex-col gap-2">
     <MailboxMirrorFolders @select="emit('select')" />
     <Button class="w-full justify-start" @click="mirrors.close(); mail.startCompose('new'); emit('select')">
-      <Pencil class="size-4" /> Написать
-    </Button>
+      <Pencil class="size-4" /> {{ t('Написать') }} </Button>
 
     <!-- выбор ящика: виден, когда есть что выбирать (>1 ящика или письма без ящика) -->
     <div v-if="showSwitcher" class="border-t border-border/70 pt-1.5">
@@ -186,7 +186,7 @@ async function dropFilter(f: SavedMailFilter): Promise<void> {
           :class="activeAccountId === null ? 'font-medium' : 'font-normal text-muted-foreground hover:text-foreground'"
           @click="mirrors.close(); mail.selectAccount(null); accountsOpen = false; emit('select')"
         >
-          <span class="min-w-0 flex-1 truncate">Все ящики</span>
+          <span class="min-w-0 flex-1 truncate">{{ t('Все ящики') }}</span>
           <span v-if="totalUnread > 0" class="shrink-0 text-xs tabular-nums text-muted-foreground">{{ totalUnread }}</span>
         </Button>
         <Button
@@ -214,10 +214,10 @@ async function dropFilter(f: SavedMailFilter): Promise<void> {
             :selected="activeAccountId === 'unassigned'"
             class="h-auto w-full justify-start gap-2 px-2 py-1.5 text-left text-sm"
             :class="activeAccountId === 'unassigned' ? 'font-medium' : 'font-normal text-muted-foreground hover:text-foreground'"
-            :title="`Внутренние письма и письма, полученные до подключения ящиков — всего ${unassigned.total}`"
+            :title="t('Внутренние письма и письма, полученные до подключения ящиков — всего {v0}', { v0: unassigned.total })"
             @click="mirrors.close(); mail.selectAccount('unassigned'); accountsOpen = false; emit('select')"
           >
-            <span class="min-w-0 flex-1 truncate">Без ящика</span>
+            <span class="min-w-0 flex-1 truncate">{{ t('Без ящика') }}</span>
             <span v-if="unassigned.unread > 0" class="shrink-0 text-xs tabular-nums text-muted-foreground">{{ unassigned.unread }}</span>
           </Button>
         </div>
@@ -234,13 +234,10 @@ async function dropFilter(f: SavedMailFilter): Promise<void> {
         <GlassIcon name="mail" :size="18" />
         <span
           class="min-w-0 flex-1 truncate font-medium text-foreground"
-          :title="shownAddress !== myAddress && myAddress ? `Внутренний адрес в системе: ${myAddress}` : undefined"
+          :title="shownAddress !== myAddress && myAddress ? t('Внутренний адрес в системе: {v0}', { v0: myAddress }) : undefined"
         >{{ shownAddress }}</span>
       </div>
-      <p v-if="nothingConnected" class="mt-1 leading-snug text-muted-foreground">
-        Это внутренний ящик: письма внутри системы. Внешняя почта не подключена —
-        подключить можно в настройках почты.
-      </p>
+      <p v-if="nothingConnected" class="mt-1 leading-snug text-muted-foreground"> {{ t('Это внутренний ящик: письма внутри системы. Внешняя почта не подключена — подключить можно в настройках почты.') }} </p>
     </div>
 
     <nav class="flex flex-col gap-0.5 pt-0.5">
@@ -266,14 +263,14 @@ async function dropFilter(f: SavedMailFilter): Promise<void> {
           v-if="f.unread > 0"
           class="grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-xs font-semibold tabular-nums"
           :class="activeFolder === f.key ? 'bg-primary text-primary-foreground' : 'bg-primary/15 text-primary'"
-          :title="`Непрочитанных: ${f.unread}`"
+          :title="t('Непрочитанных: {v0}', { v0: f.unread })"
         >
           {{ f.unread }}
         </span>
         <span
           v-if="f.total > 0"
           class="text-xs tabular-nums text-muted-foreground"
-          :title="`Всего писем: ${f.total}`"
+          :title="t('Всего писем: {v0}', { v0: f.total })"
         >
           {{ f.total }}
         </span>
@@ -285,7 +282,7 @@ async function dropFilter(f: SavedMailFilter): Promise<void> {
     <div class="border-t border-border/70 pt-1.5">
       <div class="flex items-center gap-2 px-2 pb-0.5">
         <GlassIcon name="inbox" :size="16" />
-        <span class="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">Полки</span>
+        <span class="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">{{ t('Полки') }}</span>
       </div>
       <div class="space-y-0.5">
         <Button
@@ -297,13 +294,13 @@ async function dropFilter(f: SavedMailFilter): Promise<void> {
           :selected="mail.activeCategory.value === c.value"
           :aria-pressed="mail.activeCategory.value === c.value"
           :title="c.value === 'clients'
-            ? 'Письма во «Входящих» от контактов и контрагентов из справочника'
-            : `${c.label} во «Входящих»`"
+            ? t('Письма во «Входящих» от контактов и контрагентов из справочника')
+            : t('{v0} во «Входящих»', { v0: t(c.label) })"
           class="h-auto min-h-7 w-full justify-start gap-2 px-2.5 py-1 text-left text-sm"
           :class="mail.activeCategory.value === c.value ? 'font-medium' : 'font-normal text-muted-foreground hover:text-foreground'"
           @click="mirrors.close(); mail.selectCategory(mail.activeCategory.value === c.value ? null : c.value); emit('select')"
         >
-          <span class="min-w-0 flex-1 truncate">{{ c.label }}</span>
+          <span class="min-w-0 flex-1 truncate">{{ t(c.label) }}</span>
           <span
             v-if="(mail.categoryUnread.value[c.value] ?? 0) > 0"
             class="shrink-0 rounded-full bg-primary/15 px-1.5 text-xs font-medium tabular-nums text-primary"
@@ -318,14 +315,14 @@ async function dropFilter(f: SavedMailFilter): Promise<void> {
     <div class="border-t border-border/70 pt-1.5">
       <div class="flex items-center gap-2 px-2 pb-0.5">
         <Filter class="size-3.5 shrink-0 text-muted-foreground" />
-        <span class="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">Фильтры</span>
+        <span class="min-w-0 flex-1 truncate text-xs font-medium text-muted-foreground">{{ t('Фильтры') }}</span>
         <Button
           type="button"
           variant="ghost"
           size="icon-xs"
           class="size-6 shrink-0 text-muted-foreground hover:text-foreground"
-          title="Новый фильтр"
-          aria-label="Новый фильтр"
+          :title="t('Новый фильтр')"
+          :aria-label="t('Новый фильтр')"
           @click="openNewFilter"
         >
           <Plus class="size-4" />
@@ -356,8 +353,8 @@ async function dropFilter(f: SavedMailFilter): Promise<void> {
             variant="ghost"
             size="icon-xs"
             class="size-6 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-            title="Настройки фильтра"
-            aria-label="Настройки фильтра"
+            :title="t('Настройки фильтра')"
+            :aria-label="t('Настройки фильтра')"
             @click.stop="openFilterSettings(f)"
           >
             <SlidersHorizontal class="size-3.5" />
@@ -367,8 +364,8 @@ async function dropFilter(f: SavedMailFilter): Promise<void> {
             variant="ghost"
             size="icon-xs"
             class="size-6 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-            title="Удалить фильтр"
-            aria-label="Удалить фильтр"
+            :title="t('Удалить фильтр')"
+            :aria-label="t('Удалить фильтр')"
             @click.stop="dropFilter(f)"
           >
             <Trash2 class="size-3.5" />
@@ -383,8 +380,7 @@ async function dropFilter(f: SavedMailFilter): Promise<void> {
           class="w-full justify-start gap-1.5 px-2 font-normal text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
           @click="mirrors.close(); mail.clearFilter(); emit('select')"
         >
-          <X class="size-3.5" /> Показать всю папку
-        </Button>
+          <X class="size-3.5" /> {{ t('Показать всю папку') }} </Button>
       </div>
 
       <!-- Сбой загрузки нельзя показывать как «фильтров нет»: человек решит,
@@ -392,9 +388,7 @@ async function dropFilter(f: SavedMailFilter): Promise<void> {
       <p v-else-if="filtersError" class="px-2 pb-0.5 text-xs leading-snug text-destructive">
         {{ filtersError }}
       </p>
-      <p v-else class="px-2 pb-0.5 text-xs leading-snug text-muted-foreground">
-        Фильтр отбирает письма по своим условиям: отправитель, тема, период, вложения.
-      </p>
+      <p v-else class="px-2 pb-0.5 text-xs leading-snug text-muted-foreground"> {{ t('Фильтр отбирает письма по своим условиям: отправитель, тема, период, вложения.') }} </p>
     </div>
 
     <MailFilterDialog
@@ -414,7 +408,7 @@ async function dropFilter(f: SavedMailFilter): Promise<void> {
         @click="mirrors.close(); settingsOpen = true"
       >
         <GlassIcon name="settings" :size="18" />
-        <span class="min-w-0 flex-1 truncate">Настройки почты</span>
+        <span class="min-w-0 flex-1 truncate">{{ t('Настройки почты') }}</span>
       </Button>
     </div>
 

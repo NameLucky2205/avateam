@@ -1,6 +1,7 @@
 import type { CalendarEvent, CalendarInvitationDraft } from '../api';
 import { zonedDateStart, zonedParts, zonedTimeToInstant } from '@avateam/shared';
 import { dayKey, startOfDay, weekStart, type DayGroup } from './calendar-utils';
+import { t, intlLocale } from '@/i18n';
 
 export type CalendarMode = 'day' | 'week' | 'month' | 'year' | 'agenda';
 
@@ -148,7 +149,7 @@ export function isCalendarToday(date: Date, timeZone: string): boolean {
 
 export function formatEventTime(instant: string, timeZone: string): string {
   const date = new Date(instant);
-  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString('ru-RU', { timeZone, hour: '2-digit', minute: '2-digit' });
+  return Number.isNaN(date.getTime()) ? '' : date.toLocaleTimeString(intlLocale(), { timeZone, hour: '2-digit', minute: '2-digit' });
 }
 
 export function moveEventToDay(instant: string, day: Date, timeZone: string): Date {
@@ -157,7 +158,7 @@ export function moveEventToDay(instant: string, day: Date, timeZone: string): Da
   const moved = zonedParts(out, timeZone);
   if (moved.year !== day.getFullYear() || moved.month !== day.getMonth() + 1 || moved.day !== day.getDate()
       || moved.hour !== parts.hour || moved.minute !== parts.minute) {
-    throw new Error('В выбранный день этого времени нет из-за перевода часов. Укажите другое время в карточке встречи.');
+    throw new Error(t('В выбранный день этого времени нет из-за перевода часов. Укажите другое время в карточке встречи.'));
   }
   return out;
 }
@@ -227,8 +228,8 @@ export function eventStartsOnDay(event: Pick<CalendarEvent, 'startAt'>, day: Dat
  */
 export function eventTimeOnDay(event: Pick<CalendarEvent, 'startAt' | 'endAt'>, day: Date, timeZone: string): string {
   if (eventStartsOnDay(event, day, timeZone)) return formatEventTime(event.startAt, timeZone);
-  if (event.endAt && calendarEventDayKey(event.endAt, timeZone) === dayKey(day)) return `до ${formatEventTime(event.endAt, timeZone)}`;
-  return 'весь день';
+  if (event.endAt && calendarEventDayKey(event.endAt, timeZone) === dayKey(day)) return t('до {v0}', { v0: formatEventTime(event.endAt, timeZone) });
+  return t('весь день');
 }
 
 /**
@@ -252,7 +253,7 @@ export function groupCalendarEventsByDay(
     const sorted = [...bucket.events].sort((left, right) => Number(right.allDay) - Number(left.allDay)
       || new Date(left.startAt).getTime() - new Date(right.startAt).getTime());
     return {
-      key, date: bucket.date, label: bucket.date.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' }),
+      key, date: bucket.date, label: bucket.date.toLocaleDateString(intlLocale(), { weekday: 'short', day: 'numeric', month: 'long' }),
       isToday: isCalendarToday(bucket.date, timeZone), events: sorted,
     };
   }).sort((left, right) => left.date.getTime() - right.date.getTime());

@@ -12,6 +12,7 @@ import {
 import {
   CheckCheck, ArrowRight, GlassIcon, type GlassIconName,
 } from '@/components/icons';
+import { intlLocale, t } from '@/i18n';
 
 const emit = defineEmits<{
   (e: 'open', recordId: number): void;
@@ -51,8 +52,8 @@ const open = ref(false);
 // Вкладка поповера: список уведомлений или сводка+настройки.
 type Tab = 'list' | 'settings';
 const TAB_OPTIONS: readonly SegmentedOption<Tab>[] = [
-  { value: 'list', label: 'Уведомления' },
-  { value: 'settings', label: 'Настройки' },
+  { value: 'list', label: t('Уведомления') },
+  { value: 'settings', label: t('Настройки') },
 ];
 const tab = ref<Tab>('list');
 let pollTimer: ReturnType<typeof setInterval> | null = null;
@@ -94,9 +95,9 @@ interface NotificationGroup {
   items: Notification[];
 }
 const GROUP_LABEL: Record<GroupKey, string> = {
-  today: 'Сегодня',
-  yesterday: 'Вчера',
-  earlier: 'Ранее',
+  today: t('Сегодня'),
+  yesterday: t('Вчера'),
+  earlier: t('Ранее'),
 };
 const DAY_MS = 86_400_000;
 
@@ -127,18 +128,19 @@ const groups = computed<NotificationGroup[]>(() => {
     .map((k) => ({ key: k, label: GROUP_LABEL[k], items: buckets[k] }));
 });
 
-// Относительное время на русском: «5 мин назад», «2 ч назад», иначе дата/время.
-const rtf = new Intl.RelativeTimeFormat('ru-RU', { numeric: 'auto' });
+// Относительное время с учётом активной локали («5 мин назад» / «5 minutes ago»), иначе дата/время.
 function relativeTime(iso: string): string {
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) return '';
   const diffSec = Math.round((then - Date.now()) / 1000);
   const abs = Math.abs(diffSec);
+  const loc = intlLocale();
+  const rtf = new Intl.RelativeTimeFormat(loc, { numeric: 'auto' });
   if (abs < 60) return rtf.format(Math.round(diffSec / 1), 'second');
   if (abs < 3600) return rtf.format(Math.round(diffSec / 60), 'minute');
   if (abs < 86_400) return rtf.format(Math.round(diffSec / 3600), 'hour');
   if (abs < 604_800) return rtf.format(Math.round(diffSec / 86_400), 'day');
-  return new Date(iso).toLocaleString('ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return new Date(iso).toLocaleString(loc, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 // Звук при новом уведомлении: упоминание, назначенная задача, изменение по
@@ -171,7 +173,7 @@ function toastBugFixes(list: Notification[]): void {
     toastedBugFixes.add(n.id);
     toast.success(n.text, {
       duration: 30_000,
-      action: { label: 'Обновить', onClick: () => window.location.reload() },
+      action: { label: t('Обновить'), onClick: () => window.location.reload() },
     });
     void markRead([n.id]);
   }
@@ -330,8 +332,8 @@ onUnmounted(() => {
         variant="ghost"
         size="icon-sm"
         class="relative size-8 shrink-0 xl:size-9 motion-safe:hover:scale-[1.04] motion-safe:active:scale-[0.97]"
-        :title="unread > 0 ? `Уведомлений: ${unread}` : 'Уведомления'"
-        aria-label="Уведомления"
+        :title="unread > 0 ? t('Уведомлений: {v0}', { v0: unread }) : t('Уведомления')"
+        :aria-label="t('Уведомления')"
       >
         <GlassIcon name="bell" :size="24" />
         <span
@@ -340,7 +342,7 @@ onUnmounted(() => {
         >{{ badgeLabel }}</span>
         <!-- визуально скрытый live-регион: озвучивает изменение числа непрочитанных -->
         <span class="sr-only" aria-live="polite">
-          {{ unread > 0 ? `Непрочитанных уведомлений: ${unread}` : 'Нет непрочитанных уведомлений' }}
+          {{ unread > 0 ? t('Непрочитанных уведомлений: {v0}', { v0: unread }) : t('Нет непрочитанных уведомлений') }}
         </span>
       </Button>
     </PopoverTrigger>
@@ -353,7 +355,7 @@ onUnmounted(() => {
           :options="TAB_OPTIONS"
           mode="tab"
           size="xs"
-          aria-label="Раздел уведомлений"
+          :aria-label="t('Раздел уведомлений')"
         />
         <Button
           v-if="tab === 'list'"
@@ -364,8 +366,7 @@ onUnmounted(() => {
           :disabled="unread === 0"
           @click="markAllRead"
         >
-          <CheckCheck class="size-3.5" /> Прочитать все
-        </Button>
+          <CheckCheck class="size-3.5" /> {{ t('Прочитать все') }} </Button>
       </div>
 
       <!-- Вкладка «Настройки»: сводка (дайджест) + мьют типов + тумблер дайджеста -->
@@ -397,9 +398,7 @@ onUnmounted(() => {
           </Button>
         </template>
 
-        <div v-if="!items.length" class="px-3 py-10 text-center text-sm text-muted-foreground">
-          Нет уведомлений
-        </div>
+        <div v-if="!items.length" class="px-3 py-10 text-center text-sm text-muted-foreground"> {{ t('Нет уведомлений') }} </div>
         <!-- Панель показывает часть уведомлений: без этой строки бейдж «44»
              рядом с тридцатью строками читался как потеря. -->
         <div v-if="notShown > 0" class="border-t px-3 py-2 text-center">
@@ -409,7 +408,7 @@ onUnmounted(() => {
             size="xs"
             class="h-auto p-0 text-xs font-normal"
             @click="loadMore"
-          >Показать ещё — не показано {{ notShown }}</Button>
+          >{{ t('Показать ещё — не показано') }} {{ notShown }}</Button>
         </div>
       </div>
 
@@ -421,7 +420,7 @@ onUnmounted(() => {
           class="h-auto w-full justify-center gap-1.5 rounded-none border-0 px-3 py-2.5 text-sm font-medium text-primary hover:bg-primary/10 hover:text-primary focus-visible:focus-ring-inset motion-safe:active:translate-y-0"
           @click="onOpenAll"
         >
-          <GlassIcon name="history" :size="18" /> Вся хроника <ArrowRight class="size-4" />
+          <GlassIcon name="history" :size="18" /> {{ t('Вся хроника') }} <ArrowRight class="size-4" />
         </Button>
       </div>
     </PopoverContent>

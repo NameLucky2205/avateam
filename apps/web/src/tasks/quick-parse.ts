@@ -81,22 +81,22 @@ const PART_OF_DAY_TIME: Readonly<Record<string, TimeResult>> = {
 // Order matters: "в обед" (multi-word) before single words so the longer
 // phrase wins, and "днём"/"днем" both covered.
 const PART_OF_DAY_WORDS: readonly string[] = [
-  'в обед',
-  'утром',
-  'днём',
-  'днем',
-  'вечером',
-  'ночью'
+  'в обед', // i18n-ignore: Russian NLP parser token
+  'утром', // i18n-ignore: Russian NLP parser token
+  'днём', // i18n-ignore: Russian NLP parser token
+  'днем', // i18n-ignore: Russian NLP parser token
+  'вечером', // i18n-ignore: Russian NLP parser token
+  'ночью', // i18n-ignore: Russian NLP parser token
 ];
 
 const WEEKDAY_NAMES: readonly string[] = [
-  'воскресенье',
-  'понедельник',
-  'вторник',
-  'среда',
-  'четверг',
-  'пятница',
-  'суббота'
+  'воскресенье', // i18n-ignore: Russian NLP parser token
+  'понедельник', // i18n-ignore: Russian NLP parser token
+  'вторник', // i18n-ignore: Russian NLP parser token
+  'среда', // i18n-ignore: Russian NLP parser token
+  'четверг', // i18n-ignore: Russian NLP parser token
+  'пятница', // i18n-ignore: Russian NLP parser token
+  'суббота', // i18n-ignore: Russian NLP parser token
 ];
 
 // Accusative forms used after "в" / "в следующий".

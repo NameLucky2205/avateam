@@ -18,6 +18,7 @@ import { branchNameFor, taskKey, toneClass } from './board-git';
 import { MR_STATE, MR_TONE, hasNoCode, landedCount, prodPath, repoShort, spansRepos } from './prod-path';
 import { releaseBasis } from './release-basis';
 import { Button } from '@/components/ui/button';
+import { t, intlLocale } from '@/i18n';
 
 const props = defineProps<{
   recordId: number;
@@ -52,15 +53,15 @@ const basis = computed(() => (props.closed ? null : releaseBasis(props.git?.rele
 
 function when(iso: string | null): string {
   if (!iso) return '';
-  return new Date(iso).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return new Date(iso).toLocaleString(intlLocale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 async function copy(text: string, what: string): Promise<void> {
   try {
     await navigator.clipboard.writeText(text);
-    toast.success(`${what} скопировано`);
+    toast.success(t('{v0} скопировано', { v0: what }));
   } catch {
-    toast.error('Не удалось скопировать — выделите и скопируйте вручную');
+    toast.error(t('Не удалось скопировать — выделите и скопируйте вручную'));
   }
 }
 
@@ -81,7 +82,7 @@ async function addCommit(): Promise<void> {
     draft.value = '';
     adding.value = false;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось приложить коммит');
+    toast.error(e instanceof Error ? e.message : t('Не удалось приложить коммит'));
   }
 }
 
@@ -89,19 +90,17 @@ async function removeCommit(sha: string): Promise<void> {
   try {
     emit('update:git', withCommits(await api.detachCommit(props.recordId, sha)));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось убрать коммит');
+    toast.error(e instanceof Error ? e.message : t('Не удалось убрать коммит'));
   }
 }
 </script>
 
 <template>
-  <section class="border-b border-border py-3 text-sm" data-block="git" aria-label="Путь до прода">
-    <div class="mb-1.5 flex items-center gap-2 font-medium">
-      Путь до прода
-      <span
+  <section class="border-b border-border py-3 text-sm" data-block="git" :aria-label="t('Путь до прода')">
+    <div class="mb-1.5 flex items-center gap-2 font-medium"> {{ t('Путь до прода') }} <span
         v-if="git?.deployScheme && git.deploySchemeProduct" data-test="scheme-product" class="min-w-0 truncate text-xs font-normal text-muted-foreground"
-        :title="`У проекта нет своей схемы выкладки: этапы взяты у продукта «${git.deploySchemeProduct.title}»`"
-      >схема продукта «{{ git.deploySchemeProduct.title }}»</span>
+        :title="t('У проекта нет своей схемы выкладки: этапы взяты у продукта «{v0}»', { v0: git.deploySchemeProduct.title })"
+      >{{ t('схема продукта «') }}{{ git.deploySchemeProduct.title }}»</span>
       <span class="flex-1"></span>
       <Button
         v-if="hiddenCommits"
@@ -111,7 +110,7 @@ async function removeCommit(sha: string): Promise<void> {
         class="h-auto min-h-6 px-1.5 py-0.5 text-xs font-normal text-muted-foreground hover:text-foreground"
         :aria-expanded="showAllCommits"
         @click="showAllCommits = !showAllCommits"
-      >{{ showAllCommits ? `последние ${COMMITS_SHOWN}` : `все коммиты · ${allCommits.length}` }}</Button>
+      >{{ showAllCommits ? t('последние {v0}', { v0: COMMITS_SHOWN }) : t('все коммиты · {v0}', { v0: allCommits.length }) }}</Button>
     </div>
 
     <!-- Цепочка: каждый этап на месте всегда. Прочерк значит «до него ещё не
@@ -148,18 +147,15 @@ async function removeCommit(sha: string): Promise<void> {
     >
       <p class="min-w-0 flex-1 basis-52">
         <span class="font-medium">{{ basis }}</span>
-        <span class="block text-xs">Если всё работает, задачу можно закрыть.</span>
+        <span class="block text-xs">{{ t('Если всё работает, задачу можно закрыть.') }}</span>
       </p>
-      <Button v-if="canChange" type="button" variant="default" size="sm" :disabled="closing" data-test="release-finish" @click="emit('finish')">Готово</Button>
+      <Button v-if="canChange" type="button" variant="default" size="sm" :disabled="closing" data-test="release-finish" @click="emit('finish')">{{ t('Готово') }}</Button>
     </div>
 
     <!-- Пустая цепочка без объяснения читалась как «интеграция сломана» или
          «данные не догрузили». Говорим, откуда связь берётся и что для неё
          сделать: ключ в ветке, коммите или MR. -->
-    <p v-if="noCode" class="mt-1.5 text-xs text-muted-foreground" data-test="no-code-hint">
-      Кода по задаче пока нет. Связь появится сама, когда ключ <span class="font-mono">{{ key }}</span> окажется
-      в имени ветки, сообщении коммита или заголовке MR в репозитории, который шлёт события в Team ERP.
-    </p>
+    <p v-if="noCode" class="mt-1.5 text-xs text-muted-foreground" data-test="no-code-hint"> {{ t('Кода по задаче пока нет. Связь появится сама, когда ключ') }} <span class="font-mono">{{ key }}</span> {{ t('окажется в имени ветки, сообщении коммита или заголовке MR в репозитории, который шлёт события в Team ERP.') }} </p>
 
     <!-- Ключ задачи: его пишут в ветке, коммите и MR, и вебхук находит задачу. -->
     <div class="mt-2 flex min-w-0 flex-wrap items-center gap-1.5">
@@ -168,24 +164,24 @@ async function removeCommit(sha: string): Promise<void> {
         variant="secondary"
         size="xs"
         class="h-auto min-h-6 gap-1 rounded border-transparent bg-muted px-2 py-0.5 font-mono text-xs font-normal hover:bg-muted/70 motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
-        title="Скопировать ключ задачи — для ветки, коммита и MR"
-        @click="copy(key, 'Ключ')"
+        :title="t('Скопировать ключ задачи — для ветки, коммита и MR')"
+        @click="copy(key, t('Ключ'))"
       >{{ key }} <Copy class="size-3 text-muted-foreground" /></Button>
       <Button
         type="button"
         variant="outline"
         size="xs"
         class="h-auto min-h-6 max-w-full gap-1 rounded border-dashed bg-transparent px-2 py-0.5 font-mono text-xs font-normal text-muted-foreground shadow-none hover:text-foreground motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
-        title="Скопировать имя ветки"
-        @click="copy(branch, 'Имя ветки')"
+        :title="t('Скопировать имя ветки')"
+        @click="copy(branch, t('Имя ветки'))"
       ><span class="min-w-0 truncate">{{ branch }}</span> <Copy class="size-3 shrink-0" /></Button>
       <template v-if="canChange">
         <input
           v-if="adding"
           v-model="draft"
           autofocus
-          placeholder="ссылка на коммит или хеш"
-          aria-label="Ссылка на коммит или хеш"
+          :placeholder="t('ссылка на коммит или хеш')"
+          :aria-label="t('Ссылка на коммит или хеш')"
           class="min-h-6 w-72 max-w-full rounded border border-control bg-transparent px-1.5 py-0.5 text-xs"
           @keydown.enter.prevent="addCommit"
           @keydown.esc="adding = false; draft = ''"
@@ -198,10 +194,9 @@ async function removeCommit(sha: string): Promise<void> {
           size="xs"
           class="h-auto min-h-6 rounded border-dashed bg-transparent px-2 py-0.5 text-xs font-normal text-muted-foreground shadow-none hover:text-foreground"
           @click="adding = true"
-        >+ коммит</Button>
+        >{{ t('+ коммит') }}</Button>
       </template>
-      <span class="text-xs text-muted-foreground" :title="FIELD_HINTS.commits" data-test="commit-counts">
-        коммитов: {{ allCommits.length }} · в основной ветке: {{ landed }}
+      <span class="text-xs text-muted-foreground" :title="t(FIELD_HINTS.commits!)" data-test="commit-counts"> {{ t('коммитов:') }} {{ allCommits.length }} {{ t('· в основной ветке:') }} {{ landed }}
       </span>
     </div>
 
@@ -211,9 +206,9 @@ async function removeCommit(sha: string): Promise<void> {
       <span
         v-for="c in commits" :key="c.fullSha ?? c.sha"
         class="group inline-flex min-h-6 max-w-full items-center gap-1 rounded bg-muted pl-1.5 pr-0.5"
-        :title="[c.title, c.agent ? `работал ${c.agent}` : '', c.author ?? '', c.repo ?? '',
-                 c.missing ? 'коммит не найден в репозитории — ссылка на старый адрес' : '',
-                 c.landed ? 'в основной ветке' : ''].filter(Boolean).join(' · ')"
+        :title="[c.title, c.agent ? t('работал {v0}', { v0: c.agent }) : '', c.author ?? '', c.repo ?? '',
+                 c.missing ? t('коммит не найден в репозитории — ссылка на старый адрес') : '',
+                 c.landed ? t('в основной ветке') : ''].filter(Boolean).join(' · ')"
       >
         <a
           v-if="c.url" :href="c.url" target="_blank" rel="noopener"
@@ -230,20 +225,19 @@ async function removeCommit(sha: string): Promise<void> {
           variant="ghost"
           size="icon-xs"
           class="group/remove size-6 shrink-0 rounded opacity-0 transition focus-visible:opacity-100 group-hover:opacity-100 motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
-          title="Убрать ссылку"
-          :aria-label="`Убрать ссылку на коммит ${c.sha}`"
+          :title="t('Убрать ссылку')"
+          :aria-label="t('Убрать ссылку на коммит {v0}', { v0: c.sha })"
           @click="removeCommit(c.fullSha ?? c.sha)"
         ><X class="size-3 text-muted-foreground group-hover/remove:text-foreground" /></Button>
       </span>
-      <span v-if="hiddenCommits && !showAllCommits" class="text-xs text-muted-foreground">и ещё {{ hiddenCommits }}</span>
+      <span v-if="hiddenCommits && !showAllCommits" class="text-xs text-muted-foreground">{{ t('и ещё') }} {{ hiddenCommits }}</span>
     </div>
 
     <!-- Все MR и ветки задачи: цепочка выше показывает самое свежее, а здесь —
          каждый со своим названием и целевой веткой, как было. -->
     <div v-if="branches.length || mrs.length" class="mt-2 flex items-start gap-2" data-test="git-refs">
-      <span class="flex shrink-0 items-center gap-1.5 pt-0.5 text-xs text-muted-foreground" title="Ветки и merge request задачи">
-        <GitMerge class="size-3.5" /> Ветки и MR
-      </span>
+      <span class="flex shrink-0 items-center gap-1.5 pt-0.5 text-xs text-muted-foreground" :title="t('Ветки и merge request задачи')">
+        <GitMerge class="size-3.5" /> {{ t('Ветки и MR') }} </span>
       <div class="flex min-w-0 flex-1 flex-col gap-1">
         <a
           v-for="m in mrs" :key="`mr-${m.repo}-${m.iid}`"
@@ -255,7 +249,7 @@ async function removeCommit(sha: string): Promise<void> {
           <span
             class="shrink-0 rounded px-1 py-px text-xs font-medium"
             :class="toneClass(MR_TONE[m.state ?? ''] ?? 'muted')"
-          >{{ MR_STATE[m.state ?? ''] ?? '—' }}</span>
+          >{{ MR_STATE[m.state ?? ''] ? t(MR_STATE[m.state ?? '']!) : '—' }}</span>
           <span v-if="m.targetBranch" class="shrink-0 font-mono text-xs text-muted-foreground">→ {{ m.targetBranch }}</span>
           <span v-if="manyRepos" class="shrink-0 text-xs text-muted-foreground" :title="m.repo">{{ repoShort(m.repo) }}</span>
         </a>

@@ -1,9 +1,16 @@
+import { i18n, t, type Locale } from './i18n/core.js';
+
 /** Сверка реквизитов контрагента с ЕГРЮЛ/ЕГРИП через DaData. */
 export const PARTY_VERIFIED_FIELDS = [
-  ['legal_name', 'Полное наименование'], ['kpp', 'КПП'], ['ogrn', 'ОГРН / ОГРНИП'],
-  ['legal_address', 'Юридический адрес'], ['ceo', 'Руководитель'],
+  ['legal_name', i18n('Полное наименование')], ['kpp', i18n('КПП')], ['ogrn', i18n('ОГРН / ОГРНИП')],
+  ['legal_address', i18n('Юридический адрес')], ['ceo', i18n('Руководитель')],
 ] as const;
 export type PartyVerifiedField = typeof PARTY_VERIFIED_FIELDS[number][0];
+
+export function partyVerifiedFieldLabel(key: PartyVerifiedField, locale?: Locale): string {
+  const entry = PARTY_VERIFIED_FIELDS.find(([k]) => k === key);
+  return entry ? t(entry[1], undefined, locale) : key;
+}
 
 export interface PartyFieldCheck {
   key: PartyVerifiedField; label: string;

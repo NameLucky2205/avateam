@@ -21,8 +21,8 @@ import DevReturnReasonDialog from './DevReturnReasonDialog.vue';
 import DevSelect from './DevSelect.vue';
 import DevTag from './DevTag.vue';
 import { severityTone, type DevTone } from './dev-tones';
-import { plural } from './intake-rows';
 import { PHONE_ROW } from './phone-row';
+import { t, intlLocale, tp } from '@/i18n';
 
 const props = defineProps<{
   /** Открытый проект; null — все проекты. */
@@ -77,7 +77,7 @@ async function load(): Promise<void> {
     result.value = data;
   } catch (e) {
     if (current !== generation) return;
-    error.value = e instanceof Error ? e.message : 'Не удалось загрузить очередь проверки';
+    error.value = e instanceof Error ? e.message : t('Не удалось загрузить очередь проверки');
   } finally {
     if (current === generation) loading.value = false;
   }
@@ -121,11 +121,11 @@ const summary = computed(() => {
 const projectOptions = computed<Array<{ value: 'all' | number; label: string }>>(() => {
   const list = result.value?.projects ?? [];
   const opts: Array<{ value: 'all' | number; label: string }> = [
-    { value: ALL_PROJECTS, label: 'Все проекты' },
+    { value: ALL_PROJECTS, label: t('Все проекты') },
   ];
   for (const p of list) opts.push({ value: p.id, label: p.name });
   if (typeof scopeProject.value === 'number' && !opts.some((o) => o.value === scopeProject.value)) {
-    opts.push({ value: scopeProject.value, label: `Проект #${scopeProject.value}` });
+    opts.push({ value: scopeProject.value, label: t('Проект #{v0}', { v0: scopeProject.value }) });
   }
   return opts;
 });
@@ -133,15 +133,15 @@ const projectOptions = computed<Array<{ value: 'all' | number; label: string }>>
 const releaseOptions = computed<Array<{ value: 'all' | number; label: string }>>(() => {
   const list = result.value?.releases ?? [];
   const opts: Array<{ value: 'all' | number; label: string }> = [
-    { value: ALL_RELEASES, label: 'Все релизы' },
+    { value: ALL_RELEASES, label: t('Все релизы') },
   ];
   for (const r of list) {
     const title = r.version ? `${r.name} · ${r.version}` : r.name;
-    const qaSuffix = r.unverifiedCount > 0 ? ` (${r.unverifiedCount} на проверке)` : '';
+    const qaSuffix = r.unverifiedCount > 0 ? t(' ({v0} на проверке)', { v0: r.unverifiedCount }) : '';
     opts.push({ value: r.id, label: `${title}${qaSuffix}` });
   }
   if (typeof selectedRelease.value === 'number' && !opts.some((o) => o.value === selectedRelease.value)) {
-    opts.push({ value: selectedRelease.value, label: `Релиз #${selectedRelease.value}` });
+    opts.push({ value: selectedRelease.value, label: t('Релиз #{v0}', { v0: selectedRelease.value }) });
   }
   return opts;
 });
@@ -151,19 +151,19 @@ const activeReleasesWithQa = computed(() =>
 );
 
 const ENV_CHIPS: ReadonlyArray<{ key: 'all' | QaEnvironment; label: string }> = [
-  { key: 'all', label: 'Все окружения' },
+  { key: 'all', label: t('Все окружения') },
   { key: 'staging', label: 'staging' },
   { key: 'test', label: 'test' },
   { key: 'prod', label: 'prod' },
-  { key: 'none', label: 'нет выкладки' },
+  { key: 'none', label: t('нет выкладки') },
 ];
 
 function formatWaiting(hours: number): string {
-  if (hours < 1) return '< 1 ч';
-  if (hours < 24) return `${Math.round(hours)} ч`;
+  if (hours < 1) return t('< 1 ч');
+  if (hours < 24) return t('{v0} ч', { v0: Math.round(hours) });
   const days = Math.floor(hours / 24);
   const rem = Math.round(hours - days * 24);
-  return rem > 0 ? `${days} дн. ${rem} ч` : `${days} дн.`;
+  return rem > 0 ? t('{v0} дн. {v1} ч', { v0: days, v1: rem }) : t('{v0} дн.', { v0: days });
 }
 
 function waitingTone(item: QaQueueItem): DevTone {
@@ -175,10 +175,10 @@ function waitingTone(item: QaQueueItem): DevTone {
 function envBadge(item: QaQueueItem): { label: string; tone: DevTone; title: string } {
   const failed = item.deployStatus === 'failed';
   if (item.environment === 'none') {
-    return { label: 'нет выкладки', tone: 'neutral', title: 'Выкладка кода не зафиксирована' };
+    return { label: t('нет выкладки'), tone: 'neutral', title: t('Выкладка кода не зафиксирована') };
   }
   const baseLabel = item.environment;
-  const label = failed ? `${baseLabel} · сбой` : baseLabel;
+  const label = failed ? t('{v0} · сбой', { v0: baseLabel }) : baseLabel;
   const tone: DevTone = failed
     ? 'danger'
     : item.environment === 'prod'
@@ -186,8 +186,8 @@ function envBadge(item: QaQueueItem): { label: string; tone: DevTone; title: str
       : item.environment === 'staging'
         ? 'info'
         : 'amber';
-  const namePart = item.environmentName ? `Окружение: ${item.environmentName}` : `Окружение: ${baseLabel}`;
-  const atPart = item.deployedAt ? ` · ${new Date(item.deployedAt).toLocaleString('ru-RU')}` : '';
+  const namePart = item.environmentName ? t('Окружение: {v0}', { v0: item.environmentName }) : t('Окружение: {v0}', { v0: baseLabel });
+  const atPart = item.deployedAt ? ` · ${new Date(item.deployedAt).toLocaleString(intlLocale())}` : '';
   return { label, tone, title: `${namePart}${atPart}` };
 }
 
@@ -208,17 +208,17 @@ async function approve(item: QaQueueItem): Promise<void> {
     const res = await withOpenChildrenConsent(
       (closeChildren) => api.devQa.approve(item.id, closeChildren ? { closeChildren: true } : {}),
       (message) => openConfirmDialog({
-        title: `Закрыть «${item.title}» вместе с подзадачами?`,
+        title: t('Закрыть «{v0}» вместе с подзадачами?', { v0: item.title }),
         message,
-        confirmLabel: 'Закрыть вместе',
+        confirmLabel: t('Закрыть вместе'),
       }),
     );
     if (!res) return;
-    toast.success(`Задача ${item.key} принята`);
+    toast.success(t('Задача {v0} принята', { v0: item.key }));
     emit('changed');
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось принять задачу');
+    toast.error(e instanceof Error ? e.message : t('Не удалось принять задачу'));
   } finally {
     busyId.value = null;
   }
@@ -226,7 +226,7 @@ async function approve(item: QaQueueItem): Promise<void> {
 
 async function returnToWork(item: QaQueueItem): Promise<void> {
   if (busyId.value !== null || !item.canChange) return;
-  const answer = await returnDialog.value?.ask(`Возврат задачи ${item.key} «${item.title}» с проверки`);
+  const answer = await returnDialog.value?.ask(t('Возврат задачи {v0} «{v1}» с проверки', { v0: item.key, v1: item.title }));
   if (!answer) return;
   busyId.value = item.id;
   try {
@@ -234,11 +234,11 @@ async function returnToWork(item: QaQueueItem): Promise<void> {
       returnReason: answer.returnReason,
       returnNote: answer.returnNote,
     });
-    toast.success(`Задача ${item.key} возвращена в работу`);
+    toast.success(t('Задача {v0} возвращена в работу', { v0: item.key }));
     emit('changed');
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось вернуть задачу');
+    toast.error(e instanceof Error ? e.message : t('Не удалось вернуть задачу'));
   } finally {
     busyId.value = null;
   }
@@ -248,18 +248,16 @@ async function returnToWork(item: QaQueueItem): Promise<void> {
 <template>
   <section
     class="flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto pb-5 text-sm"
-    aria-label="Очередь проверки QA"
+    :aria-label="t('Очередь проверки QA')"
     data-test="qa-queue-view"
   >
     <header class="flex flex-wrap items-start justify-between gap-3" :class="PHONE_ROW">
       <div class="min-w-0">
         <h2 class="flex items-center gap-2 text-lg font-semibold text-foreground">
           <ShieldCheck class="size-5 shrink-0 text-primary" aria-hidden="true" />
-          <span>Проверка</span>
+          <span>{{ t('Проверка') }}</span>
         </h2>
-        <p class="text-xs text-muted-foreground">
-          Очередь задач на проверке QA и готовность релизов к выпуску
-        </p>
+        <p class="text-xs text-muted-foreground"> {{ t('Очередь задач на проверке QA и готовность релизов к выпуску') }} </p>
       </div>
       <Button
         type="button"
@@ -270,19 +268,17 @@ async function returnToWork(item: QaQueueItem): Promise<void> {
         data-test="qa-refresh"
         @click="load"
       >
-        <RefreshCw class="size-3.5" :class="loading && 'animate-spin'" />
-        Обновить
-      </Button>
+        <RefreshCw class="size-3.5" :class="loading && 'animate-spin'" /> {{ t('Обновить') }} </Button>
     </header>
 
     <!-- Сводка по очереди -->
     <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6" data-test="qa-summary">
       <div class="rounded-lg border border-border bg-card px-3 py-2">
-        <p class="text-xs text-muted-foreground">Всего на проверке</p>
+        <p class="text-xs text-muted-foreground">{{ t('Всего на проверке') }}</p>
         <p class="mt-0.5 text-lg font-semibold tabular-nums text-foreground" data-test="qa-summary-total">{{ summary.total }}</p>
       </div>
       <div class="rounded-lg border border-border bg-card px-3 py-2">
-        <p class="text-xs text-muted-foreground">Ждут &gt; 24 ч</p>
+        <p class="text-xs text-muted-foreground">{{ t('Ждут > 24 ч') }}</p>
         <p
           class="mt-0.5 text-lg font-semibold tabular-nums"
           :class="summary.overdue > 0 ? 'text-status-danger-fg' : 'text-foreground'"
@@ -340,7 +336,7 @@ async function returnToWork(item: QaQueueItem): Promise<void> {
         data-test="qa-summary-env-none"
         @click="envFilter = envFilter === 'none' ? 'all' : 'none'"
       >
-        <p class="text-xs text-muted-foreground">нет выкладки</p>
+        <p class="text-xs text-muted-foreground">{{ t('нет выкладки') }}</p>
         <p class="mt-0.5 text-lg font-semibold tabular-nums text-foreground">{{ summary.byEnv.none }}</p>
       </Button>
     </div>
@@ -351,7 +347,7 @@ async function returnToWork(item: QaQueueItem): Promise<void> {
       class="flex flex-wrap items-center gap-2 rounded-lg border border-border bg-card px-3 py-2 text-xs"
       data-test="qa-releases-bar"
     >
-      <span class="font-medium text-muted-foreground">Релизы на проверке:</span>
+      <span class="font-medium text-muted-foreground">{{ t('Релизы на проверке:') }}</span>
       <Button
         v-for="r in activeReleasesWithQa"
         :key="r.id"
@@ -367,7 +363,7 @@ async function returnToWork(item: QaQueueItem): Promise<void> {
       >
         <span class="truncate max-w-52">{{ r.version ? `${r.name} · ${r.version}` : r.name }}</span>
         <DevTag :tone="r.unverifiedCount > 0 ? 'warning' : 'success'" small>
-          {{ r.unverifiedCount > 0 ? `${r.unverifiedCount} QA` : 'проверен' }}
+          {{ r.unverifiedCount > 0 ? `${r.unverifiedCount} QA` : t('проверен') }}
         </DevTag>
       </Button>
     </div>
@@ -377,19 +373,19 @@ async function returnToWork(item: QaQueueItem): Promise<void> {
       <DevSelect
         v-model="scopeProject"
         :options="projectOptions"
-        aria-label="Фильтр по проекту"
+        :aria-label="t('Фильтр по проекту')"
         data-test="qa-filter-project"
         class="h-8 w-auto min-w-40 max-w-60 text-sm"
       />
       <DevSelect
         :model-value="selectedRelease"
         :options="releaseOptions"
-        aria-label="Фильтр по релизу"
+        :aria-label="t('Фильтр по релизу')"
         data-test="qa-filter-release"
         class="h-8 w-auto min-w-44 max-w-64 text-sm"
         @update:model-value="pickRelease"
       />
-      <div class="flex flex-wrap items-center gap-1.5" role="group" aria-label="Фильтр по окружению">
+      <div class="flex flex-wrap items-center gap-1.5" role="group" :aria-label="t('Фильтр по окружению')">
         <Button
           v-for="chip in ENV_CHIPS"
           :key="chip.key"
@@ -414,9 +410,7 @@ async function returnToWork(item: QaQueueItem): Promise<void> {
         class="min-h-7 text-xs"
         data-test="qa-filters-reset"
         @click="resetFilters"
-      >
-        Сбросить
-      </Button>
+      > {{ t('Сбросить') }} </Button>
     </div>
 
     <p
@@ -426,7 +420,7 @@ async function returnToWork(item: QaQueueItem): Promise<void> {
       data-test="qa-error"
     >
       <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button type="button" size="sm" variant="outline" @click="load">Повторить</Button>
+      <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
     </p>
 
     <div
@@ -434,8 +428,7 @@ async function returnToWork(item: QaQueueItem): Promise<void> {
       role="status"
       class="flex items-center justify-center gap-2 rounded-lg border border-border py-10 text-sm text-muted-foreground"
     >
-      <Loader2 class="size-4 animate-spin" /> Загружаем очередь проверки…
-    </div>
+      <Loader2 class="size-4 animate-spin" /> {{ t('Загружаем очередь проверки…') }} </div>
 
     <div
       v-else-if="visibleItems.length === 0"
@@ -443,11 +436,11 @@ async function returnToWork(item: QaQueueItem): Promise<void> {
       data-test="qa-empty"
     >
       <ShieldCheck class="size-7 text-status-success-icon" aria-hidden="true" />
-      <p class="font-medium text-foreground">Нет задач, ожидающих проверки</p>
+      <p class="font-medium text-foreground">{{ t('Нет задач, ожидающих проверки') }}</p>
       <p class="text-xs text-muted-foreground">
-        {{ hasActiveFilter ? 'По выбранным фильтрам очередь пуста.' : 'Все задачи разработки проверены или ещё в работе.' }}
+        {{ hasActiveFilter ? t('По выбранным фильтрам очередь пуста.') : t('Все задачи разработки проверены или ещё в работе.') }}
       </p>
-      <Button v-if="hasActiveFilter" type="button" size="sm" variant="outline" @click="resetFilters">Показать все</Button>
+      <Button v-if="hasActiveFilter" type="button" size="sm" variant="outline" @click="resetFilters">{{ t('Показать все') }}</Button>
     </div>
 
     <ul v-else class="divide-y divide-border rounded-lg border border-border bg-card" data-test="qa-list">
@@ -474,8 +467,8 @@ async function returnToWork(item: QaQueueItem): Promise<void> {
 
           <div class="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-muted-foreground">
             <span v-if="item.projectName">{{ item.projectName }}</span>
-            <span v-if="item.releaseTitle" class="text-foreground/80">Релиз: {{ item.releaseTitle }}</span>
-            <span>{{ item.assignees.length ? item.assignees.map((a) => a.name).join(', ') : 'без исполнителя' }}</span>
+            <span v-if="item.releaseTitle" class="text-foreground/80">{{ t('Релиз:') }} {{ item.releaseTitle }}</span>
+            <span>{{ item.assignees.length ? item.assignees.map((a) => a.name).join(', ') : t('без исполнителя') }}</span>
             <span v-if="item.statusName || item.columnName">{{ item.statusName ?? item.columnName }}</span>
           </div>
         </div>
@@ -493,10 +486,9 @@ async function returnToWork(item: QaQueueItem): Promise<void> {
           <DevTag
             v-if="item.returnCount > 0"
             tone="danger"
-            :title="`Задачу возвращали ${item.returnCount} ${plural(item.returnCount, 'раз', 'раза', 'раз')}`"
+            :title="t('Задачу возвращали {v0} {v1}', { v0: item.returnCount, v1: tp(item.returnCount, ['раз', 'раза', 'раз'], ['time', 'times']) })"
             :data-test="`qa-returns-${item.id}`"
-          >
-            возврат ×{{ item.returnCount }}
+          > {{ t('возврат ×') }}{{ item.returnCount }}
           </DevTag>
 
           <DevTag
@@ -509,7 +501,7 @@ async function returnToWork(item: QaQueueItem): Promise<void> {
 
           <DevTag
             :tone="waitingTone(item)"
-            :title="item.waitingSince ? `На проверке с ${new Date(item.waitingSince).toLocaleString('ru-RU')}` : 'Время ожидания'"
+            :title="item.waitingSince ? t('На проверке с {v0}', { v0: new Date(item.waitingSince).toLocaleString(intlLocale()) }) : t('Время ожидания')"
             :data-test="`qa-wait-${item.id}`"
           >
             <Clock class="mr-0.5 inline size-3" aria-hidden="true" />
@@ -524,27 +516,23 @@ async function returnToWork(item: QaQueueItem): Promise<void> {
             size="sm"
             class="min-h-8 disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
             :disabled="!item.canChange || busyId !== null"
-            :title="item.canChange ? 'Принять задачу и перевести в выполненные' : 'Нет права менять статус этой задачи'"
+            :title="item.canChange ? t('Принять задачу и перевести в выполненные') : t('Нет права менять статус этой задачи')"
             :data-test="`qa-approve-${item.id}`"
             @click="approve(item)"
           >
             <Loader2 v-if="busyId === item.id" class="size-3.5 animate-spin" />
-            <Check v-else class="size-3.5" />
-            Принять
-          </Button>
+            <Check v-else class="size-3.5" /> {{ t('Принять') }} </Button>
           <Button
             type="button"
             size="sm"
             variant="outline"
             class="min-h-8 disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
             :disabled="!item.canChange || busyId !== null"
-            :title="item.canChange ? 'Вернуть задачу в работу с причиной' : 'Нет права менять статус этой задачи'"
+            :title="item.canChange ? t('Вернуть задачу в работу с причиной') : t('Нет права менять статус этой задачи')"
             :data-test="`qa-return-${item.id}`"
             @click="returnToWork(item)"
           >
-            <RotateCcw class="size-3.5" />
-            Вернуть
-          </Button>
+            <RotateCcw class="size-3.5" /> {{ t('Вернуть') }} </Button>
         </div>
       </li>
     </ul>

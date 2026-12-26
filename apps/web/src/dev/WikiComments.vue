@@ -8,6 +8,7 @@ import { api, type WikiComment } from '../api';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/sonner';
 import { ChevronDown, ChevronRight, MessageSquare } from '@/components/icons';
+import { t, intlLocale } from '@/i18n';
 
 /** Тот же потолок, что на сервере (dev/wiki-comments.ts). */
 const MAX_LENGTH = 4000;
@@ -34,7 +35,7 @@ function message(e: unknown, fallback: string): string {
 
 /** «20 нояб. 2026 г., 12:00» — дата всегда с годом. */
 function when(iso: string): string {
-  return new Date(iso).toLocaleString('ru-RU', {
+  return new Date(iso).toLocaleString(intlLocale(), {
     day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
   });
 }
@@ -47,7 +48,7 @@ async function load(pageId: number): Promise<void> {
     // Пока шёл ответ, открыли другую страницу — чужую ленту не показываем.
     if (pageId === props.pageId) comments.value = list;
   } catch (e) {
-    if (pageId === props.pageId) loadError.value = message(e, 'Не удалось загрузить комментарии');
+    if (pageId === props.pageId) loadError.value = message(e, t('Не удалось загрузить комментарии'));
   } finally {
     if (pageId === props.pageId) loading.value = false;
   }
@@ -71,7 +72,7 @@ async function send(): Promise<void> {
     comments.value = [...comments.value, added];
     draft.value = '';
   } catch (e) {
-    toast.error(message(e, 'Не удалось отправить комментарий'));
+    toast.error(message(e, t('Не удалось отправить комментарий')));
   } finally {
     sending.value = false;
   }
@@ -95,7 +96,7 @@ async function saveEdit(): Promise<void> {
     comments.value = comments.value.map((c) => (c.id === id ? saved : c));
     editingId.value = null;
   } catch (e) {
-    toast.error(message(e, 'Не удалось сохранить комментарий'));
+    toast.error(message(e, t('Не удалось сохранить комментарий')));
   } finally {
     saving.value = false;
   }
@@ -107,7 +108,7 @@ async function remove(id: number): Promise<void> {
     await api.boards.deleteWikiComment(id);
     if (pageId === props.pageId) comments.value = comments.value.filter((c) => c.id !== id);
   } catch (e) {
-    toast.error(message(e, 'Не удалось удалить комментарий'));
+    toast.error(message(e, t('Не удалось удалить комментарий')));
   } finally {
     if (pageId === props.pageId) deletingId.value = null;
   }
@@ -115,7 +116,7 @@ async function remove(id: number): Promise<void> {
 
 /** Подпись кнопки для экранного чтеца: у каждого комментария кнопки одинаковые. */
 function label(action: string, c: WikiComment): string {
-  return `${action} комментарий: ${c.authorName}, ${when(c.createdAt)}`;
+  return t('{v0} комментарий: {v1}, {v2}', { v0: action, v1: c.authorName, v2: when(c.createdAt) });
 }
 </script>
 
@@ -132,14 +133,12 @@ function label(action: string, c: WikiComment): string {
       @click="open = !open"
     >
       <component :is="open ? ChevronDown : ChevronRight" class="size-3.5" />
-      <MessageSquare class="size-3.5" />
-      Комментарии
-      <span v-if="comments.length" class="rounded-full bg-muted px-1.5 text-foreground">{{ comments.length }}</span>
-      <span v-else-if="!loading && !loadError" class="font-normal">— можно оставить вопрос или замечание автору</span>
+      <MessageSquare class="size-3.5" /> {{ t('Комментарии') }} <span v-if="comments.length" class="rounded-full bg-muted px-1.5 text-foreground">{{ comments.length }}</span>
+      <span v-else-if="!loading && !loadError" class="font-normal">{{ t('— можно оставить вопрос или замечание автору') }}</span>
     </Button>
 
     <div v-if="open" id="wiki-comments-panel" class="border-t border-border px-3 py-2">
-      <p v-if="loading" class="text-xs text-muted-foreground" role="status">Загружаем…</p>
+      <p v-if="loading" class="text-xs text-muted-foreground" role="status">{{ t('Загружаем…') }}</p>
       <p v-else-if="loadError" class="text-xs text-destructive" role="alert">
         {{ loadError }}
         <Button
@@ -148,16 +147,16 @@ function label(action: string, c: WikiComment): string {
           size="xs"
           class="h-auto border-0 p-0 text-xs font-normal text-destructive underline"
           @click="load(pageId)"
-        >Повторить</Button>
+        >{{ t('Повторить') }}</Button>
       </p>
       <template v-else>
-        <p v-if="!comments.length" class="mb-2 text-xs text-muted-foreground">Комментариев пока нет.</p>
+        <p v-if="!comments.length" class="mb-2 text-xs text-muted-foreground">{{ t('Комментариев пока нет.') }}</p>
         <ul v-else class="mb-2 max-h-[30vh] space-y-2 overflow-y-auto">
           <li v-for="c in comments" :key="c.id" data-test="wiki-comment">
             <div class="flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
               <span class="font-medium text-foreground">{{ c.authorName }}</span>
               <span>{{ when(c.createdAt) }}</span>
-              <span v-if="c.editedAt" :title="`Изменён ${when(c.editedAt)}`">изменён</span>
+              <span v-if="c.editedAt" :title="t('Изменён {v0}', { v0: when(c.editedAt) })">{{ t('изменён') }}</span>
               <template v-if="editingId !== c.id">
                 <Button
                   v-if="c.canEdit"
@@ -165,9 +164,9 @@ function label(action: string, c: WikiComment): string {
                   variant="link"
                   size="xs"
                   class="h-auto border-0 p-0 text-xs font-normal text-muted-foreground underline-offset-2 hover:text-foreground"
-                  :aria-label="label('Изменить', c)"
+                  :aria-label="label(t('Изменить'), c)"
                   @click="startEdit(c)"
-                >Изменить</Button>
+                >{{ t('Изменить') }}</Button>
                 <template v-if="c.canDelete">
                   <Button
                     v-if="deletingId !== c.id"
@@ -175,9 +174,9 @@ function label(action: string, c: WikiComment): string {
                     variant="link"
                     size="xs"
                     class="h-auto border-0 p-0 text-xs font-normal text-muted-foreground underline-offset-2 hover:text-destructive"
-                    :aria-label="label('Удалить', c)"
+                    :aria-label="label(t('Удалить'), c)"
                     @click="deletingId = c.id"
-                  >Удалить</Button>
+                  >{{ t('Удалить') }}</Button>
                   <span v-else class="inline-flex gap-2">
                     <Button
                       type="button"
@@ -185,14 +184,14 @@ function label(action: string, c: WikiComment): string {
                       size="xs"
                       class="h-auto border-0 p-0 text-xs font-normal text-destructive underline"
                       @click="remove(c.id)"
-                    >Да, удалить</Button>
+                    >{{ t('Да, удалить') }}</Button>
                     <Button
                       type="button"
                       variant="link"
                       size="xs"
                       class="h-auto border-0 p-0 text-xs font-normal text-muted-foreground underline"
                       @click="deletingId = null"
-                    >Отмена</Button>
+                    >{{ t('Отмена') }}</Button>
                   </span>
                 </template>
               </template>
@@ -202,15 +201,15 @@ function label(action: string, c: WikiComment): string {
                 v-model="editText"
                 rows="2"
                 :maxlength="MAX_LENGTH"
-                aria-label="Текст комментария"
+                :aria-label="t('Текст комментария')"
                 data-test="wiki-comment-edit"
                 class="w-full rounded-md border border-border bg-background px-2 py-1 text-sm outline-none focus:border-primary"
                 @keydown.ctrl.enter.prevent="saveEdit"
                 @keydown.meta.enter.prevent="saveEdit"
               />
               <div class="flex gap-2">
-                <Button type="button" size="sm" :disabled="!canSave" @click="saveEdit">Сохранить</Button>
-                <Button type="button" size="sm" variant="outline" :disabled="saving" @click="editingId = null">Отмена</Button>
+                <Button type="button" size="sm" :disabled="!canSave" @click="saveEdit">{{ t('Сохранить') }}</Button>
+                <Button type="button" size="sm" variant="outline" :disabled="saving" @click="editingId = null">{{ t('Отмена') }}</Button>
               </div>
             </div>
             <p v-else class="whitespace-pre-wrap break-words">{{ c.text }}</p>
@@ -222,14 +221,14 @@ function label(action: string, c: WikiComment): string {
             v-model="draft"
             rows="2"
             :maxlength="MAX_LENGTH"
-            placeholder="Вопрос или замечание к странице"
-            aria-label="Новый комментарий"
+            :placeholder="t('Вопрос или замечание к странице')"
+            :aria-label="t('Новый комментарий')"
             data-test="wiki-comment-new"
             class="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1 text-sm outline-none focus:border-primary"
             @keydown.ctrl.enter.prevent="send"
             @keydown.meta.enter.prevent="send"
           />
-          <Button type="button" size="sm" :disabled="!canSend" @click="send">Отправить</Button>
+          <Button type="button" size="sm" :disabled="!canSend" @click="send">{{ t('Отправить') }}</Button>
         </div>
       </template>
     </div>

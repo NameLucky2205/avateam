@@ -12,6 +12,7 @@ import { cumulativeFlow } from './dev/cumulative-flow.js';
 import { assertBoardManage } from './dev/boards.js';
 import { applyStatusReconciliation, previewStatusReconciliation, rollbackStatusReconciliation } from './dev/status-reconcile.js';
 import { boardStaleRouter } from './routes/board-stale-routes.js';
+import { t } from '@avateam/shared';
 
 export const taskSettingsRouter: express.Router = express.Router();
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) =>
@@ -26,10 +27,10 @@ taskSettingsRouter.put('/tasks/completion-policies/:scope/:key', admin, wrap(asy
   const scope = z.enum(['types', 'projects']).parse(req.params.scope);
   const key = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/).parse(req.params.key);
   if (scope === 'types') {
-    if (!(await getObjectTypeByKey(key))) return res.status(404).json({ error: 'Тип не найден' });
+    if (!(await getObjectTypeByKey(key))) return res.status(404).json({ error: t('Тип не найден') });
   } else {
     const record = await getRecord(id(key), viewerOf(req));
-    if (record?.objectTypeKey !== 'project') return res.status(404).json({ error: 'Проект не найден' });
+    if (record?.objectTypeKey !== 'project') return res.status(404).json({ error: t('Проект не найден') });
   }
   res.json(await saveCompletionPolicy(await accountId(), scope, key, completionPolicySchema.nullable().parse(req.body)));
 }));

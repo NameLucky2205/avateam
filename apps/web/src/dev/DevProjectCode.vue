@@ -15,6 +15,7 @@ import {
   CODE_MODE_OPTIONS, PROJECT_KIND_OPTIONS, childProjects, emptyCodeText, formProblem, normalizeTaskKey, parentOptions,
   payloadOf, sameInput, taskKeyProblem, toInput, type ProjectNode,
 } from './project-code';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   repositories: ProjectAnalyticsDetail['repositories'];
@@ -60,10 +61,10 @@ async function syncIssues(): Promise<void> {
   syncResult.value = null;
   try {
     syncResult.value = await api.boards.syncProjectIssues(props.projectId);
-    toast.success(`Задачи GitLab: ${syncResult.value.total}, новых ${syncResult.value.created}`);
+    toast.success(t('Задачи GitLab: {v0}, новых {v1}', { v0: syncResult.value.total, v1: syncResult.value.created }));
     emit('saved');
   } catch (e) {
-    toast.error(e instanceof Error && e.message ? e.message : 'Не удалось перенести задачи из GitLab');
+    toast.error(e instanceof Error && e.message ? e.message : t('Не удалось перенести задачи из GitLab'));
   } finally {
     syncing.value = false;
   }
@@ -115,19 +116,19 @@ const parent = computed<number | ''>({
   set: (value) => { form.value.parentId = value === '' ? null : Number(value); },
 });
 const kindSelectOptions: ReadonlyArray<{ value: ProjectKind | ''; label: string }> = [
-  { value: '', label: 'Не указано' },
-  ...PROJECT_KIND_OPTIONS.map((o) => ({ value: o.value, label: o.label })),
+  { value: '', label: t('Не указано') },
+  ...PROJECT_KIND_OPTIONS.map((o) => ({ value: o.value, label: t(o.label) })),
 ];
 const parentSelectOptions = computed<Array<{ value: number | ''; label: string }>>(() => {
-  const list: Array<{ value: number | ''; label: string }> = [{ value: '', label: 'Ни в какой — верхний уровень' }];
+  const list: Array<{ value: number | ''; label: string }> = [{ value: '', label: t('Ни в какой — верхний уровень') }];
   if (unlistedParent.value && form.value.parentId != null) {
-    list.push({ value: form.value.parentId, label: `Проект № ${form.value.parentId} (без задач)` });
+    list.push({ value: form.value.parentId, label: t('Проект № {v0} (без задач)', { v0: form.value.parentId }) });
   }
   for (const p of parents.value) list.push({ value: p.projectId, label: p.name });
   return list;
 });
 const codeModeSelectOptions: ReadonlyArray<{ value: ProjectCodeMode | ''; label: string }> =
-  CODE_MODE_OPTIONS.map((o) => ({ value: o.value, label: o.label }));
+  CODE_MODE_OPTIONS.map((o) => ({ value: o.value, label: t(o.label) }));
 const problem = computed(() => formProblem(form.value));
 const dirty = computed(() => !!settings.value && !sameInput(payloadOf(form.value), toInput(settings.value)));
 /** Кто начнёт или перестанет брать схему выкладки продукта после сохранения (GitLab #386). */
@@ -159,10 +160,10 @@ async function save(): Promise<void> {
     const result = await api.boards.saveProjectCode(props.projectId, payloadOf(form.value));
     settings.value = result;
     form.value = toInput(result);
-    toast.success(props.part === 'about' ? 'Настройки проекта сохранены' : 'Настройки кода проекта сохранены');
+    toast.success(props.part === 'about' ? t('Настройки проекта сохранены') : t('Настройки кода проекта сохранены'));
     emit('saved');
   } catch (e) {
-    toast.error(e instanceof Error && e.message ? e.message : 'Не удалось сохранить настройки кода');
+    toast.error(e instanceof Error && e.message ? e.message : t('Не удалось сохранить настройки кода'));
   } finally {
     saving.value = false;
   }
@@ -196,32 +197,32 @@ const nothing = computed(() => !visible.value.length && !declaredOnly.value.leng
       class="space-y-2 rounded-md border border-border bg-muted/25 p-2.5"
       @submit.prevent="save"
     >
-      <h3 v-if="!part" class="font-medium">Тип проекта и код</h3>
+      <h3 v-if="!part" class="font-medium">{{ t('Тип проекта и код') }}</h3>
       <template v-if="part !== 'code'">
       <div class="flex items-center gap-2">
-        <label for="project-kind-select" class="w-20 shrink-0 text-muted-foreground">Тип</label>
+        <label for="project-kind-select" class="w-20 shrink-0 text-muted-foreground">{{ t('Тип') }}</label>
         <DevSelect
           id="project-kind-select"
           v-model="kind"
           :options="kindSelectOptions"
           data-test="project-kind"
-          aria-label="Тип проекта"
+          :aria-label="t('Тип проекта')"
           class="h-7 min-w-0 flex-1 border-control bg-background px-2 text-xs shadow-none"
           :disabled="!settings.canManage"
-          :title="PROJECT_KIND_OPTIONS.find((o) => o.value === form.kind)?.hint"
+          :title="PROJECT_KIND_OPTIONS.find((o) => o.value === form.kind)?.hint ? t(PROJECT_KIND_OPTIONS.find((o) => o.value === form.kind)!.hint) : undefined"
         />
       </div>
       <div class="flex items-center gap-2">
-        <label for="project-parent-select" class="w-20 shrink-0 text-muted-foreground">Входит в</label>
+        <label for="project-parent-select" class="w-20 shrink-0 text-muted-foreground">{{ t('Входит в') }}</label>
         <DevSelect
           id="project-parent-select"
           v-model="parent"
           :options="parentSelectOptions"
           data-test="project-parent"
-          aria-label="Родительский проект"
+          :aria-label="t('Родительский проект')"
           class="h-7 min-w-0 flex-1 border-control bg-background px-2 text-xs shadow-none"
           :disabled="!settings.canManage"
-          title="Продукт или проект, частью которого является этот: например, пилот у заказчика входит в продукт"
+          :title="t('Продукт или проект, частью которого является этот: например, пилот у заказчика входит в продукт')"
         />
       </div>
       <div v-if="form.isProductRoot !== undefined && (form.isProductRoot || form.parentId === null)" class="pl-[5.5rem]">
@@ -232,20 +233,17 @@ const nothing = computed(() => !visible.value.length && !declaredOnly.value.leng
             data-test="project-product-root"
             @update:model-value="form.isProductRoot = $event === true"
           />
-          <span>Сам продукт</span>
+          <span>{{ t('Сам продукт') }}</span>
         </label>
-        <p class="text-xs text-muted-foreground">Верхний проект, который выпускает релизы: в них входят задачи всех проектов в его составе. Нужен ответственный — его назначают в «Команде и ролях».</p>
-        <p v-if="settings.isProductRoot && settings.productGaps?.length" data-test="project-product-gaps" class="text-xs text-status-warning-fg">
-          Не хватает: {{ settings.productGaps.join(', ') }}. Пока этого нет, новый релиз не завести.
-        </p>
+        <p class="text-xs text-muted-foreground">{{ t('Верхний проект, который выпускает релизы: в них входят задачи всех проектов в его составе. Нужен ответственный — его назначают в «Команде и ролях».') }}</p>
+        <p v-if="settings.isProductRoot && settings.productGaps?.length" data-test="project-product-gaps" class="text-xs text-status-warning-fg"> {{ t('Не хватает:') }} {{ settings.productGaps.join(', ') }}{{ t('. Пока этого нет, новый релиз не завести.') }} </p>
       </div>
       <p v-if="impact" data-test="project-scheme-impact" class="pl-[5.5rem] text-xs text-status-warning-fg">{{ impact }}</p>
-      <p v-if="children.length" data-test="project-children" class="pl-[5.5rem] text-xs text-muted-foreground">
-        Вложенные проекты: {{ children.map((c) => c.name).join(', ') }}
+      <p v-if="children.length" data-test="project-children" class="pl-[5.5rem] text-xs text-muted-foreground"> {{ t('Вложенные проекты:') }} {{ children.map((c) => c.name).join(', ') }}
       </p>
       <div class="flex flex-wrap items-center gap-2">
         <label class="flex min-w-0 flex-1 items-center gap-2">
-          <span class="w-20 shrink-0 text-muted-foreground">Ключ задач</span>
+          <span class="w-20 shrink-0 text-muted-foreground">{{ t('Ключ задач') }}</span>
           <input
             v-model="taskKey"
             data-test="project-task-key"
@@ -265,27 +263,25 @@ const nothing = computed(() => !visible.value.length && !declaredOnly.value.leng
           data-test="project-task-key-suggest"
           class="h-auto min-h-6 rounded px-2 py-1 text-xs font-normal text-muted-foreground shadow-none hover:bg-muted hover:text-foreground"
           @click="taskKey = settings.suggestedTaskKey ?? ''"
-        >Взять {{ settings.suggestedTaskKey }}</Button>
-        <span class="w-full pl-[5.5rem] text-xs text-muted-foreground" data-test="project-task-key-hint">
-          Задачи проекта: {{ keyExample }}. Старые ссылки AVA-… продолжают работать.
-        </span>
+        >{{ t('Взять') }} {{ settings.suggestedTaskKey }}</Button>
+        <span class="w-full pl-[5.5rem] text-xs text-muted-foreground" data-test="project-task-key-hint"> {{ t('Задачи проекта:') }} {{ keyExample }}{{ t('. Старые ссылки AVA-… продолжают работать.') }} </span>
       </div>
       </template>
       <template v-if="part !== 'about'">
       <div class="flex items-center gap-2">
-        <label for="project-code-mode-select" class="w-20 shrink-0 text-muted-foreground">Где код</label>
+        <label for="project-code-mode-select" class="w-20 shrink-0 text-muted-foreground">{{ t('Где код') }}</label>
         <DevSelect
           id="project-code-mode-select"
           v-model="mode"
           :options="codeModeSelectOptions"
           data-test="project-code-mode"
-          aria-label="Где хранится код проекта"
+          :aria-label="t('Где хранится код проекта')"
           class="h-7 min-w-0 flex-1 border-control bg-background px-2 text-xs shadow-none"
           :disabled="!settings.canManage"
         />
       </div>
       <fieldset v-if="showRepos && settings.repoOptions.length" class="space-y-1" data-test="project-repo-options">
-        <legend class="text-muted-foreground">Репозитории проекта</legend>
+        <legend class="text-muted-foreground">{{ t('Репозитории проекта') }}</legend>
         <label v-for="repo in settings.repoOptions" :key="repo.id" class="flex cursor-pointer items-center gap-1.5">
           <Checkbox
             :model-value="form.repoIds.includes(repo.id)"
@@ -295,9 +291,7 @@ const nothing = computed(() => !visible.value.length && !declaredOnly.value.leng
           <span class="min-w-0 break-all">{{ repo.name }}</span>
         </label>
       </fieldset>
-      <p v-else-if="form.codeMode === 'gitlab'" class="text-muted-foreground">
-        В аккаунте нет настроенных репозиториев — их добавляет администратор в настройках Git.
-      </p>
+      <p v-else-if="form.codeMode === 'gitlab'" class="text-muted-foreground"> {{ t('В аккаунте нет настроенных репозиториев — их добавляет администратор в настройках Git.') }} </p>
       <div v-if="showRepos && settings.canManage && settings.repos.length" class="space-y-1 rounded-md border border-dashed border-border p-2" data-test="project-issue-sync">
         <div class="flex flex-wrap items-center gap-2">
           <Button
@@ -307,19 +301,17 @@ const nothing = computed(() => !visible.value.length && !declaredOnly.value.leng
             data-test="project-issue-sync-run"
             class="h-7 rounded-md px-2.5 text-xs font-normal shadow-none disabled:pointer-events-auto"
             :disabled="!canSyncIssues || syncing"
-            :title="dirty ? 'Сначала сохраните настройки' : 'Открытые задачи GitLab из отмеченных репозиториев появятся на доске проекта. Повторный запуск дублей не создаёт.'"
+            :title="dirty ? t('Сначала сохраните настройки') : t('Открытые задачи GitLab из отмеченных репозиториев появятся на доске проекта. Повторный запуск дублей не создаёт.')"
             @click="syncIssues"
-          >{{ syncing ? 'Переношу задачи…' : 'Завести задачи из GitLab' }}</Button>
-          <span class="text-muted-foreground">Новые задачи из этих репозиториев попадают в проект сами.</span>
+          >{{ syncing ? t('Переношу задачи…') : t('Завести задачи из GitLab') }}</Button>
+          <span class="text-muted-foreground">{{ t('Новые задачи из этих репозиториев попадают в проект сами.') }}</span>
         </div>
-        <p v-if="syncResult" class="text-muted-foreground" data-test="project-issue-sync-result">
-          Задач в GitLab: {{ syncResult.total }} · новых в ERP: {{ syncResult.created }} · уже были: {{ syncResult.updated }}
-          · поставлено на доску: {{ syncResult.placed }}<template v-if="syncResult.skipped"> · пропущено: {{ syncResult.skipped }}</template>
-          <span v-if="syncResult.errors.length" class="text-destructive"> · с ошибкой: {{ syncResult.errors.length }} ({{ syncResult.errors.slice(0, 3).map((e) => e.issue).join(', ') }})</span>
+        <p v-if="syncResult" class="text-muted-foreground" data-test="project-issue-sync-result"> {{ t('Задач в GitLab:') }} {{ syncResult.total }} {{ t('· новых в ERP:') }} {{ syncResult.created }} {{ t('· уже были:') }} {{ syncResult.updated }} {{ t('· поставлено на доску:') }} {{ syncResult.placed }}<template v-if="syncResult.skipped"> {{ t('· пропущено:') }} {{ syncResult.skipped }}</template>
+          <span v-if="syncResult.errors.length" class="text-destructive"> {{ t('· с ошибкой:') }} {{ syncResult.errors.length }} ({{ syncResult.errors.slice(0, 3).map((e) => e.issue).join(', ') }})</span>
         </p>
       </div>
       <label v-if="showExternal" class="flex items-center gap-2">
-        <span class="w-20 shrink-0 text-muted-foreground">Ссылка</span>
+        <span class="w-20 shrink-0 text-muted-foreground">{{ t('Ссылка') }}</span>
         <input
           v-model="form.externalUrl"
           type="url"
@@ -339,9 +331,9 @@ const nothing = computed(() => !visible.value.length && !declaredOnly.value.leng
           data-test="project-code-save"
           class="h-7 rounded-md px-3 text-xs"
           :disabled="!dirty || !!problem || saving"
-        >{{ saving ? 'Сохраняю…' : 'Сохранить' }}</Button>
+        >{{ saving ? t('Сохраняю…') : t('Сохранить') }}</Button>
       </div>
-      <p v-else class="text-muted-foreground">Менять может тот, кто вправе править проект.</p>
+      <p v-else class="text-muted-foreground">{{ t('Менять может тот, кто вправе править проект.') }}</p>
     </form>
 
     <!-- Схема опирается на сохранённые репозитории: сменили их — форма перечитывается. -->
@@ -352,33 +344,33 @@ const nothing = computed(() => !visible.value.length && !declaredOnly.value.leng
     />
 
     <template v-if="part !== 'about'">
-    <h3 class="font-medium">Репозитории проекта</h3>
+    <h3 class="font-medium">{{ t('Репозитории проекта') }}</h3>
     <p v-if="nothing" class="text-muted-foreground" data-test="project-code-empty">{{ emptyCodeText(settings?.codeMode) }}</p>
     <p v-if="externalLink" data-test="project-external-link">
-      <span class="text-muted-foreground">Внешний репозиторий: </span>
+      <span class="text-muted-foreground">{{ t('Внешний репозиторий:') }} </span>
       <a :href="externalLink" target="_blank" rel="noopener noreferrer" class="break-all font-medium text-primary hover:underline">{{ externalLink }}</a>
     </p>
     <div v-for="repo in declaredOnly" :key="repo.url" class="space-y-1 border-b border-border pb-3 last:border-0" data-test="project-declared-repo">
       <a :href="repo.url" target="_blank" rel="noopener noreferrer" class="break-all font-medium text-primary hover:underline">
         {{ repo.name }}
       </a>
-      <p class="text-muted-foreground">Связей задач с коммитами и MR пока нет.</p>
+      <p class="text-muted-foreground">{{ t('Связей задач с коммитами и MR пока нет.') }}</p>
     </div>
     <div v-for="repo in visible" :key="repo.url" class="space-y-2 border-b border-border pb-3 last:border-0">
       <a :href="repo.url" target="_blank" rel="noopener noreferrer" class="break-all font-medium text-primary hover:underline">
         {{ repo.name }}
       </a>
       <template v-if="repo.latest.length">
-        <h4 class="text-muted-foreground">Последние коммиты и MR</h4>
+        <h4 class="text-muted-foreground">{{ t('Последние коммиты и MR') }}</h4>
         <ul class="space-y-1">
           <li v-for="link in repo.latest" :key="link.url">
             <a :href="link.url" target="_blank" rel="noopener noreferrer" class="break-all text-primary hover:underline">
-              {{ link.kind === 'mr' ? 'MR' : 'Коммит' }} <span class="font-mono">{{ link.ref }}</span>
+              {{ link.kind === 'mr' ? 'MR' : t('Коммит') }} <span class="font-mono">{{ link.ref }}</span>
             </a>
           </li>
         </ul>
       </template>
-      <p v-else class="text-muted-foreground">Нет доступных коммитов и MR.</p>
+      <p v-else class="text-muted-foreground">{{ t('Нет доступных коммитов и MR.') }}</p>
     </div>
     </template>
   </section>

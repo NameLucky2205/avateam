@@ -6,6 +6,7 @@ import CompletionBurst from './CompletionBurst.vue';
 import {
   priorityOf, priorityDef, tagsOf, tagColor, isFavorite, isSomeday, checklistProgress, type TaskRow,
 } from './task-meta';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   task: TaskRow;
@@ -63,7 +64,7 @@ const hasMeta = computed(
   <div
     role="button"
     tabindex="0"
-    :aria-label="task.title || '(без названия)'"
+    :aria-label="task.title || t('(без названия)')"
     class="group relative flex cursor-pointer items-start gap-3 rounded-lg py-2.5 pr-2 transition-colors outline-none focus-visible:focus-ring"
     :class="[
       active ? 'bg-primary/10 ring-1 ring-inset ring-primary/30' : 'hover:bg-row-hover',
@@ -92,8 +93,8 @@ const hasMeta = computed(
           ? 'border-primary bg-primary enabled:aria-[pressed=true]:border-primary enabled:aria-[pressed=true]:bg-primary enabled:aria-[pressed=true]:text-primary-foreground enabled:aria-[pressed=true]:hover:bg-primary-hover'
           : 'border-control hover:border-primary hover:bg-primary/5'"
         :aria-pressed="done"
-        :aria-label="done ? 'Вернуть в работу' : 'Выполнить'"
-        :title="done ? 'Вернуть в работу' : 'Выполнить'"
+        :aria-label="done ? t('Вернуть в работу') : t('Выполнить')"
+        :title="done ? t('Вернуть в работу') : t('Выполнить')"
         @click.stop="onCheck"
       >
         <Check
@@ -116,7 +117,7 @@ const hasMeta = computed(
         :class="done ? 'text-muted-foreground line-through' : 'text-foreground hover:text-primary'"
         :title="(task.title ?? '').length > 120 ? task.title : undefined"
         @click.stop="emit('open')"
-      ><span class="line-clamp-3">{{ task.title || '(без названия)' }}</span></Button>
+      ><span class="line-clamp-3">{{ task.title || t('(без названия)') }}</span></Button>
 
       <div v-if="hasMeta" class="mt-1 flex flex-wrap items-center gap-1.5">
         <span
@@ -132,7 +133,7 @@ const hasMeta = computed(
           v-if="prio && !done"
           class="inline-flex items-center gap-0.5 text-xs font-medium"
           :class="prio.text"
-          :title="`Приоритет: ${prio.label.toLowerCase()}`"
+          :title="t('Приоритет: {v0}', { v0: prio.label.toLowerCase() })"
         ><Flag class="size-3" /> {{ prio.label }}</span>
         <span
           v-for="t in tags" :key="t"
@@ -150,7 +151,7 @@ const hasMeta = computed(
           v-if="checklist"
           class="inline-flex items-center gap-1 text-xs"
           :class="checklist.done === checklist.total ? 'text-status-success-fg' : 'text-muted-foreground'"
-          :title="`Чек-лист: ${checklist.done} из ${checklist.total}`"
+          :title="t('Чек-лист: {v0} из {v1}', { v0: checklist.done, v1: checklist.total })"
         >
           <ListChecks class="size-3" /> {{ checklist.done }}/{{ checklist.total }}
         </span>
@@ -167,7 +168,7 @@ const hasMeta = computed(
             :title="assignees.map((a) => a.name).join(', ')"
           >+{{ assignees.length - 1 }}</span>
         </span>
-        <span v-else class="text-xs text-muted-foreground">без исполнителя</span>
+        <span v-else class="text-xs text-muted-foreground">{{ t('без исполнителя') }}</span>
       </div>
     </div>
 
@@ -182,8 +183,8 @@ const hasMeta = computed(
         variant="ghost"
         size="icon-xs"
         class="text-muted-foreground hover:text-foreground"
-        title="Перенести на завтра"
-        aria-label="Перенести на завтра"
+        :title="t('Перенести на завтра')"
+        :aria-label="t('Перенести на завтра')"
         @click.stop="emit('snooze')"
       ><CornerUpRight class="size-4" /></Button>
       <Button
@@ -193,8 +194,8 @@ const hasMeta = computed(
         size="icon-xs"
         :selected="someday"
         :class="someday ? '' : 'text-muted-foreground hover:text-foreground'"
-        :title="someday ? 'Вернуть из «Когда-нибудь»' : 'Отложить в «Когда-нибудь»'"
-        :aria-label="someday ? 'Вернуть из «Когда-нибудь»' : 'Отложить в «Когда-нибудь»'"
+        :title="someday ? t('Вернуть из «Когда-нибудь»') : t('Отложить в «Когда-нибудь»')"
+        :aria-label="someday ? t('Вернуть из «Когда-нибудь»') : t('Отложить в «Когда-нибудь»')"
         :aria-pressed="someday"
         @click.stop="emit('someday')"
       ><Clock class="size-4" /></Button>
@@ -203,8 +204,8 @@ const hasMeta = computed(
         variant="ghost"
         size="icon-xs"
         :class="starred ? 'text-status-warning-icon enabled:aria-[pressed=true]:border-transparent enabled:aria-[pressed=true]:bg-transparent enabled:aria-[pressed=true]:text-status-warning-icon enabled:aria-[pressed=true]:hover:bg-surface-hover' : 'text-muted-foreground hover:text-foreground'"
-        :title="starred ? 'Убрать из избранного' : 'В избранное'"
-        :aria-label="starred ? 'Убрать из избранного' : 'В избранное'"
+        :title="starred ? t('Убрать из избранного') : t('В избранное')"
+        :aria-label="starred ? t('Убрать из избранного') : t('В избранное')"
         :aria-pressed="starred"
         @click.stop="emit('star')"
       ><Star class="size-4" :fill="starred ? 'currentColor' : 'none'" /></Button>

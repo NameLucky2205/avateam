@@ -18,6 +18,7 @@ import {
 import { nextStepBase, nextStepBody, nextStepError, nextStepLabel, nextStepOverdue, tomorrowInput } from './next-step';
 import { useNextSteps } from './use-next-steps';
 import { conversionRequest } from './conversion-request';
+import { t } from '@/i18n';
 
 const props = defineProps<{ messages: MailMessageDetail[]; ownEmails: string[] }>();
 const emit = defineEmits<{ created: [recordId: number]; 'open-record': [recordId: number] }>();
@@ -70,7 +71,7 @@ watch([() => props.messages[0]?.threadId, ids] as const, ([thread, current], [pr
   if (thread === previous) {
     const baseId = attempt?.messageId ?? prior[0];
     if (baseId != null && current.includes(baseId)) return;
-    if (attempt) toast.error('Исходное письмо больше не в переписке. Проверьте, сохранилась ли задача.');
+    if (attempt) toast.error(t('Исходное письмо больше не в переписке. Проверьте, сохранилась ли задача.'));
   }
   formVersion++;
   close();
@@ -95,13 +96,13 @@ async function save(): Promise<void> {
       dueAt: form.dueDate === attempt.dueDate ? attempt.body.dueAt : draft.dueAt,
     });
     if (version !== formVersion) return;
-    toast.success(`Следующий шаг записан: задача «${result.title}»`);
+    toast.success(t('Следующий шаг записан: задача «{v0}»', { v0: result.title }));
     close();
     await reload();
     if (version === formVersion) emit('created', result.recordId);
   } catch (e) {
     if (version !== formVersion) return;
-    toast.error(e instanceof Error ? e.message : 'Не удалось записать следующий шаг');
+    toast.error(e instanceof Error ? e.message : t('Не удалось записать следующий шаг'));
   } finally {
     if (version === formVersion) busy.value = false;
   }
@@ -114,42 +115,42 @@ async function save(): Promise<void> {
       v-for="step in waiting" :key="step.recordId" type="button" variant="ghost" size="xs"
       class="h-auto max-w-full min-w-0 rounded-full px-2 py-0.5 text-left text-xs whitespace-normal hover:underline"
       :class="nextStepOverdue(step) ? 'bg-[var(--tone-danger-bg)] text-[var(--tone-danger-fg)] hover:bg-[var(--tone-danger-bg)]' : 'bg-status-warning-bg text-status-warning-fg hover:bg-status-warning-bg'"
-      :title="nextStepOverdue(step) ? 'Срок прошёл. Открыть задачу' : 'Открыть задачу'"
+      :title="nextStepOverdue(step) ? t('Срок прошёл. Открыть задачу') : t('Открыть задачу')"
       :data-test="`next-step-waiting-${step.recordId}`" @click="emit('open-record', step.recordId)"
     >{{ nextStepLabel(step) }}</Button>
     <Button
       type="button" variant="outline" size="xs" class="text-primary"
       :disabled="busy" :aria-expanded="open" aria-controls="next-step-form" data-test="next-step-toggle" @click="show"
-    >Следующий шаг</Button>
+    >{{ t('Следующий шаг') }}</Button>
   </div>
   <form v-if="open" id="next-step-form" class="mt-2 flex flex-wrap items-end gap-2 rounded-lg border border-border bg-muted/30 p-2 text-xs" data-test="next-step-form" @submit.prevent="save">
     <label class="flex min-w-48 flex-1 flex-col gap-1">
-      <span class="text-muted-foreground">Что сделать</span>
-      <input v-model="form.title" :disabled="busy" class="h-8 rounded-md border border-input bg-background px-2 text-sm" maxlength="300" placeholder="Отправить КП" data-test="next-step-title" autofocus />
+      <span class="text-muted-foreground">{{ t('Что сделать') }}</span>
+      <input v-model="form.title" :disabled="busy" class="h-8 rounded-md border border-input bg-background px-2 text-sm" maxlength="300" :placeholder="t('Отправить КП')" data-test="next-step-title" autofocus />
     </label>
     <label class="flex flex-col gap-1">
-      <span class="text-muted-foreground">Срок</span>
+      <span class="text-muted-foreground">{{ t('Срок') }}</span>
       <input v-model="form.dueDate" :disabled="busy" type="date" class="h-8 rounded-md border border-input bg-background px-2 text-sm" data-test="next-step-due" />
     </label>
     <div class="flex flex-col gap-1">
-      <span class="text-muted-foreground">Исполнитель</span>
+      <span class="text-muted-foreground">{{ t('Исполнитель') }}</span>
       <Select
         :model-value="form.assigneeId != null ? String(form.assigneeId) : undefined"
         :disabled="busy"
         @update:model-value="onAssigneeChange"
       >
-        <SelectTrigger class="h-8 min-w-36" aria-label="Исполнитель" data-test="next-step-assignee">
-          <SelectValue placeholder="Исполнитель" />
+        <SelectTrigger class="h-8 min-w-36" :aria-label="t('Исполнитель')" data-test="next-step-assignee">
+          <SelectValue :placeholder="t('Исполнитель')" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem v-if="currentUser && !users.some((u) => u.id === currentUser!.id)" :value="String(currentUser.id)">Я</SelectItem>
+          <SelectItem v-if="currentUser && !users.some((u) => u.id === currentUser!.id)" :value="String(currentUser.id)">{{ t('Я') }}</SelectItem>
           <SelectItem v-for="u in assignableUsers" :key="u.id" :value="String(u.id)">{{ u.name }}</SelectItem>
         </SelectContent>
       </Select>
     </div>
     <Button type="submit" variant="default" size="sm" :disabled="busy || error != null" :title="error ?? undefined" data-test="next-step-save">
-      {{ busy ? 'Записываем…' : 'Записать' }}
+      {{ busy ? t('Записываем…') : t('Записать') }}
     </Button>
-    <Button type="button" variant="ghost" size="sm" :disabled="busy" class="text-muted-foreground hover:text-foreground" @click="close">Отмена</Button>
+    <Button type="button" variant="ghost" size="sm" :disabled="busy" class="text-muted-foreground hover:text-foreground" @click="close">{{ t('Отмена') }}</Button>
   </form>
 </template>

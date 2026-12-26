@@ -11,6 +11,7 @@ import CounterpartyPicker from '../records/CounterpartyPicker.vue';
 import { recordPath } from '../records/record-link';
 import { avatarColor, initials } from './board-avatars';
 import { projectKindLabel, toInput, type ProjectNode } from './project-code';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   projectId: number;
@@ -49,8 +50,8 @@ const draftCustomerId = ref<number | null>(null);
 const draftCustomerTitle = ref<string | null>(null);
 const initialCustomerId = ref<number | null>(null);
 const problem = computed(() => {
-  if (draftSummary.value.trim().length > SUMMARY_MAX) return `Описание не длиннее ${SUMMARY_MAX} знаков`;
-  if (draftCustomerId.value == null && draftCustomer.value.trim().length > CUSTOMER_MAX) return `Заказчик не длиннее ${CUSTOMER_MAX} знаков`;
+  if (draftSummary.value.trim().length > SUMMARY_MAX) return t('Описание не длиннее {v0} знаков', { v0: SUMMARY_MAX });
+  if (draftCustomerId.value == null && draftCustomer.value.trim().length > CUSTOMER_MAX) return t('Заказчик не длиннее {v0} знаков', { v0: CUSTOMER_MAX });
   return '';
 });
 
@@ -64,7 +65,7 @@ async function startEdit(): Promise<void> {
     // Право менять проект знает сервер: спрашиваем его, а не гадаем по роли.
     const settings = await api.boards.projectCode(props.projectId);
     if (!settings.canManage) {
-      toast.error('Нет права менять этот проект');
+      toast.error(t('Нет права менять этот проект'));
       return;
     }
     draftSummary.value = settings.summary ?? '';
@@ -75,7 +76,7 @@ async function startEdit(): Promise<void> {
     base.value = settings;
     editing.value = true;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось открыть настройки проекта');
+    toast.error(e instanceof Error ? e.message : t('Не удалось открыть настройки проекта'));
   } finally {
     opening.value = false;
   }
@@ -98,16 +99,16 @@ async function onLogoPicked(event: Event): Promise<void> {
   const file = input.files?.[0];
   input.value = '';
   if (!file || logoBusy.value) return;
-  if (file.size > LOGO_MAX_BYTES) { toast.error('Логотип должен быть не больше 5 МБ'); return; }
+  if (file.size > LOGO_MAX_BYTES) { toast.error(t('Логотип должен быть не больше 5 МБ')); return; }
   logoBusy.value = true;
   try {
     const saved = await api.boards.uploadProjectLogo(props.projectId, file);
     logoBroken.value = false;
     logoOverride.value = saved.logoUrl;
-    toast.success('Логотип проекта сохранён');
+    toast.success(t('Логотип проекта сохранён'));
     emit('saved');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось загрузить логотип');
+    toast.error(e instanceof Error ? e.message : t('Не удалось загрузить логотип'));
   } finally {
     logoBusy.value = false;
   }
@@ -118,10 +119,10 @@ async function removeLogo(): Promise<void> {
   try {
     await api.boards.removeProjectLogo(props.projectId);
     logoOverride.value = null;
-    toast.success('Логотип убран');
+    toast.success(t('Логотип убран'));
     emit('saved');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось убрать логотип');
+    toast.error(e instanceof Error ? e.message : t('Не удалось убрать логотип'));
   } finally {
     logoBusy.value = false;
   }
@@ -139,10 +140,10 @@ async function save(): Promise<void> {
       ...(customerChanged ? { customerId: draftCustomerId.value } : {}),
     });
     editing.value = false;
-    toast.success('Описание проекта сохранено');
+    toast.success(t('Описание проекта сохранено'));
     emit('saved');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить описание проекта');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить описание проекта'));
   } finally {
     saving.value = false;
   }
@@ -176,20 +177,20 @@ async function save(): Promise<void> {
         <span
           v-if="code?.isProductRoot" data-test="project-header-product"
           class="rounded border border-border/70 bg-muted/50 px-1.5 py-px font-medium"
-          title="Проект отмечен как сам продукт: он выпускает релизы"
-        >продукт</span>
+          :title="t('Проект отмечен как сам продукт: он выпускает релизы')"
+        >{{ t('продукт') }}</span>
         <span
           v-if="code?.taskKey" data-test="project-header-key"
           class="rounded border border-border/70 bg-muted/50 px-1.5 py-px font-mono text-muted-foreground"
-          :title="`Задачи проекта: ${code.taskKey}-номер`"
+          :title="t('Задачи проекта: {v0}-номер', { v0: code.taskKey })"
         >{{ code.taskKey }}</span>
-        <span v-if="parentName" data-test="project-header-parent" class="text-muted-foreground">в составе «{{ parentName }}»</span>
-        <span v-if="productName" data-test="project-header-in-product" class="text-muted-foreground">продукт «{{ productName }}»</span>
-        <span v-if="customerRecord" data-test="project-header-customer" class="text-muted-foreground">заказчик: <a
+        <span v-if="parentName" data-test="project-header-parent" class="text-muted-foreground">{{ t('в составе «') }}{{ parentName }}»</span>
+        <span v-if="productName" data-test="project-header-in-product" class="text-muted-foreground">{{ t('продукт «') }}{{ productName }}»</span>
+        <span v-if="customerRecord" data-test="project-header-customer" class="text-muted-foreground">{{ t('заказчик:') }} <a
           :href="recordPath(customerRecord.id)" target="_blank" rel="noopener noreferrer"
           data-test="project-header-customer-link" class="font-medium text-primary hover:underline"
         >{{ customerRecord.title }}</a></span>
-        <span v-else-if="customer" data-test="project-header-customer" class="text-muted-foreground">заказчик: {{ customer }}</span>
+        <span v-else-if="customer" data-test="project-header-customer" class="text-muted-foreground">{{ t('заказчик:') }} {{ customer }}</span>
         <Button
           v-if="!editing"
           type="button"
@@ -199,7 +200,7 @@ async function save(): Promise<void> {
           class="h-auto min-h-6 rounded px-1.5 py-0.5 text-xs font-normal text-muted-foreground underline-offset-2 hover:text-foreground"
           :disabled="opening"
           @click="startEdit"
-        >{{ summary || hasCustomer ? 'Изменить' : 'Добавить описание' }}</Button>
+        >{{ summary || hasCustomer ? t('Изменить') : t('Добавить описание') }}</Button>
       </div>
 
       <p v-if="!editing && summary" data-test="project-header-summary" class="whitespace-pre-line text-xs text-foreground/90">{{ summary }}</p>
@@ -210,8 +211,8 @@ async function save(): Promise<void> {
           data-test="project-header-summary-input"
           rows="3"
           :maxlength="SUMMARY_MAX"
-          placeholder="Коротко: что это за проект и зачем он"
-          aria-label="Описание проекта"
+          :placeholder="t('Коротко: что это за проект и зачем он')"
+          :aria-label="t('Описание проекта')"
           class="w-full rounded border border-border bg-background px-2 py-1.5 text-xs outline-none transition-colors focus:border-primary"
         ></textarea>
         <div class="space-y-1.5" data-test="project-header-customer-picker">
@@ -221,14 +222,14 @@ async function save(): Promise<void> {
             v-model="draftCustomer"
             data-test="project-header-customer-input"
             :maxlength="CUSTOMER_MAX"
-            placeholder="Или заказчик текстом, если нет в справочнике"
-            aria-label="Заказчик проекта"
+            :placeholder="t('Или заказчик текстом, если нет в справочнике')"
+            :aria-label="t('Заказчик проекта')"
             class="h-7 w-full rounded border border-border bg-background px-2 text-xs outline-none transition-colors focus:border-primary"
           />
         </div>
         <div class="flex flex-wrap items-center gap-2 text-xs">
           <label class="inline-flex min-h-7 cursor-pointer items-center rounded border border-border px-2 py-1 transition-colors hover:bg-accent" :class="logoBusy ? 'pointer-events-none opacity-50' : ''">
-            {{ logoUrl ? 'Заменить логотип' : 'Загрузить логотип' }}
+            {{ logoUrl ? t('Заменить логотип') : t('Загрузить логотип') }}
             <input
               type="file" accept="image/jpeg,image/png,image/gif,image/webp" class="sr-only"
               data-test="project-header-logo-input" :disabled="logoBusy" @change="onLogoPicked"
@@ -243,8 +244,8 @@ async function save(): Promise<void> {
             class="h-7 rounded px-2 py-1 text-xs font-normal text-muted-foreground hover:text-destructive"
             :disabled="logoBusy"
             @click="removeLogo"
-          >Убрать логотип</Button>
-          <span class="text-xs text-muted-foreground">JPEG, PNG, GIF или WebP до 5 МБ — обрежется до квадрата.</span>
+          >{{ t('Убрать логотип') }}</Button>
+          <span class="text-xs text-muted-foreground">{{ t('JPEG, PNG, GIF или WebP до 5 МБ — обрежется до квадрата.') }}</span>
         </div>
         <p v-if="problem" class="text-xs text-destructive">{{ problem }}</p>
         <div class="flex items-center gap-2">
@@ -255,7 +256,7 @@ async function save(): Promise<void> {
             data-test="project-header-save"
             class="h-7 rounded px-2.5 py-1 text-xs"
             :disabled="saving || !!problem"
-          >Сохранить</Button>
+          >{{ t('Сохранить') }}</Button>
           <Button
             type="button"
             variant="ghost"
@@ -264,8 +265,8 @@ async function save(): Promise<void> {
             class="h-7 rounded px-2 py-1 text-xs font-normal text-muted-foreground hover:text-foreground"
             :disabled="saving"
             @click="editing = false"
-          >Отмена</Button>
-          <span class="text-xs text-muted-foreground">Тип, ключ задач и «входит в» — в настройках проекта.</span>
+          >{{ t('Отмена') }}</Button>
+          <span class="text-xs text-muted-foreground">{{ t('Тип, ключ задач и «входит в» — в настройках проекта.') }}</span>
         </div>
       </form>
     </div>

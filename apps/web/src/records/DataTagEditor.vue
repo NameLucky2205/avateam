@@ -27,6 +27,7 @@ import { Label } from '@/components/ui/label';
 import { toast } from '@/components/ui/sonner';
 import { Plus, Pencil, Trash2, Tags } from '@/components/icons';
 import { isCompositeType, formatComposite, formatCalc } from './composite-fields';
+import { t as tr, intlLocale } from '@/i18n';
 
 const props = defineProps<{ recordId: number; objectTypeKey: string }>();
 
@@ -85,7 +86,7 @@ async function load(recordId: number): Promise<void> {
     summaries.value = rec.summaries;
     allTags.value = tags;
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось загрузить метки данных';
+    error.value = e instanceof Error ? e.message : tr('Не удалось загрузить метки данных');
     entries.value = [];
     summaries.value = {};
   } finally {
@@ -106,7 +107,7 @@ function formatFieldValue(field: DataTagField, value: unknown): string {
     return formatCalc(value, output);
   }
   if (value == null || value === '') return '—';
-  if (typeof value === 'boolean') return value ? 'Да' : 'Нет';
+  if (typeof value === 'boolean') return value ? tr('Да') : tr('Нет');
   if (Array.isArray(value)) return value.map((v) => String(v)).join(', ') || '—';
   return String(value);
 }
@@ -143,7 +144,7 @@ const calcFields = computed<DataTagField[]>(() =>
   (selectedTag.value?.fields ?? []).filter((f) => f.type === 'calc'),
 );
 
-const dialogTitle = computed(() => (editingEntry.value ? 'Изменить строку' : 'Новая строка'));
+const dialogTitle = computed(() => (editingEntry.value ? tr('Изменить строку') : tr('Новая строка')));
 
 function fieldLabel(f: DataTagField): string {
   return f.label?.trim() || f.key;
@@ -226,11 +227,11 @@ function firstMissingRequired(): DataTagField | null {
 async function submit(): Promise<void> {
   formError.value = '';
   const tag = selectedTag.value;
-  if (!tag) { formError.value = 'Выберите метку'; return; }
+  if (!tag) { formError.value = tr('Выберите метку'); return; }
 
   const missing = firstMissingRequired();
   if (missing) {
-    formError.value = `Заполните обязательное поле «${fieldLabel(missing)}»`;
+    formError.value = tr('Заполните обязательное поле «{v0}»', { v0: fieldLabel(missing) });
     return;
   }
 
@@ -238,15 +239,15 @@ async function submit(): Promise<void> {
   try {
     if (editingEntry.value) {
       await api.dataTags.updateEntry(props.recordId, editingEntry.value.id, formValues.value);
-      toast.success('Строка обновлена');
+      toast.success(tr('Строка обновлена'));
     } else {
       await api.dataTags.addEntry(props.recordId, tag.id, formValues.value);
-      toast.success('Строка добавлена');
+      toast.success(tr('Строка добавлена'));
     }
     dialogOpen.value = false;
     await load(props.recordId);
   } catch (e) {
-    formError.value = e instanceof Error ? e.message : 'Не удалось сохранить строку';
+    formError.value = e instanceof Error ? e.message : tr('Не удалось сохранить строку');
   } finally {
     saving.value = false;
   }
@@ -254,17 +255,17 @@ async function submit(): Promise<void> {
 
 async function removeEntry(entry: DataTagEntry): Promise<void> {
   const tag = tagById.value.get(entry.dataTagId);
-  const confirmed = await confirmAction(`Удалить строку метки «${tag?.name ?? ''}»?`, {
-    effect: 'Строка данных метки будет удалена.', scope: 'Только выбранная строка этой записи.',
-    undo: 'Восстановления нет; сохраните нужные значения заранее.',
+  const confirmed = await confirmAction(tr('Удалить строку метки «{v0}»?', { v0: tag?.name ?? '' }), {
+    effect: tr('Строка данных метки будет удалена.'), scope: tr('Только выбранная строка этой записи.'),
+    undo: tr('Восстановления нет; сохраните нужные значения заранее.'),
   });
   if (!confirmed) return;
   try {
     await api.dataTags.deleteEntry(props.recordId, entry.id);
-    toast.success('Строка удалена');
+    toast.success(tr('Строка удалена'));
     await load(props.recordId);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить строку');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось удалить строку'));
   }
 }
 </script>
@@ -274,8 +275,7 @@ async function removeEntry(entry: DataTagEntry): Promise<void> {
     <!-- шапка с кнопкой добавления -->
     <div class="flex items-center justify-between">
       <span class="flex items-center gap-1.5 text-sm font-medium">
-        <Tags class="size-4 text-muted-foreground" /> Метки данных
-      </span>
+        <Tags class="size-4 text-muted-foreground" /> {{ tr('Метки данных') }} </span>
       <Button
         type="button"
         variant="default"
@@ -283,8 +283,7 @@ async function removeEntry(entry: DataTagEntry): Promise<void> {
         :disabled="loading || !availableTags.length"
         @click="openAdd"
       >
-        <Plus class="size-4" /> Добавить
-      </Button>
+        <Plus class="size-4" /> {{ tr('Добавить') }} </Button>
     </div>
 
     <!-- загрузка -->
@@ -309,14 +308,10 @@ async function removeEntry(entry: DataTagEntry): Promise<void> {
         <span class="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-muted text-muted-foreground">
           <Tags class="size-7" />
         </span>
-        <p class="text-sm font-medium text-foreground">Меток данных нет</p>
+        <p class="text-sm font-medium text-foreground">{{ tr('Меток данных нет') }}</p>
         <p class="mt-1 text-xs text-muted-foreground">
-          <template v-if="availableTags.length">
-            Нажмите «Добавить», чтобы внести первую строку данных.
-          </template>
-          <template v-else>
-            Для этого типа объекта нет применимых меток.
-          </template>
+          <template v-if="availableTags.length"> {{ tr('Нажмите «Добавить», чтобы внести первую строку данных.') }} </template>
+          <template v-else> {{ tr('Для этого типа объекта нет применимых меток.') }} </template>
         </p>
       </div>
     </div>
@@ -350,13 +345,13 @@ async function removeEntry(entry: DataTagEntry): Promise<void> {
                 </template>
               </dl>
             </div>
-            <ButtonGroup :attached="false" aria-label="Действия со строкой" class="shrink-0 gap-1">
+            <ButtonGroup :attached="false" :aria-label="tr('Действия со строкой')" class="shrink-0 gap-1">
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-xs"
                 class="text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                aria-label="Редактировать строку"
+                :aria-label="tr('Редактировать строку')"
                 @click="openEdit(row)"
               >
                 <Pencil class="size-3.5" />
@@ -366,7 +361,7 @@ async function removeEntry(entry: DataTagEntry): Promise<void> {
                 variant="ghost"
                 size="icon-xs"
                 class="text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                aria-label="Удалить строку"
+                :aria-label="tr('Удалить строку')"
                 @click="removeEntry(row)"
               >
                 <Trash2 class="size-3.5" />
@@ -386,7 +381,7 @@ async function removeEntry(entry: DataTagEntry): Promise<void> {
           >
             <span class="text-muted-foreground">{{ sm.key }}:</span>
             <span class="font-medium tabular-nums text-foreground">
-              {{ new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(sm.value) }}
+              {{ new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 2 }).format(sm.value) }}
             </span>
           </div>
         </div>
@@ -400,12 +395,12 @@ async function removeEntry(entry: DataTagEntry): Promise<void> {
         <div class="flex max-h-[60vh] flex-col gap-3 overflow-y-auto">
           <!-- выбор метки (только при создании) -->
           <div v-if="!editingEntry" class="flex flex-col gap-1.5">
-            <Label>Метка</Label>
+            <Label>{{ tr('Метка') }}</Label>
             <Select
               :model-value="selectedTagId != null ? String(selectedTagId) : ''"
               @update:model-value="onSelectTag"
             >
-              <SelectTrigger><SelectValue placeholder="Выберите метку" /></SelectTrigger>
+              <SelectTrigger><SelectValue :placeholder="tr('Выберите метку')" /></SelectTrigger>
               <SelectContent>
                 <SelectItem v-for="t in availableTags" :key="t.id" :value="String(t.id)">
                   {{ t.name }}
@@ -478,7 +473,7 @@ async function removeEntry(entry: DataTagEntry): Promise<void> {
               <Label>{{ fieldLabel(f) }}</Label>
               <div class="flex h-9 items-center rounded-md border border-dashed border-input bg-muted/30 px-2 text-sm text-muted-foreground">
                 <span v-if="editingEntry">{{ formatFieldValue(f, editingEntry.values[f.key]) }}</span>
-                <span v-else>вычисляется автоматически</span>
+                <span v-else>{{ tr('вычисляется автоматически') }}</span>
               </div>
             </div>
           </template>
@@ -486,9 +481,9 @@ async function removeEntry(entry: DataTagEntry): Promise<void> {
           <p v-if="formError" class="text-sm text-destructive">{{ formError }}</p>
         </div>
         <DialogFooter>
-          <Button type="button" variant="outline" size="default" @click="dialogOpen = false">Отмена</Button>
+          <Button type="button" variant="outline" size="default" @click="dialogOpen = false">{{ tr('Отмена') }}</Button>
           <Button type="button" variant="default" size="default" :disabled="!selectedTag || saving" @click="submit">
-            {{ saving ? 'Сохранение…' : 'Сохранить' }}
+            {{ saving ? tr('Сохранение…') : tr('Сохранить') }}
           </Button>
         </DialogFooter>
       </DialogContent>

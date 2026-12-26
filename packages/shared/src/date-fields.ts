@@ -9,6 +9,9 @@
 // строкой YYYY-MM-DD, ДД.ММ.ГГГГ принимается и приводится к ней, а конец
 // периода не раньше его начала — одно правило для формы и для сервера.
 
+import { getLocale, t } from './i18n/core.js';
+import { formatDate } from './i18n/format.js';
+
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
 const RU_DAY = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/;
 const ISO_MOMENT = /^(\d{4})-(\d{2})-(\d{2})T\d{2}:\d{2}/;
@@ -55,10 +58,14 @@ export function dateFieldDay(value: unknown): string | null {
   return typeof normalized === 'string' && ISO_DAY.test(normalized) ? normalized : null;
 }
 
-/** «2026-10-20» (или момент) → «20.10.2026»; не дата — null. */
+/** «2026-10-20» (или момент) → «20.10.2026» (ru) / «10/20/2026» (en); не дата — null. */
 export function formatDateFieldDay(value: unknown): string | null {
   const day = dateFieldDay(value);
   if (!day) return null;
+  if (getLocale() === 'en') {
+    const formatted = formatDate(day, { locale: 'en' });
+    return formatted === '—' ? null : formatted;
+  }
   const [y, m, d] = day.split('-');
   return `${d}.${m}.${y}`;
 }
@@ -97,7 +104,15 @@ export function dateRangeProblem(
     if (from && to && to < from) {
       const endName = end.name || endKey;
       const startName = start.name || startKey;
-      return { key: endKey, message: `«${endName}» (${formatDateFieldDay(to)}) не может быть раньше, чем «${startName}» (${formatDateFieldDay(from)})` };
+      return {
+        key: endKey,
+        message: t('«{endName}» ({to}) не может быть раньше, чем «{startName}» ({from})', {
+          endName,
+          to: formatDateFieldDay(to),
+          startName,
+          from: formatDateFieldDay(from),
+        }),
+      };
     }
   }
   return null;

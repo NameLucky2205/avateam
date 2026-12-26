@@ -5,16 +5,17 @@
 // сохранение и очистку.
 
 import { Node, mergeAttributes } from '@tiptap/core';
+import { i18n } from '@/i18n';
 
 export const CALLOUT_KINDS = ['info', 'warn', 'success', 'danger', 'note'] as const;
 export type CalloutKind = (typeof CALLOUT_KINDS)[number];
 
 export const CALLOUT_LABELS: Record<CalloutKind, string> = {
-  info: 'Заметка',
-  warn: 'Внимание',
-  success: 'Готово',
-  danger: 'Опасно',
-  note: 'На полях',
+  info: i18n('Заметка'),
+  warn: i18n('Внимание'),
+  success: i18n('Готово'),
+  danger: i18n('Опасно'),
+  note: i18n('На полях'),
 };
 
 declare module '@tiptap/core' {

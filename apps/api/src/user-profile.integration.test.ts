@@ -26,7 +26,7 @@ it('личные данные и размер сохраняются тольк�
       expect(updated).toMatchObject({ id: ownId, login: mark, name: 'Иван', surname: 'Соколов', email: `${mark}@new.test`,
         description: 'Поддержка клиентов', phone: '+7 900 000-00-00', jobTitle: 'Инженер', department: 'ИТ', avatarDisplaySize: 'large' });
       expect(Object.keys(updated).sort()).toEqual(['id', 'login', 'name', 'surname', 'email', 'description', 'phone', 'jobTitle',
-        'department', 'avatarDisplaySize', 'avatarUrl', 'avatarVersion'].sort());
+        'department', 'avatarDisplaySize', 'avatarUrl', 'avatarVersion', 'locale'].sort());
       expect((await pool.query('SELECT role,kind,status,avatar_display_size FROM users WHERE id=$1', [ownId])).rows[0])
         .toEqual({ role: 'member', kind: 'staff', status: 'active', avatar_display_size: 'large' });
       for (const input of [{ role: 'owner' }, { id: foreignId }, { accountId: foreignAccount }, { login: 'changed' }, { password: 'changed' }]) {

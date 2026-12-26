@@ -13,6 +13,7 @@ import {
   Loader2, RefreshCw, Wallet, TrendingUp, TrendingDown, ArrowLeftRight, AlertTriangle,
   Users, Landmark, PiggyBank,
 } from '@/components/icons';
+import { formatNumber, t as tr, intlLocale } from '@/i18n';
 
 // Собственный БДР на данных 1С (GitLab #208) и деньги из 1С — отдельными вкладками, грузятся по требованию.
 // План рядом с фактом из 1С: БДР и «План денег» — один экран с разным kind.
@@ -32,26 +33,26 @@ interface FinanceTabMeta { id: FinanceTab; label: string; hint?: string }
 interface FinanceGroup { id: FinanceGroupId; label: string; tabs: readonly FinanceTab[] }
 
 const TABS: ReadonlyArray<FinanceTabMeta> = [
-  { id: 'overview', label: 'Обзор' },
-  { id: 'money', label: 'Деньги · УНФ' },
-  { id: 'bank', label: 'Банк · Бухгалтерия' },
-  { id: 'calendar', label: 'Календарь', hint: 'Платёжный календарь' },
-  { id: 'bdr', label: 'БДР' },
-  { id: 'moneyPlan', label: 'План денег', hint: 'Финплан (план движения денег)' },
-  { id: 'liquidity', label: 'Хватит ли денег', hint: 'Ликвидность' },
-  { id: 'debts', label: 'Долги', hint: 'Дебиторка и кредиторка' },
-  { id: 'payroll', label: 'Зарплата и премии' },
-  { id: 'control', label: 'Контроль 1С' },
+  { id: 'overview', label: tr('Обзор') },
+  { id: 'money', label: tr('Деньги · УНФ') },
+  { id: 'bank', label: tr('Банк · Бухгалтерия') },
+  { id: 'calendar', label: tr('Календарь'), hint: tr('Платёжный календарь') },
+  { id: 'bdr', label: tr('БДР') },
+  { id: 'moneyPlan', label: tr('План денег'), hint: tr('Финплан (план движения денег)') },
+  { id: 'liquidity', label: tr('Хватит ли денег'), hint: tr('Ликвидность') },
+  { id: 'debts', label: tr('Долги'), hint: tr('Дебиторка и кредиторка') },
+  { id: 'payroll', label: tr('Зарплата и премии') },
+  { id: 'control', label: tr('Контроль 1С') },
 ];
 const TAB_BY_ID: Readonly<Record<FinanceTab, FinanceTabMeta>> = Object.fromEntries(
   TABS.map((t) => [t.id, t]),
 ) as Record<FinanceTab, FinanceTabMeta>;
 
 const GROUPS: ReadonlyArray<FinanceGroup> = [
-  { id: 'cash', label: 'Деньги и сводка', tabs: ['overview', 'money', 'bank', 'calendar'] },
-  { id: 'planning', label: 'Прибыль и планы', tabs: ['bdr', 'moneyPlan', 'liquidity'] },
-  { id: 'settlements', label: 'Расчёты', tabs: ['debts', 'payroll'] },
-  { id: 'control', label: 'Контроль', tabs: ['control'] },
+  { id: 'cash', label: tr('Деньги и сводка'), tabs: ['overview', 'money', 'bank', 'calendar'] },
+  { id: 'planning', label: tr('Прибыль и планы'), tabs: ['bdr', 'moneyPlan', 'liquidity'] },
+  { id: 'settlements', label: tr('Расчёты'), tabs: ['debts', 'payroll'] },
+  { id: 'control', label: tr('Контроль'), tabs: ['control'] },
 ];
 
 const TAB_KEY = 'avateam.finance.tab';
@@ -139,7 +140,7 @@ watch(tab, (t) => {
 });
 
 const { report: data, loading, refreshing, error, load } = useFinanceLoad<FinanceOverview>(
-  (fresh) => api.finance.overview(fresh), 'Не удалось загрузить финансы',
+  (fresh) => api.finance.overview(fresh), tr('Не удалось загрузить финансы'),
 );
 
 onMounted(() => {
@@ -158,8 +159,7 @@ onBeforeUnmount(() => {
 });
 
 // ── форматирование денег ──
-const nf = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-function money(v: number | null): string { return v === null ? '—' : nf.format(v); }
+function money(v: number | null): string { return v === null ? '—' : formatNumber(v, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
 const cur = computed(() => data.value?.currency === 'RUB' ? '₽' : (data.value?.currency ?? ''));
 
@@ -172,13 +172,13 @@ const monthNet = computed(() => {
 
 function fmtMonth(m: string): string {
   const [y, mm] = m.split('-');
-  const names = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+  const names = [tr('янв'), tr('фев'), tr('мар'), tr('апр'), tr('май'), tr('июн'), tr('июл'), tr('авг'), tr('сен'), tr('окт'), tr('ноя'), tr('дек')];
   return `${names[Number(mm) - 1] ?? mm} ${String(y).slice(2)}`;
 }
 
 function fmtMonthShort(m: string): string {
   const [, mm] = m.split('-');
-  const names = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
+  const names = [tr('янв'), tr('фев'), tr('мар'), tr('апр'), tr('май'), tr('июн'), tr('июл'), tr('авг'), tr('сен'), tr('окт'), tr('ноя'), tr('дек')];
   return names[Number(mm) - 1] ?? mm ?? m;
 }
 
@@ -205,11 +205,11 @@ const payrollMax = computed(() => {
 });
 
 function asOfLabel(iso: string | null): string {
-  if (!iso) return 'данных 1С ещё нет';
+  if (!iso) return tr('данных 1С ещё нет');
   const d = new Date(iso);
-  const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
-  if (d.toDateString() === new Date().toDateString()) return `данные 1С на ${time}`;
-  return `данные 1С на ${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' })}, ${time}`;
+  const time = d.toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' });
+  if (d.toDateString() === new Date().toDateString()) return tr('данные 1С на {v0}', { v0: time });
+  return tr('данные 1С на {v0}, {v1}', { v0: d.toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short' }), v1: time });
 }
 
 // Доля статьи для полоски (относительно крупнейшей в списке).
@@ -223,8 +223,8 @@ function catShare(list: { value: number }[], v: number): number {
   <div class="mx-auto min-w-0" :class="isWideTab ? 'w-full max-w-[1680px]' : 'max-w-6xl'">
     <!-- шапка: 2-уровневая навигация (4 логические группы → подвкладки) -->
     <div class="mb-2 flex flex-wrap items-center gap-3">
-      <h1 class="text-xl font-semibold">Финансы</h1>
-      <div class="inline-flex min-w-0 flex-wrap gap-0.5 rounded-lg border border-border bg-surface-subtle p-0.5" role="tablist" aria-label="Группы разделов финансов">
+      <h1 class="text-xl font-semibold">{{ tr('Финансы') }}</h1>
+      <div class="inline-flex min-w-0 flex-wrap gap-0.5 rounded-lg border border-border bg-surface-subtle p-0.5" role="tablist" :aria-label="tr('Группы разделов финансов')">
         <Button
           v-for="g in GROUPS" :key="g.id" type="button" role="tab"
           variant="ghost" size="xs"
@@ -243,15 +243,13 @@ function catShare(list: { value: number }[], v: number): number {
         variant="default"
         size="sm"
         :disabled="refreshing || loading"
-        title="Заново спросить 1С об остатках, движении денег и прибыли. В 1С ничего не меняется."
+        :title="tr('Заново спросить 1С об остатках, движении денег и прибыли. В 1С ничего не меняется.')"
         @click="load(true)"
       >
         <Loader2 v-if="refreshing" class="size-4 animate-spin" />
-        <RefreshCw v-else class="size-4" />
-        Обновить из 1С
-      </Button>
+        <RefreshCw v-else class="size-4" /> {{ tr('Обновить из 1С') }} </Button>
     </div>
-    <div class="mb-4 flex min-w-0 flex-wrap items-center gap-1 border-b border-border" role="tablist" aria-label="Раздел финансов">
+    <div class="mb-4 flex min-w-0 flex-wrap items-center gap-1 border-b border-border" role="tablist" :aria-label="tr('Раздел финансов')">
       <Button
         v-for="t in activeGroupTabs" :key="t.id" type="button" role="tab"
         variant="ghost" size="sm"
@@ -264,9 +262,7 @@ function catShare(list: { value: number }[], v: number): number {
       >{{ t.label }}</Button>
     </div>
 
-    <p v-if="accessError" role="status" class="mb-3 text-sm text-muted-foreground">
-      Не удалось проверить доступ к дополнительным отчётам.
-      <Button type="button" variant="link" size="xs" class="h-auto px-1 py-0" @click="checkAccess">Повторить</Button>
+    <p v-if="accessError" role="status" class="mb-3 text-sm text-muted-foreground"> {{ tr('Не удалось проверить доступ к дополнительным отчётам.') }} <Button type="button" variant="link" size="xs" class="h-auto px-1 py-0" @click="checkAccess">{{ tr('Повторить') }}</Button>
     </p>
     <FinanceControl
       v-if="tab === 'control'" :prepare-task="prepareTask"
@@ -274,7 +270,7 @@ function catShare(list: { value: number }[], v: number): number {
     />
     <template v-else-if="tab === 'payroll'">
       <FinancePayroll v-if="payrollAllowed" @denied="revokePayroll" @editing="editing = $event" />
-      <p v-else role="status" class="py-12 text-center text-muted-foreground">Проверяем доступ…</p>
+      <p v-else role="status" class="py-12 text-center text-muted-foreground">{{ tr('Проверяем доступ…') }}</p>
     </template>
     <FinancePlan v-else-if="tab === 'bdr'" key="bdr" kind="bdr" />
     <FinancePlan v-else-if="tab === 'moneyPlan'" key="money" kind="money" />
@@ -300,25 +296,24 @@ function catShare(list: { value: number }[], v: number): number {
             <div class="mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               <!-- Настоящий остаток из 1С (регистр «Денежные средства»). ПланФакт
                    остатка не отдавал, и раньше здесь стояло движение за период. -->
-              <Wallet class="size-3.5 shrink-0" /> Остаток на счетах
-            </div>
+              <Wallet class="size-3.5 shrink-0" /> {{ tr('Остаток на счетах') }} </div>
             <div class="whitespace-nowrap text-xl font-bold tabular-nums xl:text-2xl">{{ money(data.totalBalance) }} {{ cur }}</div>
           </div>
           <div class="min-w-0 rounded-card border border-border bg-card p-4 shadow-card">
             <div class="mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              <TrendingUp class="size-3.5 shrink-0 text-[var(--tone-success-fg)]" /> <span>Поступления · <span class="whitespace-nowrap">{{ monthLabel }}</span></span>
+              <TrendingUp class="size-3.5 shrink-0 text-[var(--tone-success-fg)]" /> <span>{{ tr('Поступления ·') }} <span class="whitespace-nowrap">{{ monthLabel }}</span></span>
             </div>
             <div class="whitespace-nowrap text-xl font-bold tabular-nums text-[var(--tone-success-fg)] xl:text-2xl">{{ money(data.monthIncome) }} {{ cur }}</div>
           </div>
           <div class="min-w-0 rounded-card border border-border bg-card p-4 shadow-card">
             <div class="mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              <TrendingDown class="size-3.5 shrink-0 text-[var(--tone-danger-fg)]" /> <span>Выплаты · <span class="whitespace-nowrap">{{ monthLabel }}</span></span>
+              <TrendingDown class="size-3.5 shrink-0 text-[var(--tone-danger-fg)]" /> <span>{{ tr('Выплаты ·') }} <span class="whitespace-nowrap">{{ monthLabel }}</span></span>
             </div>
             <div class="whitespace-nowrap text-xl font-bold tabular-nums text-[var(--tone-danger-fg)] xl:text-2xl">{{ money(data.monthOutcome) }} {{ cur }}</div>
           </div>
           <div class="min-w-0 rounded-card border border-border bg-card p-4 shadow-card">
             <div class="mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              <ArrowLeftRight class="size-3.5 shrink-0" /> <span>Чистый поток · <span class="whitespace-nowrap">{{ monthLabel }}</span></span>
+              <ArrowLeftRight class="size-3.5 shrink-0" /> <span>{{ tr('Чистый поток ·') }} <span class="whitespace-nowrap">{{ monthLabel }}</span></span>
             </div>
             <div class="whitespace-nowrap text-xl font-bold tabular-nums xl:text-2xl" :class="monthNet === null ? '' : monthNet >= 0 ? 'text-[var(--tone-success-fg)]' : 'text-[var(--tone-danger-fg)]'">
               {{ monthNet !== null && monthNet >= 0 ? '+' : '' }}{{ money(monthNet) }} {{ cur }}
@@ -326,12 +321,12 @@ function catShare(list: { value: number }[], v: number): number {
           </div>
           <div class="min-w-0 rounded-card border border-border bg-card p-4 shadow-card">
             <div class="mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              <PiggyBank class="size-3.5 shrink-0" /> <span>Прибыль · <span class="whitespace-nowrap">{{ data.profit ? `${data.profit.year}\u00A0год` : 'год' }}</span></span>
+              <PiggyBank class="size-3.5 shrink-0" /> <span>{{ tr('Прибыль ·') }} <span class="whitespace-nowrap">{{ data.profit ? tr('{v0} год', { v0: data.profit.year }) : tr('год') }}</span></span>
             </div>
             <div
               class="whitespace-nowrap text-xl font-bold tabular-nums xl:text-2xl"
               :class="data.profit === null ? 'text-muted-foreground' : data.profit.profit >= 0 ? 'text-[var(--tone-success-fg)]' : 'text-[var(--tone-danger-fg)]'"
-              :title="data.profit ? `Доходы ${money(data.profit.income)} ${cur}, расходы ${money(data.profit.expense)} ${cur} — по начислению, из БДР` : 'БДР не собран'"
+              :title="data.profit ? tr('Доходы {v0} {v1}, расходы {v2} {v3} — по начислению, из БДР', { v0: money(data.profit.income), v1: cur, v2: money(data.profit.expense), v3: cur }) : tr('БДР не собран')"
             >{{ money(data.profit?.profit ?? null) }} {{ cur }}</div>
           </div>
         </div>
@@ -339,51 +334,49 @@ function catShare(list: { value: number }[], v: number): number {
         <div class="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-3">
           <!-- денежный поток по месяцам -->
           <section class="rounded-card border border-border bg-card p-4 shadow-card lg:col-span-2">
-            <h2 class="mb-3 text-sm font-semibold">Денежный поток по месяцам</h2>
-            <div v-if="data.cashflow.length === 0" class="py-8 text-center text-sm text-muted-foreground">Нет операций за период</div>
+            <h2 class="mb-3 text-sm font-semibold">{{ tr('Денежный поток по месяцам') }}</h2>
+            <div v-if="data.cashflow.length === 0" class="py-8 text-center text-sm text-muted-foreground">{{ tr('Нет операций за период') }}</div>
             <div v-else class="flex items-end gap-2" style="height: 200px">
               <div v-for="p in data.cashflow" :key="p.month" class="flex min-w-0 flex-1 flex-col items-center justify-end gap-1">
-                <span v-if="p.income === null || p.outcome === null" title="Нет данных за месяц">—</span>
+                <span v-if="p.income === null || p.outcome === null" :title="tr('Нет данных за месяц')">—</span>
                 <div v-else class="flex w-full items-end justify-center gap-0.5" style="height: 160px">
                   <div
                     class="w-1/2 rounded-t bg-[var(--chart-positive)]"
                     :style="{ height: `${(p.income / cashflowMax) * 100}%` }"
-                    :title="`Поступления: ${money(p.income)} ${cur}`"
+                    :title="tr('Поступления: {v0} {v1}', { v0: money(p.income), v1: cur })"
                   ></div>
                   <div
                     class="w-1/2 rounded-t bg-[var(--chart-negative)]"
                     :style="{ height: `${(p.outcome / cashflowMax) * 100}%` }"
-                    :title="`Выплаты: ${money(p.outcome)} ${cur}`"
+                    :title="tr('Выплаты: {v0} {v1}', { v0: money(p.outcome), v1: cur })"
                   ></div>
                 </div>
                 <span class="max-w-full truncate text-xs tabular-nums text-muted-foreground">{{ fmtMonth(p.month) }}</span>
               </div>
             </div>
             <div class="mt-2 flex gap-4 text-xs text-muted-foreground">
-              <span class="flex items-center gap-1"><i class="size-2 rounded-sm bg-[var(--chart-positive)]"></i> поступления</span>
-              <span class="flex items-center gap-1"><i class="size-2 rounded-sm bg-[var(--chart-negative)]"></i> выплаты</span>
+              <span class="flex items-center gap-1"><i class="size-2 rounded-sm bg-[var(--chart-positive)]"></i> {{ tr('поступления') }}</span>
+              <span class="flex items-center gap-1"><i class="size-2 rounded-sm bg-[var(--chart-negative)]"></i> {{ tr('выплаты') }}</span>
             </div>
           </section>
 
           <!-- счета -->
           <section class="rounded-card border border-border bg-card p-4 shadow-card">
-            <h2 class="mb-3 text-sm font-semibold">
-              Счета и кассы
-              <span class="ml-1 text-xs font-normal text-muted-foreground">остаток сейчас</span>
+            <h2 class="mb-3 text-sm font-semibold"> {{ tr('Счета и кассы') }} <span class="ml-1 text-xs font-normal text-muted-foreground">{{ tr('остаток сейчас') }}</span>
             </h2>
             <p v-if="data.accounts.length === 0" class="py-8 text-center text-sm text-muted-foreground" data-test="accounts-empty">
-              {{ data.asOf ? 'Нет данных по счетам из 1С' : 'Нет данных — подключите 1С в настройках' }}
+              {{ data.asOf ? tr('Нет данных по счетам из 1С') : tr('Нет данных — подключите 1С в настройках') }}
             </p>
             <ul v-else class="space-y-2">
               <li v-for="a in data.accounts" :key="`${a.kind}:${a.ref}`" class="flex items-baseline gap-2 text-sm">
                 <span class="min-w-0 flex-1 truncate" :title="a.title">
                   {{ a.title }}
-                  <span v-if="a.kind === 'cash'" class="text-xs text-muted-foreground">· касса</span>
+                  <span v-if="a.kind === 'cash'" class="text-xs text-muted-foreground">{{ tr('· касса') }}</span>
                 </span>
                 <span
                   class="shrink-0 font-medium tabular-nums"
                   :class="(a.balance ?? 0) < 0 ? 'text-[var(--tone-danger-fg)]' : ''"
-                  :title="(a.balance ?? 0) < 0 ? 'Отрицательный остаток в 1С: похоже, загружены не все выписки по счёту' : ''"
+                  :title="(a.balance ?? 0) < 0 ? tr('Отрицательный остаток в 1С: похоже, загружены не все выписки по счёту') : ''"
                 >{{ money(a.balance) }} {{ cur }}</span>
               </li>
             </ul>
@@ -392,39 +385,37 @@ function catShare(list: { value: number }[], v: number): number {
 
         <!-- зарплаты и налоги -->
         <section class="mt-4 rounded-card border border-border bg-card p-4 shadow-card">
-          <h2 class="mb-3 text-sm font-semibold">Зарплаты и налоги</h2>
+          <h2 class="mb-3 text-sm font-semibold">{{ tr('Зарплаты и налоги') }}</h2>
           <div class="grid min-w-0 grid-cols-1 gap-4 lg:grid-cols-[auto_1fr] lg:items-start">
             <div class="flex flex-wrap gap-3">
               <div class="rounded-lg bg-muted/50 p-3">
                 <div class="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  <Users class="size-3.5" /> Зарплата за 12 месяцев
-                </div>
+                  <Users class="size-3.5" /> {{ tr('Зарплата за 12 месяцев') }} </div>
                 <div class="whitespace-nowrap text-xl font-bold tabular-nums">{{ money(data.payroll.salaryTotal) }} {{ cur }}</div>
-                <div class="text-xs text-muted-foreground">статья ДДС «Зарплата»; самозанятые — в оплате поставщикам</div>
+                <div class="text-xs text-muted-foreground">{{ tr('статья ДДС «Зарплата»; самозанятые — в оплате поставщикам') }}</div>
               </div>
               <div class="rounded-lg bg-muted/50 p-3">
                 <div class="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  <Landmark class="size-3.5" /> Налоги за 12 месяцев
-                </div>
+                  <Landmark class="size-3.5" /> {{ tr('Налоги за 12 месяцев') }} </div>
                 <div class="whitespace-nowrap text-xl font-bold tabular-nums">{{ money(data.payroll.taxTotal) }} {{ cur }}</div>
-                <div class="text-xs text-muted-foreground">налоги и взносы государству</div>
+                <div class="text-xs text-muted-foreground">{{ tr('налоги и взносы государству') }}</div>
               </div>
             </div>
             <!-- помесячно: зарплата и налоги столбиками -->
             <div v-if="data.payroll.byMonth.length" class="min-w-0">
               <div class="flex items-end gap-1.5" style="height: 120px">
                 <div v-for="p in data.payroll.byMonth" :key="p.month" class="flex min-w-0 flex-1 flex-col items-center justify-end gap-1">
-                  <span v-if="p.salary === null || p.taxes === null" title="Нет данных за месяц">—</span>
+                  <span v-if="p.salary === null || p.taxes === null" :title="tr('Нет данных за месяц')">—</span>
                   <div v-else class="flex w-full items-end justify-center gap-0.5" style="height: 96px">
-                    <div class="w-1/2 rounded-t bg-[var(--color-data-7)]" :style="{ height: `${(p.salary / payrollMax) * 100}%` }" :title="`Зарплата: ${money(p.salary)} ${cur}`"></div>
-                    <div class="w-1/2 rounded-t bg-[var(--color-data-3)]" :style="{ height: `${(p.taxes / payrollMax) * 100}%` }" :title="`Налоги: ${money(p.taxes)} ${cur}`"></div>
+                    <div class="w-1/2 rounded-t bg-[var(--color-data-7)]" :style="{ height: `${(p.salary / payrollMax) * 100}%` }" :title="tr('Зарплата: {v0} {v1}', { v0: money(p.salary), v1: cur })"></div>
+                    <div class="w-1/2 rounded-t bg-[var(--color-data-3)]" :style="{ height: `${(p.taxes / payrollMax) * 100}%` }" :title="tr('Налоги: {v0} {v1}', { v0: money(p.taxes), v1: cur })"></div>
                   </div>
                   <span class="max-w-full whitespace-nowrap text-xs tabular-nums text-muted-foreground" :title="fmtMonth(p.month)">{{ fmtMonthShort(p.month) }}</span>
                 </div>
               </div>
               <div class="mt-1 flex gap-4 text-xs text-muted-foreground">
-                <span class="flex items-center gap-1"><i class="size-2 rounded-sm bg-[var(--color-data-7)]"></i> зарплата</span>
-                <span class="flex items-center gap-1"><i class="size-2 rounded-sm bg-[var(--color-data-3)]"></i> налоги</span>
+                <span class="flex items-center gap-1"><i class="size-2 rounded-sm bg-[var(--color-data-7)]"></i> {{ tr('зарплата') }}</span>
+                <span class="flex items-center gap-1"><i class="size-2 rounded-sm bg-[var(--color-data-3)]"></i> {{ tr('налоги') }}</span>
               </div>
             </div>
           </div>
@@ -433,7 +424,7 @@ function catShare(list: { value: number }[], v: number): number {
         <!-- топ статей -->
         <div class="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
           <section class="rounded-card border border-border bg-card p-4 shadow-card">
-            <h2 class="mb-3 text-sm font-semibold">Поступления по статьям — {{ data.cashflow.filter((m) => m.income !== null).length }} из 12 мес.</h2>
+            <h2 class="mb-3 text-sm font-semibold">{{ tr('Поступления по статьям —') }} {{ data.cashflow.filter((m) => m.income !== null).length }} {{ tr('из 12 мес.') }}</h2>
             <ul class="space-y-2">
               <li v-for="c in data.topIncomeCategories" :key="c.title" class="text-sm">
                 <div class="mb-0.5 flex items-baseline gap-2">
@@ -444,11 +435,11 @@ function catShare(list: { value: number }[], v: number): number {
                   <div class="h-full rounded-full bg-[var(--chart-positive)]" :style="{ width: `${catShare(data.topIncomeCategories, c.value)}%` }"></div>
                 </div>
               </li>
-              <li v-if="data.topIncomeCategories.length === 0" class="text-sm text-muted-foreground">Нет данных</li>
+              <li v-if="data.topIncomeCategories.length === 0" class="text-sm text-muted-foreground">{{ tr('Нет данных') }}</li>
             </ul>
           </section>
           <section class="rounded-card border border-border bg-card p-4 shadow-card">
-            <h2 class="mb-3 text-sm font-semibold">Выплаты по статьям — {{ data.cashflow.filter((m) => m.outcome !== null).length }} из 12 мес.</h2>
+            <h2 class="mb-3 text-sm font-semibold">{{ tr('Выплаты по статьям —') }} {{ data.cashflow.filter((m) => m.outcome !== null).length }} {{ tr('из 12 мес.') }}</h2>
             <ul class="space-y-2">
               <li v-for="c in data.topOutcomeCategories" :key="c.title" class="text-sm">
                 <div class="mb-0.5 flex items-baseline gap-2">
@@ -459,16 +450,12 @@ function catShare(list: { value: number }[], v: number): number {
                   <div class="h-full rounded-full bg-[var(--chart-negative)]" :style="{ width: `${catShare(data.topOutcomeCategories, c.value)}%` }"></div>
                 </div>
               </li>
-              <li v-if="data.topOutcomeCategories.length === 0" class="text-sm text-muted-foreground">Нет данных</li>
+              <li v-if="data.topOutcomeCategories.length === 0" class="text-sm text-muted-foreground">{{ tr('Нет данных') }}</li>
             </ul>
           </section>
         </div>
 
-        <p class="mt-4 text-xs text-muted-foreground">
-          Источник — 1С:УНФ. Остатки — на текущий момент, движение — по дате платежа за последние 12 месяцев,
-          переводы между своими счетами в поступления и выплаты не входят. Зарплата и налоги — по статьям ДДС
-          с такими названиями. Прибыль — по начислению, как во вкладке «БДР».
-        </p>
+        <p class="mt-4 text-xs text-muted-foreground"> {{ tr('Источник — 1С:УНФ. Остатки — на текущий момент, движение — по дате платежа за последние 12 месяцев, переводы между своими счетами в поступления и выплаты не входят. Зарплата и налоги — по статьям ДДС с такими названиями. Прибыль — по начислению, как во вкладке «БДР».') }} </p>
     </template>
   </div>
 </template>

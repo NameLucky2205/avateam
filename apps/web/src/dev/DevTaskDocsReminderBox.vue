@@ -13,6 +13,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/sonner';
 import DevTag from './DevTag.vue';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   recordId: number;
@@ -93,7 +94,7 @@ async function persist(next: DocToUpdateInput[], okText?: string): Promise<void>
     emit('loaded', res);
     if (okText) toast.success(okText);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить напоминание о документации');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить напоминание о документации'));
   } finally {
     saving.value = false;
   }
@@ -109,7 +110,7 @@ async function toggleNeedsDocs(checked: boolean | 'indeterminate'): Promise<void
     expanded.value = false;
     return;
   }
-  await persist([], 'Напоминание о документации снято');
+  await persist([], t('Напоминание о документации снято'));
 }
 
 async function toggleUpdated(item: DocToUpdateItem, checked: boolean | 'indeterminate'): Promise<void> {
@@ -155,7 +156,7 @@ async function addWikiPage(hit: WikiSearchHit): Promise<void> {
   ];
   searchQuery.value = '';
   searchHits.value = [];
-  await persist(next, `Добавлена страница «${hit.title}»`);
+  await persist(next, t('Добавлена страница «{v0}»', { v0: hit.title }));
 }
 
 async function addCustomDoc(): Promise<void> {
@@ -167,7 +168,7 @@ async function addCustomDoc(): Promise<void> {
   ];
   searchQuery.value = '';
   searchHits.value = [];
-  await persist(next, 'Пункт документации добавлен');
+  await persist(next, t('Пункт документации добавлен'));
 }
 </script>
 
@@ -175,7 +176,7 @@ async function addCustomDoc(): Promise<void> {
   <section
     v-if="data || loading"
     class="border-b border-border py-3 text-sm"
-    aria-label="Обновление документации"
+    :aria-label="t('Обновление документации')"
     data-test="task-docs-reminder-box"
   >
     <div class="flex flex-wrap items-center gap-2">
@@ -184,18 +185,15 @@ async function addCustomDoc(): Promise<void> {
         <Checkbox
           :model-value="needsDocs"
           :disabled="!canEditDocs || saving"
-          aria-label="Нужно обновить документацию"
+          :aria-label="t('Нужно обновить документацию')"
           data-test="docs-reminder-toggle"
           @update:model-value="toggleNeedsDocs"
         />
-        <span>Нужно обновить документацию</span>
+        <span>{{ t('Нужно обновить документацию') }}</span>
       </label>
-      <DevTag v-if="pendingCount > 0" small tone="warning" data-test="docs-pending-count">
-        Осталось: {{ pendingCount }}
+      <DevTag v-if="pendingCount > 0" small tone="warning" data-test="docs-pending-count"> {{ t('Осталось:') }} {{ pendingCount }}
       </DevTag>
-      <DevTag v-else-if="items.length > 0" small tone="success" data-test="docs-done-badge">
-        Обновлено
-      </DevTag>
+      <DevTag v-else-if="items.length > 0" small tone="success" data-test="docs-done-badge"> {{ t('Обновлено') }} </DevTag>
     </div>
 
     <!-- Мягкое неблокирующее напоминание, если задача закрыта с необновлённой документацией -->
@@ -206,8 +204,7 @@ async function addCustomDoc(): Promise<void> {
       class="mt-2 flex items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-bg px-2.5 py-2 text-xs text-status-warning-fg"
     >
       <AlertTriangle class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
-      <span class="min-w-0 flex-1">
-        Задача закрыта, но ещё не отмечено обновление документации ({{ pendingCount }}).
+      <span class="min-w-0 flex-1"> {{ t('Задача закрыта, но ещё не отмечено обновление документации (') }}{{ pendingCount }}).
       </span>
     </div>
 
@@ -222,7 +219,7 @@ async function addCustomDoc(): Promise<void> {
           <Checkbox
             :model-value="item.updated"
             :disabled="!canEditDocs || saving"
-            :aria-label="`Отметить «${item.title}» как обновлённую`"
+            :aria-label="t('Отметить «{v0}» как обновлённую', { v0: item.title })"
             @update:model-value="(v) => toggleUpdated(item, v)"
           />
           <span
@@ -247,14 +244,14 @@ async function addCustomDoc(): Promise<void> {
           >
             {{ item.title }}
           </span>
-          <DevTag v-if="item.updated" small tone="success" class="shrink-0">Обновлено</DevTag>
+          <DevTag v-if="item.updated" small tone="success" class="shrink-0">{{ t('Обновлено') }}</DevTag>
           <Button
             v-if="canEditDocs"
             type="button"
             variant="ghost"
             size="icon-xs"
             class="size-6 shrink-0 rounded text-muted-foreground hover:bg-muted hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
-            :aria-label="`Убрать «${item.title}»`"
+            :aria-label="t('Убрать «{v0}»', { v0: item.title })"
             :disabled="saving"
             @click="removeItem(item)"
           >
@@ -269,8 +266,8 @@ async function addCustomDoc(): Promise<void> {
             v-model="searchQuery"
             type="text"
             class="h-8 flex-1 text-xs"
-            placeholder="Найти страницу вики или указать раздел…"
-            aria-label="Поиск страницы вики для обновления"
+            :placeholder="t('Найти страницу вики или указать раздел…')"
+            :aria-label="t('Поиск страницы вики для обновления')"
             data-test="docs-reminder-input"
             @input="onWikiSearchInput"
             @keydown.enter.prevent="addCustomDoc"
@@ -284,11 +281,9 @@ async function addCustomDoc(): Promise<void> {
             data-test="docs-reminder-add-btn"
             @click="addCustomDoc"
           >
-            <Plus class="size-3.5" aria-hidden="true" />
-            Добавить
-          </Button>
+            <Plus class="size-3.5" aria-hidden="true" /> {{ t('Добавить') }} </Button>
         </div>
-        <p v-if="searching" class="text-xs text-muted-foreground">Ищем страницы вики…</p>
+        <p v-if="searching" class="text-xs text-muted-foreground">{{ t('Ищем страницы вики…') }}</p>
         <ul v-else-if="searchHits.length" class="max-h-36 overflow-y-auto rounded-md border border-border bg-popover p-1 shadow-sm">
           <li v-for="hit in searchHits" :key="hit.id">
             <Button
@@ -301,7 +296,7 @@ async function addCustomDoc(): Promise<void> {
             >
               <BookOpen class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
               <span class="min-w-0 flex-1 truncate font-medium">{{ hit.title }}</span>
-              <span class="shrink-0 text-xs text-muted-foreground">вики</span>
+              <span class="shrink-0 text-xs text-muted-foreground">{{ t('вики') }}</span>
             </Button>
           </li>
         </ul>

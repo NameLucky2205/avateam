@@ -4,6 +4,7 @@ import { api, type RecordFull } from '../api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/sonner';
+import { t } from '@/i18n';
 const props = defineProps<{ recordId: number; value: unknown; disabled?: boolean }>();
 const emit = defineEmits<{ (event: 'saved', record: RecordFull): void }>();
 const freq = ref('none');
@@ -14,7 +15,7 @@ const until = ref('');
 const count = ref<number | ''>('');
 const fromCompletion = ref(false);
 const busy = ref(false);
-const DAYS = [{ id: 1, name: 'Пн' }, { id: 2, name: 'Вт' }, { id: 3, name: 'Ср' }, { id: 4, name: 'Чт' }, { id: 5, name: 'Пт' }, { id: 6, name: 'Сб' }, { id: 0, name: 'Вс' }];
+const DAYS = [{ id: 1, name: t('Пн') }, { id: 2, name: t('Вт') }, { id: 3, name: t('Ср') }, { id: 4, name: t('Чт') }, { id: 5, name: t('Пт') }, { id: 6, name: t('Сб') }, { id: 0, name: t('Вс') }];
 watch(() => props.value, (value) => {
   const rule = value && typeof value === 'object' ? value as Record<string, unknown> : {};
   freq.value = typeof rule.freq === 'string' ? rule.freq : 'none';
@@ -31,13 +32,13 @@ function toggleDay(day: number): void {
 async function save(): Promise<void> {
   if (busy.value || props.disabled) return;
   if (freq.value !== 'none' && (!Number.isInteger(interval.value) || interval.value < 1 || interval.value > 1000)) {
-    toast.error('Интервал должен быть целым числом от 1 до 1000'); return;
+    toast.error(t('Интервал должен быть целым числом от 1 до 1000')); return;
   }
   if (monthDay.value !== '' && (!Number.isInteger(monthDay.value) || monthDay.value < 1 || monthDay.value > 31)) {
-    toast.error('Число месяца — от 1 до 31'); return;
+    toast.error(t('Число месяца — от 1 до 31')); return;
   }
   if (count.value !== '' && (!Number.isInteger(count.value) || count.value < 1 || count.value > 10000)) {
-    toast.error('Количество появлений — от 1 до 10000'); return;
+    toast.error(t('Количество появлений — от 1 до 10000')); return;
   }
   const recurrence = freq.value === 'none' ? null : {
     freq: freq.value, interval: interval.value,
@@ -48,24 +49,24 @@ async function save(): Promise<void> {
     ...(fromCompletion.value ? { fromCompletion: true } : {}),
   };
   busy.value = true;
-  try { emit('saved', await api.updateRecord(props.recordId, { data: { recurrence } })); toast.success('Правило повтора сохранено'); }
-  catch (e) { toast.error(e instanceof Error ? e.message : 'Не удалось сохранить повтор'); }
+  try { emit('saved', await api.updateRecord(props.recordId, { data: { recurrence } })); toast.success(t('Правило повтора сохранено')); }
+  catch (e) { toast.error(e instanceof Error ? e.message : t('Не удалось сохранить повтор')); }
   finally { busy.value = false; }
 }
 </script>
 
 <template>
   <fieldset class="space-y-2" :disabled="disabled || busy">
-    <legend class="mb-1 text-sm font-medium">Повтор задачи</legend>
-    <label class="block text-xs text-muted-foreground">Период<select v-model="freq" class="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm"><option value="none">Не повторять</option><option value="daily">Каждый день</option><option value="weekly">Каждую неделю</option><option value="monthly">Каждый месяц</option><option value="yearly">Каждый год</option></select></label>
+    <legend class="mb-1 text-sm font-medium">{{ t('Повтор задачи') }}</legend>
+    <label class="block text-xs text-muted-foreground">{{ t('Период') }}<select v-model="freq" class="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm"><option value="none">{{ t('Не повторять') }}</option><option value="daily">{{ t('Каждый день') }}</option><option value="weekly">{{ t('Каждую неделю') }}</option><option value="monthly">{{ t('Каждый месяц') }}</option><option value="yearly">{{ t('Каждый год') }}</option></select></label>
     <template v-if="freq !== 'none'">
-      <label class="block text-xs text-muted-foreground">Каждый N-й период<Input v-model.number="interval" type="number" min="1" max="1000" /></label>
-      <div v-if="freq === 'weekly'" class="flex flex-wrap gap-1" aria-label="Дни недели"><Button v-for="day in DAYS" :key="day.id" type="button" variant="outline" size="xs" :selected="weekdays.includes(day.id)" :aria-pressed="weekdays.includes(day.id)" class="h-auto px-2 py-1 text-xs" @click="toggleDay(day.id)">{{ day.name }}</Button></div>
-      <label v-if="freq === 'monthly'" class="block text-xs text-muted-foreground">Число месяца (пусто — как у исходного срока)<Input v-model.number="monthDay" type="number" min="1" max="31" /></label>
-      <label class="flex items-center gap-2 text-xs"><input v-model="fromCompletion" type="checkbox" />Отсчитывать период от даты завершения</label>
-      <label class="block text-xs text-muted-foreground">Повторять до даты включительно<Input v-model="until" type="date" /></label>
-      <label class="block text-xs text-muted-foreground">Всего появлений, включая эту задачу<Input v-model.number="count" type="number" min="1" max="10000" placeholder="Без ограничения" /></label>
+      <label class="block text-xs text-muted-foreground">{{ t('Каждый N-й период') }}<Input v-model.number="interval" type="number" min="1" max="1000" /></label>
+      <div v-if="freq === 'weekly'" class="flex flex-wrap gap-1" :aria-label="t('Дни недели')"><Button v-for="day in DAYS" :key="day.id" type="button" variant="outline" size="xs" :selected="weekdays.includes(day.id)" :aria-pressed="weekdays.includes(day.id)" class="h-auto px-2 py-1 text-xs" @click="toggleDay(day.id)">{{ day.name }}</Button></div>
+      <label v-if="freq === 'monthly'" class="block text-xs text-muted-foreground">{{ t('Число месяца (пусто — как у исходного срока)') }}<Input v-model.number="monthDay" type="number" min="1" max="31" /></label>
+      <label class="flex items-center gap-2 text-xs"><input v-model="fromCompletion" type="checkbox" />{{ t('Отсчитывать период от даты завершения') }}</label>
+      <label class="block text-xs text-muted-foreground">{{ t('Повторять до даты включительно') }}<Input v-model="until" type="date" /></label>
+      <label class="block text-xs text-muted-foreground">{{ t('Всего появлений, включая эту задачу') }}<Input v-model.number="count" type="number" min="1" max="10000" :placeholder="t('Без ограничения')" /></label>
     </template>
-    <Button size="sm" variant="outline" :disabled="disabled || busy" @click="save">{{ busy ? 'Сохранение…' : 'Сохранить повтор' }}</Button>
+    <Button size="sm" variant="outline" :disabled="disabled || busy" @click="save">{{ busy ? t('Сохранение…') : t('Сохранить повтор') }}</Button>
   </fieldset>
 </template>

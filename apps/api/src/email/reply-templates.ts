@@ -3,13 +3,14 @@ import { z } from 'zod';
 import { pool } from '../db.js';
 import { viewerOf } from '../auth/middleware.js';
 import { accountId } from '../metamodel.js';
+import { t } from '@avateam/shared';
 
 const schema = z.object({ name: z.string().trim().min(1).max(100), body: z.string().trim().min(1).max(20000) }).strict();
 const idSchema = z.coerce.number().int().positive();
 const wrap = (handler: RequestHandler): RequestHandler => (req, res, next) => { Promise.resolve(handler(req, res, next)).catch(next); };
 export const replyTemplatesRouter: express.Router = express.Router();
 replyTemplatesRouter.use('/mail/reply-templates', (req, res, next) => {
-  if (!req.auth || !viewerOf(req).isStaff) { res.status(403).json({ error: 'Шаблоны ответов доступны сотрудникам' }); return; }
+  if (!req.auth || !viewerOf(req).isStaff) { res.status(403).json({ error: t('Шаблоны ответов доступны сотрудникам') }); return; }
   next();
 });
 replyTemplatesRouter.get('/mail/reply-templates', wrap(async (req, res) => {

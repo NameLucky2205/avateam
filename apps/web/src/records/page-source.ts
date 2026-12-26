@@ -3,6 +3,7 @@
 // вики отличаются только этим, и ни одна из них не должна знать про другую.
 import { api } from '../api';
 import { reqKeepalive } from '../http';
+import { t } from '@/i18n';
 
 export interface PageDoc {
   content: string;
@@ -58,7 +59,7 @@ export function recordPageSource(recordId: number): PageSource {
 export function wikiPageSource(pageId: number, space: 'wiki' | 'helpdesk' = 'wiki', reloadSeq = 0): PageSource {
   return {
     key: reloadSeq > 0 ? `wiki:${pageId}:${reloadSeq}` : `wiki:${pageId}`,
-    placeholder: 'Текст статьи… «/» — блоки, «@» — упоминание',
+    placeholder: t('Текст статьи… «/» — блоки, «@» — упоминание'),
     load: async () => {
       const page = await api.boards.wikiPage(pageId, space);
       const content = page.blocks

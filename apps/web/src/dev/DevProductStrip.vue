@@ -5,24 +5,25 @@ import { computed } from 'vue';
 import { Button } from '@/components/ui/button';
 import { PHONE_ROW } from './phone-row';
 import type { ProductScope, ProductStrip } from './product-scope';
+import { t } from '@/i18n';
 
 const props = defineProps<{ strip: ProductStrip; scope: ProductScope }>();
 const emit = defineEmits<{ (e: 'pick', scope: ProductScope): void }>();
 
 const chips = computed<Array<{ key: ProductScope; label: string; hint?: string }>>(() => [
-  { key: 'all', label: 'Все продукты' },
+  { key: 'all', label: t('Все продукты') },
   ...props.strip.products.map((p) => ({ key: p.id, label: p.name })),
-  ...(props.strip.external ? [{ key: 'external' as const, label: `Внешние · ${props.strip.external}` }] : []),
+  ...(props.strip.external ? [{ key: 'external' as const, label: t('Внешние · {v0}', { v0: props.strip.external }) }] : []),
   ...(props.strip.unsorted ? [{
-    key: 'unsorted' as const, label: `Без продукта · ${props.strip.unsorted}`,
-    hint: 'Проекты вне продуктов: укажите продукт или отметьте «Сам продукт» в настройках проекта',
+    key: 'unsorted' as const, label: t('Без продукта · {v0}', { v0: props.strip.unsorted }),
+    hint: t('Проекты вне продуктов: укажите продукт или отметьте «Сам продукт» в настройках проекта'),
   }] : []),
 ]);
 </script>
 
 <template>
-  <div class="flex flex-wrap items-center gap-1.5 text-xs" :class="PHONE_ROW" role="group" aria-label="Продукт" data-test="product-strip">
-    <span class="mr-1 text-muted-foreground">Продукт</span>
+  <div class="flex flex-wrap items-center gap-1.5 text-xs" :class="PHONE_ROW" role="group" :aria-label="t('Продукт')" data-test="product-strip">
+    <span class="mr-1 text-muted-foreground">{{ t('Продукт') }}</span>
     <Button
       v-for="chip in chips"
       :key="String(chip.key)"

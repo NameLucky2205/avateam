@@ -6,6 +6,7 @@
 // - «Поддержка» (helpdesk) — правила helpdesk/knowledge-access.ts (команды из настройки
 //   аккаунта и owner/admin).
 // Внешним пользователям (!isStaff) возвращается 403 до обращения в БД.
+import { i18n, t } from '@avateam/shared';
 import { assertWikiStaff } from '../dev/wiki-access.js';
 import { wikiSpaceSchema } from '../dev/wiki.js';
 import type { WikiSpace } from '../dev/wiki-rights.js';
@@ -22,8 +23,8 @@ export interface KnowledgeSpaceInfo {
 }
 
 const SPACE_LABELS: Readonly<Record<WikiSpace, string>> = {
-  wiki: 'Компания',
-  helpdesk: 'Поддержка',
+  wiki: i18n('Компания'),
+  helpdesk: i18n('Поддержка'),
 };
 
 export async function listKnowledgeSpaces(viewer: Viewer): Promise<{ spaces: KnowledgeSpaceInfo[] }> {
@@ -37,14 +38,14 @@ export async function listKnowledgeSpaces(viewer: Viewer): Promise<{ spaces: Kno
     if (key === 'helpdesk') {
       return {
         key,
-        label: SPACE_LABELS[key],
+        label: t(SPACE_LABELS[key]),
         canRead: canReadHelpdesk,
         canManage: canManageHelpdesk,
       };
     }
     return {
       key,
-      label: SPACE_LABELS[key],
+      label: t(SPACE_LABELS[key]),
       canRead: true,
       canManage: canManageWiki,
     };

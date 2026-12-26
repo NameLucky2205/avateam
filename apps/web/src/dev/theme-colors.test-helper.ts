@@ -2,6 +2,7 @@
 // заливка — из класса метки. Нужен тестам вида, в приложение не входит.
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { t } from '@/i18n';
 
 export type Rgb = readonly [number, number, number];
 export type ThemeName = 'light' | 'dark';
@@ -26,10 +27,10 @@ function hex(name: string, theme: ThemeName): Rgb {
   let value = `var(${name})`;
   for (let ref = value.match(/^var\((--[\w-]+)\)$/); ref; ref = value.match(/^var\((--[\w-]+)\)$/)) {
     const next = THEMES[theme].get(ref[1]!);
-    if (next === undefined) throw new Error(`Нет переменной ${ref[1]} в теме ${theme}`);
+    if (next === undefined) throw new Error(t('Нет переменной {v0} в теме {v1}', { v0: ref[1], v1: theme }));
     value = next;
   }
-  if (!/^#[0-9a-f]{6}$/i.test(value)) throw new Error(`${name} — не цвет вида #rrggbb: ${value}`);
+  if (!/^#[0-9a-f]{6}$/i.test(value)) throw new Error(t('{v0} — не цвет вида #rrggbb: {v1}', { v0: name, v1: value }));
   return [1, 3, 5].map((i) => parseInt(value.slice(i, i + 2), 16) / 255) as unknown as Rgb;
 }
 
@@ -87,7 +88,7 @@ export function toneColors(classes: string, theme: ThemeName): { bg: Rgb; text: 
     const all = classes.split(' ');
     const own = theme === 'dark' ? all.find((c) => c.startsWith(`dark:${prefix}`)) : undefined;
     const found = own?.slice('dark:'.length) ?? all.find((c) => c.startsWith(prefix));
-    if (!found) throw new Error(`Нет класса ${prefix}* в «${classes}»`);
+    if (!found) throw new Error(t('Нет класса {v0}* в «{v1}»', { v0: prefix, v1: classes }));
     return classColor(found.slice(prefix.length), theme);
   };
   return { bg: pick('bg-'), text: pick('text-') };

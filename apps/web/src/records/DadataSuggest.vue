@@ -10,6 +10,7 @@ import { onBeforeUnmount, ref, watch } from 'vue';
 import { api } from '../api';
 import { Loader2, Search } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { t } from '@/i18n';
 
 export type SuggestKind = 'party' | 'address' | 'bank';
 
@@ -48,7 +49,7 @@ async function search(text: string): Promise<void> {
   } catch (e) {
     if (mine !== seq) return;
     items.value = [];
-    error.value = e instanceof Error ? e.message : 'Подсказки недоступны';
+    error.value = e instanceof Error ? e.message : t('Подсказки недоступны');
     open.value = true;
   } finally {
     if (mine === seq) loading.value = false;
@@ -82,18 +83,18 @@ function pick(item: Record<string, unknown>): void {
 function hint(item: Record<string, unknown>): string {
   if (props.kind === 'party') {
     const parts = [
-      item.inn ? `ИНН ${String(item.inn)}` : '',
-      item.kpp ? `КПП ${String(item.kpp)}` : '',
+      item.inn ? t('ИНН {v0}', { v0: String(item.inn) }) : '',
+      item.kpp ? t('КПП {v0}', { v0: String(item.kpp) }) : '',
       typeof item.status === 'string' ? item.status : '',
       typeof item.address === 'string' ? item.address : '',
     ];
     return parts.filter(Boolean).join(' · ');
   }
   if (props.kind === 'bank') {
-    const parts = [item.bic ? `БИК ${String(item.bic)}` : '', typeof item.address === 'string' ? item.address : ''];
+    const parts = [item.bic ? t('БИК {v0}', { v0: String(item.bic) }) : '', typeof item.address === 'string' ? item.address : ''];
     return parts.filter(Boolean).join(' · ');
   }
-  return typeof item.postalCode === 'string' ? `Индекс ${item.postalCode}` : '';
+  return typeof item.postalCode === 'string' ? t('Индекс {v0}', { v0: item.postalCode }) : '';
 }
 
 /** Ликвидированную организацию видно сразу, а не после подписания договора. */
@@ -123,7 +124,7 @@ function alarming(item: Record<string, unknown>): boolean {
       class="absolute z-40 mt-1 max-h-72 w-full overflow-y-auto rounded-popover border border-border bg-popover shadow-popover"
     >
       <p v-if="error" class="px-3 py-2 text-xs text-destructive">{{ error }}</p>
-      <p v-else-if="!items.length && !loading" class="px-3 py-2 text-xs text-muted-foreground">Ничего не нашлось</p>
+      <p v-else-if="!items.length && !loading" class="px-3 py-2 text-xs text-muted-foreground">{{ t('Ничего не нашлось') }}</p>
       <Button
         v-for="(item, i) in items"
         :key="i"

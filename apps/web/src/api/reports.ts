@@ -1,5 +1,6 @@
 import { req } from '../http';
 import { taskScopeParams } from '../tasks/task-view-scope';
+import { t } from '@/i18n';
 
 // --- конструктор отчётов (произвольная аналитика) ---
 export type ReportDimensionKind = 'status' | 'assignee' | 'object_type' | 'field' | 'date';
@@ -184,7 +185,7 @@ export const reportsApi = {
       },
       body: JSON.stringify({ config, ...(config.objectTypeKey == null || config.objectTypeKey === 'task' ? taskScopeParams() : {}), ...titles, ...range }),
     });
-    if (!r.ok) throw new Error('Не удалось выгрузить отчёт');
+    if (!r.ok) throw new Error(t('Не удалось выгрузить отчёт'));
     return r.text();
   },
   dashboards: () => req<Dashboard[]>('/api/dashboards'),

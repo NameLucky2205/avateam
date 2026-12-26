@@ -8,6 +8,8 @@
   "types": "src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./i18n": "./src/i18n/core.ts",
+    "./i18n/en": "./src/i18n/en.ts",
     "./workflow-home-model": "./src/workflow-home-model.ts",
     "./workflow-home-view": "./src/workflow-home-view.ts",
     "./workflow-home-kpis": "./src/workflow-home-kpis.ts",

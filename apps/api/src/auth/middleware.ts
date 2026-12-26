@@ -1,4 +1,5 @@
 import type { NextFunction, Request, Response } from 'express';
+import { t } from '@avateam/shared';
 import { findSession, type Role, type SessionUser } from './sessions.js';
 import { log } from '../logger.js';
 import { runWithAccount } from '../db.js';
@@ -53,14 +54,14 @@ export async function attachSession(req: Request, _res: Response, next: NextFunc
  */
 export function viewerOf(req: Request): { userId: number; role: Role; isStaff: boolean } {
   const auth = req.auth;
-  if (!auth) throw Object.assign(new Error('Требуется вход'), { status: 401 });
+  if (!auth) throw Object.assign(new Error(t('Требуется вход')), { status: 401 });
   return { userId: auth.userId, role: auth.role, isStaff: auth.isStaff };
 }
 
 /** Жёсткая защита: без валидной сессии — 401. */
 export function requireAuth(req: Request, res: Response, next: NextFunction): void {
   if (!req.auth) {
-    res.status(401).json({ error: 'Требуется вход' });
+    res.status(401).json({ error: t('Требуется вход') });
     return;
   }
   next();
@@ -73,11 +74,11 @@ export function requireAuth(req: Request, res: Response, next: NextFunction): vo
 export function requireRole(...roles: Role[]) {
   return (req: Request, res: Response, next: NextFunction): void => {
     if (!req.auth) {
-      res.status(401).json({ error: 'Требуется вход' });
+      res.status(401).json({ error: t('Требуется вход') });
       return;
     }
     if (!roles.includes(req.auth.role)) {
-      res.status(403).json({ error: 'Недостаточно прав' });
+      res.status(403).json({ error: t('Недостаточно прав') });
       return;
     }
     const auth = req.auth;
@@ -87,7 +88,7 @@ export function requireRole(...roles: Role[]) {
     void runWithAccount(auth.accountId, () => runWithActorPermissions(auth.userId, () => {
       const privileged = !roles.includes('member');
       if (privileged && auth.role !== 'owner' && hasPermissionRole()) {
-        res.status(403).json({ error: 'Дополнительная роль не разрешает управление настройками и правами' });
+        res.status(403).json({ error: t('Дополнительная роль не разрешает управление настройками и правами') });
         return;
       }
       next();

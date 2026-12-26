@@ -1,6 +1,6 @@
 import type pg from 'pg';
 import { rememberNextStep } from './next-steps.js';
-import { zonedParts, zonedTimeToInstant } from '@avateam/shared';
+import { zonedParts, zonedTimeToInstant, t } from '@avateam/shared';
 import { pool, tx, type Db } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { createRecord, recordVisibleTo, type Viewer } from '../records.js';
@@ -179,12 +179,12 @@ async function assertCanConvert(role: Role, userId: number, target: ConvertTarge
       throw forbidden('Нет доступа к разделу «Разработка»');
     }
     if (!(await can('task', role, 'create'))) {
-      throw forbidden(`Недостаточно прав: создавать ${TARGET_NAMES[target]} вам нельзя`);
+      throw forbidden(t('Недостаточно прав: создавать {v0} вам нельзя', { v0: TARGET_NAMES[target] }));
     }
     return;
   }
   if (!(await can(target, role, 'create'))) {
-    throw forbidden(`Недостаточно прав: создавать ${TARGET_NAMES[target]} вам нельзя`);
+    throw forbidden(t('Недостаточно прав: создавать {v0} вам нельзя', { v0: TARGET_NAMES[target] }));
   }
 }
 
@@ -276,7 +276,7 @@ async function convertToTicket(
   // из ящика поддержки и так уже обращение) — аудит 16.10.2026, M5.
   const already = await ticketOfMessage(externalId);
   if (already != null) {
-    throw Object.assign(new Error(`Письмо уже стало обращением №${already}`), { status: 409, recordId: already });
+    throw Object.assign(new Error(t('Письмо уже стало обращением №{v0}', { v0: already })), { status: 409, recordId: already });
   }
   // Обращение заводит контакт клиента сам — права на это проверяем заранее.
   await tx(async (client) => {
@@ -291,7 +291,7 @@ async function convertToTicket(
     // Одновременные нажатия «Создать» не должны дважды добавлять одно письмо.
     await client.query('SELECT pg_advisory_xact_lock($1::int,hashtext($2))', [0x6d61696c, `${acc}:${externalId}`]);
     const prior = await ticketOfMessage(externalId, client);
-    if (prior != null) throw Object.assign(new Error(`Письмо уже стало обращением №${prior}`), { status: 409, recordId: prior });
+    if (prior != null) throw Object.assign(new Error(t('Письмо уже стало обращением №{v0}', { v0: prior })), { status: 409, recordId: prior });
     const result = await ingestInTransaction(client, acc, {
       channel: 'email', externalId, mailId: messageId,
       from: { name: mail.contactName, email: mail.contactEmail },

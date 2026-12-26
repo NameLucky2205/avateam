@@ -5,9 +5,15 @@
 // общую кучу, а переименование проекта означало переписывание имён всех его
 // досок. Здесь группа берётся из projectName, пришедшего с доской.
 import type { Board } from '../api';
+import { i18n, t } from '@/i18n';
 
 /** Доски, не привязанные ни к одному проекту, собираются под этим именем. */
-export const NO_PROJECT = 'Без проекта';
+export const NO_PROJECT = i18n('Без проекта');
+
+/** Локализованное отображаемое имя группы (для sentinel `NO_PROJECT`). */
+export function groupDisplayName(name: string): string {
+  return name === NO_PROJECT ? t(NO_PROJECT) : name;
+}
 
 export interface BoardGroup {
   name: string;

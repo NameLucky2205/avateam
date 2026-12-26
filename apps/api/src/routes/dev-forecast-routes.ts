@@ -16,6 +16,7 @@ import {
 import { readPeopleLoad } from '../dev/people-load.js';
 import { MAX_RELEASE_NAME_LEN } from '../dev/task-resolution.js';
 import { createApiRouter, wrap } from './shared.js';
+import { t } from '@avateam/shared';
 
 export const devForecastRouter = createApiRouter();
 
@@ -83,7 +84,7 @@ devForecastRouter.get('/dev/capacity', wrap(async (req, res) => {
 devForecastRouter.put('/dev/capacity/:userId', wrap(async (req, res) => {
   const userId = Number(req.params.userId);
   if (!Number.isInteger(userId) || userId <= 0) {
-    res.status(404).json({ error: 'Сотрудник не найден' });
+    res.status(404).json({ error: t('Сотрудник не найден') });
     return;
   }
   const input = capacityUpsertSchema.parse(req.body ?? {});

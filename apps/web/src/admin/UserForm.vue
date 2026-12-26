@@ -31,6 +31,7 @@ import type { AvatarProfile } from '../profile/user-avatar-state';
 import type {
   AdminUser, AdminTeam, AgentKey, CreateUserBody, UpdateUserBody, UserKind,
 } from './admin-types';
+import { t, intlLocale } from '@/i18n';
 
 const MAIL_DOMAIN = 'avateam.ru';
 const MIN_PASSWORD = 10;
@@ -40,7 +41,7 @@ const emit = defineEmits<{ (e: 'saved'): void; (e: 'close'): void }>();
 
 const isEdit = computed<boolean>(() => props.userId != null);
 const dialogTitle = computed<string>(() =>
-  isEdit.value ? 'Редактировать пользователя' : 'Создать пользователя',
+  isEdit.value ? t('Редактировать пользователя') : t('Создать пользователя'),
 );
 
 // ── состояние формы (плоский reactive, обновляем поля точечно) ──
@@ -68,22 +69,22 @@ interface RoleSectionPreset {
 const ROLE_SECTION_PRESETS: readonly RoleSectionPreset[] = [
   {
     key: 'dev-role',
-    names: ['Разработчик'],
+    names: [t('Разработчик')],
     sections: ['overview', 'dev', 'calendar', 'assistant'],
   },
   {
     key: 'support-l1',
-    names: ['Техподдержка · 1-я линия', 'Техподдержка (1-я линия)'],
+    names: [t('Техподдержка · 1-я линия'), t('Техподдержка (1-я линия)')],
     sections: ['overview', 'channels', 'mail'],
   },
   {
     key: 'support-l2',
-    names: ['Техподдержка · 2-я линия', 'Техподдержка (2-я линия)'],
+    names: [t('Техподдержка · 2-я линия'), t('Техподдержка (2-я линия)')],
     sections: ['overview', 'channels', 'mail', 'dev'],
   },
   {
     key: 'sales-role',
-    names: ['Менеджер продаж'],
+    names: [t('Менеджер продаж')],
     sections: ['overview', 'documents', 'mail', 'calendar', 'reports'],
   },
 ];
@@ -195,7 +196,7 @@ const mailboxTouched = ref(false);
 const existingMailbox = ref<string | null>(null);
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : t('Непредвиденная ошибка');
 }
 
 // ── автозаполнение адреса ящика из логина (логин-почта не годится, жучок №234) ──
@@ -322,7 +323,7 @@ async function loadUser(id: number): Promise<void> {
     if (generation !== loadGeneration || props.userId !== id) return;
     const found = users.find((u) => u.id === id);
     if (found) fillFromUser(found);
-    else loadError.value = 'Пользователь не найден. Обновите список и откройте карточку снова.';
+    else loadError.value = t('Пользователь не найден. Обновите список и откройте карточку снова.');
   } catch (e) {
     if (generation === loadGeneration && props.userId === id) loadError.value = message(e);
   } finally {
@@ -409,9 +410,9 @@ const isSelfUser = computed<boolean>(() => loadedUser.value != null && loadedUse
 const isUserActive = computed<boolean>(() => loadedUser.value?.status === 'active');
 const userStatusLabel = computed<string>(() => {
   const s = loadedUser.value?.status;
-  if (s === 'active') return 'Вход разрешён';
-  if (s === 'disabled') return 'Деактивирован';
-  if (s === 'blocked') return 'Вход заблокирован';
+  if (s === 'active') return t('Вход разрешён');
+  if (s === 'disabled') return t('Деактивирован');
+  if (s === 'blocked') return t('Вход заблокирован');
   return s ?? '';
 });
 
@@ -421,13 +422,13 @@ async function toggleUserStatus(): Promise<void> {
   const isActive = u.status === 'active';
   if (isActive) {
     const confirmed = await confirmAction(
-      `Отключить доступ для «${u.login}»?`,
+      t('Отключить доступ для «{v0}»?', { v0: u.login }),
       {
-        effect: 'Пользователь больше не сможет войти в систему, а активные сессии перестанут работать.',
-        scope: 'Только выбранная учётная запись. Все созданные записи, комментарии и история сохранятся.',
-        undo: 'Доступ можно вернуть в любой момент кнопкой «Разблокировать» в этой карточке или списке пользователей.',
+        effect: t('Пользователь больше не сможет войти в систему, а активные сессии перестанут работать.'),
+        scope: t('Только выбранная учётная запись. Все созданные записи, комментарии и история сохранятся.'),
+        undo: t('Доступ можно вернуть в любой момент кнопкой «Разблокировать» в этой карточке или списке пользователей.'),
       },
-      { confirmLabel: 'Деактивировать', destructive: true },
+      { confirmLabel: t('Деактивировать'), destructive: true },
     );
     if (!confirmed) return;
   }
@@ -439,7 +440,7 @@ async function toggleUserStatus(): Promise<void> {
       body: JSON.stringify({ status: nextStatus }),
     });
     loadedUser.value = updated ?? { ...u, status: nextStatus };
-    toast.success(isActive ? `Пользователь «${u.login}» деактивирован` : `Доступ для «${u.login}» восстановлен`);
+    toast.success(isActive ? t('Пользователь «{v0}» деактивирован', { v0: u.login }) : t('Доступ для «{v0}» восстановлен', { v0: u.login }));
     emit('saved');
   } catch (e) {
     toast.error(message(e));
@@ -525,16 +526,16 @@ function applyRoleSectionPreset(): void {
 const isAgent = computed<boolean>(() => form.kind === 'agent');
 
 const ROLE_HINTS: Record<Role, string> = {
-  member: 'Базовый доступ (по умолчанию): работа с записями и проектами без настроек платформы.',
-  admin: 'Управление пользователями, правами доступа и настройками платформы.',
-  owner: 'Полный доступ ко всем разделам и управлению аккаунтом.',
+  member: t('Базовый доступ (по умолчанию): работа с записями и проектами без настроек платформы.'),
+  admin: t('Управление пользователями, правами доступа и настройками платформы.'),
+  owner: t('Полный доступ ко всем разделам и управлению аккаунтом.'),
 };
 const roleHint = computed<string>(() => ROLE_HINTS[form.role]);
 
 const KIND_HINTS: Record<UserKind, string> = {
-  staff: 'Сотрудник компании: видит внутреннюю переписку команды.',
-  client: 'Внешний клиент: не видит внутренние комментарии. Только роль «Участник».',
-  agent: 'Программа, работающая по ключу доступа. Видит внутреннюю переписку, ящик ей не заводится.',
+  staff: t('Сотрудник компании: видит внутреннюю переписку команды.'),
+  client: t('Внешний клиент: не видит внутренние комментарии. Только роль «Участник».'),
+  agent: t('Программа, работающая по ключу доступа. Видит внутреннюю переписку, ящик ей не заводится.'),
 };
 const kindHint = computed<string>(() => KIND_HINTS[form.kind]);
 
@@ -547,12 +548,12 @@ function setAgentOwner(v: unknown): void {
  * входа»: она работает по ключу, и это единственный честный признак жизни.
  */
 function lastUsedLabel(key: AgentKey): string {
-  if (!key.lastUsedAt) return 'ни разу не использован';
+  if (!key.lastUsedAt) return t('ни разу не использован');
   const then = new Date(key.lastUsedAt);
   const days = Math.floor((Date.now() - then.getTime()) / 86_400_000);
-  if (days === 0) return 'работал сегодня';
-  if (days === 1) return 'работал вчера';
-  return `работал ${then.toLocaleDateString('ru-RU')}`;
+  if (days === 0) return t('работал сегодня');
+  if (days === 1) return t('работал вчера');
+  return t('работал {v0}', { v0: then.toLocaleDateString(intlLocale()) });
 }
 
 // Продление ключа агента администратором (№60679): агент в интерфейс не
@@ -581,7 +582,7 @@ async function extendAgentKey(key: AgentKey): Promise<void> {
     });
     agentKeys.value = agentKeys.value.map((k) => (k.id === updated.id ? updated : k));
     extendingKeyId.value = null;
-    toast.success(`Ключ «${updated.name}» действует до ${formatKeyDate(updated.expiresAt)}`);
+    toast.success(t('Ключ «{v0}» действует до {v1}', { v0: updated.name, v1: formatKeyDate(updated.expiresAt) }));
   } catch (e) {
     toast.error(message(e));
   } finally {
@@ -637,14 +638,14 @@ async function submitCreate(): Promise<void> {
     try {
       await permissionRolesApi.assign(created.id, selectedPermissionRoleId.value);
     } catch (e) {
-      toast.error(`Пользователь «${body.login}» создан, но роль прав доступа не назначена: ${message(e)}`);
+      toast.error(t('Пользователь «{v0}» создан, но роль прав доступа не назначена: {v1}', { v0: body.login, v1: message(e) }));
       return;
     }
   }
   toast.success(
     wantsMailbox
-      ? `Пользователь «${body.login}» создан вместе с почтовым ящиком`
-      : `Пользователь «${body.login}» создан`,
+      ? t('Пользователь «{v0}» создан вместе с почтовым ящиком', { v0: body.login })
+      : t('Пользователь «{v0}» создан', { v0: body.login }),
   );
 }
 
@@ -681,7 +682,7 @@ async function submitEdit(): Promise<void> {
       method: 'PATCH', body: JSON.stringify({ address: nextMailbox }),
     });
     existingMailbox.value = renamed.email;
-    toast.success(`Адрес ящика изменён на ${renamed.email}`);
+    toast.success(t('Адрес ящика изменён на {v0}', { v0: renamed.email }));
   } else if (!existingMailbox.value && form.createMailbox && !isAgent.value) {
     const created = await req<{ email: string }>(`/api/admin/users/${id}/mailbox`, {
       method: 'POST', body: JSON.stringify(nextMailbox ? { address: nextMailbox } : {}),
@@ -690,7 +691,7 @@ async function submitEdit(): Promise<void> {
     form.mailboxAddress = created.email;
     form.createMailbox = false;
   }
-  toast.success('Пользователь обновлён');
+  toast.success(t('Пользователь обновлён'));
 }
 
 async function submit(): Promise<void> {
@@ -725,23 +726,23 @@ function onOpenChange(open: boolean): void {
           {{ dialogTitle }}
         </DialogTitle>
         <DialogDescription>
-          {{ isAgent ? 'Профиль программы, ответственный человек и доступ к платформе.' : 'Личные данные, фото, контакты и права доступа к платформе.' }}
+          {{ isAgent ? t('Профиль программы, ответственный человек и доступ к платформе.') : t('Личные данные, фото, контакты и права доступа к платформе.') }}
         </DialogDescription>
       </DialogHeader>
 
-      <div v-if="loading" class="flex items-center justify-center gap-2 p-10 text-sm text-muted-foreground" role="status"><Loader2 class="size-4 animate-spin" /> Загружаем пользователя…</div>
+      <div v-if="loading" class="flex items-center justify-center gap-2 p-10 text-sm text-muted-foreground" role="status"><Loader2 class="size-4 animate-spin" /> {{ t('Загружаем пользователя…') }}</div>
       <div v-else-if="loadError" class="space-y-3 p-6" role="alert">
         <p class="text-sm text-destructive">{{ loadError }}</p>
-        <Button v-if="userId != null" variant="outline" size="sm" @click="loadUser(userId)">Повторить загрузку</Button>
+        <Button v-if="userId != null" variant="outline" size="sm" @click="loadUser(userId)">{{ t('Повторить загрузку') }}</Button>
       </div>
       <div v-else class="min-h-0 flex-1 overflow-y-auto p-4 pb-6 sm:p-6 sm:pb-8">
-        <p v-if="!mayEditUser" class="mb-4 rounded-md border border-border bg-muted/30 p-3 text-sm">Карточку владельца может изменять только владелец аккаунта.</p>
+        <p v-if="!mayEditUser" class="mb-4 rounded-md border border-border bg-muted/30 p-3 text-sm">{{ t('Карточку владельца может изменять только владелец аккаунта.') }}</p>
         <fieldset :disabled="!mayEditUser || busy || avatarBusy" class="min-w-0 space-y-4 border-0 p-0">
         <section class="space-y-4 rounded-lg border border-border p-4">
-          <h3 class="text-sm font-semibold">Профиль</h3>
+          <h3 class="text-sm font-semibold">{{ t('Профиль') }}</h3>
           <div class="flex flex-wrap items-start justify-between gap-3">
             <AvatarEditor v-if="loadedUser" :key="loadedUser.id" :user-id="loadedUser.id" :name="displayName" :avatar-url="loadedUser.avatarUrl" :avatar-version="loadedUser.avatarVersion" :disabled="!mayEditUser || busy" @busy="avatarBusy = $event" @pending="avatarPending = $event" @changed="avatarChanged" />
-            <p v-else class="text-xs text-muted-foreground">Фото можно добавить после создания пользователя.</p>
+            <p v-else class="text-xs text-muted-foreground">{{ t('Фото можно добавить после создания пользователя.') }}</p>
             <span
               v-if="loadedUser"
               class="rounded-full px-2.5 py-1 text-xs"
@@ -751,36 +752,30 @@ function onOpenChange(open: boolean): void {
           <!-- Имя / Фамилия -->
         <div class="grid gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
-            <Label for="uf-name" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Имя
-            </Label>
-            <Input id="uf-name" v-model="form.name" placeholder="Иван" />
-            <p v-if="!nameValid" class="text-xs text-destructive">Имя обязательно.</p>
+            <Label for="uf-name" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Имя') }} </Label>
+            <Input id="uf-name" v-model="form.name" :placeholder="t('Иван')" />
+            <p v-if="!nameValid" class="text-xs text-destructive">{{ t('Имя обязательно.') }}</p>
           </div>
           <div class="space-y-1.5">
-            <Label for="uf-surname" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Фамилия
-            </Label>
-            <Input id="uf-surname" v-model="form.surname" placeholder="Петров" />
+            <Label for="uf-surname" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Фамилия') }} </Label>
+            <Input id="uf-surname" v-model="form.surname" :placeholder="t('Петров')" />
           </div>
         </div>
 
         <div class="grid gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
-            <Label for="uf-job-title" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Должность</Label>
-            <Input id="uf-job-title" v-model="form.jobTitle" maxlength="200" autocomplete="organization-title" placeholder="Руководитель проекта" />
+            <Label for="uf-job-title" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Должность') }}</Label>
+            <Input id="uf-job-title" v-model="form.jobTitle" maxlength="200" autocomplete="organization-title" :placeholder="t('Руководитель проекта')" />
           </div>
           <div class="space-y-1.5">
-            <Label for="uf-department" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Отдел</Label>
-            <Input id="uf-department" v-model="form.department" maxlength="200" placeholder="Отдел разработки" />
+            <Label for="uf-department" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Отдел') }}</Label>
+            <Input id="uf-department" v-model="form.department" maxlength="200" :placeholder="t('Отдел разработки')" />
           </div>
         </div>
 
         <!-- Логин -->
         <div class="space-y-1.5">
-          <Label for="uf-login" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Логин
-          </Label>
+          <Label for="uf-login" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Логин') }} </Label>
           <Input
             id="uf-login"
             v-model="form.login"
@@ -788,14 +783,14 @@ function onOpenChange(open: boolean): void {
             placeholder="ivan.petrov"
             autocomplete="off"
           />
-          <p v-if="!isEdit && !loginValid" class="text-xs text-destructive">Логин обязателен.</p>
+          <p v-if="!isEdit && !loginValid" class="text-xs text-destructive">{{ t('Логин обязателен.') }}</p>
         </div>
 
-        <p v-if="isEdit" class="text-xs text-muted-foreground">Логин задаётся при создании и не меняется.</p>
+        <p v-if="isEdit" class="text-xs text-muted-foreground">{{ t('Логин задаётся при создании и не меняется.') }}</p>
           <!-- Описание -->
         <div class="space-y-1.5">
           <Label for="uf-description" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            {{ isAgent ? 'Что делает агент' : 'Описание (необязательно)' }}
+            {{ isAgent ? t('Что делает агент') : t('Описание (необязательно)') }}
           </Label>
           <textarea
             id="uf-description"
@@ -806,29 +801,25 @@ function onOpenChange(open: boolean): void {
                    ring-offset-background placeholder:text-muted-foreground
                    focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             :placeholder="isAgent
-              ? 'Пишет код по задачам раздела «Разработка», правки отправляет на проверку'
-              : 'Чем занимается, за что отвечает'"
+              ? t('Пишет код по задачам раздела «Разработка», правки отправляет на проверку')
+              : t('Чем занимается, за что отвечает')"
           />
         </div>
 
 
         </section>
         <section class="space-y-4 rounded-lg border border-border p-4">
-          <h3 class="text-sm font-semibold">Контакты</h3>
+          <h3 class="text-sm font-semibold">{{ t('Контакты') }}</h3>
         <div class="space-y-1.5">
-          <Label for="uf-phone" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Рабочий телефон</Label>
-          <Input id="uf-phone" v-model="form.phone" type="tel" maxlength="50" autocomplete="tel" placeholder="+7 …, доб. …" />
+          <Label for="uf-phone" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Рабочий телефон') }}</Label>
+          <Input id="uf-phone" v-model="form.phone" type="tel" maxlength="50" autocomplete="tel" :placeholder="t('+7 …, доб. …')" />
         </div>
 
         <!-- Email -->
         <div class="space-y-1.5">
-          <Label for="uf-email" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            E-mail для входа и уведомлений (необязательно)
-          </Label>
+          <Label for="uf-email" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('E-mail для входа и уведомлений (необязательно)') }} </Label>
           <Input id="uf-email" v-model="form.email" type="email" placeholder="name@example.com" />
-          <p class="text-xs text-muted-foreground">
-            Это личный адрес сотрудника. Внутренний почтовый ящик в системе — ниже, это другой адрес.
-          </p>
+          <p class="text-xs text-muted-foreground"> {{ t('Это личный адрес сотрудника. Внутренний почтовый ящик в системе — ниже, это другой адрес.') }} </p>
         </div>
 
         <!-- Почтовый ящик -->
@@ -842,24 +833,18 @@ function onOpenChange(open: boolean): void {
               @update:model-value="form.createMailbox = $event === true"
             />
             <span class="flex items-center gap-1.5 text-sm font-medium">
-              <Mail class="size-4 text-muted-foreground" />
-              Создать почтовый ящик
-            </span>
+              <Mail class="size-4 text-muted-foreground" /> {{ t('Создать почтовый ящик') }} </span>
           </label>
           <div v-if="form.createMailbox" class="space-y-1.5 pl-7">
-            <Label for="uf-mailbox" class="text-xs text-muted-foreground">Адрес ящика</Label>
+            <Label for="uf-mailbox" class="text-xs text-muted-foreground">{{ t('Адрес ящика') }}</Label>
             <Input
               id="uf-mailbox"
               :model-value="form.mailboxAddress"
               placeholder="ivan.petrov@avateam.ru"
               @update:model-value="onMailboxInput(String($event))"
             />
-            <p v-if="!form.mailboxAddress.trim() && loginUnfitForMailbox(form.login)" class="text-xs text-muted-foreground">
-              Логин не годится для адреса — ящик получит адрес вида user&lt;номер&gt;@{{ MAIL_DOMAIN }}, или введите свой.
-            </p>
-            <p v-else class="text-xs text-muted-foreground">
-              Адрес подставляется из логина — можно изменить вручную.
-            </p>
+            <p v-if="!form.mailboxAddress.trim() && loginUnfitForMailbox(form.login)" class="text-xs text-muted-foreground"> {{ t('Логин не годится для адреса — ящик получит адрес вида user<номер>@') }}{{ MAIL_DOMAIN }}{{ t(', или введите свой.') }} </p>
+            <p v-else class="text-xs text-muted-foreground"> {{ t('Адрес подставляется из логина — можно изменить вручную.') }} </p>
           </div>
         </div>
         <div
@@ -867,32 +852,26 @@ function onOpenChange(open: boolean): void {
           class="space-y-1.5 rounded-lg border border-border bg-muted/30 p-3"
         >
           <Label for="uf-mailbox-edit" class="flex items-center gap-1.5 text-sm font-medium">
-            <Mail class="size-4 text-muted-foreground" /> Почтовый ящик в системе
-          </Label>
+            <Mail class="size-4 text-muted-foreground" /> {{ t('Почтовый ящик в системе') }} </Label>
           <Input id="uf-mailbox-edit" v-model="form.mailboxAddress" placeholder="ivan.petrov@avateam.ru" />
-          <p class="text-xs text-muted-foreground">
-            Внутренний адрес, на который приходит почта в Team ERP. Сейчас: {{ existingMailbox }}.
-            Смена адреса не трогает e-mail для входа и не теряет письма.
-          </p>
+          <p class="text-xs text-muted-foreground"> {{ t('Внутренний адрес, на который приходит почта в Team ERP. Сейчас:') }} {{ existingMailbox }}{{ t('. Смена адреса не трогает e-mail для входа и не теряет письма.') }} </p>
         </div>
 
         </section>
         <section class="space-y-4 rounded-lg border border-border p-4">
-          <h3 class="text-sm font-semibold">Доступ и безопасность</h3>
+          <h3 class="text-sm font-semibold">{{ t('Доступ и безопасность') }}</h3>
           <!-- Роль / Команда -->
         <div class="grid gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
-            <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">Роль</Label>
+            <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Роль') }}</Label>
             <Select :model-value="form.role" :disabled="editingOwner" @update:model-value="setRole">
               <SelectTrigger class="h-9 w-full">
-                <SelectValue placeholder="Роль" />
+                <SelectValue :placeholder="t('Роль')" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem v-if="editingOwner" value="owner" disabled>Владелец</SelectItem>
-                <SelectItem value="member" :disabled="editingOwner">Участник</SelectItem>
-                <SelectItem value="admin" :disabled="editingOwner || form.kind === 'client'">
-                  Администратор
-                </SelectItem>
+                <SelectItem v-if="editingOwner" value="owner" disabled>{{ t('Владелец') }}</SelectItem>
+                <SelectItem value="member" :disabled="editingOwner">{{ t('Участник') }}</SelectItem>
+                <SelectItem value="admin" :disabled="editingOwner || form.kind === 'client'"> {{ t('Администратор') }} </SelectItem>
               </SelectContent>
             </Select>
             <p class="text-xs text-muted-foreground">
@@ -900,17 +879,15 @@ function onOpenChange(open: boolean): void {
             </p>
           </div>
           <div class="space-y-1.5">
-            <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Тип учётной записи
-            </Label>
+            <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Тип учётной записи') }} </Label>
             <Select :model-value="form.kind" :disabled="editingOwner" @update:model-value="setKind">
               <SelectTrigger class="h-9 w-full">
-                <SelectValue placeholder="Тип" />
+                <SelectValue :placeholder="t('Тип')" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="staff">Сотрудник</SelectItem>
-                <SelectItem value="client">Клиент (внешний)</SelectItem>
-                <SelectItem value="agent">Агент (программа)</SelectItem>
+                <SelectItem value="staff">{{ t('Сотрудник') }}</SelectItem>
+                <SelectItem value="client">{{ t('Клиент (внешний)') }}</SelectItem>
+                <SelectItem value="agent">{{ t('Агент (программа)') }}</SelectItem>
               </SelectContent>
             </Select>
             <p class="text-xs text-muted-foreground">
@@ -918,12 +895,10 @@ function onOpenChange(open: boolean): void {
             </p>
           </div>
           <div v-if="!isEdit" class="space-y-1.5">
-            <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Команда (необязательно)
-            </Label>
+            <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Команда (необязательно)') }} </Label>
             <Select :model-value="teamValue" @update:model-value="setTeam">
               <SelectTrigger class="h-9 w-full">
-                <SelectValue placeholder="— без команды —" />
+                <SelectValue :placeholder="t('— без команды —')" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem v-for="t in teams" :key="t.id" :value="String(t.id)">{{ t.name }}</SelectItem>
@@ -932,41 +907,35 @@ function onOpenChange(open: boolean): void {
           </div>
         </div>
 
-        <p v-if="editingOwner" class="text-xs text-muted-foreground">Роль и тип владельца в этой карточке не меняются. Ограничения по разделам к нему не применяются.</p>
+        <p v-if="editingOwner" class="text-xs text-muted-foreground">{{ t('Роль и тип владельца в этой карточке не меняются. Ограничения по разделам к нему не применяются.') }}</p>
 
         <!-- Роль прав доступа (настраиваемая матрица прав по типам объектов) -->
         <div v-if="!editingOwner && canManagePermissionRoles" class="space-y-1.5">
-          <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Роль прав доступа
-          </Label>
+          <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Роль прав доступа') }} </Label>
           <Select :model-value="permissionRoleSelectValue" @update:model-value="setPermissionRole">
-            <SelectTrigger class="h-9 w-full" aria-label="Роль прав доступа">
-              <SelectValue placeholder="По умолчанию (без доп. роли)" />
+            <SelectTrigger class="h-9 w-full" :aria-label="t('Роль прав доступа')">
+              <SelectValue :placeholder="t('По умолчанию (без доп. роли)')" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem :value="NO_PERMISSION_ROLE">По умолчанию (без доп. роли)</SelectItem>
+              <SelectItem :value="NO_PERMISSION_ROLE">{{ t('По умолчанию (без доп. роли)') }}</SelectItem>
               <SelectItem
                 v-for="r in assignablePermissionRoles"
                 :key="r.id"
                 :value="String(r.id)"
               >
-                {{ r.name }}{{ r.active ? '' : ' (выключена)' }}
+                {{ r.name }}{{ r.active ? '' : t(' (выключена)') }}
               </SelectItem>
             </SelectContent>
           </Select>
-          <p class="text-xs text-muted-foreground">
-            Дополнительная матрица прав ограничивает доступные типы записей поверх базовой роли.
-          </p>
+          <p class="text-xs text-muted-foreground"> {{ t('Дополнительная матрица прав ограничивает доступные типы записей поверх базовой роли.') }} </p>
           <div
             v-if="selectedRolePreset"
             class="flex flex-wrap items-center justify-between gap-2 rounded-md border border-[var(--tone-info-border)] bg-[var(--tone-info-bg)] px-3 py-2 text-xs text-[var(--tone-info-fg)]"
           >
             <span class="min-w-0 flex-1">
-              <template v-if="presetSectionsApplied">
-                Применены рекомендуемые разделы: {{ presetSectionLabels }}.
+              <template v-if="presetSectionsApplied"> {{ t('Применены рекомендуемые разделы:') }} {{ presetSectionLabels }}.
               </template>
-              <template v-else>
-                Рекомендуемые разделы для роли: {{ presetSectionLabels }}.
+              <template v-else> {{ t('Рекомендуемые разделы для роли:') }} {{ presetSectionLabels }}.
               </template>
             </span>
             <Button
@@ -978,26 +947,20 @@ function onOpenChange(open: boolean): void {
               data-apply-role-preset
               @click="applyRoleSectionPreset"
             >
-              <Sparkles class="size-3.5" />
-              Применить разделы
-            </Button>
+              <Sparkles class="size-3.5" /> {{ t('Применить разделы') }} </Button>
           </div>
         </div>
 
           <!-- Разделы -->
         <div class="space-y-2">
-          <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Доступные разделы
-          </Label>
+          <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Доступные разделы') }} </Label>
           <label class="flex cursor-pointer items-center gap-2 text-sm text-foreground">
             <Checkbox
               :model-value="limitSections"
               :disabled="editingOwner"
-              aria-label="Ограничить набором разделов"
+              :aria-label="t('Ограничить набором разделов')"
               @update:model-value="setLimitSections($event === true)"
-            />
-            Ограничить набором разделов
-          </label>
+            /> {{ t('Ограничить набором разделов') }} </label>
           <div v-if="limitSections" class="grid gap-1.5 rounded-lg border border-border p-3 sm:grid-cols-2">
             <label
               v-for="sec in editableSections"
@@ -1012,22 +975,12 @@ function onOpenChange(open: boolean): void {
               {{ sec.label }}
             </label>
           </div>
-          <p v-if="limitSections && chosenSections.size === 0" class="text-xs text-[var(--tone-warning-fg)]">
-            Ни один дополнительный раздел не выбран — пользователю будут доступны только разрешённые типы записей.
-          </p>
-          <p class="text-xs text-muted-foreground">
-            Закрытый раздел не просто исчезает из меню — его запросы отклоняются
-            сервером. Владельца ограничения не касаются.
-          </p>
+          <p v-if="limitSections && chosenSections.size === 0" class="text-xs text-[var(--tone-warning-fg)]"> {{ t('Ни один дополнительный раздел не выбран — пользователю будут доступны только разрешённые типы записей.') }} </p>
+          <p class="text-xs text-muted-foreground"> {{ t('Закрытый раздел не просто исчезает из меню — его запросы отклоняются сервером. Владельца ограничения не касаются.') }} </p>
           <!-- Почему в списке нет «Задачи», «Сделки» и прочих типов: их
                видимость задают права по типу объекта. Без этой строки список
                выглядит неполным — на это и жаловались. -->
-          <p class="text-xs text-muted-foreground">
-            Вкладок типов записей («Задача», «Сделка», «Договор» и других) здесь нет
-            намеренно: их видимость задаётся правами по типу объекта — Настройки →
-            Типы объектов → нужный тип → Права → Просмотр. Две ручки для одного и того
-            же расходились бы, и было бы непонятно, какая главнее.
-          </p>
+          <p class="text-xs text-muted-foreground"> {{ t('Вкладок типов записей («Задача», «Сделка», «Договор» и других) здесь нет намеренно: их видимость задаётся правами по типу объекта — Настройки → Типы объектов → нужный тип → Права → Просмотр. Две ручки для одного и того же расходились бы, и было бы непонятно, какая главнее.') }} </p>
         </div>
 
         <!-- Статус доступа (деактивация / разблокировка) -->
@@ -1036,15 +989,11 @@ function onOpenChange(open: boolean): void {
           class="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-border bg-muted/30 p-3"
         >
           <div class="min-w-0 flex-1 space-y-0.5">
-            <div class="text-sm font-medium text-foreground">
-              Статус входа:
-              <span :class="isUserActive ? 'text-[var(--tone-success-fg)]' : 'text-[var(--tone-danger-fg)]'">
+            <div class="text-sm font-medium text-foreground"> {{ t('Статус входа:') }} <span :class="isUserActive ? 'text-[var(--tone-success-fg)]' : 'text-[var(--tone-danger-fg)]'">
                 {{ userStatusLabel }}
               </span>
             </div>
-            <p class="text-xs text-muted-foreground">
-              При деактивации вход в систему запрещается, но все задачи, комментарии и история пользователя сохраняются.
-            </p>
+            <p class="text-xs text-muted-foreground"> {{ t('При деактивации вход в систему запрещается, но все задачи, комментарии и история пользователя сохраняются.') }} </p>
           </div>
           <Button
             v-if="!editingOwner && !isSelfUser"
@@ -1057,14 +1006,14 @@ function onOpenChange(open: boolean): void {
             <Loader2 v-if="statusBusy" class="size-4 animate-spin" />
             <UserX v-else-if="isUserActive" class="size-4" />
             <UserCheck v-else class="size-4" />
-            {{ isUserActive ? 'Деактивировать' : 'Разблокировать' }}
+            {{ isUserActive ? t('Деактивировать') : t('Разблокировать') }}
           </Button>
         </div>
 
         <!-- Пароль -->
         <div class="space-y-1.5">
           <Label for="uf-password" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            {{ isEdit ? 'Новый пароль (необязательно)' : 'Пароль' }}
+            {{ isEdit ? t('Новый пароль (необязательно)') : t('Пароль') }}
           </Label>
           <Input
             id="uf-password"
@@ -1073,13 +1022,11 @@ function onOpenChange(open: boolean): void {
             :minlength="MIN_PASSWORD"
             :aria-invalid="!passwordValid || undefined"
             :aria-describedby="!passwordValid ? 'uf-password-error' : undefined"
-            :placeholder="isEdit ? 'Оставьте пустым, чтобы не менять' : `Минимум ${MIN_PASSWORD} символов`"
+            :placeholder="isEdit ? t('Оставьте пустым, чтобы не менять') : t('Минимум {v0} символов', { v0: MIN_PASSWORD })"
             autocomplete="new-password"
             @blur="revealPasswordError"
           />
-          <p v-if="!passwordValid" id="uf-password-error" ref="passwordErrorEl" role="alert" class="text-xs text-destructive">
-            Пароль должен содержать минимум {{ MIN_PASSWORD }} символов.
-          </p>
+          <p v-if="!passwordValid" id="uf-password-error" ref="passwordErrorEl" role="alert" class="text-xs text-destructive"> {{ t('Пароль должен содержать минимум') }} {{ MIN_PASSWORD }} {{ t('символов.') }} </p>
         </div>
 
 
@@ -1088,17 +1035,15 @@ function onOpenChange(open: boolean): void {
         <div v-if="isAgent" class="space-y-3 rounded-md border border-border bg-muted/30 p-3">
           <div class="flex items-center gap-2">
             <Bot class="h-4 w-4 text-muted-foreground" />
-            <span class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Настройки агента
-            </span>
+            <span class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Настройки агента') }} </span>
           </div>
 
           <div class="grid gap-3 sm:grid-cols-2">
             <div class="space-y-1.5">
-              <Label class="text-xs text-muted-foreground">Ответственный человек</Label>
+              <Label class="text-xs text-muted-foreground">{{ t('Ответственный человек') }}</Label>
               <Select :model-value="form.agentOwnerId" @update:model-value="setAgentOwner">
                 <SelectTrigger class="h-9 w-full">
-                  <SelectValue placeholder="— не назначен —" />
+                  <SelectValue :placeholder="t('— не назначен —')" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem v-for="u in ownerCandidates" :key="u.id" :value="String(u.id)">
@@ -1106,28 +1051,24 @@ function onOpenChange(open: boolean): void {
                   </SelectItem>
                 </SelectContent>
               </Select>
-              <p class="text-xs text-muted-foreground">С кого спрашивать за действия агента.</p>
+              <p class="text-xs text-muted-foreground">{{ t('С кого спрашивать за действия агента.') }}</p>
             </div>
             <div class="space-y-1.5">
-              <Label for="uf-agent-model" class="text-xs text-muted-foreground">На чём работает</Label>
+              <Label for="uf-agent-model" class="text-xs text-muted-foreground">{{ t('На чём работает') }}</Label>
               <Input id="uf-agent-model" v-model="form.agentModel" placeholder="Claude Code, Opus" />
             </div>
           </div>
 
           <div class="space-y-1.5">
-            <Label for="uf-agent-host" class="text-xs text-muted-foreground">Где живёт</Label>
-            <Input id="uf-agent-host" v-model="form.agentHost" placeholder="Mac mini Виктора" />
-            <p class="text-xs text-muted-foreground">
-              Машина, с которой агент работает: по ней понятно, откуда пришла правка.
-            </p>
+            <Label for="uf-agent-host" class="text-xs text-muted-foreground">{{ t('Где живёт') }}</Label>
+            <Input id="uf-agent-host" v-model="form.agentHost" :placeholder="t('Mac mini Виктора')" />
+            <p class="text-xs text-muted-foreground"> {{ t('Машина, с которой агент работает: по ней понятно, откуда пришла правка.') }} </p>
           </div>
 
           <!-- Сводка активности: у программы нет входов, есть работа по ключу -->
           <div v-if="isEdit" class="space-y-1.5 border-t border-border pt-3">
-            <span class="text-xs text-muted-foreground">Ключи доступа</span>
-            <p v-if="agentKeys.length === 0" class="text-sm text-muted-foreground">
-              Ключей нет — агент пока не может подключиться.
-            </p>
+            <span class="text-xs text-muted-foreground">{{ t('Ключи доступа') }}</span>
+            <p v-if="agentKeys.length === 0" class="text-sm text-muted-foreground"> {{ t('Ключей нет — агент пока не может подключиться.') }} </p>
             <ul v-else class="space-y-1">
               <li v-for="k in agentKeys" :key="k.id" class="flex flex-col gap-1.5 text-sm">
                 <div class="flex items-baseline justify-between gap-3">
@@ -1140,15 +1081,13 @@ function onOpenChange(open: boolean): void {
                     v-if="extendingKeyId !== k.id"
                     type="button" variant="ghost" size="sm" class="h-7 px-2 text-xs"
                     @click="startExtendKey(k)"
-                  >
-                    Продлить
-                  </Button>
+                  > {{ t('Продлить') }} </Button>
                 </div>
                 <div v-if="extendingKeyId === k.id" class="flex flex-wrap items-center gap-2 rounded-md border bg-muted/30 p-2">
-                  <span class="text-xs text-muted-foreground">С сегодняшнего дня на</span>
+                  <span class="text-xs text-muted-foreground">{{ t('С сегодняшнего дня на') }}</span>
                   <KeyTtlPicker v-model:choice="extendKeyTtl" v-model:date="extendKeyDate" :id-prefix="`uf-key-${k.id}`" :disabled="extendingKey" />
-                  <Button type="button" size="sm" :disabled="!extendKeyBody || extendingKey" @click="extendAgentKey(k)">Продлить</Button>
-                  <Button type="button" variant="ghost" size="sm" :disabled="extendingKey" @click="extendingKeyId = null">Отмена</Button>
+                  <Button type="button" size="sm" :disabled="!extendKeyBody || extendingKey" @click="extendAgentKey(k)">{{ t('Продлить') }}</Button>
+                  <Button type="button" variant="ghost" size="sm" :disabled="extendingKey" @click="extendingKeyId = null">{{ t('Отмена') }}</Button>
                 </div>
               </li>
             </ul>
@@ -1159,13 +1098,13 @@ function onOpenChange(open: boolean): void {
       </div>
 
       <DialogFooter class="static mx-0 shrink-0 border-t px-6 py-4">
-        <p v-if="avatarPending" class="mr-auto max-w-xs self-center text-xs text-muted-foreground" role="status">Сначала сохраните фото или отмените его выбор.</p>
-        <Button variant="outline" :disabled="busy || avatarBusy" @click="emit('close')">Отмена</Button>
+        <p v-if="avatarPending" class="mr-auto max-w-xs self-center text-xs text-muted-foreground" role="status">{{ t('Сначала сохраните фото или отмените его выбор.') }}</p>
+        <Button variant="outline" :disabled="busy || avatarBusy" @click="emit('close')">{{ t('Отмена') }}</Button>
         <Button :disabled="!canSubmit" @click="submit">
           <Loader2 v-if="busy" class="size-4 animate-spin" />
           <Pencil v-else-if="isEdit" class="size-4" />
           <UserPlus v-else class="size-4" />
-          {{ isEdit ? 'Сохранить' : 'Создать пользователя' }}
+          {{ isEdit ? t('Сохранить') : t('Создать пользователя') }}
         </Button>
       </DialogFooter>
     </DialogContent>

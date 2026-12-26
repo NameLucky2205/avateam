@@ -37,16 +37,17 @@ import { taskScopeKey, taskViewScope } from '../tasks/task-view-scope';
 import { useCalendarSnapshot } from './use-calendar-snapshot';
 import CalendarSyncStatus from './CalendarSyncStatus.vue';
 import TaskScopePicker from '../tasks/TaskScopePicker.vue';
+import { t as tr, intlLocale } from '@/i18n';
 
 const props = defineProps<{ teamId?: number | null }>();
 const emit = defineEmits<{ (e: 'open-record', id: number): void }>();
 
 type Mode = CalendarMode;
 const MODES: { key: Mode; label: string }[] = [
-  { key: 'day', label: 'День' },
-  { key: 'week', label: 'Неделя' },
-  { key: 'month', label: 'Месяц' },
-  { key: 'year', label: 'Год' },
+  { key: 'day', label: tr('День') },
+  { key: 'week', label: tr('Неделя') },
+  { key: 'month', label: tr('Месяц') },
+  { key: 'year', label: tr('Год') },
 ];
 /*
  * Вид и дата живут в адресе.
@@ -163,7 +164,7 @@ const DAY_START_HOUR = 0;
 const DAY_END_HOUR = 23;
 const DEFAULT_SCROLL_HOUR = 8;
 const HOURS = Array.from({ length: DAY_END_HOUR - DAY_START_HOUR + 1 }, (_, i) => DAY_START_HOUR + i);
-const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const WEEKDAYS = [tr('Пн'), tr('Вт'), tr('Ср'), tr('Чт'), tr('Пт'), tr('Сб'), tr('Вс')];
 
 const timeGridRef = ref<HTMLElement | null>(null);
 function scrollToWorkdayStart(): void {
@@ -205,13 +206,13 @@ const title = computed<string>(() => {
   if (mode.value === 'year') return String(d.getFullYear());
   if (mode.value === 'month') return monthYearLabel(d);
   if (mode.value === 'day') {
-    return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' });
+    return d.toLocaleDateString(intlLocale(), { day: 'numeric', month: 'long', year: 'numeric' });
   }
   const from = weekStart(anchor.value);
   const to = addCalendarDays(from, 6);
   const sameMonth = from.getMonth() === to.getMonth();
-  const f = from.toLocaleDateString('ru-RU', sameMonth ? { day: 'numeric' } : { day: 'numeric', month: 'short' });
-  const t = to.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
+  const f = from.toLocaleDateString(intlLocale(), sameMonth ? { day: 'numeric' } : { day: 'numeric', month: 'short' });
+  const t = to.toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
   return `${f} — ${t}`;
 });
 
@@ -250,7 +251,7 @@ async function dropOnDay(day: Date): Promise<void> {
   try {
     start = withDayOf(day, ev.startAt);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось перенести событие на выбранное время');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось перенести событие на выбранное время'));
     return;
   }
   const before = events.value;
@@ -277,11 +278,11 @@ async function dropOnDay(day: Date): Promise<void> {
     } else {
       await api.updateRecord(ev.recordId as number, { dueAt: start.toISOString() });
     }
-    toast.success(`Перенесено на ${start.toLocaleDateString('ru-RU', { timeZone: calendarTimeZone.value, day: 'numeric', month: 'long' })}`);
+    toast.success(tr('Перенесено на {v0}', { v0: start.toLocaleDateString(intlLocale(), { timeZone: calendarTimeZone.value, day: 'numeric', month: 'long' }) }));
     await load();
   } catch (e) {
     if (taskScopeKey.value === previousScope && eventRequest.value === previousRequest) events.value = before;
-    toast.error(e instanceof Error ? e.message : 'Не удалось перенести');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось перенести'));
   }
 }
 
@@ -290,14 +291,14 @@ let initializedAnchor = false;
 const timezoneReady = ref(false);
 const { events, externalSync, externalReady, loading, error, generation: eventRequest, refresh: load } = useCalendarSnapshot(async signal => {
   await loadCalendarTimeZone();
-  if (signal.aborted) throw new DOMException('Запрос отменён', 'AbortError');
+  if (signal.aborted) throw new DOMException(tr('Запрос отменён'), 'AbortError');
   timezoneReady.value = true;
   if (!initializedAnchor) {
     initializedAnchor = true;
     if (!readHash('caldate')) anchor.value = calendarCivilDate(new Date(), calendarTimeZone.value);
     await nextTick();
   }
-  if (signal.aborted) throw new DOMException('Запрос отменён', 'AbortError');
+  if (signal.aborted) throw new DOMException(tr('Запрос отменён'), 'AbortError');
   const { from, to } = range.value;
   // Сотрудник, постановщик и наблюдатель передаются отдельно в taskScopeQuery.
   const scope = taskViewScope.value.mode === 'all' ? 'all' : 'mine';
@@ -336,7 +337,7 @@ async function loadSuggestions(): Promise<void> {
     suggestions.value = result.items;
     suggestionsTruncated.value = result.truncated;
   } catch (e) {
-    if (request === suggestionRequest) suggestionsError.value = e instanceof Error ? e.message : 'Не удалось загрузить предложения встреч.';
+    if (request === suggestionRequest) suggestionsError.value = e instanceof Error ? e.message : tr('Не удалось загрузить предложения встреч.');
   } finally {
     if (request === suggestionRequest) suggestionsLoading.value = false;
   }
@@ -354,7 +355,7 @@ async function dismissSuggestion(item: CalendarSuggestion): Promise<void> {
     suggestions.value = suggestions.value.filter((suggestion) => suggestion.id !== item.id);
     await loadSuggestions();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось скрыть предложение');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось скрыть предложение'));
   } finally {
     suggestionBusyId.value = null;
   }
@@ -599,17 +600,17 @@ function openDay(day: Date): void {
           variant="ghost"
           size="icon-sm"
           class="text-muted-foreground hover:text-foreground lg:hidden"
-          aria-label="Предложения и мини-календарь"
+          :aria-label="tr('Предложения и мини-календарь')"
           :aria-expanded="sidebarOpen"
           aria-controls="calendar-sidebar"
           @click="sidebarOpen = !sidebarOpen"
         ><PanelLeft class="size-4" /></Button>
         <GlassIcon name="calendar" :size="20" class="hidden sm:inline-block" />
-        <span class="text-sm font-semibold">Календарь</span>
-        <Button type="button" variant="ghost" size="icon-sm" aria-label="Новая встреча" title="Новая встреча" @click="newMeeting()"><Plus class="size-4" /></Button>
+        <span class="text-sm font-semibold">{{ tr('Календарь') }}</span>
+        <Button type="button" variant="ghost" size="icon-sm" :aria-label="tr('Новая встреча')" :title="tr('Новая встреча')" @click="newMeeting()"><Plus class="size-4" /></Button>
       </div>
 
-      <ButtonGroup aria-label="Вид календаря" class="order-3 w-full sm:order-none sm:w-auto">
+      <ButtonGroup :aria-label="tr('Вид календаря')" class="order-3 w-full sm:order-none sm:w-auto">
         <Button
           v-for="m in MODES"
           :key="m.key"
@@ -627,10 +628,10 @@ function openDay(day: Date): void {
       <!-- Фильтр и кнопки периода переносятся отдельно, в том числе при выборе сотрудника. -->
       <TaskScopePicker class="ml-auto max-w-full flex-wrap" />
       <div class="ml-auto flex shrink-0 items-center gap-1 sm:ml-0">
-        <ButtonGroup aria-label="Период календаря">
-          <Button type="button" variant="outline" size="icon-xs" aria-label="Предыдущий период" @click="shift(-1)"><ChevronLeft class="size-4" /></Button>
-          <Button type="button" variant="outline" size="xs" @click="today">Сегодня</Button>
-          <Button type="button" variant="outline" size="icon-xs" aria-label="Следующий период" @click="shift(1)"><ChevronRight class="size-4" /></Button>
+        <ButtonGroup :aria-label="tr('Период календаря')">
+          <Button type="button" variant="outline" size="icon-xs" :aria-label="tr('Предыдущий период')" @click="shift(-1)"><ChevronLeft class="size-4" /></Button>
+          <Button type="button" variant="outline" size="xs" @click="today">{{ tr('Сегодня') }}</Button>
+          <Button type="button" variant="outline" size="icon-xs" :aria-label="tr('Следующий период')" @click="shift(1)"><ChevronRight class="size-4" /></Button>
         </ButtonGroup>
         <Button
           type="button"
@@ -638,8 +639,8 @@ function openDay(day: Date): void {
           size="icon-sm"
           class="[&_svg:not(.v5b-glass-icon)]:size-3.5"
           :disabled="loading || suggestionsLoading"
-          title="Обновить календарь"
-          aria-label="Обновить календарь"
+          :title="tr('Обновить календарь')"
+          :aria-label="tr('Обновить календарь')"
           @click="refresh"
         ><RefreshCw class="size-3.5" :class="{ 'animate-spin': loading || suggestionsLoading }" /></Button>
       </div>
@@ -652,7 +653,7 @@ function openDay(day: Date): void {
         variant="ghost"
         size="xs"
         class="absolute inset-0 z-20 h-auto w-auto rounded-none border-0 bg-foreground/10 p-0 hover:bg-foreground/10 motion-safe:active:translate-y-0 active:bg-foreground/10 lg:hidden"
-        aria-label="Закрыть панель предложений"
+        :aria-label="tr('Закрыть панель предложений')"
         @click="sidebarOpen = false"
       />
       <aside id="calendar-sidebar" class="w-[232px] shrink-0 flex-col border-r border-border bg-card lg:static lg:z-auto lg:flex lg:w-[var(--calendar-sidebar-width)] lg:bg-muted/15" :class="sidebarOpen ? 'absolute inset-y-0 left-0 z-30 flex shadow-xl' : 'hidden'" :data-sidebar-width="sidebarWidth">
@@ -662,40 +663,40 @@ function openDay(day: Date): void {
             variant="ghost"
             size="xs"
             class="h-6 gap-1 rounded px-1.5 text-xs text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-            :aria-label="sidebarWidth > SIDEBAR_DEFAULT ? 'Сузить панель предложений' : 'Расширить панель предложений'"
+            :aria-label="sidebarWidth > SIDEBAR_DEFAULT ? tr('Сузить панель предложений') : tr('Расширить панель предложений')"
             :disabled="sidebarWidth <= SIDEBAR_DEFAULT && sidebarWidth >= sidebarMax"
             @click="setSidebarWidth(sidebarWidth > SIDEBAR_DEFAULT ? SIDEBAR_DEFAULT : Math.min(380, sidebarMax), true)"
-          ><ChevronsLeftRight class="size-3.5" /> {{ sidebarWidth > SIDEBAR_DEFAULT ? 'Сузить' : 'Расширить' }}</Button>
+          ><ChevronsLeftRight class="size-3.5" /> {{ sidebarWidth > SIDEBAR_DEFAULT ? tr('Сузить') : tr('Расширить') }}</Button>
         </div>
         <CalendarInbox :items="suggestions" :loading="suggestionsLoading" :error="suggestionsError" :truncated="suggestionsTruncated" :busy-id="suggestionBusyId" :time-zone="calendarTimeZone" @accept="acceptSuggestion" @dismiss="dismissSuggestion" @record="emit('open-record', $event)" @paste="pasteMeeting" @retry="loadSuggestions" />
         <div class="shrink-0 border-t border-border px-3 py-3">
           <CalendarMiniMonth :date="miniAnchor" :selected="anchor" :event-days="eventDays" :time-zone="calendarTimeZone" navigation @select="selectDate" @month="openMonth" @shift="miniAnchor = shiftCalendarDate(miniAnchor, 'month', $event)" />
           <p v-if="timezoneReady" class="mt-2 truncate px-1 text-xs text-muted-foreground" :title="calendarTimeZone" data-calendar-timezone>{{ calendarTimeZone }}</p>
         </div>
-        <Button type="button" variant="ghost" size="default" class="h-10 shrink-0 justify-start gap-2 rounded-none border-0 border-t border-border px-4 text-xs text-muted-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5" @click="accountsOpen = true"><Link2 class="size-3.5" /> Подключить календарь</Button>
+        <Button type="button" variant="ghost" size="default" class="h-10 shrink-0 justify-start gap-2 rounded-none border-0 border-t border-border px-4 text-xs text-muted-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5" @click="accountsOpen = true"><Link2 class="size-3.5" /> {{ tr('Подключить календарь') }}</Button>
       </aside>
 
       <div
-        role="separator" tabindex="0" aria-orientation="vertical" aria-label="Ширина панели предложений"
+        role="separator" tabindex="0" aria-orientation="vertical" :aria-label="tr('Ширина панели предложений')"
         aria-controls="calendar-sidebar" aria-describedby="calendar-sidebar-resize-help"
-        :aria-valuemin="SIDEBAR_MIN" :aria-valuemax="sidebarMax" :aria-valuenow="sidebarWidth" :aria-valuetext="`${sidebarWidth} пикселей`"
+        :aria-valuemin="SIDEBAR_MIN" :aria-valuemax="sidebarMax" :aria-valuenow="sidebarWidth" :aria-valuetext="tr('{v0} пикселей', { v0: sidebarWidth })"
         class="panel-resize-handle absolute inset-y-0 z-10 hidden w-6 -translate-x-1/2 cursor-col-resize touch-none items-center justify-center outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring lg:flex"
         :data-dragging="sidebarDrag" :style="{ left: `${sidebarWidth}px` }"
         @pointerdown="startSidebarResize" @pointermove="moveSidebarResize" @pointerup="finishSidebarResize" @pointercancel="finishSidebarResize($event, true)"
         @keydown="sidebarResizeKeydown" @dblclick="setSidebarWidth(SIDEBAR_DEFAULT, true)"
       ></div>
-      <p id="calendar-sidebar-resize-help" class="sr-only">Перетащите границу или измените ширину стрелками влево и вправо. Home — минимальная ширина, End — максимальная, Enter — исходная.</p>
+      <p id="calendar-sidebar-resize-help" class="sr-only">{{ tr('Перетащите границу или измените ширину стрелками влево и вправо. Home — минимальная ширина, End — максимальная, Enter — исходная.') }}</p>
 
       <div class="flex min-h-0 min-w-0 flex-1 flex-col">
         <div class="flex shrink-0 items-center gap-2 px-4 pb-3 pt-4">
           <h2 class="text-xl font-semibold tracking-tight sm:text-2xl" aria-live="polite" data-calendar-title>{{ capitalizeFirst(title) }}</h2>
-          <Loader2 v-if="loading" class="size-4 animate-spin text-muted-foreground" aria-label="Загружаем события" />
+          <Loader2 v-if="loading" class="size-4 animate-spin text-muted-foreground" :aria-label="tr('Загружаем события')" />
           <span v-if="timezoneReady && !error && !loading" class="ml-auto hidden text-xs text-muted-foreground sm:block">{{ eventsCountLabel(events.length) }}</span>
         </div>
         <Banner v-if="error" tone="danger" class="mx-4 mb-3 px-3 py-2">
           {{ error }}
           <template #actions>
-            <Button type="button" variant="outline" size="xs" class="h-6 border-current/30 bg-transparent px-2 text-current hover:border-current/50 hover:bg-current/10" @click="load">Повторить</Button>
+            <Button type="button" variant="outline" size="xs" class="h-6 border-current/30 bg-transparent px-2 text-current hover:border-current/50 hover:bg-current/10" @click="load">{{ tr('Повторить') }}</Button>
           </template>
         </Banner>
         <CalendarSyncStatus class="mx-4 mb-3" :accounts="externalSync.accounts" :loading="loading" @retry="load" @configure="accountsOpen = true" />
@@ -729,7 +730,7 @@ function openDay(day: Date): void {
                 size="icon-xs"
                 class="size-6 rounded-full p-0 text-xs tabular-nums"
                 :class="isToday(day) ? 'font-semibold' : inCurrentMonth(day) ? 'font-normal text-foreground' : 'font-normal text-muted-foreground'"
-                :aria-label="`События на ${day.toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })}`"
+                :aria-label="tr('События на {v0}', { v0: day.toLocaleDateString(intlLocale(), { day: 'numeric', month: 'long' }) })"
                 :aria-current="isToday(day) ? 'date' : undefined"
                 @click="openDay(day)"
               >{{ day.getDate() }}</Button>
@@ -747,7 +748,7 @@ function openDay(day: Date): void {
                   canMove(ev) ? 'cursor-grab active:cursor-grabbing' : '',
                   dragEvent?.id === ev.id ? 'opacity-50' : '',
                 ]"
-                :title="canMove(ev) ? `${ev.title} — можно перетащить на другой день` : ev.title"
+                :title="canMove(ev) ? tr('{v0} — можно перетащить на другой день', { v0: ev.title }) : ev.title"
                 @click="openEvent(ev)"
                 @dragstart="dragEvent = ev"
                 @dragend="dragEvent = null; dragOverDay = null"
@@ -762,11 +763,10 @@ function openDay(day: Date): void {
                 variant="ghost"
                 size="xs"
                 class="mt-auto h-6 w-full shrink-0 justify-start truncate rounded px-1 text-left text-xs font-medium text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
-                :title="`Показать все события ${day.getDate()}-го`"
+                :title="tr('Показать все события {v0}-го', { v0: day.getDate() })"
                 @click.stop="openDay(day)"
               >
-                +{{ monthOverflowCount(day) }} ещё
-              </Button>
+                +{{ monthOverflowCount(day) }} {{ tr('ещё') }} </Button>
             </div>
           </div>
         </template>
@@ -860,13 +860,11 @@ function openDay(day: Date): void {
 
     <!-- ── СПИСОК (повестка) ── -->
     <div v-else class="min-h-0 flex-1 overflow-auto rounded-card border border-border bg-card">
-      <div v-if="!agendaDays.length && !loading && !error && externalReady" class="px-4 py-16 text-center text-sm text-muted-foreground">
-        На эту неделю событий нет.
-      </div>
+      <div v-if="!agendaDays.length && !loading && !error && externalReady" class="px-4 py-16 text-center text-sm text-muted-foreground"> {{ tr('На эту неделю событий нет.') }} </div>
       <div v-for="g in agendaDays" :key="dayKey(g.day)">
         <div class="flex items-center justify-between border-b border-border bg-muted/30 px-3 py-1.5">
           <span class="text-xs font-semibold" :class="isToday(g.day) ? 'text-primary' : 'text-muted-foreground'">
-            {{ g.day.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' }) }}
+            {{ g.day.toLocaleDateString(intlLocale(), { weekday: 'short', day: 'numeric', month: 'long' }) }}
           </span>
           <span class="text-xs text-muted-foreground">{{ g.list.length }}</span>
         </div>
@@ -879,7 +877,7 @@ function openDay(day: Date): void {
           @click="openEvent(ev)"
         >
           <span class="w-24 shrink-0 text-xs tabular-nums text-muted-foreground">
-            {{ ev.allDay ? 'весь день' : timeOnDay(ev, g.day) }}
+            {{ ev.allDay ? tr('весь день') : timeOnDay(ev, g.day) }}
           </span>
           <span class="size-2 shrink-0 rounded-full" :style="{ background: eventColor(ev) }"></span>
           <span class="min-w-0 flex-1 truncate text-sm">{{ ev.title }}</span>

@@ -1,4 +1,4 @@
-import { zonedTimeToInstant } from '@avateam/shared';
+import { intlLocale, t, zonedTimeToInstant } from '@avateam/shared';
 import { z } from 'zod';
 
 /*
@@ -55,7 +55,7 @@ export function resolveKeyExpiry(input: KeyTtlInput, now: Date, timeZone: string
   if (input.until !== undefined) return expiryFromDate(input.until, now, timeZone);
   const days = input.days ?? DEFAULT_KEY_TTL_DAYS;
   if (!Number.isInteger(days) || days < 1 || days > MAX_KEY_TTL_DAYS) {
-    throw badRequest(`Срок ключа — от 1 до ${MAX_KEY_TTL_DAYS} дней`);
+    throw badRequest(t('Срок ключа — от 1 до {max} дней', { max: MAX_KEY_TTL_DAYS }));
   }
   return new Date(now.getTime() + days * DAY_MS);
 }
@@ -73,7 +73,7 @@ function expiryFromDate(until: string, now: Date, timeZone: string): Date {
   if (at.getTime() <= now.getTime()) throw badRequest('Дата окончания ключа уже прошла');
   // Сутки запаса: «ровно через год» по дате не должно отбиваться из-за часов.
   if (at.getTime() > now.getTime() + (MAX_KEY_TTL_DAYS + 1) * DAY_MS) {
-    throw badRequest(`Ключ выдаётся не больше чем на ${MAX_KEY_TTL_DAYS} дней`);
+    throw badRequest(t('Ключ выдаётся не больше чем на {max} дней', { max: MAX_KEY_TTL_DAYS }));
   }
   return at;
 }
@@ -104,7 +104,7 @@ export function shouldWarnKeyExpiry(
 
 /** «15.01.2027» — дата с годом в поясе организации, для текста уведомления. */
 export function formatKeyDate(at: Date, timeZone: string): string {
-  return new Intl.DateTimeFormat('ru-RU', {
+  return new Intl.DateTimeFormat(intlLocale(), {
     timeZone, day: '2-digit', month: '2-digit', year: 'numeric',
   }).format(at);
 }

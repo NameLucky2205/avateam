@@ -13,6 +13,8 @@
 //   • 'money' (число) уже есть — составная валюта называется 'currency'.
 
 import { z } from 'zod';
+import { i18n, t, type Locale } from './i18n/core.js';
+import { formatNumber } from './i18n/format.js';
 
 // ─── Ключи составных типов ───────────────────────────────────────────────────
 
@@ -94,50 +96,50 @@ export interface CompositeFieldDef {
 export const COMPOSITE_FIELDS: CompositeFieldDef[] = [
   {
     key: 'address',
-    name: 'Адрес',
+    name: i18n('Адрес'),
     schema: addressValueSchema,
     subfields: [
-      { key: 'street', label: 'Улица', kind: 'string' },
-      { key: 'city', label: 'Город', kind: 'string' },
-      { key: 'region', label: 'Регион', kind: 'string' },
-      { key: 'postcode', label: 'Индекс', kind: 'string' },
-      { key: 'country', label: 'Страна', kind: 'string' }
+      { key: 'street', label: i18n('Улица'), kind: 'string' },
+      { key: 'city', label: i18n('Город'), kind: 'string' },
+      { key: 'region', label: i18n('Регион'), kind: 'string' },
+      { key: 'postcode', label: i18n('Индекс'), kind: 'string' },
+      { key: 'country', label: i18n('Страна'), kind: 'string' }
     ]
   },
   {
     key: 'currency',
-    name: 'Сумма с валютой',
+    name: i18n('Сумма с валютой'),
     schema: currencyValueSchema,
     subfields: [
-      { key: 'amount', label: 'Сумма', kind: 'number' },
-      { key: 'code', label: 'Валюта', kind: 'string' }
+      { key: 'amount', label: i18n('Сумма'), kind: 'number' },
+      { key: 'code', label: i18n('Валюта'), kind: 'string' }
     ]
   },
   {
     key: 'phone_field',
-    name: 'Телефон (с меткой)',
+    name: i18n('Телефон (с меткой)'),
     schema: phoneValueSchema,
     subfields: [
-      { key: 'number', label: 'Номер', kind: 'string' },
-      { key: 'label', label: 'Метка', kind: 'string' }
+      { key: 'number', label: i18n('Номер'), kind: 'string' },
+      { key: 'label', label: i18n('Метка'), kind: 'string' }
     ]
   },
   {
     key: 'email_field',
-    name: 'Email (с меткой)',
+    name: i18n('Email (с меткой)'),
     schema: emailValueSchema,
     subfields: [
-      { key: 'address', label: 'Адрес', kind: 'string' },
-      { key: 'label', label: 'Метка', kind: 'string' }
+      { key: 'address', label: i18n('Адрес'), kind: 'string' },
+      { key: 'label', label: i18n('Метка'), kind: 'string' }
     ]
   },
   {
     key: 'fullname',
-    name: 'ФИО',
+    name: i18n('ФИО'),
     schema: fullnameValueSchema,
     subfields: [
-      { key: 'first', label: 'Имя', kind: 'string' },
-      { key: 'last', label: 'Фамилия', kind: 'string' }
+      { key: 'first', label: i18n('Имя'), kind: 'string' },
+      { key: 'last', label: i18n('Фамилия'), kind: 'string' }
     ]
   }
 ];
@@ -145,6 +147,21 @@ export const COMPOSITE_FIELDS: CompositeFieldDef[] = [
 export const COMPOSITE_FIELD_BY_KEY: Record<string, CompositeFieldDef> = Object.fromEntries(
   COMPOSITE_FIELDS.map((c) => [c.key, c])
 );
+
+/** Локализованное описание составных полей и их подполей. */
+export function getLocalizedCompositeFields(locale?: Locale): CompositeFieldDef[] {
+  return COMPOSITE_FIELDS.map((field) => ({
+    ...field,
+    name: t(field.name, undefined, locale),
+    subfields: field.subfields.map((sf) => ({ ...sf, label: t(sf.label, undefined, locale) })),
+  }));
+}
+
+/** Локализованная подпись подполя составного типа. */
+export function compositeSubfieldLabel(type: string, subfieldKey: string, locale?: Locale): string {
+  const sf = COMPOSITE_FIELD_BY_KEY[type]?.subfields.find((s) => s.key === subfieldKey);
+  return sf ? t(sf.label, undefined, locale) : subfieldKey;
+}
 
 /** Является ли ключ типа составным (composite). */
 export function isCompositeFieldType(key: string): boolean {
@@ -206,5 +223,5 @@ export function formatCompositeValue(type: string, value: unknown): string {
  * вызывающая сторона (formatCompositeValue) — здесь только число.
  */
 function formatMoneyAmount(amount: number, _code: string): string {
-  return new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 }).format(amount);
+  return formatNumber(amount, { maximumFractionDigits: 2 });
 }

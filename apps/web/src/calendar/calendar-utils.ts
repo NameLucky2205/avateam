@@ -4,6 +4,7 @@
 // Все функции чистые и иммутабельные: объекты Date не мутируются — для каждой
 // операции создаётся новый Date. Строгий TS без any.
 import type { CalendarEvent, CalendarProvider } from '../api';
+import { i18n, intlLocale, t as tr, tp } from '@/i18n';
 
 // Миллисекунд в сутках — для безопасного сдвига Date через timestamp (без мутаций).
 const MS_PER_DAY = 86_400_000;
@@ -55,20 +56,15 @@ export function isToday(date: Date): boolean {
   return dayKey(date) === dayKey(new Date());
 }
 
-// --- форматтеры (ru-RU) ---
-const timeFmt = new Intl.DateTimeFormat('ru-RU', { hour: '2-digit', minute: '2-digit' });
-const dayFmt = new Intl.DateTimeFormat('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' });
-const rangeFmt = new Intl.DateTimeFormat('ru-RU', { day: 'numeric', month: 'short' });
-
 /** Время «ЧЧ:ММ» из ISO-строки; пустая строка, если дата невалидна. */
 export function formatTime(iso: string): string {
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '' : timeFmt.format(d);
+  return Number.isNaN(d.getTime()) ? '' : d.toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' });
 }
 
 /** Полная подпись дня «пн, 30 июня» из Date. */
 export function formatDay(date: Date): string {
-  return dayFmt.format(date);
+  return date.toLocaleDateString(intlLocale(), { weekday: 'short', day: 'numeric', month: 'long' });
 }
 
 /**
@@ -81,17 +77,15 @@ export function capitalizeFirst(text: string): string {
 
 /** «1 событие», «3 события», «11 событий» — число со словом в нужном падеже (жучок №123). */
 export function eventsCountLabel(n: number): string {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return `${n} событие`;
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14)) return `${n} события`;
-  return `${n} событий`;
+  return `${n} ${tp(n, ['событие', 'события', 'событий'], ['event', 'events'])}`;
 }
 
 /** Краткая подпись диапазона «30 июн. — 6 июл.» для заголовка окна. */
 export function formatRange(from: Date, to: Date): string {
-  const left = rangeFmt.format(from);
-  const right = rangeFmt.format(to);
+  const opts: Intl.DateTimeFormatOptions = { day: 'numeric', month: 'short' };
+  const locale = intlLocale();
+  const left = from.toLocaleDateString(locale, opts);
+  const right = to.toLocaleDateString(locale, opts);
   return left === right ? left : `${left} — ${right}`;
 }
 
@@ -159,16 +153,17 @@ export interface ProviderMeta {
 
 /** Справочник провайдеров внешних календарей. */
 export const PROVIDER_META: Readonly<Record<CalendarProvider, ProviderMeta>> = {
-  google: { label: 'Google Календарь', icon: 'Mail', defaultColor: '#4285f4', credential: 'email' },
+  google: { label: i18n('Google Календарь'), icon: 'Mail', defaultColor: '#4285f4', credential: 'email' },
   outlook: { label: 'Outlook / Microsoft 365', icon: 'Building2', defaultColor: '#0f6cbd', credential: 'email' },
-  yandex: { label: 'Яндекс Календарь', icon: 'Globe', defaultColor: '#ff0000', credential: 'email' },
+  yandex: { label: i18n('Яндекс Календарь'), icon: 'Globe', defaultColor: '#ff0000', credential: 'email' },
   caldav: { label: 'CalDAV', icon: 'Server', defaultColor: '#10b981', credential: 'url' },
-  ics: { label: 'ICS-ссылка', icon: 'FileDown', defaultColor: '#f59e0b', credential: 'url' },
+  ics: { label: i18n('ICS-ссылка'), icon: 'FileDown', defaultColor: '#f59e0b', credential: 'url' },
 };
 
 /** Безопасный доступ к метаданным провайдера (с фолбэком на ICS). */
 export function providerMeta(provider: CalendarProvider): ProviderMeta {
-  return PROVIDER_META[provider];
+  const meta = PROVIDER_META[provider];
+  return { ...meta, label: tr(meta.label) };
 }
 
 // Цвета по источнику события, когда у самого события цвет не задан.

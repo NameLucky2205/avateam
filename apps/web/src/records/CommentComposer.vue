@@ -13,6 +13,7 @@ import { browserDraftStore, clearDraft, loadDraft, saveDraft } from './comment-d
 // Редактор грузится отдельным куском: он тянет за собой ProseMirror и нужен
 // только при открытой карточке, а не на каждом экране приложения.
 import { ImageMarkupDialog, useImageMarkup } from './use-image-markup';
+import { t } from '@/i18n';
 const RichCommentEditor = defineAsyncComponent(() => import('./RichCommentEditor.vue'));
 
 const props = defineProps<{
@@ -104,7 +105,7 @@ async function uploadFiles(selected: FileList | File[] | null): Promise<void> {
   if (!selected?.length || !props.recordId || uploading.value || props.sending) return;
   const batch = Array.from(selected);
   if (batch.length + files.value.length > 20) {
-    uploadError.value = 'К комментарию можно прикрепить до 20 файлов';
+    uploadError.value = t('К комментарию можно прикрепить до 20 файлов');
     return;
   }
   const recordId = props.recordId;
@@ -125,7 +126,7 @@ async function uploadFiles(selected: FileList | File[] | null): Promise<void> {
     }
   } catch (e) {
     if (generation === uploadGeneration) {
-      uploadError.value = e instanceof Error ? e.message : 'Не удалось прикрепить файл. Повторите загрузку';
+      uploadError.value = e instanceof Error ? e.message : t('Не удалось прикрепить файл. Повторите загрузку');
     }
   } finally {
     if (generation === uploadGeneration) uploading.value = false;
@@ -175,7 +176,7 @@ function send(): void {
   if (!canSend.value) return;
   const draft = editorRef.value?.read();
   emit('send', {
-    text: draft?.text || 'Файлы', html: draft?.html || '', isHidden: internal.value,
+    text: draft?.text || t('Файлы'), html: draft?.html || '', isHidden: internal.value,
     attachmentIds: files.value.map((file) => file.id),
   });
 }
@@ -253,24 +254,22 @@ defineExpose({
       class="mb-2 items-center px-2.5 py-1 text-xs font-medium"
       data-test="comment-internal-banner"
     >
-      <template #icon><Lock class="size-3.5" /></template>
-      Только для команды (клиент не увидит)
-    </Banner>
+      <template #icon><Lock class="size-3.5" /></template> {{ t('Только для команды (клиент не увидит)') }} </Banner>
     <!-- индикатор «ответ на …» -->
     <div
       v-if="replyToAuthor"
       class="mb-2 flex items-center justify-between rounded-md bg-muted/60 px-2.5 py-1.5 text-xs"
     >
       <span class="flex items-center gap-1.5 text-muted-foreground">
-        <Reply class="size-3.5" /> Ответ на <span class="font-medium text-foreground">{{ replyToAuthor }}</span>
+        <Reply class="size-3.5" /> {{ t('Ответ на') }} <span class="font-medium text-foreground">{{ replyToAuthor }}</span>
       </span>
       <Button
         type="button"
         variant="ghost"
         size="icon-xs"
         class="size-6 shrink-0 text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-        title="Отменить ответ"
-        aria-label="Отменить ответ"
+        :title="t('Отменить ответ')"
+        :aria-label="t('Отменить ответ')"
         @click="emit('cancel-reply')"
       ><X class="size-3.5" /></Button>
     </div>
@@ -282,14 +281,14 @@ defineExpose({
       @submit="send"
     />
 
-    <div v-if="files.length" class="mt-2 flex flex-wrap gap-1.5" aria-label="Файлы комментария">
+    <div v-if="files.length" class="mt-2 flex flex-wrap gap-1.5" :aria-label="t('Файлы комментария')">
       <span v-for="file in files" :key="file.id" class="inline-flex max-w-full items-center gap-1 rounded-md border py-0.5 pl-2 pr-1 text-xs">
         <Paperclip class="size-3.5 shrink-0" /><span class="truncate">{{ file.filename }}</span>
         <Button
           type="button"
           variant="ghost"
           size="icon-xs"
-          :aria-label="`Убрать ${file.filename} из комментария`"
+          :aria-label="t('Убрать {v0} из комментария', { v0: file.filename })"
           :disabled="sending"
           class="size-6 shrink-0 rounded [&_svg:not(.v5b-glass-icon)]:size-3.5"
           @click="removeDraftFile(file)"
@@ -300,10 +299,10 @@ defineExpose({
 
     <div class="mt-2 flex flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-3 max-md:contents">
-        <input ref="fileInput" type="file" multiple class="hidden" aria-label="Прикрепить файлы к комментарию" @change="uploadFiles(($event.target as HTMLInputElement).files)" />
+        <input ref="fileInput" type="file" multiple class="hidden" :aria-label="t('Прикрепить файлы к комментарию')" @change="uploadFiles(($event.target as HTMLInputElement).files)" />
         <Button v-if="recordId" type="button" variant="outline" size="sm" :disabled="uploading || sending" @click="fileInput?.click()">
           <Loader2 v-if="uploading" class="size-4 animate-spin" /><Paperclip v-else class="size-4" />
-          {{ uploading ? 'Загрузка…' : 'Файлы' }}
+          {{ uploading ? t('Загрузка…') : t('Файлы') }}
         </Button>
         <Button
           v-if="!replyToAuthor"
@@ -313,12 +312,10 @@ defineExpose({
           :disabled="aiBusy"
           @click="emit('ai-draft')"
         >
-          <Sparkles class="size-4" /> {{ aiBusy ? 'Генерация…' : 'ИИ-черновик' }}
+          <Sparkles class="size-4" /> {{ aiBusy ? t('Генерация…') : t('ИИ-черновик') }}
         </Button>
         <label class="flex cursor-pointer items-center gap-1.5 text-sm text-muted-foreground select-none">
-          <Checkbox :model-value="internal" @update:model-value="internal = $event === true" />
-          Внутренний
-        </label>
+          <Checkbox :model-value="internal" @update:model-value="internal = $event === true" /> {{ t('Внутренний') }} </label>
       </div>
       <Button
         type="button"
@@ -330,7 +327,7 @@ defineExpose({
         @click="send"
       >
         <Lock v-if="internal" class="size-4" /><Send v-else class="size-4" />
-        {{ internal ? 'Сохранить заметку' : 'Отправить' }}
+        {{ internal ? t('Сохранить заметку') : t('Отправить') }}
       </Button>
     </div>
   </div>

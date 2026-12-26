@@ -9,6 +9,7 @@ import {
   Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
 import DevQuickCard from './DevQuickCard.vue';
+import { t, intlLocale } from '@/i18n';
 
 const props = defineProps<{ open: boolean; boards: readonly Board[]; users: Person[]; lastBoardId: number | null }>();
 const emit = defineEmits<{ (e: 'update:open', open: boolean): void; (e: 'created'): void }>();
@@ -18,10 +19,10 @@ const choices = computed(() => props.boards.filter((b) => !b.closedAt && b.kind 
 const groups = computed(() => {
   const byProject = new Map<string, Board[]>();
   for (const b of choices.value) {
-    const name = b.projectName ?? 'Без проекта';
+    const name = b.projectName ?? t('Без проекта');
     byProject.set(name, [...(byProject.get(name) ?? []), b]);
   }
-  return [...byProject].sort(([a], [b]) => a.localeCompare(b, 'ru'));
+  return [...byProject].sort(([a], [b]) => a.localeCompare(b, intlLocale()));
 });
 const boardId = ref<number | null>(null);
 const board = computed(() => choices.value.find((b) => b.id === boardId.value) ?? null);
@@ -37,17 +38,17 @@ watch(() => props.open, (open) => {
   <Dialog :open="open" @update:open="(v) => emit('update:open', v)">
     <DialogContent class="sm:max-w-md">
       <DialogHeader>
-        <DialogTitle>Новая задача</DialogTitle>
-        <DialogDescription>{{ column ? `Ляжет в колонку «${column.name}»` : 'Нет ни одной открытой доски' }}</DialogDescription>
+        <DialogTitle>{{ t('Новая задача') }}</DialogTitle>
+        <DialogDescription>{{ column ? t('Ляжет в колонку «{v0}»', { v0: column.name }) : t('Нет ни одной открытой доски') }}</DialogDescription>
       </DialogHeader>
       <div v-if="choices.length" class="grid gap-1 text-xs text-muted-foreground">
-        <label for="my-work-new-task-board">Доска</label>
+        <label for="my-work-new-task-board">{{ t('Доска') }}</label>
         <Select
           :model-value="boardId != null ? String(boardId) : undefined"
           @update:model-value="(val) => { boardId = val ? Number(val) : null; }"
         >
           <SelectTrigger id="my-work-new-task-board" data-test="my-work-new-task-board" class="h-9 w-full text-sm text-foreground">
-            <SelectValue placeholder="Выберите доску" />
+            <SelectValue :placeholder="t('Выберите доску')" />
           </SelectTrigger>
           <SelectContent class="max-h-72">
             <SelectGroup v-for="[project, items] in groups" :key="project">

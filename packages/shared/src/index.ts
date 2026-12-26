@@ -1,3 +1,6 @@
+export * from './i18n/core.js';
+export * from './i18n/format.js';
+export * from './i18n/metamodel.js';
 export * from './field-types.js';
 export * from './composite-fields.js';
 export * from './events.js';

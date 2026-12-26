@@ -5,6 +5,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import AttachmentPreviewPane from './AttachmentPreviewPane.vue';
+import { t, intlLocale } from '@/i18n';
 
 const props = defineProps<{ attachment: RecordAttachment | null; recordId?: number; compare?: boolean }>();
 const emit = defineEmits<{ (event: 'close'): void; (event: 'download', file: RecordAttachment): void;
@@ -18,8 +19,8 @@ const panes = computed(() => selected.value.slice(comparing.value ? 0 : 1)
   .map(version => versions.value.find(file => (file.version ?? 1) === version)));
 
 function label(file: RecordAttachment): string {
-  const date = new Date(file.createdAt).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' });
-  return [`Версия ${file.version ?? 1}`, date, file.uploadedByName].filter(Boolean).join(' · ');
+  const date = new Date(file.createdAt).toLocaleString(intlLocale(), { dateStyle: 'short', timeStyle: 'short' });
+  return [t('Версия {v0}', { v0: file.version ?? 1 }), date, file.uploadedByName].filter(Boolean).join(' · ');
 }
 
 watch(() => [props.attachment, props.recordId] as const, async ([file, recordId], _, onCleanup) => {
@@ -40,7 +41,7 @@ watch(() => [props.attachment, props.recordId] as const, async ([file, recordId]
     versions.value = history;
     comparing.value = !!props.compare && history.length > 1;
   } catch (e) {
-    if (!controller.signal.aborted) error.value = e instanceof Error ? e.message : 'Не удалось прочитать историю версий';
+    if (!controller.signal.aborted) error.value = e instanceof Error ? e.message : t('Не удалось прочитать историю версий');
   } finally {
     if (!controller.signal.aborted) loading.value = false;
   }
@@ -59,10 +60,10 @@ function toggleCompare(): void {
   <Dialog :open="attachment != null" @update:open="(open) => { if (!open) emit('close') }">
     <DialogContent class="flex max-h-[90dvh] w-[96vw] min-w-0 flex-col overflow-hidden" :class="comparing ? 'max-w-7xl' : 'max-w-5xl'">
       <DialogHeader><DialogTitle class="break-words pr-6">{{ attachment?.filename }}</DialogTitle></DialogHeader>
-      <p v-if="loading" role="status" class="text-sm">Загружаем историю версий…</p>
+      <p v-if="loading" role="status" class="text-sm">{{ t('Загружаем историю версий…') }}</p>
       <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
       <Button v-if="versions.length > 1" size="sm" variant="outline" class="self-start" :aria-pressed="comparing" @click="toggleCompare">
-        {{ comparing ? 'Одна версия' : 'Сравнить рядом' }}
+        {{ comparing ? t('Одна версия') : t('Сравнить рядом') }}
       </Button>
       <div v-if="!loading" class="grid min-h-0 min-w-0 gap-4 overflow-auto" :class="comparing ? 'sm:grid-cols-2' : 'grid-cols-1'">
         <section v-for="(file, index) in panes" :key="index" class="flex min-h-0 min-w-0 flex-col gap-2">
@@ -74,7 +75,7 @@ function toggleCompare(): void {
               >
                 <SelectTrigger
                   class="h-9 w-full min-w-0 text-sm"
-                  :aria-label="comparing ? (index ? 'Правая версия' : 'Левая версия') : 'Версия файла'"
+                  :aria-label="comparing ? (index ? t('Правая версия') : t('Левая версия')) : t('Версия файла')"
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -89,7 +90,7 @@ function toggleCompare(): void {
               </Select>
               <div class="flex min-w-0 items-center gap-2 text-xs">
                 <span class="min-w-0 flex-1 truncate" :title="file.filename">{{ file.filename }}</span>
-                <Button variant="link" size="sm" @click="emit('download', file)">Скачать версию {{ file.version }}</Button>
+                <Button variant="link" size="sm" @click="emit('download', file)">{{ t('Скачать версию') }} {{ file.version }}</Button>
               </div>
             </template>
             <AttachmentPreviewPane :attachment="file" :record-id="recordId" :current="file.version === versions[0]?.version"

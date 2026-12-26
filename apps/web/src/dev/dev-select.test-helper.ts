@@ -1,6 +1,7 @@
 // Работа с DevSelect в тестах: список открывается с клавиатуры, пункты лежат в
 // портале на document.body, поэтому искать их внутри экрана бесполезно.
 import { nextTick } from 'vue';
+import { t } from '@/i18n';
 
 const settle = async (): Promise<void> => {
   for (let i = 0; i < 3; i += 1) {
@@ -19,7 +20,7 @@ export type SelectTarget = string | HTMLButtonElement;
 export function selectTrigger(target: SelectTarget): HTMLButtonElement {
   if (typeof target !== 'string') return target;
   const el = document.querySelector<HTMLButtonElement>(`[data-test="${target}"]`);
-  if (!el) throw new Error(`Нет списка ${target}`);
+  if (!el) throw new Error(t('Нет списка {v0}', { v0: target }));
   return el;
 }
 
@@ -32,7 +33,7 @@ export async function openSelect(target: SelectTarget): Promise<HTMLElement[]> {
   press(trigger, 'Enter');
   await settle();
   const items = [...document.querySelectorAll<HTMLElement>('[role="listbox"] [role="option"]')];
-  if (items.length === 0) throw new Error(`Список ${typeof target === 'string' ? target : target.getAttribute('data-test') ?? 'select'} не открылся`);
+  if (items.length === 0) throw new Error(t('Список {v0} не открылся', { v0: typeof target === 'string' ? target : target.getAttribute('data-test') ?? 'select' }));
   return items;
 }
 
@@ -51,7 +52,7 @@ export const optionLabels = async (target: SelectTarget): Promise<string[]> => {
 export async function chooseOption(target: SelectTarget, text: string): Promise<void> {
   const items = await openSelect(target);
   const item = items.find((el) => label(el) === text);
-  if (!item) throw new Error(`Нет пункта «${text}» среди: ${items.map(label).join(', ')}`);
+  if (!item) throw new Error(t('Нет пункта «{v0}» среди: {v1}', { v0: text, v1: items.map(label).join(', ') }));
   item.focus();
   press(item, 'Enter');
   await settle();

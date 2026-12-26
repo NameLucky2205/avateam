@@ -11,6 +11,7 @@ import { toast } from '@/components/ui/sonner';
 import { confirmAction } from '@/lib/action-help';
 import { collectMessageIds } from './mail-labels';
 import { folderMeta } from './mail-types';
+import { t as tr, tp } from '@/i18n';
 
 /** Зависимости слайса: видимые треды + перезагрузка данных стора. */
 export interface SelectionDeps {
@@ -85,24 +86,24 @@ export function createSelectionSlice(deps: SelectionDeps): SelectionSlice {
   function actionToast(action: MailBatchAction, count: number, folder?: MailFolderKey, permanent = false): string {
     const n = `${count} ${pluralThreads(count)}`;
     switch (action) {
-      case 'read': return `Отмечено прочитанным: ${n}`;
-      case 'unread': return `Отмечено непрочитанным: ${n}`;
-      case 'star': return `В избранном: ${n}`;
-      case 'unstar': return `Снята отметка: ${n}`;
-      case 'archive': return `В архиве: ${n}`;
-      case 'trash': return permanent ? `Удалено навсегда: ${n}` : `В корзине: ${n}`;
-      case 'move': return folder ? `Перемещено в «${folderMeta(folder).label}»: ${n}` : `Перемещено: ${n}`;
-      default: return 'Готово';
+      case 'read': return tr('Отмечено прочитанным: {v0}', { v0: n });
+      case 'unread': return tr('Отмечено непрочитанным: {v0}', { v0: n });
+      case 'star': return tr('В избранном: {v0}', { v0: n });
+      case 'unstar': return tr('Снята отметка: {v0}', { v0: n });
+      case 'archive': return tr('В архиве: {v0}', { v0: n });
+      case 'trash': return permanent ? tr('Удалено навсегда: {v0}', { v0: n }) : tr('В корзине: {v0}', { v0: n });
+      case 'move': return folder ? tr('Перемещено в «{v0}»: {v1}', { v0: folderMeta(folder).label, v1: n }) : tr('Перемещено: {v0}', { v0: n });
+      default: return tr('Готово');
     }
   }
 
   async function confirmPermanentDelete(count: number): Promise<boolean> {
     const n = `${count} ${pluralThreads(count)}`;
-    return confirmAction(`Удалить навсегда ${n}?`, {
-      effect: 'Выбранные письма будут безвозвратно удалены из Корзины.',
-      scope: `Только выбранные переписки (${n}).`,
-      undo: 'Восстановления в Team ERP нет; сохраните нужные письма заранее.',
-    }, { confirmLabel: 'Удалить навсегда', destructive: true });
+    return confirmAction(tr('Удалить навсегда {v0}?', { v0: n }), {
+      effect: tr('Выбранные письма будут безвозвратно удалены из Корзины.'),
+      scope: tr('Только выбранные переписки ({v0}).', { v0: n }),
+      undo: tr('Восстановления в Team ERP нет; сохраните нужные письма заранее.'),
+    }, { confirmLabel: tr('Удалить навсегда'), destructive: true });
   }
 
   async function bulkAction(action: MailBatchAction, folder?: MailFolderKey): Promise<void> {
@@ -118,7 +119,7 @@ export function createSelectionSlice(deps: SelectionDeps): SelectionSlice {
       clearSelection();
       await Promise.all([deps.reloadList(), deps.reloadFolders()]);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось выполнить действие');
+      toast.error(e instanceof Error ? e.message : tr('Не удалось выполнить действие'));
     } finally {
       bulkBusy.value = false;
     }
@@ -141,9 +142,9 @@ export function createSelectionSlice(deps: SelectionDeps): SelectionSlice {
        * следующий щелчок снимает метку.
        */
       await Promise.all([deps.reloadList(), deps.reloadFolders(), deps.reloadLabels()]);
-      toast.success(on ? 'Метка назначена' : 'Метка снята');
+      toast.success(on ? tr('Метка назначена') : tr('Метка снята'));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось изменить метку');
+      toast.error(e instanceof Error ? e.message : tr('Не удалось изменить метку'));
     } finally {
       bulkBusy.value = false;
     }
@@ -156,12 +157,12 @@ export function createSelectionSlice(deps: SelectionDeps): SelectionSlice {
     try {
       const { moved } = await api.mail.setCategory(ids, category);
       toast.success(category === null
-        ? `Полка определяется автоматически: ${moved}`
-        : `Перенесено на полку: ${moved}`);
+        ? tr('Полка определяется автоматически: {v0}', { v0: moved })
+        : tr('Перенесено на полку: {v0}', { v0: moved }));
       clearSelection();
       await Promise.all([deps.reloadList(), deps.reloadFolders()]);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось перенести на полку');
+      toast.error(e instanceof Error ? e.message : tr('Не удалось перенести на полку'));
     } finally {
       bulkBusy.value = false;
     }
@@ -182,7 +183,7 @@ export function createSelectionSlice(deps: SelectionDeps): SelectionSlice {
       toast.success(actionToast(action, 1, folder, permanent));
       await Promise.all([deps.reloadList(), deps.reloadFolders()]);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось выполнить действие');
+      toast.error(e instanceof Error ? e.message : tr('Не удалось выполнить действие'));
     } finally {
       bulkBusy.value = false;
     }
@@ -194,11 +195,11 @@ export function createSelectionSlice(deps: SelectionDeps): SelectionSlice {
     try {
       const { moved } = await api.mail.setCategory([...thread.messageIds], category);
       toast.success(category === null
-        ? `Полка определяется автоматически: ${moved}`
-        : `Перенесено на полку: ${moved}`);
+        ? tr('Полка определяется автоматически: {v0}', { v0: moved })
+        : tr('Перенесено на полку: {v0}', { v0: moved }));
       await Promise.all([deps.reloadList(), deps.reloadFolders()]);
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось перенести на полку');
+      toast.error(e instanceof Error ? e.message : tr('Не удалось перенести на полку'));
     } finally {
       bulkBusy.value = false;
     }
@@ -209,10 +210,10 @@ export function createSelectionSlice(deps: SelectionDeps): SelectionSlice {
     bulkBusy.value = true;
     try {
       await Promise.all(thread.messageIds.map((id) => api.mail.assignLabel(id, labelId, true)));
-      toast.success('Метка назначена');
+      toast.success(tr('Метка назначена'));
       await deps.reloadList();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось назначить метку');
+      toast.error(e instanceof Error ? e.message : tr('Не удалось назначить метку'));
     } finally {
       bulkBusy.value = false;
     }
@@ -237,11 +238,7 @@ export function createSelectionSlice(deps: SelectionDeps): SelectionSlice {
   };
 }
 
-/** Русское склонение «переписка/переписки/переписок». */
+/** Склонение «переписка/переписки/переписок» / «thread/threads». */
 function pluralThreads(n: number): string {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return 'переписка';
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return 'переписки';
-  return 'переписок';
+  return tp(n, ['переписка', 'переписки', 'переписок'], ['thread', 'threads']);
 }

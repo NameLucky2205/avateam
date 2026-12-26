@@ -12,7 +12,7 @@ import { copyMessageAttachments } from './compose-attachments.js';
 import { attachRecordFiles, linkSentToRecord } from './record-mail.js';
 import { logger } from '../logger.js';
 import { claimMailbox } from './mailbox-claim.js';
-import { isMailBrandKey, type MailBrandKey } from '@avateam/shared';
+import { isMailBrandKey, type MailBrandKey, t as tr } from '@avateam/shared';
 import { recordReadScopeSql } from '../records.js';
 import type { Role } from '../auth/sessions.js';
 import { clientCorrespondenceSql, visibleContactJoinSql, visibleContactOrgJoinSql, contactReaderOf, type ContactReader } from './contact-visibility.js';
@@ -1765,7 +1765,7 @@ export async function batchAction(
     default: {
       // Исчерпывающая проверка union'а на этапе компиляции.
       const _exhaustive: never = action;
-      throw Object.assign(new Error(`Недопустимое действие: ${String(_exhaustive)}`), { status: 400 });
+      throw Object.assign(new Error(tr('Недопустимое действие: {v0}', { v0: String(_exhaustive) })), { status: 400 });
     }
   }
 

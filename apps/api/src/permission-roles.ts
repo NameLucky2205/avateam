@@ -5,6 +5,7 @@ import { boundedArray } from './security/bounded-array.js';
 import { pool, tx } from './db.js';
 import { accountId } from './metamodel.js';
 import { auditPermissionChange, hasPermissionRole } from './permission-context.js';
+import { t } from '@avateam/shared';
 
 const ruleSchema = z.object({ objectTypeId: z.number().int().positive(), canView: z.boolean(), canCreate: z.boolean(),
   canEdit: z.boolean(), canDelete: z.boolean(), rowScope: z.enum(['all','own','team']) }).strict();
@@ -16,9 +17,9 @@ const wrap = (handler: RequestHandler): RequestHandler => (req, res, next) => { 
 
 /** Ограниченный администратор не может снять собственное ограничение. */
 export const requirePermissionAdministration: RequestHandler = (req, res, next) => {
-  if (!req.auth) { res.status(401).json({ error: 'Требуется вход' }); return; }
+  if (!req.auth) { res.status(401).json({ error: t('Требуется вход') }); return; }
   if (req.auth.role !== 'owner' && (req.auth.role !== 'admin' || hasPermissionRole())) {
-    res.status(403).json({ error: 'Настраивать роли может владелец или администратор без дополнительного ограничения' }); return;
+    res.status(403).json({ error: t('Настраивать роли может владелец или администратор без дополнительного ограничения') }); return;
   }
   next();
 };

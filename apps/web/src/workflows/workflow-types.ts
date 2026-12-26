@@ -19,6 +19,7 @@ import {
   Send,
   GitBranch,
 } from '@/components/icons';
+import { i18n, t as tr } from '@/i18n';
 
 // --- доменные типы (формат хранения / API) ---
 
@@ -132,20 +133,20 @@ export interface TriggerTypeMeta {
 export const TRIGGER_TYPES: readonly TriggerTypeMeta[] = [
   {
     value: 'record_event',
-    label: 'Событие записи',
-    hint: 'Срабатывает при создании, изменении, смене статуса/поля, входящем сообщении или SLA.',
+    label: i18n('Событие записи'),
+    hint: i18n('Срабатывает при создании, изменении, смене статуса/поля, входящем сообщении или SLA.'),
     icon: Zap,
   },
   {
     value: 'manual',
-    label: 'Вручную',
-    hint: 'Запускается по кнопке в карточке записи или «Запустить вручную».',
+    label: i18n('Вручную'),
+    hint: i18n('Запускается по кнопке в карточке записи или «Запустить вручную».'),
     icon: MousePointerClick,
   },
   {
     value: 'schedule',
-    label: 'По расписанию',
-    hint: 'Срабатывает по cron-расписанию.',
+    label: i18n('По расписанию'),
+    hint: i18n('Срабатывает по cron-расписанию.'),
     icon: CalendarClock,
   },
 ] as const;
@@ -156,12 +157,12 @@ export interface EventMeta {
 }
 
 export const EVENTS: readonly EventMeta[] = [
-  { value: 'created', label: 'Запись создана' },
-  { value: 'updated', label: 'Запись изменена' },
-  { value: 'status_changed', label: 'Сменился статус' },
-  { value: 'field_changed', label: 'Изменено поле' },
-  { value: 'message_received', label: 'Входящее сообщение (канал)' },
-  { value: 'sla_breached', label: 'Нарушен срок SLA' },
+  { value: 'created', label: i18n('Запись создана') },
+  { value: 'updated', label: i18n('Запись изменена') },
+  { value: 'status_changed', label: i18n('Сменился статус') },
+  { value: 'field_changed', label: i18n('Изменено поле') },
+  { value: 'message_received', label: i18n('Входящее сообщение (канал)') },
+  { value: 'sla_breached', label: i18n('Нарушен срок SLA') },
 ] as const;
 
 export interface StepTypeMeta {
@@ -174,56 +175,56 @@ export interface StepTypeMeta {
 export const STEP_TYPES: readonly StepTypeMeta[] = [
   {
     value: 'set_status',
-    label: 'Сменить статус',
-    hint: 'Назначает записи указанный статус.',
+    label: i18n('Сменить статус'),
+    hint: i18n('Назначает записи указанный статус.'),
     icon: CheckCircle2,
   },
   {
     value: 'set_field',
-    label: 'Задать поле',
-    hint: 'Устанавливает значение выбранного поля карточки записи.',
+    label: i18n('Задать поле'),
+    hint: i18n('Устанавливает значение выбранного поля карточки записи.'),
     icon: PenLine,
   },
   {
     value: 'add_comment',
-    label: 'Добавить комментарий',
-    hint: 'Добавляет комментарий в ленту записи.',
+    label: i18n('Добавить комментарий'),
+    hint: i18n('Добавляет комментарий в ленту записи.'),
     icon: MessageSquarePlus,
   },
   {
     value: 'create_record',
-    label: 'Создать запись',
-    hint: 'Создаёт новую запись выбранного типа (можно как подзадачу текущей).',
+    label: i18n('Создать запись'),
+    hint: i18n('Создаёт новую запись выбранного типа (можно как подзадачу текущей).'),
     icon: FilePlus2,
   },
   {
     value: 'http_request',
-    label: 'HTTP-запрос',
-    hint: 'Отправляет HTTP-запрос на внешний URL.',
+    label: i18n('HTTP-запрос'),
+    hint: i18n('Отправляет HTTP-запрос на внешний URL.'),
     icon: Globe,
   },
   {
     value: 'ai_agent',
-    label: 'ИИ-агент',
-    hint: 'Запускает ИИ-агента с заданным промптом.',
+    label: i18n('ИИ-агент'),
+    hint: i18n('Запускает ИИ-агента с заданным промптом.'),
     icon: Bot,
   },
   {
     value: 'ai_draft_comment',
-    label: 'ИИ: черновик ответа',
-    hint: 'Генерирует черновик ответа клиенту и добавляет его комментарием в запись.',
+    label: i18n('ИИ: черновик ответа'),
+    hint: i18n('Генерирует черновик ответа клиенту и добавляет его комментарием в запись.'),
     icon: Sparkles,
   },
   {
     value: 'channel_reply',
-    label: 'Ответить в канал',
-    hint: 'Отправляет ответ клиенту в исходный канал обращения (Telegram, WhatsApp, MAX).',
+    label: i18n('Ответить в канал'),
+    hint: i18n('Отправляет ответ клиенту в исходный канал обращения (Telegram, WhatsApp, MAX).'),
     icon: Send,
   },
   {
     value: 'if',
-    label: 'Условие (ветвление)',
-    hint: 'Выполняет вложенные шаги, если условие истинно.',
+    label: i18n('Условие (ветвление)'),
+    hint: i18n('Выполняет вложенные шаги, если условие истинно.'),
     icon: GitBranch,
   },
 ] as const;
@@ -235,13 +236,13 @@ export interface IfOperatorMeta {
 }
 
 export const IF_OPERATORS: readonly IfOperatorMeta[] = [
-  { value: 'eq', label: 'равно' },
-  { value: 'neq', label: 'не равно' },
-  { value: 'contains', label: 'содержит' },
-  { value: 'empty', label: 'пусто' },
-  { value: 'notEmpty', label: 'не пусто' },
-  { value: 'gt', label: 'больше' },
-  { value: 'lt', label: 'меньше' },
+  { value: 'eq', label: i18n('равно') },
+  { value: 'neq', label: i18n('не равно') },
+  { value: 'contains', label: i18n('содержит') },
+  { value: 'empty', label: i18n('пусто') },
+  { value: 'notEmpty', label: i18n('не пусто') },
+  { value: 'gt', label: i18n('больше') },
+  { value: 'lt', label: i18n('меньше') },
 ] as const;
 
 // операторы условия, которым не нужно значение
@@ -253,23 +254,26 @@ export type HttpMethod = (typeof HTTP_METHODS)[number];
 // --- утилиты меток ---
 
 export function triggerTypeMeta(type: WfTriggerType): TriggerTypeMeta | undefined {
-  return TRIGGER_TYPES.find((t) => t.value === type);
+  const m = TRIGGER_TYPES.find((item) => item.value === type);
+  return m ? { ...m, label: tr(m.label), hint: tr(m.hint) } : undefined;
 }
 
 export function stepTypeMeta(type: WfStepType): StepTypeMeta | undefined {
-  return STEP_TYPES.find((s) => s.value === type);
+  const m = STEP_TYPES.find((s) => s.value === type);
+  return m ? { ...m, label: tr(m.label), hint: tr(m.hint) } : undefined;
 }
 
 export function eventLabel(value: WfEvent | null | undefined): string {
   if (!value) return '';
-  return EVENTS.find((e) => e.value === value)?.label ?? value;
+  const raw = EVENTS.find((e) => e.value === value)?.label;
+  return raw ? tr(raw) : value;
 }
 
 export function triggerSummary(trigger: WfTrigger): string {
   const base = triggerTypeMeta(trigger.type)?.label ?? trigger.type;
   if (trigger.type === 'record_event') {
     const ev = eventLabel(trigger.event);
-    const type = trigger.objectTypeKey ? trigger.objectTypeKey : 'любой тип';
+    const type = trigger.objectTypeKey ? trigger.objectTypeKey : tr('любой тип');
     return ev ? `${base}: ${ev} · ${type}` : `${base}: ${type}`;
   }
   if (trigger.type === 'schedule') {
@@ -402,39 +406,39 @@ export function validateStep(step: WfStep): string[] {
   switch (stepType) {
     case 'set_status': {
       if (!configStr(cfg, 'statusKey').trim()) {
-        errors.push('Укажите новый статус');
+        errors.push(tr('Укажите новый статус'));
       }
       break;
     }
     case 'set_field': {
       const fieldKey = (configStr(cfg, 'fieldKey') || configStr(cfg, 'field')).trim();
       if (!fieldKey) {
-        errors.push('Укажите поле для изменения');
+        errors.push(tr('Укажите поле для изменения'));
       }
       break;
     }
     case 'add_comment': {
       if (!configStr(cfg, 'text').trim()) {
-        errors.push('Введите текст комментария');
+        errors.push(tr('Введите текст комментария'));
       }
       break;
     }
     case 'create_record': {
       const objectTypeKey = configStr(cfg, 'objectTypeKey').trim();
       if (!objectTypeKey) {
-        errors.push('Выберите тип объекта');
+        errors.push(tr('Выберите тип объекта'));
       }
       if (!configStr(cfg, 'title').trim()) {
-        errors.push('Укажите заголовок новой записи');
+        errors.push(tr('Укажите заголовок новой записи'));
       }
       if (objectTypeKey === 'task') {
         const assignees = parseAssigneeIds(cfg.assigneeIds);
         if (assignees.count === 0 || !assignees.valid) {
-          errors.push('Для задачи укажите ID исполнителей (положительные целые числа)');
+          errors.push(tr('Для задачи укажите ID исполнителей (положительные целые числа)'));
         }
         const dueAt = configStr(cfg, 'dueAt').trim();
         if (!dueAt || Number.isNaN(Date.parse(dueAt))) {
-          errors.push('Для задачи укажите срок выполнения');
+          errors.push(tr('Для задачи укажите срок выполнения'));
         }
       }
       break;
@@ -442,22 +446,22 @@ export function validateStep(step: WfStep): string[] {
     case 'http_request': {
       const url = configStr(cfg, 'url').trim();
       if (!url) {
-        errors.push('Укажите URL для HTTP-запроса');
+        errors.push(tr('Укажите URL для HTTP-запроса'));
       } else {
         try {
           const parsed = new URL(url);
           if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
-            errors.push('URL должен начинаться с http:// или https://');
+            errors.push(tr('URL должен начинаться с http:// или https://'));
           }
         } catch {
-          errors.push('Укажите корректный URL (http:// или https://)');
+          errors.push(tr('Укажите корректный URL (http:// или https://)'));
         }
       }
       break;
     }
     case 'ai_agent': {
       if (!configStr(cfg, 'prompt').trim()) {
-        errors.push('Введите промпт для ИИ-агента');
+        errors.push(tr('Введите промпт для ИИ-агента'));
       }
       break;
     }
@@ -465,23 +469,23 @@ export function validateStep(step: WfStep): string[] {
       const conds = readIfConditions(cfg);
       conds.items.forEach((item, idx) => {
         if (!item.field.trim()) {
-          errors.push(conds.items.length > 1 ? `Условие #${idx + 1}: укажите поле` : 'Укажите поле в условии');
+          errors.push(conds.items.length > 1 ? tr('Условие #{v0}: укажите поле', { v0: idx + 1 }) : tr('Укажите поле в условии'));
         }
       });
       break;
     }
     case 'notify': {
       if (!configStr(cfg, 'text').trim()) {
-        errors.push('Введите текст уведомления');
+        errors.push(tr('Введите текст уведомления'));
       }
       break;
     }
     case 'send_email': {
       if (!configStr(cfg, 'subject').trim()) {
-        errors.push('Укажите тему письма');
+        errors.push(tr('Укажите тему письма'));
       }
       if (!configStr(cfg, 'text').trim()) {
-        errors.push('Введите текст письма');
+        errors.push(tr('Введите текст письма'));
       }
       break;
     }
@@ -504,7 +508,7 @@ export function validateWorkflowSteps(steps: readonly WfStep[], prefix = ''): St
     if (stepErrors.length) {
       byStepId[step.id] = stepErrors;
       for (const err of stepErrors) {
-        messages.push(`Шаг #${labelPath} (${typeLabel}): ${err}`);
+        messages.push(tr('Шаг #{v0} ({v1}): {v2}', { v0: labelPath, v1: typeLabel, v2: err }));
       }
     }
     if (step.type === 'if' && step.then?.length) {

@@ -7,7 +7,7 @@
 //
 // Роль живёт только вместе с участием: снятого с проекта человека здесь нет,
 // хотя строки его ролей остаются и вернутся вместе с ним.
-import { isProjectRole, projectRoleLabel, sortProjectRoles, type ProjectRole } from '@avateam/shared';
+import { isProjectRole, projectRoleLabel, sortProjectRoles, type ProjectRole, t } from '@avateam/shared';
 import { pool, tx } from '../db.js';
 import { accountId } from '../metamodel.js';
 import type { AssigneeRole } from '../record-roles.js';
@@ -37,7 +37,7 @@ export function normalizeRolesInput(raw: unknown): ProjectRole[] {
   const roles = (raw as { roles?: unknown } | null)?.roles;
   if (!Array.isArray(roles)) throw Object.assign(new Error('Передайте список ролей'), { status: 400 });
   const unknown = roles.find((role) => !isProjectRole(role));
-  if (unknown !== undefined) throw Object.assign(new Error(`Неизвестная роль: ${String(unknown).slice(0, 40)}`), { status: 400 });
+  if (unknown !== undefined) throw Object.assign(new Error(t('Неизвестная роль: {v0}', { v0: String(unknown).slice(0, 40) })), { status: 400 });
   return sortProjectRoles(roles);
 }
 

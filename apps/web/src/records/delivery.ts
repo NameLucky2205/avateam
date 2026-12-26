@@ -6,24 +6,24 @@
 // «не отправлено».
 
 import type { RecordAction } from './record-detail';
+import { i18n, t } from '@/i18n';
 
 export interface DeliveryBadge { label: string; title: string; cls: string }
 
 const BADGES: Record<string, DeliveryBadge> = {
   queued: {
-    label: 'в очереди',
-    title: 'Письмо ждёт отправки в «Исходящих» ящика поддержки — обычно уходит за минуту',
+    label: i18n('в очереди'),
+    title: i18n('Письмо ждёт отправки в «Исходящих» ящика поддержки — обычно уходит за минуту'),
     cls: 'border-status-warning-border bg-status-warning-bg text-status-warning-fg',
   },
   sent: {
-    label: 'отправлено',
-    title: 'Письмо ушло клиенту',
+    label: i18n('отправлено'),
+    title: i18n('Письмо ушло клиенту'),
     cls: 'border-status-success-border bg-status-success-bg text-status-success-fg',
   },
   failed: {
-    label: 'не отправлено',
-    title: 'Клиент этот ответ не получил. Причина и «Отправить сейчас» — в «Исходящих» ящика поддержки; '
-      + 'обращение снова в «Ждут нашего ответа»',
+    label: i18n('не отправлено'),
+    title: i18n('Клиент этот ответ не получил. Причина и «Отправить сейчас» — в «Исходящих» ящика поддержки; обращение снова в «Ждут нашего ответа»'),
     cls: 'border-destructive/40 bg-destructive/10 text-destructive',
   },
 };
@@ -31,5 +31,6 @@ const BADGES: Record<string, DeliveryBadge> = {
 /** Метка доставки исходящего; null — не ответ клиенту или состояние неизвестно. */
 export function deliveryBadge(a: Pick<RecordAction, 'direction' | 'delivery'>): DeliveryBadge | null {
   if (a.direction !== 'out' || !a.delivery) return null;
-  return BADGES[a.delivery] ?? null;
+  const badge = BADGES[a.delivery];
+  return badge ? { ...badge, label: t(badge.label), title: t(badge.title) } : null;
 }

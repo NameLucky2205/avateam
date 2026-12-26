@@ -7,6 +7,7 @@ import { api, type AccountingBankReport } from '../api';
 import FinanceLoadError from './FinanceLoadError.vue';
 import { isMonthKey, monthTitle } from './money-view';
 import { useFinanceLoad } from './use-finance-load';
+import { formatNumber, intlLocale, t } from '@/i18n';
 
 const month = ref('');
 const search = ref('');
@@ -16,7 +17,7 @@ const limit = ref(PAGE_SIZE);
 
 // При первом открытии месяц определяет сервер по часовому поясу организации.
 const { report, loading, refreshing, error, load } = useFinanceLoad<AccountingBankReport>(
-  () => api.finance.accountingBank(month.value || undefined), 'Не удалось прочитать выписку. Повторите запрос.',
+  () => api.finance.accountingBank(month.value || undefined), t('Не удалось прочитать выписку. Повторите запрос.'),
 );
 watch(report, (data) => { if (data && !month.value && data.month) month.value = data.month; });
 onMounted(() => { void load(); });
@@ -49,42 +50,33 @@ const totals = computed(() => {
     currency, income: income / 100, outcome: outcome / 100, net: (income - outcome) / 100, count,
   }));
 });
-const nf = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-const money = (amount: number, currency: string) => nf.format(amount) + ' ' + (currency === 'RUB' ? '₽' : currency);
+const money = (amount: number, currency: string) => formatNumber(amount, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ' + (currency === 'RUB' ? '₽' : currency);
 const asOf = computed(() => (report.value?.asOf
-  ? new Date(report.value.asOf).toLocaleString('ru-RU', { dateStyle: 'short', timeStyle: 'short' })
+  ? new Date(report.value.asOf).toLocaleString(intlLocale(), { dateStyle: 'short', timeStyle: 'short' })
   : ''));
 </script>
 
 <template>
-  <section aria-label="Банковская выписка" :aria-busy="loading || refreshing">
+  <section :aria-label="t('Банковская выписка')" :aria-busy="loading || refreshing">
     <div class="mb-2 flex flex-wrap items-center gap-3">
-      <label class="inline-flex items-center gap-2 text-sm">
-        Месяц
-        <input
+      <label class="inline-flex items-center gap-2 text-sm"> {{ t('Месяц') }} <input
           v-model.lazy="month" type="month" min="2000-01" max="2100-12" :aria-invalid="invalidMonth"
           class="rounded-md border border-border bg-background px-2 py-1" @change="changeMonth"
         >
       </label>
-      <span v-if="report && asOf && report.configured !== false && !error && !loading && !invalidMonth" class="text-xs text-muted-foreground">Обновлено {{ asOf }}</span>
+      <span v-if="report && asOf && report.configured !== false && !error && !loading && !invalidMonth" class="text-xs text-muted-foreground">{{ t('Обновлено') }} {{ asOf }}</span>
       <Button
         type="button" variant="default" size="sm" class="ml-auto"
         :disabled="loading || refreshing || invalidMonth" @click="load(!error && report?.month === month)"
       >
         <Loader2 v-if="refreshing" class="size-4 animate-spin" />
-        <RefreshCw v-else class="size-4" />
-        Обновить из 1С
-      </Button>
+        <RefreshCw v-else class="size-4" /> {{ t('Обновить из 1С') }} </Button>
     </div>
-    <p class="mb-4 text-sm text-muted-foreground">
-      В выписке только проведённые поступления и списания из 1С:Бухгалтерии.
-      Операции УНФ показаны отдельно во вкладке «Деньги · УНФ» и в эти суммы не входят.
-    </p>
+    <p class="mb-4 text-sm text-muted-foreground"> {{ t('В выписке только проведённые поступления и списания из 1С:Бухгалтерии. Операции УНФ показаны отдельно во вкладке «Деньги · УНФ» и в эти суммы не входят.') }} </p>
 
-    <p v-if="invalidMonth" role="alert" class="text-sm text-destructive">Выберите месяц с января 2000 по декабрь 2100 года.</p>
+    <p v-if="invalidMonth" role="alert" class="text-sm text-destructive">{{ t('Выберите месяц с января 2000 по декабрь 2100 года.') }}</p>
     <div v-else-if="loading" role="status" class="flex items-center justify-center gap-2 py-16 text-muted-foreground">
-      <Loader2 class="size-5 animate-spin" /> Загружаем выписку…
-    </div>
+      <Loader2 class="size-5 animate-spin" /> {{ t('Загружаем выписку…') }} </div>
     <FinanceLoadError v-else-if="error" :error="error" />
     <div
       v-else-if="report && report.configured === false"
@@ -92,42 +84,36 @@ const asOf = computed(() => (report.value?.asOf
       data-test="bank-not-configured"
       class="rounded-card border border-border bg-card p-6 text-center text-sm text-muted-foreground shadow-card"
     >
-      <p class="font-medium text-foreground">Подключение к 1С не настроено</p>
+      <p class="font-medium text-foreground">{{ t('Подключение к 1С не настроено') }}</p>
       <p class="mt-1">
         {{ report.message && report.message !== 'Подключение к 1С не настроено'
           ? report.message
-          : 'Выписка из 1С:Бухгалтерии станет доступна после настройки подключения.' }}
+          : t('Выписка из 1С:Бухгалтерии станет доступна после настройки подключения.') }}
       </p>
     </div>
     <template v-else-if="report && report.month === month">
-      <p v-if="!report.rows.length" role="status" class="py-12 text-center text-sm text-muted-foreground">
-        За {{ monthTitle(report.month) }} нет проведённых банковских операций.
-      </p>
+      <p v-if="!report.rows.length" role="status" class="py-12 text-center text-sm text-muted-foreground"> {{ t('За') }} {{ monthTitle(report.month) }} {{ t('нет проведённых банковских операций.') }} </p>
       <template v-else>
-        <p v-if="report.partyNamesIncomplete" role="status" class="mb-3 text-sm text-[var(--tone-warning-fg)]">
-          Не все названия контрагентов получены. Суммы учтены полностью. Для поиска проверьте также назначение или номер платежа.
-        </p>
-        <p v-if="unknownCurrency" class="mb-3 text-xs text-muted-foreground">
-          Для части операций код валюты неизвестен. В этой выписке у каждой такой валюты свой номер и отдельный итог.
-        </p>
+        <p v-if="report.partyNamesIncomplete" role="status" class="mb-3 text-sm text-[var(--tone-warning-fg)]"> {{ t('Не все названия контрагентов получены. Суммы учтены полностью. Для поиска проверьте также назначение или номер платежа.') }} </p>
+        <p v-if="unknownCurrency" class="mb-3 text-xs text-muted-foreground"> {{ t('Для части операций код валюты неизвестен. В этой выписке у каждой такой валюты свой номер и отдельный итог.') }} </p>
         <div class="mb-3 flex flex-wrap items-center gap-2 text-sm">
           <input
-            v-model="search" type="search" aria-label="Поиск по выписке" placeholder="Контрагент, назначение или номер"
+            v-model="search" type="search" :aria-label="t('Поиск по выписке')" :placeholder="t('Контрагент, назначение или номер')"
             class="min-w-0 flex-auto rounded-md border border-border bg-background px-3 py-1.5"
           >
           <Select :model-value="direction" @update:model-value="(v) => { direction = String(v) as 'all' | 'income' | 'outcome'; }">
-            <SelectTrigger aria-label="Вид движения" class="w-auto min-w-[10rem]">
+            <SelectTrigger :aria-label="t('Вид движения')" class="w-auto min-w-[10rem]">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="all">Все операции</SelectItem>
-              <SelectItem value="income">Поступления</SelectItem>
-              <SelectItem value="outcome">Списания</SelectItem>
+              <SelectItem value="all">{{ t('Все операции') }}</SelectItem>
+              <SelectItem value="income">{{ t('Поступления') }}</SelectItem>
+              <SelectItem value="outcome">{{ t('Списания') }}</SelectItem>
             </SelectContent>
           </Select>
-          <Button v-if="filtered" type="button" variant="link" size="sm" @click="search = ''; direction = 'all'">Сбросить фильтры</Button>
+          <Button v-if="filtered" type="button" variant="link" size="sm" @click="search = ''; direction = 'all'">{{ t('Сбросить фильтры') }}</Button>
         </div>
-        <p v-if="!rows.length" role="status" class="py-12 text-center text-sm text-muted-foreground">По этим фильтрам операций нет.</p>
+        <p v-if="!rows.length" role="status" class="py-12 text-center text-sm text-muted-foreground">{{ t('По этим фильтрам операций нет.') }}</p>
         <template v-else>
           <div aria-live="polite">
             <dl
@@ -135,31 +121,31 @@ const asOf = computed(() => (report.value?.asOf
               class="mb-3 grid grid-cols-2 gap-3 rounded-card border border-border bg-card p-3 text-xs text-muted-foreground shadow-card md:grid-cols-4"
             >
               <div>
-                <dt>{{ filtered ? 'По фильтрам' : 'За месяц' }} · {{ total.currency }}</dt>
-                <dd class="text-lg font-semibold tabular-nums text-foreground">{{ total.count }} <span class="text-sm font-normal">опер.</span></dd>
+                <dt>{{ filtered ? t('По фильтрам') : t('За месяц') }} · {{ total.currency }}</dt>
+                <dd class="text-lg font-semibold tabular-nums text-foreground">{{ total.count }} <span class="text-sm font-normal">{{ t('опер.') }}</span></dd>
               </div>
               <div class="min-w-0">
-                <dt>Поступления</dt>
+                <dt>{{ t('Поступления') }}</dt>
                 <dd class="whitespace-nowrap text-lg font-semibold tabular-nums text-[var(--tone-success-fg)]">{{ money(total.income, total.currency) }}</dd>
               </div>
               <div class="min-w-0">
-                <dt>Списания</dt>
+                <dt>{{ t('Списания') }}</dt>
                 <dd class="whitespace-nowrap text-lg font-semibold tabular-nums text-[var(--tone-danger-fg)]">{{ money(total.outcome, total.currency) }}</dd>
               </div>
               <div class="min-w-0">
-                <dt>Разница</dt>
+                <dt>{{ t('Разница') }}</dt>
                 <dd class="whitespace-nowrap text-lg font-semibold tabular-nums text-foreground">{{ money(total.net, total.currency) }}</dd>
               </div>
             </dl>
           </div>
           <div class="max-h-[70vh] overflow-auto rounded-card border border-border bg-card">
             <table class="w-full text-left text-sm">
-              <caption class="sr-only">Выписка за {{ monthTitle(report.month) }}</caption>
+              <caption class="sr-only">{{ t('Выписка за') }} {{ monthTitle(report.month) }}</caption>
               <thead class="sticky top-0 z-[var(--z-sticky-head,20)] bg-surface-card text-xs text-muted-foreground">
                 <tr class="border-b border-border">
-                  <th scope="col" class="px-3 py-2">Дата и номер</th>
-                  <th scope="col" class="px-3 py-2">Контрагент и назначение</th>
-                  <th scope="col" class="px-3 py-2 text-right">Сумма</th>
+                  <th scope="col" class="px-3 py-2">{{ t('Дата и номер') }}</th>
+                  <th scope="col" class="px-3 py-2">{{ t('Контрагент и назначение') }}</th>
+                  <th scope="col" class="px-3 py-2 text-right">{{ t('Сумма') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -175,14 +161,13 @@ const asOf = computed(() => (report.value?.asOf
                   <td class="whitespace-nowrap px-3 py-2 text-right tabular-nums">
                     <span v-if="row.direction === 'income'" class="text-[var(--tone-success-fg)]">+{{ money(row.amount, row.currency) }}</span>
                     <span v-else class="text-[var(--tone-danger-fg)]">−{{ money(row.amount, row.currency) }}</span>
-                    <div class="text-xs text-muted-foreground">{{ row.direction === 'income' ? 'Поступление' : 'Списание' }}</div>
+                    <div class="text-xs text-muted-foreground">{{ row.direction === 'income' ? t('Поступление') : t('Списание') }}</div>
                   </td>
                 </tr>
               </tbody>
             </table>
           </div>
-          <Button v-if="rows.length > limit" type="button" variant="link" size="sm" class="mt-2 px-0" @click="limit += PAGE_SIZE">
-            Показать ещё {{ Math.min(PAGE_SIZE, rows.length - limit) }}
+          <Button v-if="rows.length > limit" type="button" variant="link" size="sm" class="mt-2 px-0" @click="limit += PAGE_SIZE"> {{ t('Показать ещё') }} {{ Math.min(PAGE_SIZE, rows.length - limit) }}
           </Button>
         </template>
       </template>

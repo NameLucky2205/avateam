@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 export interface Point { x: number; y: number }
 export type MarkTool = 'arrow' | 'box' | 'text' | 'cover';
 export interface Mark {
@@ -74,10 +75,10 @@ export function exportImage(canvas: HTMLCanvasElement, original: File, jpeg: boo
   const type = jpeg ? 'image/jpeg' : 'image/png';
   return new Promise((resolve, reject) => canvas.toBlob(blob => {
     if (!blob || !blob.size || blob.type !== type) {
-      reject(new Error('Не удалось сохранить пометки. Файл не отправлен.'));
+      reject(new Error(t('Не удалось сохранить пометки. Файл не отправлен.')));
       return;
     }
-    const filename = (original.name || 'снимок').replace(/\.[^.]*$/, '') + (jpeg ? '.jpg' : '.png');
+    const filename = (original.name || t('снимок')).replace(/\.[^.]*$/, '') + (jpeg ? '.jpg' : '.png');
     resolve(new File([blob], filename, { type }));
   }, type, 0.9));
 }
@@ -86,5 +87,5 @@ export function imagePointLabel(payload: unknown): string {
   const p = (payload as { imagePoint?: Point & { attachmentId: number; version: number } } | undefined)?.imagePoint;
   if (!p || !Number.isSafeInteger(p.version) || !Number.isSafeInteger(p.attachmentId)
       || !Number.isFinite(p.x) || !Number.isFinite(p.y)) return '';
-  return `Снимок #${p.attachmentId} · версия ${p.version} · X ${Math.round(p.x * 100)}%, Y ${Math.round(p.y * 100)}%`;
+  return t('Снимок #{v0} · версия {v1} · X {v2}%, Y {v3}%', { v0: p.attachmentId, v1: p.version, v2: Math.round(p.x * 100), v3: Math.round(p.y * 100) });
 }

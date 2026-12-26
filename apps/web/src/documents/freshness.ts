@@ -1,4 +1,5 @@
 import type { WorkflowOnecStatus } from '@avateam/shared';
+import { t } from '@/i18n';
 
 /**
  * Свежесть данных 1С по шкале индикаторов свежести: зелёный — загрузка идёт по
@@ -49,12 +50,12 @@ export function onecFreshness(status: WorkflowOnecStatus | null, now = Date.now(
 /** Ошибка 1С приходит технической строкой; человеку — что случилось. */
 export function onecErrorText(raw: string | null | undefined): string {
   if (!raw) return '';
-  if (/network|timeout|redirect/i.test(raw)) return '1С не ответила: нет связи или истекло время ожидания';
-  if (/HTTP 40[13]/.test(raw)) return '1С не приняла логин и пароль';
-  if (/HTTP 5\d\d/.test(raw)) return '1С вернула ошибку сервера';
-  if (/HTTP \d+/.test(raw)) return '1С отклонила запрос';
-  if (/not assigned|configuration/i.test(raw)) return 'Подключение к 1С настроено неверно';
-  if (/count changed|Incomplete|Inconsistent|Duplicate/i.test(raw)) return 'Данные в 1С менялись во время загрузки';
-  if (/limit exceeded/i.test(raw)) return 'В 1С больше документов, чем разрешено загружать за раз';
-  return 'Загрузка не удалась';
+  if (/network|timeout|redirect/i.test(raw)) return t('1С не ответила: нет связи или истекло время ожидания');
+  if (/HTTP 40[13]/.test(raw)) return t('1С не приняла логин и пароль');
+  if (/HTTP 5\d\d/.test(raw)) return t('1С вернула ошибку сервера');
+  if (/HTTP \d+/.test(raw)) return t('1С отклонила запрос');
+  if (/not assigned|configuration/i.test(raw)) return t('Подключение к 1С настроено неверно');
+  if (/count changed|Incomplete|Inconsistent|Duplicate/i.test(raw)) return t('Данные в 1С менялись во время загрузки');
+  if (/limit exceeded/i.test(raw)) return t('В 1С больше документов, чем разрешено загружать за раз');
+  return t('Загрузка не удалась');
 }

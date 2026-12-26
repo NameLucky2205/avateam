@@ -4,6 +4,7 @@
 
 import { consoleTail, networkTail, type ConsoleEntry } from './console-buffer';
 import { diagnosticLocation, diagnosticNetworkArea } from '@avateam/shared';
+import { t } from '@/i18n';
 
 export interface BugDiagnostics {
   build: string;
@@ -152,13 +153,13 @@ export async function captureScreenshot(): Promise<{ dataUrl: string | null; err
       errors.push(`dom: ${e instanceof Error ? e.message : String(e)}`);
     }
   } else {
-    errors.push(`dom: пропущен, узлов ${nodeCount} > ${DOM_NODE_LIMIT}`);
+    errors.push(t('dom: пропущен, узлов {v0} > {v1}', { v0: nodeCount, v1: DOM_NODE_LIMIT }));
   }
 
   try {
     const shot = await captureViaDisplayMedia();
     if (shot) return { dataUrl: shot };
-    errors.push('displayMedia: недоступен');
+    errors.push(t('displayMedia: недоступен'));
   } catch (e) {
     errors.push(`displayMedia: ${e instanceof Error ? e.message : String(e)}`);
   }
@@ -187,7 +188,7 @@ export async function startScreenRecording(opts: {
 } = {}): Promise<ScreenRecordingSession> {
   const md = navigator.mediaDevices as MediaDevices | undefined;
   if (!md?.getDisplayMedia || typeof MediaRecorder === 'undefined') {
-    throw new Error('Запись экрана не поддерживается этим браузером');
+    throw new Error(t('Запись экрана не поддерживается этим браузером'));
   }
 
   const maxSec = Math.max(5, Math.min(MAX_RECORDING_SECONDS, opts.maxSeconds ?? MAX_RECORDING_SECONDS));

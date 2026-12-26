@@ -7,6 +7,7 @@ import { api, type Board, type BoardSummary, type CloseBoardSprintPayload } from
 import DevSprintCloseDialog from './DevSprintCloseDialog.vue';
 import { boardCloseTargets, nextSprintBoard } from './sprint-board-close';
 import type { ClosingSprint } from './sprint-close-plan';
+import { t as tr } from '@/i18n';
 
 const props = defineProps<{
   open: boolean;
@@ -41,14 +42,14 @@ async function submit(payload: CloseBoardSprintPayload): Promise<void> {
     const result = await api.boards.close(props.board.id, targetId, payload.goalAchieved ?? null, decisions);
     const went = (to: string): number => decisions.filter((d) => d.to === to).length;
     const parts: Array<[string, number]> = [
-      [`в «${targets.value.find((t) => t.id === targetId)?.name ?? ''}»`, result.carriedCards],
-      ['в бэклог', went('backlog')], ['не делаем', went('drop')],
+      [tr('в «{v0}»', { v0: targets.value.find((t) => t.id === targetId)?.name ?? '' }), result.carriedCards],
+      [tr('в бэклог'), went('backlog')], [tr('не делаем'), went('drop')],
     ];
-    toast.success(['Спринт закрыт', ...parts.filter(([, n]) => n > 0).map(([label, n]) => `${label} — ${n}`)].join(' · '));
+    toast.success([tr('Спринт закрыт'), ...parts.filter(([, n]) => n > 0).map(([label, n]) => `${label} — ${n}`)].join(' · '));
     emit('closed');
     emit('update:open', false);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось закрыть спринт');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось закрыть спринт'));
   } finally {
     saving.value = false;
   }

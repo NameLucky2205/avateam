@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import type { TaskReturnReason } from '@avateam/shared';
+import { t, type TaskReturnReason } from '@avateam/shared';
 import { tx } from '../db.js';
 import { emit } from '../events.js';
 import { accountId } from '../metamodel.js';
@@ -456,9 +456,9 @@ async function setStatusInTransactionInPermissionContext(
           await notifyMany(acc, [authorId], 'decision_needed', formatDecisionNeededMessage(String(cur.title ?? '')), id, c);
         }
         const statusRecipients = notifyAuthorDecision ? recipients.filter((uid) => uid !== authorId) : recipients;
-        await notifyMany(acc, statusRecipients, 'status', `Статус изменён: «${cur.title}» → ${target.name}`, id, c);
+        await notifyMany(acc, statusRecipients, 'status', t('Статус изменён: «{title}» → {status}', { title: String(cur.title ?? ''), status: String(target.name ?? '') }), id, c);
       } else {
-        await notifyMany(acc, recipients, 'status', `Статус изменён: «${cur.title}» → ${target.name}`, id, c);
+        await notifyMany(acc, recipients, 'status', t('Статус изменён: «{title}» → {status}', { title: String(cur.title ?? ''), status: String(target.name ?? '') }), id, c);
       }
 
       /*
@@ -475,7 +475,7 @@ async function setStatusInTransactionInPermissionContext(
         const authorId = author?.authorId ?? null;
         if (authorId != null && authorId !== actorId && !recipients.includes(authorId) && !opts.quietUserIds?.includes(authorId)) {
           await notifyMany(acc, [authorId], 'status',
-            `Вашу задачу закрыли: «${cur.title}» → ${target.name}`, id, c);
+            t('Вашу задачу закрыли: «{title}» → {status}', { title: String(cur.title ?? ''), status: String(target.name ?? '') }), id, c);
         }
         // Уведомляем исполнителей задач, которые ждали этот блокер (GitLab #335).
         if (taskEffects && cur.status_active !== false) {

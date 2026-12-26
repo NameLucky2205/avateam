@@ -1,9 +1,17 @@
-import { zonedParts, zonedTimeToInstant, zonedWeekday } from '@avateam/shared';
+import { intlLocale, zonedParts, zonedTimeToInstant, zonedWeekday } from '@avateam/shared';
+import { requestLocale } from '../client-locale.js';
 
 export interface ActionContext { now: Date; timeZone: string; userId: number; userName?: string }
 export const ACTION_VERSION = 1;
 
 export function actionContextPrompt(ctx: ActionContext): string {
+  if (requestLocale() === 'en') {
+    const date = new Intl.DateTimeFormat('en-US', { timeZone: ctx.timeZone, dateStyle: 'full', timeStyle: 'short' }).format(ctx.now);
+    return `Current time: ${date}, timezone ${ctx.timeZone}. Current user: ${ctx.userName ?? ''}, id=${ctx.userId}. ` +
+      `"Assign to me" means assigneeIds=[${ctx.userId}]. Calculate relative dates from today; do not invent a year. ` +
+      `Dates and deadlines in tool responses are already in timezone ${ctx.timeZone} — report them as returned without shifting. ` +
+      'If a due time is not specified, use 23:59 in the given timezone and show the exact date. Do not invent arbitrary projects, teams, or assignees.';
+  }
   const date = new Intl.DateTimeFormat('ru-RU', { timeZone: ctx.timeZone, dateStyle: 'full', timeStyle: 'short' }).format(ctx.now);
   return `Сейчас ${date}, часовой пояс ${ctx.timeZone}. Текущий пользователь: ${ctx.userName ?? ''}, id=${ctx.userId}. ` +
     `«На меня» означает assigneeIds=[${ctx.userId}]. Относительные сроки считай от текущей даты; не выдумывай год. ` +
@@ -31,11 +39,14 @@ export function applyTaskShortcuts(args: Record<string, unknown>, prompt: string
 }
 
 export function taskActionDetails(args: Record<string, unknown>, ctx: ActionContext, names: ReadonlyMap<number, string>): string {
+  const isEn = requestLocale() === 'en';
   const ids = Array.isArray(args.assigneeIds) ? args.assigneeIds as number[] : [];
-  const people = ids.map(id => names.get(id) ?? (id === ctx.userId ? 'Вы' : `#${id}`)).join(', ') || 'не указан';
+  const people = ids.map(id => names.get(id) ?? (id === ctx.userId ? (isEn ? 'You' : 'Вы') : `#${id}`)).join(', ') || (isEn ? 'not specified' : 'не указан');
   const due = typeof args.dueAt === 'string' ? new Date(args.dueAt) : null;
   const date = due && Number.isFinite(due.getTime())
-    ? new Intl.DateTimeFormat('ru-RU', { timeZone: ctx.timeZone, dateStyle: 'long', timeStyle: 'short' }).format(due)
-    : 'не указан';
-  return `Исполнитель: ${people}. Срок: ${date} (${ctx.timeZone}).`;
+    ? new Intl.DateTimeFormat(intlLocale(), { timeZone: ctx.timeZone, dateStyle: 'long', timeStyle: 'short' }).format(due)
+    : (isEn ? 'not specified' : 'не указан');
+  return isEn
+    ? `Assignee: ${people}. Due: ${date} (${ctx.timeZone}).`
+    : `Исполнитель: ${people}. Срок: ${date} (${ctx.timeZone}).`;
 }

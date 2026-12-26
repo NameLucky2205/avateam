@@ -12,6 +12,7 @@
  * browser-notify-runtime.ts.
  */
 import type { Notification as BellItem } from '../api';
+import { i18n, t as tr } from '@/i18n';
 
 /** События по задачам и разработке, которые требуют внимания получателя. */
 export const BROWSER_NOTIFY_TYPES: ReadonlySet<string> = new Set([
@@ -140,15 +141,15 @@ function clip(text: string, max: number): string {
 const TITLE_MAX = 120;
 const BODY_MAX = 200;
 const EVENT_TITLES: Record<string, string> = {
-  assigned: 'Новая задача',
-  comment: 'Новый комментарий',
-  mention: 'Вас упомянули',
-  status: 'Изменение статуса задачи',
-  task_returned: 'Возврат с проверки',
-  blocker_resolved: 'Блокер снят',
-  decision_needed: 'Нужно решение',
-  pipeline_failed: 'Пайплайн упал',
-  release_at_risk: 'Релиз под угрозой',
+  assigned: i18n('Новая задача'),
+  comment: i18n('Новый комментарий'),
+  mention: i18n('Вас упомянули'),
+  status: i18n('Изменение статуса задачи'),
+  task_returned: i18n('Возврат с проверки'),
+  blocker_resolved: i18n('Блокер снят'),
+  decision_needed: i18n('Нужно решение'),
+  pipeline_failed: i18n('Пайплайн упал'),
+  release_at_risk: i18n('Релиз под угрозой'),
 };
 
 /**
@@ -164,7 +165,7 @@ export function buildMessages(items: readonly BellItem[], bellIds?: ReadonlySet<
   }
   const individual = direct.map((n) => ({
     tag: `avateam-notification-${n.id}`,
-    title: clip(n.recordTitle?.trim() || EVENT_TITLES[n.type] || 'Уведомление', TITLE_MAX),
+    title: clip(n.recordTitle?.trim() || (EVENT_TITLES[n.type] ? tr(EVENT_TITLES[n.type]!) : tr('Уведомление')), TITLE_MAX),
     body: clip(n.text, BODY_MAX),
     recordId: n.recordId,
     ids: [n.id],
@@ -172,8 +173,8 @@ export function buildMessages(items: readonly BellItem[], bellIds?: ReadonlySet<
   if (!rest.length) return individual;
   const summary: BrowserMessage = {
     tag: `avateam-notification-more-${rest.at(-1)?.id ?? 0}`,
-    title: `Ещё уведомлений: ${rest.length}`,
-    body: 'Откройте колокольчик в Team ERP, чтобы посмотреть все.',
+    title: tr('Ещё уведомлений: {v0}', { v0: rest.length }),
+    body: tr('Откройте колокольчик в Team ERP, чтобы посмотреть все.'),
     recordId: null,
     ids: rest.map((n) => n.id),
   };

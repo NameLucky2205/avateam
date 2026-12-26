@@ -1,3 +1,4 @@
+import { t } from '@avateam/shared';
 // Период отчёта о деньгах — непрерывный ряд месяцев «ГГГГ-ММ», в том числе через
 // границу года: «последние 12 месяцев», «ноябрь–октябрь». Месяц — единица кэша
 // и колонка таблицы.
@@ -23,7 +24,7 @@ export function monthRange(from: string, to: string): MonthKey[] {
   const start = a.year * 12 + a.month - 1, end = b.year * 12 + b.month - 1;
   if (end < start) throw Object.assign(new Error('Конец периода раньше начала'), { status: 400 });
   if (end - start + 1 > MAX_RANGE_MONTHS) {
-    throw Object.assign(new Error(`Период длиннее ${MAX_RANGE_MONTHS} месяцев`), { status: 400 });
+    throw Object.assign(new Error(t('Период длиннее {v0} месяцев', { v0: MAX_RANGE_MONTHS })), { status: 400 });
   }
   return Array.from({ length: end - start + 1 }, (_, i) => {
     const year = Math.floor((start + i) / 12), month = ((start + i) % 12) + 1;

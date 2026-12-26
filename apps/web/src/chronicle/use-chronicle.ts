@@ -18,6 +18,7 @@ import { computed, reactive, ref, type ComputedRef, type Ref } from 'vue';
 import { api, type ChronicleItem, type ObjectTypeLite } from '../api';
 import { currentUser } from '../auth';
 import { groupCounts, objectTypeCounts as toCountsMap } from './chronicle-filter';
+import { t as tr } from '@/i18n';
 
 /** Пользователь для фильтра «Автор» (как отдаёт api.users()). */
 export interface ChronicleUser {
@@ -172,7 +173,7 @@ async function load(): Promise<void> {
     objectTypeCountsRaw.value = res.objectTypeCounts;
   } catch (e) {
     if (mine !== generation) return;
-    error.value = e instanceof Error ? e.message : 'Не удалось загрузить хронику';
+    error.value = e instanceof Error ? e.message : tr('Не удалось загрузить хронику');
     items.value = [];
     totalCount.value = 0;
     truncatedFlag.value = false;

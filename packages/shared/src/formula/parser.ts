@@ -22,6 +22,7 @@ import type {
   LogicalExpr,
   UnaryExpr
 } from './ast.js';
+import { t } from '../i18n/core.js';
 import { tokenize, type Token } from './tokenizer.js';
 import { FormulaError, MAX_PARSE_DEPTH } from './types.js';
 
@@ -54,13 +55,13 @@ class Parser {
   expectEof(): void {
     const token = this.peek();
     if (token.type !== 'eof') {
-      throw new FormulaError(`Лишний токен «${token.value}» в позиции ${token.pos}`);
+      throw new FormulaError(t('Лишний токен «{value}» в позиции {pos}', { value: token.value, pos: token.pos }));
     }
   }
 
   private guardDepth(depth: number): void {
     if (depth > MAX_PARSE_DEPTH) {
-      throw new FormulaError('Превышена максимальная глубина вложенности формулы');
+      throw new FormulaError(t('Превышена максимальная глубина вложенности формулы'));
     }
   }
 
@@ -157,7 +158,7 @@ class Parser {
         const node = this.parseExpression(depth + 1);
         const close = this.next();
         if (close.type !== 'rparen') {
-          throw new FormulaError(`Ожидалась «)» в позиции ${close.pos}`);
+          throw new FormulaError(t('Ожидалась «)» в позиции {pos}', { pos: close.pos }));
         }
         return node;
       }
@@ -165,7 +166,7 @@ class Parser {
         return this.parseIdentOrCall(token, depth);
       default:
         throw new FormulaError(
-          `Неожиданный токен «${token.value || token.type}» в позиции ${token.pos}`
+          t('Неожиданный токен «{token}» в позиции {pos}', { token: token.value || token.type, pos: token.pos })
         );
     }
   }
@@ -185,7 +186,7 @@ class Parser {
       }
       const close = this.next();
       if (close.type !== 'rparen') {
-        throw new FormulaError(`Ожидалась «)» после аргументов в позиции ${close.pos}`);
+        throw new FormulaError(t('Ожидалась «)» после аргументов в позиции {pos}', { pos: close.pos }));
       }
       return call(token.value, args);
     }

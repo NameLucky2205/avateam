@@ -30,6 +30,7 @@ import {
   Reply, ReplyAll, Forward, Star, Paperclip, Download, User, Loader2,
   Mail, MailOpen, FolderInput, Tag, MoreVertical, ChevronDown, ImageOff,
 } from '@/components/icons';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   message: MailMessageDetail;
@@ -96,7 +97,7 @@ async function resolveInlineImages(): Promise<void> {
     try {
       img.src = await urlForAttachment(id);
     } catch {
-      img.alt = img.alt || 'Картинка письма недоступна';
+      img.alt = img.alt || t('Картинка письма недоступна');
     }
   }
 }
@@ -124,7 +125,7 @@ async function downloadAttachment(att: { id: number; filename: string }): Promis
     a.click();
     URL.revokeObjectURL(url);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось скачать вложение');
+    toast.error(e instanceof Error ? e.message : t('Не удалось скачать вложение'));
   } finally {
     downloadingId.value = null;
   }
@@ -144,7 +145,7 @@ async function retryNow(): Promise<void> {
   try {
     await api.mail.retrySend(props.message.id);
     retryRequested.value = true;
-    toast.success('Отправка запрошена');
+    toast.success(t('Отправка запрошена'));
     void mail.watchOutbox();
   } catch (e) {
     notifySendFailure(e, { refresh: () => mail.watchOutbox() });
@@ -249,15 +250,15 @@ function openContact(): void {
                 variant="ghost"
                 size="icon-xs"
                 class="ml-1 size-6 shrink-0 text-muted-foreground hover:text-foreground"
-                title="Свернуть"
-                aria-label="Свернуть"
+                :title="t('Свернуть')"
+                :aria-label="t('Свернуть')"
                 @click="emit('toggle')"
               >
                 <ChevronDown class="size-4 rotate-180" />
               </Button>
             </div>
             <p class="mail-addr-wrap mt-0.5 flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
-              <span class="text-foreground/70">Кому:</span>
+              <span class="text-foreground/70">{{ t('Кому:') }}</span>
               <template v-for="(address,index) in message.to" :key="`${index}:${address.email}`">
                 <span class="inline-flex items-center">
                   <MailAddressContact :address="address" @open-contact="emit('openContact',$event)" @saved="emit('contactSaved')" /><span v-if="index < message.to.length - 1">,</span>
@@ -266,7 +267,7 @@ function openContact(): void {
               <span v-if="!message.to.length">—</span>
             </p>
             <p v-if="message.cc.length" class="mail-addr-wrap mt-0.5 flex flex-wrap items-center gap-x-1 text-xs text-muted-foreground">
-              <span class="text-foreground/70">Копия:</span>
+              <span class="text-foreground/70">{{ t('Копия:') }}</span>
               <template v-for="(address,index) in message.cc" :key="`${index}:${address.email}`">
                 <span class="inline-flex items-center">
                   <MailAddressContact :address="address" @open-contact="emit('openContact',$event)" @saved="emit('contactSaved')" /><span v-if="index < message.cc.length - 1">,</span>
@@ -297,7 +298,7 @@ function openContact(): void {
                 @click="openContact"
               >
                 <User class="size-3.5" /> {{ message.contactName }}
-                <span class="font-normal text-text-accent">· открыть контакт</span>
+                <span class="font-normal text-text-accent">{{ t('· открыть контакт') }}</span>
               </Button>
               <MailContactOrg
                 :contact-id="message.contactId"
@@ -332,7 +333,7 @@ function openContact(): void {
             class="h-auto min-h-6 shrink-0 border-current/30 bg-transparent px-2 py-0.5 text-current hover:border-current/50 hover:bg-current/10"
             :disabled="queueBusy"
             @click="stopNow"
-          >Остановить</Button>
+          >{{ t('Остановить') }}</Button>
           <Button
             v-if="!retryRequested && !props.message.deliveryUnconfirmed"
             type="button"
@@ -341,7 +342,7 @@ function openContact(): void {
             class="h-auto min-h-6 shrink-0 border-current/30 bg-transparent px-2 py-0.5 text-current hover:border-current/50 hover:bg-current/10"
             :disabled="queueBusy"
             @click="retryNow"
-          >Отправить сейчас</Button>
+          >{{ t('Отправить сейчас') }}</Button>
         </div>
       </div>
 
@@ -352,16 +353,14 @@ function openContact(): void {
           class="mb-3 flex flex-wrap items-center gap-2 rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground"
         >
           <ImageOff class="size-3.5 shrink-0" />
-          <span class="min-w-0 flex-1">
-            Картинки из интернета не загружены — по ним отправитель узнаёт, что письмо открыли.
-          </span>
+          <span class="min-w-0 flex-1"> {{ t('Картинки из интернета не загружены — по ним отправитель узнаёт, что письмо открыли.') }} </span>
           <Button
             type="button"
             variant="outline"
             size="xs"
             class="h-auto min-h-6 shrink-0 px-2 py-0.5"
             @click="showRemoteImages = true"
-          >Показать картинки</Button>
+          >{{ t('Показать картинки') }}</Button>
         </div>
         <!-- eslint-disable-next-line vue/no-v-html -->
         <div
@@ -379,7 +378,7 @@ function openContact(): void {
       <!-- вложения -->
       <div v-if="visibleAttachments.length" class="border-t border-border px-4 py-3">
         <p class="mb-2 flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-          <Paperclip class="size-3.5" /> Вложения ({{ visibleAttachments.length }})
+          <Paperclip class="size-3.5" /> {{ t('Вложения (') }}{{ visibleAttachments.length }})
         </p>
         <ul class="flex flex-wrap gap-2">
           <li
@@ -399,8 +398,8 @@ function openContact(): void {
               variant="ghost"
               size="icon-xs"
               class="shrink-0 text-muted-foreground hover:text-foreground"
-              title="Скачать вложение"
-              aria-label="Скачать вложение"
+              :title="t('Скачать вложение')"
+              :aria-label="t('Скачать вложение')"
               :disabled="downloadingId === att.id"
               @click="downloadAttachment(att)"
             >
@@ -413,9 +412,9 @@ function openContact(): void {
 
       <!-- действия письма -->
       <footer class="flex flex-wrap items-center gap-1 border-t border-border px-3 py-2">
-        <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" title="Ответить" aria-label="Ответить" @click="emit('reply')"><Reply class="size-4" /></Button>
-        <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" title="Ответить всем" aria-label="Ответить всем" @click="emit('replyAll')"><ReplyAll class="size-4" /></Button>
-        <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" title="Переслать" aria-label="Переслать" @click="emit('forward')"><Forward class="size-4" /></Button>
+        <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" :title="t('Ответить')" :aria-label="t('Ответить')" @click="emit('reply')"><Reply class="size-4" /></Button>
+        <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" :title="t('Ответить всем')" :aria-label="t('Ответить всем')" @click="emit('replyAll')"><ReplyAll class="size-4" /></Button>
+        <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" :title="t('Переслать')" :aria-label="t('Переслать')" @click="emit('forward')"><Forward class="size-4" /></Button>
 
         <span class="mx-1 h-5 w-px bg-border"></span>
 
@@ -424,8 +423,8 @@ function openContact(): void {
           variant="ghost"
           size="icon-sm"
           class="text-muted-foreground hover:text-foreground"
-          :title="message.starred ? 'Открепить' : 'Закрепить сверху'"
-          :aria-label="message.starred ? 'Открепить' : 'Закрепить сверху'"
+          :title="message.starred ? t('Открепить') : t('Закрепить сверху')"
+          :aria-label="message.starred ? t('Открепить') : t('Закрепить сверху')"
           @click="emit('toggleStar', { id: message.id, starred: !message.starred })"
         >
           <Star class="size-4" :class="message.starred ? 'fill-current text-status-warning-icon' : ''" />
@@ -435,8 +434,8 @@ function openContact(): void {
           variant="ghost"
           size="icon-sm"
           class="text-muted-foreground hover:text-foreground"
-          :title="message.unread ? 'Отметить прочитанным' : 'Отметить непрочитанным'"
-          :aria-label="message.unread ? 'Отметить прочитанным' : 'Отметить непрочитанным'"
+          :title="message.unread ? t('Отметить прочитанным') : t('Отметить непрочитанным')"
+          :aria-label="message.unread ? t('Отметить прочитанным') : t('Отметить непрочитанным')"
           @click="emit('toggleRead', { id: message.id, unread: !message.unread })"
         >
           <Mail v-if="!message.unread" class="size-4" />
@@ -450,7 +449,7 @@ function openContact(): void {
           :current="message.folder"
           @move="(f) => emit('move', { id: message.id, folder: f })"
         >
-          <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" title="Переместить" aria-label="Переместить"><FolderInput class="size-4" /></Button>
+          <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" :title="t('Переместить')" :aria-label="t('Переместить')"><FolderInput class="size-4" /></Button>
         </MailMoveMenu>
 
         <!-- Метка ▾ -->
@@ -459,43 +458,39 @@ function openContact(): void {
           :assigned-ids="message.labelIds"
           @toggle="(p) => emit('label', { id: message.id, labelId: p.labelId, on: p.on, current: message.labelIds })"
         >
-          <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" title="Метка" aria-label="Метка"><Tag class="size-4" /></Button>
+          <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" :title="t('Метка')" :aria-label="t('Метка')"><Tag class="size-4" /></Button>
         </MailLabelMenu>
 
         <DropdownMenu>
           <DropdownMenuTrigger as-child>
-            <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" title="Ещё" aria-label="Ещё"><MoreVertical class="size-4" /></Button>
+            <Button type="button" variant="ghost" size="icon-sm" class="text-muted-foreground hover:text-foreground" :title="t('Ещё')" :aria-label="t('Ещё')"><MoreVertical class="size-4" /></Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" class="w-44">
-            <DropdownMenuItem @select="emit('reply')"><Reply class="size-4" /> Ответить</DropdownMenuItem>
-            <DropdownMenuItem @select="emit('replyAll')"><ReplyAll class="size-4" /> Ответить всем</DropdownMenuItem>
-            <DropdownMenuItem @select="emit('forward')"><Forward class="size-4" /> Переслать</DropdownMenuItem>
+            <DropdownMenuItem @select="emit('reply')"><Reply class="size-4" /> {{ t('Ответить') }}</DropdownMenuItem>
+            <DropdownMenuItem @select="emit('replyAll')"><ReplyAll class="size-4" /> {{ t('Ответить всем') }}</DropdownMenuItem>
+            <DropdownMenuItem @select="emit('forward')"><Forward class="size-4" /> {{ t('Переслать') }}</DropdownMenuItem>
             <DropdownMenuSeparator />
             <!-- Разовый перенос: двигаем именно это письмо. Ниже — правило,
                  которое действует на всё от отправителя и впредь. -->
-            <DropdownMenuLabel class="text-xs font-normal text-muted-foreground">
-              Положить на полку
-            </DropdownMenuLabel>
+            <DropdownMenuLabel class="text-xs font-normal text-muted-foreground"> {{ t('Положить на полку') }} </DropdownMenuLabel>
             <DropdownMenuItem
               v-for="c in CATEGORY_LABELS"
               :key="`one-${c.value}`"
               @select="emit('shelveOne', { id: message.id, category: c.value })"
-            >{{ c.label }}</DropdownMenuItem>
+            >{{ t(c.label) }}</DropdownMenuItem>
             <DropdownMenuItem
               @select="emit('shelveOne', { id: message.id, category: null })"
-            >Определять автоматически</DropdownMenuItem>
+            >{{ t('Определять автоматически') }}</DropdownMenuItem>
             <DropdownMenuSeparator />
             <!-- Правило раскладки заводится прямо из письма: именно здесь видно,
                  что отправитель попал не на ту полку, и чинить это должно быть
                  одним щелчком, а не походом в настройки. -->
-            <DropdownMenuLabel class="text-xs font-normal text-muted-foreground">
-              Всегда класть в полку
-            </DropdownMenuLabel>
+            <DropdownMenuLabel class="text-xs font-normal text-muted-foreground"> {{ t('Всегда класть в полку') }} </DropdownMenuLabel>
             <DropdownMenuItem
               v-for="c in CATEGORY_LABELS"
               :key="c.value"
               @select="emit('shelve', { email: message.from.email, category: c.value })"
-            >{{ c.label }}</DropdownMenuItem>
+            >{{ t(c.label) }}</DropdownMenuItem>
             <DropdownMenuSeparator v-if="labels.length" />
             <DropdownMenuItem v-for="l in labels" :key="`rule-label-${l.id}`" @select="emit('labelRule', { email: message.from.email, labelId: l.id })">{{ l.name }}</DropdownMenuItem>
           </DropdownMenuContent>

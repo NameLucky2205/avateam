@@ -26,6 +26,7 @@ import {
 } from '@avateam/shared';
 import type { RecordLink } from '../api';
 import { taskKey } from './board-git';
+import { i18n, t } from '@/i18n';
 
 /** Минимум, который нужен для счёта: остальные поля карточки здесь не при чём. */
 export interface CountableCard {
@@ -102,8 +103,8 @@ export function boardCounts(cards: readonly CountableCard[]): { cardCount: numbe
  */
 export function boardCountLabel(b: { cardCount: number; totalCount?: number }): string {
   const total = Math.max(b.totalCount ?? b.cardCount, b.cardCount);
-  if (total === 0) return 'нет задач';
-  return `открыто ${b.cardCount} из ${total}`;
+  if (total === 0) return t('нет задач');
+  return t('открыто {v0} из {v1}', { v0: b.cardCount, v1: total });
 }
 
 /**
@@ -150,8 +151,8 @@ export function cardsInColumn<T extends OrderableCard>(
  * под ним задачу знает команда, — но называем, что это за номер.
  */
 export function boardNumberTitle(seq: number | null | undefined, id: number): string {
-  if (seq == null || seq === id) return `Номер задачи #${id}`;
-  return `Номер на доске #${seq}. В «Задачах», в поиске и в ссылке эта задача — #${id}`;
+  if (seq == null || seq === id) return t('Номер задачи #{v0}', { v0: id });
+  return t('Номер на доске #{v0}. В «Задачах», в поиске и в ссылке эта задача — #{v1}', { v0: seq, v1: id });
 }
 
 /** Ключ ERP одинаков на доске и в списке. Отличающийся номер из Weeek оставляем рядом. */
@@ -195,9 +196,9 @@ export async function confirmBlockedClose(
 export const BLOCKED_BULK_LIMIT = 25;
 
 export const BLOCKED_BULK_HELP = {
-  effect: 'Выбранные задачи перейдут в завершающий статус, в ленте заблокированных останется отметка.',
-  scope: 'Все выбранные задачи, а не только заблокированные.',
-  undo: 'Статус каждой задачи возвращается вручную.',
+  effect: i18n('Выбранные задачи перейдут в завершающий статус, в ленте заблокированных останется отметка.'),
+  scope: i18n('Все выбранные задачи, а не только заблокированные.'),
+  undo: i18n('Статус каждой задачи возвращается вручную.'),
 };
 
 /**
@@ -228,8 +229,8 @@ export function blockedBulkQuestion(blocked: ReadonlyArray<{ id: number; card: B
     .map((item) => `${taskKey(item.id)} (${formatBlockedBadgeLabel(item.card).replace(/^Ждёт/, 'ждёт')})`)
     .join(', ');
   return blocked.length === 1
-    ? `Задача заблокирована: ${list}.\n\nВсё равно завершить выбранное?`
-    : `Задачи заблокированы: ${list}.\n\nВсё равно завершить выбранное?`;
+    ? t('Задача заблокирована: {v0}.\n\nВсё равно завершить выбранное?', { v0: list })
+    : t('Задачи заблокированы: {v0}.\n\nВсё равно завершить выбранное?', { v0: list });
 }
 
 /** Режим фильтрации карточек доски по связям блокировки (GitLab #335). */
@@ -279,7 +280,7 @@ export function formatBlockedBadgeLabel(card: BlockerFilterableCard): string {
   const count = card.blockedByCount ?? entries.length ?? card.blockedByKeys?.length ?? 0;
   if (count <= 0) return '';
   if (allHidden) {
-    return count > 1 ? `Ждёт скрытый проект (${count})` : 'Ждёт скрытый проект';
+    return count > 1 ? t('Ждёт скрытый проект ({v0})', { v0: count }) : t('Ждёт скрытый проект');
   }
   const keys = (card.blockedByKeys?.length
     ? card.blockedByKeys
@@ -287,9 +288,9 @@ export function formatBlockedBadgeLabel(card: BlockerFilterableCard): string {
   ).filter(Boolean);
   if (keys.length > 0) {
     const extra = count - 1;
-    return extra > 0 ? `Ждёт ${keys[0]} +${extra}` : `Ждёт ${keys[0]}`;
+    return extra > 0 ? t('Ждёт {v0} +{v1}', { v0: keys[0], v1: extra }) : t('Ждёт {v0}', { v0: keys[0] });
   }
-  return `Ждёт (${count})`;
+  return t('Ждёт ({v0})', { v0: count });
 }
 
 /** Развёрнутая подсказка к бейджу блокера: ключи, названия и чужой проект (или маска). */
@@ -301,13 +302,13 @@ export function formatBlockedBadgeTitle(card: BlockerFilterableCard): string {
       const proj = b.crossProject && b.projectName ? ` (${b.projectName})` : '';
       return `${b.key} — ${b.title}${proj}`;
     });
-    return `Заблокирована (${count}): ${parts.join(', ')}`;
+    return t('Заблокирована ({v0}): {v1}', { v0: count, v1: parts.join(', ') });
   }
   const titles = (card.blockedByTitles ?? []).filter(Boolean);
-  if (titles.length > 0) return `Заблокирована (${count}): ${titles.join(', ')}`;
+  if (titles.length > 0) return t('Заблокирована ({v0}): {v1}', { v0: count, v1: titles.join(', ') });
   const keys = (card.blockedByKeys ?? []).filter(Boolean);
-  if (keys.length > 0) return `Заблокирована (${count}): ${keys.join(', ')}`;
-  return `Заблокирована (${count})`;
+  if (keys.length > 0) return t('Заблокирована ({v0}): {v1}', { v0: count, v1: keys.join(', ') });
+  return t('Заблокирована ({v0})', { v0: count });
 }
 
 /** Кросс-проектные блокеры карточки (GitLab #432). */
@@ -325,9 +326,9 @@ export function formatCrossProjectBlockerLabel(card: BlockerFilterableCard): str
   const hasHidden = cross.some((b) => b.hidden || !b.projectName);
   if (visibleProjects.length > 0) {
     const extra = visibleProjects.length - 1 + (hasHidden ? 1 : 0);
-    return extra > 0 ? `Другой проект: ${visibleProjects[0]} +${extra}` : `Другой проект: ${visibleProjects[0]}`;
+    return extra > 0 ? t('Другой проект: {v0} +{v1}', { v0: visibleProjects[0], v1: extra }) : t('Другой проект: {v0}', { v0: visibleProjects[0] });
   }
-  return cross.length > 1 ? `Скрытый проект (${cross.length})` : 'Скрытый проект';
+  return cross.length > 1 ? t('Скрытый проект ({v0})', { v0: cross.length }) : t('Скрытый проект');
 }
 
 /** Подсказка чипа кросс-проектного блокера на карточке. */
@@ -339,14 +340,14 @@ export function formatCrossProjectBlockerTitle(card: BlockerFilterableCard): str
       ? b.title
       : `${b.projectName ? `${b.projectName}: ` : ''}${b.key} — ${b.title}`,
   );
-  return `Блокер из другого проекта: ${parts.join(', ')}`;
+  return t('Блокер из другого проекта: {v0}', { v0: parts.join(', ') });
 }
 
 /** Текст предупреждения при переносе заблокированной карточки в колонку «Готово». */
 export function openBlockerDropMessage(card: BlockerFilterableCard, targetColumnName: string): string {
-  const label = formatBlockedBadgeLabel(card) || 'есть открытые блокеры';
-  const col = targetColumnName.trim() || 'Готово';
-  return `Задача заблокирована: ${label}. Всё равно перенести в «${col}»?`;
+  const label = formatBlockedBadgeLabel(card) || t('есть открытые блокеры');
+  const col = targetColumnName.trim() || t('Готово');
+  return t('Задача заблокирована: {v0}. Всё равно перенести в «{v1}»?', { v0: label, v1: col });
 }
 
 export interface CardMetaFilterable {

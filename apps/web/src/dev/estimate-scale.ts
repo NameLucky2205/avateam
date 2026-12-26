@@ -3,6 +3,7 @@
 // считались одинаково при любой шкале.
 
 import type { EstimateScale } from '../api/boards';
+import { i18n, t } from '@/i18n';
 
 export type { EstimateScale };
 
@@ -12,9 +13,9 @@ export interface EstimateOption {
 }
 
 export const ESTIMATE_SCALE_OPTIONS: ReadonlyArray<{ value: EstimateScale; label: string; hint: string }> = [
-  { value: 'number', label: 'Число', hint: 'Произвольное число очков' },
-  { value: 'fibonacci', label: 'Фибоначчи', hint: '1, 2, 3, 5, 8, 13, 21' },
-  { value: 'tshirt', label: 'Размеры XS–XL', hint: 'XS (1), S (2), M (3), L (5), XL (8)' },
+  { value: 'number', label: i18n('Число'), hint: i18n('Произвольное число очков') },
+  { value: 'fibonacci', label: i18n('Фибоначчи'), hint: '1, 2, 3, 5, 8, 13, 21' },
+  { value: 'tshirt', label: i18n('Размеры XS–XL'), hint: 'XS (1), S (2), M (3), L (5), XL (8)' },
 ];
 
 export const FIBONACCI_VALUES = [1, 2, 3, 5, 8, 13, 21] as const;
@@ -69,12 +70,12 @@ export function formatEstimate(points: number | null | undefined, scale: Estimat
 
 /** Подсказка оценки: для размеров показываем и букву, и эквивалент в очках. */
 export function estimateTooltip(points: number | null | undefined, scale: EstimateScale = 'number'): string {
-  if (points == null || !Number.isFinite(points)) return 'Оценка не задана';
+  if (points == null || !Number.isFinite(points)) return t('Оценка не задана');
   if (scale === 'tshirt') {
     const size = TSHIRT_LABEL_BY_POINTS.get(points);
-    return size ? `Оценка: ${size} (${points} оч.)` : `Оценка: ${points} оч.`;
+    return size ? t('Оценка: {v0} ({v1} оч.)', { v0: size, v1: points }) : t('Оценка: {v0} оч.', { v0: points });
   }
-  return `Оценка: ${points} оч.`;
+  return t('Оценка: {v0} оч.', { v0: points });
 }
 
 /**

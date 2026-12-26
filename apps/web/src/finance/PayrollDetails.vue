@@ -4,6 +4,7 @@ import { ChevronRight, Download, Loader2 } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { api, type PayrollReport } from '../api';
 import { currentPeriod, previousPeriod, sum } from './payroll-view';
+import { t } from '@/i18n';
 
 const props = defineProps<{ report: PayrollReport; locked: boolean; reject: (error: unknown) => boolean }>();
 const search = defineModel<string>('search', { required: true });
@@ -12,7 +13,7 @@ const query = computed(() => search.value.trim().toLocaleLowerCase('ru'));
 const filtered = computed(() => props.report.rows.filter(row =>
   row.employee.toLocaleLowerCase('ru').includes(query.value) && (!bonusOnly.value || (row.bonus != null && row.bonus !== 0))));
 const rows = computed(() => [
-  { ...props.report.totals, id: 'total', employee: 'Все сотрудники' },
+  { ...props.report.totals, id: 'total', employee: t('Все сотрудники') },
   ...filtered.value,
 ]);
 const prefix = useId();
@@ -20,28 +21,28 @@ const expanded = ref<string | null>(null);
 watch(filtered, () => { expanded.value = null; });
 const groups = computed(() => [
   {
-    label: 'Начисления',
+    label: t('Начисления'),
     fields: [
-      ['salary', 'Оклад'], ['bonus', 'Премии'], ['allowances', 'Доплаты и надбавки'],
-      ['compensation', 'Компенсации'], ['other', 'Прочие, в том числе по договорам'], ['accrued', 'Начислено'],
+      ['salary', t('Оклад')], ['bonus', t('Премии')], ['allowances', t('Доплаты и надбавки')],
+      ['compensation', t('Компенсации')], ['other', t('Прочие, в том числе по договорам')], ['accrued', t('Начислено')],
     ],
   },
   {
-    label: 'Удержания и выплаты',
+    label: t('Удержания и выплаты'),
     fields: [
-      ['incomeTax', 'Исчисленный НДФЛ'], ['withheld', 'Прочие удержания'],
-      ['net', 'После удержаний, расчётно'], ['paid', 'Прямые выплаты, привязанные к карточке'],
+      ['incomeTax', t('Исчисленный НДФЛ')], ['withheld', t('Прочие удержания')],
+      ['net', t('После удержаний, расчётно')], ['paid', t('Прямые выплаты, привязанные к карточке')],
     ],
   },
   {
-    label: 'Затраты работодателя',
-    fields: [['contributions', 'Страховые взносы'], ['cost', 'Начислено со взносами']],
+    label: t('Затраты работодателя'),
+    fields: [['contributions', t('Страховые взносы')], ['cost', t('Начислено со взносами')]],
   },
   {
-    label: 'Сравнение с периодом ' + previousPeriod(props.report),
+    label: t('Сравнение с периодом ') + previousPeriod(props.report),
     fields: [
-      ['previous', 'Начислено ранее'], ['previousBonus', 'Премии ранее'],
-      ['previousCost', 'Затраты ранее'], ['delta', 'Изменение начислений'],
+      ['previous', t('Начислено ранее')], ['previousBonus', t('Премии ранее')],
+      ['previousCost', t('Затраты ранее')], ['delta', t('Изменение начислений')],
     ],
   },
 ] as const);
@@ -60,7 +61,7 @@ async function download() {
     const blob = await api.finance.payrollXlsx(month, from, controller.signal);
     if (controller.signal.aborted) return;
     const link = document.createElement('a');
-    link.download = 'Зарплата_' + (from === month ? month : from + '_' + month) + '.xlsx';
+    link.download = t('Зарплата_') + (from === month ? month : from + '_' + month) + '.xlsx';
     const url = URL.createObjectURL(blob);
     try {
       link.href = url;
@@ -70,53 +71,49 @@ async function download() {
     }
   } catch (e) {
     if (!props.reject(e) && !controller.signal.aborted) {
-      downloadError.value = 'Не удалось скачать отчёт. Повторите попытку.';
+      downloadError.value = t('Не удалось скачать отчёт. Повторите попытку.');
     }
   } finally { downloading.value = false; }
 }
 </script>
 
 <template>
-  <section aria-label="Начисления по сотрудникам">
+  <section :aria-label="t('Начисления по сотрудникам')">
     <div class="mb-3 flex flex-wrap items-center justify-between gap-3">
-      <h3 class="text-sm font-semibold">Начисления по карточкам сотрудников · {{ filtered.length }} из {{ report.rows.length }}</h3>
+      <h3 class="text-sm font-semibold">{{ t('Начисления по карточкам сотрудников ·') }} {{ filtered.length }} {{ t('из') }} {{ report.rows.length }}</h3>
       <div v-if="report.canClassify" class="flex flex-wrap items-center gap-2">
-        <span class="text-xs text-muted-foreground">В файле будут ФИО и суммы всех сотрудников за период.</span>
+        <span class="text-xs text-muted-foreground">{{ t('В файле будут ФИО и суммы всех сотрудников за период.') }}</span>
         <Button type="button" variant="outline" size="sm"
           :disabled="downloading || locked" @click="download">
           <Loader2 v-if="downloading" class="size-4 animate-spin" />
           <Download v-else class="size-4" />
-          {{ downloading ? 'Готовим файл…' : 'Скачать XLSX' }}
+          {{ downloading ? t('Готовим файл…') : t('Скачать XLSX') }}
         </Button>
       </div>
     </div>
-    <p v-if="report.reconciliation && report.canClassify" class="mb-3 text-xs leading-relaxed text-muted-foreground">
-      Здесь видны только прямые переводы с однозначной привязкой к карточке. Не прибавляйте их к выплатам в сверке выше.
-    </p>
+    <p v-if="report.reconciliation && report.canClassify" class="mb-3 text-xs leading-relaxed text-muted-foreground"> {{ t('Здесь видны только прямые переводы с однозначной привязкой к карточке. Не прибавляйте их к выплатам в сверке выше.') }} </p>
     <p v-if="downloadError" role="alert" class="mb-3 text-sm text-destructive">{{ downloadError }}</p>
     <div v-if="report.rows.length" class="mb-3 flex flex-wrap items-center gap-3 text-sm">
-      <input v-model="search" type="search" aria-label="Найти сотрудника" placeholder="Найти сотрудника"
+      <input v-model="search" type="search" :aria-label="t('Найти сотрудника')" :placeholder="t('Найти сотрудника')"
         class="min-w-0 flex-auto rounded-md border border-border bg-background px-3 py-1.5">
       <label class="inline-flex items-center gap-2">
-        <input v-model="bonusOnly" type="checkbox">
-        Только с подтверждёнными премиями
-      </label>
-      <Button v-if="query || bonusOnly" type="button" variant="link" size="sm" class="h-auto px-0 py-0" @click="search = ''; bonusOnly = false">Сбросить фильтры</Button>
+        <input v-model="bonusOnly" type="checkbox"> {{ t('Только с подтверждёнными премиями') }} </label>
+      <Button v-if="query || bonusOnly" type="button" variant="link" size="sm" class="h-auto px-0 py-0" @click="search = ''; bonusOnly = false">{{ t('Сбросить фильтры') }}</Button>
     </div>
-    <p v-if="!report.rows.length" role="status" class="mb-3 text-sm text-muted-foreground">Нет данных по сотрудникам за выбранный период.</p>
-    <p v-else-if="!filtered.length" role="status" class="mb-3 text-sm text-muted-foreground">По этим условиям сотрудников не найдено.</p>
+    <p v-if="!report.rows.length" role="status" class="mb-3 text-sm text-muted-foreground">{{ t('Нет данных по сотрудникам за выбранный период.') }}</p>
+    <p v-else-if="!filtered.length" role="status" class="mb-3 text-sm text-muted-foreground">{{ t('По этим условиям сотрудников не найдено.') }}</p>
     <div class="max-h-[70vh] overflow-auto rounded-card border border-border bg-card">
       <table class="w-full text-right text-sm tabular-nums">
-        <caption class="sr-only">Начисления по сотрудникам за {{ currentPeriod(report) }}. Выберите имя для расшифровки.</caption>
+        <caption class="sr-only">{{ t('Начисления по сотрудникам за') }} {{ currentPeriod(report) }}{{ t('. Выберите имя для расшифровки.') }}</caption>
         <thead class="sticky top-0 z-[var(--z-sticky-head,20)] bg-surface-card text-xs text-muted-foreground">
           <tr class="border-b border-border">
-            <th scope="col" class="px-3 py-2 text-left">Сотрудник</th>
-            <th scope="col" class="px-3 py-2">Начислено</th>
-            <th scope="col" class="hidden px-3 py-2 sm:table-cell">Премии</th>
-            <th scope="col" class="hidden px-3 py-2 md:table-cell">После удержаний, расчётно</th>
-            <th scope="col" class="hidden px-3 py-2 lg:table-cell">Затраты работодателя</th>
-            <th scope="col" class="hidden px-3 py-2 lg:table-cell">Начислено за {{ previousPeriod(report) }}</th>
-            <th scope="col" class="hidden px-3 py-2 sm:table-cell">Изменение</th>
+            <th scope="col" class="px-3 py-2 text-left">{{ t('Сотрудник') }}</th>
+            <th scope="col" class="px-3 py-2">{{ t('Начислено') }}</th>
+            <th scope="col" class="hidden px-3 py-2 sm:table-cell">{{ t('Премии') }}</th>
+            <th scope="col" class="hidden px-3 py-2 md:table-cell">{{ t('После удержаний, расчётно') }}</th>
+            <th scope="col" class="hidden px-3 py-2 lg:table-cell">{{ t('Затраты работодателя') }}</th>
+            <th scope="col" class="hidden px-3 py-2 lg:table-cell">{{ t('Начислено за') }} {{ previousPeriod(report) }}</th>
+            <th scope="col" class="hidden px-3 py-2 sm:table-cell">{{ t('Изменение') }}</th>
           </tr>
         </thead>
         <tbody>

@@ -4,6 +4,7 @@ import type { ReportPivot } from '../api';
 import type { FormulaColumnResult } from './report-formulas';
 import { AlertTriangle, Table as TableIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { formatNumber, t } from '@/i18n';
 
 // Сводная таблица: строки — первое измерение, колонки — второе.
 //
@@ -65,7 +66,7 @@ function drillColumn(colIndex: number): void {
 }
 
 function drillAll(): void {
-  emit('drill', { rowKey: null, colKey: null, title: 'Все записи отчёта' });
+  emit('drill', { rowKey: null, colKey: null, title: t('Все записи отчёта') });
 }
 
 // Кнопка внутри ячейки: сама ячейка держит фон (заливку/залипание), кнопка —
@@ -73,9 +74,8 @@ function drillAll(): void {
 const CELL_BTN = 'block h-auto w-full rounded-none px-3 py-2 text-right [font-weight:inherit] tabular-nums '
   + 'hover:bg-foreground/5 active:bg-foreground/10 motion-safe:active:translate-y-0 focus-visible:focus-ring-inset';
 
-const NF = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
 function fmt(n: number | null): string {
-  return n == null ? '—' : NF.format(n);
+  return n == null ? '—' : formatNumber(n, { maximumFractionDigits: 2 });
 }
 
 // Максимум по ячейкам — база для тепловой заливки. Отрицательные значения
@@ -106,12 +106,12 @@ const truncationText = computed<string>(() => {
   const parts: string[] = [];
   const p = props.pivot;
   if (p.truncatedRows > 0) {
-    parts.push(`строк: показаны ${p.rows.length} из ${p.rows.length + p.truncatedRows}`);
+    parts.push(t('строк: показаны {v0} из {v1}', { v0: p.rows.length, v1: p.rows.length + p.truncatedRows }));
   }
   if (p.truncatedColumns > 0) {
-    parts.push(`колонок: показаны ${p.columns.length} из ${p.columns.length + p.truncatedColumns}`);
+    parts.push(t('колонок: показаны {v0} из {v1}', { v0: p.columns.length, v1: p.columns.length + p.truncatedColumns }));
   }
-  return `${parts.join(', ')}. Итог посчитан по всем данным, а не только по показанным.`;
+  return t('{v0}. Итог посчитан по всем данным, а не только по показанным.', { v0: parts.join(', ') });
 });
 
 const isEmpty = computed<boolean>(() => props.pivot.rows.length === 0 || props.pivot.columns.length === 0);
@@ -125,10 +125,8 @@ const isEmpty = computed<boolean>(() => props.pivot.rows.length === 0 || props.p
     <span class="mb-3 grid size-12 place-items-center rounded-full bg-muted text-muted-foreground">
       <TableIcon class="size-6" />
     </span>
-    <p class="text-sm font-medium text-foreground">Нет данных</p>
-    <p class="mt-1 max-w-xs text-xs text-muted-foreground">
-      По выбранным измерениям и фильтру записей не нашлось.
-    </p>
+    <p class="text-sm font-medium text-foreground">{{ t('Нет данных') }}</p>
+    <p class="mt-1 max-w-xs text-xs text-muted-foreground"> {{ t('По выбранным измерениям и фильтру записей не нашлось.') }} </p>
   </div>
 
   <div v-else class="space-y-2">
@@ -168,7 +166,7 @@ const isEmpty = computed<boolean>(() => props.pivot.rows.length === 0 || props.p
                 class="sticky top-0 z-30 w-24 whitespace-nowrap border-b border-l border-border bg-table-header px-3 py-2 text-right font-semibold"
                 :class="f.error ? 'text-destructive' : 'text-primary'"
                 :style="{ right: formulaRight(fi) }"
-                :title="f.error || 'Вычисляемая колонка'"
+                :title="f.error || t('Вычисляемая колонка')"
               >
                 <span class="inline-flex items-center justify-end gap-1">
                   <span>{{ f.name }}</span>
@@ -178,9 +176,7 @@ const isEmpty = computed<boolean>(() => props.pivot.rows.length === 0 || props.p
               <th
                 scope="col"
                 class="sticky right-0 top-0 z-40 w-20 whitespace-nowrap border-b border-l border-border bg-muted px-3 py-2 text-right font-semibold text-foreground"
-              >
-                Итого
-              </th>
+              > {{ t('Итого') }} </th>
             </tr>
           </thead>
 
@@ -212,7 +208,7 @@ const isEmpty = computed<boolean>(() => props.pivot.rows.length === 0 || props.p
                   type="button"
                   variant="ghost"
                   :class="CELL_BTN"
-                  :title="`Показать записи: ${row.label} · ${pivot.columns[ci]?.label}`"
+                  :title="t('Показать записи: {v0} · {v1}', { v0: row.label, v1: pivot.columns[ci]?.label })"
                   @click="drillCell(ri, ci)"
                 >
                   {{ fmt(v) }}
@@ -235,7 +231,7 @@ const isEmpty = computed<boolean>(() => props.pivot.rows.length === 0 || props.p
                   type="button"
                   variant="ghost"
                   :class="CELL_BTN"
-                  :title="`Показать все записи строки «${row.label}»`"
+                  :title="t('Показать все записи строки «{v0}»', { v0: row.label })"
                   @click="drillRow(ri)"
                 >
                   {{ fmt(row.total) }}
@@ -249,9 +245,7 @@ const isEmpty = computed<boolean>(() => props.pivot.rows.length === 0 || props.p
               <th
                 scope="row"
                 class="sticky bottom-0 left-0 z-30 border-r border-t border-border bg-muted px-3 py-2 text-left text-foreground"
-              >
-                Итого
-              </th>
+              > {{ t('Итого') }} </th>
               <td
                 v-for="(col, ci) in pivot.columns"
                 :key="ci"
@@ -261,7 +255,7 @@ const isEmpty = computed<boolean>(() => props.pivot.rows.length === 0 || props.p
                   type="button"
                   variant="ghost"
                   :class="CELL_BTN"
-                  :title="`Показать все записи колонки «${col.label}»`"
+                  :title="t('Показать все записи колонки «{v0}»', { v0: col.label })"
                   @click="drillColumn(ci)"
                 >
                   {{ fmt(col.total) }}
@@ -272,7 +266,7 @@ const isEmpty = computed<boolean>(() => props.pivot.rows.length === 0 || props.p
                 :key="`ff${fi}`"
                 class="sticky bottom-0 z-30 w-24 border-l border-t border-border bg-muted px-3 py-2 text-right tabular-nums text-muted-foreground/60"
                 :style="{ right: formulaRight(fi) }"
-                title="У вычисляемой колонки нет итога: формула считается по строке"
+                :title="t('У вычисляемой колонки нет итога: формула считается по строке')"
               >
                 —
               </td>
@@ -283,7 +277,7 @@ const isEmpty = computed<boolean>(() => props.pivot.rows.length === 0 || props.p
                   type="button"
                   variant="ghost"
                   :class="CELL_BTN"
-                  title="Показать все записи отчёта"
+                  :title="t('Показать все записи отчёта')"
                   @click="drillAll"
                 >
                   {{ fmt(pivot.grandTotal) }}
@@ -296,9 +290,7 @@ const isEmpty = computed<boolean>(() => props.pivot.rows.length === 0 || props.p
     </div>
 
     <p class="px-1 text-xs text-muted-foreground">
-      {{ metricLabel }} · строки {{ rowsTitle.toLowerCase() }} · колонки {{ columnsTitle.toLowerCase() }}
-      · клик по числу покажет записи под ним
-    </p>
+      {{ metricLabel }} {{ t('· строки') }} {{ rowsTitle.toLowerCase() }} {{ t('· колонки') }} {{ columnsTitle.toLowerCase() }} {{ t('· клик по числу покажет записи под ним') }} </p>
     <p v-if="hasTruncation" class="px-1 text-xs text-status-warning-fg">
       {{ truncationText }}
     </p>

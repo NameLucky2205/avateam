@@ -8,6 +8,7 @@ import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import { Filter, Plus, X } from '@/components/icons';
+import { t } from '@/i18n';
 
 // Конструктор фильтра отчёта (Filter DSL). Работает с config.filter иммутабельно
 // через v-model: любое изменение порождает новый объект ReportFilter | undefined.
@@ -24,18 +25,18 @@ interface FieldOption {
   numeric: boolean; // влияет на приведение значения к Number
 }
 const TOP_LEVEL_FIELDS: FieldOption[] = [
-  { value: 'title', label: 'Название', numeric: false },
-  { value: 'status', label: 'Статус (ключ)', numeric: false },
-  { value: 'statusKey', label: 'Статус (statusKey)', numeric: false },
-  { value: 'teamId', label: 'Команда', numeric: true },
-  { value: 'authorId', label: 'Автор', numeric: true },
-  { value: 'projectId', label: 'Проект', numeric: true },
-  { value: 'counterpartyId', label: 'Контрагент', numeric: true },
-  { value: 'parentId', label: 'Родитель', numeric: true },
-  { value: 'createdAt', label: 'Создано', numeric: false },
-  { value: 'updatedAt', label: 'Обновлено', numeric: false },
-  { value: 'startAt', label: 'Старт', numeric: false },
-  { value: 'dueAt', label: 'Срок', numeric: false },
+  { value: 'title', label: t('Название'), numeric: false },
+  { value: 'status', label: t('Статус (ключ)'), numeric: false },
+  { value: 'statusKey', label: t('Статус (statusKey)'), numeric: false },
+  { value: 'teamId', label: t('Команда'), numeric: true },
+  { value: 'authorId', label: t('Автор'), numeric: true },
+  { value: 'projectId', label: t('Проект'), numeric: true },
+  { value: 'counterpartyId', label: t('Контрагент'), numeric: true },
+  { value: 'parentId', label: t('Родитель'), numeric: true },
+  { value: 'createdAt', label: t('Создано'), numeric: false },
+  { value: 'updatedAt', label: t('Обновлено'), numeric: false },
+  { value: 'startAt', label: t('Старт'), numeric: false },
+  { value: 'dueAt', label: t('Срок'), numeric: false },
   { value: 'id', label: 'ID', numeric: true },
 ];
 
@@ -52,12 +53,12 @@ const OPERATORS: OpOption[] = [
   { value: 'gte', label: '≥', arity: 'one' },
   { value: 'lt', label: '<', arity: 'one' },
   { value: 'lte', label: '≤', arity: 'one' },
-  { value: 'contains', label: 'содержит', arity: 'one' },
-  { value: 'startswith', label: 'начинается с', arity: 'one' },
-  { value: 'in', label: 'в списке', arity: 'list' },
-  { value: 'between', label: 'между', arity: 'two' },
-  { value: 'is_null', label: 'пусто', arity: 'none' },
-  { value: 'not_null', label: 'не пусто', arity: 'none' },
+  { value: 'contains', label: t('содержит'), arity: 'one' },
+  { value: 'startswith', label: t('начинается с'), arity: 'one' },
+  { value: 'in', label: t('в списке'), arity: 'list' },
+  { value: 'between', label: t('между'), arity: 'two' },
+  { value: 'is_null', label: t('пусто'), arity: 'none' },
+  { value: 'not_null', label: t('не пусто'), arity: 'none' },
 ];
 // числовые операторы — для них значение приводим к Number даже у текстовых полей
 const NUMERIC_OPS = new Set<ReportFilterOp>(['gt', 'gte', 'lt', 'lte']);
@@ -67,7 +68,7 @@ const NUMERIC_FIELD_TYPES = new Set(['number', 'money']);
 const dataFieldOptions = computed<FieldOption[]>(() =>
   props.fields.map((f) => ({
     value: `data.${f.key}`,
-    label: `${f.name} (поле)`,
+    label: t('{v0} (поле)', { v0: f.name }),
     numeric: NUMERIC_FIELD_TYPES.has(f.type),
   })),
 );
@@ -193,8 +194,7 @@ function arityOf(it: ReportFilterItem): OpOption['arity'] {
   <div class="space-y-2">
     <div class="flex items-center gap-2">
       <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        <Filter class="mr-1 inline size-3.5 align-[-2px]" />Фильтр
-      </Label>
+        <Filter class="mr-1 inline size-3.5 align-[-2px]" />{{ t('Фильтр') }} </Label>
       <span v-if="items.length" class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
         {{ items.length }}
       </span>
@@ -212,7 +212,7 @@ function arityOf(it: ReportFilterItem): OpOption['arity'] {
           class="h-6 px-2 text-[11px] font-semibold"
           @click="setLogic(l)"
         >
-          {{ l === 'AND' ? 'И' : 'ИЛИ' }}
+          {{ l === 'AND' ? t('И') : t('ИЛИ') }}
         </Button>
       </div>
     </div>
@@ -226,9 +226,7 @@ function arityOf(it: ReportFilterItem): OpOption['arity'] {
     >
       <!-- Незаполненное условие отчётом не применяется — говорим об этом,
            иначе цифра «не меняется» без объяснений. -->
-      <p v-if="isIncomplete(it)" class="text-[10px] text-status-warning-fg">
-        Условие не заполнено — в отчёте не учитывается
-      </p>
+      <p v-if="isIncomplete(it)" class="text-[10px] text-status-warning-fg"> {{ t('Условие не заполнено — в отчёте не учитывается') }} </p>
       <div class="flex items-start gap-1.5">
         <div class="min-w-0 flex-1 space-y-1.5">
           <!-- поле -->
@@ -236,7 +234,7 @@ function arityOf(it: ReportFilterItem): OpOption['arity'] {
             :model-value="it.field"
             @update:model-value="(v) => onFieldChange(i, String(v))"
           >
-            <SelectTrigger class="h-8 w-full text-xs"><SelectValue placeholder="Поле…" /></SelectTrigger>
+            <SelectTrigger class="h-8 w-full text-xs"><SelectValue :placeholder="t('Поле…')" /></SelectTrigger>
             <SelectContent>
               <SelectItem v-for="o in TOP_LEVEL_FIELDS" :key="o.value" :value="o.value">{{ o.label }}</SelectItem>
               <SelectItem v-for="o in dataFieldOptions" :key="o.value" :value="o.value">{{ o.label }}</SelectItem>
@@ -260,7 +258,7 @@ function arityOf(it: ReportFilterItem): OpOption['arity'] {
               v-if="arityOf(it) === 'one'"
               class="h-8 min-w-0 flex-1 text-xs"
               :model-value="singleValue(it)"
-              placeholder="значение"
+              :placeholder="t('значение')"
               @update:model-value="(v) => setSingle(i, String(v))"
             />
             <!-- значение: список через запятую -->
@@ -276,19 +274,19 @@ function arityOf(it: ReportFilterItem): OpOption['arity'] {
               <Input
                 class="h-8 min-w-0 flex-1 text-xs"
                 :model-value="betweenValue(it, 0)"
-                placeholder="от"
+                :placeholder="t('от')"
                 @update:model-value="(v) => setBetween(i, 0, String(v))"
               />
               <span class="shrink-0 text-xs text-muted-foreground">—</span>
               <Input
                 class="h-8 min-w-0 flex-1 text-xs"
                 :model-value="betweenValue(it, 1)"
-                placeholder="до"
+                :placeholder="t('до')"
                 @update:model-value="(v) => setBetween(i, 1, String(v))"
               />
             </template>
             <!-- none: без значения -->
-            <span v-else class="flex-1 text-[11px] italic text-muted-foreground">без значения</span>
+            <span v-else class="flex-1 text-[11px] italic text-muted-foreground">{{ t('без значения') }}</span>
           </div>
         </div>
 
@@ -296,7 +294,7 @@ function arityOf(it: ReportFilterItem): OpOption['arity'] {
           variant="ghost"
           size="sm"
           class="h-8 shrink-0 px-1.5 text-muted-foreground hover:text-destructive"
-          :title="'Удалить условие'"
+          :title="t('Удалить условие')"
           @click="removeItem(i)"
         >
           <X class="size-4" />
@@ -305,7 +303,6 @@ function arityOf(it: ReportFilterItem): OpOption['arity'] {
     </div>
 
     <Button variant="outline" size="sm" class="w-full text-xs" @click="addItem">
-      <Plus class="size-3.5" /> Условие
-    </Button>
+      <Plus class="size-3.5" /> {{ t('Условие') }} </Button>
   </div>
 </template>

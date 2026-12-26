@@ -11,14 +11,15 @@ import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/sonner';
 import { api } from '../api';
 import { actionFiles, type ActionFile } from './action-files';
+import { t } from '@/i18n';
 
 const props = defineProps<{ payload: Record<string, unknown> | null }>();
 const files = computed(() => actionFiles(props.payload));
 
 function titleOf(file: ActionFile): string {
-  if (file.attachmentId != null) return 'Скачать';
-  if (file.failed) return 'Платформа не отдала файл — попросите клиента прислать его ещё раз';
-  return 'Файл ещё загружается с платформы — он появится сам';
+  if (file.attachmentId != null) return t('Скачать');
+  if (file.failed) return t('Платформа не отдала файл — попросите клиента прислать его ещё раз');
+  return t('Файл ещё загружается с платформы — он появится сам');
 }
 
 async function open(file: ActionFile): Promise<void> {
@@ -31,7 +32,7 @@ async function open(file: ActionFile): Promise<void> {
     a.click();
     URL.revokeObjectURL(url);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось скачать файл');
+    toast.error(e instanceof Error ? e.message : t('Не удалось скачать файл'));
   }
 }
 </script>
@@ -53,7 +54,7 @@ async function open(file: ActionFile): Promise<void> {
       <Paperclip v-if="f.attachmentId != null" class="size-3.5" />
       <FileX v-else-if="f.failed" class="size-3.5 text-destructive" />
       <Loader2 v-else class="size-3.5 animate-spin" />
-      {{ f.label }}<span v-if="f.failed"> — не удалось скачать</span><span v-else-if="f.attachmentId == null"> — загружается</span>
+      {{ f.label }}<span v-if="f.failed"> {{ t('— не удалось скачать') }}</span><span v-else-if="f.attachmentId == null"> {{ t('— загружается') }}</span>
     </Button>
   </div>
 </template>

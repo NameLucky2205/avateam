@@ -1,6 +1,6 @@
 // Типы и чистые проверки спринтов внутри постоянной доски (GitLab #150).
 
-import { sprintDropReasonByKey, type SprintDropReasonKey } from '@avateam/shared';
+import { sprintDropReasonByKey, type SprintDropReasonKey, t } from '@avateam/shared';
 import { plainName } from './plain-name.js';
 
 export type BoardSprintState = 'planned' | 'active' | 'closed';
@@ -140,7 +140,7 @@ export function normalizeOptionalDay(value: string | null | undefined, label: st
   const day = new Date(`${trimmed}T00:00:00Z`);
   if (!DAY_RE.test(trimmed) || trimmed.startsWith('0000-') || !Number.isFinite(day.getTime())
     || day.toISOString().slice(0, 10) !== trimmed) {
-    throw Object.assign(new Error(`Некорректная дата (${label}): ожидается YYYY-MM-DD`), { status: 400 });
+    throw Object.assign(new Error(t('Некорректная дата ({v0}): ожидается YYYY-MM-DD', { v0: label })), { status: 400 });
   }
   return trimmed;
 }
@@ -160,7 +160,7 @@ export function normalizeUnplannedOptions(
   const displacedIds = [...new Set(rawDisplaced.map(Number).filter((id) => Number.isInteger(id) && id > 0))];
   const rawReason = typeof opts?.reason === 'string' ? opts.reason.trim() : '';
   if (rawReason.length > MAX_UNPLANNED_REASON) {
-    throw Object.assign(new Error(`Причина — не длиннее ${MAX_UNPLANNED_REASON} знаков`), { status: 400 });
+    throw Object.assign(new Error(t('Причина — не длиннее {v0} знаков', { v0: MAX_UNPLANNED_REASON })), { status: 400 });
   }
   const decidedBy = opts?.decidedBy == null ? null : Math.trunc(Number(opts.decidedBy));
   if (decidedBy != null && (!Number.isSafeInteger(decidedBy) || decidedBy <= 0)) {

@@ -4,7 +4,7 @@ import { emit } from '../events.js';
 import { accountId } from '../metamodel.js';
 import { getAiProvider } from '../ai/provider.js';
 import { notifyMany } from '../notifications.js';
-import type { DomainEventType } from '@avateam/shared';
+import { t, type DomainEventType } from '@avateam/shared';
 import { sanitizeCommentHtml, extractMentions, htmlToPlainText } from '../comments/rich-text.js';
 import { commentAttachmentFiles } from '../comments/attachments.js';
 import type { ImagePoint } from '../files/attachment-points.js';
@@ -210,11 +210,11 @@ async function addCommentInPermissionContext(
       payload: { recordId: id }, actorId });
 
     const mentionedSet = new Set(mentioned);
-    await notifyMany(acc, mentioned, 'mention', `Вас упомянули в «${rec.title}»`, id, c);
+    await notifyMany(acc, mentioned, 'mention', t('Вас упомянули в «{title}»', { title: rec.title }), id, c);
 
     // Уведомляем исполнителей записи, кроме автора и уже упомянутых (без дубля).
     const recipients = (await watcherUserIds(c, id, actorId)).filter((uid) => !mentionedSet.has(uid) && !opts?.quietUserIds?.includes(uid));
-    await notifyMany(acc, recipients, 'comment', `Новый комментарий в «${rec.title}»`, id, c);
+    await notifyMany(acc, recipients, 'comment', t('Новый комментарий в «{title}»', { title: rec.title }), id, c);
   });
   return getRecord(id, opts?.viewer);
 }

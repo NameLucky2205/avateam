@@ -3,9 +3,10 @@
 import { computed } from 'vue';
 import { ArrowDown, ArrowUp, Minus } from '@/components/icons';
 import { priorityDef } from '../tasks/task-meta';
+import { t } from '@/i18n';
 
 const props = defineProps<{ priority: number | null }>();
-const label = computed(() => { const p = priorityDef(props.priority); return p && `${p.label} приоритет`; });
+const label = computed(() => { const p = priorityDef(props.priority); return p && t('{v0} приоритет', { v0: p.label }); });
 const icon = computed(() => (props.priority === 1 ? ArrowUp : props.priority === 2 ? Minus : ArrowDown));
 </script>
 

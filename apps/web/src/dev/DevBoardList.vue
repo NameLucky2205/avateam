@@ -10,6 +10,7 @@ import { tagStyle } from './board-avatars';
 import PersonAvatar from './PersonAvatar.vue';
 import { Button } from '@/components/ui/button';
 import { CheckCircle2, Circle, CalendarClock } from '@/components/icons';
+import { t, intlLocale } from '@/i18n';
 
 const props = defineProps<{
   board: Board;
@@ -28,9 +29,9 @@ const emit = defineEmits<{
 }>();
 
 const PRIORITY_LABELS: Readonly<Record<number, { label: string; cls: string }>> = {
-  1: { label: 'высокий', cls: 'bg-status-danger-bg text-status-danger-fg' },
-  2: { label: 'средний', cls: 'bg-status-warning-bg text-status-warning-fg' },
-  3: { label: 'низкий', cls: 'bg-status-success-bg text-status-success-fg' },
+  1: { label: t('высокий'), cls: 'bg-status-danger-bg text-status-danger-fg' },
+  2: { label: t('средний'), cls: 'bg-status-warning-bg text-status-warning-fg' },
+  3: { label: t('низкий'), cls: 'bg-status-success-bg text-status-success-fg' },
 };
 
 function columnName(columnId: number): string {
@@ -60,7 +61,7 @@ const rows = computed<BoardCard[]>(() => {
 });
 
 function shortDate(iso: string): string {
-  return new Date(iso).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short', year: 'numeric' });
+  return new Date(iso).toLocaleDateString(intlLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
 }
 </script>
 
@@ -69,13 +70,13 @@ function shortDate(iso: string): string {
     <table class="w-full border-collapse text-sm">
       <thead class="sticky top-0 bg-background text-left text-xs text-muted-foreground">
         <tr class="border-b border-border">
-          <th class="px-3 py-2 font-medium">Наименование</th>
-          <th class="w-20 px-2 py-2 font-medium">Номер</th>
-          <th class="w-40 px-2 py-2 font-medium">Исполнитель</th>
-          <th class="w-36 px-2 py-2 font-medium">Колонка</th>
-          <th class="w-32 whitespace-nowrap px-2 py-2 font-medium">Дата</th>
-          <th class="w-28 px-2 py-2 font-medium">Приоритет</th>
-          <th class="w-44 px-2 py-2 font-medium">Теги</th>
+          <th class="px-3 py-2 font-medium">{{ t('Наименование') }}</th>
+          <th class="w-20 px-2 py-2 font-medium">{{ t('Номер') }}</th>
+          <th class="w-40 px-2 py-2 font-medium">{{ t('Исполнитель') }}</th>
+          <th class="w-36 px-2 py-2 font-medium">{{ t('Колонка') }}</th>
+          <th class="w-32 whitespace-nowrap px-2 py-2 font-medium">{{ t('Дата') }}</th>
+          <th class="w-28 px-2 py-2 font-medium">{{ t('Приоритет') }}</th>
+          <th class="w-44 px-2 py-2 font-medium">{{ t('Теги') }}</th>
         </tr>
       </thead>
       <tbody>
@@ -95,7 +96,7 @@ function shortDate(iso: string): string {
                 variant="ghost"
                 size="icon-xs"
                 class="group size-6 shrink-0 rounded-full hover:bg-muted/60"
-                :title="isDone(c) ? `Задача закрыта: ${statusBadge(c) ?? c.statusName ?? 'выполнена'}` : 'Выполнить задачу'"
+                :title="isDone(c) ? t('Задача закрыта: {v0}', { v0: statusBadge(c) ?? c.statusName ?? t('выполнена') }) : t('Выполнить задачу')"
                 @click.stop="isDone(c) ? undefined : emit('complete', c)"
               >
                 <CheckCircle2 v-if="isDone(c)" class="size-4 text-status-success-fg" />
@@ -133,7 +134,7 @@ function shortDate(iso: string): string {
               class="whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium"
               :class="PRIORITY_LABELS[c.priority]!.cls"
             >● {{ PRIORITY_LABELS[c.priority]!.label }}</span>
-            <span v-else-if="c.frozen" class="whitespace-nowrap rounded-full bg-status-info-bg px-2 py-0.5 text-xs font-medium text-status-info-fg">● заморожен</span>
+            <span v-else-if="c.frozen" class="whitespace-nowrap rounded-full bg-status-info-bg px-2 py-0.5 text-xs font-medium text-status-info-fg">{{ t('● заморожен') }}</span>
           </td>
           <td class="px-2 py-1.5">
             <div class="flex flex-wrap gap-1">
@@ -148,11 +149,7 @@ function shortDate(iso: string): string {
         </tr>
       </tbody>
     </table>
-    <p v-if="rows.length === 0 && (state ?? 'ready') === 'ready'" class="p-6 text-center text-sm text-muted-foreground">
-      На доске нет задач
-    </p>
-    <p v-else-if="rows.length === 0 && state === 'loading'" class="p-6 text-center text-sm text-muted-foreground">
-      Загружаем задачи…
-    </p>
+    <p v-if="rows.length === 0 && (state ?? 'ready') === 'ready'" class="p-6 text-center text-sm text-muted-foreground"> {{ t('На доске нет задач') }} </p>
+    <p v-else-if="rows.length === 0 && state === 'loading'" class="p-6 text-center text-sm text-muted-foreground"> {{ t('Загружаем задачи…') }} </p>
   </div>
 </template>

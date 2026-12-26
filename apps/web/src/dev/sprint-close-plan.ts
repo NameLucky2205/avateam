@@ -6,7 +6,7 @@ import { intoSprint, ofPoints, points, pointsText, tasksText } from './backlog-r
 import { boardCardKey } from './board-cards';
 import type { DevTone } from './dev-tones';
 import { estimateScaleOf, formatEstimate } from './estimate-scale';
-import { plural } from './intake-rows';
+import { t, tp } from '@/i18n';
 
 export type CloseTo = 'sprint' | 'backlog' | 'drop';
 
@@ -36,9 +36,9 @@ export interface CloseRow {
   canChange: boolean;
 }
 
-export const missedText = (n: number): string => `не успели ${n} ${plural(n, 'раз', 'раза', 'раз')}`;
+export const missedText = (n: number): string => t('не успели {v0} {v1}', { v0: n, v1: tp(n, ['раз', 'раза', 'раз'], ['time', 'times']) });
 export const missedHint = (n: number): string =>
-  `Задача не сделана в ${n} ${plural(n, 'закрытом спринте', 'закрытых спринтах', 'закрытых спринтах')}`;
+  t('Задача не сделана в {v0} {v1}', { v0: n, v1: tp(n, ['закрытом спринте', 'закрытых спринтах', 'закрытых спринтах'], ['closed sprint', 'closed sprints']) });
 
 const toMap = (list: ReadonlyArray<{ recordId: number; count: number }> | undefined): Map<number, number> =>
   new Map((list ?? []).map((r) => [r.recordId, r.count]));
@@ -66,17 +66,17 @@ export function closeRows(
         meta: [
           boardCardKey(c.seq, c.id, board.projectTaskKey),
           columns.get(c.columnId)?.name ?? c.statusName ?? '',
-          size ? (scale === 'tshirt' ? size : `${size.replace('.', ',')} оч.`) : 'без оценки',
-          people.join(', ') || 'без исполнителя',
+          size ? (scale === 'tshirt' ? size : t('{v0} оч.', { v0: size.replace('.', ',') })) : t('без оценки'),
+          people.join(', ') || t('без исполнителя'),
         ].filter(Boolean).join(' · '),
         points: c.estimate ?? 0,
         badges: [
           ...(missed >= CARRY_WARN_FROM ? [{ key: 'missed', label: missedText(missed), tone: 'warning' as const, hint: missedHint(missed) }] : []),
-          ...(back > 0 ? [{ key: 'returned', label: `возврат ${back}`, tone: 'danger' as const, hint: 'Возвращали с проверки или из закрытых' }] : []),
+          ...(back > 0 ? [{ key: 'returned', label: t('возврат {v0}', { v0: back }), tone: 'danger' as const, hint: t('Возвращали с проверки или из закрытых') }] : []),
           ...(blockers > 0 ? [{
             key: 'blocked', tone: 'warning' as const,
-            label: blockers === 1 && c.blockedByKeys?.[0] ? `блокер ${c.blockedByKeys[0]}` : `блокеров ${blockers}`,
-            hint: (c.blockedByTitles ?? []).join('\n') || 'Ждёт другую задачу',
+            label: blockers === 1 && c.blockedByKeys?.[0] ? t('блокер {v0}', { v0: c.blockedByKeys[0] }) : t('блокеров {v0}', { v0: blockers }),
+            hint: (c.blockedByTitles ?? []).join('\n') || t('Ждёт другую задачу'),
           }] : []),
         ],
         carries: missed,
@@ -110,20 +110,20 @@ export function closeTotals(
   return [
     {
       to: 'sprint', title: intoSprint(target.name), value: value(of('sprint')), over,
-      hint: target.sprint?.totalEstimate === null ? 'добавятся к задачам доски'
-        : capacity == null ? (target.sprint ? `станет ${pointsText(total)}, ёмкость не указана` : target.noSprintHint ?? 'спринт будет создан')
-        : `станет ${points(total)} из ${ofPoints(capacity)} ёмкости${over ? ' — больше, чем берёт команда' : ''}`,
+      hint: target.sprint?.totalEstimate === null ? t('добавятся к задачам доски')
+        : capacity == null ? (target.sprint ? t('станет {v0}, ёмкость не указана', { v0: pointsText(total) }) : target.noSprintHint ?? t('спринт будет создан'))
+        : t('станет {v0} из {v1} ёмкости{v2}', { v0: points(total), v1: ofPoints(capacity), v2: over ? t(' — больше, чем берёт команда') : '' }),
     },
-    { to: 'backlog', title: 'В бэклог', value: value(of('backlog')), hint: 'вернутся наверх очереди', over: false },
-    { to: 'drop', title: 'Не делаем', value: value(of('drop')), hint: 'в архив с причиной', over: false },
+    { to: 'backlog', title: t('В бэклог'), value: value(of('backlog')), hint: t('вернутся наверх очереди'), over: false },
+    { to: 'drop', title: t('Не делаем'), value: value(of('drop')), hint: t('в архив с причиной'), over: false },
   ];
 }
 
 /** Чего не хватает, чтобы закрыть; null — можно закрывать. */
 export function closeProblem(rows: readonly CloseRow[], choices: ReadonlyMap<number, CloseChoice>, newName: string | null): string | null {
   const bare = rows.filter((r) => choices.get(r.id)?.to === 'drop' && !choices.get(r.id)?.reason).length;
-  if (bare > 0) return `Укажите, почему не делаем: ${tasksText(bare)}`;
-  if (newName !== null && !newName.trim() && rows.some((r) => choices.get(r.id)?.to === 'sprint')) return 'Назовите новый спринт';
+  if (bare > 0) return t('Укажите, почему не делаем: {v0}', { v0: tasksText(bare) });
+  if (newName !== null && !newName.trim() && rows.some((r) => choices.get(r.id)?.to === 'sprint')) return t('Назовите новый спринт');
   return null;
 }
 
@@ -141,8 +141,8 @@ export function closeDecisions(rows: readonly CloseRow[], choices: ReadonlyMap<n
 
 /** Решение словами — для «Истории спринтов». */
 export function decisionText(d: SprintTaskDecisionInput, targetName: string | null): string {
-  if (d.to === 'backlog') return 'в бэклог';
-  if (d.to === 'sprint') return targetName ? `в «${targetName}»` : 'в следующий спринт';
-  const label = sprintDropReasonByKey(d.reason)?.label.toLowerCase() ?? 'другое';
-  return `не делаем: ${d.note ? `${label}, ${d.note}` : label}`;
+  if (d.to === 'backlog') return t('в бэклог');
+  if (d.to === 'sprint') return targetName ? t('в «{v0}»', { v0: targetName }) : t('в следующий спринт');
+  const label = sprintDropReasonByKey(d.reason)?.label.toLowerCase() ?? t('другое');
+  return t('не делаем: {v0}', { v0: d.note ? `${label}, ${d.note}` : label });
 }

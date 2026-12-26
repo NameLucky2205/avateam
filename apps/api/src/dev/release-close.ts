@@ -2,7 +2,7 @@
 // решениями по каждой незакрытой задаче (#427) и автопостановкой задачи
 // на доску релиза при заполнении поля «Релиз» (GitLab #342, #386, #427).
 
-import { withoutEmoji } from '@avateam/shared';
+import { withoutEmoji, t as tr } from '@avateam/shared';
 import { pool, tx, type Db } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { can, visibleDataSql } from '../permissions.js';
@@ -300,7 +300,7 @@ async function resolveCarryoverTarget(
       params,
     )).rows[0];
     if (!targetRow) {
-      throw Object.assign(new Error(`Целевой релиз или доска «${releaseName}» не найдены`), { status: 400 });
+      throw Object.assign(new Error(tr('Целевой релиз или доска «{v0}» не найдены', { v0: releaseName })), { status: 400 });
     }
   } else {
     return null;

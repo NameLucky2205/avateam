@@ -4,6 +4,7 @@ import { api } from '../api';
 import { currentUser } from '../auth';
 import { effectiveTimeZone } from './effective-timezone';
 import { browserTimeZone } from '../browser-timezone';
+import { t } from '@/i18n';
 
 export const calendarTimeZone = ref('UTC');
 
@@ -11,7 +12,7 @@ let pending: { userId: number | undefined; promise: Promise<string> } | null = n
 let stateVersion = 0;
 
 function applyTimeZone(timeZone: string): void {
-  if (!isValidTimezone(timeZone)) throw new Error('Неизвестный часовой пояс');
+  if (!isValidTimezone(timeZone)) throw new Error(t('Неизвестный часовой пояс'));
   calendarTimeZone.value = timeZone;
 }
 
@@ -28,7 +29,7 @@ export async function loadCalendarTimeZone(): Promise<string> {
   if (pending?.userId === userId && pending) return pending.promise;
   const version = stateVersion;
   const promise = api.calendar.preferences().then((prefs) => {
-    if (currentUser.value?.id !== userId) throw new Error('Пользователь изменился — откройте календарь снова');
+    if (currentUser.value?.id !== userId) throw new Error(t('Пользователь изменился — откройте календарь снова'));
     if (version === stateVersion) applyTimeZone(effectiveTimeZone(prefs, browserTimeZone()));
     return calendarTimeZone.value;
   });

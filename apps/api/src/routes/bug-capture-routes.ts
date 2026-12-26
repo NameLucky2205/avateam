@@ -13,6 +13,7 @@ import {
   revokeCaptureToken,
 } from '../bugs/external-capture.js';
 import { createApiRouter, wrap } from './shared.js';
+import { t } from '@avateam/shared';
 
 export const bugCaptureTokensRouter = createApiRouter();
 
@@ -28,12 +29,12 @@ bugCaptureTokensRouter.post('/bug-capture/tokens', wrap(async (req, res) => {
 bugCaptureTokensRouter.delete('/bug-capture/tokens/:id', wrap(async (req, res) => {
   const id = Number(req.params.id);
   if (!Number.isInteger(id) || id <= 0) {
-    res.status(404).json({ error: 'Токен не найден' });
+    res.status(404).json({ error: t('Токен не найден') });
     return;
   }
   const ok = await revokeCaptureToken(viewerOf(req), id);
   if (!ok) {
-    res.status(404).json({ error: 'Токен не найден или уже отозван' });
+    res.status(404).json({ error: t('Токен не найден или уже отозван') });
     return;
   }
   res.json({ ok: true });
@@ -79,12 +80,12 @@ bugCaptureExternalRouter.post(
     const rawToken = bearerTokenFrom(req);
     const auth = await authenticateCaptureToken(rawToken);
     if (!auth) {
-      res.status(401).json({ error: 'Недействительный или отозванный токен захвата багов' });
+      res.status(401).json({ error: t('Недействительный или отозванный токен захвата багов') });
       return;
     }
     const origin = typeof req.headers.origin === 'string' ? req.headers.origin : undefined;
     if (!isOriginAllowedForCapture(origin, auth.allowedOrigins)) {
-      res.status(403).json({ error: 'Origin не разрешён для этого токена захвата багов' });
+      res.status(403).json({ error: t('Origin не разрешён для этого токена захвата багов') });
       return;
     }
     if (origin) applyCorsHeaders(res, origin);

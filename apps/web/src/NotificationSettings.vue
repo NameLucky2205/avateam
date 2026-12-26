@@ -24,6 +24,7 @@ import {
 import { confirmAction } from '@/lib/action-help';
 import BrowserNotifySection from './notifications/BrowserNotifySection.vue';
 import { BROWSER_NOTIFY_TYPES } from './notifications/browser-notify';
+import { intlLocale, t as tr } from '@/i18n';
 
 const emit = defineEmits<{
   // Сообщаем родителю актуальное число непрочитанных (для синхронизации бейджа).
@@ -35,28 +36,28 @@ const emit = defineEmits<{
 // добавляются динамически (см. muteRows).
 interface NotificationTypeMeta { type: string; label: string }
 const KNOWN_TYPES: NotificationTypeMeta[] = [
-  { type: 'status', label: 'Смена статуса' },
-  { type: 'comment', label: 'Комментарий' },
-  { type: 'sla', label: 'Просрочка SLA' },
-  { type: 'email', label: 'Письмо' },
-  { type: 'reminder', label: 'Напоминание' },
-  { type: 'mention', label: 'Упоминание' },
+  { type: 'status', label: tr('Смена статуса') },
+  { type: 'comment', label: tr('Комментарий') },
+  { type: 'sla', label: tr('Просрочка SLA') },
+  { type: 'email', label: tr('Письмо') },
+  { type: 'reminder', label: tr('Напоминание') },
+  { type: 'mention', label: tr('Упоминание') },
   // Эти типы сервер шлёт давно, а в списке мьюта их не было: строка появлялась
   // только после того, как уведомление такого типа уже пришло, — то есть
   // отписаться заранее было нельзя.
-  { type: 'assigned', label: 'Назначили исполнителем' },
-  { type: 'ticket_new', label: 'Новое обращение в очереди' },
-  { type: 'client_message', label: 'Клиент написал в обращение' },
-  { type: 'bug_report', label: 'Новый баг-репорт' },
-  { type: 'bug_fixed', label: 'Баг-репорт исправлен' },
+  { type: 'assigned', label: tr('Назначили исполнителем') },
+  { type: 'ticket_new', label: tr('Новое обращение в очереди') },
+  { type: 'client_message', label: tr('Клиент написал в обращение') },
+  { type: 'bug_report', label: tr('Новый баг-репорт') },
+  { type: 'bug_fixed', label: tr('Баг-репорт исправлен') },
   // Сервер шлёт и эти типы, а подписи не было: в настройках стояло сырое
   // «Bug comment» (жучок №174).
-  { type: 'bug_comment', label: 'Комментарий к баг-репорту' },
-  { type: 'mail_sync_failed', label: 'Почта не синхронизируется' },
-  { type: 'signup_request', label: 'Заявка на регистрацию' },
-  { type: 'api_key', label: 'Истекает ключ MCP' },
-  { type: 'contract_renewal', label: 'Пора продлить договор' },
-  { type: 'deal_stagnation', label: 'Сделка без движения' },
+  { type: 'bug_comment', label: tr('Комментарий к баг-репорту') },
+  { type: 'mail_sync_failed', label: tr('Почта не синхронизируется') },
+  { type: 'signup_request', label: tr('Заявка на регистрацию') },
+  { type: 'api_key', label: tr('Истекает ключ MCP') },
+  { type: 'contract_renewal', label: tr('Пора продлить договор') },
+  { type: 'deal_stagnation', label: tr('Сделка без движения') },
   ...DEV_NOTIFICATION_TYPES.map((item) => ({ type: item.type, label: item.label })),
 ];
 const LABEL_BY_TYPE: Record<string, string> = Object.fromEntries(
@@ -115,8 +116,8 @@ const digestEnabled = ref(true);
 const extraTypes = ref<string[]>([]); // типы, встреченные в digest сверх известных
 type Channel = keyof NotificationChannelSelection;
 const channelOptions = [
-  { key: 'inApp', label: 'В приложении' }, { key: 'email', label: 'Почта' },
-  { key: 'browser', label: 'Браузер' }, { key: 'telegram', label: 'Telegram' },
+  { key: 'inApp', label: tr('В приложении') }, { key: 'email', label: tr('Почта') },
+  { key: 'browser', label: tr('Браузер') }, { key: 'telegram', label: 'Telegram' },
 ] as const;
 const channels = ref<Record<string, NotificationChannelSelection>>({});
 const emailStatus = ref<NotificationEmailStatus>('unavailable');
@@ -137,13 +138,13 @@ async function confirmEmail(request: boolean): Promise<void> {
       await load();
     }
   } catch (e) {
-    emailError.value = e instanceof Error ? e.message : 'Не удалось подтвердить адрес';
+    emailError.value = e instanceof Error ? e.message : tr('Не удалось подтвердить адрес');
   } finally { emailBusy.value = false; }
 }
 
 const digestTime = ref('09:00');
 const digestDays = ref<number[]>([1, 2, 3, 4, 5]);
-const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const weekdays = [tr('Пн'), tr('Вт'), tr('Ср'), tr('Чт'), tr('Пт'), tr('Сб'), tr('Вс')];
 const frequency = ref('custom');
 function chooseFrequency(mode: string): void {
   frequency.value = mode;
@@ -178,8 +179,8 @@ async function toggleChannel(type: string, channel: Channel, enabled: boolean): 
   await persist({ channels: next, mutedTypes: muted }, () => { channels.value = next; mutedTypes.value = muted; });
 }
 async function saveSchedule(): Promise<void> {
-  if (!digestDays.value.length) { errorMsg.value = 'Выберите хотя бы один день сводки'; return; }
-  if (!digestTime.value) { errorMsg.value = 'Укажите время сводки'; return; }
+  if (!digestDays.value.length) { errorMsg.value = tr('Выберите хотя бы один день сводки'); return; }
+  if (!digestTime.value) { errorMsg.value = tr('Укажите время сводки'); return; }
   await persist({ digestTime: digestTime.value, digestDays: [...digestDays.value] }, () => {});
 }
 function toggleDigestDay(day: number): void {
@@ -210,17 +211,18 @@ const digestRows = computed<DigestRow[]>(() =>
   digest.value.groups.map((g) => ({ ...g, label: labelOf(g.type) })),
 );
 
-const rtf = new Intl.RelativeTimeFormat('ru-RU', { numeric: 'auto' });
 function relativeTime(iso: string): string {
   const then = new Date(iso).getTime();
   if (Number.isNaN(then)) return '';
   const diffSec = Math.round((then - Date.now()) / 1000);
   const abs = Math.abs(diffSec);
+  const loc = intlLocale();
+  const rtf = new Intl.RelativeTimeFormat(loc, { numeric: 'auto' });
   if (abs < 60) return rtf.format(diffSec, 'second');
   if (abs < 3600) return rtf.format(Math.round(diffSec / 60), 'minute');
   if (abs < 86_400) return rtf.format(Math.round(diffSec / 3600), 'hour');
   if (abs < 604_800) return rtf.format(Math.round(diffSec / 86_400), 'day');
-  return new Date(iso).toLocaleString('ru-RU', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return new Date(iso).toLocaleString(loc, { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 }
 
 async function load(): Promise<void> {
@@ -238,7 +240,7 @@ async function load(): Promise<void> {
     preferencesReady.value = true;
     emit('unread', d.total);
   } catch (err: unknown) {
-    errorMsg.value = err instanceof Error ? err.message : 'Не удалось загрузить настройки';
+    errorMsg.value = err instanceof Error ? err.message : tr('Не удалось загрузить настройки');
   } finally {
     loading.value = false;
   }
@@ -284,7 +286,7 @@ async function persist(
       applyPreferences(prefs);
     }
   } catch (err: unknown) {
-    const message = err instanceof Error ? err.message : 'Не удалось сохранить';
+    const message = err instanceof Error ? err.message : tr('Не удалось сохранить');
     pendingPatch = null;
     await load();
     errorMsg.value ||= message;
@@ -336,7 +338,7 @@ async function requestTelegramCode(): Promise<void> {
     stopTelegramPoll();
     telegramPollTimer = setInterval(() => void loadTelegramStatus(), TELEGRAM_POLL_MS);
   } catch (err: unknown) {
-    telegramError.value = err instanceof Error ? err.message : 'Не удалось получить код';
+    telegramError.value = err instanceof Error ? err.message : tr('Не удалось получить код');
   } finally {
     telegramBusy.value = false;
   }
@@ -350,13 +352,13 @@ function cancelTelegramCode(): void {
 async function unlinkTelegramChat(): Promise<void> {
   if (telegramBusy.value) return;
   const confirmed = await confirmAction(
-    'Отвязать Telegram от уведомлений?',
+    tr('Отвязать Telegram от уведомлений?'),
     {
-      effect: 'Уведомления и сводка (дайджест) перестанут приходить в ваш чат Telegram.',
-      scope: 'Только привязка вашего чата Telegram. Остальные каналы уведомлений не меняются.',
-      undo: 'Привязать Telegram можно снова в любой момент через одноразовый код.',
+      effect: tr('Уведомления и сводка (дайджест) перестанут приходить в ваш чат Telegram.'),
+      scope: tr('Только привязка вашего чата Telegram. Остальные каналы уведомлений не меняются.'),
+      undo: tr('Привязать Telegram можно снова в любой момент через одноразовый код.'),
     },
-    { confirmLabel: 'Отвязать', destructive: true },
+    { confirmLabel: tr('Отвязать'), destructive: true },
   );
   if (!confirmed) return;
   telegramBusy.value = true;
@@ -365,7 +367,7 @@ async function unlinkTelegramChat(): Promise<void> {
     await api.unlinkTelegram();
     telegramLinked.value = false;
   } catch (err: unknown) {
-    telegramError.value = err instanceof Error ? err.message : 'Не удалось отвязать';
+    telegramError.value = err instanceof Error ? err.message : tr('Не удалось отвязать');
   } finally {
     telegramBusy.value = false;
   }
@@ -382,12 +384,11 @@ defineExpose({ reload: load });
 <template>
   <div class="flex flex-col">
     <div v-if="loading" class="flex items-center justify-center gap-2 px-3 py-10 text-sm text-muted-foreground">
-      <Loader2 class="size-4 animate-spin" /> Загрузка…
-    </div>
+      <Loader2 class="size-4 animate-spin" /> {{ tr('Загрузка…') }} </div>
 
     <div v-else-if="!preferencesReady" class="space-y-2 px-3 py-4 text-sm">
       <p role="alert" class="text-destructive">{{ errorMsg }}</p>
-      <Button type="button" variant="outline" size="sm" @click="load">Повторить загрузку</Button>
+      <Button type="button" variant="outline" size="sm" @click="load">{{ tr('Повторить загрузку') }}</Button>
     </div>
 
     <template v-else>
@@ -396,8 +397,8 @@ defineExpose({ reload: load });
       <!-- ─── Сводка (дайджест) ─────────────────────────────────────────── -->
       <section class="border-b px-3 py-2.5">
         <div class="flex items-baseline justify-between">
-          <span class="text-xs font-medium text-muted-foreground">Сводка</span>
-          <span class="text-xs text-muted-foreground">Непрочитано: <b class="tabular-nums text-foreground">{{ digest.total }}</b></span>
+          <span class="text-xs font-medium text-muted-foreground">{{ tr('Сводка') }}</span>
+          <span class="text-xs text-muted-foreground">{{ tr('Непрочитано:') }} <b class="tabular-nums text-foreground">{{ digest.total }}</b></span>
         </div>
 
         <ul v-if="digestRows.length" class="mt-2 space-y-1">
@@ -411,17 +412,17 @@ defineExpose({ reload: load });
             <span class="ml-1 grid min-w-[20px] place-items-center rounded-full bg-primary/10 px-1.5 text-xs font-semibold tabular-nums text-primary">{{ g.count }}</span>
           </li>
         </ul>
-        <p v-else class="mt-2 text-sm text-muted-foreground">Непрочитанных уведомлений нет</p>
+        <p v-else class="mt-2 text-sm text-muted-foreground">{{ tr('Непрочитанных уведомлений нет') }}</p>
       </section>
 
       <!-- ─── Настройки: получать/замьютить по типам ─────────────────────── -->
       <section class="px-3 py-2.5">
         <div class="overflow-x-clip">
           <table class="w-full text-xs">
-            <caption class="sr-only">Каналы уведомлений по событиям</caption>
+            <caption class="sr-only">{{ tr('Каналы уведомлений по событиям') }}</caption>
             <thead class="sticky top-0 z-10 bg-card text-muted-foreground">
               <tr class="border-b border-border">
-                <th scope="col" class="min-w-28 py-1.5 text-left font-medium">Событие</th>
+                <th scope="col" class="min-w-28 py-1.5 text-left font-medium">{{ tr('Событие') }}</th>
                 <th v-for="channel in channelOptions" :key="channel.key" scope="col" class="max-w-24 px-1 py-1.5 text-center font-medium">{{ channel.label }}</th>
               </tr>
             </thead>
@@ -449,32 +450,30 @@ defineExpose({ reload: load });
         </div>
 
         <div class="mt-3 space-y-2 border-t pt-3 text-xs">
-          <p v-if="emailStatus === 'unavailable'">Отправка почты не настроена. Обратитесь к администратору.</p>
-          <p v-else-if="emailStatus === 'missing'">Чтобы получать уведомления на почту, укажите свой адрес в профиле.</p>
-          <p v-else-if="emailStatus === 'verified'">Почта подтверждена. По выбранным событиям придёт общее письмо без текста задач, не чаще раза в 15 минут.</p>
+          <p v-if="emailStatus === 'unavailable'">{{ tr('Отправка почты не настроена. Обратитесь к администратору.') }}</p>
+          <p v-else-if="emailStatus === 'missing'">{{ tr('Чтобы получать уведомления на почту, укажите свой адрес в профиле.') }}</p>
+          <p v-else-if="emailStatus === 'verified'">{{ tr('Почта подтверждена. По выбранным событиям придёт общее письмо без текста задач, не чаще раза в 15 минут.') }}</p>
           <template v-else>
-            <p>Подтвердите адрес из вашего профиля, затем выберите события для почты.</p>
+            <p>{{ tr('Подтвердите адрес из вашего профиля, затем выберите события для почты.') }}</p>
             <div v-if="emailStatus === 'pending'" class="flex flex-wrap items-center gap-2">
-              <input v-model="emailCode" type="text" autocomplete="one-time-code" aria-label="Код из письма"
-                placeholder="Код из письма" class="min-w-0 rounded border bg-background px-2 py-1.5" />
+              <input v-model="emailCode" type="text" autocomplete="one-time-code" :aria-label="tr('Код из письма')"
+                :placeholder="tr('Код из письма')" class="min-w-0 rounded border bg-background px-2 py-1.5" />
               <Button type="button" variant="link" size="xs" class="h-auto min-h-6 px-0 text-xs font-normal" :disabled="emailBusy || !emailCode.trim()"
-                @click="confirmEmail(false)">Подтвердить адрес</Button>
-              <p>Код действует 15 минут. После этого можно запросить новый.</p>
+                @click="confirmEmail(false)">{{ tr('Подтвердить адрес') }}</Button>
+              <p>{{ tr('Код действует 15 минут. После этого можно запросить новый.') }}</p>
             </div>
             <Button type="button" variant="link" size="xs" :disabled="emailBusy || saving" class="h-auto min-h-6 px-0 text-xs font-normal"
-              @click="confirmEmail(true)">{{ emailStatus === 'pending' ? 'Запросить новый код' : 'Отправить код на почту' }}</Button>
+              @click="confirmEmail(true)">{{ emailStatus === 'pending' ? tr('Запросить новый код') : tr('Отправить код на почту') }}</Button>
           </template>
-          <p v-if="emailStatus !== 'verified' && muteRows.some(row => channelEnabled(row.type, 'email'))">
-            Почтовые уведомления приостановлены. Сохранённые подписки отмечены в таблице, их можно снять.
-          </p>
+          <p v-if="emailStatus !== 'verified' && muteRows.some(row => channelEnabled(row.type, 'email'))"> {{ tr('Почтовые уведомления приостановлены. Сохранённые подписки отмечены в таблице, их можно снять.') }} </p>
           <p v-if="emailError" role="alert" class="text-destructive">{{ emailError }}</p>
-          <p class="text-muted-foreground">Для показа в браузере разрешите уведомления на этом устройстве ниже.</p>
+          <p class="text-muted-foreground">{{ tr('Для показа в браузере разрешите уведомления на этом устройстве ниже.') }}</p>
         </div>
 
         <div class="mt-3 flex items-start justify-between gap-3 border-t pt-3">
           <span class="min-w-0">
-            <span class="block text-sm font-medium text-foreground">Сводка (дайджест)</span>
-            <span class="mt-0.5 block text-xs leading-snug text-muted-foreground">Обзор новых непрочитанных в Telegram по вашему часовому поясу</span>
+            <span class="block text-sm font-medium text-foreground">{{ tr('Сводка (дайджест)') }}</span>
+            <span class="mt-0.5 block text-xs leading-snug text-muted-foreground">{{ tr('Обзор новых непрочитанных в Telegram по вашему часовому поясу') }}</span>
           </span>
           <Button
             type="button"
@@ -482,7 +481,7 @@ defineExpose({ reload: load });
             size="xs"
             role="switch"
             :aria-checked="digestEnabled"
-            aria-label="Сводка (дайджест)"
+            :aria-label="tr('Сводка (дайджест)')"
             :disabled="saving"
             class="relative mt-0.5 h-6 w-11 shrink-0 justify-start gap-0 rounded-full border-0 p-0 motion-safe:active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50"
             :class="digestEnabled ? 'bg-primary hover:bg-primary-hover active:bg-primary-hover' : 'bg-muted-foreground/30 hover:bg-muted-foreground/40 active:bg-muted-foreground/45'"
@@ -495,24 +494,23 @@ defineExpose({ reload: load });
           </Button>
         </div>
         <div v-if="digestEnabled" class="mt-3 space-y-2 rounded-md bg-muted/50 p-3">
-          <p v-if="!telegramLinked" class="text-xs text-muted-foreground">Для доставки сводки привяжите Telegram ниже.</p>
+          <p v-if="!telegramLinked" class="text-xs text-muted-foreground">{{ tr('Для доставки сводки привяжите Telegram ниже.') }}</p>
           <div class="flex items-center justify-between gap-2 text-sm">
-            <span>Частота</span>
+            <span>{{ tr('Частота') }}</span>
             <Select :model-value="frequency" :disabled="saving" @update:model-value="(val) => { if (val != null) chooseFrequency(String(val)); }">
-              <SelectTrigger aria-label="Частота сводки" class="h-9 w-auto min-w-[180px]">
+              <SelectTrigger :aria-label="tr('Частота сводки')" class="h-9 w-auto min-w-[180px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="daily">Ежедневно</SelectItem>
-                <SelectItem value="weekly">Еженедельно</SelectItem>
-                <SelectItem value="custom">По выбранным дням</SelectItem>
+                <SelectItem value="daily">{{ tr('Ежедневно') }}</SelectItem>
+                <SelectItem value="weekly">{{ tr('Еженедельно') }}</SelectItem>
+                <SelectItem value="custom">{{ tr('По выбранным дням') }}</SelectItem>
               </SelectContent>
             </Select>
           </div>
-          <label class="flex items-center justify-between gap-2 text-sm">Время сводки
-            <input v-model="digestTime" type="time" :disabled="saving" aria-label="Время сводки" class="rounded border bg-background px-2 py-1" />
+          <label class="flex items-center justify-between gap-2 text-sm">{{ tr('Время сводки') }} <input v-model="digestTime" type="time" :disabled="saving" :aria-label="tr('Время сводки')" class="rounded border bg-background px-2 py-1" />
           </label>
-          <ButtonGroup v-if="frequency !== 'daily'" :attached="false" aria-label="Дни сводки" class="flex-wrap gap-1">
+          <ButtonGroup v-if="frequency !== 'daily'" :attached="false" :aria-label="tr('Дни сводки')" class="flex-wrap gap-1">
             <Button
               v-for="(day, index) in weekdays"
               :key="day"
@@ -526,7 +524,7 @@ defineExpose({ reload: load });
               @click="toggleDigestDay(index + 1)"
             >{{ day }}</Button>
           </ButtonGroup>
-          <Button type="button" variant="link" size="xs" :disabled="saving || !digestDays.length || !digestTime" class="h-auto min-h-6 px-0 text-sm font-medium" @click="saveSchedule">Сохранить расписание</Button>
+          <Button type="button" variant="link" size="xs" :disabled="saving || !digestDays.length || !digestTime" class="h-auto min-h-6 px-0 text-sm font-medium" @click="saveSchedule">{{ tr('Сохранить расписание') }}</Button>
         </div>
       </section>
 
@@ -539,14 +537,12 @@ defineExpose({ reload: load });
         <p v-if="telegramError" class="mt-1.5 text-xs text-destructive">{{ telegramError }}</p>
 
         <div v-if="telegramLoading" class="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 class="size-4 animate-spin" /> Загрузка…
-        </div>
+          <Loader2 class="size-4 animate-spin" /> {{ tr('Загрузка…') }} </div>
 
         <!-- привязан -->
         <div v-else-if="telegramLinked" class="mt-2 flex items-center justify-between gap-3">
           <span class="flex items-center gap-2 text-sm text-foreground">
-            <Check class="size-4 text-primary" /> Привязан — каналы выбраны в матрице выше
-          </span>
+            <Check class="size-4 text-primary" /> {{ tr('Привязан — каналы выбраны в матрице выше') }} </span>
           <Button
             type="button"
             variant="destructive-soft"
@@ -554,21 +550,18 @@ defineExpose({ reload: load });
             :disabled="telegramBusy"
             class="shrink-0"
             @click="unlinkTelegramChat"
-          >Отвязать</Button>
+          >{{ tr('Отвязать') }}</Button>
         </div>
 
         <!-- код показан — ждём, пока пользователь отправит его боту -->
         <div v-else-if="telegramCode" class="mt-2 space-y-2">
-          <p class="text-xs text-muted-foreground">
-            Откройте бота AVATEAM в Telegram и отправьте ему этот код текстом:
-          </p>
+          <p class="text-xs text-muted-foreground"> {{ tr('Откройте бота AVATEAM в Telegram и отправьте ему этот код текстом:') }} </p>
           <div class="flex items-center gap-2">
             <span class="rounded-md border bg-muted px-2.5 py-1 font-mono text-sm font-semibold tracking-widest text-foreground">
               {{ telegramCode }}
             </span>
             <span class="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <Loader2 class="size-3.5 animate-spin" /> Ожидаем подтверждения…
-            </span>
+              <Loader2 class="size-3.5 animate-spin" /> {{ tr('Ожидаем подтверждения…') }} </span>
           </div>
           <Button
             type="button"
@@ -576,7 +569,7 @@ defineExpose({ reload: load });
             size="xs"
             class="h-auto min-h-6 gap-1 px-1.5 text-xs text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
             @click="cancelTelegramCode"
-          ><X class="size-3.5" /> Отменить</Button>
+          ><X class="size-3.5" /> {{ tr('Отменить') }}</Button>
         </div>
 
         <!-- не привязан -->
@@ -590,9 +583,7 @@ defineExpose({ reload: load });
           @click="requestTelegramCode"
         >
           <Loader2 v-if="telegramBusy" class="size-4 animate-spin" />
-          <GlassIcon v-else name="send" :size="18" />
-          Привязать Telegram
-        </Button>
+          <GlassIcon v-else name="send" :size="18" /> {{ tr('Привязать Telegram') }} </Button>
       </section>
     </template>
   </div>

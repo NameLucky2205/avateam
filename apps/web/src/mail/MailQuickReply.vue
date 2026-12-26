@@ -18,6 +18,7 @@ import { sendWithHold, type QueuedSendHooks } from './undo-send';
 import {
   matchTemplates, quickReplyBase, quickReplyBody, quickReplyError, quickReplyRecipients, type QuickTemplate,
 } from './quick-reply';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   messages: MailMessageDetail[];
@@ -123,7 +124,7 @@ watch(() => text.value.startsWith('/'), async (slash) => {
     templates.value = await req<QuickTemplate[]>('/api/mail/reply-templates');
   } catch {
     templatesLoaded = false;
-    toast.error('Не удалось загрузить шаблоны ответов');
+    toast.error(t('Не удалось загрузить шаблоны ответов'));
   }
 });
 
@@ -135,7 +136,7 @@ async function saveNote(): Promise<void> {
   const body = note.value.trim();
   const generation = threadGeneration;
   const revision = noteRevision;
-  if (!body) { toast.error('Напишите заметку'); return; }
+  if (!body) { toast.error(t('Напишите заметку')); return; }
   busy.value = true;
   try {
     if (await props.addNote(body) && generation === threadGeneration && revision === noteRevision) {
@@ -182,7 +183,7 @@ async function send(): Promise<void> {
     @submit.prevent="send"
   >
     <div class="mb-2 flex flex-wrap items-center gap-2">
-      <div class="inline-flex rounded-md border border-border/80 bg-muted/60 p-0.5 text-xs" role="group" aria-label="Режим быстрого ввода">
+      <div class="inline-flex rounded-md border border-border/80 bg-muted/60 p-0.5 text-xs" role="group" :aria-label="t('Режим быстрого ввода')">
         <Button
           type="button"
           variant="ghost"
@@ -193,25 +194,23 @@ async function send(): Promise<void> {
           :class="!noteMode ? 'font-medium shadow-xs' : 'font-normal text-muted-foreground hover:text-foreground'"
           @click="noteMode = false"
         >
-          <Send class="size-3" /> Ответить клиенту
-        </Button>
+          <Send class="size-3" /> {{ t('Ответить клиенту') }} </Button>
         <label
           class="inline-flex min-h-7 items-center gap-1 rounded px-2 py-1 transition-colors cursor-pointer select-none"
           :class="noteMode ? 'bg-[var(--tone-warning-bg)] font-medium text-[var(--tone-warning-fg)] shadow-sm ring-1 ring-[var(--tone-warning-border)]' : 'text-muted-foreground hover:text-foreground'"
         >
           <input v-model="noteMode" type="checkbox" class="sr-only" data-test="quick-reply-note" />
-          <Lock class="size-3" /> Внутренняя заметка
-        </label>
+          <Lock class="size-3" /> {{ t('Внутренняя заметка') }} </label>
       </div>
       <span class="min-w-0 flex-1 truncate text-xs text-muted-foreground">
-        <span v-if="noteMode" class="font-medium text-[var(--tone-warning-fg)]" data-test="quick-reply-note-hint">Заметка для команды — клиенту не уйдёт</span>
-        <span v-else-if="recipients.length" data-test="quick-reply-to">Кому: {{ recipients.map(addrLabel).join(', ') }}</span>
-        <span v-else class="text-status-warning-fg">В переписке нет внешнего адресата</span>
+        <span v-if="noteMode" class="font-medium text-[var(--tone-warning-fg)]" data-test="quick-reply-note-hint">{{ t('Заметка для команды — клиенту не уйдёт') }}</span>
+        <span v-else-if="recipients.length" data-test="quick-reply-to">{{ t('Кому:') }} {{ recipients.map(addrLabel).join(', ') }}</span>
+        <span v-else class="text-status-warning-fg">{{ t('В переписке нет внешнего адресата') }}</span>
       </span>
-      <Button type="button" variant="link" size="xs" class="h-auto min-h-6 shrink-0 px-0 py-0 font-normal" data-test="quick-reply-full" @click="emit('full', base)">полный ответ</Button>
+      <Button type="button" variant="link" size="xs" class="h-auto min-h-6 shrink-0 px-0 py-0 font-normal" data-test="quick-reply-full" @click="emit('full', base)">{{ t('полный ответ') }}</Button>
     </div>
-    <ul v-if="suggestions && !noteMode" class="mb-1 max-h-40 overflow-y-auto rounded-md border border-border bg-background text-xs" aria-label="Шаблоны ответов" data-test="quick-reply-templates">
-      <li v-if="!suggestions.length" class="px-2 py-1.5 text-muted-foreground">Шаблонов с таким названием нет</li>
+    <ul v-if="suggestions && !noteMode" class="mb-1 max-h-40 overflow-y-auto rounded-md border border-border bg-background text-xs" :aria-label="t('Шаблоны ответов')" data-test="quick-reply-templates">
+      <li v-if="!suggestions.length" class="px-2 py-1.5 text-muted-foreground">{{ t('Шаблонов с таким названием нет') }}</li>
       <li v-for="t in suggestions" :key="t.id">
         <Button type="button" variant="ghost" size="xs" class="block h-auto w-full min-w-0 truncate rounded-none border-0 px-2 py-1.5 text-left font-normal focus-visible:focus-ring-inset" :data-test="`quick-reply-template-${t.id}`" @click="useTemplate(t)">
           <span class="font-medium text-foreground">{{ t.name }}</span> <span class="text-muted-foreground">— {{ t.body }}</span>
@@ -223,8 +222,8 @@ async function send(): Promise<void> {
         v-model="text" rows="2" maxlength="20000"
         class="min-h-[2.5rem] flex-1 resize-y rounded-md border bg-background px-2 py-1.5 text-sm"
         :class="noteMode ? 'border-[var(--tone-warning-border)] focus:border-[var(--tone-warning-fg)] focus:outline-none focus:ring-1 focus:ring-[var(--tone-warning-border)]' : 'border-input'"
-        :placeholder="noteMode ? 'Внутренняя заметка коллегам… Ctrl+Enter — сохранить' : 'Напишите ответ клиенту… Ctrl+Enter — отправить, «/» — шаблоны'"
-        :aria-label="noteMode ? 'Внутренняя заметка' : 'Быстрый ответ клиенту'"
+        :placeholder="noteMode ? t('Внутренняя заметка коллегам… Ctrl+Enter — сохранить') : t('Напишите ответ клиенту… Ctrl+Enter — отправить, «/» — шаблоны')"
+        :aria-label="noteMode ? t('Внутренняя заметка') : t('Быстрый ответ клиенту')"
         data-test="quick-reply-text" @keydown.ctrl.enter.prevent="send" @keydown.meta.enter.prevent="send"
       ></textarea>
       <Button
@@ -233,9 +232,9 @@ async function send(): Promise<void> {
         class="shrink-0"
         :class="noteMode ? 'border-[var(--tone-warning-border)]' : ''"
         :disabled="busy || (noteMode ? !text.trim() : error != null)"
-        :title="noteMode ? 'Сохранить заметку. Клиенту она не отправляется' : (error ?? `Отправить. Письмо ${undoSeconds > 0 ? `${undoSeconds} сек. ждёт в «Исходящих» — его можно остановить` : 'уйдёт сразу'}`)"
+        :title="noteMode ? t('Сохранить заметку. Клиенту она не отправляется') : (error ?? (undoSeconds > 0 ? t('Отправить. Письмо {v0} сек. ждёт в «Исходящих» — его можно остановить', { v0: undoSeconds }) : t('Отправить. Письмо уйдёт сразу')))"
         data-test="quick-reply-send"
-      >{{ busy ? 'Сохраняем…' : noteMode ? 'Сохранить заметку' : 'Ответить' }}</Button>
+      >{{ busy ? t('Сохраняем…') : noteMode ? t('Сохранить заметку') : t('Ответить') }}</Button>
     </div>
   </form>
 </template>

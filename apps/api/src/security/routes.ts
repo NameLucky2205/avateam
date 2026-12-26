@@ -2,6 +2,7 @@ import express, { type NextFunction, type Request, type Response } from 'express
 import { isIP } from 'node:net';
 import { pool } from '../db.js';
 import { accountId } from '../metamodel.js';
+import { t } from '@avateam/shared';
 
 /** Валиден ли IP или CIDR (IPv4/IPv6 + опциональный /prefix в допустимом диапазоне). */
 function isValidCidr(value: string): boolean {
@@ -104,10 +105,10 @@ securityRouter.get('/security/ip-allowlist', wrap(async (_req, res) => {
 // POST /security/ip-allowlist {cidr,label} — добавить разрешённый IP/подсеть.
 securityRouter.post('/security/ip-allowlist', wrap(async (req, res) => {
   const cidr = readString(req.body, 'cidr');
-  if (!cidr) return res.status(400).json({ error: 'Нужен IP или подсеть (cidr)' });
+  if (!cidr) return res.status(400).json({ error: t('Нужен IP или подсеть (cidr)') });
   // Валидируем формат IPv4/IPv6 (+опц. /prefix): некорректная запись активна, но НЕ
   // совпадёт ни с одним IP → молча заблокирует вход всему аккаунту. Лучше отвергнуть.
-  if (!isValidCidr(cidr)) return res.status(400).json({ error: 'Некорректный IP или подсеть (CIDR)' });
+  if (!isValidCidr(cidr)) return res.status(400).json({ error: t('Некорректный IP или подсеть (CIDR)') });
   const label = readString(req.body, 'label') || null;
   const acc = await accountId();
   const row = (await pool.query(
@@ -124,10 +125,10 @@ securityRouter.post('/security/ip-allowlist', wrap(async (req, res) => {
 securityRouter.delete('/security/ip-allowlist/:id', wrap(async (req, res) => {
   const acc = await accountId();
   const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: 'Некорректный id' });
+  if (!Number.isInteger(id) || id <= 0) return res.status(400).json({ error: t('Некорректный id') });
   const r = await pool.query(
     'DELETE FROM ip_allowlist WHERE id = $1 AND account_id = $2', [id, acc]
   );
-  if (!r.rowCount) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!r.rowCount) return res.status(404).json({ error: t('Запись не найдена') });
   res.json({ ok: true });
 }));

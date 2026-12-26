@@ -32,10 +32,11 @@ import { Button } from '@/components/ui/button';
 import {
   RefreshCw, AlertTriangle, GlassIcon,
 } from '@/components/icons';
+import { t } from '@/i18n';
 
 // ---- props / emits ----
 const props = defineProps<{ teamId?: number | null; teamName?: string }>();
-const dayScope = computed(() => props.teamId == null ? 'Все команды' : props.teamName ? `Команда «${props.teamName}»` : `Команда №${props.teamId}`);
+const dayScope = computed(() => props.teamId == null ? t('Все команды') : props.teamName ? t('Команда «{v0}»', { v0: props.teamName }) : t('Команда №{v0}', { v0: props.teamId }));
 const emit = defineEmits<{
   (e: 'open-record', id: number): void;
   (e: 'navigate', payload: { type: string; filter?: string }): void;
@@ -88,7 +89,7 @@ async function loadOverview(): Promise<void> {
     }
   } catch (e) {
     if (generation === requestGeneration) {
-      error.value = e instanceof Error ? e.message : 'Не удалось загрузить обзор';
+      error.value = e instanceof Error ? e.message : t('Не удалось загрузить обзор');
       data.value = null;
     }
   } finally {
@@ -130,12 +131,12 @@ const salesRange = computed(() => ({ ...chartRange.value, overviewScope: loadedS
 
 /** Подпись периода для заголовков виджетов: они считают окно, а не всю базу. */
 const PERIOD_LABELS: Record<string, string> = {
-  today: 'сегодня',
-  week: 'за неделю',
-  month: 'за месяц',
-  quarter: 'за квартал',
+  today: t('сегодня'),
+  week: t('за неделю'),
+  month: t('за месяц'),
+  quarter: t('за квартал'),
 };
-const periodLabel = computed(() => PERIOD_LABELS[loadedPeriod.value] ?? 'за период');
+const periodLabel = computed(() => PERIOD_LABELS[loadedPeriod.value] ?? t('за период'));
 
 // ---- конфигурации графиков-виджетов ----
 const salesByTimeConfig = computed<ReportConfig>(() => ({
@@ -213,16 +214,16 @@ const myDay = computed(() => data.value?.myDay ?? { todayTasks: [], overdueTasks
     <!-- ===== Шапка-контролы ===== -->
     <header class="sticky -top-4 z-[var(--z-sticky-head,20)] -mx-5 -mt-4 mb-5 flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-border/80 bg-background px-5 py-3 xl:flex-nowrap">
       <div class="min-w-0 shrink-0">
-        <h1 class="text-lg font-semibold leading-tight tracking-[-0.02em] text-foreground">Обзор</h1>
+        <h1 class="text-lg font-semibold leading-tight tracking-[-0.02em] text-foreground">{{ t('Обзор') }}</h1>
       </div>
 
       <div class="flex min-w-0 flex-wrap items-center gap-2 xl:flex-nowrap">
         <!-- «Чьи задачи» — здесь, а не в шапке приложения (22.11.2026). -->
         <TaskScopePicker class="shrink-0 self-center" />
-        <SegmentControl v-model="period" :options="PERIOD_OPTIONS" aria-label="Период" class="shrink-0" />
+        <SegmentControl v-model="period" :options="PERIOD_OPTIONS.map((o) => ({ ...o, label: t(o.label) }))" :aria-label="t('Период')" class="shrink-0" />
         <div class="flex shrink-0 items-center gap-1.5">
-          <span class="text-[12px] font-medium text-muted-foreground">Продажи:</span>
-          <SegmentControl v-model="scope" :options="SCOPE_OPTIONS" aria-label="Срез продаж" />
+          <span class="text-[12px] font-medium text-muted-foreground">{{ t('Продажи:') }}</span>
+          <SegmentControl v-model="scope" :options="SCOPE_OPTIONS.map((o) => ({ ...o, label: t(o.label) }))" :aria-label="t('Срез продаж')" />
         </div>
         <Button
           type="button"
@@ -230,12 +231,12 @@ const myDay = computed(() => data.value?.myDay ?? { todayTasks: [], overdueTasks
           size="sm"
           class="shrink-0 gap-1.5 px-2.5 text-[13px]"
           :disabled="loading"
-          title="Обновить данные обзора"
-          aria-label="Обновить данные обзора"
+          :title="t('Обновить данные обзора')"
+          :aria-label="t('Обновить данные обзора')"
           @click="refreshAll"
         >
           <RefreshCw class="size-3.5" :class="{ 'animate-spin': loading }" />
-          <span class="hidden xl:inline">Обновить</span>
+          <span class="hidden xl:inline">{{ t('Обновить') }}</span>
         </Button>
       </div>
     </header>
@@ -310,10 +311,8 @@ const myDay = computed(() => data.value?.myDay ?? { todayTasks: [], overdueTasks
       class="mb-6 grid place-items-center px-6 py-16 text-center"
     >
       <GlassIcon name="overview" :size="56" class="mb-3" />
-      <p class="text-base font-medium text-foreground">Нет данных для обзора</p>
-      <p class="mt-1 max-w-sm text-sm text-muted-foreground">
-        Добавьте задачи и сделки — здесь появятся KPI, графики и аналитика.
-      </p>
+      <p class="text-base font-medium text-foreground">{{ t('Нет данных для обзора') }}</p>
+      <p class="mt-1 max-w-sm text-sm text-muted-foreground"> {{ t('Добавьте задачи и сделки — здесь появятся KPI, графики и аналитика.') }} </p>
     </Card>
 
     <!-- ===== Календарь ===== -->
@@ -330,14 +329,14 @@ const myDay = computed(() => data.value?.myDay ?? { todayTasks: [], overdueTasks
         @open-all="(mode, date) => emit('open-calendar', mode, date)"
         @open-record="(id) => emit('open-record', id)"
       />
-      <p v-else class="text-sm text-muted-foreground">Раздел «Календарь» закрыт администратором.</p>
+      <p v-else class="text-sm text-muted-foreground">{{ t('Раздел «Календарь» закрыт администратором.') }}</p>
     </section>
 
     <template v-if="data">
       <!-- ===== Графики ===== -->
       <section v-if="ov.isVisible('sales')" id="ov-sales" class="mb-6 scroll-mt-20">
         <DashboardChartCard
-          :title="`Продажи по времени · ${periodLabel}`"
+          :title="t('Продажи по времени · {v0}', { v0: periodLabel })"
           :config="salesByTimeConfig"
           :range="salesRange"
           glass-icon="sales"
@@ -355,7 +354,7 @@ const myDay = computed(() => data.value?.myDay ?? { todayTasks: [], overdueTasks
           <!-- Подпись называет период: рядом стоит «Воронка продаж» по всем
                сделкам, и одинаковые с виду виджеты давали 3 против 117. -->
           <DashboardChartCard
-            :title="`Сделки по источникам · ${periodLabel}`"
+            :title="t('Сделки по источникам · {v0}', { v0: periodLabel })"
             :config="dealsBySourceConfig"
             :range="salesRange"
             glass-icon="users"
@@ -367,7 +366,7 @@ const myDay = computed(() => data.value?.myDay ?? { todayTasks: [], overdueTasks
         <div v-if="ov.isVisible('workload')" id="ov-workload" class="scroll-mt-20">
           <DashboardChartCard
             :key="taskScopeKey"
-            title="Поставлено за период"
+            :title="t('Поставлено за период')"
             :config="tasksByAssigneeConfig"
             :range="chartRange"
             glass-icon="tasks"

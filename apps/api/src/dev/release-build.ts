@@ -21,6 +21,7 @@ import { forecastOf, readPaces, type ReleaseForecast } from './release-forecast.
 import { releaseRowsOf } from './release-passport.js';
 import { localDay } from './sprint-due.js';
 import { visibleProjectTitles } from './visible-projects.js';
+import { t } from '@avateam/shared';
 
 export interface ReleaseCapacity {
   /** Последний день перед началом работы: сегодня или срок релиза, который идёт раньше. ГГГГ-ММ-ДД. */
@@ -222,7 +223,7 @@ export interface NewRelease { productId: number; name: string; version?: string 
 export async function createRelease(input: NewRelease, viewer: Viewer): Promise<ReleaseHead> {
   const product = (await productsForRelease(viewer, input.productId))[0];
   if (!product) throw httpError(403, 'Завести релиз может ответственный за продукт или администратор');
-  if (product.gaps.length) throw httpError(409, `У продукта не хватает: ${product.gaps.join(', ')}. Без этого релиз не завести`);
+  if (product.gaps.length) throw httpError(409, t('У продукта не хватает: {v0}. Без этого релиз не завести', { v0: product.gaps.join(', ') }));
   const board = await createBoard({ name: input.name, kind: 'milestones', projectId: product.id }, viewer.userId, viewer);
   return saveRelease(board.id, { version: input.version ?? null, endsOn: input.endsOn ?? null }, viewer);
 }

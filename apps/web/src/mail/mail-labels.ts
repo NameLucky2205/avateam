@@ -8,6 +8,7 @@ import type {
 } from '../api';
 import { CARD_BG_DARK, CARD_BG_LIGHT, contrastRatio, PAGE_BG_DARK } from '../color-scheme';
 import { isDark } from '../theme';
+import { i18n, t } from '@/i18n';
 
 /** Палитра по умолчанию для создания меток (Gmail-подобные мягкие тона). */
 export const LABEL_COLORS: readonly string[] = [
@@ -251,15 +252,15 @@ export interface MoveTarget {
 }
 
 export const MOVE_TARGETS: readonly MoveTarget[] = [
-  { key: 'inbox', label: 'Входящие' },
-  { key: 'archive', label: 'Архив' },
-  { key: 'spam', label: 'Спам' },
-  { key: 'trash', label: 'Корзина' },
+  { key: 'inbox', label: i18n('Входящие') },
+  { key: 'archive', label: i18n('Архив') },
+  { key: 'spam', label: i18n('Спам') },
+  { key: 'trash', label: i18n('Корзина') },
 ];
 
 /** Доступные цели перемещения, исключая текущую папку треда/письма. */
 export function moveTargetsExcept(current: MailFolderKey | null | undefined): MoveTarget[] {
-  return MOVE_TARGETS.filter((t) => t.key !== current);
+  return MOVE_TARGETS.filter((item) => item.key !== current).map((item) => ({ ...item, label: t(item.label) }));
 }
 
 /** Объединённый набор labelIds для набора писем (для отметки «назначено всем/частично»). */

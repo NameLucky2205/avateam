@@ -25,6 +25,7 @@ import {
   type TaskQueryRow,
 } from './dev-export.js';
 import { projectKeysOfRecords, taskKeyFormatter } from './project-key.js';
+import { t } from '@avateam/shared';
 
 export type ProjectExportSection = 'all' | 'tasks' | 'milestones' | 'wiki' | 'time';
 
@@ -236,7 +237,7 @@ export async function exportProjectFull(
     for (const p of pages) {
       const text = wikiBlocksToPlainText(p.blocks);
       if (format === 'xlsx' && text.length > MAX_XLSX_TEXT) {
-        throw Object.assign(new Error(`В разделе «Вики» статья №${p.id} длиннее ${MAX_XLSX_TEXT} символов. Выберите CSV для выгрузки полного текста.`), { status: 422 });
+        throw Object.assign(new Error(t('В разделе «Вики» статья №{v0} длиннее {v1} символов. Выберите CSV для выгрузки полного текста.', { v0: p.id, v1: MAX_XLSX_TEXT })), { status: 422 });
       }
       wikiRows.push([
         Number(p.id), p.title, p.kind === 'folder' ? 'Папка' : 'Статья',

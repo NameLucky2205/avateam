@@ -23,6 +23,7 @@ import {
   DEFAULT_TASK_STATUS_OPTIONS, GIT_MR_EVENT_OPTIONS, mergeTaskStatusOptions, PRESET_GIT_MR_RULES,
   type TaskStatusOption,
 } from './git-mr-rules';
+import { t } from '@/i18n';
 
 /** Проект, в который можно перенести доску. */
 export interface ProjectOption { id: number; name: string }
@@ -81,20 +82,20 @@ const wasMissing = computed<SprintMissing[]>(() => {
 });
 
 const problem = computed<string>(() => {
-  if (name.value.trim().length < 2) return 'Назовите доску';
+  if (name.value.trim().length < 2) return t('Назовите доску');
   if (kind.value === 'sprint') {
-    if (!startsOn.value || !endsOn.value) return 'У спринта должны быть даты начала и окончания';
-    if (endsOn.value < startsOn.value) return 'Окончание раньше начала';
+    if (!startsOn.value || !endsOn.value) return t('У спринта должны быть даты начала и окончания');
+    if (endsOn.value < startsOn.value) return t('Окончание раньше начала');
     const points = parseCapacity(capacity.value);
-    if (points === undefined) return 'Ёмкость — число больше нуля, не больше 10 000';
+    if (points === undefined) return t('Ёмкость — число больше нуля, не больше 10 000');
     // Спринт, который завели до этого правила, сохраняется и неполным; стереть
     // заполненное или сделать спринтом доску без плана нельзя — как на сервере.
     const missing = sprintMissing({ startsOn: startsOn.value, endsOn: endsOn.value, goal: goal.value, capacity: points })
       .filter((m) => !wasMissing.value.includes(m));
-    if (missing.length > 0) return `У спринта не заполнено: ${missingText(missing)}`;
+    if (missing.length > 0) return t('У спринта не заполнено: {v0}', { v0: missingText(missing) });
   }
   if (gitMrRules.value && gitMrRules.value.some((r) => !r.branch.trim())) {
-    return 'Укажите целевую ветку для каждого правила MR';
+    return t('Укажите целевую ветку для каждого правила MR');
   }
   return '';
 });
@@ -188,11 +189,11 @@ async function save(): Promise<void> {
       autoCloseChildren: autoCloseChildren.value,
       gitMrRules: normalizedRules,
     });
-    toast.success('Доска обновлена');
+    toast.success(t('Доска обновлена'));
     emit('updated', updated);
     emit('update:open', false);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить доску');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить доску'));
   } finally {
     saving.value = false;
   }
@@ -213,20 +214,20 @@ function onBatchMoveApplied(report: EnableMoveOnStatusReport): void {
 async function remove(): Promise<void> {
   const board = props.board;
   if (!board) return;
-  const ok = await confirmAction(`Удалить доску «${board.name}»?`, {
-    effect: 'Доска и раскладка по колонкам будут удалены.',
-    scope: 'Размещения на выбранной доске. Сами задачи останутся в системе.',
-    undo: 'Восстановления раскладки нет. Для временного скрытия используйте архив досок.',
+  const ok = await confirmAction(t('Удалить доску «{v0}»?', { v0: board.name }), {
+    effect: t('Доска и раскладка по колонкам будут удалены.'),
+    scope: t('Размещения на выбранной доске. Сами задачи останутся в системе.'),
+    undo: t('Восстановления раскладки нет. Для временного скрытия используйте архив досок.'),
   });
   if (!ok) return;
   saving.value = true;
   try {
     await api.boards.remove(board.id);
-    toast.success('Доска удалена');
+    toast.success(t('Доска удалена'));
     emit('deleted', board.id);
     emit('update:open', false);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить доску');
+    toast.error(e instanceof Error ? e.message : t('Не удалось удалить доску'));
   } finally {
     saving.value = false;
   }
@@ -235,26 +236,26 @@ async function remove(): Promise<void> {
 
 <template>
   <SettingsFrame
-    :open="open" :inline="inline" title="Настройки доски"
+    :open="open" :inline="inline" :title="t('Настройки доски')"
     content-class="max-h-[85vh] overflow-y-auto sm:max-w-lg" footer-class="sm:justify-between"
     @update:open="(v) => emit('update:open', v)"
   >
       <div class="space-y-3">
         <div class="space-y-1.5">
-          <Label for="bs-name">Название</Label>
+          <Label for="bs-name">{{ t('Название') }}</Label>
           <Input id="bs-name" v-model="name" :autofocus="!inline" />
         </div>
 
         <!-- Перенос доски в другой проект: раньше он делался переписыванием
              префикса в названии, о чём нельзя было догадаться. -->
         <div class="space-y-1.5">
-          <Label for="bs-project">Проект</Label>
+          <Label for="bs-project">{{ t('Проект') }}</Label>
           <Select v-model="projectId">
             <SelectTrigger id="bs-project" class="h-9 text-sm">
-              <SelectValue placeholder="Без проекта" />
+              <SelectValue :placeholder="t('Без проекта')" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem :value="NO_PROJECT_VALUE">Без проекта</SelectItem>
+              <SelectItem :value="NO_PROJECT_VALUE">{{ t('Без проекта') }}</SelectItem>
               <SelectItem v-for="p in props.projects ?? []" :key="p.id" :value="String(p.id)">
                 {{ p.name }}
               </SelectItem>
@@ -263,30 +264,30 @@ async function remove(): Promise<void> {
         </div>
 
         <div class="space-y-1.5">
-          <Label>Вид</Label>
+          <Label>{{ t('Вид') }}</Label>
           <BoardKindPicker v-model="kind" />
         </div>
 
         <div v-if="kind === 'sprint'" class="grid grid-cols-2 gap-3">
           <div class="space-y-1.5">
-            <Label for="bs-from">Начало</Label>
+            <Label for="bs-from">{{ t('Начало') }}</Label>
             <Input id="bs-from" v-model="startsOn" type="date" />
           </div>
           <div class="space-y-1.5">
-            <Label for="bs-to">Окончание</Label>
+            <Label for="bs-to">{{ t('Окончание') }}</Label>
             <Input id="bs-to" v-model="endsOn" type="date" />
           </div>
         </div>
 
         <div class="space-y-1.5">
-          <Label for="bs-estimate-scale">Шкала оценки</Label>
+          <Label for="bs-estimate-scale">{{ t('Шкала оценки') }}</Label>
           <Select v-model="estimateScale">
             <SelectTrigger id="bs-estimate-scale" class="h-9 text-sm">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
               <SelectItem v-for="opt in ESTIMATE_SCALE_OPTIONS" :key="opt.value" :value="opt.value">
-                {{ opt.label }} — {{ opt.hint }}
+                {{ t(opt.label) }} — {{ t(opt.hint) }}
               </SelectItem>
             </SelectContent>
           </Select>
@@ -307,21 +308,21 @@ async function remove(): Promise<void> {
             целиком и честно считает высоту.
           -->
           <Label for="bs-goal" class="block leading-snug">
-            {{ kind === 'sprint' ? 'Цель спринта' : 'Цель доски' }}
-            <span class="text-muted-foreground">— {{ kind === 'sprint' ? '' : 'необязательно, ' }}показывается над колонками</span>
+            {{ kind === 'sprint' ? t('Цель спринта') : t('Цель доски') }}
+            <span class="text-muted-foreground">— {{ kind === 'sprint' ? '' : t('необязательно, ') }}{{ t('показывается над колонками') }}</span>
           </Label>
-          <Input id="bs-goal" v-model="goal" placeholder="Что должно быть сделано к концу" />
+          <Input id="bs-goal" v-model="goal" :placeholder="t('Что должно быть сделано к концу')" />
         </div>
 
         <div v-if="kind === 'sprint'" class="space-y-1.5">
-          <Label for="bs-capacity">Ёмкость, очков</Label>
+          <Label for="bs-capacity">{{ t('Ёмкость, очков') }}</Label>
           <Input id="bs-capacity" v-model="capacity" inputmode="decimal" placeholder="40" />
-          <p class="text-xs text-muted-foreground">Сколько очков команда может взять за весь спринт.</p>
+          <p class="text-xs text-muted-foreground">{{ t('Сколько очков команда может взять за весь спринт.') }}</p>
         </div>
 
         <!-- Связь «статус ↔ колонка» (GitLab #336): для новых досок включена по умолчанию. -->
         <div class="space-y-2 rounded-md border border-border p-3" data-test="bs-move-on-status-section">
-          <div class="text-sm font-medium">Связь «статус ↔ колонка»</div>
+          <div class="text-sm font-medium">{{ t('Связь «статус ↔ колонка»') }}</div>
           <label class="flex cursor-pointer items-start gap-2 text-sm">
             <Checkbox
               id="bs-move-on-status"
@@ -330,7 +331,7 @@ async function remove(): Promise<void> {
               data-test="bs-move-on-status"
               @update:model-value="moveOnStatus = $event === true"
             />
-            <span class="leading-snug">Переносить карточку в колонку статуса при смене статуса задачи</span>
+            <span class="leading-snug">{{ t('Переносить карточку в колонку статуса при смене статуса задачи') }}</span>
           </label>
           <div v-if="isManager" class="pt-1">
             <Button
@@ -340,15 +341,13 @@ async function remove(): Promise<void> {
               class="h-auto min-h-7 max-w-full whitespace-normal px-2 py-1 text-left text-xs"
               data-test="bs-enable-move-all"
               @click="batchMoveOpen = true"
-            >
-              Включить связь «статус ↔ колонка» на всех досках
-            </Button>
+            > {{ t('Включить связь «статус ↔ колонка» на всех досках') }} </Button>
           </div>
         </div>
 
         <!-- Автозакрытие родителя и подзадач — единое правило для карточки и доски (GitLab #334). -->
         <div class="space-y-2 rounded-md border border-border p-3" data-test="bs-cascade-rules">
-          <div class="text-sm font-medium">Автозакрытие подзадач</div>
+          <div class="text-sm font-medium">{{ t('Автозакрытие подзадач') }}</div>
           <label class="flex cursor-pointer items-start gap-2 text-sm">
             <Checkbox
               id="bs-auto-close-parent"
@@ -357,7 +356,7 @@ async function remove(): Promise<void> {
               data-test="bs-auto-close-parent"
               @update:model-value="autoCloseParent = $event === true"
             />
-            <span class="leading-snug">Все подзадачи готовы → закрывать родителя</span>
+            <span class="leading-snug">{{ t('Все подзадачи готовы → закрывать родителя') }}</span>
           </label>
           <label class="flex cursor-pointer items-start gap-2 text-sm">
             <Checkbox
@@ -367,18 +366,15 @@ async function remove(): Promise<void> {
               data-test="bs-auto-close-children"
               @update:model-value="autoCloseChildren = $event === true"
             />
-            <span class="leading-snug">Родитель готов → закрывать подзадачи</span>
+            <span class="leading-snug">{{ t('Родитель готов → закрывать подзадачи') }}</span>
           </label>
-          <p class="text-xs leading-snug text-muted-foreground">
-            Действует одинаково и при смене статуса в карточке, и при перетаскивании на доске.
-            Когда второе правило выключено, закрытие задачи с открытыми подзадачами запрашивает подтверждение.
-          </p>
+          <p class="text-xs leading-snug text-muted-foreground"> {{ t('Действует одинаково и при смене статуса в карточке, и при перетаскивании на доске. Когда второе правило выключено, закрытие задачи с открытыми подзадачами запрашивает подтверждение.') }} </p>
         </div>
 
         <!-- Правила GitLab MR → статус по событию и целевой ветке (GitLab #355). -->
         <div class="space-y-2 rounded-md border border-border p-3" data-test="bs-git-mr-rules">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <span class="text-sm font-medium">Правила GitLab MR → статус</span>
+            <span class="text-sm font-medium">{{ t('Правила GitLab MR → статус') }}</span>
             <Button
               type="button"
               size="sm"
@@ -386,29 +382,20 @@ async function remove(): Promise<void> {
               class="h-auto min-h-7 max-w-full whitespace-normal px-2 py-1 text-left text-xs"
               data-test="bs-git-mr-preset"
               @click="applyPresetMrRules"
-            >
-              Стандартные: staging → На проверке, main → Выполнена
-            </Button>
+            > {{ t('Стандартные: staging → На проверке, main → Выполнена') }} </Button>
           </div>
-          <p class="text-xs leading-snug text-muted-foreground">
-            Статус двигается только вперёд (назад — только руками) и только по закрывающим ссылкам
-            (<code>Fixes</code>/<code>Closes</code>/<code>Закрывает</code> или ключ в ветке). Ссылки <code>ref</code>/<code>см.</code> статус не меняют.
-          </p>
+          <p class="text-xs leading-snug text-muted-foreground"> {{ t('Статус двигается только вперёд (назад — только руками) и только по закрывающим ссылкам (') }}<code>Fixes</code>/<code>Closes</code>/<code>{{ t('Закрывает') }}</code> {{ t('или ключ в ветке). Ссылки') }} <code>ref</code>/<code>{{ t('см.') }}</code> {{ t('статус не меняют.') }} </p>
 
-          <p v-if="gitMrRules === null" class="text-xs text-muted-foreground" data-test="bs-git-mr-default-hint">
-            Используются правила по умолчанию: черновик → «В работе», открыт или влит → «На проверке».
-          </p>
+          <p v-if="gitMrRules === null" class="text-xs text-muted-foreground" data-test="bs-git-mr-default-hint"> {{ t('Используются правила по умолчанию: черновик → «В работе», открыт или влит → «На проверке».') }} </p>
 
           <div v-else class="space-y-2">
             <div v-if="gitMrRules.length" class="grid grid-cols-[7.5rem_1fr_9rem_1.75rem] items-center gap-1.5 text-xs font-medium text-muted-foreground">
-              <span>Событие MR</span>
-              <span>Целевая ветка</span>
-              <span>Статус</span>
-              <span class="sr-only">Удалить</span>
+              <span>{{ t('Событие MR') }}</span>
+              <span>{{ t('Целевая ветка') }}</span>
+              <span>{{ t('Статус') }}</span>
+              <span class="sr-only">{{ t('Удалить') }}</span>
             </div>
-            <p v-else class="text-xs text-muted-foreground">
-              Список правил пуст — события MR не будут менять статус задач на этой доске.
-            </p>
+            <p v-else class="text-xs text-muted-foreground"> {{ t('Список правил пуст — события MR не будут менять статус задач на этой доске.') }} </p>
             <div
               v-for="(rule, idx) in gitMrRules"
               :key="idx"
@@ -416,12 +403,12 @@ async function remove(): Promise<void> {
               data-test="bs-git-mr-row"
             >
               <Select :model-value="rule.event" @update:model-value="(v) => updateRuleEvent(idx, String(v))">
-                <SelectTrigger class="h-8 text-xs" :aria-label="`Событие MR #${idx + 1}`">
+                <SelectTrigger class="h-8 text-xs" :aria-label="t('Событие MR #{v0}', { v0: idx + 1 })">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectItem v-for="opt in GIT_MR_EVENT_OPTIONS" :key="opt.value" :value="opt.value">
-                    {{ opt.label }}
+                    {{ t(opt.label) }}
                   </SelectItem>
                 </SelectContent>
               </Select>
@@ -429,15 +416,15 @@ async function remove(): Promise<void> {
                 :model-value="rule.branch"
                 class="h-8 font-mono text-xs"
                 placeholder="staging, main, release/*, *"
-                :aria-label="`Целевая ветка #${idx + 1}`"
+                :aria-label="t('Целевая ветка #{v0}', { v0: idx + 1 })"
                 @update:model-value="(v) => updateRuleBranch(idx, String(v))"
               />
               <Select :model-value="rule.statusKey ?? NO_STATUS_VALUE" @update:model-value="(v) => updateRuleStatus(idx, String(v))">
-                <SelectTrigger class="h-8 text-xs" :aria-label="`Статус задачи #${idx + 1}`">
+                <SelectTrigger class="h-8 text-xs" :aria-label="t('Статус задачи #{v0}', { v0: idx + 1 })">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem :value="NO_STATUS_VALUE">Без действия</SelectItem>
+                  <SelectItem :value="NO_STATUS_VALUE">{{ t('Без действия') }}</SelectItem>
                   <SelectItem v-for="st in statusOptions" :key="st.key" :value="st.key">
                     {{ st.name }}
                   </SelectItem>
@@ -448,7 +435,7 @@ async function remove(): Promise<void> {
                 variant="ghost"
                 size="icon-xs"
                 class="rounded text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                aria-label="Удалить правило"
+                :aria-label="t('Удалить правило')"
                 data-test="bs-git-mr-remove"
                 @click="removeMrRule(idx)"
               >
@@ -458,9 +445,7 @@ async function remove(): Promise<void> {
           </div>
 
           <div class="flex flex-wrap items-center gap-2 pt-1">
-            <Button type="button" size="sm" variant="ghost" class="h-7 px-2 text-xs" data-test="bs-git-mr-add" @click="addMrRule">
-              + Добавить правило
-            </Button>
+            <Button type="button" size="sm" variant="ghost" class="h-7 px-2 text-xs" data-test="bs-git-mr-add" @click="addMrRule"> {{ t('+ Добавить правило') }} </Button>
             <Button
               v-if="gitMrRules !== null"
               type="button"
@@ -469,9 +454,7 @@ async function remove(): Promise<void> {
               class="h-7 px-2 text-xs text-muted-foreground"
               data-test="bs-git-mr-reset"
               @click="resetMrRules"
-            >
-              Сбросить к умолчаниям
-            </Button>
+            > {{ t('Сбросить к умолчаниям') }} </Button>
           </div>
         </div>
 
@@ -482,13 +465,11 @@ async function remove(): Promise<void> {
         <!-- Удаление доски было только в API: убрать ненужную доску из
              интерфейса было нечем. Задачи при этом остаются в системе —
              исчезает доска, а не работа. -->
-        <Button type="button" variant="ghost" size="default" class="text-destructive hover:text-destructive" :disabled="saving" @click="remove">
-          Удалить доску
-        </Button>
+        <Button type="button" variant="ghost" size="default" class="text-destructive hover:text-destructive" :disabled="saving" @click="remove"> {{ t('Удалить доску') }} </Button>
         <div class="flex flex-wrap gap-2">
-          <Button v-if="inline" type="button" variant="ghost" size="default" :disabled="saving" @click="reset">Вернуть сохранённое</Button>
-          <Button v-else type="button" variant="ghost" size="default" @click="emit('update:open', false)">Отмена</Button>
-          <Button type="button" variant="default" size="default" :disabled="!!problem || saving" data-test="bs-save" @click="save">Сохранить</Button>
+          <Button v-if="inline" type="button" variant="ghost" size="default" :disabled="saving" @click="reset">{{ t('Вернуть сохранённое') }}</Button>
+          <Button v-else type="button" variant="ghost" size="default" @click="emit('update:open', false)">{{ t('Отмена') }}</Button>
+          <Button type="button" variant="default" size="default" :disabled="!!problem || saving" data-test="bs-save" @click="save">{{ t('Сохранить') }}</Button>
         </div>
     </template>
   </SettingsFrame>

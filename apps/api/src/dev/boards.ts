@@ -22,6 +22,7 @@ import {
 import {
   normalizeTaskComponent, normalizeTaskDiscipline, normalizeTaskEnvironment, normalizeTaskSeverity, zonedDateStart,
   withoutEmoji, type TaskDiscipline, type TaskSeverity,
+  t,
 } from '@avateam/shared';
 import { applySprintDue, localDay } from './sprint-due.js';
 import {
@@ -1596,7 +1597,7 @@ export function checkedColumnOrder(
   const unknown = requested.filter((id) => !current.includes(id));
   if (unknown.length > 0) {
     throw Object.assign(
-      new Error(`Колонки нет на этой доске: ${unknown.join(', ')}`), { status: 400 }
+      new Error(t('Колонки нет на этой доске: {v0}', { v0: unknown.join(', ') })), { status: 400 }
     );
   }
   if (new Set(requested).size !== requested.length) {
@@ -1695,7 +1696,7 @@ export async function deleteColumn(
     const decision = deleteDecision({ columnsOnBoard: total, live, trashed, moveTo: moveTo ?? null });
     if (decision.ask) {
       throw Object.assign(
-        new Error(`В колонке ${cardsWord(live)} — укажите, куда перенести`),
+        new Error(t('В колонке {v0} — укажите, куда перенести', { v0: cardsWord(live) })),
         { status: 409 }
       );
     }

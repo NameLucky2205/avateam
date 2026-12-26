@@ -10,7 +10,7 @@ import { can, assertCanEditFields } from '../permissions.js';
 import { notifyMany } from '../notifications.js';
 import { afterTicketCounterparty, syncContactTickets } from '../helpdesk/client.js';
 import { applyTicketDeadline } from '../helpdesk/sla.js';
-import type { RecordCreate, RecordUpdate } from '@avateam/shared';
+import { t, type RecordCreate, type RecordUpdate } from '@avateam/shared';
 import { stripCalcKeys, computeCalcForRecord } from '../calc.js';
 import {
   normalizeDateFields,
@@ -189,7 +189,7 @@ async function createRecordInPermissionContext(rawInput: RecordCreate, actorId: 
     if (toNotify.length && !gitLab?.silent) {
       await notifyMany(
         acc, toNotify, 'assigned',
-        `Вам поставили задачу: «${input.title ?? 'без названия'}»`, recId, c
+        t('Вам поставили задачу: «{title}»', { title: input.title ?? t('без названия') }), recId, c
       );
     }
 
@@ -300,7 +300,7 @@ async function moveRecordInPermissionContext(
       if (!due?.due_at) missing.push('срок');
       if (missing.length) {
         throw Object.assign(
-          new Error(`Чтобы сделать запись задачей, укажите ${missing.join(' и ')}`),
+          new Error(t('Чтобы сделать запись задачей, укажите {v0}', { v0: missing.join(' и ') })),
           { status: 400 }
         );
       }
@@ -399,7 +399,7 @@ async function updateRecordInPermissionContext(
       'SELECT 1 FROM users WHERE id=$1 AND account_id=$2', [patch.authorId, acc]
     )).rowCount;
     if (!known) {
-      throw Object.assign(new Error(`Сотрудник не найден: ${patch.authorId}`), { status: 400 });
+      throw Object.assign(new Error(t('Сотрудник не найден: {v0}', { v0: patch.authorId })), { status: 400 });
     }
   }
 

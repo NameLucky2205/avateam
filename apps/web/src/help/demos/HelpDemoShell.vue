@@ -1,11 +1,12 @@
 <script setup lang="ts">
-// Общая оболочка интерактивного мини-экрана в справке Team ERP:
+// Общая оболочка интерактивного мини-экрана в справке:
 // имитирует фрагмент рабочего интерфейса с демо-данными + живой журнал событий
 // «Что происходит в системе» на каждый клик пользователя.
 
 import { GlassIcon, RefreshCw, Sparkles, type GlassIconName } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
+import { ht } from '../help-i18n';
 
 export type DemoEventTone = 'info' | 'success' | 'warning' | 'danger';
 
@@ -39,7 +40,7 @@ const emit = defineEmits<{ (e: 'reset'): void }>();
 <template>
   <section
     class="overflow-hidden rounded-xl border border-border bg-surface-card shadow-xs"
-    :aria-label="`Интерактивный пример: ${title}`"
+    :aria-label="ht('Интерактивный пример: {title}', { title })"
     data-test="help-interactive-demo"
   >
     <!-- Верхняя панель мини-экрана -->
@@ -49,7 +50,7 @@ const emit = defineEmits<{ (e: 'reset'): void }>();
         <div class="min-w-0">
           <div class="flex flex-wrap items-center gap-1.5">
             <span class="truncate text-xs font-semibold text-foreground">{{ title }}</span>
-            <Badge variant="soft-info" class="text-[10px]">Интерактивный пример</Badge>
+            <Badge variant="soft-info" class="text-[10px]">{{ ht('Интерактивный пример') }}</Badge>
           </div>
           <p class="truncate text-[11px] text-muted-foreground">{{ subtitle }}</p>
         </div>
@@ -64,7 +65,7 @@ const emit = defineEmits<{ (e: 'reset'): void }>();
         @click="emit('reset')"
       >
         <RefreshCw class="size-3" />
-        Сбросить
+        {{ ht('Сбросить') }}
       </Button>
     </div>
 
@@ -78,10 +79,10 @@ const emit = defineEmits<{ (e: 'reset'): void }>();
       <div class="mb-1.5 flex items-center justify-between gap-2">
         <span class="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
           <Sparkles class="size-3.5 text-text-accent" aria-hidden="true" />
-          Что происходит в Team ERP
+          {{ ht('Что происходит в Team ERP') }}
         </span>
         <span v-if="events.length" class="text-[11px] tabular-nums text-muted-foreground">
-          Событий: {{ events.length }}
+          {{ ht('Событий: {count}', { count: events.length }) }}
         </span>
       </div>
 

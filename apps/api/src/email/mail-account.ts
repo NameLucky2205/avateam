@@ -11,6 +11,7 @@ import { assertPublicHost } from '../security/outbound-http.js';
 import { verifySmtp } from './provider.js';
 import { verifyImap } from './imap-ingest.js';
 import { describeImapError } from './imap-error.js';
+import { t } from '@avateam/shared';
 
 export interface MailboxViewer {
   userId: number;
@@ -440,7 +441,7 @@ async function testOAuthMailbox(input: MailboxInput, id: number, saved: SavedMai
     try {
       await graphAccessTokenFor(id);
     } catch (e) {
-      throw Object.assign(new Error(`Отправка: ${(e as Error).message}`), { status: 400 });
+      throw Object.assign(new Error(t('Отправка: {v0}', { v0: (e as Error).message })), { status: 400 });
     }
   }
   return { ok: true };

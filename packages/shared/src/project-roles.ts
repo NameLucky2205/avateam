@@ -1,3 +1,5 @@
+import { i18n, t } from './i18n/core.js';
+
 /**
  * Роли участника в проекте (GitLab #397) — один перечень для сервера и экранов.
  *
@@ -7,12 +9,12 @@
  * 0331: новый ключ добавляют в обоих местах (сверяет тест dev/project-roles.test.ts).
  */
 export const PROJECT_ROLES = [
-  { key: 'developer', label: 'Разработчик' },
-  { key: 'team_lead', label: 'Тимлид' },
+  { key: 'developer', label: i18n('Разработчик') },
+  { key: 'team_lead', label: i18n('Тимлид') },
   { key: 'devops', label: 'DevOps' },
-  { key: 'designer', label: 'Дизайнер' },
+  { key: 'designer', label: i18n('Дизайнер') },
   { key: 'qa', label: 'QA' },
-  { key: 'product_manager', label: 'Менеджер продукта' },
+  { key: 'product_manager', label: i18n('Менеджер продукта') },
   { key: 'cto', label: 'CTO' },
 ] as const;
 
@@ -23,7 +25,7 @@ export function isProjectRole(value: unknown): value is ProjectRole {
 }
 
 export function projectRoleLabel(role: ProjectRole): string {
-  return PROJECT_ROLES.find((item) => item.key === role)!.label;
+  return t(PROJECT_ROLES.find((item) => item.key === role)!.label);
 }
 
 /** Роли без повторов и в порядке перечня; незнакомые значения отбрасываются. */

@@ -3,7 +3,7 @@ import { ref } from 'vue';
 import { api, type IntakeItem } from '../api';
 import { toast } from '@/components/ui/sonner';
 import { confirmAction } from '@/lib/action-help';
-import { plural } from './intake-rows';
+import { t, tp } from '@/i18n';
 
 export function useIntakeRestore(opts: {
   keyOf: (item: IntakeItem) => string;
@@ -20,31 +20,31 @@ export function useIntakeRestore(opts: {
     const failed: string[] = [];
     try {
       const n = list.length;
-      if (n > 1 && !(await confirmAction(`Вернуть в «Разбор» ${n} ${plural(n, 'задачу', 'задачи', 'задач')}?`, {
-        effect: 'Задачи снова будут ждать разбора с прежним статусом. Те, что ERP закрыла в GitLab, откроются и там, если есть доступ.',
-        scope: 'Только эти задачи. Авторы получат уведомление, причины останутся в истории.',
-        undo: 'Отклоните задачи ещё раз из «Разбора».',
-      }, { confirmLabel: 'Вернуть' }))) return;
+      if (n > 1 && !(await confirmAction(t('Вернуть в «Разбор» {v0} {v1}?', { v0: n, v1: tp(n, ['задачу', 'задачи', 'задач'], ['task', 'tasks']) }), {
+        effect: t('Задачи снова будут ждать разбора с прежним статусом. Те, что ERP закрыла в GitLab, откроются и там, если есть доступ.'),
+        scope: t('Только эти задачи. Авторы получат уведомление, причины останутся в истории.'),
+        undo: t('Отклоните задачи ещё раз из «Разбора».'),
+      }, { confirmLabel: t('Вернуть') }))) return;
       for (const item of list) {
         try {
           const res = await api.devIntake.restore(item.id);
           done += 1;
           if (res.gitlabSync && !res.gitlabSync.synced) gitlabFailed.push(res.gitlabSync.note);
         } catch (e) {
-          failed.push(`${opts.keyOf(item)}: ${e instanceof Error ? e.message : 'ошибка'}`);
+          failed.push(`${opts.keyOf(item)}: ${e instanceof Error ? e.message : t('ошибка')}`);
         }
       }
       if (done > 0) {
         toast.success(n === 1
-          ? `Задача ${opts.keyOf(list[0]!)} снова в «Разборе»`
-          : `Возвращено в «Разбор»: ${done} ${plural(done, 'задача', 'задачи', 'задач')}`);
+          ? t('Задача {v0} снова в «Разборе»', { v0: opts.keyOf(list[0]!) })
+          : t('Возвращено в «Разбор»: {v0} {v1}', { v0: done, v1: tp(done, ['задача', 'задачи', 'задач'], ['task', 'tasks']) }));
       }
       if (gitlabFailed.length > 0) {
         toast.info(gitlabFailed.length === 1
-          ? `В GitLab задача не открыта: ${gitlabFailed[0]}`
-          : `В GitLab не открыто: ${gitlabFailed.length}. ${gitlabFailed[0]}`);
+          ? t('В GitLab задача не открыта: {v0}', { v0: gitlabFailed[0] })
+          : t('В GitLab не открыто: {v0}. {v1}', { v0: gitlabFailed.length, v1: gitlabFailed[0] }));
       }
-      if (failed.length > 0) toast.error(`Не удалось вернуть ${failed.length}: ${failed.slice(0, 3).join('; ')}`);
+      if (failed.length > 0) toast.error(t('Не удалось вернуть {v0}: {v1}', { v0: failed.length, v1: failed.slice(0, 3).join('; ') }));
       if (done > 0) await opts.changed();
     } finally {
       restoring.value = false;

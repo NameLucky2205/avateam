@@ -13,6 +13,7 @@ import {
 import { X } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { type SheetVariants, sheetVariants } from '.';
+import { t } from '@/i18n';
 
 // side — сторона, с которой выезжает панель (по умолчанию 'right').
 // description — скрытое описание для скринридеров (убирает a11y-warning reka,
@@ -51,14 +52,14 @@ const forwarded = useForwardPropsEmits(delegated, emits);
       )"
     />
     <DialogContent v-bind="forwarded" :class="cn(sheetVariants({ side: props.side }), props.class)">
-      <DialogDescription class="sr-only">{{ props.description ?? 'Боковая панель' }}</DialogDescription>
+      <DialogDescription class="sr-only">{{ props.description ?? t('Боковая панель') }}</DialogDescription>
       <slot />
       <DialogClose
         v-if="props.showClose"
         class="absolute right-3.5 top-3.5 rounded-lg p-1.5 text-muted-foreground transition-colors motion-hover hover:bg-muted hover:text-foreground outline-none focus-visible:focus-ring disabled:pointer-events-none cursor-pointer"
       >
         <X class="size-4" />
-        <span class="sr-only">Закрыть</span>
+        <span class="sr-only">{{ t('Закрыть') }}</span>
       </DialogClose>
     </DialogContent>
   </DialogPortal>

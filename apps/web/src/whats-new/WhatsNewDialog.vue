@@ -13,6 +13,7 @@ import WhatsNewSections from './WhatsNewSections.vue';
 import { useWhatsNew } from './use-whats-new';
 import { countLine, headline } from './whats-new-view';
 import { activeHoliday, holidayDialogOpen } from '../holidays/state';
+import { t } from '@/i18n';
 
 const emit = defineEmits<{ (e: 'about'): void; (e: 'help'): void }>();
 const wn = useWhatsNew();
@@ -33,26 +34,23 @@ function onOpenChange(value: boolean): void {
   <Dialog :open="wn.open.value" @update:open="onOpenChange">
     <DialogContent class="flex max-h-[85vh] flex-col sm:max-w-xl">
       <DialogHeader>
-        <DialogTitle>Что нового</DialogTitle>
+        <DialogTitle>{{ t('Что нового') }}</DialogTitle>
         <DialogDescription>{{ description }}</DialogDescription>
       </DialogHeader>
 
       <div v-if="wn.state.value" class="min-h-0 flex-1 overflow-y-auto pr-1">
         <WhatsNewSections v-if="wn.state.value.entries.length" :entries="wn.state.value.entries" />
-        <p v-else class="text-sm text-muted-foreground">
-          В неё вошли изменения, которые вы уже видели. Весь состав — в «Все версии».
-        </p>
+        <p v-else class="text-sm text-muted-foreground"> {{ t('В неё вошли изменения, которые вы уже видели. Весь состав — в «Все версии».') }} </p>
       </div>
 
       <DialogFooter class="gap-2 sm:justify-between">
         <div class="flex flex-wrap items-center gap-1.5">
-          <Button type="button" variant="ghost" size="sm" @click="emit('about')">Все версии</Button>
-          <Button type="button" variant="ghost" size="sm" @click="emit('help')">Справка (F1)</Button>
+          <Button type="button" variant="ghost" size="sm" @click="emit('about')">{{ t('Все версии') }}</Button>
+          <Button type="button" variant="ghost" size="sm" @click="emit('help')">{{ t('Справка (F1)') }}</Button>
         </div>
         <Button v-if="activeHoliday" type="button" variant="outline" size="sm" @click="wn.close(); holidayDialogOpen = true">
-          <span aria-hidden="true">{{ activeHoliday.icon }}</span> Настроить оформление
-        </Button>
-        <Button type="button" variant="default" size="sm" @click="wn.close()">Понятно</Button>
+          <span aria-hidden="true">{{ activeHoliday.icon }}</span> {{ t('Настроить оформление') }} </Button>
+        <Button type="button" variant="default" size="sm" @click="wn.close()">{{ t('Понятно') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

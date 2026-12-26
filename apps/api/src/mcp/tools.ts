@@ -39,6 +39,7 @@ import {
 import {
   normalizeTaskComponent, normalizeTaskDiscipline, normalizeTaskEnvironment, normalizeTaskSeverity, TASK_DISCIPLINES,
   recordCreateSchema, recordUpdateSchema, TASK_RETURN_REASON_KEYS, TASK_SEVERITIES, isTaskReturnReason,
+  t as tr,
 } from '@avateam/shared';
 
 // Разбор аргументов и типы инструмента живут в ./args.ts — там же, откуда их
@@ -61,7 +62,7 @@ function requireMinutes(obj: Record<string, unknown>, field: string): number {
   const raw = obj[field];
   const n = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
   if (!Number.isInteger(n) || n <= 0 || n > MAX_MINUTES) {
-    throw new InvalidToolArgs(`Поле "${field}" должно быть целым числом минут от 1 до ${MAX_MINUTES}`);
+    throw new InvalidToolArgs(tr('Поле "{v0}" должно быть целым числом минут от 1 до {v1}', { v0: field, v1: MAX_MINUTES }));
   }
   return n;
 }
@@ -154,11 +155,11 @@ function mergeTaskMetaIntoData(
       if (opts.allowNull) out.severity = null;
       else delete out.severity;
     } else if (typeof rawSev !== 'string') {
-      throw new InvalidToolArgs(`Поле "severity" должно быть строкой: ${TASK_SEVERITIES.join(', ')}`);
+      throw new InvalidToolArgs(tr('Поле "severity" должно быть строкой: {v0}', { v0: TASK_SEVERITIES.join(', ') }));
     } else {
       const normalized = normalizeTaskSeverity(rawSev);
       if (!normalized) {
-        throw new InvalidToolArgs(`Поле "severity" должно быть одним из: ${TASK_SEVERITIES.join(', ')}`);
+        throw new InvalidToolArgs(tr('Поле "severity" должно быть одним из: {v0}', { v0: TASK_SEVERITIES.join(', ') }));
       }
       out.severity = normalized;
     }
@@ -199,7 +200,7 @@ function mergeTaskMetaIntoData(
     } else {
       const normalized = normalizeTaskDiscipline(rawDisc);
       if (!normalized) {
-        throw new InvalidToolArgs(`Поле "discipline" должно быть одним из: ${TASK_DISCIPLINES.join(', ')}`);
+        throw new InvalidToolArgs(tr('Поле "discipline" должно быть одним из: {v0}', { v0: TASK_DISCIPLINES.join(', ') }));
       }
       out.discipline = normalized;
     }
@@ -290,7 +291,7 @@ export const tools: McpTool[] = [
       const obj = asObject(args);
       const due = requireString(obj, 'due');
       if (!(MY_TASKS_DUE as readonly string[]).includes(due)) {
-        throw new InvalidToolArgs(`Поле "due" — одно из: ${MY_TASKS_DUE.join(', ')}`);
+        throw new InvalidToolArgs(tr('Поле "due" — одно из: {v0}', { v0: MY_TASKS_DUE.join(', ') }));
       }
       const limit = optionalLimit(obj, 'limit', DEFAULT_LIST_LIMIT, MAX_LIST_LIMIT);
       return listMyTasks(viewer, { due: due as MyTasksDue, limit });
@@ -770,7 +771,7 @@ export const tools: McpTool[] = [
       const dryRun = optionalBoolean(obj, 'dry_run') ?? false;
       const rawReason = optionalString(obj, 'returnReason');
       if (rawReason !== undefined && !isTaskReturnReason(rawReason)) {
-        throw new InvalidToolArgs(`Поле "returnReason" — одно из: ${TASK_RETURN_REASON_KEYS.join(', ')}`);
+        throw new InvalidToolArgs(tr('Поле "returnReason" — одно из: {v0}', { v0: TASK_RETURN_REASON_KEYS.join(', ') }));
       }
       const returnNote = optionalString(obj, 'returnNote');
       const record = await requireEditableRecord(recordId, viewer);

@@ -9,7 +9,7 @@
 // Загрузка карточек, права на поля и пояс аккаунта — забота вызывающего:
 // сюда приходят уже разрешённые к показу данные и даты в виде YYYY-MM-DD.
 
-import { TEMPLATE_FIELDS, templateFieldByKey } from '@avateam/shared';
+import { TEMPLATE_FIELDS, templateFieldByKey, t } from '@avateam/shared';
 import type { TemplateTag } from './fields.js';
 import {
   amountFull, amountInWords, formatDate, formatDateQuoted, formatDateText, formatMoney, toCents, vatText,
@@ -168,7 +168,7 @@ export function templateFieldValues(source: TemplateSource): FieldValues {
   ]);
   // Поле каталога без правила — ошибка разработчика; пусть видна сразу, а не пустотой в договоре.
   for (const field of TEMPLATE_FIELDS) {
-    if (!entries.has(field.key)) throw new Error(`Нет правила значения для поля ${field.key}`);
+    if (!entries.has(field.key)) throw new Error(t('Нет правила значения для поля {v0}', { v0: field.key }));
   }
   return entries;
 }

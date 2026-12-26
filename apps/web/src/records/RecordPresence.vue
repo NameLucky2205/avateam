@@ -10,6 +10,7 @@ import { formatDateTime } from './record-detail';
 import { RECORD_PRESENCE_TTL, useRecordPresence } from './use-record-presence';
 import { useRecordVisits } from './use-record-visits';
 import type { RecordVisit } from './record-presence-api';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   recordId: number;
@@ -35,7 +36,7 @@ const names = computed(() => people.value.map((v) => person(v.name, v.userId)).j
 function active(visit: RecordVisit) {
   return visit.active && !visit.leftAt && now.value + serverOffset.value < new Date(visit.lastSeenAt).getTime() + RECORD_PRESENCE_TTL;
 }
-function person(name: string, userId: number) { return `${name}${userId === currentUser.value?.id ? ' (вы)' : ''}`; }
+function person(name: string, userId: number) { return `${name}${userId === currentUser.value?.id ? t(' (вы)') : ''}`; }
 </script>
 
 <template>
@@ -44,26 +45,26 @@ function person(name: string, userId: number) { return `${name}${userId === curr
     :class="compact ? 'gap-x-2 overflow-hidden' : 'flex-wrap gap-x-3 gap-y-2'"
     data-record-presence
   >
-    <div v-if="people.length" class="flex min-w-0 items-center gap-2" :title="names" aria-label="Сейчас смотрят запись">
+    <div v-if="people.length" class="flex min-w-0 items-center gap-2" :title="names" :aria-label="t('Сейчас смотрят запись')">
       <div class="flex shrink-0 items-center -space-x-1.5">
-        <span v-for="viewer in shown" :key="viewer.userId" class="relative inline-flex shrink-0" :title="`${person(viewer.name, viewer.userId)} — сейчас смотрит запись`">
+        <span v-for="viewer in shown" :key="viewer.userId" class="relative inline-flex shrink-0" :title="t('{v0} — сейчас смотрит запись', { v0: person(viewer.name, viewer.userId) })">
           <UserAvatar class="border-2 border-card text-[10px]" :class="compact ? 'size-6' : 'size-7'" :user-id="viewer.userId" :name="viewer.name" :avatar-url="viewer.avatarUrl" :avatar-version="viewer.avatarVersion" />
           <span class="presence-lamp motion-presence absolute bottom-0 right-0 size-2 rounded-full border border-card bg-green-500" aria-hidden="true" />
-          <span class="sr-only">{{ person(viewer.name, viewer.userId) }} сейчас смотрит запись</span>
+          <span class="sr-only">{{ person(viewer.name, viewer.userId) }} {{ t('сейчас смотрит запись') }}</span>
         </span>
       </div>
       <!-- В плотном виде подпись короче; полная остаётся подсказкой при наведении. -->
       <span
         class="min-w-0 truncate text-muted-foreground"
-        :title="compact ? (onlySelf ? 'Сейчас смотрите только вы' : `Сейчас смотрят: ${people.length}`) : undefined"
+        :title="compact ? (onlySelf ? t('Сейчас смотрите только вы') : t('Сейчас смотрят: {v0}', { v0: people.length })) : undefined"
       >{{ compact
-        ? (onlySelf ? 'смотрите вы' : `смотрят: ${people.length}`)
-        : (onlySelf ? 'Сейчас смотрите только вы' : `Сейчас смотрят: ${people.length}`) }}</span>
+        ? (onlySelf ? t('смотрите вы') : t('смотрят: {v0}', { v0: people.length }))
+        : (onlySelf ? t('Сейчас смотрите только вы') : t('Сейчас смотрят: {v0}', { v0: people.length })) }}</span>
       <span v-if="people.length > shown.length" class="shrink-0 text-muted-foreground">+{{ people.length - shown.length }}</span>
     </div>
     <span v-else-if="!error" class="truncate text-muted-foreground">{{ ready
-      ? (compact ? 'никто не смотрит' : 'Сейчас никто не смотрит запись')
-      : (compact ? 'проверяем…' : 'Проверяем присутствие…') }}</span>
+      ? (compact ? t('никто не смотрит') : t('Сейчас никто не смотрит запись'))
+      : (compact ? t('проверяем…') : t('Проверяем присутствие…')) }}</span>
     <span v-if="error" class="flex min-w-0 items-center gap-2 text-muted-foreground" role="status" :title="error">
       <span class="truncate">{{ error }}</span>
       <Button
@@ -72,20 +73,19 @@ function person(name: string, userId: number) { return `${name}${userId === curr
         size="xs"
         class="h-auto shrink-0 p-0 text-xs font-normal text-muted-foreground underline underline-offset-2 hover:text-foreground"
         @click="refresh"
-      >Повторить</Button>
+      >{{ t('Повторить') }}</Button>
     </span>
     <Button v-if="!compact" type="button" variant="ghost" size="sm" class="ml-auto h-7 gap-1.5 px-2 text-xs text-muted-foreground" @click="open = true">
-      <History class="size-3.5" aria-hidden="true" /> История посещений
-    </Button>
+      <History class="size-3.5" aria-hidden="true" /> {{ t('История посещений') }} </Button>
     <Dialog v-model:open="open">
       <DialogContent class="flex max-h-[85dvh] max-w-lg flex-col">
         <DialogHeader>
-          <DialogTitle>История посещений</DialogTitle>
-          <DialogDescription>Кто и когда смотрел эту запись. Зелёный индикатор — запись открыта сейчас.</DialogDescription>
+          <DialogTitle>{{ t('История посещений') }}</DialogTitle>
+          <DialogDescription>{{ t('Кто и когда смотрел эту запись. Зелёный индикатор — запись открыта сейчас.') }}</DialogDescription>
         </DialogHeader>
         <div class="flex items-center justify-between gap-2 text-xs text-muted-foreground">
-          <span>Последние посещения сверху</span>
-          <Button type="button" variant="ghost" size="sm" class="h-7 text-xs" :disabled="loading" @click="load()">Обновить</Button>
+          <span>{{ t('Последние посещения сверху') }}</span>
+          <Button type="button" variant="ghost" size="sm" class="h-7 text-xs" :disabled="loading" @click="load()">{{ t('Обновить') }}</Button>
         </div>
         <div class="min-h-0 overflow-y-auto" aria-live="polite" :aria-busy="loading">
           <Banner v-if="historyError" tone="danger">
@@ -98,11 +98,11 @@ function person(name: string, userId: number) { return `${name}${userId === curr
                 class="h-auto p-0 text-current underline underline-offset-2"
                 :disabled="loading"
                 @click="retry"
-              >Повторить</Button>
+              >{{ t('Повторить') }}</Button>
             </template>
           </Banner>
-          <p v-if="loading && !items.length" class="py-6 text-center text-sm text-muted-foreground">Загружаем посещения…</p>
-          <p v-else-if="!items.length && !historyError" class="py-6 text-center text-sm text-muted-foreground">Посещений пока нет</p>
+          <p v-if="loading && !items.length" class="py-6 text-center text-sm text-muted-foreground">{{ t('Загружаем посещения…') }}</p>
+          <p v-else-if="!items.length && !historyError" class="py-6 text-center text-sm text-muted-foreground">{{ t('Посещений пока нет') }}</p>
           <ol v-if="items.length" class="divide-y">
             <li v-for="visit in items" :key="visit.id" class="flex gap-3 py-3">
               <span class="relative mt-0.5 h-fit shrink-0">
@@ -111,15 +111,15 @@ function person(name: string, userId: number) { return `${name}${userId === curr
               </span>
               <div class="min-w-0 flex-1 space-y-1">
                 <p class="break-words text-sm font-medium">{{ person(visit.name, visit.userId) }}</p>
-                <p class="text-xs text-muted-foreground">Вход: <time :datetime="visit.enteredAt">{{ formatDateTime(visit.enteredAt) }}</time></p>
-                <p v-if="active(visit)" class="text-xs text-green-700 dark:text-green-400">Сейчас смотрит запись</p>
-                <p v-else-if="visit.leftAt" class="text-xs text-muted-foreground">Выход: <time :datetime="visit.leftAt">{{ formatDateTime(visit.leftAt) }}</time></p>
-                <p v-else class="text-xs text-muted-foreground">Последний сигнал: <time :datetime="visit.lastSeenAt">{{ formatDateTime(visit.lastSeenAt) }}</time></p>
+                <p class="text-xs text-muted-foreground">{{ t('Вход:') }} <time :datetime="visit.enteredAt">{{ formatDateTime(visit.enteredAt) }}</time></p>
+                <p v-if="active(visit)" class="text-xs text-green-700 dark:text-green-400">{{ t('Сейчас смотрит запись') }}</p>
+                <p v-else-if="visit.leftAt" class="text-xs text-muted-foreground">{{ t('Выход:') }} <time :datetime="visit.leftAt">{{ formatDateTime(visit.leftAt) }}</time></p>
+                <p v-else class="text-xs text-muted-foreground">{{ t('Последний сигнал:') }} <time :datetime="visit.lastSeenAt">{{ formatDateTime(visit.lastSeenAt) }}</time></p>
               </div>
             </li>
           </ol>
           <Button v-if="nextCursor" type="button" variant="outline" size="sm" class="mt-3 w-full" :disabled="loading" @click="load(true)">
-            {{ loading ? 'Загружаем…' : 'Показать более ранние' }}
+            {{ loading ? t('Загружаем…') : t('Показать более ранние') }}
           </Button>
         </div>
       </DialogContent>

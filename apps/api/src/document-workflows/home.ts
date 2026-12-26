@@ -5,6 +5,7 @@ import {
   type DocumentWorkflowKind, type WorkflowHome, type WorkflowHomeCase, type WorkflowHomeInvoice, type WorkflowHomeParty, type WorkflowStage,
 } from '@avateam/shared';
 import type { QueryResultRow } from 'pg';
+import { defaultServerCurrency } from '../client-locale.js';
 import { pool } from '../db.js';
 import { recordReadScopeSql, type Viewer } from '../records.js';
 import { hiddenProjectRecordIds } from '../dev/project-access.js';
@@ -196,13 +197,14 @@ async function listCases(viewer: Viewer, scopeKind: 'mine' | 'all', scope: ReadS
   const rankingColumns = limit == null ? '' : `,
         row_number() OVER (PARTITION BY ot.key ORDER BY r.updated_at DESC,r.id DESC) AS n,
         count(*) OVER (PARTITION BY ot.key) AS total`;
+  const defaultCurrParam = params.push(defaultServerCurrency());
   return (await pool.query(`WITH listed AS (
       SELECT r.id,ot.key AS kind,r.object_type_id,r.title,r.created_at,r.updated_at,r.counterparty_id,
         CASE WHEN ot.key='contract' THEN NULLIF(r.data->>'kind','') END AS contract_kind,
         NULLIF(btrim(r.data->>'number'),'') AS contract_number,
         r.data->'amount' AS field_amount,
         s.key AS stage,s.name AS stage_name,s.color AS stage_color,COALESCE(s.active,true) AS stage_active,
-        w.amount,COALESCE(w.currency,'RUB') AS currency,to_char(w.planned_due_at,'YYYY-MM-DD') AS planned_due_at${rankingColumns}
+        w.amount,COALESCE(w.currency,$${defaultCurrParam}::text) AS currency,to_char(w.planned_due_at,'YYYY-MM-DD') AS planned_due_at${rankingColumns}
       FROM records r JOIN object_types ot ON ot.id=r.object_type_id
       LEFT JOIN statuses s ON s.id=r.status_id
       LEFT JOIN document_workflow_cases w ON w.record_id=r.id

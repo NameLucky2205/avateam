@@ -4,7 +4,7 @@ import type { CodeBranch, CodeBuild, CodeDeployment, CodeMr, CodePath, CodeStage
 import { pipelineTone, type GitTone } from './board-git';
 import type { DevTone } from './dev-tones';
 import { dayWithYear } from './dev-dates';
-import { plural } from './intake-rows';
+import { i18n, intlLocale, t as tr, tp } from '@/i18n';
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
@@ -22,25 +22,25 @@ const passed = (iso: string, now: number): number => Math.max(0, now - Date.pars
 /** Сколько времени прошло: «12 мин», «5 ч», «3 дня». */
 export function elapsed(iso: string, now: number): string {
   const ms = passed(iso, now);
-  if (ms < MINUTE) return 'только что';
-  if (ms < HOUR) return `${Math.floor(ms / MINUTE)} мин`;
-  if (ms < DAY) return `${Math.floor(ms / HOUR)} ч`;
+  if (ms < MINUTE) return tr('только что');
+  if (ms < HOUR) return tr('{v0} мин', { v0: Math.floor(ms / MINUTE) });
+  if (ms < DAY) return tr('{v0} ч', { v0: Math.floor(ms / HOUR) });
   const days = Math.floor(ms / DAY);
-  return `${days} ${plural(days, 'день', 'дня', 'дней')}`;
+  return `${days} ${tp(days, ['день', 'дня', 'дней'], ['day', 'days'])}`;
 }
 
 /** Средний срок из часов; null — считать не из чего. */
 export function spanLabel(hours: number | null): string {
-  if (hours === null) return 'нет данных';
-  if (hours < 1) return `${Math.max(1, Math.round(hours * 60))} мин`;
-  if (hours < 48) return `${hours.toLocaleString('ru-RU', { maximumFractionDigits: hours < 10 ? 1 : 0 })} ч`;
-  return `${(hours / 24).toLocaleString('ru-RU', { maximumFractionDigits: 1 })} дн.`;
+  if (hours === null) return tr('нет данных');
+  if (hours < 1) return tr('{v0} мин', { v0: Math.max(1, Math.round(hours * 60)) });
+  if (hours < 48) return tr('{v0} ч', { v0: hours.toLocaleString(intlLocale(), { maximumFractionDigits: hours < 10 ? 1 : 0 }) });
+  return tr('{v0} дн.', { v0: (hours / 24).toLocaleString(intlLocale(), { maximumFractionDigits: 1 }) });
 }
 
 /** Точное время — в подсказку к «3 дня». */
 export function moment(iso: string): string {
   const d = new Date(iso);
-  return `${dayWithYear(iso)}, ${d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
+  return `${dayWithYear(iso)}, ${d.toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })}`;
 }
 
 export interface Pill { label: string; tone: GitTone }
@@ -66,55 +66,57 @@ const join = (...parts: Array<string | null | false | undefined>): string => par
 /** Имя репозитория нужно, только когда их несколько. */
 const repoName = (p: CodePath, repoId: number): string | null =>
   (p.repos.length > 1 ? p.repos.find((r) => r.id === repoId)?.name ?? null : null);
-const NO_TASK: Pill = { label: 'нет задачи', tone: 'wait' };
+const NO_TASK_LABEL = i18n('нет задачи');
+const noTaskPill = (): Pill => ({ label: tr(NO_TASK_LABEL), tone: 'wait' });
 
 export function branchRow(b: CodeBranch, p: CodePath, tasks: Tasks, now: number): PathRow {
   const stale = passed(b.lastPushAt, now) >= BRANCH_STALE_MS;
-  const commits = `${b.moreCommits ? 'не меньше ' : ''}${b.commits} ${b.moreCommits ? 'коммитов' : plural(b.commits, 'коммит', 'коммита', 'коммитов')}`;
+  const commits = `${b.moreCommits ? tr('не меньше ') : ''}${b.commits} ${b.moreCommits ? tr('коммитов') : tp(b.commits, ['коммит', 'коммита', 'коммитов'], ['commit', 'commits'])}`;
   return {
     key: `b${b.repoId}:${b.name}`, title: b.name, href: b.url, tasks: pick(b.taskIds, tasks),
     note: join(repoName(p, b.repoId), commits, b.author),
-    time: elapsed(b.lastPushAt, now), timeTitle: `Последний push ${moment(b.lastPushAt)}. В работе с ${moment(b.since)}`,
-    pill: b.orphan ? NO_TASK : stale ? { label: 'давно без правок', tone: 'wait' } : null,
+    time: elapsed(b.lastPushAt, now), timeTitle: tr('Последний push {v0}. В работе с {v1}', { v0: moment(b.lastPushAt), v1: moment(b.since) }),
+    pill: b.orphan ? noTaskPill() : stale ? { label: tr('давно без правок'), tone: 'wait' } : null,
     bind: b.orphan ? b.head : null,
   };
 }
 
 export function mrRow(m: CodeMr, p: CodePath, tasks: Tasks, now: number): PathRow {
   const late = m.state === 'opened' && passed(m.since, now) >= REVIEW_LATE_MS;
-  const pill: Pill | null = m.state === 'merged' ? (m.orphan && !m.release ? NO_TASK : null)
-    : m.build?.status === 'failed' ? { label: 'сборка упала', tone: 'bad' }
-      : late ? { label: 'ждёт слишком долго', tone: 'bad' }
-        : m.orphan && !m.release ? NO_TASK
-          : m.state === 'draft' ? { label: 'черновик', tone: 'muted' }
-            : { label: 'ждёт ревью', tone: 'info' };
+  const pill: Pill | null = m.state === 'merged' ? (m.orphan && !m.release ? noTaskPill() : null)
+    : m.build?.status === 'failed' ? { label: tr('сборка упала'), tone: 'bad' }
+      : late ? { label: tr('ждёт слишком долго'), tone: 'bad' }
+        : m.orphan && !m.release ? noTaskPill()
+          : m.state === 'draft' ? { label: tr('черновик'), tone: 'muted' }
+            : { label: tr('ждёт ревью'), tone: 'info' };
   return {
     key: `m${m.repoId}:${m.iid}`, title: `!${m.iid} ${m.title}`, href: m.url, tasks: pick(m.taskIds, tasks),
     note: join(
-      repoName(p, m.repoId), m.release && 'выпуск', m.orphan && !m.release && 'без задачи', `${m.source} → ${m.target}`, m.author,
-      m.state !== 'merged' && m.reviewers.length > 0 && `ревью: ${m.reviewers.join(', ')}`),
+      repoName(p, m.repoId), m.release && tr('выпуск'), m.orphan && !m.release && tr('без задачи'), `${m.source} → ${m.target}`, m.author,
+      m.state !== 'merged' && m.reviewers.length > 0 && tr('ревью: {v0}', { v0: m.reviewers.join(', ') })),
     time: elapsed(m.since, now),
-    timeTitle: `${m.state === 'merged' ? 'Влит' : m.state === 'draft' ? 'Черновик с' : 'На ревью с'} ${moment(m.since)}`,
+    timeTitle: `${m.state === 'merged' ? tr('Влит') : m.state === 'draft' ? tr('Черновик с') : tr('На ревью с')} ${moment(m.since)}`,
     pill, bind: m.orphan && !m.release ? m.head : null,
   };
 }
 
 const BUILD_LABEL: Record<string, string> = {
-  running: 'идёт', failed: 'упала', pending: 'ждёт раннера', created: 'ждёт раннера', preparing: 'готовится', waiting_for_resource: 'ждёт очереди',
+  running: i18n('идёт'), failed: i18n('упала'), pending: i18n('ждёт раннера'), created: i18n('ждёт раннера'), preparing: i18n('готовится'), waiting_for_resource: i18n('ждёт очереди'),
 };
 const waitsRunner = (b: CodeBuild): boolean => !b.lost && ['created', 'pending', 'waiting_for_resource', 'preparing'].includes(b.status);
 const runs = (b: CodeBuild): boolean => !b.lost && b.status === 'running';
 
 export function buildRow(b: CodeBuild, p: CodePath, tasks: Tasks, now: number): PathRow {
   const stuck = waitsRunner(b) && passed(b.since, now) >= QUEUE_LATE_MS;
-  const jobs = b.jobs.map((j) => (j.runner ? `${j.name} на ${j.runner}` : `${j.name} ждёт раннера`)).join(', ');
+  const jobs = b.jobs.map((j) => (j.runner ? tr('{v0} на {v1}', { v0: j.name, v1: j.runner }) : tr('{v0} ждёт раннера', { v0: j.name }))).join(', ');
+  const buildStatusLabel = BUILD_LABEL[b.status];
   return {
-    key: `p${b.repoId}:${b.id}`, title: b.mrIid === null ? b.ref : `Сборка !${b.mrIid}`, href: b.url, tasks: pick(b.taskIds, tasks),
-    note: join(repoName(p, b.repoId), `№ ${b.id}`, jobs, b.orphan && 'без задачи'),
-    time: elapsed(b.since, now), timeTitle: `${b.status === 'failed' ? 'Упала' : 'Создана'} ${moment(b.since)}`,
-    pill: b.lost ? { label: 'итог не пришёл', tone: 'muted' }
-      : stuck ? { label: 'очередь стоит', tone: 'bad' }
-        : { label: BUILD_LABEL[b.status] ?? b.status, tone: pipelineTone(b.status) },
+    key: `p${b.repoId}:${b.id}`, title: b.mrIid === null ? b.ref : tr('Сборка !{v0}', { v0: b.mrIid }), href: b.url, tasks: pick(b.taskIds, tasks),
+    note: join(repoName(p, b.repoId), `№ ${b.id}`, jobs, b.orphan && tr('без задачи')),
+    time: elapsed(b.since, now), timeTitle: `${b.status === 'failed' ? tr('Упала') : tr('Создана')} ${moment(b.since)}`,
+    pill: b.lost ? { label: tr('итог не пришёл'), tone: 'muted' }
+      : stuck ? { label: tr('очередь стоит'), tone: 'bad' }
+        : { label: buildStatusLabel ? tr(buildStatusLabel) : b.status, tone: pipelineTone(b.status) },
     bind: null,
   };
 }
@@ -122,15 +124,15 @@ export function buildRow(b: CodeBuild, p: CodePath, tasks: Tasks, now: number): 
 /** Задача, код которой стоит на этапе и ждёт следующего. */
 export function stageTaskRow(task: CodeTask, at: string, next: string | null, now: number): PathRow {
   return {
-    key: `t${task.id}`, title: task.title, href: null, tasks: [task], note: next ? `ждёт этапа «${next}»` : '',
-    time: elapsed(at, now), timeTitle: `Выложено ${moment(at)}`,
+    key: `t${task.id}`, title: task.title, href: null, tasks: [task], note: next ? tr('ждёт этапа «{v0}»', { v0: next }) : '',
+    time: elapsed(at, now), timeTitle: tr('Выложено {v0}', { v0: moment(at) }),
     pill: task.statusName ? { label: task.statusName, tone: task.open ? 'info' : 'good' } : null, bind: null,
   };
 }
 
 /** Что стоит: номер версии, если выложили тег, иначе короткий хеш. Имя ветки («test») о версии не говорит — его пишем рядом. */
 export function versionOf(d: CodeDeployment): { value: string; branch: string } {
-  return /^v?\d+\.\d+/.test(d.ref) ? { value: d.ref, branch: '' } : { value: d.sha.slice(0, 8), branch: d.ref && `ветка ${d.ref}` };
+  return /^v?\d+\.\d+/.test(d.ref) ? { value: d.ref, branch: '' } : { value: d.sha.slice(0, 8), branch: d.ref && tr('ветка {v0}', { v0: d.ref }) };
 }
 
 export function deploymentRow(d: CodeDeployment, p: CodePath, tasks: Tasks, now: number): PathRow {
@@ -140,8 +142,8 @@ export function deploymentRow(d: CodeDeployment, p: CodePath, tasks: Tasks, now:
     key: `d${d.id}`, title: join(stage ?? d.environment, value), href: d.url, tasks: pick(d.taskIds, tasks),
     note: join(repoName(p, d.repoId), stage && d.environment, branch || (value === d.ref && d.sha)),
     time: elapsed(d.at, now), timeTitle: moment(d.at),
-    pill: d.status === 'failed' ? { label: 'не прошла', tone: 'bad' }
-      : d.rollback ? { label: 'откат', tone: 'wait' } : { label: 'выложено', tone: 'good' },
+    pill: d.status === 'failed' ? { label: tr('не прошла'), tone: 'bad' }
+      : d.rollback ? { label: tr('откат'), tone: 'wait' } : { label: tr('выложено'), tone: 'good' },
     bind: null,
   };
 }
@@ -158,23 +160,26 @@ export interface Step {
   state: Pill;
 }
 
-const OK: Pill = { label: 'в порядке', tone: 'good' };
-const EMPTY: Pill = { label: 'пусто', tone: 'muted' };
-const UNKNOWN: Pill = { label: 'нет данных', tone: 'muted' };
+const OK_LABEL = i18n('в порядке');
+const EMPTY_LABEL = i18n('пусто');
+const UNKNOWN_LABEL = i18n('нет данных');
+const okPill = (): Pill => ({ label: tr(OK_LABEL), tone: 'good' });
+const emptyPill = (): Pill => ({ label: tr(EMPTY_LABEL), tone: 'muted' });
+const unknownPill = (): Pill => ({ label: tr(UNKNOWN_LABEL), tone: 'muted' });
 const warn = (label: string): Pill => ({ label, tone: 'wait' });
 const bad = (label: string): Pill => ({ label, tone: 'bad' });
 
 /** Сервер отдаёт не больше двухсот строк списка: число, посчитанное по ним, — нижняя граница. */
-const counted = (n: number, list: { total: number; items: readonly unknown[] }): string => `${list.total > list.items.length ? 'не меньше ' : ''}${n}`;
+const counted = (n: number, list: { total: number; items: readonly unknown[] }): string => `${list.total > list.items.length ? tr('не меньше ') : ''}${n}`;
 
 function branchStep(p: CodePath, now: number): Step {
   const { total, items } = p.branches;
   const orphans = items.filter((b) => b.orphan).length;
   const stale = items.filter((b) => passed(b.lastPushAt, now) >= BRANCH_STALE_MS).length;
   return {
-    key: 'branches', title: 'Ветки', value: String(total),
-    note: total ? join(orphans > 0 && `без задачи: ${counted(orphans, p.branches)}`, stale > 0 && `давно без правок: ${counted(stale, p.branches)}`) || 'все с задачами' : 'веток в работе нет',
-    state: !total ? EMPTY : orphans || stale ? warn('внимание') : OK,
+    key: 'branches', title: tr('Ветки'), value: String(total),
+    note: total ? join(orphans > 0 && tr('без задачи: {v0}', { v0: counted(orphans, p.branches) }), stale > 0 && tr('давно без правок: {v0}', { v0: counted(stale, p.branches) })) || tr('все с задачами') : tr('веток в работе нет'),
+    state: !total ? emptyPill() : orphans || stale ? warn(tr('внимание')) : okPill(),
   };
 }
 function reviewStep(p: CodePath, now: number): Step {
@@ -184,10 +189,10 @@ function reviewStep(p: CodePath, now: number): Step {
   const orphans = p.mrs.items.filter((m) => m.orphan && !m.release).length;
   const longest = open.reduce<string | null>((a, m) => (a === null || m.since < a ? m.since : a), null);
   return {
-    key: 'review', title: 'Ревью', value: String(p.mrs.total),
-    note: !p.mrs.total ? 'никто не ждёт'
-      : join(longest && `дольше всех ${elapsed(longest, now)}`, drafts > 0 && `черновиков: ${counted(drafts, p.mrs)}`, orphans > 0 && `без задачи: ${counted(orphans, p.mrs)}`),
-    state: !p.mrs.total ? EMPTY : late ? bad(`просрочено: ${late}`) : orphans ? warn('внимание') : OK,
+    key: 'review', title: tr('Ревью'), value: String(p.mrs.total),
+    note: !p.mrs.total ? tr('никто не ждёт')
+      : join(longest && tr('дольше всех {v0}', { v0: elapsed(longest, now) }), drafts > 0 && tr('черновиков: {v0}', { v0: counted(drafts, p.mrs) }), orphans > 0 && tr('без задачи: {v0}', { v0: counted(orphans, p.mrs) })),
+    state: !p.mrs.total ? emptyPill() : late ? bad(tr('просрочено: {v0}', { v0: late })) : orphans ? warn(tr('внимание')) : okPill(),
   };
 }
 function buildStep(p: CodePath, now: number): Step {
@@ -196,9 +201,9 @@ function buildStep(p: CodePath, now: number): Step {
   const failed = p.builds.items.filter((b) => b.status === 'failed').length;
   const stuck = queued.some((b) => passed(b.since, now) >= QUEUE_LATE_MS);
   return {
-    key: 'builds', title: 'Сборка', value: String(running + queued.length),
-    note: running + queued.length ? `идёт: ${running} · ждёт раннера: ${queued.length}` : 'сейчас ничего не собирается',
-    state: failed ? bad(`упало: ${failed}`) : stuck ? warn('очередь стоит') : running + queued.length ? OK : EMPTY,
+    key: 'builds', title: tr('Сборка'), value: String(running + queued.length),
+    note: running + queued.length ? tr('идёт: {v0} · ждёт раннера: {v1}', { v0: running, v1: queued.length }) : tr('сейчас ничего не собирается'),
+    state: failed ? bad(tr('упало: {v0}', { v0: failed })) : stuck ? warn(tr('очередь стоит')) : running + queued.length ? okPill() : emptyPill(),
   };
 }
 function stageStep(s: CodeStage, last: boolean, now: number): Step {
@@ -208,20 +213,20 @@ function stageStep(s: CodeStage, last: boolean, now: number): Step {
   const going = s.targets.some((t) => t.latest !== null && t.latest.status !== 'failed');
   const waiting = s.waiting?.total ?? 0;
   const title = s.name;
-  const state = failed ? bad('выкладка не прошла') : going ? { label: 'выкладывается', tone: 'info' as const }
-    : waiting ? warn(`не выложено: ${waiting}`) : newest || s.tasksTotal ? OK : UNKNOWN;
+  const state = failed ? bad(tr('выкладка не прошла')) : going ? { label: tr('выкладывается'), tone: 'info' as const }
+    : waiting ? warn(tr('не выложено: {v0}', { v0: waiting })) : newest || s.tasksTotal ? okPill() : unknownPill();
   if (!newest) {
     // Окружений в ответе нет — смотрит внешний участник; есть, но пустые — выкладок не было.
     const hidden = !s.targets.length;
     return {
       key: `stage-${s.id}`, title, value: !last && s.tasksTotal ? String(s.tasksTotal) : '—',
-      note: hidden ? (last || !s.tasksTotal ? 'данных о версии нет' : 'задач ждут следующего этапа') : 'выкладок ещё не было', state,
+      note: hidden ? (last || !s.tasksTotal ? tr('данных о версии нет') : tr('задач ждут следующего этапа')) : tr('выкладок ещё не было'), state,
     };
   }
   const { value, branch } = versionOf(newest);
   return {
     key: `stage-${s.id}`, title, value, state,
-    note: join(branch, newest.rollback && 'откат', `стоит ${elapsed(newest.at, now)}`, !last && s.tasksTotal > 0 && `задач: ${s.tasksTotal}`),
+    note: join(branch, newest.rollback && tr('откат'), tr('стоит {v0}', { v0: elapsed(newest.at, now) }), !last && s.tasksTotal > 0 && tr('задач: {v0}', { v0: s.tasksTotal })),
   };
 }
 

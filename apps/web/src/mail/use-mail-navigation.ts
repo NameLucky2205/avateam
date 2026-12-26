@@ -4,6 +4,7 @@ import { useSectionNavigation } from '../records/use-section-navigation';
 import { readHash, readRawHash, writeHash } from '../records/view-hash';
 import type { MailStore } from './use-mail';
 import { useMailSettings } from './use-mail-settings';
+import { t } from '@/i18n';
 
 /** В адрес попадает только полноэкранная переписка. Превью живёт отдельно. */
 export function useMailNavigation(mail: MailStore, showThreads: () => void, standalone: () => boolean) {
@@ -56,7 +57,7 @@ export function useMailNavigation(mail: MailStore, showThreads: () => void, stan
     dismiss();
     if (linked) {
       writeHash('thread', null);
-      toast.error('Письмо по ссылке не найдено: его удалили или оно в чужом ящике');
+      toast.error(t('Письмо по ссылке не найдено: его удалили или оно в чужом ящике'));
     }
   }
 
@@ -69,7 +70,7 @@ export function useMailNavigation(mail: MailStore, showThreads: () => void, stan
     dismiss();
     if (id === null) {
       writeHash('thread', null);
-      toast.error('Некорректная ссылка на письмо');
+      toast.error(t('Некорректная ссылка на письмо'));
     }
   }
 

@@ -4,11 +4,14 @@
  */
 import type { WorkflowHomeCase, WorkflowOnecLink } from '@avateam/shared';
 import { shortDate } from './home-view';
+import { t } from '@/i18n';
 
 export function onecContractName(contract: { number: string; issuedAt: string | null }): string {
   const number = contract.number.trim();
-  if (!number) return 'Договор 1С без номера';
-  return `Договор 1С № ${number}${contract.issuedAt ? ` от ${shortDate(contract.issuedAt, '')}` : ''}`;
+  if (!number) return t('Договор 1С без номера');
+  return contract.issuedAt
+    ? t('Договор 1С № {v0} от {v1}', { v0: number, v1: shortDate(contract.issuedAt, '') })
+    : t('Договор 1С № {v0}', { v0: number });
 }
 
 /** Дата решения — по местному календарю, а не по UTC: вечернее решение не должно уехать на завтра. */
@@ -20,10 +23,10 @@ function localDate(iso: string): string {
 
 export function onecLinkNote(contract: { link: WorkflowOnecLink; linkedBy: string | null; linkedAt: string | null }): string {
   const who = [contract.linkedBy, contract.linkedAt ? localDate(contract.linkedAt) : ''].filter(Boolean).join(' · ');
-  if (contract.link === 'manual') return `привязано вручную${who ? ` · ${who}` : ''}`;
-  if (contract.link === 'unlinked') return `отвязано вручную${who ? ` · ${who}` : ''}`;
-  if (contract.link === 'auto') return 'связано автоматически: совпали номер и ИНН';
-  return 'карточки в ERP нет';
+  if (contract.link === 'manual') return who ? `${t('привязано вручную')} · ${who}` : t('привязано вручную');
+  if (contract.link === 'unlinked') return who ? `${t('отвязано вручную')} · ${who}` : t('отвязано вручную');
+  if (contract.link === 'auto') return t('связано автоматически: совпали номер и ИНН');
+  return t('карточки в ERP нет');
 }
 
 export interface LinkTarget { id: number; label: string }
@@ -33,5 +36,5 @@ export function linkTargets(cases: WorkflowHomeCase[], partyId: number | null): 
   if (partyId == null) return [];
   return cases.filter(item => item.partyId === partyId)
     .sort((a, b) => Number(a.kind !== 'deal') - Number(b.kind !== 'deal') || b.updatedAt.localeCompare(a.updatedAt))
-    .map(item => ({ id: item.id, label: `${item.kind === 'deal' ? 'Сделка' : 'Договор'} #${item.id} · ${item.title}` }));
+    .map(item => ({ id: item.id, label: `${item.kind === 'deal' ? t('Сделка') : t('Договор')} #${item.id} · ${item.title}` }));
 }

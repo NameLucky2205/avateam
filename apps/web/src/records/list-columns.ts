@@ -10,6 +10,7 @@ import type { FieldRow, RecordFull } from '../api';
 import { reactionSeconds } from '@avateam/shared';
 import { assigneeNames, statusName } from './list-model';
 import { waitingSince } from './ticket-list';
+import { i18n, intlLocale, t } from '@/i18n';
 
 /** Колонка списка. `key` уникален в пределах типа объекта. */
 export interface ListColumn {
@@ -29,15 +30,15 @@ export interface SortState { key: string; dir: SortDir }
 const SYSTEM: ReadonlyArray<Omit<ListColumn, 'kind'>> = [
   // Номер — это номер заявки или договора, по нему ищут и называют документ,
   // поэтому колонка шире обычного и служит точкой входа в запись.
-  { key: 'id', title: '№', width: 104, minWidth: 84, align: 'left' },
-  { key: 'title', title: 'Название', width: 320, minWidth: 160, align: 'left' },
-  { key: 'counterparty', title: 'Контрагент', width: 200, minWidth: 120, align: 'left' },
-  { key: 'project', title: 'Проект', width: 170, minWidth: 110, align: 'left' },
-  { key: 'status', title: 'Статус', width: 160, minWidth: 110, align: 'left' },
-  { key: 'assignees', title: 'Исполнители', width: 160, minWidth: 110, align: 'left' },
-  { key: 'due', title: 'Срок', width: 112, minWidth: 108, align: 'left' },
-  { key: 'team', title: 'Команда', width: 140, minWidth: 100, align: 'left' },
-  { key: 'created', title: 'Создано', width: 120, minWidth: 100, align: 'left' },
+  { key: 'id', title: i18n('№'), width: 104, minWidth: 84, align: 'left' },
+  { key: 'title', title: i18n('Название'), width: 320, minWidth: 160, align: 'left' },
+  { key: 'counterparty', title: i18n('Контрагент'), width: 200, minWidth: 120, align: 'left' },
+  { key: 'project', title: i18n('Проект'), width: 170, minWidth: 110, align: 'left' },
+  { key: 'status', title: i18n('Статус'), width: 160, minWidth: 110, align: 'left' },
+  { key: 'assignees', title: i18n('Исполнители'), width: 160, minWidth: 110, align: 'left' },
+  { key: 'due', title: i18n('Срок'), width: 112, minWidth: 108, align: 'left' },
+  { key: 'team', title: i18n('Команда'), width: 140, minWidth: 100, align: 'left' },
+  { key: 'created', title: i18n('Создано'), width: 120, minWidth: 100, align: 'left' },
 ];
 
 /*
@@ -46,12 +47,12 @@ const SYSTEM: ReadonlyArray<Omit<ListColumn, 'kind'>> = [
  * обращения пуст, а этих колонок не было вовсе (аудит 12.10.2026).
  */
 const TICKET: ReadonlyArray<Omit<ListColumn, 'kind'>> = [
-  { key: 'client', title: 'Клиент', width: 180, minWidth: 110, align: 'left' },
+  { key: 'client', title: i18n('Клиент'), width: 180, minWidth: 110, align: 'left' },
   // Сколько клиент ждёт ответа: раньше это было только во всплывающей
   // подсказке над синей точкой (AVA-61414).
-  { key: 'waiting', title: 'Ждёт', width: 120, minWidth: 90, align: 'left' },
-  { key: 'answerBy', title: 'Ответить до', width: 150, minWidth: 110, align: 'left' },
-  { key: 'reaction', title: 'Время реакции', width: 130, minWidth: 100, align: 'left' },
+  { key: 'waiting', title: i18n('Ждёт'), width: 120, minWidth: 90, align: 'left' },
+  { key: 'answerBy', title: i18n('Ответить до'), width: 150, minWidth: 110, align: 'left' },
+  { key: 'reaction', title: i18n('Время реакции'), width: 130, minWidth: 100, align: 'left' },
 ];
 
 /**
@@ -69,7 +70,7 @@ export const TICKET_DEFAULT_VISIBLE: readonly string[] =
   ['title', 'waiting', 'client', 'status', 'assignees', 'answerBy'];
 
 /** Одно поле — одно название: в карточке обращения контрагент назван «Организацией». */
-const TICKET_TITLES: Readonly<Record<string, string>> = { counterparty: 'Организация', title: 'Обращение' };
+const TICKET_TITLES: Readonly<Record<string, string>> = { counterparty: i18n('Организация'), title: i18n('Обращение') };
 
 /**
  * Ширины колонок обращения: статус короткий («Новое»), а клиент несёт ещё и
@@ -114,7 +115,7 @@ export function allColumns(fields: readonly FieldRow[], typeKey?: string): ListC
   const system = [...SYSTEM, ...(ticket ? TICKET : [])]
     .map((c): ListColumn => ({
       ...c,
-      title: (ticket && TICKET_TITLES[c.key]) || c.title,
+      title: t((ticket && TICKET_TITLES[c.key]) || c.title),
       width: (ticket && TICKET_WIDTHS[c.key]) || (deal && DEAL_WIDTHS[c.key]) || c.width,
       minWidth: (ticket && TICKET_MIN_WIDTHS[c.key]) || (deal && DEAL_MIN_WIDTHS[c.key]) || c.minWidth,
       kind: 'system',
@@ -269,14 +270,24 @@ export function serverSortField(key: string): string | null {
  * Отсортировать строки. Пустые значения всегда в конце независимо от направления:
  * список, где сверху десяток прочерков, бесполезен.
  */
-// Сравнение строк по-русски. Сборщик правил сравнения создаётся один раз:
-// localeCompare строит его заново на каждый вызов, а при сортировке тысячи
-// записей вызовов десятки тысяч.
-const RU = new Intl.Collator('ru', { sensitivity: 'base', numeric: true });
+// Сравнение строк с учётом активной локали. Сборщик правил сравнения кэшируется
+// на локаль: localeCompare строит его заново на каждый вызов, а при сортировке
+// тысячи записей вызовов десятки тысяч.
+const COLLATORS = new Map<string, Intl.Collator>();
+function localeCollator(): Intl.Collator {
+  const tag = intlLocale();
+  let col = COLLATORS.get(tag);
+  if (!col) {
+    col = new Intl.Collator(tag, { sensitivity: 'base', numeric: true });
+    COLLATORS.set(tag, col);
+  }
+  return col;
+}
 
 export function sortRows(rows: readonly RecordFull[], column: ListColumn | null, dir: SortDir): RecordFull[] {
   if (!column) return [...rows];
   const sign = dir === 'asc' ? 1 : -1;
+  const collator = localeCollator();
   const isEmpty = (v: number | string): boolean =>
     v === '' || v === Number.POSITIVE_INFINITY;
 
@@ -288,6 +299,6 @@ export function sortRows(rows: readonly RecordFull[], column: ListColumn | null,
     if (ea !== eb) return ea ? 1 : -1;      // пустые — всегда вниз
     if (ea && eb) return 0;
     if (typeof va === 'number' && typeof vb === 'number') return (va - vb) * sign;
-    return RU.compare(String(va), String(vb)) * sign;
+    return collator.compare(String(va), String(vb)) * sign;
   });
 }

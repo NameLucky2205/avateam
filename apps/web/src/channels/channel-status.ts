@@ -4,7 +4,7 @@
 // точки у кнопки канала и строки внимания администратора. Запрос к серверу —
 // в channel-bots.ts: этот модуль чистый, без http, и тестируется без DOM.
 import type { ChannelStatusSummary, CommunicationChannel } from '@avateam/shared';
-import { pluralRu } from '../lib/format';
+import { intlLocale, t, tp } from '@/i18n';
 
 export type { ChannelStatusSummary } from '@avateam/shared';
 
@@ -31,35 +31,31 @@ export const CHANNEL_TONE_CLASS: Readonly<Record<ChannelStateTone, string>> = {
   warning: 'bg-status-warning-icon',
 };
 
-function plural(n: number, one: string, few: string, many: string): string {
-  return `${n} ${pluralRu(n, one, few, many)}`;
-}
-
 /** Что именно подключено: боты, ящики или АТС. */
 function pointsLabel(channel: CommunicationChannel, points: number): string {
-  if (channel === 'phone') return 'АТС подключена';
-  if (channel === 'email') return plural(points, 'ящик', 'ящика', 'ящиков');
-  if (channel === 'whatsapp') return plural(points, 'интеграция', 'интеграции', 'интеграций');
-  return plural(points, 'бот', 'бота', 'ботов');
+  if (channel === 'phone') return t('АТС подключена');
+  if (channel === 'email') return `${points} ${tp(points, ['ящик', 'ящика', 'ящиков'], ['mailbox', 'mailboxes'])}`;
+  if (channel === 'whatsapp') return `${points} ${tp(points, ['интеграция', 'интеграции', 'интеграций'], ['integration', 'integrations'])}`;
+  return `${points} ${tp(points, ['бот', 'бота', 'ботов'], ['bot', 'bots'])}`;
 }
 
 function lastInboundLabel(channel: CommunicationChannel, iso: string | null): string {
-  const noun = channel === 'phone' ? 'звонок' : 'сообщение';
-  if (!iso) return channel === 'phone' ? 'звонков ещё не было' : 'сообщений ещё не было';
+  const noun = channel === 'phone' ? t('звонок') : t('сообщение');
+  if (!iso) return channel === 'phone' ? t('звонков ещё не было') : t('сообщений ещё не было');
   const date = new Date(iso);
-  if (Number.isNaN(date.getTime())) return `последнее ${noun}: время неизвестно`;
-  const when = date.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
-  return `${channel === 'phone' ? 'последний' : 'последнее'} ${noun} ${when}`;
+  if (Number.isNaN(date.getTime())) return t('последнее {v0}: время неизвестно', { v0: noun });
+  const when = date.toLocaleString(intlLocale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return `${channel === 'phone' ? t('последний') : t('последнее')} ${noun} ${when}`;
 }
 
 function mailIssues({ points, mailSync }: ChannelStatusSummary): string {
   if (!mailSync) return '';
-  if (!points) return 'нет включённых ящиков';
+  if (!points) return t('нет включённых ящиков');
   const { failed, stale, unchecked } = mailSync;
   return [
-    failed ? `ошибка приёма у ${failed} из ${points}` : '',
-    stale ? `больше суток без успешного опроса у ${stale} из ${points}` : '',
-    unchecked ? `ещё нет успешного опроса у ${unchecked} из ${points}` : '',
+    failed ? t('ошибка приёма у {v0} из {v1}', { v0: failed, v1: points }) : '',
+    stale ? t('больше суток без успешного опроса у {v0} из {v1}', { v0: stale, v1: points }) : '',
+    unchecked ? t('ещё нет успешного опроса у {v0} из {v1}', { v0: unchecked, v1: points }) : '',
   ].filter(Boolean).join(', ');
 }
 
@@ -68,21 +64,23 @@ function mailHint(status: ChannelStatusSummary): string {
   if (!points) return mailIssues(status);
   const latest = mailSync?.latestSuccessAt && new Date(mailSync.latestSuccessAt);
   const when = latest && Number.isFinite(latest.getTime())
-    ? latest.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
+    ? latest.toLocaleString(intlLocale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' })
     : '';
   return [
     pointsLabel('email', points), mailIssues(status),
-    when ? `последний успешный опрос${points > 1 ? ' среди всех ящиков' : ''} ${when}` : '',
-    lastInboundAt ? `${lastInboundLabel('email', lastInboundAt)} в журнале` : 'в журнале нет входящих писем',
-    mailSync?.failed ? 'подробности у владельца в «Моя почта → Ящики»' : '',
+    when
+      ? (points > 1 ? t('последний успешный опрос среди всех ящиков {v0}', { v0: when }) : t('последний успешный опрос {v0}', { v0: when }))
+      : '',
+    lastInboundAt ? t('{v0} в журнале', { v0: lastInboundLabel('email', lastInboundAt) }) : t('в журнале нет входящих писем'),
+    mailSync?.failed ? t('подробности у владельца в «Моя почта → Ящики»') : '',
   ].filter(Boolean).join(' · ');
 }
 
 /** Подсказка одной строкой: «Telegram: 1 бот, последнее сообщение 23.11.2026, 14:40». */
 export function channelStateHint(status: ChannelStatusSummary): string {
   if (status.channel === 'email' && status.mailSync && status.state !== 'disconnected') return `${status.label} — ${mailHint(status)}`;
-  if (status.state === 'error' && status.lastError) return `${status.label}: ошибка — ${status.lastError}`;
-  if (status.state !== 'connected') return `${status.label}: не подключён`;
+  if (status.state === 'error' && status.lastError) return t('{v0}: ошибка — {v1}', { v0: status.label, v1: status.lastError });
+  if (status.state !== 'connected') return t('{v0}: не подключён', { v0: status.label });
   return `${status.label}: ${pointsLabel(status.channel, status.points)}, ${lastInboundLabel(status.channel, status.lastInboundAt)}`;
 }
 
@@ -91,10 +89,10 @@ export function channelAttention(statuses: readonly ChannelStatusSummary[]): str
   const off = statuses.filter((s) => s.state === 'disconnected').map((s) => s.label);
   const mail = statuses.find((s) => s.channel === 'email' && s.mailSync && s.state !== 'disconnected');
   const issues = mail && mailIssues(mail);
-  const broken = statuses.filter((s) => s.state === 'error' && s !== mail).map((s) => `${s.label} — ${s.lastError || 'ошибка платформы'}`);
+  const broken = statuses.filter((s) => s.state === 'error' && s !== mail).map((s) => `${s.label} — ${s.lastError || t('ошибка платформы')}`);
   const parts = [
-    off.length ? `Не подключены: ${off.join(', ')}.` : '',
-    broken.length ? `Ошибка: ${broken.join('; ')}.` : '',
+    off.length ? t('Не подключены: {v0}.', { v0: off.join(', ') }) : '',
+    broken.length ? t('Ошибка: {v0}.', { v0: broken.join('; ') }) : '',
     mail && issues ? `${mail.label} — ${issues}.` : '',
   ].filter(Boolean);
   return parts.join(' ');

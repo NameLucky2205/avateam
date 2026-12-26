@@ -9,6 +9,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import MailThreadReader from './MailThreadReader.vue';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   open: boolean;
@@ -43,10 +44,10 @@ function close(): void {
   <Dialog :open="props.open" @update:open="emit('update:open', $event)">
     <DialogContent
       class="flex h-[82vh] max-h-[82vh] w-[94vw] max-w-3xl flex-col gap-0 overflow-hidden p-0 sm:max-w-3xl"
-      description="Просмотр переписки в отдельном окне"
+      :description="t('Просмотр переписки в отдельном окне')"
     >
       <DialogHeader class="sr-only">
-        <DialogTitle>{{ messages[0]?.subject || 'Переписка' }}</DialogTitle>
+        <DialogTitle>{{ messages[0]?.subject || t('Переписка') }}</DialogTitle>
       </DialogHeader>
 
       <MailThreadReader

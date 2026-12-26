@@ -20,7 +20,7 @@ import { avatarColor, boardBadge } from './board-avatars';
 import DevProjectLogo from './DevProjectLogo.vue';
 import { boardCountLabel } from './board-cards';
 import {
-  ARCHIVE_GROUP, NO_PROJECT, mayManageBoards, openBoardsOf, projectsUnderProducts, type BoardGroup,
+  ARCHIVE_GROUP, groupDisplayName, NO_PROJECT, mayManageBoards, openBoardsOf, projectsUnderProducts, type BoardGroup,
 } from './board-groups';
 import {
   assignFolder, boardsInPersonalOrder, moveInOrder, projectKey,
@@ -30,6 +30,7 @@ import {
   boardOrder, collapsedFolders, favProjects, projectFolders, projectOrder,
   setCollapsedFolders, setFavProjects, setProjectFolders, setProjectOrder,
 } from './board-prefs-store';
+import { t as tr, intlLocale } from '@/i18n';
 
 type RailBoard = Board & { short: string };
 interface ArchiveGroup {
@@ -112,7 +113,7 @@ const railBadge = (name: string): string => boardBadge(name).slice(0, 1);
 function compactRailDate(iso: string, omitYear = false): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return props.shortDate(iso).replace(/\s*г\.$/, '');
-  return d.toLocaleDateString('ru-RU', omitYear
+  return d.toLocaleDateString(intlLocale(), omitYear
     ? { day: '2-digit', month: 'short' }
     : { day: '2-digit', month: 'short', year: 'numeric' }).replace(/\s*г\.$/, '');
 }
@@ -241,18 +242,18 @@ function toggleFav(g: BoardGroup): void {
 }
 
 const existingFolders = computed(() =>
-  [...new Set(Object.values(projectFolders.value).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'ru')),
+  [...new Set(Object.values(projectFolders.value).filter(Boolean))].sort((a, b) => a.localeCompare(b, intlLocale())),
 );
 
 async function askFolder(g: BoardGroup): Promise<void> {
-  const hint = existingFolders.value.length ? `Уже есть: ${existingFolders.value.join(', ')}\n` : '';
+  const hint = existingFolders.value.length ? tr('Уже есть: {v0}\n', { v0: existingFolders.value.join(', ') }) : '';
   const current = projectFolders.value[keyOfGroup(g)] ?? '';
   const name = await openPromptDialog({
-    title: `Папка для «${g.name}»`,
-    message: `${hint}Укажите название папки. Пустая строка — вынуть из папки.`,
+    title: tr('Папка для «{v0}»', { v0: g.name }),
+    message: tr('{v0}Укажите название папки. Пустая строка — вынуть из папки.', { v0: hint }),
     defaultValue: current,
-    placeholder: 'Название папки',
-    confirmLabel: 'Сохранить',
+    placeholder: tr('Название папки'),
+    confirmLabel: tr('Сохранить'),
   });
   if (name == null) return;
   moveToFolder(g.name, name);
@@ -342,8 +343,8 @@ function onArchiveDrop(): void {
       size="icon-xs"
       data-test="dev-sidebar-expand"
       class="rounded-md border-0 text-muted-foreground hover:bg-muted hover:text-foreground"
-      aria-label="Развернуть список проектов и досок"
-      title="Развернуть список проектов и досок"
+      :aria-label="tr('Развернуть список проектов и досок')"
+      :title="tr('Развернуть список проектов и досок')"
       @click="emit('update:open', true)"
     >
       <PanelLeftOpen class="size-4" aria-hidden="true" />
@@ -361,7 +362,7 @@ function onArchiveDrop(): void {
           ? 'border-primary bg-background shadow-sm hover:bg-background'
           : 'border-transparent opacity-80 hover:border-border hover:bg-transparent hover:opacity-100'"
         :title="g.name"
-        :aria-label="`Открыть проект «${g.name}»`"
+        :aria-label="tr('Открыть проект «{v0}»', { v0: g.name })"
         @click="pickGroup(g)"
       >
         <DevProjectLogo :name="g.name" :logo-url="g.logoUrl" variant="letter" />
@@ -385,22 +386,19 @@ function onArchiveDrop(): void {
           variant="ghost"
           size="xs"
           class="h-auto shrink-0 gap-1 rounded-md border-0 px-1.5 py-0.5 text-xs font-normal text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-          :title="`Вернуться к доскам проекта «${archiveBackGroup}»`"
+          :title="tr('Вернуться к доскам проекта «{v0}»', { v0: archiveBackGroup })"
           @click="emit('leave-archive')"
         >
-          <ArrowLeft class="size-3.5" aria-hidden="true" /> Назад
-        </Button>
-        <span class="min-w-0 flex-1 truncate text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Архив: закрытые доски
-        </span>
+          <ArrowLeft class="size-3.5" aria-hidden="true" /> {{ tr('Назад') }} </Button>
+        <span class="min-w-0 flex-1 truncate text-right text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ tr('Архив: закрытые доски') }} </span>
         <Button
           type="button"
           variant="ghost"
           size="icon-xs"
           data-test="dev-sidebar-collapse"
           class="size-6 shrink-0 rounded-md border-0 p-0 text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-          aria-label="Свернуть список проектов и досок"
-          title="Свернуть панель"
+          :aria-label="tr('Свернуть список проектов и досок')"
+          :title="tr('Свернуть панель')"
           @click="emit('update:open', false)"
         >
           <PanelLeftClose class="size-3.5" aria-hidden="true" />
@@ -417,8 +415,8 @@ function onArchiveDrop(): void {
               variant="ghost"
               size="icon-xs"
               class="size-6 shrink-0 rounded border-0 p-0 text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-              title="Вернуть проект из архива"
-              :aria-label="`Вернуть проект «${g.name}» из архива`"
+              :title="tr('Вернуть проект из архива')"
+              :aria-label="tr('Вернуть проект «{v0}» из архива', { v0: g.name })"
               @click.stop="emit('unarchive', g.boards.map((b) => b.id))"
             >
               <RotateCcw class="size-3.5" aria-hidden="true" />
@@ -455,17 +453,15 @@ function onArchiveDrop(): void {
               variant="ghost"
               size="icon-xs"
               class="size-6 shrink-0 rounded border-0 p-0 text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-              title="Вернуть доску из архива"
-              aria-label="Вернуть доску из архива"
+              :title="tr('Вернуть доску из архива')"
+              :aria-label="tr('Вернуть доску из архива')"
               @click.stop="emit('unarchive', [b.id])"
             >
               <RotateCcw class="size-3.5" aria-hidden="true" />
             </Button>
           </div>
         </div>
-        <p v-if="archiveGroups.length === 0" class="px-2 py-4 text-center text-xs text-muted-foreground">
-          Закрытых досок пока нет
-        </p>
+        <p v-if="archiveGroups.length === 0" class="px-2 py-4 text-center text-xs text-muted-foreground"> {{ tr('Закрытых досок пока нет') }} </p>
       </div>
     </template>
 
@@ -478,8 +474,8 @@ function onArchiveDrop(): void {
             v-model="query"
             type="search"
             data-test="dev-sidebar-search"
-            aria-label="Поиск проектов и досок"
-            placeholder="Проекты и доски…"
+            :aria-label="tr('Поиск проектов и досок')"
+            :placeholder="tr('Проекты и доски…')"
             class="h-7 w-full rounded-md border border-control bg-background pl-7 pr-7 text-xs outline-none placeholder:text-muted-foreground focus:border-primary"
           />
           <Button
@@ -488,7 +484,7 @@ function onArchiveDrop(): void {
             variant="ghost"
             size="icon-xs"
             class="absolute right-0.5 top-1/2 size-6 -translate-y-1/2 rounded border-0 p-0 text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent motion-safe:active:-translate-y-1/2 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-            aria-label="Очистить поиск"
+            :aria-label="tr('Очистить поиск')"
             @click="query = ''"
           >
             <X class="size-3.5" aria-hidden="true" />
@@ -500,8 +496,8 @@ function onArchiveDrop(): void {
           size="icon-xs"
           data-test="dev-sidebar-new-project"
           class="shrink-0 rounded-md border-0 text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-          title="Новый проект"
-          aria-label="Новый проект"
+          :title="tr('Новый проект')"
+          :aria-label="tr('Новый проект')"
           @click="emit('create-project')"
         >
           <Plus class="size-3.5" aria-hidden="true" />
@@ -512,8 +508,8 @@ function onArchiveDrop(): void {
           size="icon-xs"
           data-test="dev-sidebar-collapse"
           class="shrink-0 rounded-md border-0 text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-          aria-label="Свернуть список проектов и досок"
-          title="Свернуть панель"
+          :aria-label="tr('Свернуть список проектов и досок')"
+          :title="tr('Свернуть панель')"
           @click="emit('update:open', false)"
         >
           <PanelLeftClose class="size-3.5" aria-hidden="true" />
@@ -525,7 +521,7 @@ function onArchiveDrop(): void {
         <template v-if="favGroups.length > 0">
           <div class="flex items-center gap-1 px-1.5 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
             <Star class="size-3 text-status-warning-icon" aria-hidden="true" />
-            <span>Избранные</span>
+            <span>{{ tr('Избранные') }}</span>
           </div>
           <div v-for="g in favGroups" :key="`fav-${g.name}`" class="mb-1">
             <div
@@ -547,7 +543,7 @@ function onArchiveDrop(): void {
                 class="size-6 shrink-0 rounded border-0 p-0 text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
                 :data-test="`dev-sidebar-toggle-${g.projectId ?? 'none'}`"
                 :aria-expanded="isExpanded(g.name)"
-                :aria-label="isExpanded(g.name) ? `Свернуть доски проекта «${g.name}»` : `Показать доски проекта «${g.name}»`"
+                :aria-label="isExpanded(g.name) ? tr('Свернуть доски проекта «{v0}»', { v0: g.name }) : tr('Показать доски проекта «{v0}»', { v0: g.name })"
                 @click="toggleGroupExpanded(g.name)"
               >
                 <ChevronDown v-if="isExpanded(g.name)" class="size-3.5" aria-hidden="true" />
@@ -565,11 +561,11 @@ function onArchiveDrop(): void {
                 @click="pickGroup(g)"
               >
                 <DevProjectLogo :name="g.name" :logo-url="g.logoUrl" variant="letter" fallback-class="rounded" img-class="rounded" />
-                <span class="min-w-0 flex-1 truncate">{{ g.name }}</span>
+                <span class="min-w-0 flex-1 truncate">{{ groupDisplayName(g.name) }}</span>
                 <span
                   v-if="isArchivedGroup(g)"
                   class="shrink-0 rounded bg-muted px-1 text-xs uppercase tracking-wide text-muted-foreground"
-                >архив</span>
+                >{{ tr('архив') }}</span>
                 <span v-else class="shrink-0 text-xs tabular-nums text-muted-foreground">{{ openBoardsOf(g.boards).length }}</span>
               </Button>
               <DropdownMenu>
@@ -579,38 +575,31 @@ function onArchiveDrop(): void {
                     variant="ghost"
                     size="icon-xs"
                     class="mr-0.5 size-6 shrink-0 rounded border-0 p-0 text-muted-foreground opacity-50 transition-opacity hover:bg-muted hover:text-foreground hover:opacity-100 group-hover/proj:opacity-100 motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                    :title="`Действия с проектом «${g.name}»`"
-                    :aria-label="`Действия с проектом «${g.name}»`"
+                    :title="tr('Действия с проектом «{v0}»', { v0: groupDisplayName(g.name) })"
+                    :aria-label="tr('Действия с проектом «{v0}»', { v0: groupDisplayName(g.name) })"
                     @click.stop
                   >
                     <MoreHorizontal class="size-3.5" aria-hidden="true" />
                   </Button>
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="end" class="w-52">
-                  <DropdownMenuLabel class="truncate">{{ g.name }}</DropdownMenuLabel>
+                  <DropdownMenuLabel class="truncate">{{ groupDisplayName(g.name) }}</DropdownMenuLabel>
                   <DropdownMenuSeparator />
                   <DropdownMenuItem v-if="g.projectId != null" @click="emit('open-card', g.projectId)">
-                    <LayoutGrid class="size-3.5" /> Карточка проекта
-                  </DropdownMenuItem>
+                    <LayoutGrid class="size-3.5" /> {{ tr('Карточка проекта') }} </DropdownMenuItem>
                   <DropdownMenuItem v-if="canSetVisibility?.(g.name)" @click="emit('visibility', g.name)">
-                    <Lock class="size-3.5" /> Видимость проекта
-                  </DropdownMenuItem>
+                    <Lock class="size-3.5" /> {{ tr('Видимость проекта') }} </DropdownMenuItem>
                   <DropdownMenuItem v-if="g.name !== NO_PROJECT && canManageGroup?.(g.name)" @click="emit('rename', g.name)">
-                    <Pencil class="size-3.5" /> Переименовать
-                  </DropdownMenuItem>
+                    <Pencil class="size-3.5" /> {{ tr('Переименовать') }} </DropdownMenuItem>
                   <DropdownMenuItem @click="toggleFav(g)">
-                    <Star class="size-3.5" /> Убрать из избранного
-                  </DropdownMenuItem>
+                    <Star class="size-3.5" /> {{ tr('Убрать из избранного') }} </DropdownMenuItem>
                   <DropdownMenuItem @click="askFolder(g)">
-                    <FolderTree class="size-3.5" /> {{ projectFolders[keyOfGroup(g)] ? 'Переложить в папку' : 'В папку…' }}
+                    <FolderTree class="size-3.5" /> {{ projectFolders[keyOfGroup(g)] ? tr('Переложить в папку') : tr('В папку…') }}
                   </DropdownMenuItem>
-                  <DropdownMenuItem v-if="projectFolders[keyOfGroup(g)]" @click="moveToFolder(g.name, '')">
-                    Убрать из папки
-                  </DropdownMenuItem>
+                  <DropdownMenuItem v-if="projectFolders[keyOfGroup(g)]" @click="moveToFolder(g.name, '')"> {{ tr('Убрать из папки') }} </DropdownMenuItem>
                   <DropdownMenuSeparator v-if="canManageGroup?.(g.name) && !isArchivedGroup(g)" />
                   <DropdownMenuItem v-if="canManageGroup?.(g.name) && !isArchivedGroup(g)" class="text-destructive focus:text-destructive" @click="emit('archive', g.name)">
-                    <Archive class="size-3.5" /> В архив
-                  </DropdownMenuItem>
+                    <Archive class="size-3.5" /> {{ tr('В архив') }} </DropdownMenuItem>
                 </DropdownMenuContent>
               </DropdownMenu>
             </div>
@@ -666,10 +655,9 @@ function onArchiveDrop(): void {
                 class="h-auto w-full justify-start gap-1.5 rounded-md border-dashed border-border/80 px-2 py-1 text-xs font-normal text-muted-foreground hover:border-primary/50 hover:bg-background hover:text-foreground focus-visible:focus-ring-inset motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
                 @click="emit('create-board')"
               >
-                <Plus class="size-3.5" aria-hidden="true" /> Добавить доску
-              </Button>
+                <Plus class="size-3.5" aria-hidden="true" /> {{ tr('Добавить доску') }} </Button>
               <div v-if="g.name === activeGroup && openBoardsOf(g.boards).length === 0 && !searching" class="px-2 py-1.5 text-xs text-muted-foreground">
-                <p>В проекте нет открытых досок</p>
+                <p>{{ tr('В проекте нет открытых досок') }}</p>
                 <Button
                   v-if="archivedCount > 0"
                   type="button"
@@ -677,7 +665,7 @@ function onArchiveDrop(): void {
                   size="xs"
                   class="mt-0.5 h-auto border-0 p-0 text-xs font-normal text-muted-foreground underline-offset-2 hover:text-foreground"
                   @click="emit('open-archive')"
-                >Закрытые — в «Архиве»</Button>
+                >{{ tr('Закрытые — в «Архиве»') }}</Button>
               </div>
             </div>
           </div>
@@ -688,9 +676,7 @@ function onArchiveDrop(): void {
           v-if="restGroups.length > 0"
           class="px-1.5 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground"
           :class="favGroups.length > 0 ? 'pt-2' : ''"
-        >
-          Проекты
-        </div>
+        > {{ tr('Проекты') }} </div>
 
         <template v-for="f in folderGroups" :key="f.name || '__none__'">
           <div
@@ -705,7 +691,7 @@ function onArchiveDrop(): void {
               variant="ghost"
               size="xs"
               class="h-auto min-w-0 flex-1 justify-start gap-1 rounded border-0 px-0 py-0 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
-              :title="isFolderCollapsed(f.name) ? 'Развернуть папку' : 'Свернуть папку'"
+              :title="isFolderCollapsed(f.name) ? tr('Развернуть папку') : tr('Свернуть папку')"
               @click="toggleFolder(f.name)"
             >
               <ChevronRight v-if="isFolderCollapsed(f.name)" class="size-3 shrink-0" aria-hidden="true" />
@@ -720,7 +706,7 @@ function onArchiveDrop(): void {
               <div
                 v-if="f.headings.has(g.name)"
                 class="mt-1 truncate px-2 py-0.5 text-xs font-medium text-muted-foreground"
-                :title="`Продукт «${f.headings.get(g.name)}»`"
+                :title="tr('Продукт «{v0}»', { v0: f.headings.get(g.name) })"
               >{{ f.headings.get(g.name) }}</div>
               <div
                 class="mb-1"
@@ -746,7 +732,7 @@ function onArchiveDrop(): void {
                     class="size-6 shrink-0 rounded border-0 p-0 text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
                     :data-test="`dev-sidebar-toggle-${g.projectId ?? 'none'}`"
                     :aria-expanded="isExpanded(g.name)"
-                    :aria-label="isExpanded(g.name) ? `Свернуть доски проекта «${g.name}»` : `Показать доски проекта «${g.name}»`"
+                    :aria-label="isExpanded(g.name) ? tr('Свернуть доски проекта «{v0}»', { v0: g.name }) : tr('Показать доски проекта «{v0}»', { v0: g.name })"
                     @click="toggleGroupExpanded(g.name)"
                   >
                     <ChevronDown v-if="isExpanded(g.name)" class="size-3.5" aria-hidden="true" />
@@ -764,10 +750,10 @@ function onArchiveDrop(): void {
                     @click="pickGroup(g)"
                   >
                     <DevProjectLogo :name="g.name" :logo-url="g.logoUrl" variant="letter" fallback-class="rounded" img-class="rounded" />
-                    <span class="min-w-0 flex-1 truncate">{{ g.name }}</span>
+                    <span class="min-w-0 flex-1 truncate">{{ groupDisplayName(g.name) }}</span>
                     <span
                       class="shrink-0 text-xs tabular-nums text-muted-foreground"
-                      :title="`Открытых досок: ${openBoardsOf(g.boards).length}`"
+                      :title="tr('Открытых досок: {v0}', { v0: openBoardsOf(g.boards).length })"
                     >{{ openBoardsOf(g.boards).length }}</span>
                   </Button>
                   <DropdownMenu>
@@ -777,38 +763,31 @@ function onArchiveDrop(): void {
                         variant="ghost"
                         size="icon-xs"
                         class="mr-0.5 size-6 shrink-0 rounded border-0 p-0 text-muted-foreground opacity-50 transition-opacity hover:bg-muted hover:text-foreground hover:opacity-100 group-hover/proj:opacity-100 motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                        :title="`Действия с проектом «${g.name}»`"
-                        :aria-label="`Действия с проектом «${g.name}»`"
+                        :title="tr('Действия с проектом «{v0}»', { v0: groupDisplayName(g.name) })"
+                        :aria-label="tr('Действия с проектом «{v0}»', { v0: groupDisplayName(g.name) })"
                         @click.stop
                       >
                         <MoreHorizontal class="size-3.5" aria-hidden="true" />
                       </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" class="w-52">
-                      <DropdownMenuLabel class="truncate">{{ g.name }}</DropdownMenuLabel>
+                      <DropdownMenuLabel class="truncate">{{ groupDisplayName(g.name) }}</DropdownMenuLabel>
                       <DropdownMenuSeparator />
                       <DropdownMenuItem v-if="g.projectId != null" @click="emit('open-card', g.projectId)">
-                        <LayoutGrid class="size-3.5" /> Карточка проекта
-                      </DropdownMenuItem>
+                        <LayoutGrid class="size-3.5" /> {{ tr('Карточка проекта') }} </DropdownMenuItem>
                       <DropdownMenuItem v-if="canSetVisibility?.(g.name)" @click="emit('visibility', g.name)">
-                        <Lock class="size-3.5" /> Видимость проекта
-                      </DropdownMenuItem>
+                        <Lock class="size-3.5" /> {{ tr('Видимость проекта') }} </DropdownMenuItem>
                       <DropdownMenuItem v-if="g.name !== NO_PROJECT && canManageGroup?.(g.name)" @click="emit('rename', g.name)">
-                        <Pencil class="size-3.5" /> Переименовать
-                      </DropdownMenuItem>
+                        <Pencil class="size-3.5" /> {{ tr('Переименовать') }} </DropdownMenuItem>
                       <DropdownMenuItem @click="toggleFav(g)">
-                        <Star class="size-3.5" /> В избранное
-                      </DropdownMenuItem>
+                        <Star class="size-3.5" /> {{ tr('В избранное') }} </DropdownMenuItem>
                       <DropdownMenuItem @click="askFolder(g)">
-                        <FolderTree class="size-3.5" /> {{ projectFolders[keyOfGroup(g)] ? 'Переложить в папку' : 'В папку…' }}
+                        <FolderTree class="size-3.5" /> {{ projectFolders[keyOfGroup(g)] ? tr('Переложить в папку') : tr('В папку…') }}
                       </DropdownMenuItem>
-                      <DropdownMenuItem v-if="projectFolders[keyOfGroup(g)]" @click="moveToFolder(g.name, '')">
-                        Убрать из папки
-                      </DropdownMenuItem>
+                      <DropdownMenuItem v-if="projectFolders[keyOfGroup(g)]" @click="moveToFolder(g.name, '')"> {{ tr('Убрать из папки') }} </DropdownMenuItem>
                       <DropdownMenuSeparator v-if="canManageGroup?.(g.name)" />
                       <DropdownMenuItem v-if="canManageGroup?.(g.name)" class="text-destructive focus:text-destructive" @click="emit('archive', g.name)">
-                        <Archive class="size-3.5" /> В архив
-                      </DropdownMenuItem>
+                        <Archive class="size-3.5" /> {{ tr('В архив') }} </DropdownMenuItem>
                     </DropdownMenuContent>
                   </DropdownMenu>
                 </div>
@@ -864,10 +843,9 @@ function onArchiveDrop(): void {
                     class="h-auto w-full justify-start gap-1.5 rounded-md border-dashed border-border/80 px-2 py-1 text-xs font-normal text-muted-foreground hover:border-primary/50 hover:bg-background hover:text-foreground focus-visible:focus-ring-inset motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
                     @click="emit('create-board')"
                   >
-                    <Plus class="size-3.5" aria-hidden="true" /> Добавить доску
-                  </Button>
+                    <Plus class="size-3.5" aria-hidden="true" /> {{ tr('Добавить доску') }} </Button>
                   <div v-if="g.name === activeGroup && openBoardsOf(g.boards).length === 0 && !searching" class="px-2 py-1.5 text-xs text-muted-foreground">
-                    <p>В проекте нет открытых досок</p>
+                    <p>{{ tr('В проекте нет открытых досок') }}</p>
                     <Button
                       v-if="archivedCount > 0"
                       type="button"
@@ -875,7 +853,7 @@ function onArchiveDrop(): void {
                       size="xs"
                       class="mt-0.5 h-auto border-0 p-0 text-xs font-normal text-muted-foreground underline-offset-2 hover:text-foreground"
                       @click="emit('open-archive')"
-                    >Закрытые — в «Архиве»</Button>
+                    >{{ tr('Закрытые — в «Архиве»') }}</Button>
                   </div>
                 </div>
               </div>
@@ -885,7 +863,7 @@ function onArchiveDrop(): void {
 
         <!-- Новый проект без досок вообще: не попал в visibleGroups, но право создать доску есть. -->
         <div v-if="activeGroup && !searching && !activeGroupInList" class="px-2 py-3 text-center text-xs text-muted-foreground">
-          <p>В проекте нет открытых досок</p>
+          <p>{{ tr('В проекте нет открытых досок') }}</p>
           <Button
             v-if="canCreateBoard"
             type="button"
@@ -895,8 +873,7 @@ function onArchiveDrop(): void {
             class="mt-2 gap-1 [&_svg:not(.v5b-glass-icon)]:size-3.5"
             @click="emit('create-board')"
           >
-            <Plus class="size-3.5" aria-hidden="true" /> Добавить доску
-          </Button>
+            <Plus class="size-3.5" aria-hidden="true" /> {{ tr('Добавить доску') }} </Button>
           <Button
             v-else-if="archivedCount > 0"
             type="button"
@@ -904,12 +881,10 @@ function onArchiveDrop(): void {
             size="xs"
             class="mt-1 block h-auto w-full border-0 p-0 text-xs font-normal text-muted-foreground underline-offset-2 hover:text-foreground"
             @click="emit('open-archive')"
-          >Закрытые — в «Архиве»</Button>
+          >{{ tr('Закрытые — в «Архиве»') }}</Button>
         </div>
 
-        <p v-if="searching && favGroups.length === 0 && restGroups.length === 0" class="px-2 py-4 text-center text-xs text-muted-foreground">
-          Ничего не найдено
-        </p>
+        <p v-if="searching && favGroups.length === 0 && restGroups.length === 0" class="px-2 py-4 text-center text-xs text-muted-foreground"> {{ tr('Ничего не найдено') }} </p>
       </div>
 
       <!-- Архив — закрытые доски всех проектов; принимает перетаскивание проекта. -->
@@ -928,8 +903,8 @@ function onArchiveDrop(): void {
           @click="emit('open-archive')"
         >
           <GlassIcon name="archive" :size="18" />
-          <span class="min-w-0 flex-1 truncate">Архив</span>
-          <span class="text-xs tabular-nums" :title="`Закрытых досок: ${archivedCount}`">{{ archivedCount }}</span>
+          <span class="min-w-0 flex-1 truncate">{{ tr('Архив') }}</span>
+          <span class="text-xs tabular-nums" :title="tr('Закрытых досок: {v0}', { v0: archivedCount })">{{ archivedCount }}</span>
         </Button>
       </div>
     </template>
@@ -937,7 +912,7 @@ function onArchiveDrop(): void {
     <!-- Общая ручка панелей с широкой зоной захвата по правой кромке. -->
     <div
       class="panel-resize-handle absolute inset-y-0 right-0 w-1.5 cursor-col-resize"
-      title="Потяните, чтобы изменить ширину панели проектов и досок"
+      :title="tr('Потяните, чтобы изменить ширину панели проектов и досок')"
       @pointerdown="emit('start-resize', $event)"
     ></div>
   </aside>

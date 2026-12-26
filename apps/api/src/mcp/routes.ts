@@ -1,6 +1,8 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
+import { normalizeLocale, t, type Locale } from '@avateam/shared';
 import { requireAuth, requireRole, viewerOf } from '../auth/middleware.js';
+import { CLIENT_LOCALE_HEADER, requestLocale, runWithLocale } from '../client-locale.js';
 import { runWithAccount } from '../db.js';
 import { runWithPermissionRole } from '../permission-context.js';
 import { authenticateApiKey, KEY_EXPIRED_MESSAGE } from './auth.js';
@@ -113,13 +115,34 @@ const toolsCallParamsSchema = z.object({
   arguments: z.unknown().optional(),
 });
 
+/**
+ * Recursively localize every string `description` property in a JSON Schema
+ * tree via `t()` without mutating the source definitions in `tools.ts`.
+ */
+export function localizeSchemaDescriptions<T>(value: T, locale: Locale = requestLocale()): T {
+  if (locale === 'ru' || value === null || typeof value !== 'object') return value;
+  if (Array.isArray(value)) {
+    return value.map((item) => localizeSchemaDescriptions(item, locale)) as unknown as T;
+  }
+  const source = value as Record<string, unknown>;
+  const out: Record<string, unknown> = {};
+  for (const [key, val] of Object.entries(source)) {
+    out[key] = key === 'description' && typeof val === 'string'
+      ? t(val, undefined, locale)
+      : localizeSchemaDescriptions(val, locale);
+  }
+  return out as T;
+}
+
 /** Описание инструмента для tools/list (без handler). */
-function toolListEntry(t: (typeof tools)[number]) {
-  const readOnly = READ_ONLY_KEY_TOOL_SET.has(t.name);
+export function toolListEntry(tool: (typeof tools)[number]) {
+  const locale = requestLocale();
+  const readOnly = READ_ONLY_KEY_TOOL_SET.has(tool.name);
+  const schema = withIdempotencySchema(tool.inputSchema, readOnly);
   return {
-    name: t.name,
-    description: t.description,
-    inputSchema: withIdempotencySchema(t.inputSchema, readOnly),
+    name: tool.name,
+    description: t(tool.description, undefined, locale),
+    inputSchema: localizeSchemaDescriptions(schema, locale),
   };
 }
 
@@ -171,23 +194,23 @@ async function dispatch(
       const startedAt = Date.now();
       const parsed = toolsCallParamsSchema.safeParse(params);
       if (!parsed.success) {
-        throw Object.assign(new Error('Неверные параметры tools/call'), { rpcCode: RPC_INVALID_PARAMS });
+        throw Object.assign(new Error(t('Неверные параметры tools/call')), { rpcCode: RPC_INVALID_PARAMS });
       }
       const calledToolName = parsed.data.name;
       const rawArgs = parsed.data.arguments;
       try {
         if (!getEditionPlugin().isMcpToolAllowed(calledToolName)) {
           throw Object.assign(
-            new Error('Инструмент доступен в коммерческой редакции AVATEAM'),
+            new Error(t('Инструмент доступен в коммерческой редакции AVATEAM')),
             { status: 402, code: 'edition_capability_required' },
           );
         }
         if (!keyAllowsTool(allowedTools, calledToolName)) {
-          throw Object.assign(new Error('Инструмент не разрешён для этого ключа'), { status: 403, code: 'tool_not_allowed' });
+          throw Object.assign(new Error(t('Инструмент не разрешён для этого ключа')), { status: 403, code: 'tool_not_allowed' });
         }
         const tool = findTool(calledToolName);
         if (!tool) {
-          throw Object.assign(new Error(`Инструмент не найден: ${calledToolName}`), { rpcCode: RPC_METHOD_NOT_FOUND });
+          throw Object.assign(new Error(t('Инструмент не найден: {tool}', { tool: calledToolName })), { rpcCode: RPC_METHOD_NOT_FOUND });
         }
         const { key, cleanArgs } = extractIdempotencyKey(rawArgs, idempotencyHeader);
         const effectiveDryRun = isEffectiveDryRun(tool.name, cleanArgs, toolSupportsDryRun(tool.inputSchema));
@@ -232,7 +255,7 @@ async function dispatch(
     }
 
     default:
-      throw Object.assign(new Error(`Метод не найден: ${method}`), { rpcCode: RPC_METHOD_NOT_FOUND });
+      throw Object.assign(new Error(t('Метод не найден: {method}', { method })), { rpcCode: RPC_METHOD_NOT_FOUND });
   }
 }
 
@@ -258,7 +281,7 @@ mcpRouter.post('/mcp', mcpLimiter, wrap(async (req, res) => {
   // Разбор конверта. id берём до проверок, чтобы вернуть его в ошибке.
   const envelope = rpcEnvelopeSchema.safeParse(req.body);
   if (!envelope.success) {
-    res.status(200).json(err(null, RPC_INVALID_PARAMS, 'Неверный JSON-RPC-запрос'));
+    res.status(200).json(err(null, RPC_INVALID_PARAMS, t('Неверный JSON-RPC-запрос')));
     return;
   }
   const id: RpcId = envelope.data.id ?? null;
@@ -269,11 +292,11 @@ mcpRouter.post('/mcp', mcpLimiter, wrap(async (req, res) => {
     // Просроченный ключ — HTTP 401 с понятной причиной: клиент должен перестать
     // повторять запрос, а человек — увидеть, что ключ надо продлить, а не искать
     // опечатку (решение владельца от 16.10.2026, №60679).
-    res.status(401).json(err(id, RPC_UNAUTHORIZED, KEY_EXPIRED_MESSAGE, { reason: 'key_expired', expiresAt: check.expiresAt }));
+    res.status(401).json(err(id, RPC_UNAUTHORIZED, t(KEY_EXPIRED_MESSAGE), { reason: 'key_expired', expiresAt: check.expiresAt }));
     return;
   }
   if (!check.ok) {
-    res.status(200).json(err(id, RPC_UNAUTHORIZED, 'Неверный или отсутствующий API-ключ'));
+    res.status(200).json(err(id, RPC_UNAUTHORIZED, t('Неверный или отсутствующий API-ключ')));
     return;
   }
   const auth = check.auth;
@@ -297,18 +320,22 @@ mcpRouter.post('/mcp', mcpLimiter, wrap(async (req, res) => {
     // контекста, accountId() не находит аккаунт и любой вызов инструмента
     // падает «Нет аккаунта — запустите seed». Тот же приём, что у приёма
     // входящих в server.ts.
-    const result = await runWithAccount(auth.accountId, () =>
-      runWithPermissionRole(auth.viewer.userId, () =>
-        runWithActingRole(auth.viewer, () => dispatch(
-          envelope.data.method,
-          envelope.data.params,
-          auth.viewer,
-          auth.accountId,
-          auth.allowedTools,
-          auth.apiKeyId ?? null,
-          agentRunId,
-          idempotencyHeader,
-        ))));
+    const headerLocale = normalizeLocale(req.get(CLIENT_LOCALE_HEADER));
+    const effectiveLocale = headerLocale ?? auth.locale ?? requestLocale();
+    const runDispatch = () =>
+      runWithAccount(auth.accountId, () =>
+        runWithPermissionRole(auth.viewer.userId, () =>
+          runWithActingRole(auth.viewer, () => dispatch(
+            envelope.data.method,
+            envelope.data.params,
+            auth.viewer,
+            auth.accountId,
+            auth.allowedTools,
+            auth.apiKeyId ?? null,
+            agentRunId,
+            idempotencyHeader,
+          ))));
+    const result = await runWithLocale(effectiveLocale, runDispatch);
     res.status(200).json(ok(id, result));
   } catch (e) {
     const { code, message, data } = mapRpcError(e, { toolName });
@@ -343,7 +370,18 @@ mcpRouter.get('/mcp/keys', requireAuth, wrap(async (req, res) => {
 mcpRouter.get('/mcp/key-tools', requireAuth, wrap(async (req,res) => {
   const allowed = await availableMcpTools(req.auth!.accountId, req.auth!.userId);
   const edition = getEditionPlugin();
-  res.json(keyToolCatalog().filter(t => allowed.has(t.name) && edition.isMcpToolAllowed(t.name)));
+  const locale = requestLocale();
+  res.json(
+    keyToolCatalog()
+      .filter(entry => allowed.has(entry.name) && edition.isMcpToolAllowed(entry.name))
+      .map(entry => (locale === 'ru'
+        ? entry
+        : {
+          ...entry,
+          description: t(entry.description, undefined, locale),
+          groupName: t(entry.groupName, undefined, locale),
+        })),
+  );
 }));
 
 mcpRouter.post('/mcp/keys', requireAuth, wrap(async (req, res) => {

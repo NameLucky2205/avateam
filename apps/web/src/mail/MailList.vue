@@ -27,6 +27,7 @@ import {
 } from '@/components/icons';
 import MailBulkBar from './MailBulkBar.vue';
 import MailContextMenu from './MailContextMenu.vue';
+import { t as tr, tp } from '@/i18n';
 
 /** Ближайший открытый «следующий шаг» среди писем ветки. */
 function waitingStep(t: MailThread): MailNextStep | null {
@@ -65,9 +66,9 @@ const props = defineProps<{
   loadingMore?: boolean;
 }>();
 
-/** «относится» для одного письма, «относятся» для остальных — иначе фраза хромает. */
+/** «относится» для одного письма, «относятся» для остальных / «belongs» / «belong». */
 function relatesVerb(n: number): string {
-  return n % 10 === 1 && n % 100 !== 11 ? 'относится' : 'относятся';
+  return tp(n, ['относится', 'относятся', 'относятся'], ['belongs', 'belong']);
 }
 
 const emit = defineEmits<{
@@ -134,22 +135,22 @@ onBeforeUnmount(() => {
 });
 
 const SORT_OPTIONS: ReadonlyArray<{ value: MailSortBy; label: string }> = [
-  { value: 'date_desc', label: 'Сначала новые' },
-  { value: 'date_asc', label: 'Сначала старые' },
-  { value: 'sender', label: 'По отправителю' },
-  { value: 'subject', label: 'По теме' },
-  { value: 'unread_first', label: 'Сначала непрочитанные' },
+  { value: 'date_desc', label: tr('Сначала новые') },
+  { value: 'date_asc', label: tr('Сначала старые') },
+  { value: 'sender', label: tr('По отправителю') },
+  { value: 'subject', label: tr('По теме') },
+  { value: 'unread_first', label: tr('Сначала непрочитанные') },
 ];
 
 const FILTER_CHIPS: ReadonlyArray<{ key: keyof MailFilters; label: string }> = [
-  { key: 'realOnly', label: 'Только переписка' },
-  { key: 'unreadOnly', label: 'Непрочитанные' },
-  { key: 'withAttachments', label: 'Со вложением' },
-  { key: 'starredOnly', label: 'Избранные' },
+  { key: 'realOnly', label: tr('Только переписка') },
+  { key: 'unreadOnly', label: tr('Непрочитанные') },
+  { key: 'withAttachments', label: tr('Со вложением') },
+  { key: 'starredOnly', label: tr('Избранные') },
 ];
 
 const sortLabel = computed<string>(
-  () => SORT_OPTIONS.find((o) => o.value === props.sortBy)?.label ?? 'Сортировка',
+  () => SORT_OPTIONS.find((o) => o.value === props.sortBy)?.label ?? tr('Сортировка'),
 );
 
 const map = computed(() => labelMap(props.labels));
@@ -195,17 +196,17 @@ function toggleStar(t: MailThread): void {
   <section class="flex min-w-0 flex-1 flex-col rounded-card border border-border bg-card shadow-card">
     <!-- тулбар: выбрать все + поиск + сортировка + обновить -->
     <div class="flex items-center gap-2 border-b border-border p-2.5">
-      <div class="grid size-9 shrink-0 place-items-center" title="Выбрать все">
+      <div class="grid size-9 shrink-0 place-items-center" :title="tr('Выбрать все')">
         <Checkbox
           :model-value="allSelected"
-          aria-label="Выбрать все переписки"
+          :aria-label="tr('Выбрать все переписки')"
           @update:model-value="emit('toggle-select-all')"
         />
       </div>
 
       <div class="relative min-w-0 flex-1">
         <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-        <Input v-model="query" placeholder="Поиск в письмах…" class="h-9 pl-8" />
+        <Input v-model="query" :placeholder="tr('Поиск в письмах…')" class="h-9 pl-8" />
       </div>
 
       <DropdownMenu>
@@ -215,14 +216,14 @@ function toggleStar(t: MailThread): void {
             variant="outline"
             size="icon"
             class="shrink-0 text-muted-foreground hover:text-foreground"
-            :title="`Сортировка: ${sortLabel}`"
-            :aria-label="`Сортировка: ${sortLabel}`"
+            :title="tr('Сортировка: {v0}', { v0: sortLabel })"
+            :aria-label="tr('Сортировка: {v0}', { v0: sortLabel })"
           >
             <ArrowDownUp class="size-4" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end" class="w-56">
-          <DropdownMenuLabel>Сортировка</DropdownMenuLabel>
+          <DropdownMenuLabel>{{ tr('Сортировка') }}</DropdownMenuLabel>
           <DropdownMenuSeparator />
           <DropdownMenuItem
             v-for="opt in SORT_OPTIONS"
@@ -244,8 +245,8 @@ function toggleStar(t: MailThread): void {
         size="icon"
         class="shrink-0 text-muted-foreground hover:text-foreground"
         :disabled="checking"
-        :title="checking ? 'Проверяем почту…' : 'Проверить почту'"
-        :aria-label="checking ? 'Проверяем почту…' : 'Проверить почту'"
+        :title="checking ? tr('Проверяем почту…') : tr('Проверить почту')"
+        :aria-label="checking ? tr('Проверяем почту…') : tr('Проверить почту')"
         @click="emit('refresh')"
       >
         <RefreshCw class="size-4" :class="{ 'animate-spin': loading || checking }" />
@@ -258,7 +259,7 @@ function toggleStar(t: MailThread): void {
       class="flex items-center gap-1.5 border-b border-border bg-primary/[0.04] px-2.5 py-1.5 text-xs"
     >
       <Tag class="size-3.5 text-primary" />
-      <span class="text-muted-foreground">Метка:</span>
+      <span class="text-muted-foreground">{{ tr('Метка:') }}</span>
       <span class="font-medium text-primary">{{ activeLabelName }}</span>
     </div>
 
@@ -300,11 +301,10 @@ function toggleStar(t: MailThread): void {
         variant="ghost"
         size="xs"
         class="ml-auto h-auto min-h-6 gap-1 rounded-full px-2 py-0.5 font-normal text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3"
-        title="Сбросить фильтры"
+        :title="tr('Сбросить фильтры')"
         @click="emit('reset-filters')"
       >
-        <X class="size-3" /> Сбросить
-      </Button>
+        <X class="size-3" /> {{ tr('Сбросить') }} </Button>
     </div>
 
     <!-- скелет -->
@@ -321,8 +321,8 @@ function toggleStar(t: MailThread): void {
     <div v-else-if="error && threads.length === 0" class="grid flex-1 place-items-center px-6 py-16 text-center">
       <div>
         <MailWarning class="mx-auto mb-3 size-8 text-muted-foreground" />
-        <p class="text-sm font-medium text-foreground">Не удалось загрузить письма</p>
-        <p class="mt-1 text-xs text-muted-foreground">Нажмите «Повторить загрузку» выше.</p>
+        <p class="text-sm font-medium text-foreground">{{ tr('Не удалось загрузить письма') }}</p>
+        <p class="mt-1 text-xs text-muted-foreground">{{ tr('Нажмите «Повторить загрузку» выше.') }}</p>
       </div>
     </div>
 
@@ -335,9 +335,9 @@ function toggleStar(t: MailThread): void {
         <span class="mx-auto mb-3 grid size-12 place-items-center rounded-2xl bg-muted/60 text-muted-foreground">
           <MailWarning class="size-6" />
         </span>
-        <p class="text-sm font-medium text-foreground">Ничего не найдено</p>
+        <p class="text-sm font-medium text-foreground">{{ tr('Ничего не найдено') }}</p>
         <p class="mt-1 text-xs text-muted-foreground">
-          {{ savedFilterName ? `Под условия фильтра «${savedFilterName}» переписок нет` : 'Под выбранные условия переписок нет' }}
+          {{ savedFilterName ? tr('Под условия фильтра «{v0}» переписок нет', { v0: savedFilterName }) : tr('Под выбранные условия переписок нет') }}
         </p>
         <Button
           v-if="savedFilterName"
@@ -347,8 +347,7 @@ function toggleStar(t: MailThread): void {
           class="mt-3 gap-1 [&_svg:not(.v5b-glass-icon)]:size-3.5"
           @click="emit('clear-saved-filter')"
         >
-          <X class="size-3.5" /> Показать всю папку
-        </Button>
+          <X class="size-3.5" /> {{ tr('Показать всю папку') }} </Button>
         <Button
           v-else-if="activeFilterCount > 0 || activeLabelName"
           type="button"
@@ -357,8 +356,7 @@ function toggleStar(t: MailThread): void {
           class="mt-3 gap-1 [&_svg:not(.v5b-glass-icon)]:size-3.5"
           @click="emit('reset-filters')"
         >
-          <X class="size-3.5" /> Сбросить фильтры
-        </Button>
+          <X class="size-3.5" /> {{ tr('Сбросить фильтры') }} </Button>
       </div>
     </div>
 
@@ -369,14 +367,12 @@ function toggleStar(t: MailThread): void {
           <Inbox class="size-6" />
         </span>
         <p class="text-sm font-medium text-foreground">
-          {{ hiddenCount > 0 ? `В ящике ${scopeLabel} писем нет` : 'Писем нет' }}
+          {{ hiddenCount > 0 ? tr('В ящике {v0} писем нет', { v0: scopeLabel }) : tr('Писем нет') }}
         </p>
         <p class="mt-1 text-xs text-muted-foreground">
           <template v-if="hiddenCount > 0">
-            {{ hiddenCount }} {{ pluralLetters(hiddenCount) }} этой папки {{ relatesVerb(hiddenCount) }}
-            к другим ящикам или не привязаны ни к одному
-          </template>
-          <template v-else>Здесь появятся переписки этой папки</template>
+            {{ hiddenCount }} {{ pluralLetters(hiddenCount) }} {{ tr('этой папки') }} {{ relatesVerb(hiddenCount) }} {{ tr('к другим ящикам или не привязаны ни к одному') }} </template>
+          <template v-else>{{ tr('Здесь появятся переписки этой папки') }}</template>
         </p>
         <Button
           v-if="hiddenCount > 0"
@@ -386,8 +382,7 @@ function toggleStar(t: MailThread): void {
           class="mt-3 gap-1.5 [&_svg:not(.v5b-glass-icon)]:size-3.5"
           @click="emit('show-all-accounts')"
         >
-          <Inbox class="size-3.5" /> Показать все ящики
-        </Button>
+          <Inbox class="size-3.5" /> {{ tr('Показать все ящики') }} </Button>
       </div>
     </div>
 
@@ -445,7 +440,7 @@ function toggleStar(t: MailThread): void {
             >
               <Checkbox
                 :model-value="isSelected(t.threadId)"
-                :aria-label="`Выбрать переписку: ${t.subject || 'без темы'}`"
+                :aria-label="tr('Выбрать переписку: {v0}', { v0: t.subject || tr('без темы') })"
                 @update:model-value="emit('toggle-select', t.threadId)"
               />
             </div>
@@ -457,14 +452,14 @@ function toggleStar(t: MailThread): void {
             <span
               class="min-w-0 flex-1 truncate text-sm"
               :class="t.unread > 0 ? 'font-semibold text-foreground' : 'text-foreground'"
-              :title="addrLabel(t.last) || t.last.email || 'Без отправителя'"
+              :title="addrLabel(t.last) || t.last.email || tr('Без отправителя')"
             >
-              {{ addrLabel(t.last) || t.last.email || 'Без отправителя' }}
+              {{ addrLabel(t.last) || t.last.email || tr('Без отправителя') }}
             </span>
             <span
               v-if="t.count > 1"
               class="grid h-5 min-w-5 shrink-0 place-items-center rounded-full bg-muted px-1.5 text-xs font-semibold tabular-nums text-muted-foreground"
-              :title="`${t.count} ${pluralLetters(t.count)} в переписке`"
+              :title="tr('{v0} {v1} в переписке', { v0: t.count, v1: pluralLetters(t.count) })"
             >{{ t.count }}</span>
             <Paperclip v-if="t.hasAttachments" class="size-3.5 shrink-0 text-muted-foreground" />
             <time
@@ -476,8 +471,8 @@ function toggleStar(t: MailThread): void {
               variant="ghost"
               size="icon-xs"
               class="min-h-6 min-w-6 size-6 shrink-0 focus-visible:focus-ring-inset"
-              :title="t.starred ? 'Открепить' : 'Закрепить сверху'"
-              :aria-label="t.starred ? 'Открепить' : 'Закрепить сверху'"
+              :title="t.starred ? tr('Открепить') : tr('Закрепить сверху')"
+              :aria-label="t.starred ? tr('Открепить') : tr('Закрепить сверху')"
               @click.stop="toggleStar(t)"
             >
               <Star
@@ -491,7 +486,7 @@ function toggleStar(t: MailThread): void {
             class="mt-0.5 truncate text-sm"
             :class="t.unread > 0 ? 'font-medium text-foreground' : 'text-foreground/90'"
           >
-            {{ t.subject || '(без темы)' }}
+            {{ t.subject || tr('(без темы)') }}
           </p>
           <p
             v-if="!isCompact"
@@ -503,7 +498,7 @@ function toggleStar(t: MailThread): void {
           <p
             v-if="showMailbox && t.mailboxEmail"
             class="mt-1 flex items-center gap-1 text-xs text-muted-foreground/80"
-            :title="`Письмо получено на ящик ${t.mailboxEmail}`"
+            :title="tr('Письмо получено на ящик {v0}', { v0: t.mailboxEmail })"
           >
             <Inbox class="size-3 shrink-0" />
             <span class="min-w-0 truncate">{{ t.mailboxEmail }}</span>
@@ -517,15 +512,15 @@ function toggleStar(t: MailThread): void {
             <span
               v-if="!isCompact && t.isClient"
               class="shrink-0 rounded bg-primary/10 px-1.5 py-0.5 text-xs font-semibold text-primary"
-              title="Контакт из справочника: группа «Клиент» или группа не задана"
-            >Клиент</span>
+              :title="tr('Контакт из справочника: группа «Клиент» или группа не задана')"
+            >{{ tr('Клиент') }}</span>
             <span
               v-if="waitingStep(t)"
               class="max-w-40 shrink-0 truncate rounded-full px-1.5 py-0.5 text-xs font-medium"
               :class="nextStepOverdue(waitingStep(t)!) ? 'bg-destructive/10 text-destructive' : 'bg-status-warning-bg text-status-warning-fg'"
               :title="nextStepLabel(waitingStep(t)!)"
               data-test="thread-next-step"
-            >ждёт</span>
+            >{{ tr('ждёт') }}</span>
             <template v-if="!isCompact">
               <span
                 v-for="l in threadLabels(t)"
@@ -557,9 +552,7 @@ function toggleStar(t: MailThread): void {
           :disabled="loadingMore"
           @click="emit('load-more')"
         >
-          <Loader2 v-if="loadingMore" class="size-3.5 animate-spin" />
-          Показать ещё
-        </Button>
+          <Loader2 v-if="loadingMore" class="size-3.5 animate-spin" /> {{ tr('Показать ещё') }} </Button>
       </li>
 
       <!-- хвост: сколько писем этой папки скрыл выбор ящика -->
@@ -570,10 +563,7 @@ function toggleStar(t: MailThread): void {
           size="xs"
           class="h-auto min-w-0 whitespace-normal px-1 py-0.5 text-center font-normal text-muted-foreground hover:text-foreground focus-visible:focus-ring-inset"
           @click="emit('show-all-accounts')"
-        >
-          Ещё {{ hiddenCount }} {{ pluralLetters(hiddenCount) }} этой папки не {{ relatesVerb(hiddenCount) }}
-          к ящику {{ scopeLabel }} — показать все
-        </Button>
+        > {{ tr('Ещё') }} {{ hiddenCount }} {{ pluralLetters(hiddenCount) }} {{ tr('этой папки не') }} {{ relatesVerb(hiddenCount) }} {{ tr('к ящику') }} {{ scopeLabel }} {{ tr('— показать все') }} </Button>
       </li>
     </ul>
   </section>

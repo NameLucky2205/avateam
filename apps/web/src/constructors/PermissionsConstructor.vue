@@ -14,6 +14,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { toast } from '@/components/ui/sonner';
 import { Shield, Lock, Save, Eye, ListFilter } from '@/components/icons';
 import { nextFieldCell } from './field-permission-cell';
+import { t } from '@/i18n';
 const PermissionRolesPanel = defineAsyncComponent(() => import('./PermissionRolesPanel.vue'));
 
 // --- props ---
@@ -24,23 +25,23 @@ type Role = ObjectPermission['role'];
 type Action = 'canView' | 'canCreate' | 'canEdit' | 'canDelete';
 
 const ROLE_LABELS: Record<Role, string> = {
-  admin: 'Администратор',
-  member: 'Участник',
+  admin: t('Администратор'),
+  member: t('Участник'),
 };
-const ADMIN_LOCK_NOTE = 'Администратор всегда видит все записи и поля; настройка действует для роли «Сотрудник»';
+const ADMIN_LOCK_NOTE = t('Администратор всегда видит все записи и поля; настройка действует для роли «Сотрудник»');
 const ROLE_ORDER: Role[] = ['admin', 'member'];
 const ACTIONS: { key: Action; label: string }[] = [
-  { key: 'canView', label: 'Просмотр' },
-  { key: 'canCreate', label: 'Создание' },
-  { key: 'canEdit', label: 'Редактирование' },
-  { key: 'canDelete', label: 'Удаление' },
+  { key: 'canView', label: t('Просмотр') },
+  { key: 'canCreate', label: t('Создание') },
+  { key: 'canEdit', label: t('Редактирование') },
+  { key: 'canDelete', label: t('Удаление') },
 ];
 
 // Видимость записей (row-level).
 const ROW_SCOPE_LABELS: Record<RowScope, string> = {
-  all: 'Все записи',
-  own: 'Только свои',
-  team: 'Своей команды',
+  all: t('Все записи'),
+  own: t('Только свои'),
+  team: t('Своей команды'),
 };
 const ROW_SCOPE_ORDER: RowScope[] = ['all', 'own', 'team'];
 
@@ -53,7 +54,7 @@ const saving = ref(false);
 const error = ref('');
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : t('Непредвиденная ошибка');
 }
 
 function emptyPermission(role: Role): ObjectPermission {
@@ -147,7 +148,7 @@ async function save(): Promise<void> {
     const updated = await api.setRowScopes(props.objectTypeKey, rowPayload);
     perms.value = normalize(updated);
     fieldPerms.value = await api.setFieldPermissions(props.objectTypeKey, buildFieldPayload());
-    toast.success('Права доступа сохранены');
+    toast.success(t('Права доступа сохранены'));
   } catch (e) {
     toast.error(message(e));
   } finally {
@@ -159,20 +160,16 @@ async function save(): Promise<void> {
 <template>
   <div class="mb-4 flex items-center gap-3">
     <h3 class="flex items-center gap-2 text-lg font-semibold text-foreground">
-      <Shield class="size-5 text-primary" />
-      Права доступа · {{ objectTypeKey }}
+      <Shield class="size-5 text-primary" /> {{ t('Права доступа ·') }} {{ objectTypeKey }}
     </h3>
     <div class="flex-1"></div>
     <Button size="sm" :disabled="loading || saving" @click="save">
       <Save class="size-4" />
-      {{ saving ? 'Сохранение…' : 'Сохранить' }}
+      {{ saving ? t('Сохранение…') : t('Сохранить') }}
     </Button>
   </div>
 
-  <p class="mb-4 text-xs text-muted-foreground">
-    Владелец (owner) имеет полный доступ всегда. Здесь настраиваются права для ролей
-    Администратор и Участник.
-  </p>
+  <p class="mb-4 text-xs text-muted-foreground"> {{ t('Владелец (owner) имеет полный доступ всегда. Здесь настраиваются права для ролей Администратор и Участник.') }} </p>
 
   <div
     v-if="error"
@@ -187,7 +184,7 @@ async function save(): Promise<void> {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead class="w-48">Роль</TableHead>
+            <TableHead class="w-48">{{ t('Роль') }}</TableHead>
             <TableHead v-for="a in ACTIONS" :key="a.key" class="text-center">{{ a.label }}</TableHead>
           </TableRow>
         </TableHeader>
@@ -196,9 +193,7 @@ async function save(): Promise<void> {
           <TableRow class="bg-muted/30">
             <TableCell>
               <span class="inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
-                <Lock class="size-4 text-muted-foreground" />
-                Владелец
-                <span class="text-xs font-normal text-muted-foreground">полный доступ</span>
+                <Lock class="size-4 text-muted-foreground" /> {{ t('Владелец') }} <span class="text-xs font-normal text-muted-foreground">{{ t('полный доступ') }}</span>
               </span>
             </TableCell>
             <TableCell v-for="a in ACTIONS" :key="a.key" class="text-center">
@@ -226,32 +221,24 @@ async function save(): Promise<void> {
 
     <!-- Row-level: видимость записей per роль -->
     <h4 class="mb-3 mt-6 flex items-center gap-2 text-sm font-semibold text-foreground">
-      <ListFilter class="size-4 text-primary" />
-      Видимость записей
-    </h4>
-    <p class="mb-3 text-xs text-muted-foreground">
-      Какие записи типа видит роль: все, только свои (автор/исполнитель) или записи
-      своих команд. {{ ADMIN_LOCK_NOTE }}. Для роли Участник по умолчанию «Все записи»
-      сохраняет текущее поведение (команда + авторство/исполнительство).
-    </p>
+      <ListFilter class="size-4 text-primary" /> {{ t('Видимость записей') }} </h4>
+    <p class="mb-3 text-xs text-muted-foreground"> {{ t('Какие записи типа видит роль: все, только свои (автор/исполнитель) или записи своих команд.') }} {{ ADMIN_LOCK_NOTE }}{{ t('. Для роли Участник по умолчанию «Все записи» сохраняет текущее поведение (команда + авторство/исполнительство).') }} </p>
     <div class="rounded-card border bg-card shadow-card">
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead class="w-48">Роль</TableHead>
-            <TableHead>Видимость записей</TableHead>
+            <TableHead class="w-48">{{ t('Роль') }}</TableHead>
+            <TableHead>{{ t('Видимость записей') }}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
           <TableRow class="bg-muted/30">
             <TableCell>
               <span class="inline-flex items-center gap-1.5 text-sm font-medium text-foreground">
-                <Lock class="size-4 text-muted-foreground" />
-                Владелец
-              </span>
+                <Lock class="size-4 text-muted-foreground" /> {{ t('Владелец') }} </span>
             </TableCell>
             <TableCell>
-              <span class="text-sm text-muted-foreground">Все записи (полный доступ)</span>
+              <span class="text-sm text-muted-foreground">{{ t('Все записи (полный доступ)') }}</span>
             </TableCell>
           </TableRow>
           <TableRow
@@ -270,7 +257,7 @@ async function save(): Promise<void> {
                 <Select model-value="all" disabled>
                   <SelectTrigger
                     class="h-9 w-56"
-                    aria-label="Администратор: видимость записей (всегда все записи)"
+                    :aria-label="t('Администратор: видимость записей (всегда все записи)')"
                     :title="ADMIN_LOCK_NOTE"
                   >
                     <SelectValue />
@@ -286,7 +273,7 @@ async function save(): Promise<void> {
                 :model-value="p.rowScope"
                 @update:model-value="setRowScope(p.role, String($event))"
               >
-                <SelectTrigger class="h-9 w-56" :aria-label="`${ROLE_LABELS[p.role]}: видимость записей`">
+                <SelectTrigger class="h-9 w-56" :aria-label="t('{v0}: видимость записей', { v0: ROLE_LABELS[p.role] })">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -303,19 +290,13 @@ async function save(): Promise<void> {
 
     <!-- Field-level: матрица поле × роль (просмотр/редактирование) -->
     <h4 class="mb-3 mt-6 flex items-center gap-2 text-sm font-semibold text-foreground">
-      <Eye class="size-4 text-primary" />
-      Права на поля
-    </h4>
-    <p class="mb-3 text-xs text-muted-foreground">
-      Видимость и редактируемость отдельных полей. Если флаг снят, поле скрывается
-      из ответа (Просмотр) либо его запись отклоняется (Редактирование).
-      {{ ADMIN_LOCK_NOTE }}. По умолчанию всё разрешено.
-    </p>
+      <Eye class="size-4 text-primary" /> {{ t('Права на поля') }} </h4>
+    <p class="mb-3 text-xs text-muted-foreground"> {{ t('Видимость и редактируемость отдельных полей. Если флаг снят, поле скрывается из ответа (Просмотр) либо его запись отклоняется (Редактирование).') }} {{ ADMIN_LOCK_NOTE }}{{ t('. По умолчанию всё разрешено.') }} </p>
     <div v-if="fields.length" class="rounded-card border bg-card shadow-card">
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead class="w-64">Поле</TableHead>
+            <TableHead class="w-64">{{ t('Поле') }}</TableHead>
             <TableHead
               v-for="role in ROLE_ORDER"
               :key="`fh-${role}`"
@@ -327,9 +308,7 @@ async function save(): Promise<void> {
                 <Lock v-if="role === 'admin'" class="size-3.5 text-muted-foreground" />
                 {{ ROLE_LABELS[role] }}
               </span>
-              <span v-if="role === 'admin'" class="block text-xs font-normal text-muted-foreground">
-                всегда все поля
-              </span>
+              <span v-if="role === 'admin'" class="block text-xs font-normal text-muted-foreground"> {{ t('всегда все поля') }} </span>
             </TableHead>
           </TableRow>
           <TableRow>
@@ -341,8 +320,8 @@ async function save(): Promise<void> {
               :class="role === 'admin' ? 'bg-muted/30' : undefined"
             >
               <span class="inline-flex gap-6">
-                <span>Просмотр</span>
-                <span>Ред.</span>
+                <span>{{ t('Просмотр') }}</span>
+                <span>{{ t('Ред.') }}</span>
               </span>
             </TableHead>
           </TableRow>
@@ -364,25 +343,25 @@ async function save(): Promise<void> {
                   :model-value="true"
                   disabled
                   :title="ADMIN_LOCK_NOTE"
-                  :aria-label="`${f.name} · ${ROLE_LABELS[role]}: просмотр (всегда разрешено)`"
+                  :aria-label="t('{v0} · {v1}: просмотр (всегда разрешено)', { v0: f.name, v1: ROLE_LABELS[role] })"
                 />
                 <Checkbox
                   :model-value="true"
                   disabled
                   :title="ADMIN_LOCK_NOTE"
-                  :aria-label="`${f.name} · ${ROLE_LABELS[role]}: редактирование (всегда разрешено)`"
+                  :aria-label="t('{v0} · {v1}: редактирование (всегда разрешено)', { v0: f.name, v1: ROLE_LABELS[role] })"
                 />
               </div>
               <div v-else class="flex justify-center gap-6">
                 <Checkbox
                   :model-value="fieldRule(f.key, role).canView"
-                  :aria-label="`${f.name} · ${ROLE_LABELS[role]}: просмотр`"
+                  :aria-label="t('{v0} · {v1}: просмотр', { v0: f.name, v1: ROLE_LABELS[role] })"
                   @update:model-value="setFieldCell(f.key, role, 'canView', $event)"
                 />
                 <Checkbox
                   :model-value="fieldRule(f.key, role).canEdit"
-                  :title="fieldRule(f.key, role).canView ? undefined : 'Без просмотра поле не редактируется'"
-                  :aria-label="`${f.name} · ${ROLE_LABELS[role]}: редактирование`"
+                  :title="fieldRule(f.key, role).canView ? undefined : t('Без просмотра поле не редактируется')"
+                  :aria-label="t('{v0} · {v1}: редактирование', { v0: f.name, v1: ROLE_LABELS[role] })"
                   @update:model-value="setFieldCell(f.key, role, 'canEdit', $event)"
                 />
               </div>
@@ -391,7 +370,7 @@ async function save(): Promise<void> {
         </TableBody>
       </Table>
     </div>
-    <p v-else class="text-sm text-muted-foreground">У типа нет полей для настройки.</p>
+    <p v-else class="text-sm text-muted-foreground">{{ t('У типа нет полей для настройки.') }}</p>
     <PermissionRolesPanel />
   </template>
 </template>

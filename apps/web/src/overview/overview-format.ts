@@ -1,15 +1,19 @@
-// Форматирование значений дашборда «Обзор» (ru-RU, без сторонних библиотек).
+// Форматирование значений дашборда «Обзор» (locale-aware, без сторонних библиотек).
 
 import type { OverviewKpi, OverviewPeriod } from '../api';
-
-const NF = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+import { CURRENCY_SYMBOLS, defaultCurrency, formatMoney as formatLocaleMoney } from '../lib/format';
+import { getLocale, i18n, intlLocale, t } from '@/i18n';
 
 export function formatNumber(n: number): string {
-  return NF.format(n);
+  return n.toLocaleString(intlLocale(), { maximumFractionDigits: 0 });
 }
 
 export function formatMoney(n: number): string {
-  return `${NF.format(Math.round(n))} ₽`;
+  const rounded = Math.round(n);
+  if (getLocale() === 'en') return formatLocaleMoney(rounded, { fractionDigits: 0 });
+  const code = defaultCurrency();
+  const symbol = CURRENCY_SYMBOLS[code] ?? code;
+  return `${formatNumber(rounded)} ${symbol}`;
 }
 
 export function formatPercent(n: number): string {
@@ -38,7 +42,7 @@ export function formatKpiValue(kpi: OverviewKpi): string {
  */
 export function formatKpiBase(kpi: OverviewKpi): string {
   if (kpi.prevValue === null || kpi.prevValue === undefined) return '';
-  return `было ${formatKpiValue({ ...kpi, value: kpi.prevValue })}`;
+  return t('было {v0}', { v0: formatKpiValue({ ...kpi, value: kpi.prevValue }) });
 }
 
 export interface DeltaInfo {
@@ -51,16 +55,20 @@ export interface DeltaInfo {
   show: boolean;
 }
 
-const ABSOLUTE_DELTA = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
-
 /** От нулевой базы показываем разницу в единицах самого показателя. */
 function fromZero(value: number, format: OverviewKpi['format']): string {
-  if (value === 0) return 'без изменений';
-  const unit = format === 'money' ? ' ₽' : format === 'percent' ? ' п.п.' : '';
+  if (value === 0) return t('без изменений');
+  if (format === 'money' && getLocale() === 'en') {
+    return formatLocaleMoney(value, { showSign: true, minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  }
+  const code = defaultCurrency();
+  const symbol = CURRENCY_SYMBOLS[code] ?? code;
+  const unit = format === 'money' ? ` ${symbol}` : format === 'percent' ? t(' п.п.') : '';
+  const locale = intlLocale();
   // Даже одна выигранная сделка из десятков тысяч даёт ненулевую конверсию.
   const amount = Math.abs(value) < 0.01
-    ? value.toLocaleString('ru-RU', { maximumSignificantDigits: 2, signDisplay: 'always' })
-    : ABSOLUTE_DELTA.format(value);
+    ? value.toLocaleString(locale, { maximumSignificantDigits: 2, signDisplay: 'always' })
+    : value.toLocaleString(locale, { maximumFractionDigits: 2, signDisplay: 'exceptZero' });
   return amount + unit;
 }
 
@@ -82,29 +90,29 @@ export function computeDelta(kpi: OverviewKpi): DeltaInfo {
 }
 
 const PERIOD_LABELS: Record<OverviewPeriod, string> = {
-  today: 'Сегодня',
-  week: 'Неделя',
-  month: 'Месяц',
-  quarter: 'Квартал',
+  today: i18n('Сегодня'),
+  week: i18n('Неделя'),
+  month: i18n('Месяц'),
+  quarter: i18n('Квартал'),
 };
 
 export function periodLabel(period: OverviewPeriod): string {
-  return PERIOD_LABELS[period];
+  return t(PERIOD_LABELS[period]);
 }
 
 /** Краткая подпись «vs прошлый период» под дельтой. */
 export function previousPeriodLabel(period: OverviewPeriod): string {
   switch (period) {
     case 'today':
-      return 'ко вчерашнему дню';
+      return t('ко вчерашнему дню');
     case 'week':
-      return 'к прошлой неделе';
+      return t('к прошлой неделе');
     case 'month':
-      return 'к прошлому месяцу';
+      return t('к прошлому месяцу');
     case 'quarter':
-      return 'к прошлому кварталу';
+      return t('к прошлому кварталу');
     default:
-      return 'к прошлому периоду';
+      return t('к прошлому периоду');
   }
 }
 
@@ -112,12 +120,12 @@ export function previousPeriodLabel(period: OverviewPeriod): string {
 export function formatDeadline(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' });
+  return d.toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short' });
 }
 
 /** Дата+время для ленты активности. */
 export function formatActivityTime(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString('ru-RU', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+  return d.toLocaleString(intlLocale(), { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
 }

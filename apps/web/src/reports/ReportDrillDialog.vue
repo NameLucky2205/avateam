@@ -9,6 +9,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Loader2, AlertTriangle, Inbox } from '@/components/icons';
 import { formatDate } from '@/lib/format';
+import { t } from '@/i18n';
 
 // Записи под ячейкой сводной. Список приходит с сервера тем же кодом, что
 // считал агрегат (buildBase + предикаты осей), поэтому число в ячейке и длина
@@ -52,7 +53,7 @@ async function load(req: DrillRequest, target = 1): Promise<void> {
     total.value = res.total;
   } catch (e) {
     if (seq !== requestSeq) return;
-    error.value = e instanceof Error ? e.message : 'Не удалось загрузить записи';
+    error.value = e instanceof Error ? e.message : t('Не удалось загрузить записи');
     rows.value = [];
     total.value = 0;
   } finally {
@@ -81,14 +82,12 @@ function pick(id: number): void {
   <Dialog :open="open" @update:open="(v) => emit('update:open', v)">
     <DialogContent class="sm:max-w-2xl">
       <DialogHeader>
-        <DialogTitle>Записи под ячейкой</DialogTitle>
+        <DialogTitle>{{ t('Записи под ячейкой') }}</DialogTitle>
         <DialogDescription>{{ request?.title || '—' }}</DialogDescription>
       </DialogHeader>
 
       <div v-if="loading" class="grid place-items-center py-12 text-sm text-muted-foreground">
-        <Loader2 class="mb-2 size-6 animate-spin text-primary" />
-        Загружаем записи…
-      </div>
+        <Loader2 class="mb-2 size-6 animate-spin text-primary" /> {{ t('Загружаем записи…') }} </div>
 
       <div
         v-else-if="error"
@@ -96,17 +95,15 @@ function pick(id: number): void {
       >
         <AlertTriangle class="mt-0.5 size-4 shrink-0" />
         <span>{{ error }}</span>
-        <Button v-if="request" type="button" variant="link" size="xs" class="ml-auto h-auto px-0 py-0 text-destructive underline" @click="load(request, page)">Повторить</Button>
+        <Button v-if="request" type="button" variant="link" size="xs" class="ml-auto h-auto px-0 py-0 text-destructive underline" @click="load(request, page)">{{ t('Повторить') }}</Button>
       </div>
 
       <div v-else-if="rows.length === 0" class="grid place-items-center py-12 text-center">
         <span class="mb-3 grid size-12 place-items-center rounded-full bg-muted text-muted-foreground">
           <Inbox class="size-6" />
         </span>
-        <p class="text-sm font-medium text-foreground">Записей нет</p>
-        <p class="mt-1 max-w-xs text-xs text-muted-foreground">
-          Под это сочетание не подошла ни одна запись.
-        </p>
+        <p class="text-sm font-medium text-foreground">{{ t('Записей нет') }}</p>
+        <p class="mt-1 max-w-xs text-xs text-muted-foreground"> {{ t('Под это сочетание не подошла ни одна запись.') }} </p>
       </div>
 
       <template v-else>
@@ -121,15 +118,15 @@ function pick(id: number): void {
               <span
                 class="size-2.5 shrink-0 rounded-full"
                 :style="{ background: r.statusColor || 'var(--muted-foreground)' }"
-                :title="r.statusName || 'Без статуса'"
+                :title="r.statusName || t('Без статуса')"
               ></span>
               <span class="min-w-0 flex-1 truncate text-sm font-medium text-foreground">
-                {{ r.title || `Запись #${r.id}` }}
+                {{ r.title || t('Запись #{v0}', { v0: r.id }) }}
               </span>
               <Badge variant="secondary" class="shrink-0 font-normal">{{ r.objectTypeName }}</Badge>
               <span
                 class="w-[5.5rem] shrink-0 text-right text-xs tabular-nums text-muted-foreground"
-                title="Срок"
+                :title="t('Срок')"
               >
                 {{ fmtDate(r.dueAt) }}
               </span>
@@ -137,19 +134,19 @@ function pick(id: number): void {
           </li>
         </ul>
 
-        <nav class="flex items-center justify-between gap-2 text-sm" aria-label="Страницы записей">
+        <nav class="flex items-center justify-between gap-2 text-sm" :aria-label="t('Страницы записей')">
           <Button
             v-if="request && total > limit" type="button" variant="outline" size="sm" :disabled="page === 1"
             @click="load(request, page - 1)"
-          >Назад</Button>
+          >{{ t('Назад') }}</Button>
           <span aria-live="polite" class="tabular-nums text-muted-foreground">
-            <template v-if="total > limit">{{ (page - 1) * limit + 1 }}–{{ (page - 1) * limit + rows.length }} из </template>
-            <template v-else>Записей · </template>{{ total }}
+            <template v-if="total > limit">{{ t('{v0}–{v1} из {v2}', { v0: (page - 1) * limit + 1, v1: (page - 1) * limit + rows.length, v2: total }) }}</template>
+            <template v-else>{{ t('Записей · {v0}', { v0: total }) }}</template>
           </span>
           <Button
             v-if="request && total > limit" type="button" variant="outline" size="sm" :disabled="page * limit >= total"
             @click="load(request, page + 1)"
-          >Далее</Button>
+          >{{ t('Далее') }}</Button>
         </nav>
       </template>
     </DialogContent>

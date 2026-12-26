@@ -11,6 +11,7 @@ import { toast } from '@/components/ui/sonner';
 import { Lock, Trash2 } from '@/components/icons';
 import DevSelect from './DevSelect.vue';
 import { accessCandidates, accessSummary, toAccessInput, type AccessCandidate, type AccessRow } from './wiki-access-form';
+import { t as tr } from '@/i18n';
 
 const props = defineProps<{ open: boolean; pageId: number | null; pageTitle: string; isFolder: boolean }>();
 const emit = defineEmits<{ (e: 'update:open', value: boolean): void; (e: 'saved', access: WikiAccess): void }>();
@@ -29,7 +30,7 @@ const canManage = computed(() => access.value?.canManage === true);
 const candidates = computed(() => (query.value.trim() || canManage.value
   ? accessCandidates(people.value, teams.value, rows.value, query.value, access.value?.owner?.id ?? null) : []));
 const summary = computed(() => accessSummary(mode.value, rows.value));
-const what = computed(() => (props.isFolder ? 'папке' : 'странице'));
+const what = computed(() => (props.isFolder ? tr('папке') : tr('странице')));
 
 async function load(id: number): Promise<void> {
   loading.value = true;
@@ -50,7 +51,7 @@ async function load(id: number): Promise<void> {
       teams.value = t;
     }
   } catch (e) {
-    loadError.value = e instanceof Error ? e.message : 'Не удалось открыть доступ';
+    loadError.value = e instanceof Error ? e.message : tr('Не удалось открыть доступ');
   } finally {
     loading.value = false;
   }
@@ -66,8 +67,8 @@ function remove(row: AccessRow): void {
   rows.value = rows.value.filter((r) => !(r.kind === row.kind && r.id === row.id));
 }
 const LEVEL_OPTIONS: ReadonlyArray<{ value: WikiAccessLevel; label: string }> = [
-  { value: 'view', label: 'Просмотр' },
-  { value: 'edit', label: 'Правка' },
+  { value: 'view', label: tr('Просмотр') },
+  { value: 'edit', label: tr('Правка') },
 ];
 
 function setLevel(row: AccessRow, level: string): void {
@@ -80,11 +81,11 @@ async function save(): Promise<void> {
   saving.value = true;
   try {
     const saved = await api.boards.setWikiAccess(props.pageId, toAccessInput(mode.value, rows.value));
-    toast.success('Доступ сохранён');
+    toast.success(tr('Доступ сохранён'));
     emit('saved', saved);
     emit('update:open', false);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить доступ');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось сохранить доступ'));
   } finally {
     saving.value = false;
   }
@@ -95,11 +96,11 @@ async function save(): Promise<void> {
   <Dialog :open="open" @update:open="emit('update:open', $event)">
     <DialogContent class="max-w-lg">
       <DialogHeader>
-        <DialogTitle>Доступ к {{ what }}</DialogTitle>
+        <DialogTitle>{{ tr('Доступ к') }} {{ what }}</DialogTitle>
         <DialogDescription class="truncate">{{ pageTitle }}</DialogDescription>
       </DialogHeader>
 
-      <p v-if="loading" class="text-sm text-muted-foreground" role="status">Загружаем…</p>
+      <p v-if="loading" class="text-sm text-muted-foreground" role="status">{{ tr('Загружаем…') }}</p>
       <p v-else-if="loadError" class="text-sm text-destructive" role="alert">
         {{ loadError }}
         <Button
@@ -108,38 +109,37 @@ async function save(): Promise<void> {
           size="xs"
           class="h-auto border-0 p-0 text-sm font-normal text-destructive underline"
           @click="pageId != null && load(pageId)"
-        >Повторить</Button>
+        >{{ tr('Повторить') }}</Button>
       </p>
 
       <div v-else-if="access" class="space-y-3 text-sm" data-test="wiki-access">
-        <p class="text-xs text-muted-foreground">
-          Автор: <span class="text-foreground">{{ access.owner?.name ?? 'не указан — доступом управляет администратор' }}</span>
+        <p class="text-xs text-muted-foreground"> {{ tr('Автор:') }} <span class="text-foreground">{{ access.owner?.name ?? tr('не указан — доступом управляет администратор') }}</span>
         </p>
         <p v-if="access.inheritedFrom" class="flex items-start gap-1.5 rounded-md bg-status-warning-bg px-2 py-1.5 text-xs text-status-warning-fg">
           <Lock class="mt-0.5 size-3.5 shrink-0" />
-          <span>Папка «{{ access.inheritedFrom.title }}» выше закрыта списком: сюда попадают только те, кто допущен к ней.</span>
+          <span>{{ tr('Папка «') }}{{ access.inheritedFrom.title }}{{ tr('» выше закрыта списком: сюда попадают только те, кто допущен к ней.') }}</span>
         </p>
 
         <fieldset class="space-y-1.5" :disabled="!canManage || saving">
-          <legend class="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Кто видит</legend>
+          <legend class="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ tr('Кто видит') }}</legend>
           <label class="flex cursor-pointer items-start gap-2">
             <input v-model="mode" type="radio" value="all" class="mt-1" />
-            <span>Все сотрудники</span>
+            <span>{{ tr('Все сотрудники') }}</span>
           </label>
           <label class="flex cursor-pointer items-start gap-2">
             <input v-model="mode" type="radio" value="restricted" class="mt-1" />
-            <span>Только выбранные<span class="block text-xs text-muted-foreground">{{ isFolder ? 'Папка и всё, что в ней' : 'Страница и её подстраницы' }} пропадут у остальных — из дерева, поиска и по ссылке.</span></span>
+            <span>{{ tr('Только выбранные') }}<span class="block text-xs text-muted-foreground">{{ isFolder ? tr('Папка и всё, что в ней') : tr('Страница и её подстраницы') }} {{ tr('пропадут у остальных — из дерева, поиска и по ссылке.') }}</span></span>
           </label>
         </fieldset>
 
         <div class="space-y-1.5">
-          <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Кому выдан доступ</p>
+          <p class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ tr('Кому выдан доступ') }}</p>
           <ul v-if="rows.length" class="divide-y divide-border rounded-md border border-border">
             <li v-for="row in rows" :key="`${row.kind}:${row.id}`" class="flex items-center gap-2 px-2 py-1.5">
-              <span class="min-w-0 flex-1 truncate">{{ row.name }}<span v-if="row.kind === 'team'" class="ml-1 text-xs text-muted-foreground">команда</span></span>
+              <span class="min-w-0 flex-1 truncate">{{ row.name }}<span v-if="row.kind === 'team'" class="ml-1 text-xs text-muted-foreground">{{ tr('команда') }}</span></span>
               <DevSelect
                 :model-value="row.level" :options="LEVEL_OPTIONS" :disabled="!canManage || saving"
-                :aria-label="`Уровень доступа: ${row.name}`" data-test="wiki-access-level"
+                :aria-label="tr('Уровень доступа: {v0}', { v0: row.name })" data-test="wiki-access-level"
                 class="h-8 w-auto min-w-28 border-control bg-background px-2 text-xs shadow-none"
                 @update:model-value="(level) => setLevel(row, level)"
               />
@@ -149,18 +149,18 @@ async function save(): Promise<void> {
                 variant="ghost"
                 size="icon-sm"
                 class="rounded border-0 text-muted-foreground hover:bg-transparent enabled:hover:bg-surface-hover enabled:hover:text-destructive disabled:pointer-events-auto disabled:cursor-default [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                :title="`Убрать: ${row.name}`"
+                :title="tr('Убрать: {v0}', { v0: row.name })"
                 :disabled="saving"
                 @click="remove(row)"
               ><Trash2 class="size-3.5" /></Button>
             </li>
           </ul>
-          <p v-else class="text-xs text-muted-foreground">Никому отдельно не выдан.</p>
+          <p v-else class="text-xs text-muted-foreground">{{ tr('Никому отдельно не выдан.') }}</p>
 
           <div v-if="canManage" class="space-y-1">
             <input
               v-model="query" type="search" class="h-9 w-full rounded border border-border bg-background px-2 text-sm"
-              placeholder="Добавить сотрудника или команду…" aria-label="Добавить сотрудника или команду" :disabled="saving"
+              :placeholder="tr('Добавить сотрудника или команду…')" :aria-label="tr('Добавить сотрудника или команду')" :disabled="saving"
             />
             <ul v-if="candidates.length" class="max-h-44 overflow-y-auto rounded-md border border-border">
               <li v-for="c in candidates" :key="`${c.kind}:${c.id}`">
@@ -177,19 +177,18 @@ async function save(): Promise<void> {
                 </Button>
               </li>
             </ul>
-            <p v-else-if="query.trim()" class="text-xs text-muted-foreground">Никого не нашлось.</p>
+            <p v-else-if="query.trim()" class="text-xs text-muted-foreground">{{ tr('Никого не нашлось.') }}</p>
           </div>
         </div>
 
         <p class="rounded-md bg-muted/50 px-2 py-1.5 text-xs text-muted-foreground" data-test="wiki-access-summary">
-          {{ summary }} Владелец аккаунта и администраторы видят и правят все страницы.
-        </p>
-        <p v-if="!canManage" class="text-xs text-muted-foreground">Менять доступ может автор страницы или администратор.</p>
+          {{ summary }} {{ tr('Владелец аккаунта и администраторы видят и правят все страницы.') }} </p>
+        <p v-if="!canManage" class="text-xs text-muted-foreground">{{ tr('Менять доступ может автор страницы или администратор.') }}</p>
       </div>
 
       <DialogFooter>
-        <Button variant="ghost" :disabled="saving" @click="emit('update:open', false)">{{ canManage ? 'Отмена' : 'Закрыть' }}</Button>
-        <Button v-if="canManage" :disabled="saving || loading || !access" @click="save">Сохранить</Button>
+        <Button variant="ghost" :disabled="saving" @click="emit('update:open', false)">{{ canManage ? tr('Отмена') : tr('Закрыть') }}</Button>
+        <Button v-if="canManage" :disabled="saving || loading || !access" @click="save">{{ tr('Сохранить') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

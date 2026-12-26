@@ -15,6 +15,7 @@ import { compositionOf, releaseHeads } from './product-releases.js';
 import { readScopeForRecords } from './project-access.js';
 import { projectKeysOfRecords, taskKeyFormatter } from './project-key.js';
 import { wikiVisibleSql } from './wiki-access.js';
+import { t as tr } from '@avateam/shared';
 
 export const MAX_DOCS_REMINDERS_PER_TASK = 30;
 export const MAX_DOC_REMINDER_TITLE_LEN = 300;
@@ -214,7 +215,7 @@ export async function saveTaskDocsReminder(
 ): Promise<TaskDocsReminderResult> {
   await assertStaff(viewer);
   if (docsToUpdate.length > MAX_DOCS_REMINDERS_PER_TASK) {
-    throw httpError(400, `Можно указать не более ${MAX_DOCS_REMINDERS_PER_TASK} страниц документации на задачу`);
+    throw httpError(400, tr('Можно указать не более {v0} страниц документации на задачу', { v0: MAX_DOCS_REMINDERS_PER_TASK }));
   }
 
   return runWithActorPermissions(viewer.userId, async () => {
@@ -264,7 +265,7 @@ export async function saveTaskDocsReminder(
         throw httpError(400, 'Укажите название документа или выберите страницу вики');
       }
       if (title.length > MAX_DOC_REMINDER_TITLE_LEN) {
-        throw httpError(400, `Название пункта документации длиннее ${MAX_DOC_REMINDER_TITLE_LEN} символов`);
+        throw httpError(400, tr('Название пункта документации длиннее {v0} символов', { v0: MAX_DOC_REMINDER_TITLE_LEN }));
       }
       if (wikiPageId != null) {
         if (seenWiki.has(wikiPageId)) continue;

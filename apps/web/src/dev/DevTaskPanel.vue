@@ -87,6 +87,7 @@ import {
 import {
   Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
+import { t as tr, intlLocale } from '@/i18n';
 
 const props = defineProps<{ recordId: number; expanded?: boolean }>();
 const emit = defineEmits<{
@@ -141,7 +142,7 @@ const allBoards = ref<Array<{
 }>>([]);
 
 /** Доски без карточки проекта собираются под этим именем — как в списке слева. */
-const NO_PROJECT_LABEL = 'Без проекта';
+const NO_PROJECT_LABEL = tr('Без проекта');
 /** Открыт выбор нового постановщика (задачу передают другому владельцу). */
 const changingAuthor = ref(false);
 /** Описание: свёрнуто, пока читатель не раскроет или не начнёт править. */
@@ -207,12 +208,12 @@ const kbSaving = ref(false);
 const kbPickerOptions = computed<Array<{ value: number | null; label: string }>>(() => {
   const tagged = new Set(taskKbImpacts.value.map((i) => i.wikiPageId));
   return [
-    { value: null, label: 'Выберите статью БЗ или вики…' },
+    { value: null, label: tr('Выберите статью БЗ или вики…') },
     ...kbCatalog.value
       .filter((p) => p.kind === 'page' && !p.archivedAt && !tagged.has(p.id))
       .map((p) => ({
         value: p.id,
-        label: `${p.kbSpace === 'helpdesk' ? '[БЗ] ' : '[Вики] '}${p.title}`,
+        label: `${p.kbSpace === 'helpdesk' ? tr('[БЗ] ') : tr('[Вики] ')}${p.title}`,
       })),
   ];
 });
@@ -241,9 +242,9 @@ async function addKbImpact(): Promise<void> {
     taskKbCanManage.value = res.canManage;
     kbPickId.value = null;
     kbPickerOpen.value = false;
-    toast.success('Статья БЗ отмечена к обновлению после релиза');
+    toast.success(tr('Статья БЗ отмечена к обновлению после релиза'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось отметить статью БЗ');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось отметить статью БЗ'));
   } finally {
     kbSaving.value = false;
   }
@@ -256,9 +257,9 @@ async function removeKbImpact(wikiPageId: number): Promise<void> {
     const res = await api.devPublications.removeTaskKbImpact(rec.value.id, wikiPageId);
     taskKbImpacts.value = res.items;
     taskKbCanManage.value = res.canManage;
-    toast.success('Отметка статьи БЗ снята');
+    toast.success(tr('Отметка статьи БЗ снята'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось снять отметку статьи БЗ');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось снять отметку статьи БЗ'));
   } finally {
     kbSaving.value = false;
   }
@@ -271,8 +272,8 @@ function warnPendingDocsOnClose(): void {
   const pending = (taskDocsReminder.value?.docsToUpdate ?? []).filter((d) => !d.updated);
   if (!pending.length) return;
   const preview = pending.slice(0, 3).map((d) => d.title).join(', ');
-  const suffix = pending.length > 3 ? ` и ещё ${pending.length - 3}` : '';
-  const msg = `Не забудьте обновить документацию: ${preview}${suffix}.`;
+  const suffix = pending.length > 3 ? tr(' и ещё {v0}', { v0: pending.length - 3 }) : '';
+  const msg = tr('Не забудьте обновить документацию: {v0}{v1}.', { v0: preview, v1: suffix });
   if (typeof toast.warning === 'function') toast.warning(msg);
   else if (typeof toast.info === 'function') toast.info(msg);
 }
@@ -298,19 +299,19 @@ function onRegressionSubmitted(result: ReportRegressionResult): void {
   }
 }
 const DECISION_STATUS_META = {
-  active: { label: 'Действует', tone: 'success' as const },
-  superseded: { label: 'Заменено', tone: 'warning' as const },
-  revoked: { label: 'Отменено', tone: 'neutral' as const },
+  active: { label: tr('Действует'), tone: 'success' as const },
+  superseded: { label: tr('Заменено'), tone: 'warning' as const },
+  revoked: { label: tr('Отменено'), tone: 'neutral' as const },
 };
 const dupQuery = ref('');
 const dupResults = ref<SearchHit[]>([]);
 const dupSaving = ref(false);
 
 const PANEL_LINK_LABELS: Record<'rel' | 'depends' | 'blocks' | 'duplicate', string> = {
-  rel: 'Связана',
-  depends: 'Зависит от',
-  blocks: 'Блокирует',
-  duplicate: 'Дубль',
+  rel: tr('Связана'),
+  depends: tr('Зависит от'),
+  blocks: tr('Блокирует'),
+  duplicate: tr('Дубль'),
 };
 const PANEL_LINK_CLASSES: Record<'rel' | 'depends' | 'blocks' | 'duplicate', string> = {
   rel: 'border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300',
@@ -324,9 +325,9 @@ function panelLinkShownAbove(link: PanelLink): boolean {
 }
 function panelLinkLabel(link: PanelLink): string {
   if (link.derivedAs) return link.derivedAs;
-  if (link.kind === 'blocks' && link.dir === 'in') return 'Заблокирована';
-  if (link.kind === 'depends' && link.dir === 'in') return 'Блокирует';
-  if (link.kind === 'duplicate' && link.dir === 'in') return 'Есть дубль';
+  if (link.kind === 'blocks' && link.dir === 'in') return tr('Заблокирована');
+  if (link.kind === 'depends' && link.dir === 'in') return tr('Блокирует');
+  if (link.kind === 'duplicate' && link.dir === 'in') return tr('Есть дубль');
   return PANEL_LINK_LABELS[link.kind] ?? link.kind;
 }
 const visibleLinks = computed<PanelLink[]>(() => taskLinks.value.filter((l) => !panelLinkShownAbove(l)));
@@ -352,9 +353,9 @@ async function removeTaskLink(link: PanelLink): Promise<void> {
     taskLinks.value = (await api.deleteLink(link.id)) as PanelLink[];
     linksRevision.value += 1;
     emit('updated', rec.value.id);
-    toast.success('Связь удалена');
+    toast.success(tr('Связь удалена'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить связь');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось удалить связь'));
   }
 }
 
@@ -382,9 +383,9 @@ async function addDuplicateLink(target: SearchHit): Promise<void> {
     dupResults.value = [];
     linksRevision.value += 1;
     emit('updated', rec.value.id);
-    toast.success('Связь «Дубль» добавлена');
+    toast.success(tr('Связь «Дубль» добавлена'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось отметить дубль');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось отметить дубль'));
   } finally {
     dupSaving.value = false;
   }
@@ -469,10 +470,10 @@ function onCommentKeydown(event: KeyboardEvent): void {
 
 
 const PRIORITIES = [
-  { value: 1, label: 'высокий' },
-  { value: 2, label: 'средний' },
-  { value: 3, label: 'низкий' },
-  { value: null, label: 'без приоритета' },
+  { value: 1, label: tr('высокий') },
+  { value: 2, label: tr('средний') },
+  { value: 3, label: tr('низкий') },
+  { value: null, label: tr('без приоритета') },
 ] as const;
 
 const isDone = computed(() => rec.value?.statusKey === 'done');
@@ -482,11 +483,11 @@ const deadlineSource = computed(() => {
   } } | undefined;
   if (!issue) return '';
   const state = issue.deadline;
-  if (state?.needsReview) return 'Сверьте срок с GitLab. Порядок изменений неизвестен';
+  if (state?.needsReview) return tr('Сверьте срок с GitLab. Порядок изменений неизвестен');
   if (state?.conflict) return state.date
-    ? `Срок из ERP. В GitLab указано ${state.date}` : 'Срок из ERP. В GitLab срок снят';
+    ? tr('Срок из ERP. В GitLab указано {v0}', { v0: state.date }) : tr('Срок из ERP. В GitLab срок снят');
   const current = rec.value?.dueAt ? new Date(rec.value.dueAt).toISOString() : null;
-  return state && state.syncedDueAt === current ? 'Срок из GitLab' : 'Срок из ERP';
+  return state && state.syncedDueAt === current ? tr('Срок из GitLab') : tr('Срок из ERP');
 });
 const isClosed = computed(() => rec.value?.statusKey === 'done' || rec.value?.statusKey === 'cancelled');
 const slaRisk = computed(() => {
@@ -599,9 +600,9 @@ const agentsWorked = computed<string[]>(() => {
  * они врозь, и у каждого своё пояснение.
  */
 const tokenRows = computed(() => [
-  { key: 'tokensIn', label: 'Токены вход', value: usage.value?.totalIn ?? 0 },
-  { key: 'tokensOut', label: 'Токены выход', value: usage.value?.totalOut ?? 0 },
-  { key: 'tokensCached', label: 'Кэш', value: usage.value?.totalCached ?? 0 },
+  { key: 'tokensIn', label: tr('Токены вход'), value: usage.value?.totalIn ?? 0 },
+  { key: 'tokensOut', label: tr('Токены выход'), value: usage.value?.totalOut ?? 0 },
+  { key: 'tokensCached', label: tr('Кэш'), value: usage.value?.totalCached ?? 0 },
 ]);
 
 /*
@@ -622,7 +623,7 @@ const agentOpen = computed(() => agentOpenChoice.value ?? agentHasData.value);
 
 /** Крупные числа читаются разрядами, иначе «1234567» глазом не берётся. */
 function formatTokens(n: number): string {
-  return n.toLocaleString('ru-RU');
+  return n.toLocaleString(intlLocale());
 }
 
 /** Постановщик: имя, иначе логин. Пустое — значит автора у записи нет вовсе. */
@@ -657,7 +658,7 @@ interface FeedItem {
 function authorOfAction(c: Record<string, unknown>): string {
   const name = String(c['authorName'] ?? '').trim();
   if (name) return name;
-  return String(c['authorLogin'] ?? '').trim() || 'неизвестно';
+  return String(c['authorLogin'] ?? '').trim() || tr('неизвестно');
 }
 
 const feed = computed<FeedItem[]>(() => {
@@ -680,13 +681,13 @@ const feed = computed<FeedItem[]>(() => {
 
   for (const h of history.value) {
     let text = '';
-    if (h.kind === 'status') text = `перевёл статус: ${h.fromName ?? '—'} → ${h.toName ?? '—'}`;
-    else if (h.kind === 'move') text = `сменил тип записи: ${h.fromTypeKey ?? '—'} → ${h.toTypeKey ?? '—'}`;
+    if (h.kind === 'status') text = tr('перевёл статус: {v0} → {v1}', { v0: h.fromName ?? '—', v1: h.toName ?? '—' });
+    else if (h.kind === 'move') text = tr('сменил тип записи: {v0} → {v1}', { v0: h.fromTypeKey ?? '—', v1: h.toTypeKey ?? '—' });
     // «назначен исполнитель: Пётр» — строка приходит готовой с сервера.
     else if (h.kind === 'assignee') text = (h.text ?? '').trim();
     else if (h.kind === 'field') {
       const names = (h.changes ?? []).map((ch) => ch.label || ch.key).join(', ');
-      text = names ? `изменил поля: ${names}` : 'изменил поля';
+      text = names ? tr('изменил поля: {v0}', { v0: names }) : tr('изменил поля');
     }
     // Остальное сервер присылает готовой строкой: переносы по доске, Корзина,
     // «На удаление», файлы, объединение. Лента их молча теряла (GitLab #105).
@@ -695,7 +696,7 @@ const feed = computed<FeedItem[]>(() => {
     items.push({
       key: `h${h.id}`,
       at: h.createdAt,
-      author: (h.authorName ?? '').trim() || 'неизвестно',
+      author: (h.authorName ?? '').trim() || tr('неизвестно'),
       text,
       isEvent: true,
       agent: false,
@@ -760,7 +761,7 @@ function authorOf(c: Record<string, unknown>): string {
   const name = String(c['authorName'] ?? '').trim();
   if (name) return name;
   const login = String(c['authorLogin'] ?? '').trim();
-  return login || 'неизвестно';
+  return login || tr('неизвестно');
 }
 
 const isAgentAuthor = (c: Record<string, unknown>): boolean => c['authorKind'] === 'agent';
@@ -781,7 +782,7 @@ const agentWorking = computed<{ name: string } | null>(() => {
   if (Number.isFinite(since) && Date.now() - since > WORKING_STALE_MS) return null;
   // Имя берём из ленты: там уже есть подпись этого агента под «Взял в работу».
   const said = (rec.value?.actions ?? []).find((a) => a['authorId'] === w.userId);
-  return { name: said ? authorOf(said) : 'Агент' };
+  return { name: said ? authorOf(said) : tr('Агент') };
 });
 
 /**
@@ -848,12 +849,12 @@ async function load(): Promise<void> {
   try {
     const [r, ch, at, hist, use, g, lnks, decs, devStatus, kbRes] = await Promise.all([
       api.record(id),
-      parts.part(api.recordChildren(id), [], 'подзадачи'),
-      parts.part(api.recordAttachments(id, true), [], 'файлы'),
-      parts.part(api.recordChanges(id), [], 'история'),
-      parts.part(api.recordTokens(id), null, 'расход ИИ'),
-      parts.part(api.recordGit(id), null, 'разработка'),
-      api.recordLinks ? parts.part(api.recordLinks(id), [], 'связи') : Promise.resolve([]),
+      parts.part(api.recordChildren(id), [], tr('подзадачи')),
+      parts.part(api.recordAttachments(id, true), [], tr('файлы')),
+      parts.part(api.recordChanges(id), [], tr('история')),
+      parts.part(api.recordTokens(id), null, tr('расход ИИ')),
+      parts.part(api.recordGit(id), null, tr('разработка')),
+      api.recordLinks ? parts.part(api.recordLinks(id), [], tr('связи')) : Promise.resolve([]),
       api.devDecisions?.list
         ? api.devDecisions.list({ recordId: id }).then((res) => res.items).catch(() => [] as DevDecisionItem[])
         : Promise.resolve([] as DevDecisionItem[]),
@@ -864,9 +865,9 @@ async function load(): Promise<void> {
         ? api.devPublications.taskKbImpacts(id).catch(() => ({ items: [] as TaskKbImpactItem[], canManage: false }))
         : Promise.resolve({ items: [] as TaskKbImpactItem[], canManage: false }),
     ]);
-    if (!staff.value.length) staff.value = await parts.part(api.users(), [], 'сотрудники');
+    if (!staff.value.length) staff.value = await parts.part(api.users(), [], tr('сотрудники'));
     if (!allBoards.value.length) {
-      allBoards.value = (await parts.part(api.boards.list(), [], 'доски')) as typeof allBoards.value;
+      allBoards.value = (await parts.part(api.boards.list(), [], tr('доски'))) as typeof allBoards.value;
     }
     if (!releaseOptions.value.length && api.devReleases?.report) {
       api.devReleases.report()
@@ -891,7 +892,7 @@ async function load(): Promise<void> {
     setTabTitle(rec.value.title || `#${id}`);
   } catch (e) {
     if (!fresh()) return;
-    const msg = e instanceof Error ? e.message : 'Не удалось открыть задачу';
+    const msg = e instanceof Error ? e.message : tr('Не удалось открыть задачу');
     // Задача на экране — хватит тоста; пустая панель объясняет сама (M9).
     if (rec.value?.id === id) toast.error(msg);
     else loadError.value = msg;
@@ -933,10 +934,10 @@ async function toggleDone(): Promise<void> {
     if (!done) return;
     await load();
     emit('updated', id);
-    toast.success(back ? 'Задача снова в работе' : 'Задача выполнена');
+    toast.success(back ? tr('Задача снова в работе') : tr('Задача выполнена'));
     if (!back) warnPendingDocsOnClose();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : back ? 'Не удалось вернуть в работу' : 'Не удалось выполнить');
+    toast.error(e instanceof Error ? e.message : back ? tr('Не удалось вернуть в работу') : tr('Не удалось выполнить'));
   }
 }
 
@@ -970,10 +971,10 @@ async function closeWithResolution(resolution: TaskResolution): Promise<void> {
     if (!ok) return;
     await load();
     emit('updated', id);
-    toast.success(`Задача закрыта: ${resolutionLabel(resolution)}`);
+    toast.success(tr('Задача закрыта: {v0}', { v0: resolutionLabel(resolution) }));
     if (targetStatus === 'done') warnPendingDocsOnClose();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось закрыть задачу');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось закрыть задачу'));
   }
 }
 
@@ -1016,7 +1017,7 @@ async function patch(data: Record<string, unknown>, root: Record<string, unknown
     await load();
     emit('updated', id);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось сохранить'));
   }
 }
 
@@ -1041,7 +1042,7 @@ async function saveTitle(e: Event): Promise<void> {
     if (rec.value?.id === current.id) rec.value = { ...rec.value, title };
     emit('updated', current.id);
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Не удалось сохранить название');
+    toast.error(err instanceof Error ? err.message : tr('Не удалось сохранить название'));
     // Возвращаем то, что на сервере. Задачу успели сменить — поле уже чужое.
     if (rec.value?.id === current.id) el.innerText = rec.value.title ?? '';
   } finally {
@@ -1063,7 +1064,7 @@ async function setAuthor(userId: number): Promise<void> {
     await load();
     emit('updated', id);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сменить постановщика');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось сменить постановщика'));
   }
 }
 
@@ -1076,7 +1077,7 @@ async function addAssignee(userId: number): Promise<void> {
     await load();
     emit('updated', id);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось назначить');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось назначить'));
   }
 }
 
@@ -1088,7 +1089,7 @@ async function removeAssignee(userId: number): Promise<void> {
     await load();
     emit('updated', id);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось снять исполнителя');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось снять исполнителя'));
   }
 }
 
@@ -1134,14 +1135,14 @@ async function setEstimatePoints(v: number | null): Promise<void> {
     await load();
     emit('updated', id);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить оценку');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось сохранить оценку'));
   }
 }
 
 async function setEstimateValue(raw: string): Promise<void> {
   if (!rec.value) return;
   const v = raw.trim() === '' ? null : Number(raw);
-  if (v !== null && (!Number.isFinite(v) || v < 0)) { toast.error('Оценка — целое число очков'); return; }
+  if (v !== null && (!Number.isFinite(v) || v < 0)) { toast.error(tr('Оценка — целое число очков')); return; }
   await setEstimatePoints(v);
 }
 
@@ -1223,7 +1224,7 @@ async function moveTo(columnId: string): Promise<void> {
     pickedProject.value = null;
     await load();
     emit('updated', id);
-    toast.success('Задача перенесена');
+    toast.success(tr('Задача перенесена'));
     if (target && (target.stage === 'active' || target.stage === 'review')) {
       warnUnapprovedDesignOnWork();
     }
@@ -1231,7 +1232,7 @@ async function moveTo(columnId: string): Promise<void> {
       warnPendingDocsOnClose();
     }
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось перенести');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось перенести'));
   } finally {
     moving.value = false;
   }
@@ -1252,7 +1253,7 @@ const pickedProject = ref<string | null>(null);
 /** Проекты, у которых есть доски. Порядок — как в списке слева: по алфавиту. */
 const boardProjects = computed<string[]>(() => {
   const names = new Set(allBoards.value.map((b) => b.projectName ?? NO_PROJECT_LABEL));
-  return [...names].sort((a, b) => a.localeCompare(b, 'ru'));
+  return [...names].sort((a, b) => a.localeCompare(b, intlLocale()));
 });
 
 const boardsOfProject = computed(() =>
@@ -1301,7 +1302,7 @@ function pickProject(name: string): void {
 async function pickBoard(id: string): Promise<void> {
   const board = allBoards.value.find((b) => b.id === Number(id));
   const column = board?.columns[0];
-  if (!column) { toast.error('На доске нет колонок — некуда перенести задачу'); return; }
+  if (!column) { toast.error(tr('На доске нет колонок — некуда перенести задачу')); return; }
   await moveTo(String(column.id));
 }
 
@@ -1352,7 +1353,7 @@ async function setSubAssignee(sub: { id: number; assignees: { id: number }[] }, 
     children.value = await api.recordChildren(props.recordId);
     emit('updated', sub.id);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось назначить исполнителя подзадачи');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось назначить исполнителя подзадачи'));
   }
 }
 
@@ -1362,7 +1363,7 @@ async function setSubDue(subId: number, value: string): Promise<void> {
     children.value = await api.recordChildren(props.recordId);
     emit('updated', subId);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось поставить срок подзадаче');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось поставить срок подзадаче'));
   }
 }
 
@@ -1387,18 +1388,18 @@ async function setSubDue(subId: number, value: string): Promise<void> {
 async function toggleDeletionRequest(): Promise<void> {
   if (!rec.value || deleting.value) return;
   const on = !rec.value.deleteRequestedAt;
-  if (on && !(await confirmAction(`Поставить задачу «${rec.value.title}» на удаление?`, {
-    effect: 'Задача получит пометку «На удаление»: видно, кто и когда попросил. Удалит её тот, у кого есть право удаления.',
-    scope: 'Только эта задача.', undo: 'Пометку можно снять той же кнопкой.',
+  if (on && !(await confirmAction(tr('Поставить задачу «{v0}» на удаление?', { v0: rec.value.title }), {
+    effect: tr('Задача получит пометку «На удаление»: видно, кто и когда попросил. Удалит её тот, у кого есть право удаления.'),
+    scope: tr('Только эта задача.'), undo: tr('Пометку можно снять той же кнопкой.'),
   }))) return;
   deleting.value = true;
   try {
     const fresh = on ? await api.requestDeletion(rec.value.id) : await api.cancelDeletionRequest(rec.value.id);
     rec.value = { ...rec.value, ...fresh } as Rec;
-    toast.success(on ? 'Задача поставлена на удаление' : 'Пометка «На удаление» снята');
+    toast.success(on ? tr('Задача поставлена на удаление') : tr('Пометка «На удаление» снята'));
     emit('updated', rec.value.id);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось изменить пометку');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось изменить пометку'));
   } finally {
     deleting.value = false;
   }
@@ -1409,13 +1410,13 @@ async function removeRecord(): Promise<void> {
   if (rec.value.canDelete === false) { await toggleDeletionRequest(); return; }
   const kids = children.value.length;
   const warn = kids
-    ? `\n\nУ задачи ${kids} подзадач. Они останутся в системе.`
+    ? tr('\n\nУ задачи {v0} подзадач. Они останутся в системе.', { v0: kids })
     : '';
-  if (!(await confirmAction(`Удалить задачу «${rec.value.title}»?${warn}`, RECORD_DELETE_HELP))) return;
+  if (!(await confirmAction(tr('Удалить задачу «{v0}»?{v1}', { v0: rec.value.title, v1: warn }), RECORD_DELETE_HELP))) return;
   deleting.value = true;
   try {
     await api.deleteRecord(rec.value.id);
-    toast.success('Задача удалена');
+    toast.success(tr('Задача удалена'));
     /*
      * Доске говорим об удалении тем же сигналом, что и о правке.
      *
@@ -1426,12 +1427,12 @@ async function removeRecord(): Promise<void> {
     emit('updated', rec.value.id);
     emit('close');
   } catch (e) {
-    const msg = e instanceof Error ? e.message : 'Не удалось удалить задачу';
+    const msg = e instanceof Error ? e.message : tr('Не удалось удалить задачу');
     // Отказ по правам объясняем: «недостаточно прав» без продолжения выглядит
     // как поломка, хотя это настройка — и человек не знает, к кому идти.
     if (/прав/i.test(msg)) {
-      toast.error('Удаление задач отключено в правах', {
-        description: 'Включает владелец: Настройки → Типы объектов → Задача → Права → Удаление.',
+      toast.error(tr('Удаление задач отключено в правах'), {
+        description: tr('Включает владелец: Настройки → Типы объектов → Задача → Права → Удаление.'),
       });
     } else {
       toast.error(msg);
@@ -1465,9 +1466,9 @@ async function setParent(parentId: number | null): Promise<void> {
     parentFound.value = [];
     await load();
     emit('updated', props.recordId);
-    toast.success(parentId ? 'Задача привязана' : 'Задача отвязана');
+    toast.success(parentId ? tr('Задача привязана') : tr('Задача отвязана'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось изменить связь');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось изменить связь'));
   }
 }
 
@@ -1497,8 +1498,8 @@ function openVisits(): void {
 }
 /** Подпись пункта удаления — те же три случая, что были у кнопки-корзины. */
 const deleteLabel = computed(() => {
-  if (rec.value?.canDelete !== false) return 'Удалить задачу';
-  return rec.value?.deleteRequestedAt ? 'Снять пометку «На удаление»' : 'Поставить на удаление';
+  if (rec.value?.canDelete !== false) return tr('Удалить задачу');
+  return rec.value?.deleteRequestedAt ? tr('Снять пометку «На удаление»') : tr('Поставить на удаление');
 });
 
 async function exportTask(format: 'json' | 'zip'): Promise<void> {
@@ -1509,13 +1510,13 @@ async function exportTask(format: 'json' | 'zip'): Promise<void> {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = filename || `задача-${rec.value.id}.${format}`;
+    a.download = filename || tr('задача-{v0}.{v1}', { v0: rec.value.id, v1: format });
     document.body.appendChild(a);
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30_000);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось выгрузить задачу');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось выгрузить задачу'));
   } finally {
     exporting.value = false;
   }
@@ -1554,13 +1555,13 @@ async function addSubtask(): Promise<void> {
      */
     if (columnId != null) {
       await api.boards.move(created.id, columnId).catch(() => {
-        toast.info('Подзадача создана, но на доску не встала — положите её вручную');
+        toast.info(tr('Подзадача создана, но на доску не встала — положите её вручную'));
       });
     }
     if (props.recordId === parentId) await load();
     emit('updated', parentId);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось создать подзадачу');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось создать подзадачу'));
   } finally {
     creatingSubtask.value = false;
   }
@@ -1578,7 +1579,7 @@ async function toggleSubtask(sub: { id: number; statusActive: boolean | null }):
     await load();
     emit('updated', props.recordId);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось завершить подзадачу');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось завершить подзадачу'));
   }
 }
 
@@ -1669,10 +1670,10 @@ async function onCommentPaste(e: ClipboardEvent): Promise<void> {
       const up = await api.uploadRecordImage(recordId, file);
       if (recordId !== props.recordId) return;
       const previewUrl = URL.createObjectURL(file);
-      pendingImages.value = [...pendingImages.value, { url: up.url, previewUrl, name: up.filename || 'скриншот' }];
+      pendingImages.value = [...pendingImages.value, { url: up.url, previewUrl, name: up.filename || tr('скриншот') }];
     }
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Не удалось загрузить картинку');
+    toast.error(err instanceof Error ? err.message : tr('Не удалось загрузить картинку'));
   } finally {
     uploadingImage.value = false;
   }
@@ -1693,7 +1694,7 @@ async function sendComment(): Promise<void> {
     // Разметку шлём отдельным полем: очистку на сервере проходит именно она,
     // а текст остаётся простым — по нему ищут и его шлют в уведомления.
     if (pendingImages.value.length) {
-      await api.addComment(rec.value.id, text || 'Картинка', {
+      await api.addComment(rec.value.id, text || tr('Картинка'), {
         html: buildCommentHtmlWithImages(text, pendingImages.value),
       });
       // Переносим уже созданные blob-превью в кэш ленты, чтобы картинка появилась сразу без лишнего запроса.
@@ -1714,7 +1715,7 @@ async function sendComment(): Promise<void> {
     mentionRange.value = null;
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось отправить');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось отправить'));
   } finally {
     sendingComment.value = false;
   }
@@ -1723,17 +1724,17 @@ async function sendComment(): Promise<void> {
 function copyLink(): void {
   if (!rec.value) return;
   void navigator.clipboard.writeText(recordUrl(rec.value.id))
-    .then(() => toast.success('Ссылка скопирована'));
+    .then(() => toast.success(tr('Ссылка скопирована')));
 }
 
 function fmtDate(iso: string | null): string {
-  return iso ? new Date(iso).toLocaleDateString('ru-RU', { day: '2-digit', month: 'short', year: 'numeric' }) : '';
+  return iso ? new Date(iso).toLocaleDateString(intlLocale(), { day: '2-digit', month: 'short', year: 'numeric' }) : '';
 }
 
 /** В журнале важен час: два перехода за день иначе неразличимы. */
 function fmtDateTime(iso: string | null): string {
   if (!iso) return '';
-  return new Date(iso).toLocaleString('ru-RU', {
+  return new Date(iso).toLocaleString(intlLocale(), {
     day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
   });
 }
@@ -1779,11 +1780,11 @@ async function onFilesPicked(e: Event): Promise<void> {
       count++;
     }
     if (!count) return;
-    toast.success(count === 1 ? 'Файл прикреплён' : `Файлов прикреплено: ${count}`);
+    toast.success(count === 1 ? tr('Файл прикреплён') : tr('Файлов прикреплено: {v0}', { v0: count }));
     const updated = await api.recordAttachments(recordId, true);
     if (recordId === props.recordId) files.value = updated;
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Не удалось загрузить файл');
+    toast.error(err instanceof Error ? err.message : tr('Не удалось загрузить файл'));
   } finally {
     uploading.value = false;
   }
@@ -1796,19 +1797,19 @@ const attachmentViewer = computed(() =>
 
 async function deleteFile(f: RecordAttachment): Promise<void> {
   if (!rec.value || deletingFileId.value != null) return;
-  if (!(await confirmAction(`Удалить файл «${f.filename}»?`, {
-    effect: 'Файл исчезнет из списка и перестанет скачиваться.',
-    scope: 'Только эта запись.',
-    undo: 'Восстановить нельзя — приложите файл заново.',
+  if (!(await confirmAction(tr('Удалить файл «{v0}»?', { v0: f.filename }), {
+    effect: tr('Файл исчезнет из списка и перестанет скачиваться.'),
+    scope: tr('Только эта запись.'),
+    undo: tr('Восстановить нельзя — приложите файл заново.'),
   }))) return;
   deletingFileId.value = f.id;
   try {
     await api.deleteRecordAttachment(rec.value.id, f.id, f.version);
     files.value = files.value.filter((x) => x.id !== f.id);
     if (preview.value?.id === f.id) preview.value = null;
-    toast.success('Файл удалён');
+    toast.success(tr('Файл удалён'));
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Не удалось удалить файл');
+    toast.error(err instanceof Error ? err.message : tr('Не удалось удалить файл'));
   } finally {
     deletingFileId.value = null;
   }
@@ -1824,7 +1825,7 @@ async function downloadFile(f: RecordAttachment): Promise<void> {
     a.click();
     URL.revokeObjectURL(url);
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Не удалось скачать файл');
+    toast.error(err instanceof Error ? err.message : tr('Не удалось скачать файл'));
   }
 }
 function focusSubtask(): void {
@@ -1901,15 +1902,15 @@ onBeforeUnmount(() => {
         v-if="rec"
         data-test="task-key"
         class="shrink-0 whitespace-nowrap rounded border border-border/60 bg-muted/60 px-1.5 py-px text-xs tabular-nums text-muted-foreground"
-        title="Ключ задачи — его пишут в имени ветки, сообщении коммита и заголовке MR"
+        :title="tr('Ключ задачи — его пишут в имени ветки, сообщении коммита и заголовке MR')"
       >{{ taskKey(rec.id, git?.projectTaskKey) }}</span>
       <Button
         type="button"
         variant="ghost"
         size="icon-xs"
         class="size-6 shrink-0 rounded text-muted-foreground hover:bg-muted [&_svg:not(.v5b-glass-icon)]:size-3.5"
-        title="Скопировать ссылку"
-        aria-label="Скопировать ссылку"
+        :title="tr('Скопировать ссылку')"
+        :aria-label="tr('Скопировать ссылку')"
         @click="copyLink"
       >
         <Link2 class="size-3.5" />
@@ -1920,8 +1921,8 @@ onBeforeUnmount(() => {
         v-if="rec?.deleteRequestedAt"
         data-test="delete-mark"
         class="shrink-0 rounded border border-destructive/30 bg-destructive/10 px-1.5 py-px text-xs text-destructive"
-        title="Задача помечена на удаление. Снять пометку или удалить — в меню «…»"
-      >На удалении</span>
+        :title="tr('Задача помечена на удаление. Снять пометку или удалить — в меню «…»')"
+      >{{ tr('На удалении') }}</span>
       <Button
         v-if="rec"
         type="button"
@@ -1929,10 +1930,9 @@ onBeforeUnmount(() => {
         size="xs"
         data-test="header-links-pill"
         class="h-auto min-h-6 shrink-0 gap-1 rounded-full border-border/70 bg-muted/50 px-2 py-0.5 text-muted-foreground hover:bg-muted hover:text-foreground motion-safe:active:translate-y-0"
-        :title="visibleLinks.length ? `Перейти к связям (${visibleLinks.length})` : 'Перейти к связям'"
+        :title="visibleLinks.length ? tr('Перейти к связям ({v0})', { v0: visibleLinks.length }) : tr('Перейти к связям')"
         @click="scrollToBlock('links')"
-      >
-        Связи: {{ visibleLinks.length }}
+      > {{ tr('Связи:') }} {{ visibleLinks.length }}
       </Button>
       <!-- На телефоне без точки: с ней метка шире и выталкивает «Закрыть» за край экрана. -->
       <DevTag v-if="slaRisk" small class="shrink-0 max-md:[&>span:first-child]:hidden" :tone="slaRisk.tone" data-test="sla-risk-badge" :title="slaRisk.title">{{ slaRisk.label }}</DevTag>
@@ -1957,8 +1957,8 @@ onBeforeUnmount(() => {
           variant="ghost"
           size="icon-xs"
           class="shrink-0 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-          :title="expanded ? 'Свернуть до панели' : 'Развернуть во всю ширину'"
-          :aria-label="expanded ? 'Свернуть до панели' : 'Развернуть во всю ширину'"
+          :title="expanded ? tr('Свернуть до панели') : tr('Развернуть во всю ширину')"
+          :aria-label="expanded ? tr('Свернуть до панели') : tr('Развернуть во всю ширину')"
           @click="emit('toggle-expand')"
         >
           <Minimize2 v-if="expanded" class="size-4" />
@@ -1975,8 +1975,8 @@ onBeforeUnmount(() => {
               size="icon-xs"
               data-test="more-menu"
               class="shrink-0 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-              title="Ещё: история, выгрузка, ссылка, удаление"
-              aria-label="Ещё действия с задачей"
+              :title="tr('Ещё: история, выгрузка, ссылка, удаление')"
+              :aria-label="tr('Ещё действия с задачей')"
             >
               <Loader2 v-if="exporting || deleting" class="size-4 animate-spin" />
               <Ellipsis v-else class="size-4" />
@@ -1984,27 +1984,21 @@ onBeforeUnmount(() => {
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" class="w-72">
             <DropdownMenuItem v-if="presenceShown" data-test="menu-visits" @click="openVisits">
-              <History class="size-4 text-muted-foreground" /> История посещений
-            </DropdownMenuItem>
+              <History class="size-4 text-muted-foreground" /> {{ tr('История посещений') }} </DropdownMenuItem>
             <DropdownMenuItem data-test="menu-changes" @click="scrollToBlock('feed')">
-              <History class="size-4 text-muted-foreground" /> История изменений
-            </DropdownMenuItem>
+              <History class="size-4 text-muted-foreground" /> {{ tr('История изменений') }} </DropdownMenuItem>
             <DropdownMenuSeparator />
             <!-- Выгрузка задачи наружу: JSON — сама задача с лентой и описанием,
                  архив — то же плюс файлы (жучок №53). -->
-            <DropdownMenuLabel class="text-xs font-normal uppercase tracking-wide text-muted-foreground">
-              Выгрузить задачу
-            </DropdownMenuLabel>
+            <DropdownMenuLabel class="text-xs font-normal uppercase tracking-wide text-muted-foreground"> {{ tr('Выгрузить задачу') }} </DropdownMenuLabel>
             <DropdownMenuItem data-test="menu-export-json" :disabled="exporting" @click="exportTask('json')">
-              <Download class="size-4 text-muted-foreground" /> JSON — поля, описание, лента
-            </DropdownMenuItem>
+              <Download class="size-4 text-muted-foreground" /> {{ tr('JSON — поля, описание, лента') }} </DropdownMenuItem>
             <DropdownMenuItem data-test="menu-export-zip" :disabled="exporting" @click="exportTask('zip')">
-              <Download class="size-4 text-muted-foreground" /> Архив — то же и файлы{{ files.length ? ` (${files.length})` : '' }}
+              <Download class="size-4 text-muted-foreground" /> {{ tr('Архив — то же и файлы') }}{{ files.length ? ` (${files.length})` : '' }}
             </DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuItem data-test="menu-copy-link" @click="copyLink">
-              <Link2 class="size-4 text-muted-foreground" /> Скопировать ссылку
-            </DropdownMenuItem>
+              <Link2 class="size-4 text-muted-foreground" /> {{ tr('Скопировать ссылку') }} </DropdownMenuItem>
             <!-- Удаление задачи: раньше был только крестик на доске, который снимает
                  карточку с доски, а сама задача оставалась — и найти её было негде. -->
             <template v-if="mayDeleteOrMark">
@@ -2027,8 +2021,8 @@ onBeforeUnmount(() => {
           variant="ghost"
           size="icon-xs"
           class="shrink-0 rounded-md text-muted-foreground hover:bg-muted"
-          title="Закрыть задачу"
-          aria-label="Закрыть задачу"
+          :title="tr('Закрыть задачу')"
+          :aria-label="tr('Закрыть задачу')"
           @click="emit('close')"
         >
           <X class="size-4" />
@@ -2051,8 +2045,8 @@ onBeforeUnmount(() => {
         variant="ghost"
         size="icon-xs"
         class="group/done size-6 shrink-0 rounded-full hover:bg-transparent disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-5"
-        :title="!mayChange ? (readOnlyReason ?? 'Менять задачу вам нельзя') : isDone ? 'Выполнена — щёлкните, чтобы вернуть в работу' : 'Отметить выполненной'"
-        :aria-label="isDone ? 'Вернуть в работу' : 'Отметить выполненной'"
+        :title="!mayChange ? (readOnlyReason ?? tr('Менять задачу вам нельзя')) : isDone ? tr('Выполнена — щёлкните, чтобы вернуть в работу') : tr('Отметить выполненной')"
+        :aria-label="isDone ? tr('Вернуть в работу') : tr('Отметить выполненной')"
         :disabled="!mayChange"
         @click="toggleDone"
       >
@@ -2065,7 +2059,7 @@ onBeforeUnmount(() => {
         size="xs"
         class="h-auto min-w-0 flex-1 justify-start rounded-sm px-0 py-0 text-left text-sm font-semibold hover:bg-transparent motion-safe:active:translate-y-0"
         :class="isDone ? 'text-muted-foreground line-through' : ''"
-        title="Показать поля задачи"
+        :title="tr('Показать поля задачи')"
         @click="scrollToTop"
       ><span class="truncate">{{ rec.title }}</span></Button>
       <!-- Родитель: из подзадачи без него не видно, частью чего она является. -->
@@ -2075,16 +2069,16 @@ onBeforeUnmount(() => {
         variant="secondary"
         size="xs"
         class="h-auto min-h-6 max-w-[10rem] shrink-0 justify-start rounded border-transparent bg-muted px-1.5 py-0.5 font-normal text-muted-foreground hover:text-foreground motion-safe:active:translate-y-0"
-        :title="`Родитель: ${rec.parentTitle ?? '#' + rec.parentId}`"
+        :title="tr('Родитель: {v0}', { v0: rec.parentTitle ?? '#' + rec.parentId })"
         @click="emit('open-record', rec.parentId)"
       ><span class="truncate">{{ rec.parentTitle ?? ('#' + rec.parentId) }}</span></Button>
       <PersonAvatar
-        v-if="authorLabel" :name="authorLabel" :kind="kindOf(rec.authorId)" class="size-6 text-xs" :title="`Постановщик: ${authorLabel}`"
+        v-if="authorLabel" :name="authorLabel" :kind="kindOf(rec.authorId)" class="size-6 text-xs" :title="tr('Постановщик: {v0}', { v0: authorLabel })"
       />
       <PersonAvatar
         v-for="(a, i) in rec.assignees" :key="`${a.id}-${a.role}`" :name="a.name" :kind="kindOf(a.id)"
         class="size-6 text-xs" :class="i === responsible ? 'ring-2 ring-[var(--tone-warning-border)]' : ''"
-        :title="i === responsible ? `Отвечает: ${a.name}` : `Исполнитель: ${a.name}`"
+        :title="i === responsible ? tr('Отвечает: {v0}', { v0: a.name }) : tr('Исполнитель: {v0}', { v0: a.name })"
       />
       <span v-if="rec.dueAt" class="shrink-0 text-xs tabular-nums text-muted-foreground">
         {{ fmtDate(rec.dueAt) }}
@@ -2093,8 +2087,7 @@ onBeforeUnmount(() => {
     </header>
 
     <div v-if="loading && !rec" class="flex items-center gap-2 p-6 text-sm text-muted-foreground">
-      <Loader2 class="size-4 animate-spin" /> Открываем…
-    </div>
+      <Loader2 class="size-4 animate-spin" /> {{ tr('Открываем…') }} </div>
 
     <!-- Загрузка упала: пустая панель выглядела зависшей (аудит QA, M9). -->
     <div v-else-if="!rec && loadError" role="alert" class="m-5 flex flex-col items-start gap-2 text-sm">
@@ -2105,9 +2098,7 @@ onBeforeUnmount(() => {
         size="xs"
         class="rounded-md"
         @click="load()"
-      >
-        Повторить
-      </Button>
+      > {{ tr('Повторить') }} </Button>
     </div>
 
     <div
@@ -2131,13 +2122,13 @@ onBeforeUnmount(() => {
           :class="isDone
             ? 'border-status-success-border bg-status-success-bg text-status-success-fg hover:border-status-success-border hover:bg-status-success-bg'
             : 'border-border bg-transparent text-muted-foreground hover:border-status-success-border hover:bg-transparent hover:text-status-success-fg'"
-          :title="!mayChange ? (readOnlyReason ?? 'Менять задачу вам нельзя') : isDone ? 'Вернуть в работу' : 'Отметить выполненной'"
+          :title="!mayChange ? (readOnlyReason ?? tr('Менять задачу вам нельзя')) : isDone ? tr('Вернуть в работу') : tr('Отметить выполненной')"
           :disabled="!mayChange"
           @click="toggleDone"
         >
           <CheckCircle2 v-if="isDone" class="size-4" />
           <Circle v-else class="size-4" />
-          {{ isDone ? 'Выполнена · вернуть в работу' : 'Выполнить' }}
+          {{ isDone ? tr('Выполнена · вернуть в работу') : tr('Выполнить') }}
         </Button>
         <Button
           v-if="isClosed && (mayChange || mayContribute)"
@@ -2146,20 +2137,17 @@ onBeforeUnmount(() => {
           size="xs"
           data-test="task-report-regression"
           class="h-auto min-h-7 gap-1.5 rounded-full border-status-danger-border bg-status-danger-bg px-3 py-1 text-status-danger-fg hover:bg-status-danger-bg hover:opacity-90 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-          title="Зафиксировать поломку в релизе: завести баг или переоткрыть задачу"
+          :title="tr('Зафиксировать поломку в релизе: завести баг или переоткрыть задачу')"
           @click="regressionOpen = true"
         >
-          <Bug class="size-3.5 shrink-0" aria-hidden="true" />
-          Сломалось в релизе
-        </Button>
+          <Bug class="size-3.5 shrink-0" aria-hidden="true" /> {{ tr('Сломалось в релизе') }} </Button>
         <span
           v-if="waitingTicketCount > 0"
           data-test="task-waiting-tickets-badge"
           class="inline-flex min-h-6 items-center gap-1 rounded-full border border-status-warning-border bg-status-warning-bg px-2.5 py-0.5 text-xs font-medium text-status-warning-fg"
-          :title="`Открытых обращений клиентов, ожидающих исправления этой задачи: ${waitingTicketCount}`"
+          :title="tr('Открытых обращений клиентов, ожидающих исправления этой задачи: {v0}', { v0: waitingTicketCount })"
         >
-          <Ticket class="size-3.5 shrink-0" aria-hidden="true" />
-          Ждут обращений: {{ waitingTicketCount }}
+          <Ticket class="size-3.5 shrink-0" aria-hidden="true" /> {{ tr('Ждут обращений:') }} {{ waitingTicketCount }}
         </span>
         <span class="flex-1"></span>
         <span class="text-right text-xs text-muted-foreground">
@@ -2169,7 +2157,7 @@ onBeforeUnmount(() => {
 
       <!-- Путь к родителю: из подзадачи видно, частью чего она является, и к
            родителю возвращаются одним щелчком (жучок №240). -->
-      <nav v-if="rec.parentId" aria-label="Родительская задача" class="mb-1 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+      <nav v-if="rec.parentId" :aria-label="tr('Родительская задача')" class="mb-1 flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
         <Button
           type="button"
           variant="link"
@@ -2182,7 +2170,7 @@ onBeforeUnmount(() => {
           <span class="truncate">{{ rec.parentTitle ?? ('#' + rec.parentId) }}</span>
         </Button>
         <span aria-hidden="true">›</span>
-        <span class="shrink-0">подзадача</span>
+        <span class="shrink-0">{{ tr('подзадача') }}</span>
       </nav>
 
       <!-- заголовок -->
@@ -2195,8 +2183,7 @@ onBeforeUnmount(() => {
         @keydown.enter.prevent="($event.target as HTMLElement).blur()"
       >{{ rec.title }}</h2>
       <!-- Почему нельзя менять — вместо молчаливых отказов тостом (жучок №228). -->
-      <p v-if="readOnlyReason" class="mb-3 rounded-md border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground" role="status">
-        Только просмотр. {{ readOnlyReason }}
+      <p v-if="readOnlyReason" class="mb-3 rounded-md border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground" role="status"> {{ tr('Только просмотр.') }} {{ readOnlyReason }}
       </p>
       <div
         v-if="returnReasonBanner"
@@ -2204,21 +2191,21 @@ onBeforeUnmount(() => {
         role="status"
         class="mb-3 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning-fg"
       >
-        <span class="font-medium">Возврат с проверки: {{ returnReasonBanner.label }}</span>
+        <span class="font-medium">{{ tr('Возврат с проверки:') }} {{ returnReasonBanner.label }}</span>
         <span v-if="returnReasonBanner.note"> — {{ returnReasonBanner.note }}</span>
       </div>
 
       <!-- ряд действий-якорей, как в Weeek -->
       <div class="mb-3 flex flex-wrap items-center gap-1.5 text-xs text-muted-foreground">
-        <Button v-if="mayAddChild" type="button" variant="ghost" size="xs" class="h-auto min-h-6 px-1.5 py-0 font-normal text-muted-foreground hover:text-foreground motion-safe:active:translate-y-0" @click="focusSubtask">+ Подзадача</Button>
+        <Button v-if="mayAddChild" type="button" variant="ghost" size="xs" class="h-auto min-h-6 px-1.5 py-0 font-normal text-muted-foreground hover:text-foreground motion-safe:active:translate-y-0" @click="focusSubtask">{{ tr('+ Подзадача') }}</Button>
         <Button v-if="mayContribute" type="button" variant="ghost" size="xs" class="h-auto min-h-6 px-1.5 py-0 font-normal text-muted-foreground hover:text-foreground motion-safe:active:translate-y-0" @click="fileInput?.click()">
-          {{ files.length ? `Файлы · ${files.length}` : '+ Файл' }}
+          {{ files.length ? tr('Файлы · {v0}', { v0: files.length }) : tr('+ Файл') }}
         </Button>
         <Button v-if="mayContribute" type="button" variant="ghost" size="xs" class="h-auto min-h-6 px-1.5 py-0 font-normal text-muted-foreground hover:text-foreground motion-safe:active:translate-y-0" data-test="links-anchor" @click="scrollToBlock('links')">
-          {{ visibleLinks.length ? `Связи · ${visibleLinks.length}` : '+ Связь' }}
+          {{ visibleLinks.length ? tr('Связи · {v0}', { v0: visibleLinks.length }) : tr('+ Связь') }}
         </Button>
-        <Button v-if="mayContribute" type="button" variant="ghost" size="xs" class="h-auto min-h-6 px-1.5 py-0 font-normal text-muted-foreground hover:text-foreground motion-safe:active:translate-y-0" @click="scrollToBlock('time')">+ Время</Button>
-        <Button type="button" variant="ghost" size="xs" class="h-auto min-h-6 px-1.5 py-0 font-normal text-muted-foreground hover:text-foreground motion-safe:active:translate-y-0" @click="scrollToBlock('feed')">История</Button>
+        <Button v-if="mayContribute" type="button" variant="ghost" size="xs" class="h-auto min-h-6 px-1.5 py-0 font-normal text-muted-foreground hover:text-foreground motion-safe:active:translate-y-0" @click="scrollToBlock('time')">{{ tr('+ Время') }}</Button>
+        <Button type="button" variant="ghost" size="xs" class="h-auto min-h-6 px-1.5 py-0 font-normal text-muted-foreground hover:text-foreground motion-safe:active:translate-y-0" @click="scrollToBlock('feed')">{{ tr('История') }}</Button>
       </div>
 
       </div>
@@ -2239,16 +2226,15 @@ onBeforeUnmount(() => {
         <!-- Постановщик: по правилам он обязателен у каждой задачи, а в карточке
              его не было — «кто это придумал» приходилось выяснять на словах. -->
         <div class="flex items-center gap-3">
-          <span class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground" :title="FIELD_HINTS.authorChange">
-            <UserRound class="size-3.5" /> Постановщик
-          </span>
+          <span class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground" :title="tr(FIELD_HINTS.authorChange!)">
+            <UserRound class="size-3.5" /> {{ tr('Постановщик') }} </span>
           <span class="flex min-w-0 flex-wrap items-center gap-1.5">
             <template v-if="!changingAuthor">
               <span v-if="authorLabel" class="inline-flex items-center gap-1.5">
                 <PersonAvatar :name="authorLabel" :kind="kindOf(rec.authorId)" class="size-6 text-xs" />
                 {{ authorLabel }}
               </span>
-              <span v-else class="text-muted-foreground">неизвестен</span>
+              <span v-else class="text-muted-foreground">{{ tr('неизвестен') }}</span>
               <!-- Передать задачу: сервер пустит администратора и самого
                    постановщика, остальным ответит отказом с объяснением. -->
               <Button
@@ -2256,14 +2242,14 @@ onBeforeUnmount(() => {
                 variant="outline"
                 size="xs"
                 class="h-auto min-h-6 rounded-full border-dashed bg-transparent px-2 py-0.5 font-normal text-muted-foreground shadow-none hover:text-foreground motion-safe:active:translate-y-0"
-                title="Передать задачу другому постановщику"
+                :title="tr('Передать задачу другому постановщику')"
                 @click="changingAuthor = true"
-              >сменить</Button>
+              >{{ tr('сменить') }}</Button>
             </template>
             <template v-else>
               <Select @update:model-value="(val) => { const n = Number(val); if (n > 0) void setAuthor(n); }">
-                <SelectTrigger class="h-7 w-auto min-w-40 px-2 py-0 text-xs" aria-label="Новый постановщик">
-                  <SelectValue placeholder="— выберите —" />
+                <SelectTrigger class="h-7 w-auto min-w-40 px-2 py-0 text-xs" :aria-label="tr('Новый постановщик')">
+                  <SelectValue :placeholder="tr('— выберите —')" />
                 </SelectTrigger>
                 <SelectContent>
                   <SelectGroup
@@ -2281,16 +2267,15 @@ onBeforeUnmount(() => {
                 size="xs"
                 class="h-auto min-h-6 px-1.5 py-0 font-normal text-muted-foreground hover:text-foreground"
                 @click="changingAuthor = false"
-              >отмена</Button>
+              >{{ tr('отмена') }}</Button>
             </template>
           </span>
         </div>
 
         <!-- Родитель: без него из подзадачи не видно, частью чего она является -->
         <div class="flex items-start gap-3">
-          <span class="flex w-36 shrink-0 items-center gap-1.5 pt-0.5 text-muted-foreground" :title="FIELD_HINTS.parent">
-            <Link2 class="size-3.5" /> Родитель
-          </span>
+          <span class="flex w-36 shrink-0 items-center gap-1.5 pt-0.5 text-muted-foreground" :title="tr(FIELD_HINTS.parent!)">
+            <Link2 class="size-3.5" /> {{ tr('Родитель') }} </span>
           <span class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-sm">
             <template v-if="rec.parentId">
               <Button
@@ -2306,7 +2291,7 @@ onBeforeUnmount(() => {
                 size="xs"
                 class="h-auto min-h-6 px-1.5 py-0 font-normal text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
                 @click="setParent(null)"
-              >отвязать</Button>
+              >{{ tr('отвязать') }}</Button>
             </template>
             <template v-else-if="!pickingParent">
               <span class="text-muted-foreground">—</span>
@@ -2316,13 +2301,13 @@ onBeforeUnmount(() => {
                 size="xs"
                 class="h-auto min-h-6 px-1.5 py-0 font-normal text-muted-foreground hover:text-foreground"
                 @click="pickingParent = true"
-              >привязать</Button>
+              >{{ tr('привязать') }}</Button>
             </template>
             <template v-else>
               <input
                 v-model="parentQuery"
                 class="h-7 w-48 rounded border border-control bg-background px-1.5 py-0.5 text-xs outline-none"
-                placeholder="Название задачи…"
+                :placeholder="tr('Название задачи…')"
                 @input="searchParent"
               />
               <span v-if="parentFound.length" class="flex flex-wrap gap-1">
@@ -2341,9 +2326,8 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="flex items-start gap-3">
-          <span class="flex w-36 shrink-0 items-center gap-1.5 pt-0.5 text-muted-foreground" :title="FIELD_HINTS.assignees">
-            <UsersIcon class="size-3.5" /> Исполнители
-          </span>
+          <span class="flex w-36 shrink-0 items-center gap-1.5 pt-0.5 text-muted-foreground" :title="tr(FIELD_HINTS.assignees!)">
+            <UsersIcon class="size-3.5" /> {{ tr('Исполнители') }} </span>
           <span class="flex flex-wrap items-center gap-1.5">
             <span
               v-for="(a, i) in rec.assignees"
@@ -2351,29 +2335,28 @@ onBeforeUnmount(() => {
               class="inline-flex min-h-7 items-center gap-1.5 rounded-full bg-muted py-0.5 pl-0.5 pr-1 text-xs"
               :class="i === responsible ? 'ring-1 ring-[var(--tone-warning-border)]' : ''"
               :data-responsible="i === responsible ? 'true' : undefined"
-              :title="i === responsible ? 'Отвечает за задачу: назначен первым. Чтобы отвечал другой, снимите этого исполнителя — отвечающим станет следующий по очереди' : undefined"
+              :title="i === responsible ? tr('Отвечает за задачу: назначен первым. Чтобы отвечал другой, снимите этого исполнителя — отвечающим станет следующий по очереди') : undefined"
             >
               <!-- У агента вместо инициалов значок: в ленте и на доске должно
                    быть видно с одного взгляда, человек это или агент. -->
-              <PersonAvatar :name="a.name" :kind="kindOf(a.id)" class="size-6 text-xs" :title="isAgentId(a.id) ? 'Агент' : undefined" />
+              <PersonAvatar :name="a.name" :kind="kindOf(a.id)" class="size-6 text-xs" :title="isAgentId(a.id) ? tr('Агент') : undefined" />
               <span class="pr-1">{{ a.name.trim() }}</span>
               <!-- Первый исполнитель отвечает (GitLab #337). Словом, а не только
                    звёздочкой и обводкой: цвет и значок без подписи не читаются. -->
               <span v-if="i === responsible" class="inline-flex items-center gap-0.5 pr-0.5 text-[var(--tone-warning-fg)]" data-test="responsible-mark">
-                <Star class="size-3" aria-hidden="true" /> отвечает
-              </span>
+                <Star class="size-3" aria-hidden="true" /> {{ tr('отвечает') }} </span>
               <Button
                 v-if="mayRemoveMember(a.id)"
                 type="button"
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 shrink-0 rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive motion-safe:active:translate-y-0"
-                title="Снять с задачи"
-                :aria-label="`Снять исполнителя ${a.name.trim()}`"
+                :title="tr('Снять с задачи')"
+                :aria-label="tr('Снять исполнителя {v0}', { v0: a.name.trim() })"
                 @click="removeAssignee(a.id)"
               >×</Button>
             </span>
-            <span v-if="rec.assignees.length === 0" class="text-muted-foreground">не назначены</span>
+            <span v-if="rec.assignees.length === 0" class="text-muted-foreground">{{ tr('не назначены') }}</span>
 
             <!-- Назначение прямо здесь: show-selected=false исключает дубль-чип
                  рядом со списком исполнителей, сохраняя мультивыбор в меню. -->
@@ -2382,8 +2365,8 @@ onBeforeUnmount(() => {
               :people="staff"
               :selected="assigneeIds"
               :show-selected="false"
-              placeholder="+ исполнитель"
-              aria-label="Изменить исполнителей"
+              :placeholder="tr('+ исполнитель')"
+              :aria-label="tr('Изменить исполнителей')"
               data-test="assignee-picker-trigger"
               @toggle="toggleAssignee"
             />
@@ -2391,26 +2374,25 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="flex items-center gap-3">
-          <span class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground" :title="FIELD_HINTS.due">
-            <CalendarDays class="size-3.5" /> Срок
-          </span>
+          <span class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground" :title="tr(FIELD_HINTS.due!)">
+            <CalendarDays class="size-3.5" /> {{ tr('Срок') }} </span>
           <!-- Значения переносятся: в узкой панели и в правой колонке развёрнутой
                карточки поле «старт» уезжало за край и обрезалось. -->
           <span class="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1">
             <input
               type="date"
               class="rounded border border-transparent bg-transparent px-1 py-0.5 text-sm hover:border-border"
-              aria-label="Срок"
+              :aria-label="tr('Срок')"
               :value="dateInput(rec.dueAt)"
               @change="setDue"
             />
             <span v-if="deadlineSource" data-test="deadline-source" class="text-xs text-muted-foreground">{{ deadlineSource }}</span>
             <span class="inline-flex items-center gap-3">
-              <span class="text-xs text-muted-foreground">старт</span>
+              <span class="text-xs text-muted-foreground">{{ tr('старт') }}</span>
               <input
                 type="date"
                 class="rounded border border-transparent bg-transparent px-1 py-0.5 text-sm hover:border-border"
-                aria-label="Старт"
+                :aria-label="tr('Старт')"
                 :value="dateInput(rec.startAt)"
                 @change="setStart"
               />
@@ -2426,8 +2408,8 @@ onBeforeUnmount(() => {
             значение читалось как «проект не заполнен». Жучок №48.
             У задачи на нескольких досках подпись — «Доски · N» (GitLab #337).
           -->
-          <span class="flex w-36 shrink-0 items-center gap-1.5 pt-0.5 text-muted-foreground" :title="FIELD_HINTS.board">
-            <LayoutGrid class="size-3.5" /> {{ allPlacements.length > 1 ? `Доски · ${allPlacements.length}` : 'Доска и колонка' }}
+          <span class="flex w-36 shrink-0 items-center gap-1.5 pt-0.5 text-muted-foreground" :title="tr(FIELD_HINTS.board!)">
+            <LayoutGrid class="size-3.5" /> {{ allPlacements.length > 1 ? tr('Доски · {v0}', { v0: allPlacements.length }) : tr('Доска и колонка') }}
           </span>
           <div class="flex min-w-0 flex-1 flex-col gap-1">
             <div class="flex min-w-0 items-start gap-1">
@@ -2435,20 +2417,20 @@ onBeforeUnmount(() => {
                    (жучок №58). Выбор доски сразу сохраняет перенос. -->
               <span class="flex min-w-0 flex-1 flex-wrap items-center gap-1">
                 <DevSelect
-                  class="h-7 w-auto min-w-0 max-w-44 border-transparent bg-transparent px-1.5" data-test="placement-project" aria-label="Проект"
+                  class="h-7 w-auto min-w-0 max-w-44 border-transparent bg-transparent px-1.5" data-test="placement-project" :aria-label="tr('Проект')"
                   :options="boardProjects.map((p) => ({ value: p, label: p }))" :model-value="currentProject" :disabled="moving"
                   @update:model-value="pickProject"
                 />
                 <span class="text-muted-foreground">›</span>
                 <DevSelect
-                  class="h-7 w-auto min-w-0 max-w-48 border-transparent bg-transparent px-1.5" data-test="placement-board" aria-label="Доска"
-                  :options="[{ value: '', label: '— доска —' }, ...boardsOfProject.map((b) => ({ value: String(b.id), label: b.name }))]"
+                  class="h-7 w-auto min-w-0 max-w-48 border-transparent bg-transparent px-1.5" data-test="placement-board" :aria-label="tr('Доска')"
+                  :options="[{ value: '', label: tr('— доска —') }, ...boardsOfProject.map((b) => ({ value: String(b.id), label: b.name }))]"
                   :model-value="String(currentBoardId ?? '')" :disabled="moving" @update:model-value="pickBoard"
                 />
                 <span class="text-muted-foreground">›</span>
                 <DevSelect
-                  class="h-7 w-auto min-w-0 max-w-40 border-transparent bg-transparent px-1.5" data-test="placement-column" aria-label="Колонка"
-                  :options="[{ value: '', label: '— не на доске —' }, ...columnsOfBoard.map((c) => ({ value: String(c.id), label: c.name }))]"
+                  class="h-7 w-auto min-w-0 max-w-40 border-transparent bg-transparent px-1.5" data-test="placement-column" :aria-label="tr('Колонка')"
+                  :options="[{ value: '', label: tr('— не на доске —') }, ...columnsOfBoard.map((c) => ({ value: String(c.id), label: c.name }))]"
                   :model-value="columnsOfBoard.some((c) => c.id === currentColumnId) ? String(currentColumnId) : ''" :disabled="moving"
                   @update:model-value="moveTo"
                 />
@@ -2459,8 +2441,8 @@ onBeforeUnmount(() => {
                 size="icon-xs"
                 data-test="placement-help-toggle"
                 class="mt-0.5 size-6 shrink-0 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Что произойдёт при переносе на другую доску или колонку"
-                aria-label="Что произойдёт при переносе на другую доску или колонку"
+                :title="tr('Что произойдёт при переносе на другую доску или колонку')"
+                :aria-label="tr('Что произойдёт при переносе на другую доску или колонку')"
                 :aria-expanded="placementHelpOpen"
                 aria-controls="task-placement-help"
                 @click="placementHelpOpen = !placementHelpOpen"
@@ -2490,16 +2472,15 @@ onBeforeUnmount(() => {
                 <Star v-if="l.isPrimary" class="size-3 shrink-0 text-[var(--tone-warning-fg)]" aria-hidden="true" />
                 <span v-else class="size-3 shrink-0" aria-hidden="true"></span>
                 <span class="min-w-0 max-w-full truncate">{{ placementTitle(l) }}</span>
-                <span v-if="l.isPrimary" class="shrink-0 rounded bg-muted px-1 text-xs" title="Главное размещение: его колонка управляет статусом задачи">главное</span>
-                <span v-if="l === placement.current" class="shrink-0 text-xs text-muted-foreground" title="Это размещение меняют поля выше">в полях выше</span>
+                <span v-if="l.isPrimary" class="shrink-0 rounded bg-muted px-1 text-xs" :title="tr('Главное размещение: его колонка управляет статусом задачи')">{{ tr('главное') }}</span>
+                <span v-if="l === placement.current" class="shrink-0 text-xs text-muted-foreground" :title="tr('Это размещение меняют поля выше')">{{ tr('в полях выше') }}</span>
               </li>
             </ul>
           </div>
         </div>
         <div class="flex items-center gap-3">
-          <span class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground" :title="FIELD_HINTS.priority">
-            <Flag class="size-3.5" /> Приоритет
-          </span>
+          <span class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground" :title="tr(FIELD_HINTS.priority!)">
+            <Flag class="size-3.5" /> {{ tr('Приоритет') }} </span>
           <span class="flex min-w-0 flex-wrap items-center gap-1">
             <Button
               v-for="p in PRIORITIES"
@@ -2520,9 +2501,8 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="flex items-start gap-3">
-          <span class="flex w-36 shrink-0 items-center gap-1.5 pt-0.5 text-muted-foreground" :title="FIELD_HINTS.tags">
-            <TagIcon class="size-3.5" /> Теги
-          </span>
+          <span class="flex w-36 shrink-0 items-center gap-1.5 pt-0.5 text-muted-foreground" :title="tr(FIELD_HINTS.tags!)">
+            <TagIcon class="size-3.5" /> {{ tr('Теги') }} </span>
           <span class="flex flex-wrap items-center gap-1">
             <span
               v-for="t in tags"
@@ -2536,15 +2516,15 @@ onBeforeUnmount(() => {
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 shrink-0 rounded text-inherit opacity-70 hover:bg-transparent hover:opacity-100 motion-safe:active:translate-y-0"
-                title="Убрать тег"
-                :aria-label="`Убрать тег ${t}`"
+                :title="tr('Убрать тег')"
+                :aria-label="tr('Убрать тег {v0}', { v0: t })"
                 @click="removeTag(t)"
               >×</Button>
             </span>
             <input
               v-model="newTag"
               class="h-6 w-28 rounded border border-dashed border-control bg-transparent px-1.5 py-0.5 text-xs outline-none focus:border-primary"
-              placeholder="+ тег"
+              :placeholder="tr('+ тег')"
               @keydown.enter.prevent="addTag"
               @blur="addTag"
             />
@@ -2552,9 +2532,8 @@ onBeforeUnmount(() => {
         </div>
 
         <div class="flex items-center gap-3" data-test="estimate-row">
-          <span class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground" :title="FIELD_HINTS.estimate">
-            <Timer class="size-3.5" /> Оценка
-          </span>
+          <span class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground" :title="tr(FIELD_HINTS.estimate!)">
+            <Timer class="size-3.5" /> {{ tr('Оценка') }} </span>
           <template v-if="boardEstimateScale === 'number'">
             <input
               type="number"
@@ -2565,7 +2544,7 @@ onBeforeUnmount(() => {
               @keydown.enter.prevent="setEstimateValue(($event.target as HTMLInputElement).value)"
               @blur="setEstimateValue(($event.target as HTMLInputElement).value)"
             />
-            <span class="text-xs text-muted-foreground">очков</span>
+            <span class="text-xs text-muted-foreground">{{ tr('очков') }}</span>
           </template>
           <span v-else class="flex flex-wrap items-center gap-1" data-test="estimate-picker">
             <Button
@@ -2581,13 +2560,13 @@ onBeforeUnmount(() => {
               :class="estimate === opt.points
                 ? ''
                 : 'border-transparent bg-muted text-muted-foreground hover:text-foreground'"
-              :title="`${opt.label} (${opt.points} оч.)`"
+              :title="tr('{v0} ({v1} оч.)', { v0: opt.label, v1: opt.points })"
               @click="setEstimatePoints(estimate === opt.points ? null : opt.points)"
             >{{ opt.label }}</Button>
             <span
               v-if="estimate != null && !estimateOptions.some((o) => o.points === estimate)"
               class="rounded bg-muted px-1.5 py-0.5 text-xs text-muted-foreground"
-              :title="`Текущая оценка: ${estimate} оч.`"
+              :title="tr('Текущая оценка: {v0} оч.', { v0: estimate })"
             >{{ formatEstimate(estimate, boardEstimateScale) }}</span>
             <Button
               v-if="estimate != null"
@@ -2595,8 +2574,8 @@ onBeforeUnmount(() => {
               variant="ghost"
               size="icon-xs"
               class="size-6 rounded-full text-xs text-muted-foreground hover:bg-muted hover:text-foreground motion-safe:active:translate-y-0"
-              title="Снять оценку"
-              aria-label="Снять оценку"
+              :title="tr('Снять оценку')"
+              :aria-label="tr('Снять оценку')"
               @click="setEstimatePoints(null)"
             >×</Button>
           </span>
@@ -2617,9 +2596,8 @@ onBeforeUnmount(() => {
         <DevTaskReleaseField v-if="rec" :record-id="rec.id" @changed="load()" />
 
         <div v-if="taskDecisions.length" class="flex items-start gap-3" data-test="task-decisions-row">
-          <span class="flex w-36 shrink-0 items-center gap-1.5 pt-0.5 text-muted-foreground" title="Привязанные архитектурные и продуктовые решения (ADR)">
-            <BookOpen class="size-3.5" /> Решения (ADR)
-          </span>
+          <span class="flex w-36 shrink-0 items-center gap-1.5 pt-0.5 text-muted-foreground" :title="tr('Привязанные архитектурные и продуктовые решения (ADR)')">
+            <BookOpen class="size-3.5" /> {{ tr('Решения (ADR)') }} </span>
           <div class="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
             <Button
               v-for="d in taskDecisions"
@@ -2629,7 +2607,7 @@ onBeforeUnmount(() => {
               size="xs"
               :data-test="`task-decision-chip-${d.id}`"
               class="h-auto min-h-6 max-w-full justify-start gap-1.5 rounded-full bg-muted/40 px-2.5 py-0.5 text-xs shadow-none hover:border-primary hover:bg-muted/40 hover:text-primary motion-safe:active:translate-y-0"
-              :title="`Открыть ADR-${d.number}: ${d.title}`"
+              :title="tr('Открыть ADR-{v0}: {v1}', { v0: d.number, v1: d.title })"
               @click="openedDecision = d"
             >
               <span class="shrink-0 font-semibold tabular-nums">ADR-{{ d.number }}</span>
@@ -2640,9 +2618,8 @@ onBeforeUnmount(() => {
 
         <!-- Затронутые статьи вики / базы знаний (GitLab #419) -->
         <div v-if="taskKbImpacts.length || (taskKbCanManage && mayEdit)" class="flex items-start gap-3" data-test="task-kb-impacts-row">
-          <span class="flex w-36 shrink-0 items-center gap-1.5 pt-0.5 text-muted-foreground" title="Статьи вики и базы знаний, которые нужно обновить после релиза">
-            <BookOpen class="size-3.5" /> Статьи БЗ
-          </span>
+          <span class="flex w-36 shrink-0 items-center gap-1.5 pt-0.5 text-muted-foreground" :title="tr('Статьи вики и базы знаний, которые нужно обновить после релиза')">
+            <BookOpen class="size-3.5" /> {{ tr('Статьи БЗ') }} </span>
           <div class="flex min-w-0 flex-1 flex-col gap-1.5">
             <div class="flex flex-wrap items-center gap-1.5">
               <span
@@ -2658,7 +2635,7 @@ onBeforeUnmount(() => {
                   variant="ghost"
                   size="icon-xs"
                   class="size-6 shrink-0 rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
-                  :aria-label="`Снять отметку статьи «${kb.title}»`"
+                  :aria-label="tr('Снять отметку статьи «{v0}»', { v0: kb.title })"
                   :disabled="kbSaving"
                   @click="removeKbImpact(kb.wikiPageId)"
                 >
@@ -2674,14 +2651,14 @@ onBeforeUnmount(() => {
                 data-test="task-kb-add-toggle"
                 @click="openKbPicker"
               >
-                <Plus class="size-3" aria-hidden="true" /> {{ kbPickerOpen ? 'Скрыть' : 'Отметить статью' }}
+                <Plus class="size-3" aria-hidden="true" /> {{ kbPickerOpen ? tr('Скрыть') : tr('Отметить статью') }}
               </Button>
             </div>
             <div v-if="kbPickerOpen" class="flex flex-wrap items-center gap-1.5" data-test="task-kb-picker">
               <DevSelect
                 v-model="kbPickId"
                 :options="kbPickerOptions"
-                aria-label="Статья вики или базы знаний"
+                :aria-label="tr('Статья вики или базы знаний')"
                 class="min-w-48 flex-1"
                 data-test="task-kb-select"
               />
@@ -2692,9 +2669,7 @@ onBeforeUnmount(() => {
                 :disabled="kbSaving || kbPickId == null"
                 data-test="task-kb-submit"
                 @click="addKbImpact"
-              >
-                Добавить
-              </Button>
+              > {{ tr('Добавить') }} </Button>
             </div>
           </div>
         </div>
@@ -2719,9 +2694,7 @@ onBeforeUnmount(() => {
       <!-- Связи — сразу под полями (GitLab #337): раньше блок стоял после файлов,
            и чтобы узнать, что задачу что-то блокирует, карточку прокручивали до конца. -->
       <div data-block="links" class="border-b border-border py-3">
-        <div class="flex items-center gap-2 text-sm font-medium">
-          Связи
-          <span v-if="visibleLinks.length" class="text-xs text-muted-foreground">{{ visibleLinks.length }}</span>
+        <div class="flex items-center gap-2 text-sm font-medium"> {{ tr('Связи') }} <span v-if="visibleLinks.length" class="text-xs text-muted-foreground">{{ visibleLinks.length }}</span>
           <span class="flex-1"></span>
           <!-- Раньше кнопка включала выбор родителя — у задачи с родителем она
                не делала ничего видимого (жучок №239). Теперь открывает связи. -->
@@ -2734,7 +2707,7 @@ onBeforeUnmount(() => {
             :aria-expanded="linksOpen"
             @click="linksOpen = !linksOpen"
           >
-            {{ linksOpen ? 'Свернуть' : '+ Добавить связь' }}
+            {{ linksOpen ? tr('Свернуть') : tr('+ Добавить связь') }}
           </Button>
         </div>
         <!-- Существующие связи видны сразу в панели без лишнего клика (GitLab #155). -->
@@ -2753,7 +2726,7 @@ onBeforeUnmount(() => {
               variant="link"
               size="xs"
               class="h-auto min-h-6 min-w-0 flex-1 justify-start p-0 text-left text-xs font-medium text-foreground hover:text-foreground"
-              :title="`Открыть #${link.otherId}`"
+              :title="tr('Открыть #{v0}', { v0: link.otherId })"
               @click="emit('open-record', link.otherId)"
             ><span class="truncate">#{{ link.otherId }} {{ link.otherTitle }}</span></Button>
             <!-- Статус связанной задачи — меткой: «блокирует» выполненная или
@@ -2765,7 +2738,7 @@ onBeforeUnmount(() => {
               :class="link.otherStatusKey === 'done'
                 ? 'border-status-success-border bg-status-success-bg text-status-success-fg'
                 : 'border-border/70 bg-muted/50 text-muted-foreground'"
-              :title="`Статус связанной задачи: ${link.otherStatusName}`"
+              :title="tr('Статус связанной задачи: {v0}', { v0: link.otherStatusName })"
             >{{ link.otherStatusName }}</span>
             <Button
               v-if="mayContribute && !link.derivedAs"
@@ -2773,8 +2746,8 @@ onBeforeUnmount(() => {
               variant="ghost"
               size="icon-xs"
               class="size-6 shrink-0 rounded text-muted-foreground opacity-70 hover:bg-destructive/10 hover:text-destructive hover:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-              title="Удалить связь"
-              aria-label="Удалить связь"
+              :title="tr('Удалить связь')"
+              :aria-label="tr('Удалить связь')"
               @click="removeTaskLink(link)"
             >
               <Trash2 class="size-3.5" />
@@ -2784,13 +2757,13 @@ onBeforeUnmount(() => {
         <template v-if="linksOpen && rec">
           <RecordLinks class="mt-2" :record-id="rec.id" :revision="linksRevision" @changed="onLinksChanged" />
           <div v-if="mayContribute" class="mt-2 rounded-md border border-border/70 p-2.5 text-xs" data-test="duplicate-link-box">
-            <div class="mb-1.5 font-medium text-muted-foreground">Отметить как дубль другой задачи</div>
+            <div class="mb-1.5 font-medium text-muted-foreground">{{ tr('Отметить как дубль другой задачи') }}</div>
             <div class="relative">
               <input
                 v-model="dupQuery"
                 type="text"
                 class="h-8 w-full rounded-md border border-input bg-background px-2 text-xs outline-none focus:border-primary"
-                placeholder="Найти оригинал по названию…"
+                :placeholder="tr('Найти оригинал по названию…')"
                 @input="onDupInput"
               />
               <div
@@ -2808,7 +2781,7 @@ onBeforeUnmount(() => {
                   @click="addDuplicateLink(hit)"
                 >
                   <span class="min-w-0 flex-1 truncate">#{{ hit.id }} {{ hit.title }}</span>
-                  <span class="shrink-0 text-xs text-muted-foreground">дубль →</span>
+                  <span class="shrink-0 text-xs text-muted-foreground">{{ tr('дубль →') }}</span>
                 </Button>
               </div>
             </div>
@@ -2873,10 +2846,8 @@ onBeforeUnmount(() => {
           @click="agentOpenChoice = !agentOpen"
         >
           <Bot class="size-4 shrink-0 text-muted-foreground" />
-          <span class="font-medium">Агент</span>
-          <span v-if="!agentHasData" class="min-w-0 flex-1 truncate text-xs text-muted-foreground" data-test="agent-empty">
-            не работал — токены, кэш и расход появятся, когда агент возьмёт задачу
-          </span>
+          <span class="font-medium">{{ tr('Агент') }}</span>
+          <span v-if="!agentHasData" class="min-w-0 flex-1 truncate text-xs text-muted-foreground" data-test="agent-empty"> {{ tr('не работал — токены, кэш и расход появятся, когда агент возьмёт задачу') }} </span>
           <!-- Свёрнутая заполненная группа говорит, кто работал; раскрытая — нет:
                имена там уже есть строкой «Исполнял агент». -->
           <span v-else class="min-w-0 flex-1 truncate text-xs text-muted-foreground">{{ agentOpen ? '' : agentsWorked.join(', ') }}</span>
@@ -2887,9 +2858,8 @@ onBeforeUnmount(() => {
           <!-- Кто из агентов исполнял: коммит подписан человеком с его машины,
                и без этой строки работа агента в карточке не видна вовсе. -->
           <div class="flex items-center gap-3">
-            <span class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground" :title="FIELD_HINTS.agent">
-              <Bot class="size-3.5" /> Исполнял агент
-            </span>
+            <span class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground" :title="tr(FIELD_HINTS.agent!)">
+              <Bot class="size-3.5" /> {{ tr('Исполнял агент') }} </span>
             <span v-if="agentsWorked.length" class="flex flex-wrap items-center gap-1">
               <span
                 v-for="name in agentsWorked" :key="name"
@@ -2909,27 +2879,26 @@ onBeforeUnmount(() => {
           >
             <span
               class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground"
-              :title="FIELD_HINTS[row.key]"
+              :title="FIELD_HINTS[row.key] ? tr(FIELD_HINTS[row.key]!) : undefined"
             >
               <Coins class="size-3.5" /> {{ row.label }}
             </span>
-            <span v-if="usage" class="text-sm tabular-nums" :title="FIELD_HINTS[row.key]">
+            <span v-if="usage" class="text-sm tabular-nums" :title="FIELD_HINTS[row.key] ? tr(FIELD_HINTS[row.key]!) : undefined">
               {{ row.value > 0 ? formatTokens(row.value) : '—' }}
             </span>
             <span
               v-else class="text-sm text-muted-foreground"
-              :title="FIELD_HINTS[row.key]"
-            >— <span class="text-xs">агент не отчитался</span></span>
+              :title="FIELD_HINTS[row.key] ? tr(FIELD_HINTS[row.key]!) : undefined"
+            >— <span class="text-xs">{{ tr('агент не отчитался') }}</span></span>
             <span
               v-if="row.key === 'tokensOut' && (usage?.entries.length ?? 0) > 0"
               class="text-xs text-muted-foreground"
-            >заходов {{ usage!.entries.length }}</span>
+            >{{ tr('заходов') }} {{ usage!.entries.length }}</span>
           </div>
           <!-- Заходы агентов: во что обошлась работа, если её было несколько. -->
           <div v-if="(usage?.entries.length ?? 0) > 1" class="pt-1" data-test="agent-usage">
             <div class="mb-1.5 flex items-center gap-1.5 text-sm font-medium">
-              <Coins class="size-4 text-muted-foreground" /> Расход агентов
-              <span class="text-xs font-normal text-muted-foreground">{{ usage!.entries.length }}</span>
+              <Coins class="size-4 text-muted-foreground" /> {{ tr('Расход агентов') }} <span class="text-xs font-normal text-muted-foreground">{{ usage!.entries.length }}</span>
             </div>
             <ul class="space-y-1">
               <li v-for="u in usage!.entries" :key="u.id" class="flex items-baseline gap-2 text-sm">
@@ -2952,9 +2921,7 @@ onBeforeUnmount(() => {
            так, что до неё приходилось долго крутить. Клик внутрь раскрывает —
            править вслепую в обрезанном поле нельзя. -->
       <div class="border-b border-border py-3">
-        <div class="mb-1.5 flex items-center gap-2 text-sm font-medium">
-          Описание
-          <span class="flex-1"></span>
+        <div class="mb-1.5 flex items-center gap-2 text-sm font-medium"> {{ tr('Описание') }} <span class="flex-1"></span>
           <Button
             v-if="descOverflows && !expanded"
             type="button"
@@ -2962,7 +2929,7 @@ onBeforeUnmount(() => {
             size="xs"
             class="h-auto min-h-6 p-0 text-xs font-normal text-primary"
             @click="descExpanded = !descExpanded"
-          >{{ descExpanded ? 'Свернуть' : 'Показать полностью' }}</Button>
+          >{{ descExpanded ? tr('Свернуть') : tr('Показать полностью') }}</Button>
         </div>
         <!-- Развёрнутая карточка — это и есть просьба «покажи целиком»:
              обрезать в ней описание незачем. В панели обрезаем, иначе разбор на
@@ -2978,9 +2945,7 @@ onBeforeUnmount(() => {
 
       <!-- подзадачи -->
       <div class="border-b border-border py-3">
-        <div class="mb-1.5 flex items-center gap-2 text-sm font-medium">
-          Подзадачи
-          <span v-if="children.length" class="text-xs tabular-nums text-muted-foreground">{{ doneSubs }}/{{ children.length }}</span>
+        <div class="mb-1.5 flex items-center gap-2 text-sm font-medium"> {{ tr('Подзадачи') }} <span v-if="children.length" class="text-xs tabular-nums text-muted-foreground">{{ doneSubs }}/{{ children.length }}</span>
         </div>
         <div
           v-for="sub in children"
@@ -2992,7 +2957,7 @@ onBeforeUnmount(() => {
             variant="ghost"
             size="icon-xs"
             class="group/done size-6 shrink-0 rounded-full hover:bg-muted/60"
-            :aria-label="sub.statusActive === false ? 'Вернуть подзадачу в работу' : 'Завершить подзадачу'"
+            :aria-label="sub.statusActive === false ? tr('Вернуть подзадачу в работу') : tr('Завершить подзадачу')"
             @click="toggleSubtask(sub)"
           >
             <CheckCircle2 v-if="sub.statusActive === false" class="size-4 text-status-success-fg" />
@@ -3014,13 +2979,13 @@ onBeforeUnmount(() => {
           >
             <SelectTrigger
               class="h-7 w-auto min-w-28 max-w-44 shrink-0 border-transparent bg-transparent px-1.5 py-0 text-xs text-muted-foreground shadow-none hover:border-border"
-              :title="sub.assignees.length ? sub.assignees.map((a) => a.name).join(', ') : 'Исполнитель не назначен'"
-              aria-label="Исполнитель подзадачи"
+              :title="sub.assignees.length ? sub.assignees.map((a) => a.name).join(', ') : tr('Исполнитель не назначен')"
+              :aria-label="tr('Исполнитель подзадачи')"
             >
-              <SelectValue placeholder="— кто —" />
+              <SelectValue :placeholder="tr('— кто —')" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="__none__">— кто —</SelectItem>
+              <SelectItem value="__none__">{{ tr('— кто —') }}</SelectItem>
               <SelectGroup v-for="g in subtaskCandidates(sub.assignees[0]?.id)" :key="g.key">
                 <SelectLabel class="text-xs font-normal text-muted-foreground">{{ g.label }}</SelectLabel>
                 <SelectItem v-for="u in g.people" :key="u.id" :value="String(u.id)">{{ personLabel(u) }}</SelectItem>
@@ -3031,7 +2996,7 @@ onBeforeUnmount(() => {
             type="date"
             class="shrink-0 rounded border border-transparent bg-transparent px-1 py-0.5 text-xs text-muted-foreground hover:border-border"
             :value="dateInput(sub.dueAt)"
-            title="Срок подзадачи"
+            :title="tr('Срок подзадачи')"
             @change="setSubDue(sub.id, ($event.target as HTMLInputElement).value)"
           />
         </div>
@@ -3042,7 +3007,7 @@ onBeforeUnmount(() => {
             v-model="newSubtask"
             :readonly="creatingSubtask"
             class="min-w-0 flex-1 bg-transparent py-1 text-sm outline-none placeholder:text-muted-foreground"
-            placeholder="Новая задача…"
+            :placeholder="tr('Новая задача…')"
             @keydown.enter.prevent="addSubtask"
           />
         </div>
@@ -3060,8 +3025,7 @@ onBeforeUnmount(() => {
       <!-- файлы -->
       <div data-block="files" class="border-b border-border py-3">
         <div class="mb-2 flex items-center gap-2 text-sm font-medium">
-          <Paperclip class="size-3.5" /> Файлы
-          <span v-if="files.length" class="text-xs text-muted-foreground">{{ files.length }}</span>
+          <Paperclip class="size-3.5" /> {{ tr('Файлы') }} <span v-if="files.length" class="text-xs text-muted-foreground">{{ files.length }}</span>
           <span class="flex-1"></span>
           <Loader2 v-if="uploading" class="size-3.5 animate-spin text-muted-foreground" />
           <Button
@@ -3071,9 +3035,7 @@ onBeforeUnmount(() => {
             size="xs"
             class="h-auto min-h-6 px-1.5 py-0 font-normal text-muted-foreground hover:text-foreground"
             @click="fileInput?.click()"
-          >
-            Прикрепить файлы
-          </Button>
+          > {{ tr('Прикрепить файлы') }} </Button>
           <input v-if="mayContribute" ref="fileInput" type="file" multiple class="hidden" @change="onFilesPicked" />
         </div>
         <ul v-if="files.length" class="flex flex-col gap-1.5" data-test="task-files-list">
@@ -3088,8 +3050,8 @@ onBeforeUnmount(() => {
               variant="ghost"
               size="icon"
               class="h-auto w-auto shrink-0 overflow-hidden rounded-md border-0 p-0 hover:bg-transparent motion-safe:active:translate-y-0"
-              :title="f.hasContent && previewKind(f) ? `Просмотреть ${f.filename}` : `Скачать ${f.filename}`"
-              :aria-label="f.hasContent && previewKind(f) ? `Просмотреть ${f.filename}` : `Скачать ${f.filename}`"
+              :title="f.hasContent && previewKind(f) ? tr('Просмотреть {v0}', { v0: f.filename }) : tr('Скачать {v0}', { v0: f.filename })"
+              :aria-label="f.hasContent && previewKind(f) ? tr('Просмотреть {v0}', { v0: f.filename }) : tr('Скачать {v0}', { v0: f.filename })"
               @click="f.hasContent && previewKind(f) ? (preview = f) : downloadFile(f)"
             >
               <AttachmentThumbnail :attachment="f" class="!size-10" />
@@ -3100,7 +3062,7 @@ onBeforeUnmount(() => {
                 variant="link"
                 size="xs"
                 class="h-auto min-h-6 max-w-full justify-start p-0 text-left text-sm font-medium text-foreground hover:text-foreground"
-                :title="`Скачать ${f.filename}`"
+                :title="tr('Скачать {v0}', { v0: f.filename })"
                 @click="downloadFile(f)"
               ><span class="truncate">{{ f.filename }}</span></Button>
               <p class="text-xs text-muted-foreground" data-test="task-file-size">
@@ -3114,8 +3076,8 @@ onBeforeUnmount(() => {
               size="icon-xs"
               data-test="task-file-preview"
               class="shrink-0 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-              title="Просмотр"
-              aria-label="Предпросмотр файла"
+              :title="tr('Просмотр')"
+              :aria-label="tr('Предпросмотр файла')"
               @click="preview = f"
             >
               <Eye class="size-4" />
@@ -3127,8 +3089,8 @@ onBeforeUnmount(() => {
               size="icon-xs"
               data-test="task-file-download"
               class="shrink-0 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
-              :title="`Скачать ${f.filename}`"
-              aria-label="Скачать файл"
+              :title="tr('Скачать {v0}', { v0: f.filename })"
+              :aria-label="tr('Скачать файл')"
               @click="downloadFile(f)"
             >
               <Download class="size-4" />
@@ -3141,8 +3103,8 @@ onBeforeUnmount(() => {
               data-test="task-file-delete"
               class="shrink-0 rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:pointer-events-auto"
               :disabled="deletingFileId === f.id"
-              title="Удалить файл"
-              :aria-label="`Удалить файл ${f.filename}`"
+              :title="tr('Удалить файл')"
+              :aria-label="tr('Удалить файл {v0}', { v0: f.filename })"
               @click="deleteFile(f)"
             >
               <Trash2 class="size-4" />
@@ -3153,8 +3115,7 @@ onBeforeUnmount(() => {
 
       <!-- лента: комментарии и журнал переходов вместе -->
       <div data-block="feed" class="py-3">
-        <div class="mb-1.5 text-sm font-medium">
-          Лента <span v-if="feed.length" class="text-xs text-muted-foreground">{{ feed.length }}</span>
+        <div class="mb-1.5 text-sm font-medium"> {{ tr('Лента') }} <span v-if="feed.length" class="text-xs text-muted-foreground">{{ feed.length }}</span>
         </div>
 
         <!-- Событие журнала — не чьи-то слова, а факт: строкой, без пузыря и
@@ -3180,8 +3141,8 @@ onBeforeUnmount(() => {
                 <span
                   v-if="f.agent"
                   class="rounded border border-border px-1 text-xs leading-4 text-muted-foreground"
-                  title="Действие программного агента, а не человека"
-                >агент</span>
+                  :title="tr('Действие программного агента, а не человека')"
+                >{{ tr('агент') }}</span>
                 <span class="text-xs text-muted-foreground">{{ fmtDateTime(f.at) }}</span>
                 <span class="flex-1"></span>
                 <!-- Свернуть можно любую реплику, не только длинную: решает читатель. -->
@@ -3190,8 +3151,8 @@ onBeforeUnmount(() => {
                   variant="ghost"
                   size="icon-xs"
                   class="-mr-1 size-6 shrink-0 rounded text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                  :title="isCollapsed(f) ? 'Развернуть' : 'Свернуть'"
-                  :aria-label="isCollapsed(f) ? 'Развернуть комментарий' : 'Свернуть комментарий'"
+                  :title="isCollapsed(f) ? tr('Развернуть') : tr('Свернуть')"
+                  :aria-label="isCollapsed(f) ? tr('Развернуть комментарий') : tr('Свернуть комментарий')"
                   @click="toggleFeedItem(f)"
                 >
                   <ChevronDown v-if="isCollapsed(f)" class="size-3.5" />
@@ -3211,17 +3172,17 @@ onBeforeUnmount(() => {
                 size="xs"
                 class="mt-0.5 h-auto min-h-6 p-0 text-xs font-normal text-primary"
                 @click="toggleFeedItem(f)"
-              >{{ isCollapsed(f) ? 'Показать полностью' : 'Свернуть' }}</Button>
+              >{{ isCollapsed(f) ? tr('Показать полностью') : tr('Свернуть') }}</Button>
             </div>
           </div>
         </div>
-        <p v-if="feed.length === 0" class="mb-2 text-sm text-muted-foreground">Пока ничего не происходило</p>
+        <p v-if="feed.length === 0" class="mb-2 text-sm text-muted-foreground">{{ tr('Пока ничего не происходило') }}</p>
 
-        <p v-if="!mayContribute" class="text-xs text-muted-foreground">{{ readOnlyReason ?? 'Комментировать эту запись вам нельзя' }}</p>
+        <p v-if="!mayContribute" class="text-xs text-muted-foreground">{{ readOnlyReason ?? tr('Комментировать эту запись вам нельзя') }}</p>
         <template v-else>
         <!-- Вставленные из буфера снимки: превью через локальный blob objectURL без 401 -->
         <div v-if="pendingImages.length || uploadingImage" class="mb-2 flex flex-wrap items-center gap-2">
-          <span v-if="uploadingImage" class="text-xs text-muted-foreground">Загружаю картинку…</span>
+          <span v-if="uploadingImage" class="text-xs text-muted-foreground">{{ tr('Загружаю картинку…') }}</span>
           <span
             v-for="img in pendingImages"
             :key="img.url"
@@ -3235,7 +3196,7 @@ onBeforeUnmount(() => {
               variant="ghost"
               size="icon-xs"
               class="size-6 shrink-0 rounded text-muted-foreground hover:bg-background hover:text-foreground motion-safe:active:translate-y-0"
-              aria-label="Убрать картинку"
+              :aria-label="tr('Убрать картинку')"
               @click="dropPending(img.url)"
             >×</Button>
           </span>
@@ -3243,7 +3204,7 @@ onBeforeUnmount(() => {
 
         <div class="flex items-end gap-2 pb-3">
           <div class="relative min-w-0 flex-1">
-          <ul v-if="mentionOptions.length" role="listbox" aria-label="Упомянуть пользователя"
+          <ul v-if="mentionOptions.length" role="listbox" :aria-label="tr('Упомянуть пользователя')"
             class="absolute bottom-full z-50 mb-1 max-h-56 w-full overflow-y-auto rounded-md border bg-popover p-1 shadow-md">
             <li v-for="(candidate, index) in mentionOptions" :key="candidate.id" role="presentation">
               <Button
@@ -3266,8 +3227,8 @@ onBeforeUnmount(() => {
             v-model="comment"
             rows="2"
             class="w-full resize-none rounded-md border border-border bg-background px-2 py-1.5 text-sm outline-none placeholder:text-muted-foreground focus:border-primary"
-            placeholder="Комментарий… @ — упомянуть, картинку можно вставить из буфера"
-            aria-label="Комментарий"
+            :placeholder="tr('Комментарий… @ — упомянуть, картинку можно вставить из буфера')"
+            :aria-label="tr('Комментарий')"
             @paste="onCommentPaste"
             @input="updateMention"
             @click="updateMention"
@@ -3284,7 +3245,7 @@ onBeforeUnmount(() => {
             class="shrink-0 rounded-md"
             :disabled="sendingComment || (!comment.trim() && !pendingImages.length)"
             @click="sendComment"
-          >Отправить</Button>
+          >{{ tr('Отправить') }}</Button>
         </div>
         </template>
       </div>
@@ -3311,21 +3272,20 @@ onBeforeUnmount(() => {
             {{ openedDecision.projectName }}
             <template v-if="openedDecision.decidedByName"> · {{ openedDecision.decidedByName }}</template>
             · {{ fmtDate(openedDecision.decidedAt) }}
-            <template v-if="openedDecision.release"> · Релиз: {{ openedDecision.release.version ?? openedDecision.release.name }}</template>
+            <template v-if="openedDecision.release"> {{ tr('· Релиз:') }} {{ openedDecision.release.version ?? openedDecision.release.name }}</template>
           </p>
-          <p v-if="openedDecision.supersededBy" class="text-xs text-status-warning-fg">
-            Заменено на ADR-{{ openedDecision.supersededBy.number }}: {{ openedDecision.supersededBy.title }}
+          <p v-if="openedDecision.supersededBy" class="text-xs text-status-warning-fg"> {{ tr('Заменено на ADR-') }}{{ openedDecision.supersededBy.number }}: {{ openedDecision.supersededBy.title }}
           </p>
           <div v-if="openedDecision.decision" class="rounded-md border border-border bg-muted/20 px-3 py-2">
-            <p class="text-xs font-medium text-muted-foreground">Решение</p>
+            <p class="text-xs font-medium text-muted-foreground">{{ tr('Решение') }}</p>
             <p class="mt-1 whitespace-pre-line break-words text-sm text-foreground">{{ openedDecision.decision }}</p>
           </div>
           <div v-if="openedDecision.rationale" class="rounded-md border border-border bg-muted/20 px-3 py-2">
-            <p class="text-xs font-medium text-muted-foreground">Обоснование</p>
+            <p class="text-xs font-medium text-muted-foreground">{{ tr('Обоснование') }}</p>
             <p class="mt-1 whitespace-pre-line break-words text-sm text-foreground">{{ openedDecision.rationale }}</p>
           </div>
           <div v-if="openedDecision.records.length" class="flex flex-wrap items-center gap-1.5">
-            <span class="text-xs text-muted-foreground">Связанные задачи:</span>
+            <span class="text-xs text-muted-foreground">{{ tr('Связанные задачи:') }}</span>
             <Button
               v-for="r in openedDecision.records"
               :key="r.id"
@@ -3338,7 +3298,7 @@ onBeforeUnmount(() => {
           </div>
         </div>
         <DialogFooter>
-          <Button type="button" variant="outline" size="default" @click="openedDecision = null">Закрыть</Button>
+          <Button type="button" variant="outline" size="default" @click="openedDecision = null">{{ tr('Закрыть') }}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

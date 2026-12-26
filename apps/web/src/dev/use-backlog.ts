@@ -13,6 +13,7 @@ import { backlogColumnId } from './intake-rows';
 import { moveLocally, pointsText, tasksText } from './backlog-rows';
 import { sprintMissing, sprintOfList } from './sprint-view';
 import type { SprintForm } from './DevSprintDialog.vue';
+import { t } from '@/i18n';
 
 const errorText = (e: unknown, fallback: string): string => (e instanceof Error && e.message ? e.message : fallback);
 export type Place = { afterId: number | null; beforeId: number | null };
@@ -55,7 +56,7 @@ export function useBacklog(opts: {
       const next = await api.devBacklog.list(opts.projectId.value);
       if (mine === seq) data.value = next;
     } catch (e) {
-      if (mine === seq) error.value = errorText(e, 'Не удалось загрузить бэклог');
+      if (mine === seq) error.value = errorText(e, t('Не удалось загрузить бэклог'));
     } finally {
       loadCalls = Math.max(0, loadCalls - 1);
       if (loadCalls === 0) loading.value = false;
@@ -68,7 +69,7 @@ export function useBacklog(opts: {
       const next = (await api.devBacklog.archived(project)).items;
       if (project === opts.projectId.value) archived.value = next;
     } catch (e) {
-      toast.error(errorText(e, 'Не удалось загрузить архив'));
+      toast.error(errorText(e, t('Не удалось загрузить архив')));
     }
   }
 
@@ -113,12 +114,12 @@ export function useBacklog(opts: {
         try {
           if ((await run(item)) !== false) ok += 1;
         } catch (e) {
-          failed.push(list.length === 1 ? errorText(e, 'Не получилось') : `${keyOf(item.id)}: ${errorText(e, 'ошибка')}`);
+          failed.push(list.length === 1 ? errorText(e, t('Не получилось')) : `${keyOf(item.id)}: ${errorText(e, t('ошибка'))}`);
         }
       }
       if (ok > 0) toast.success(done(ok));
       if (failed.length > 0) {
-        toast.error(list.length === 1 ? failed[0]! : `Не вышло с ${failed.length}: ${failed.slice(0, 3).join('; ')}`);
+        toast.error(list.length === 1 ? failed[0]! : t('Не вышло с {v0}: {v1}', { v0: failed.length, v1: failed.slice(0, 3).join('; ') }));
       }
       await load();
       if (ok > 0) opts.onChanged();
@@ -131,7 +132,7 @@ export function useBacklog(opts: {
 
   function setMilestone(list: readonly BacklogItem[], milestoneId: number | null, title: string): Promise<number> {
     return act(list, (i) => api.updateRecord(i.id, { parentId: milestoneId }), (n) => (
-      milestoneId == null ? `${named(list, n)}: веха снята` : `${named(list, n)} → веха «${title}»`));
+      milestoneId == null ? t('{v0}: веха снята', { v0: named(list, n) }) : t('{v0} → веха «{v1}»', { v0: named(list, n), v1: title })));
   }
 
   /** В релиз продукта или из него — все выбранные или ни одной. move — человек видел прежний релиз и выбрал другой. */
@@ -141,12 +142,12 @@ export function useBacklog(opts: {
     busy.value = true;
     try {
       await api.devProductReleases.setTasks(list.map((i) => i.id), releaseId, { move });
-      toast.success(releaseId === null ? `${named(list, list.length)}: релиз снят` : `${named(list, list.length)} → релиз «${title}»`);
+      toast.success(releaseId === null ? t('{v0}: релиз снят', { v0: named(list, list.length) }) : t('{v0} → релиз «{v1}»', { v0: named(list, list.length), v1: title }));
       await load();
       opts.onChanged();
       return list.length;
     } catch (e) {
-      toast.error(errorText(e, 'Не удалось изменить релиз'));
+      toast.error(errorText(e, t('Не удалось изменить релиз')));
       await load();
       return 0;
     } finally {
@@ -166,14 +167,14 @@ export function useBacklog(opts: {
         opts.onChanged();
         return list.length;
       } catch (e) {
-        toast.error(errorText(e, 'Не удалось взять в спринт'));
+        toast.error(errorText(e, t('Не удалось взять в спринт')));
         return 0;
       } finally {
         busy.value = false;
       }
     }
     const columnId = backlogColumnId(boardOf(sprint.boardId));
-    if (columnId == null) { toast.error(`У доски «${sprint.name}» нет колонок`); return 0; }
+    if (columnId == null) { toast.error(t('У доски «{v0}» нет колонок', { v0: sprint.name })); return 0; }
     return act(list, (i) => moveWithReopenConsent(
       (consent) => api.boards.move(i.id, columnId, undefined, i.boardId ?? undefined, consent),
       (message, kind) => confirmAction(message, consentHelp(kind)),
@@ -181,7 +182,7 @@ export function useBacklog(opts: {
   }
 
   const removeFromSprint = (item: BacklogItem, sprint: BacklogSprint): Promise<number> => act(
-    [item], () => api.devSprints.removeRecords(sprint.boardId, sprint.id, [item.id]), () => `${keyOf(item.id)} вернулась в бэклог`);
+    [item], () => api.devSprints.removeRecords(sprint.boardId, sprint.id, [item.id]), () => t('{v0} вернулась в бэклог', { v0: keyOf(item.id) }));
 
   /** Спринт, которому для запуска не хватает дат, цели или ёмкости: экран открывает окно (GitLab #391). */
   const startForm = ref<{ sprint: BacklogSprint; initial: SprintForm } | null>(null);
@@ -197,16 +198,16 @@ export function useBacklog(opts: {
         return;
       }
     } catch (e) {
-      toast.error(errorText(e, 'Не удалось запустить спринт'));
+      toast.error(errorText(e, t('Не удалось запустить спринт')));
       return;
     } finally {
       busy.value = false;
     }
-    if (!(await confirmAction(`Запустить «${sprint.name}»?`, {
-      effect: 'Спринт станет идущим, его задачи уйдут из бэклога.',
-      scope: `${tasksText(sprint.tasks)} этого спринта. Остальная очередь не меняется.`,
-      undo: 'Завершите спринт на доске: недоделанное можно вернуть в бэклог.',
-    }, { confirmLabel: 'Запустить' }))) return;
+    if (!(await confirmAction(t('Запустить «{v0}»?', { v0: sprint.name }), {
+      effect: t('Спринт станет идущим, его задачи уйдут из бэклога.'),
+      scope: t('{v0} этого спринта. Остальная очередь не меняется.', { v0: tasksText(sprint.tasks) }),
+      undo: t('Завершите спринт на доске: недоделанное можно вернуть в бэклог.'),
+    }, { confirmLabel: t('Запустить') }))) return;
     await launch(sprint);
   }
 
@@ -218,11 +219,11 @@ export function useBacklog(opts: {
       if (plan) await api.devSprints.update(sprint.boardId, sprint.id, { ...plan, goal: plan.goal || null });
       await api.devSprints.start(sprint.boardId, sprint.id);
       startForm.value = null;
-      toast.success(`«${sprint.name}» запущен`);
+      toast.success(t('«{v0}» запущен', { v0: sprint.name }));
       await load();
       opts.onChanged();
     } catch (e) {
-      toast.error(errorText(e, 'Не удалось запустить спринт'));
+      toast.error(errorText(e, t('Не удалось запустить спринт')));
     } finally {
       busy.value = false;
     }
@@ -230,15 +231,15 @@ export function useBacklog(opts: {
 
   async function archive(list: readonly BacklogItem[]): Promise<number> {
     if (list.length === 0 || !(await confirmAction(
-      list.length === 1 ? `Убрать ${keyOf(list[0]!.id)} в архив?` : `Убрать в архив: ${tasksText(list.length)}?`, {
-        effect: 'Задача получит статус «Отменена» и уйдёт из очереди. Из ERP ничего не удаляется.',
-        scope: list.length === 1 ? `«${list[0]!.title}»` : 'Только выбранные задачи.',
-        undo: 'Отбор «Архив» на этом экране → «Вернуть». Статус станет прежним.',
-      }, { confirmLabel: 'В архив' }))) return 0;
+      list.length === 1 ? t('Убрать {v0} в архив?', { v0: keyOf(list[0]!.id) }) : t('Убрать в архив: {v0}?', { v0: tasksText(list.length) }), {
+        effect: t('Задача получит статус «Отменена» и уйдёт из очереди. Из ERP ничего не удаляется.'),
+        scope: list.length === 1 ? `«${list[0]!.title}»` : t('Только выбранные задачи.'),
+        undo: t('Отбор «Архив» на этом экране → «Вернуть». Статус станет прежним.'),
+      }, { confirmLabel: t('В архив') }))) return 0;
     const n = await act(list, async (i) => (await withOpenChildrenConsent(
       (closeChildren) => api.devBacklog.archive(i.id, closeChildren ? { closeChildren } : {}),
       (message) => confirmAction(message, CLOSE_WITH_CHILDREN_HELP),
-    )) !== undefined, (k) => `${named(list, k)}: в архиве`);
+    )) !== undefined, (k) => t('{v0}: в архиве', { v0: named(list, k) }));
     if (n > 0 && archived.value) await loadArchived();
     return n;
   }
@@ -249,11 +250,11 @@ export function useBacklog(opts: {
     busy.value = true;
     try {
       await api.devBacklog.restore(item.id);
-      toast.success(`${keyOf(item.id)} вернулась из архива`);
+      toast.success(t('{v0} вернулась из архива', { v0: keyOf(item.id) }));
       await Promise.all([load(), loadArchived()]);
       opts.onChanged();
     } catch (e) {
-      toast.error(errorText(e, 'Не удалось вернуть из архива'));
+      toast.error(errorText(e, t('Не удалось вернуть из архива')));
     } finally {
       busy.value = false;
     }
@@ -261,14 +262,14 @@ export function useBacklog(opts: {
 
   async function returnToIntake(item: BacklogItem): Promise<number> {
     const reason = await openPromptDialog({
-      title: `Вернуть ${keyOf(item.id)} в «Разбор»?`,
-      message: 'Задача уйдёт из очереди и снова встанет на разбор. Веха, оценка и место на доске останутся.',
-      placeholder: 'Что уточнить — по желанию',
-      confirmLabel: 'Вернуть в Разбор',
+      title: t('Вернуть {v0} в «Разбор»?', { v0: keyOf(item.id) }),
+      message: t('Задача уйдёт из очереди и снова встанет на разбор. Веха, оценка и место на доске останутся.'),
+      placeholder: t('Что уточнить — по желанию'),
+      confirmLabel: t('Вернуть в Разбор'),
       multiline: true,
     });
     if (reason === null) return 0;
-    return act([item], () => api.devBacklog.returnToIntake(item.id, reason.trim() || undefined), () => `${keyOf(item.id)} снова в «Разборе»`);
+    return act([item], () => api.devBacklog.returnToIntake(item.id, reason.trim() || undefined), () => t('{v0} снова в «Разборе»', { v0: keyOf(item.id) }));
   }
 
   /** Перестановка видна сразу; отказ сервера возвращает список, каким он был. */
@@ -284,13 +285,13 @@ export function useBacklog(opts: {
       opts.onChanged();
     } catch (e) {
       data.value = before;
-      toast.error(errorText(e, 'Не удалось переставить задачу'));
+      toast.error(errorText(e, t('Не удалось переставить задачу')));
     } finally {
       busy.value = false;
     }
   }
 
-  const FIELD_DONE = { estimate: 'Оценка сохранена', severity: 'Серьёзность сохранена', component: 'Компонент сохранён', acceptance: 'Критерий приёмки записан' } as const;
+  const FIELD_DONE = { estimate: t('Оценка сохранена'), severity: t('Серьёзность сохранена'), component: t('Компонент сохранён'), acceptance: t('Критерий приёмки записан') } as const;
   function setField(item: BacklogItem, field: keyof typeof FIELD_DONE, value: string | number | null): Promise<number> {
     return act([item], () => (field === 'estimate'
       ? api.boards.setEstimate(item.id, value as number | null)
@@ -302,7 +303,7 @@ export function useBacklog(opts: {
     return act(
       list,
       (i) => api.boards.setEstimate(i.id, value),
-      (n) => (value == null ? `${named(list, n)}: оценка снята` : `${named(list, n)}: оценка ${pointsText(value)}`),
+      (n) => (value == null ? t('{v0}: оценка снята', { v0: named(list, n) }) : t('{v0}: оценка {v1}', { v0: named(list, n), v1: pointsText(value) })),
     );
   }
 
@@ -359,7 +360,7 @@ export function useBacklog(opts: {
             items: data.value.items.map((x) => (x.id === item.id ? { ...x, estimate: rollback } : x)),
           };
         }
-        toast.error(`${label}: ${errorText(e, 'не удалось сохранить оценку')}`);
+        toast.error(`${label}: ${errorText(e, t('не удалось сохранить оценку'))}`);
       } finally {
         if (epoch === projectEpoch) {
           if (!quickSeq.has(item.id) || quickSeq.get(item.id) === op) {
@@ -388,12 +389,12 @@ export function useBacklog(opts: {
   async function createMilestone(title: string, dueAt: string | null): Promise<number | null> {
     try {
       const board = opts.boards.value.find((b) => b.projectId === opts.projectId.value && b.kind === 'milestones' && !b.closedAt)
-        ?? await api.boards.create({ name: 'Вехи', kind: 'milestones', projectId: opts.projectId.value });
+        ?? await api.boards.create({ name: t('Вехи'), kind: 'milestones', projectId: opts.projectId.value });
       const columnId = backlogColumnId(board);
-      if (columnId == null) throw new Error('У доски вех нет колонок');
+      if (columnId == null) throw new Error(t('У доски вех нет колонок'));
       return (await api.boards.quickCard({ columnId, title, dueAt })).recordId;
     } catch (e) {
-      toast.error(errorText(e, 'Не удалось завести веху'));
+      toast.error(errorText(e, t('Не удалось завести веху')));
       return null;
     }
   }
@@ -418,12 +419,12 @@ export function useBacklog(opts: {
   function createTask(boardId: number, title: string): Promise<boolean> {
     return create(async () => {
       const columnId = backlogColumnId(boardOf(boardId));
-      if (columnId == null) throw new Error('У доски нет колонок');
+      if (columnId == null) throw new Error(t('У доски нет колонок'));
       await api.boards.quickCard({ columnId, title });
-    }, 'Задача в бэклоге', 'Не удалось завести задачу');
+    }, t('Задача в бэклоге'), t('Не удалось завести задачу'));
   }
   const createSprint = (boardId: number, body: { name: string; startsOn: string | null; endsOn: string | null }): Promise<boolean> =>
-    create(() => api.devSprints.create(boardId, body), `Спринт «${body.name}» создан`, 'Не удалось создать спринт');
+    create(() => api.devSprints.create(boardId, body), t('Спринт «{v0}» создан', { v0: body.name }), t('Не удалось создать спринт'));
 
   return {
     data, loading, error, busy, archived, workBoards, quickInFlight,

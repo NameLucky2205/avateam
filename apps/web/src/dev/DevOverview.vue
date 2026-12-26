@@ -24,13 +24,13 @@ import PersonAvatar from './PersonAvatar.vue';
 import { milestoneForecast, points, tasksText } from './backlog-rows';
 import type { DevScreen } from './board-start';
 import { dayWithYear } from './dev-dates';
-import { plural } from './intake-rows';
 import { deadlineLabel, sprintProgress } from './my-work';
 import { attentionRows, feedRows, HEALTH_TONE, sprintInfo, sprintOutlook, stageCards, stepParts, teamText, when, type OverviewTarget } from './overview-view';
 import { releaseTitle, RELEASE_SCOPE_NOTE } from './product-release';
 import { projectKindLabel } from './project-code';
 import { healthOption } from './project-health';
 import { timeLeftText } from './sprint-view';
+import { t, tp } from '@/i18n';
 
 const props = defineProps<{
   projectId: number;
@@ -82,7 +82,7 @@ async function load(): Promise<void> {
   now.value = Date.now();
   loading.value = false;
   if (main.status === 'fulfilled') overview.value = main.value;
-  else error.value = main.reason instanceof Error ? main.reason.message : 'Не удалось собрать обзор проекта';
+  else error.value = main.reason instanceof Error ? main.reason.message : t('Не удалось собрать обзор проекта');
   if (card.status === 'fulfilled') setDetail(card.value);
   missing.value = main.status === 'rejected' && card.status === 'rejected';
 }
@@ -108,7 +108,7 @@ watch(() => props.boards.map((b) => `${b.projectId}:${b.projectName}:${b.closedA
 
 const subtitle = computed(() => {
   const about = detail.value?.code;
-  const kind = about?.isProductRoot ? 'Продукт' : projectKindLabel(about?.kind ?? (about?.isProduct ? 'internal' : null));
+  const kind = about?.isProductRoot ? t('Продукт') : projectKindLabel(about?.kind ?? (about?.isProduct ? 'internal' : null));
   return [kind, overview.value && teamText(overview.value.team), about?.repos?.map((r) => r.name).join(', ') || about?.externalUrl].filter(Boolean).join(' · ');
 });
 const healthMark = computed(() => healthOption(health.value?.health));
@@ -125,26 +125,26 @@ const strip = computed<StripCard[]>(() => {
   const cards: StripCard[] = [];
   if (o.intake) {
     cards.push({
-      key: 'intake', title: 'Разбор', value: String(o.intake.total), go: () => emit('open-screen', 'intake'),
-      note: o.intake.stale ? `${o.intake.stale} старше суток` : o.intake.total ? 'все свежие' : 'разобрано всё',
+      key: 'intake', title: t('Разбор'), value: String(o.intake.total), go: () => emit('open-screen', 'intake'),
+      note: o.intake.stale ? t('{v0} старше суток', { v0: o.intake.stale }) : o.intake.total ? t('все свежие') : t('разобрано всё'),
     });
   }
   if (o.backlog) {
     cards.push({
-      key: 'backlog', title: 'Бэклог', value: String(o.backlog.total), go: () => emit('open-screen', 'backlog'),
-      note: o.backlog.ready === null ? 'ждут спринта' : o.backlog.total ? `${o.backlog.ready} ${plural(o.backlog.ready, 'готова', 'готовы', 'готовы')} к спринту` : 'очередь пуста',
+      key: 'backlog', title: t('Бэклог'), value: String(o.backlog.total), go: () => emit('open-screen', 'backlog'),
+      note: o.backlog.ready === null ? t('ждут спринта') : o.backlog.total ? t('{v0} {v1} к спринту', { v0: o.backlog.ready, v1: tp(o.backlog.ready, ['готова', 'готовы', 'готовы'], ['ready', 'ready']) }) : t('очередь пуста'),
     });
   }
   for (const s of o.sprints) {
     const p = sprintProgress(s);
     cards.push({
-      key: `sprint-${s.source}-${s.id}`, title: s.name, value: `${points(p.done)} из ${points(p.total)}`, percent: p.percent,
+      key: `sprint-${s.source}-${s.id}`, title: s.name, value: t('{v0} из {v1}', { v0: points(p.done), v1: points(p.total) }), percent: p.percent,
       note: timeLeftText(sprintInfo(s), new Date(now.value)) || p.unit, go: () => emit('open-board', s.boardId),
     });
   }
   if (o.flow) {
     const n = o.flow.reduce((sum, s) => sum + s.tasks, 0);
-    cards.push({ key: 'flow', title: 'В работе', value: String(n), note: 'спринт не идёт', go: () => emit('open-screen', 'board') });
+    cards.push({ key: 'flow', title: t('В работе'), value: String(n), note: t('спринт не идёт'), go: () => emit('open-screen', 'board') });
   }
   for (const s of stageCards(code.value, now.value)) {
     cards.push({
@@ -184,9 +184,7 @@ const rowTitle = 'h-auto min-h-6 max-w-full justify-start border-0 rounded px-0 
 
 <template>
   <div class="min-h-0 w-full flex-1 overflow-y-auto pb-6" data-test="dev-overview">
-    <p v-if="missing" role="alert" class="p-6 text-sm text-muted-foreground" data-test="overview-missing">
-      Проект не найден или у вас нет к нему доступа. Выберите другой в списке «Проект» наверху.
-      <Button type="button" variant="link" size="xs" class="h-auto min-h-6 border-0 p-0 text-sm font-medium underline" @click="load">Повторить</Button>
+    <p v-if="missing" role="alert" class="p-6 text-sm text-muted-foreground" data-test="overview-missing"> {{ t('Проект не найден или у вас нет к нему доступа. Выберите другой в списке «Проект» наверху.') }} <Button type="button" variant="link" size="xs" class="h-auto min-h-6 border-0 p-0 text-sm font-medium underline" @click="load">{{ t('Повторить') }}</Button>
     </p>
 
     <div v-else class="grid items-start gap-4" :class="(staff || !overview) && 'xl:grid-cols-[minmax(0,1fr)_25rem] min-[2200px]:grid-cols-[minmax(0,1fr)_34rem] xl:grid-rows-[auto_1fr]'">
@@ -194,7 +192,7 @@ const rowTitle = 'h-auto min-h-6 max-w-full justify-start border-0 rounded px-0 
         <header class="flex flex-wrap items-center gap-x-3 gap-y-2">
           <div class="min-w-0 grow basis-full sm:basis-0">
             <div class="flex flex-wrap items-center gap-2">
-              <h1 class="min-w-0 break-words text-xl font-semibold sm:text-2xl">{{ detail?.name ?? 'Обзор проекта' }}</h1>
+              <h1 class="min-w-0 break-words text-xl font-semibold sm:text-2xl">{{ detail?.name ?? t('Обзор проекта') }}</h1>
               <Button
                 v-if="healthMark"
                 type="button"
@@ -208,19 +206,19 @@ const rowTitle = 'h-auto min-h-6 max-w-full justify-start border-0 rounded px-0 
             </div>
             <p class="mt-0.5 break-words text-xs text-muted-foreground" data-test="overview-subtitle">{{ subtitle }}</p>
           </div>
-          <Button type="button" variant="ghost" size="icon-sm" class="hover:bg-transparent enabled:hover:bg-surface-hover disabled:pointer-events-auto disabled:cursor-default" :disabled="loading" aria-label="Обновить" title="Обновить" @click="load"><RefreshCw :class="loading ? 'animate-spin' : ''" /></Button>
-          <Button as="a" variant="ghost" size="sm" :href="recordPath(projectId)" target="_blank" rel="noopener noreferrer">Карточка проекта</Button>
-          <Button v-if="projectBoards.length" type="button" variant="default" size="sm" data-test="overview-create" @click="creating = true"><Plus /> Новая задача</Button>
+          <Button type="button" variant="ghost" size="icon-sm" class="hover:bg-transparent enabled:hover:bg-surface-hover disabled:pointer-events-auto disabled:cursor-default" :disabled="loading" :aria-label="t('Обновить')" :title="t('Обновить')" @click="load"><RefreshCw :class="loading ? 'animate-spin' : ''" /></Button>
+          <Button as="a" variant="ghost" size="sm" :href="recordPath(projectId)" target="_blank" rel="noopener noreferrer">{{ t('Карточка проекта') }}</Button>
+          <Button v-if="projectBoards.length" type="button" variant="default" size="sm" data-test="overview-create" @click="creating = true"><Plus /> {{ t('Новая задача') }}</Button>
         </header>
 
         <p v-if="error" role="alert" class="flex flex-wrap items-center gap-2 rounded-card border border-status-danger-border bg-status-danger-bg px-4 py-3 text-sm text-status-danger-fg">
           {{ error }}
-          <Button type="button" variant="link" size="xs" class="h-auto min-h-6 border-0 p-0 text-sm font-medium text-status-danger-fg underline" @click="load">Повторить</Button>
+          <Button type="button" variant="link" size="xs" class="h-auto min-h-6 border-0 p-0 text-sm font-medium text-status-danger-fg underline" @click="load">{{ t('Повторить') }}</Button>
         </p>
-        <div v-else-if="!overview" class="flex items-center gap-2 p-6 text-sm text-muted-foreground"><Loader2 class="size-4 animate-spin" /> Собираю обзор…</div>
+        <div v-else-if="!overview" class="flex items-center gap-2 p-6 text-sm text-muted-foreground"><Loader2 class="size-4 animate-spin" /> {{ t('Собираю обзор…') }}</div>
 
         <template v-if="overview">
-          <ol v-if="strip.length" class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:gap-3" aria-label="Путь работы" data-test="overview-strip">
+          <ol v-if="strip.length" class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:flex lg:gap-3" :aria-label="t('Путь работы')" data-test="overview-strip">
             <li v-for="c in strip" :key="c.key" class="min-w-0 max-sm:last:odd:col-span-2 lg:flex-1">
               <Button
                 type="button"
@@ -232,7 +230,7 @@ const rowTitle = 'h-auto min-h-6 max-w-full justify-start border-0 rounded px-0 
               >
                 <span class="w-full truncate text-xs font-semibold uppercase tracking-wide text-muted-foreground" :title="c.title">{{ c.title }}</span>
                 <span class="mt-1 w-full truncate text-xl font-semibold tabular-nums" :title="c.value">{{ c.value }}</span>
-                <Progress v-if="c.percent !== undefined" class="mb-1 mt-1.5 h-1.5 [&>*]:bg-status-success-icon" :model-value="c.percent" :aria-label="`Сделано ${c.percent}%`" />
+                <Progress v-if="c.percent !== undefined" class="mb-1 mt-1.5 h-1.5 [&>*]:bg-status-success-icon" :model-value="c.percent" :aria-label="t('Сделано {v0}%', { v0: c.percent })" />
                 <span class="mt-0.5 text-xs" :class="c.bad ? 'text-destructive' : 'text-muted-foreground'">{{ c.note }}</span>
               </Button>
             </li>
@@ -240,12 +238,11 @@ const rowTitle = 'h-auto min-h-6 max-w-full justify-start border-0 rounded px-0 
 
           <Card v-if="staff || attention.length" class="@container overflow-hidden" data-test="overview-attention">
             <div :class="head">
-              <h2 :class="headTitle">Требует внимания<template v-if="attention.length"> · {{ attention.length }}</template></h2>
-              <span>собирается само</span>
+              <h2 :class="headTitle">{{ t('Требует внимания') }}<template v-if="attention.length"> · {{ attention.length }}</template></h2>
+              <span>{{ t('собирается само') }}</span>
             </div>
             <p v-if="!attention.length" class="flex items-center gap-2 px-4 py-6 text-sm text-muted-foreground">
-              <CheckCircle2 class="size-5 shrink-0 text-status-success-fg" /> Возвратов, блокеров и просрочек нет, разбор не копится.
-            </p>
+              <CheckCircle2 class="size-5 shrink-0 text-status-success-fg" /> {{ t('Возвратов, блокеров и просрочек нет, разбор не копится.') }} </p>
             <ul v-else class="divide-y divide-border/60">
               <li
                 v-for="r in attentionShown" :key="r.key" :data-test="`attention-${r.key}`"
@@ -284,13 +281,13 @@ const rowTitle = 'h-auto min-h-6 max-w-full justify-start border-0 rounded px-0 
               data-test="attention-more"
               class="h-auto w-full justify-start rounded-none border-0 border-t border-border/60 px-4 py-2 text-left text-xs font-medium focus-visible:focus-ring-inset"
               @click="allAttention = !allAttention"
-            >{{ allAttention ? 'Свернуть' : `Показать ещё ${attention.length - ATTENTION_SHORT}` }}</Button>
+            >{{ allAttention ? t('Свернуть') : t('Показать ещё {v0}', { v0: attention.length - ATTENTION_SHORT }) }}</Button>
           </Card>
 
           <Card v-for="s in overview.sprints" :key="`${s.source}-${s.id}`" class="overflow-hidden" data-test="overview-sprint">
             <div :class="head">
-              <h2 :class="headTitle" :title="s.goal ? `${s.name}. Цель: ${s.goal}` : s.name">{{ s.name }}{{ s.goal ? ` · цель: ${s.goal}` : '' }}</h2>
-              <Button type="button" variant="link" size="xs" :class="headLink" @click="emit('open-board', s.boardId)">Открыть спринт</Button>
+              <h2 :class="headTitle" :title="s.goal ? t('{v0}. Цель: {v1}', { v0: s.name, v1: s.goal }) : s.name">{{ s.name }}{{ s.goal ? t(' · цель: {v0}', { v0: s.goal }) : '' }}</h2>
+              <Button type="button" variant="link" size="xs" :class="headLink" @click="emit('open-board', s.boardId)">{{ t('Открыть спринт') }}</Button>
             </div>
             <div class="px-4 py-3">
               <div v-if="s.steps.length" class="flex h-3 gap-0.5" aria-hidden="true">
@@ -298,15 +295,15 @@ const rowTitle = 'h-auto min-h-6 max-w-full justify-start border-0 rounded px-0 
               </div>
               <ul class="mt-2.5 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground" data-test="overview-sprint-steps">
                 <li v-for="p in stepParts(s.steps)" :key="p.name" class="flex items-center gap-1.5 tabular-nums"><span class="size-2 rounded-full" :class="p.cls" aria-hidden="true" />{{ p.name.toLocaleLowerCase('ru') }} {{ p.text }}</li>
-                <li v-if="s.cancelled" class="tabular-nums">отменено {{ s.cancelled }}</li>
+                <li v-if="s.cancelled" class="tabular-nums">{{ t('отменено') }} {{ s.cancelled }}</li>
               </ul>
               <p class="mt-2 text-xs text-muted-foreground" data-test="overview-outlook">{{ sprintOutlook(s, overview, new Date(now)) }}</p>
             </div>
           </Card>
           <Card v-if="overview.flow" class="overflow-hidden" data-test="overview-flow">
             <div :class="head">
-              <h2 :class="headTitle">Сейчас в работе</h2>
-              <Button type="button" variant="link" size="xs" :class="headLink" @click="emit('open-screen', 'board')">Открыть доску</Button>
+              <h2 :class="headTitle">{{ t('Сейчас в работе') }}</h2>
+              <Button type="button" variant="link" size="xs" :class="headLink" @click="emit('open-screen', 'board')">{{ t('Открыть доску') }}</Button>
             </div>
             <div class="px-4 py-3">
               <template v-if="overview.flow.length">
@@ -317,27 +314,27 @@ const rowTitle = 'h-auto min-h-6 max-w-full justify-start border-0 rounded px-0 
                   <li v-for="p in stepParts(overview.flow)" :key="p.name" class="flex items-center gap-1.5 tabular-nums"><span class="size-2 rounded-full" :class="p.cls" aria-hidden="true" />{{ p.name.toLocaleLowerCase('ru') }} {{ p.text }}</li>
                 </ul>
               </template>
-              <p v-else class="text-sm text-muted-foreground">Начатых задач нет. Возьмите следующую из бэклога.</p>
+              <p v-else class="text-sm text-muted-foreground">{{ t('Начатых задач нет. Возьмите следующую из бэклога.') }}</p>
             </div>
           </Card>
         </template>
       </div>
 
-      <aside v-if="overview && staff" class="grid min-w-0 gap-4 md:grid-cols-2 xl:row-span-2 xl:grid-cols-1" aria-label="Релиз, события и решения">
+      <aside v-if="overview && staff" class="grid min-w-0 gap-4 md:grid-cols-2 xl:row-span-2 xl:grid-cols-1" :aria-label="t('Релиз, события и решения')">
         <Card class="overflow-hidden md:max-xl:col-span-2" data-test="overview-release">
           <div :class="head">
-            <h2 :class="headTitle">{{ milestone && !release ? 'Ближайшая веха' : 'Ближайший релиз' }}</h2>
-            <Button v-if="release" type="button" variant="link" size="xs" :class="headLink" @click="emit('open-board', release.boardId)">Открыть</Button>
-            <Button v-else type="button" variant="link" size="xs" :class="headLink" @click="emit('open-screen', 'roadmap')">Все релизы</Button>
+            <h2 :class="headTitle">{{ milestone && !release ? t('Ближайшая веха') : t('Ближайший релиз') }}</h2>
+            <Button v-if="release" type="button" variant="link" size="xs" :class="headLink" @click="emit('open-board', release.boardId)">{{ t('Открыть') }}</Button>
+            <Button v-else type="button" variant="link" size="xs" :class="headLink" @click="emit('open-screen', 'roadmap')">{{ t('Все релизы') }}</Button>
           </div>
           <div v-if="release" class="px-4 py-3">
             <div class="flex items-start justify-between gap-2">
               <p class="min-w-0 break-words text-lg font-semibold leading-snug">{{ releaseTitle(release) }}</p>
               <DevTag class="mt-0.5 shrink-0" :tone="deadlineLabel(release.endsOn).late ? 'danger' : 'neutral'">{{ deadlineLabel(release.endsOn).text }}</DevTag>
             </div>
-            <Progress class="mt-2.5 h-1.5 [&>*]:bg-status-success-icon" :model-value="release.percent" :aria-label="`Готово ${release.percent}%`" />
-            <p class="mt-2 text-xs text-muted-foreground" :title="RELEASE_SCOPE_NOTE">{{ release.total ? `${release.closed} из ${release.total} ${plural(release.total, 'задачи', 'задач', 'задач')} · ${release.percent}%` : 'задач в релизе ещё нет' }}</p>
-            <p v-if="release.endsOn" class="mt-1 text-xs text-muted-foreground">срок {{ dayWithYear(release.endsOn) }}</p>
+            <Progress class="mt-2.5 h-1.5 [&>*]:bg-status-success-icon" :model-value="release.percent" :aria-label="t('Готово {v0}%', { v0: release.percent })" />
+            <p class="mt-2 text-xs text-muted-foreground" :title="t(RELEASE_SCOPE_NOTE)">{{ release.total ? t('{v0} из {v1} {v2} · {v3}%', { v0: release.closed, v1: release.total, v2: tp(release.total, ['задачи', 'задач', 'задач'], ['task', 'tasks']), v3: release.percent }) : t('задач в релизе ещё нет') }}</p>
+            <p v-if="release.endsOn" class="mt-1 text-xs text-muted-foreground">{{ t('срок') }} {{ dayWithYear(release.endsOn) }}</p>
           </div>
           <div v-else-if="milestone" class="px-4 py-3">
             <Button
@@ -347,18 +344,18 @@ const rowTitle = 'h-auto min-h-6 max-w-full justify-start border-0 rounded px-0 
               class="block h-auto max-w-full border-0 rounded p-0 text-left text-lg font-semibold leading-snug whitespace-normal break-words text-foreground hover:text-primary hover:no-underline"
               @click="emit('open-record', milestone.id)"
             >{{ milestone.title }}</Button>
-            <p class="mt-1 text-xs text-muted-foreground">осталось {{ tasksText(milestone.openTasks) }}<template v-if="milestone.openPoints"> · {{ points(milestone.openPoints) }} оч.</template></p>
+            <p class="mt-1 text-xs text-muted-foreground">{{ t('осталось') }} {{ tasksText(milestone.openTasks) }}<template v-if="milestone.openPoints"> · {{ points(milestone.openPoints) }} {{ t('оч.') }}</template></p>
             <p class="mt-1 text-xs" :class="milestoneNote?.tone === 'warn' ? 'text-destructive' : 'text-muted-foreground'">{{ milestoneNote?.text }}</p>
           </div>
-          <p v-else class="px-4 py-4 text-sm text-muted-foreground">Открытого релиза нет.</p>
+          <p v-else class="px-4 py-4 text-sm text-muted-foreground">{{ t('Открытого релиза нет.') }}</p>
         </Card>
 
         <Card class="overflow-hidden" data-test="overview-feed">
           <div :class="head">
-            <h2 :class="headTitle">Что произошло</h2>
-            <Button v-if="feed.length > FEED_SHORT" type="button" variant="link" size="xs" :class="headLink" :aria-expanded="allEvents" @click="allEvents = !allEvents">{{ allEvents ? 'Свернуть' : 'Вся лента' }}</Button>
+            <h2 :class="headTitle">{{ t('Что произошло') }}</h2>
+            <Button v-if="feed.length > FEED_SHORT" type="button" variant="link" size="xs" :class="headLink" :aria-expanded="allEvents" @click="allEvents = !allEvents">{{ allEvents ? t('Свернуть') : t('Вся лента') }}</Button>
           </div>
-          <p v-if="!feed.length" class="px-4 py-4 text-sm text-muted-foreground">За две недели ничего не менялось.</p>
+          <p v-if="!feed.length" class="px-4 py-4 text-sm text-muted-foreground">{{ t('За две недели ничего не менялось.') }}</p>
           <ul v-else class="divide-y divide-border/60" :class="allEvents && 'max-h-[32rem] overflow-y-auto'">
             <li v-for="e in feedShown" :key="e.key" class="flex items-center gap-3 px-4 py-2.5">
               <PersonAvatar :name="e.by.name" :kind="e.by.kind" class="size-8 shrink-0 text-xs" :title="e.by.name" />
@@ -373,8 +370,8 @@ const rowTitle = 'h-auto min-h-6 max-w-full justify-start border-0 rounded px-0 
 
         <Card class="overflow-hidden" data-test="overview-decisions">
           <div :class="head">
-            <h2 :class="headTitle">Последние решения</h2>
-            <Button type="button" variant="link" size="xs" :class="headLink" @click="emit('open-screen', 'wiki')">Вики</Button>
+            <h2 :class="headTitle">{{ t('Последние решения') }}</h2>
+            <Button type="button" variant="link" size="xs" :class="headLink" @click="emit('open-screen', 'wiki')">{{ t('Вики') }}</Button>
           </div>
           <ul v-if="overview.decisions.length" class="divide-y divide-border/60">
             <li v-for="d in overview.decisions" :key="d.id" class="px-4 py-2.5">
@@ -389,9 +386,7 @@ const rowTitle = 'h-auto min-h-6 max-w-full justify-start border-0 rounded px-0 
               </p>
             </li>
           </ul>
-          <p v-else class="px-4 py-4 text-sm text-muted-foreground">
-            Решений пока нет. Запишите первое документом «Решение» в «О проекте» — оно появится здесь.
-          </p>
+          <p v-else class="px-4 py-4 text-sm text-muted-foreground"> {{ t('Решений пока нет. Запишите первое документом «Решение» в «О проекте» — оно появится здесь.') }} </p>
         </Card>
       </aside>
 

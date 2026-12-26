@@ -11,6 +11,8 @@
  * Чистые функции без базы — проверяются тестами (__tests__/record-roles.test.ts).
  */
 
+import { i18n, t } from '@avateam/shared';
+
 export type AssigneeRole = 'assignee' | 'participant' | 'auditor';
 
 interface RoleWords {
@@ -20,9 +22,9 @@ interface RoleWords {
 }
 
 const WORDS: Readonly<Record<AssigneeRole, RoleWords>> = {
-  assignee: { added: 'назначен исполнитель', removed: 'снят исполнитель', notice: 'Вас назначили исполнителем' },
-  participant: { added: 'добавлен участник', removed: 'снят участник', notice: 'Вас добавили участником' },
-  auditor: { added: 'добавлен наблюдатель', removed: 'снят наблюдатель', notice: 'Вас добавили наблюдателем' },
+  assignee: { added: i18n('назначен исполнитель'), removed: i18n('снят исполнитель'), notice: i18n('Вас назначили исполнителем') },
+  participant: { added: i18n('добавлен участник'), removed: i18n('снят участник'), notice: i18n('Вас добавили участником') },
+  auditor: { added: i18n('добавлен наблюдатель'), removed: i18n('снят наблюдатель'), notice: i18n('Вас добавили наблюдателем') },
 };
 
 function wordsOf(role: string): RoleWords {
@@ -32,12 +34,12 @@ function wordsOf(role: string): RoleWords {
 /** Строка ленты и «Истории» о смене состава: «добавлен наблюдатель: Иван». */
 export function assigneeChangeText(role: string, action: 'added' | 'removed', name: string): string {
   const w = wordsOf(role);
-  return `${action === 'added' ? w.added : w.removed}: ${name}`;
+  return `${t(action === 'added' ? w.added : w.removed)}: ${name}`;
 }
 
 /** Текст уведомления тому, кого добавили. */
 export function assignedNotice(role: string, title: string): string {
-  return `${wordsOf(role).notice}: «${title}»`;
+  return `${t(wordsOf(role).notice)}: «${title}»`;
 }
 
 export type RoleAssignmentPlan =
@@ -64,13 +66,13 @@ export function planRoleAssignment(input: {
     if (actorId != null && actorId === userId) {
       return {
         ok: false, status: 400,
-        error: 'Себя наблюдателем не добавить: наблюдатель только читает запись, и снять отметку вы бы уже не смогли',
+        error: t('Себя наблюдателем не добавить: наблюдатель только читает запись, и снять отметку вы бы уже не смогли'),
       };
     }
     if (currentRoles.some((r) => r === 'assignee' || r === 'participant')) {
       return {
         ok: false, status: 409,
-        error: 'Этот человек уже исполнитель или участник записи — наблюдателем его не сделать, он потерял бы право её менять',
+        error: t('Этот человек уже исполнитель или участник записи — наблюдателем его не сделать, он потерял бы право её менять'),
       };
     }
     return { ok: true, dropAuditor: false };

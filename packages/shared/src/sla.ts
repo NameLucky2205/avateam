@@ -10,6 +10,7 @@
  * helpdesk.sla): рабочие дни и часы и лимиты по уровню. Пока не настроено —
  * всё как раньше.
  */
+import { t } from './i18n/core.js';
 import { isValidTimezone, zonedParts, zonedTimeToInstant } from './timezone.js';
 import { isHoliday, isTransferredWorkingDay } from './work-calendar.js';
 
@@ -39,41 +40,44 @@ const minutesOf = (hhmm: string): number => {
 };
 
 function shiftError(from: number, to: number, overnight: unknown): string | null {
-  if (from < 0 || to < 0) return 'Заполните время начала и окончания рабочего дня';
-  if (overnight !== undefined && typeof overnight !== 'boolean') return 'Проверьте настройку ночной смены';
-  if (overnight && to >= from) return 'Ночная смена должна длиться меньше суток. Укажите утреннее время окончания.';
-  if (!overnight && to <= from) return 'Укажите окончание позже начала или включите окончание на следующий день.';
+  if (from < 0 || to < 0) return t('Заполните время начала и окончания рабочего дня');
+  if (overnight !== undefined && typeof overnight !== 'boolean') return t('Проверьте настройку ночной смены');
+  if (overnight && to >= from) return t('Ночная смена должна длиться меньше суток. Укажите утреннее время окончания.');
+  if (!overnight && to <= from) return t('Укажите окончание позже начала или включите окончание на следующий день.');
   return null;
 }
 
 /** Строгая проверка записи. При чтении старых данных действует мягкий разбор ниже. */
 export function slaSettingsError(raw: unknown): string | null {
   const object = (v: unknown): v is Record<string, unknown> => !!v && typeof v === 'object' && !Array.isArray(v);
-  if (!object(raw) || !object(raw.levels)) return 'Передайте лимиты уровней SLA';
+  if (!object(raw) || !object(raw.levels)) return t('Передайте лимиты уровней SLA');
   if (raw.schedule !== null && raw.schedule !== undefined) {
     const s = raw.schedule;
-    if (!object(s)) return 'Проверьте расписание SLA';
+    if (!object(s)) return t('Проверьте расписание SLA');
     if (!Array.isArray(s.days) || !s.days.length || !s.days.every(d => Number.isInteger(d) && d >= 1 && d <= 7)) {
-      return 'Выберите хотя бы один рабочий день';
+      return t('Выберите хотя бы один рабочий день');
     }
-    if (typeof s.timeZone !== 'string' || !isValidTimezone(s.timeZone)) return 'Укажите действующий часовой пояс';
+    if (typeof s.timeZone !== 'string' || !isValidTimezone(s.timeZone)) return t('Укажите действующий часовой пояс');
     if (typeof s.from !== 'string' || typeof s.to !== 'string') {
-      return 'Заполните время начала и окончания рабочего дня';
+      return t('Заполните время начала и окончания рабочего дня');
     }
     const problem = shiftError(minutesOf(s.from), minutesOf(s.to), s.overnight);
     if (problem) return problem;
-    if (s.holidays !== undefined && typeof s.holidays !== 'boolean') return 'Проверьте настройку учёта праздников';
+    if (s.holidays !== undefined && typeof s.holidays !== 'boolean') return t('Проверьте настройку учёта праздников');
   }
-  if (Object.keys(raw.levels).length > 10) return 'Разрешено не больше 10 уровней SLA';
+  if (Object.keys(raw.levels).length > 10) return t('Разрешено не больше 10 уровней SLA');
   for (const [level, limits] of Object.entries(raw.levels)) {
     if (!level.trim() || level.length > 40 || Object.hasOwn(Object.prototype, level) || !object(limits)) {
-      return 'Проверьте название и настройки уровня SLA';
+      return t('Проверьте название и настройки уровня SLA');
     }
     for (const [key, value] of Object.entries(limits)) {
-      if (key !== 'new' && key !== 'in_progress') return 'Неизвестный статус в настройке SLA';
+      if (key !== 'new' && key !== 'in_progress') return t('Неизвестный статус в настройке SLA');
       if (value !== undefined && (typeof value !== 'number' || !Number.isInteger(value) || value <= 0 || value > MAX_LIMIT)) {
-        const status = key === 'new' ? 'Новое' : 'В работе';
-        return `Для уровня «${level}» и статуса «${status}» укажите от 1 до ${MAX_LIMIT} целых минут или оставьте поле пустым`;
+        const status = key === 'new' ? t('Новое') : t('В работе');
+        return t(
+          'Для уровня «{level}» и статуса «{status}» укажите от 1 до {max} целых минут или оставьте поле пустым',
+          { level, status, max: MAX_LIMIT },
+        );
       }
     }
   }
@@ -158,7 +162,7 @@ export function addWorkingMinutes(startIso: string, minutes: number, schedule: S
   if (!schedule) return new Date(start.getTime() + remaining).toISOString();
   const from = minutesOf(schedule.from);
   const to = minutesOf(schedule.to);
-  if (shiftError(from, to, schedule.overnight) || !schedule.days.length) throw new RangeError('Недопустимый график SLA');
+  if (shiftError(from, to, schedule.overnight) || !schedule.days.length) throw new RangeError(t('Недопустимый график SLA'));
 
   const { timeZone, days, overnight } = schedule;
   // Производственный календарь РФ по умолчанию активен для стандартной пятидневки (Пн–Пт, дневная смена);
@@ -187,5 +191,5 @@ export function addWorkingMinutes(startIso: string, minutes: number, schedule: S
     if (remaining <= available) return new Date(begin + remaining).toISOString();
     remaining -= available;
   }
-  throw new RangeError('Не удалось рассчитать срок в рабочем графике SLA');
+  throw new RangeError(t('Не удалось рассчитать срок в рабочем графике SLA'));
 }

@@ -10,6 +10,7 @@ import {
   updateAgentRun,
 } from '../dev/agent-runs.js';
 import { createApiRouter, recordIdSchema, wrap } from './shared.js';
+import { t } from '@avateam/shared';
 
 export const devAgentRunsRouter = createApiRouter();
 
@@ -74,30 +75,30 @@ const attachItemsSchema = z.object({
 
 devAgentRunsRouter.get('/dev/agent-runs', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (viewer.isStaff === false) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (viewer.isStaff === false) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const query = listRunsQuerySchema.parse(req.query);
   res.json(await listAgentRuns(viewer, query));
 }));
 
 devAgentRunsRouter.get('/dev/agent-runs/:id', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (viewer.isStaff === false) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (viewer.isStaff === false) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const id = recordIdSchema.parse(req.params.id);
   const run = await getAgentRun(id, viewer);
-  if (!run) { res.status(404).json({ error: 'Прогон не найден' }); return; }
+  if (!run) { res.status(404).json({ error: t('Прогон не найден') }); return; }
   res.json({ run });
 }));
 
 devAgentRunsRouter.post('/dev/agent-runs', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (viewer.isStaff === false) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (viewer.isStaff === false) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const input = createRunSchema.parse(req.body ?? {});
   res.status(201).json(await createAgentRun(input, viewer));
 }));
 
 devAgentRunsRouter.patch('/dev/agent-runs/:id', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (viewer.isStaff === false) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (viewer.isStaff === false) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const id = recordIdSchema.parse(req.params.id);
   const input = updateRunSchema.parse(req.body ?? {});
   res.json(await updateAgentRun(id, input, viewer));
@@ -105,7 +106,7 @@ devAgentRunsRouter.patch('/dev/agent-runs/:id', wrap(async (req, res) => {
 
 devAgentRunsRouter.post('/dev/agent-runs/:id/items', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (viewer.isStaff === false) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (viewer.isStaff === false) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const id = recordIdSchema.parse(req.params.id);
   const { items } = attachItemsSchema.parse(req.body ?? {});
   res.json(await attachAgentRunItems(id, items, viewer));

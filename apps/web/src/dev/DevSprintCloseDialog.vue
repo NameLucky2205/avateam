@@ -15,7 +15,7 @@ import { intoSprint, ofPoints, points, pointsText, sprintDates, tasksText } from
 import {
   closeDecisions, closeProblem, closeRows, closeTotals, suggestChoice, type CloseChoice, type CloseTarget, type CloseTo, type ClosingSprint,
 } from './sprint-close-plan';
-import { plural } from './intake-rows';
+import { t as tr, tp } from '@/i18n';
 
 const props = defineProps<{
   open: boolean;
@@ -55,29 +55,29 @@ const rows = computed(() => (props.sprint ? closeRows(props.sprint, allCards.val
 const rowPoints = computed(() => rows.value.reduce((n, r) => n + r.points, 0));
 const targetSprint = computed(() => props.planned.find((s) => s.id === target.value) ?? null);
 const targetName = computed(() => targetSprint.value?.name
-  ?? (props.wholeBoard ? 'Следующий спринт' : newName.value.trim() || 'Новый спринт'));
+  ?? (props.wholeBoard ? tr('Следующий спринт') : newName.value.trim() || tr('Новый спринт')));
 /** Переносить некуда: у проекта нет другой открытой доски. */
 const noTargets = computed(() => props.wholeBoard === true && props.planned.length === 0);
 const targetOptions = computed(() => [
   ...props.planned.map((s) => ({ value: s.id, label: [s.name, sprintDates(s)].filter(Boolean).join(' · ') })),
-  ...(props.wholeBoard ? [] : [{ value: NEW_SPRINT as typeof NEW_SPRINT, label: 'Новый спринт…' }]),
+  ...(props.wholeBoard ? [] : [{ value: NEW_SPRINT as typeof NEW_SPRINT, label: tr('Новый спринт…') }]),
 ]);
 const totals = computed(() => closeTotals(rows.value, choices.value, {
-  name: targetName.value, sprint: targetSprint.value, ...(props.wholeBoard ? { noSprintHint: 'доска не выбрана' } : {}),
+  name: targetName.value, sprint: targetSprint.value, ...(props.wholeBoard ? { noSprintHint: tr('доска не выбрана') } : {}),
 }).filter((t) => t.to !== 'sprint' || !noTargets.value));
 const problem = computed(() => {
-  if (cardsFailed.value) return 'Не удалось загрузить задачи. Откройте окно ещё раз';
-  if (target.value === null && rows.value.some((r) => choiceOf(r.id).to === 'sprint')) return 'Выберите, на какую доску перенести задачи';
+  if (cardsFailed.value) return tr('Не удалось загрузить задачи. Откройте окно ещё раз');
+  if (target.value === null && rows.value.some((r) => choiceOf(r.id).to === 'sprint')) return tr('Выберите, на какую доску перенести задачи');
   return closeProblem(rows.value, choices.value, target.value === NEW_SPRINT ? newName.value : null);
 });
 const headline = computed(() => {
   const s = props.sprint;
   if (!s) return '';
-  const done = `сделано ${s.doneTasks} из ${s.totalTasks} ${plural(s.totalTasks, 'задачи', 'задач', 'задач')}`;
-  return [sprintDates(s), s.totalEstimate > 0 ? `${done}, ${points(s.doneEstimate)} из ${ofPoints(s.totalEstimate)}` : done].filter(Boolean).join(' · ');
+  const done = tr('сделано {v0} из {v1} {v2}', { v0: s.doneTasks, v1: s.totalTasks, v2: tp(s.totalTasks, ['задачи', 'задач', 'задач'], ['task', 'tasks']) });
+  return [sprintDates(s), s.totalEstimate > 0 ? tr('{v0}, {v1} из {v2}', { v0: done, v1: points(s.doneEstimate), v2: ofPoints(s.totalEstimate) }) : done].filter(Boolean).join(' · ');
 });
 const OPTIONS = computed<Array<{ to: CloseTo; label: string }>>(() => [
-  ...(noTargets.value ? [] : [{ to: 'sprint' as const, label: intoSprint(targetName.value) }]), { to: 'backlog', label: 'В бэклог' }, { to: 'drop', label: 'Не делаем' },
+  ...(noTargets.value ? [] : [{ to: 'sprint' as const, label: intoSprint(targetName.value) }]), { to: 'backlog', label: tr('В бэклог') }, { to: 'drop', label: tr('Не делаем') },
 ]);
 
 watch(() => props.open, async (open) => {
@@ -123,55 +123,48 @@ function submit(): void {
 
 <template>
   <Dialog :open="open && sprint != null" @update:open="(v) => { if (!v) emit('close'); }">
-    <DialogContent class="sm:max-w-[960px]" description="Решение по каждой незаконченной задаче спринта">
+    <DialogContent class="sm:max-w-[960px]" :description="tr('Решение по каждой незаконченной задаче спринта')">
       <DialogHeader>
-        <DialogTitle>Закрыть «{{ sprint?.name }}»</DialogTitle>
+        <DialogTitle>{{ tr('Закрыть «') }}{{ sprint?.name }}»</DialogTitle>
         <p class="text-sm text-muted-foreground" data-test="sprint-close-headline">{{ headline }}</p>
       </DialogHeader>
 
       <div v-if="sprint" class="flex flex-col gap-4 text-sm" data-test="sprint-close-dialog">
         <div class="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-border pb-4">
           <div class="min-w-0">
-            <p class="text-xs text-muted-foreground">Цель спринта</p>
-            <p class="break-words font-medium">{{ sprint.goal.trim() || 'Не была указана' }}</p>
+            <p class="text-xs text-muted-foreground">{{ tr('Цель спринта') }}</p>
+            <p class="break-words font-medium">{{ sprint.goal.trim() || tr('Не была указана') }}</p>
           </div>
-          <div v-if="sprint.goal.trim()" role="radiogroup" aria-label="Цель спринта" class="flex flex-wrap gap-4">
+          <div v-if="sprint.goal.trim()" role="radiogroup" :aria-label="tr('Цель спринта')" class="flex flex-wrap gap-4">
             <label class="flex min-h-6 cursor-pointer items-center gap-2">
-              <input v-model="goalAchieved" type="radio" name="sprint-close-goal" :value="true" class="size-4 accent-primary" data-test="sprint-close-goal-achieved" />Достигнута
-            </label>
+              <input v-model="goalAchieved" type="radio" name="sprint-close-goal" :value="true" class="size-4 accent-primary" data-test="sprint-close-goal-achieved" />{{ tr('Достигнута') }} </label>
             <label class="flex min-h-6 cursor-pointer items-center gap-2">
-              <input v-model="goalAchieved" type="radio" name="sprint-close-goal" :value="false" class="size-4 accent-primary" data-test="sprint-close-goal-missed" />Не достигнута
-            </label>
+              <input v-model="goalAchieved" type="radio" name="sprint-close-goal" :value="false" class="size-4 accent-primary" data-test="sprint-close-goal-missed" />{{ tr('Не достигнута') }} </label>
           </div>
         </div>
 
-        <p v-if="loading" class="py-6 text-center text-muted-foreground" role="status">Собираем незаконченные задачи…</p>
-        <p v-else-if="rows.length === 0 && !cardsFailed" class="rounded-lg bg-muted/60 px-3.5 py-3 text-muted-foreground" data-test="sprint-close-all-done">
-          Незаконченных задач нет — переносить нечего.
-        </p>
+        <p v-if="loading" class="py-6 text-center text-muted-foreground" role="status">{{ tr('Собираем незаконченные задачи…') }}</p>
+        <p v-else-if="rows.length === 0 && !cardsFailed" class="rounded-lg bg-muted/60 px-3.5 py-3 text-muted-foreground" data-test="sprint-close-all-done"> {{ tr('Незаконченных задач нет — переносить нечего.') }} </p>
         <template v-else-if="!cardsFailed">
           <div class="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-            <h3 class="font-semibold">
-              Не закончено · {{ tasksText(rows.length) }}<template v-if="rowPoints > 0">, {{ pointsText(rowPoints) }}</template>
+            <h3 class="font-semibold"> {{ tr('Не закончено ·') }} {{ tasksText(rows.length) }}<template v-if="rowPoints > 0">, {{ pointsText(rowPoints) }}</template>
             </h3>
             <div class="flex flex-wrap items-center gap-2">
               <template v-if="noTargets">
-                <span class="text-xs text-muted-foreground" data-test="sprint-close-no-targets">Следующего спринта нет. Заведите его заранее, если задачи идут дальше</span>
+                <span class="text-xs text-muted-foreground" data-test="sprint-close-no-targets">{{ tr('Следующего спринта нет. Заведите его заранее, если задачи идут дальше') }}</span>
               </template>
-              <span v-else class="text-xs text-muted-foreground">{{ wholeBoard ? 'Куда дальше' : 'Следующий спринт' }}</span>
-              <DevSelect v-if="!noTargets" v-model="target" placeholder="Выберите доску" :options="targetOptions" :aria-label="wholeBoard ? 'Куда дальше' : 'Следующий спринт'" data-test="sprint-close-target-select" class="h-8 w-auto max-w-64 text-sm" />
+              <span v-else class="text-xs text-muted-foreground">{{ wholeBoard ? tr('Куда дальше') : tr('Следующий спринт') }}</span>
+              <DevSelect v-if="!noTargets" v-model="target" :placeholder="tr('Выберите доску')" :options="targetOptions" :aria-label="wholeBoard ? tr('Куда дальше') : tr('Следующий спринт')" data-test="sprint-close-target-select" class="h-8 w-auto max-w-64 text-sm" />
               <Input
-                v-if="target === NEW_SPRINT" v-model="newName" maxlength="200" aria-label="Название нового спринта"
-                placeholder="Название" class="h-8 w-40 text-sm" data-test="sprint-close-new-name"
+                v-if="target === NEW_SPRINT" v-model="newName" maxlength="200" :aria-label="tr('Название нового спринта')"
+                :placeholder="tr('Название')" class="h-8 w-40 text-sm" data-test="sprint-close-new-name"
               />
-              <span class="text-xs text-muted-foreground">Всем сразу</span>
+              <span class="text-xs text-muted-foreground">{{ tr('Всем сразу') }}</span>
               <Button v-if="!noTargets" type="button" size="sm" variant="ghost" class="max-w-48" data-test="sprint-close-all-sprint" @click="setAll('sprint')"><span class="truncate">{{ intoSprint(targetName) }}</span></Button>
-              <Button type="button" size="sm" variant="ghost" data-test="sprint-close-all-backlog" @click="setAll('backlog')">В бэклог</Button>
+              <Button type="button" size="sm" variant="ghost" data-test="sprint-close-all-backlog" @click="setAll('backlog')">{{ tr('В бэклог') }}</Button>
             </div>
           </div>
-          <p v-if="factsFailed" class="text-xs text-muted-foreground" data-test="sprint-close-facts-error">
-            Не удалось посчитать переносы и возвраты. Закрыть спринт можно и без них.
-          </p>
+          <p v-if="factsFailed" class="text-xs text-muted-foreground" data-test="sprint-close-facts-error"> {{ tr('Не удалось посчитать переносы и возвраты. Закрыть спринт можно и без них.') }} </p>
 
           <ul class="rounded-lg border border-border" data-test="sprint-close-rows">
             <li
@@ -186,12 +179,12 @@ function submit(): void {
                 <div v-if="row.badges.length" class="flex flex-wrap gap-1.5">
                   <DevTag v-for="b in row.badges" :key="b.key" :tone="b.tone" :title="b.hint">{{ b.label }}</DevTag>
                 </div>
-                <div role="group" :aria-label="`Что делаем: ${row.title}`" class="flex flex-wrap gap-1.5">
+                <div role="group" :aria-label="tr('Что делаем: {v0}', { v0: row.title })" class="flex flex-wrap gap-1.5">
                   <Button
                     v-for="o in OPTIONS" :key="o.to" type="button" variant="outline" size="xs"
                     :selected="choiceOf(row.id).to === o.to" :aria-pressed="choiceOf(row.id).to === o.to"
                     :disabled="o.to === 'drop' && !row.canChange"
-                    :title="o.to === 'drop' && !row.canChange ? 'Нет права менять эту задачу' : undefined"
+                    :title="o.to === 'drop' && !row.canChange ? tr('Нет права менять эту задачу') : undefined"
                     class="h-auto max-w-44 rounded-full px-2.5 py-0.5 text-sm font-normal max-sm:min-h-7 max-sm:px-2 max-sm:text-xs disabled:pointer-events-auto disabled:cursor-not-allowed"
                     :data-test="`sprint-close-${o.to}-${row.id}`"
                     @click="patch(row.id, { to: o.to })"
@@ -199,8 +192,8 @@ function submit(): void {
                 </div>
               </div>
               <div v-if="choiceOf(row.id).to === 'drop'" class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2 rounded-lg bg-muted/60 px-3 py-2">
-                <div role="group" :aria-label="`Почему не делаем: ${row.title}`" class="flex flex-wrap items-center gap-1.5">
-                  <span class="mr-1 text-xs font-medium">Почему</span>
+                <div role="group" :aria-label="tr('Почему не делаем: {v0}', { v0: row.title })" class="flex flex-wrap items-center gap-1.5">
+                  <span class="mr-1 text-xs font-medium">{{ tr('Почему') }}</span>
                   <Button
                     v-for="r in SPRINT_DROP_REASONS" :key="r.key" type="button" variant="outline" size="xs"
                     :selected="choiceOf(row.id).reason === r.key" :aria-pressed="choiceOf(row.id).reason === r.key"
@@ -211,12 +204,11 @@ function submit(): void {
                 </div>
                 <Input
                   v-if="choiceOf(row.id).reason === 'other'" :model-value="choiceOf(row.id).note" maxlength="500"
-                  :aria-label="`Пояснение: ${row.title}`" placeholder="Пояснение, если нужно" class="h-8 min-w-40 flex-1 text-sm"
+                  :aria-label="tr('Пояснение: {v0}', { v0: row.title })" :placeholder="tr('Пояснение, если нужно')" class="h-8 min-w-40 flex-1 text-sm"
                   :data-test="`sprint-close-note-${row.id}`" @update:model-value="patch(row.id, { note: String($event) })"
                 />
                 <p class="text-xs text-muted-foreground sm:ml-auto">
-                  <template v-if="row.openChildren > 0">Вместе с открытыми подзадачами: {{ row.openChildren }}. </template>Уйдёт в архив, вернуть можно в любой момент
-                </p>
+                  <template v-if="row.openChildren > 0">{{ tr('Вместе с открытыми подзадачами:') }} {{ row.openChildren }}. </template>{{ tr('Уйдёт в архив, вернуть можно в любой момент') }} </p>
               </div>
             </li>
           </ul>
@@ -231,17 +223,17 @@ function submit(): void {
         </template>
 
         <div v-if="!wholeBoard" class="flex flex-col gap-1.5">
-          <Label for="sprint-close-retro">Что запомнить команде</Label>
+          <Label for="sprint-close-retro">{{ tr('Что запомнить команде') }}</Label>
           <Textarea id="sprint-close-retro" v-model="retro" maxlength="10000" class="min-h-[72px]" data-test="sprint-close-retro" />
-          <p class="text-xs text-muted-foreground">Необязательно. Останется в итогах спринта вместе с решением по каждой задаче.</p>
+          <p class="text-xs text-muted-foreground">{{ tr('Необязательно. Останется в итогах спринта вместе с решением по каждой задаче.') }}</p>
         </div>
       </div>
 
       <DialogFooter class="items-center">
         <p v-if="problem && !loading" class="mr-auto text-xs text-muted-foreground" role="status" data-test="sprint-close-problem">{{ problem }}</p>
-        <Button type="button" variant="outline" size="default" :disabled="saving" @click="emit('close')">Отмена</Button>
+        <Button type="button" variant="outline" size="default" :disabled="saving" @click="emit('close')">{{ tr('Отмена') }}</Button>
         <Button type="button" variant="default" size="default" data-test="sprint-close-submit" :disabled="loading || saving || problem != null" @click="submit">
-          {{ saving ? 'Закрываем…' : 'Закрыть спринт' }}
+          {{ saving ? tr('Закрываем…') : tr('Закрыть спринт') }}
         </Button>
       </DialogFooter>
     </DialogContent>

@@ -5,6 +5,7 @@ import { BookOpen, Info } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { glossaryTerm, openGlossary, type DevGlossaryKey } from './dev-glossary';
+import { t } from '@/i18n';
 
 const props = defineProps<{ term: DevGlossaryKey }>();
 const open = ref(false);
@@ -24,8 +25,8 @@ function showFullGlossary(): void {
         variant="ghost"
         size="icon-xs"
         :data-test="`term-hint-${term}`"
-        :aria-label="`Что значит «${entry.term}»`"
-        :title="`Что значит «${entry.term}»`"
+        :aria-label="t('Что значит «{v0}»', { v0: entry.term })"
+        :title="t('Что значит «{v0}»', { v0: entry.term })"
         class="size-5 shrink-0 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
       >
         <Info class="size-3.5" aria-hidden="true" />
@@ -47,9 +48,7 @@ function showFullGlossary(): void {
             class="h-auto gap-1.5 border-0 p-0 text-xs font-medium [&_svg:not(.v5b-glass-icon)]:size-3.5"
             @click="showFullGlossary"
           >
-            <BookOpen class="size-3.5" aria-hidden="true" />
-            Открыть словарь раздела
-          </Button>
+            <BookOpen class="size-3.5" aria-hidden="true" /> {{ t('Открыть словарь раздела') }} </Button>
         </div>
       </div>
     </PopoverContent>

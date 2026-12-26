@@ -13,6 +13,7 @@
 // карточкой действия и ждёт нажатия (решение владельца 14.09.2026).
 
 import type { ToolDef } from './provider.js';
+import { requestLocale } from '../client-locale.js';
 import { tools as mcpTools } from '../mcp/tools.js';
 import type { McpTool } from '../mcp/args.js';
 import type { Viewer } from '../records.js';
@@ -77,7 +78,10 @@ export async function runChatTool(
   viewer: Viewer,
 ): Promise<unknown> {
   const tool = findChatTool(name);
-  if (!tool) throw Object.assign(new Error(`Неизвестный инструмент: ${name}`), { status: 400 });
+  if (!tool) {
+    const msg = requestLocale() === 'en' ? `Unknown tool: ${name}` : `Неизвестный инструмент: ${name}`;
+    throw Object.assign(new Error(msg), { status: 400 });
+  }
   return tool.handler(normalizeToolArguments(args, tool.inputSchema), viewer);
 }
 
@@ -90,6 +94,28 @@ export async function runChatTool(
 export function describeAction(name: string, args: Record<string, unknown>): string {
   const str = (key: string): string => clip(String(args[key] ?? '').trim());
   const rec = (key: string): string => String(args[key] ?? '').trim();
+
+  if (requestLocale() === 'en') {
+    switch (name) {
+      case 'create_record':
+        return args.objectTypeKey === 'task' ? `Create task "${str('title')}"`
+          : `Create record "${str('title')}" (type: ${rec('objectTypeKey') || 'unspecified'})`;
+      case 'update_record':
+        return `Update record #${rec('id')}${args.title ? `: new title "${str('title')}"` : ''}`;
+      case 'add_comment':
+        return `Add comment to record #${rec('recordId')}: "${str('text')}"`;
+      case 'set_status':
+        return `Move record #${rec('recordId')} to status "${rec('statusKey')}"`;
+      case 'set_page':
+        return `Update description of record #${rec('recordId')}`;
+      case 'place_on_board':
+        return `Place record #${rec('recordId')} on board in column #${rec('columnId')}`;
+      case 'set_assignees':
+        return `Update assignees of record #${rec('recordId')}`;
+      default:
+        return `Run action ${name}`;
+    }
+  }
 
   switch (name) {
     case 'create_record':

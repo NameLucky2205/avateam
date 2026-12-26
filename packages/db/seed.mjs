@@ -2,6 +2,11 @@
 // Idempotent: skips if an account already exists.
 import { withClient } from './lib.mjs';
 import { hashPassword } from './password.mjs';
+import { pickL, resolveSeedCurrency, resolveSeedLocale } from './seed-locale.mjs';
+
+const seedLocale = resolveSeedLocale();
+const seedCurrency = resolveSeedCurrency(seedLocale);
+const L = (ru, en) => pickL(seedLocale, ru, en);
 
 await withClient(async (c) => {
   const existing = await c.query('SELECT id FROM accounts LIMIT 1');
@@ -51,42 +56,43 @@ await withClient(async (c) => {
          VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
         [accountId, key, name, base, statusSetId ?? null, 0]
       )).rows[0].id;
+    const defaultFieldSet = L('Общий', 'General');
     const addFields = async (objectTypeId, fields) => {
       let pos = 0;
       for (const f of fields) {
         await c.query(
           `INSERT INTO fields (account_id, object_type_id, key, name, type, options, set_name, position)
            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)`,
-          [accountId, objectTypeId, f.key, f.name, f.type, JSON.stringify(f.options || {}), f.set || 'Общий', pos++]
+          [accountId, objectTypeId, f.key, f.name, f.type, JSON.stringify(f.options || {}), f.set || defaultFieldSet, pos++]
         );
       }
     };
 
     // --- status sets ---
-    const taskSet = await newStatusSet('Базовый процесс задачи', [
-      { key: 'new', name: 'Новая', color: '#3d85c6', initial: true },
-      { key: 'in_progress', name: 'В работе', color: '#f0ad4e' },
-      { key: 'review', name: 'На проверке', color: '#8e44ad' },
-      { key: 'done', name: 'Выполнена', color: '#5a9e4f', active: false },
-      { key: 'cancelled', name: 'Отменена', color: '#999999', active: false }
+    const taskSet = await newStatusSet(L('Базовый процесс задачи', 'Default Task Workflow'), [
+      { key: 'new', name: L('Новая', 'New'), color: '#3d85c6', initial: true },
+      { key: 'in_progress', name: L('В работе', 'In Progress'), color: '#f0ad4e' },
+      { key: 'review', name: L('На проверке', 'In Review'), color: '#8e44ad' },
+      { key: 'done', name: L('Выполнена', 'Done'), color: '#5a9e4f', active: false },
+      { key: 'cancelled', name: L('Отменена', 'Cancelled'), color: '#999999', active: false }
     ]);
-    const dealSet = await newStatusSet('Воронка продаж', [
-      { key: 'new', name: 'Новая', color: '#3d85c6', initial: true },
-      { key: 'processing', name: 'Обработка', color: '#4bacc6' },
-      { key: 'offer', name: 'Коммерческое предложение', color: '#f0ad4e' },
-      { key: 'demo', name: 'Демонстрация платформы', color: '#8064a2' },
-      { key: 'won', name: 'Успешно', color: '#5a9e4f', active: false },
-      { key: 'lost', name: 'Неуспешно', color: '#c0504d', active: false }
+    const dealSet = await newStatusSet(L('Воронка продаж', 'Sales Pipeline'), [
+      { key: 'new', name: L('Новая', 'New'), color: '#3d85c6', initial: true },
+      { key: 'processing', name: L('Обработка', 'Qualification'), color: '#4bacc6' },
+      { key: 'offer', name: L('Коммерческое предложение', 'Proposal'), color: '#f0ad4e' },
+      { key: 'demo', name: L('Демонстрация платформы', 'Platform Demo'), color: '#8064a2' },
+      { key: 'won', name: L('Успешно', 'Won'), color: '#5a9e4f', active: false },
+      { key: 'lost', name: L('Неуспешно', 'Lost'), color: '#c0504d', active: false }
     ]);
-    const contractSet = await newStatusSet('Регистрация договоров', [
-      { key: 'draft', name: 'Черновик', color: '#bbbbbb', initial: true },
-      { key: 'creating', name: 'Создание договора', color: '#3d85c6' },
-      { key: 'signing', name: 'Передан на подписание', color: '#f0ad4e' },
-      { key: 'tzi', name: 'ТЗИ', color: '#4bacc6' },
-      { key: 'uc', name: 'УЦ', color: '#8064a2' },
-      { key: 'active', name: 'Действующий', color: '#5a9e4f' },
-      { key: 'expired', name: 'Истёк', color: '#b45309', active: false },
-      { key: 'finished', name: 'Завершён', color: '#777777', active: false }
+    const contractSet = await newStatusSet(L('Регистрация договоров', 'Contract Lifecycle'), [
+      { key: 'draft', name: L('Черновик', 'Draft'), color: '#bbbbbb', initial: true },
+      { key: 'creating', name: L('Создание договора', 'Drafting'), color: '#3d85c6' },
+      { key: 'signing', name: L('Передан на подписание', 'Pending Signature'), color: '#f0ad4e' },
+      { key: 'tzi', name: L('ТЗИ', 'Security Review'), color: '#4bacc6' },
+      { key: 'uc', name: L('УЦ', 'Legal / CA'), color: '#8064a2' },
+      { key: 'active', name: L('Действующий', 'Active'), color: '#5a9e4f' },
+      { key: 'expired', name: L('Истёк', 'Expired'), color: '#b45309', active: false },
+      { key: 'finished', name: L('Завершён', 'Completed'), color: '#777777', active: false }
     ]);
 
     // --- графы переходов статусов по умолчанию (статусы = процесс, а не метки) ---
@@ -123,95 +129,128 @@ await withClient(async (c) => {
     ]);
 
     // --- object types + fields ---
-    await newObjectType('task', 'Задача', 'task', taskSet.setId);
+    await newObjectType('task', L('Задача', 'Task'), 'task', taskSet.setId);
     // Миграции идут до появления первого аккаунта: системный тип встречи
     // и новые поля должны создаваться и на чистой базе (#60751/#60760/#60762).
-    const meetingOt = await newObjectType('meeting', 'Встреча', 'task', null);
+    const meetingOt = await newObjectType('meeting', L('Встреча', 'Meeting'), 'task', null);
     await addFields(meetingOt, [
-      { key: 'location', name: 'Место или ссылка', type: 'string' },
-      { key: 'all_day', name: 'Весь день', type: 'checkbox' },
+      { key: 'location', name: L('Место или ссылка', 'Location or Link'), type: 'string' },
+      { key: 'all_day', name: L('Весь день', 'All Day'), type: 'checkbox' },
     ]);
-    const leadOt = await newObjectType('lead', 'Лид', 'task', null);
+    const leadOt = await newObjectType('lead', L('Лид', 'Lead'), 'task', null);
     await addFields(leadOt, [
-      { key: 'source', name: 'Источник', type: 'string' },
+      { key: 'source', name: L('Источник', 'Source'), type: 'string' },
       { key: 'email', name: 'Email', type: 'string' },
-      { key: 'phone', name: 'Телефон', type: 'string' },
+      { key: 'phone', name: L('Телефон', 'Phone'), type: 'string' },
     ]);
 
-    const dealOt = await newObjectType('deal', 'Сделка', 'task', dealSet.setId);
+    const dealOt = await newObjectType('deal', L('Сделка', 'Deal'), 'task', dealSet.setId);
     await addFields(dealOt, [
-      { key: 'amount', name: 'Сумма сделки', type: 'money', options: { currency: 'RUB', min: 0 } },
-      { key: 'subject', name: 'Предмет договора', type: 'text' },
-      { key: 'end', name: 'Окончание действия', type: 'date' },
-      { key: 'probability', name: 'Вероятность, %', type: 'number', options: { min: 0, max: 100 } },
-      { key: 'next_action', name: 'Следующее действие', type: 'text' },
-      { key: 'next_contact_date', name: 'Дата следующего касания', type: 'date', options: { meetingNextContact: true } },
-      { key: 'loss_reason', name: 'Причина проигрыша', type: 'text' },
-      { key: 'stagnation_days', name: 'Проверять застой через, дней', type: 'number', options: { integer: true, min: 0, max: 365 } },
-      { key: 'interest', name: 'Интерес', type: 'string' },
-      { key: 'source', name: 'Источник', type: 'list', options: { values: ['Вручную', 'Сайт', 'Звонок', 'Telegram', 'WhatsApp', 'Письмо'] } },
+      { key: 'amount', name: L('Сумма сделки', 'Deal Amount'), type: 'money', options: { currency: seedCurrency, min: 0 } },
+      { key: 'subject', name: L('Предмет договора', 'Scope / Subject'), type: 'text' },
+      { key: 'end', name: L('Окончание действия', 'Expiration Date'), type: 'date' },
+      { key: 'probability', name: L('Вероятность, %', 'Probability, %'), type: 'number', options: { min: 0, max: 100 } },
+      { key: 'next_action', name: L('Следующее действие', 'Next Action'), type: 'text' },
+      { key: 'next_contact_date', name: L('Дата следующего касания', 'Next Follow-up Date'), type: 'date', options: { meetingNextContact: true } },
+      { key: 'loss_reason', name: L('Причина проигрыша', 'Loss Reason'), type: 'text' },
+      { key: 'stagnation_days', name: L('Проверять застой через, дней', 'Stagnation Alert, Days'), type: 'number', options: { integer: true, min: 0, max: 365 } },
+      { key: 'interest', name: L('Интерес', 'Interest'), type: 'string' },
+      { key: 'source', name: L('Источник', 'Source'), type: 'list', options: {
+        values: L(
+          ['Вручную', 'Сайт', 'Звонок', 'Telegram', 'WhatsApp', 'Письмо'],
+          ['Manual', 'Website', 'Phone Call', 'Telegram', 'WhatsApp', 'Email'],
+        ),
+      } },
       // Сохраняем резерв ключа для старых клиентов. Итог задаётся этапом (0319).
-      { key: 'closed_result', name: 'Сделка завершена', type: 'list', options: { hidden: true, retired: true, values: ['Не завершена', 'Успешно', 'Неуспешно'] } }
+      { key: 'closed_result', name: L('Сделка завершена', 'Deal Outcome'), type: 'list', options: {
+        hidden: true,
+        retired: true,
+        values: L(
+          ['Не завершена', 'Успешно', 'Неуспешно'],
+          ['Open', 'Won', 'Lost'],
+        ),
+      } }
     ]);
 
-    const contractOt = await newObjectType('contract', 'Договор', 'task', contractSet.setId);
+    const contractOt = await newObjectType('contract', L('Договор', 'Contract'), 'task', contractSet.setId);
     await addFields(contractOt, [
-      { key: 'number', name: '№ договора', type: 'string', options: { noDup: true } },
-      { key: 'kind', name: 'Вид договора', type: 'list', options: { values: ['Поставка', 'Услуги', 'Лицензия', 'Сопровождение', 'NDA', 'Партнёрский договор'] } },
-      { key: 'subject', name: 'Предмет договора', type: 'text' },
-      { key: 'start', name: 'Начало действия', type: 'date' },
-      { key: 'end', name: 'Окончание действия', type: 'date' },
+      { key: 'number', name: L('№ договора', 'Contract #'), type: 'string', options: { noDup: true } },
+      { key: 'kind', name: L('Вид договора', 'Contract Type'), type: 'list', options: {
+        values: L(
+          ['Поставка', 'Услуги', 'Лицензия', 'Сопровождение', 'NDA', 'Партнёрский договор'],
+          ['Supply', 'Services', 'License', 'Maintenance & Support', 'NDA', 'Partnership Agreement'],
+        ),
+      } },
+      { key: 'subject', name: L('Предмет договора', 'Subject'), type: 'text' },
+      { key: 'start', name: L('Начало действия', 'Effective Date'), type: 'date' },
+      { key: 'end', name: L('Окончание действия', 'Expiration Date'), type: 'date' },
       // min — сумма не бывает отрицательной (0165, жучок №119); проверяет сервер.
-      { key: 'amount', name: 'Сумма договора', type: 'money', options: { currency: 'RUB', min: 0 } },
-      { key: 'monthly', name: 'Сумма ежемесячной оплаты', type: 'money', options: { currency: 'RUB' } },
-      { key: 'has_original', name: 'Оригинал в наличии', type: 'checkbox' },
-      { key: 'needs_renewal', name: 'Требует продления', type: 'checkbox' },
-      { key: 'auto_lifecycle', name: 'Автоматически следить за сроком', type: 'checkbox' },
+      { key: 'amount', name: L('Сумма договора', 'Contract Value'), type: 'money', options: { currency: seedCurrency, min: 0 } },
+      { key: 'monthly', name: L('Сумма ежемесячной оплаты', 'Monthly Recurring Amount'), type: 'money', options: { currency: seedCurrency } },
+      { key: 'has_original', name: L('Оригинал в наличии', 'Signed Original on File'), type: 'checkbox' },
+      { key: 'needs_renewal', name: L('Требует продления', 'Needs Renewal'), type: 'checkbox' },
+      { key: 'auto_lifecycle', name: L('Автоматически следить за сроком', 'Auto-Track Lifecycle'), type: 'checkbox' },
       // Пусто — по стандарту 5 рабочих дней (миграция 0144, решение владельца 16.10.2026).
-      { key: 'payment_days', name: 'Срок оплаты счёта, рабочих дней', type: 'number', options: { decimals: 0, integer: true, min: 0, max: 365, placeholder: '5 — по умолчанию' } }
+      { key: 'payment_days', name: L('Срок оплаты счёта, рабочих дней', 'Payment Terms, Business Days'), type: 'number', options: {
+        decimals: 0,
+        integer: true,
+        min: 0,
+        max: 365,
+        placeholder: L('5 — по умолчанию', '5 — default'),
+      } }
     ]);
 
-    const contactOt = await newObjectType('contact', 'Контакт', 'contact', null);
+    const contactOt = await newObjectType('contact', L('Контакт', 'Contact'), 'contact', null);
     await addFields(contactOt, [
-      { key: 'phone', name: 'Телефон', type: 'phone' },
+      { key: 'phone', name: L('Телефон', 'Phone'), type: 'phone' },
       { key: 'email', name: 'Email', type: 'email' },
-      { key: 'position', name: 'Должность', type: 'string' },
-      { key: 'group', name: 'Группа', type: 'list', options: { values: ['Клиент', 'Партнёр', 'Поставщик'] } }
+      { key: 'position', name: L('Должность', 'Job Title'), type: 'string' },
+      { key: 'group', name: L('Группа', 'Group'), type: 'list', options: {
+        values: L(['Клиент', 'Партнёр', 'Поставщик'], ['Customer', 'Partner', 'Vendor']),
+      } }
     ]);
 
     // Миграция 0119 выводит контрагента из уже существующего контакта, а на
     // чистой базе миграции идут раньше сида — поэтому тип и реквизиты заводим здесь.
-    const counterpartyOt = await newObjectType('counterparty', 'Контрагент', 'contact', null);
+    const counterpartyDetailsSet = L('Реквизиты', 'Company Details');
+    const counterpartyOt = await newObjectType('counterparty', L('Контрагент', 'Company'), 'contact', null);
     await addFields(counterpartyOt, [
-      { key: 'phone', name: 'Телефон', type: 'phone' },
+      { key: 'phone', name: L('Телефон', 'Phone'), type: 'phone' },
       { key: 'email', name: 'Email', type: 'email' },
-      { key: 'kind', name: 'Вид', type: 'list', options: { values: ['Компания', 'ИП'] } },
-      { key: 'inn', name: 'ИНН', type: 'string', set: 'Реквизиты' },
-      { key: 'kpp', name: 'КПП', type: 'string', set: 'Реквизиты' },
-      { key: 'ogrn', name: 'ОГРН / ОГРНИП', type: 'string', set: 'Реквизиты' },
-      { key: 'legal_name', name: 'Полное наименование', type: 'text', set: 'Реквизиты' },
-      { key: 'legal_address', name: 'Юридический адрес', type: 'text', set: 'Реквизиты' },
-      { key: 'ceo', name: 'Руководитель', type: 'string', set: 'Реквизиты' },
+      { key: 'kind', name: L('Вид', 'Entity Type'), type: 'list', options: {
+        values: L(['Компания', 'ИП'], ['Company', 'Sole Proprietor']),
+      } },
+      { key: 'inn', name: L('ИНН', 'Tax ID (INN)'), type: 'string', set: counterpartyDetailsSet },
+      { key: 'kpp', name: L('КПП', 'Tax Code (KPP)'), type: 'string', set: counterpartyDetailsSet },
+      { key: 'ogrn', name: L('ОГРН / ОГРНИП', 'Registration # (OGRN)'), type: 'string', set: counterpartyDetailsSet },
+      { key: 'legal_name', name: L('Полное наименование', 'Full Legal Name'), type: 'text', set: counterpartyDetailsSet },
+      { key: 'legal_address', name: L('Юридический адрес', 'Registered Address'), type: 'text', set: counterpartyDetailsSet },
+      { key: 'ceo', name: L('Руководитель', 'Executive / CEO'), type: 'string', set: counterpartyDetailsSet },
       // Из ЕГРЮЛ — для подписи под типовым договором (миграция 0287).
-      { key: 'ceo_post', name: 'Должность руководителя', type: 'string', set: 'Реквизиты' },
+      { key: 'ceo_post', name: L('Должность руководителя', 'Executive Title'), type: 'string', set: counterpartyDetailsSet },
       // «В лице кого» — для преамбулы договора (миграция 0129).
-      { key: 'signer', name: 'Подписант (в лице кого)', type: 'text', set: 'Реквизиты' },
-      { key: 'party_status', name: 'Статус в ЕГРЮЛ', type: 'list', set: 'Реквизиты', options: { values: ['Действующая', 'Ликвидируется', 'Ликвидирована', 'Банкротство', 'Реорганизуется'] } },
-      { key: 'bank_bik', name: 'БИК банка', type: 'string', set: 'Реквизиты' },
-      { key: 'bank_name', name: 'Банк', type: 'string', set: 'Реквизиты' },
-      { key: 'bank_account', name: 'Расчётный счёт', type: 'string', set: 'Реквизиты' },
-      { key: 'bank_corr', name: 'Корр. счёт', type: 'string', set: 'Реквизиты' }
+      { key: 'signer', name: L('Подписант (в лице кого)', 'Authorized Signatory'), type: 'text', set: counterpartyDetailsSet },
+      { key: 'party_status', name: L('Статус в ЕГРЮЛ', 'Registry Status'), type: 'list', set: counterpartyDetailsSet, options: {
+        values: L(
+          ['Действующая', 'Ликвидируется', 'Ликвидирована', 'Банкротство', 'Реорганизуется'],
+          ['Active', 'In Liquidation', 'Liquidated', 'Bankrupt', 'Reorganizing'],
+        ),
+      } },
+      { key: 'bank_bik', name: L('БИК банка', 'Bank Routing / BIC'), type: 'string', set: counterpartyDetailsSet },
+      { key: 'bank_name', name: L('Банк', 'Bank Name'), type: 'string', set: counterpartyDetailsSet },
+      { key: 'bank_account', name: L('Расчётный счёт', 'Bank Account #'), type: 'string', set: counterpartyDetailsSet },
+      { key: 'bank_corr', name: L('Корр. счёт', 'Correspondent Account'), type: 'string', set: counterpartyDetailsSet }
     ]);
 
-    const projectSet = await newStatusSet('Статусы проекта', [
-      { key: 'active', name: 'Активен', color: '#3d85c6', initial: true },
-      { key: 'paused', name: 'На паузе', color: '#f0ad4e' },
-      { key: 'done', name: 'Завершён', color: '#5a9e4f', active: false },
-      { key: 'archived', name: 'Архив', color: '#777777', active: false }
+    const projectSet = await newStatusSet(L('Статусы проекта', 'Project Statuses'), [
+      { key: 'active', name: L('Активен', 'Active'), color: '#3d85c6', initial: true },
+      { key: 'paused', name: L('На паузе', 'Paused'), color: '#f0ad4e' },
+      { key: 'done', name: L('Завершён', 'Completed'), color: '#5a9e4f', active: false },
+      { key: 'archived', name: L('Архив', 'Archived'), color: '#777777', active: false }
     ]);
-    await newObjectType('project', 'Проект', 'project', projectSet.setId);
+    await newObjectType('project', L('Проект', 'Project'), 'project', projectSet.setId);
     // На чистой базе 0314 выполняется до создания аккаунта. Статус хранит dev_goals.
-    await newObjectType('goal', 'Цель', 'project', null);
+    await newObjectType('goal', L('Цель', 'Goal'), 'project', null);
 
     // «Обращение» — служба поддержки (миграция 0090). Та же история, что с
     // контрагентом: миграция заводит тип только аккаунтам, которые уже есть, а
@@ -219,14 +258,15 @@ await withClient(async (c) => {
     // становились задачами, так что тесты очереди обращений проверяли не то.
     // Статусы и лимиты SLA — ровно как в 0090.
     const ticketSetId = (await c.query(
-      'INSERT INTO status_sets (account_id, name) VALUES ($1,$2) RETURNING id', [accountId, 'Обращения']
+      'INSERT INTO status_sets (account_id, name) VALUES ($1,$2) RETURNING id',
+      [accountId, L('Обращения', 'Support Tickets')]
     )).rows[0].id;
     const ticketStatuses = [
-      ['new', 'Новое', '#3d85c6', true, 60, true, true],
-      ['in_progress', 'В работе', '#f0ad4e', false, 240, true, true],
-      ['waiting', 'Ждёт клиента', '#9b59b6', false, null, false, true],
-      ['resolved', 'Решено', '#5cb85c', false, null, false, false],
-      ['closed', 'Закрыто', '#7f7f7f', false, null, false, false],
+      ['new', L('Новое', 'New'), '#3d85c6', true, 60, true, true],
+      ['in_progress', L('В работе', 'In Progress'), '#f0ad4e', false, 240, true, true],
+      ['waiting', L('Ждёт клиента', 'Waiting on Customer'), '#9b59b6', false, null, false, true],
+      ['resolved', L('Решено', 'Resolved'), '#5cb85c', false, null, false, false],
+      ['closed', L('Закрыто', 'Closed'), '#7f7f7f', false, null, false, false],
     ];
     const ticketIds = {};
     for (const [pos, [key, name, color, initial, limit, monitor, active]] of ticketStatuses.entries()) {
@@ -246,20 +286,21 @@ await withClient(async (c) => {
     ]);
     const ticketOt = (await c.query(
       `INSERT INTO object_types (account_id, key, name, base, icon, status_set_id, position)
-       VALUES ($1,'ticket','Обращение','task','LifeBuoy',$2,100) RETURNING id`,
-      [accountId, ticketSetId]
+       VALUES ($1,'ticket',$2,'task','LifeBuoy',$3,100) RETURNING id`,
+      [accountId, L('Обращение', 'Ticket'), ticketSetId]
     )).rows[0].id;
+    const ticketFieldSet = L('Обращение', 'Ticket');
     await addFields(ticketOt, [
-      { key: 'channel', name: 'Канал', type: 'list', set: 'Обращение',
-        options: { values: ['Telegram', 'WhatsApp', 'MAX', 'E-mail', 'Внутренний'] } },
-      { key: 'slaLevel', name: 'Уровень SLA', type: 'list', set: 'Обращение',
-        options: { values: ['Приоритетный', 'Стандартный', 'Базовый'] } },
-      { key: 'support_line', name: 'Линия поддержки', type: 'list', set: 'Обращение',
+      { key: 'channel', name: L('Канал', 'Channel'), type: 'list', set: ticketFieldSet,
+        options: { values: L(['Telegram', 'WhatsApp', 'MAX', 'E-mail', 'Внутренний'], ['Telegram', 'WhatsApp', 'MAX', 'E-mail', 'Internal']) } },
+      { key: 'slaLevel', name: L('Уровень SLA', 'SLA Tier'), type: 'list', set: ticketFieldSet,
+        options: { values: L(['Приоритетный', 'Стандартный', 'Базовый'], ['Priority', 'Standard', 'Basic']) } },
+      { key: 'support_line', name: L('Линия поддержки', 'Support Tier'), type: 'list', set: ticketFieldSet,
         options: {
           values: ['l1', 'l2'],
           options: [
-            { value: 'l1', label: '1-я линия' },
-            { value: 'l2', label: '2-я линия' },
+            { value: 'l1', label: L('1-я линия', 'Tier 1') },
+            { value: 'l2', label: L('2-я линия', 'Tier 2') },
           ],
           default: 'l1',
         } },
@@ -272,10 +313,10 @@ await withClient(async (c) => {
          INSERT INTO permission_roles (account_id, key, name, kind, active)
          SELECT $1, r.key, r.name, 'custom', true
            FROM (VALUES
-             ('dev-role',   'Разработчик'),
-             ('support-l1', 'Техподдержка · 1-я линия'),
-             ('support-l2', 'Техподдержка · 2-я линия'),
-             ('sales-role', 'Менеджер продаж')
+             ('dev-role',   $2::text),
+             ('support-l1', $3::text),
+             ('support-l2', $4::text),
+             ('sales-role', $5::text)
            ) AS r(key, name)
          ON CONFLICT (account_id, key) DO NOTHING
          RETURNING id, account_id, key
@@ -330,11 +371,17 @@ await withClient(async (c) => {
          JOIN rule_spec rs ON rs.role_key = ir.key
          JOIN object_types ot ON ot.account_id = ir.account_id AND ot.key = rs.type_key
        ON CONFLICT (permission_role_id, object_type_id) DO NOTHING`,
-      [accountId]
+      [
+        accountId,
+        L('Разработчик', 'Developer'),
+        L('Техподдержка · 1-я линия', 'Support · Tier 1'),
+        L('Техподдержка · 2-я линия', 'Support · Tier 2'),
+        L('Менеджер продаж', 'Sales Manager'),
+      ]
     );
 
     await c.query('COMMIT');
-    console.log('seed: done (account, admin, 4 status sets, 10 object types)');
+    console.log(`seed: done (account, admin, 5 status sets, 10 object types, locale=${seedLocale}, currency=${seedCurrency})`);
   } catch (e) {
     await c.query('ROLLBACK');
     console.error('seed failed:', e.message);

@@ -1,3 +1,4 @@
+import { t } from '@avateam/shared';
 // Описание MCP-инструмента и разбор его аргументов.
 //
 // Аргументы приходят от внешней модели — это недоверенный ввод, и разбирать его
@@ -52,10 +53,10 @@ export function asObject(args: unknown): Record<string, unknown> {
 export function requireString(obj: Record<string, unknown>, field: string): string {
   const raw = obj[field];
   if (typeof raw !== 'string' || !raw.trim()) {
-    throw new InvalidToolArgs(`Поле "${field}" обязательно и должно быть непустой строкой`, {
+    throw new InvalidToolArgs(t('Поле "{v0}" обязательно и должно быть непустой строкой', { v0: field }), {
       code: 'missing_field',
       missing: [field],
-      hint: `Передайте непустую строку в поле "${field}".`,
+      hint: t('Передайте непустую строку в поле "{v0}".', { v0: field }),
     });
   }
   return raw.trim();
@@ -64,7 +65,7 @@ export function requireString(obj: Record<string, unknown>, field: string): stri
 export function optionalString(obj: Record<string, unknown>, field: string): string | undefined {
   const raw = obj[field];
   if (raw === undefined || raw === null) return undefined;
-  if (typeof raw !== 'string') throw new InvalidToolArgs(`Поле "${field}" должно быть строкой`);
+  if (typeof raw !== 'string') throw new InvalidToolArgs(t('Поле "{v0}" должно быть строкой', { v0: field }));
   return raw;
 }
 
@@ -72,7 +73,7 @@ export function requireId(obj: Record<string, unknown>, field: string): number {
   const raw = obj[field];
   const id = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
   if (!Number.isInteger(id) || id <= 0) {
-    throw new InvalidToolArgs(`Поле "${field}" должно быть положительным целым id`);
+    throw new InvalidToolArgs(t('Поле "{v0}" должно быть положительным целым id', { v0: field }));
   }
   return id;
 }
@@ -90,11 +91,11 @@ export function optionalId(obj: Record<string, unknown>, field: string): number 
 export function optionalIdList(obj: Record<string, unknown>, field: string): number[] | undefined {
   const raw = obj[field];
   if (raw === undefined || raw === null) return undefined;
-  if (!Array.isArray(raw)) throw new InvalidToolArgs(`Поле "${field}" должно быть массивом id`);
+  if (!Array.isArray(raw)) throw new InvalidToolArgs(t('Поле "{v0}" должно быть массивом id', { v0: field }));
   return raw.map((v, i) => {
     const id = typeof v === 'number' ? v : typeof v === 'string' ? Number(v) : NaN;
     if (!Number.isInteger(id) || id <= 0) {
-      throw new InvalidToolArgs(`Элемент ${i} поля "${field}" должен быть положительным целым id`);
+      throw new InvalidToolArgs(t('Элемент {v0} поля "{v1}" должен быть положительным целым id', { v0: i, v1: field }));
     }
     return id;
   });
@@ -104,7 +105,7 @@ export function optionalNumber(obj: Record<string, unknown>, field: string): num
   const raw = obj[field];
   if (raw === undefined || raw === null) return undefined;
   const n = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
-  if (!Number.isFinite(n)) throw new InvalidToolArgs(`Поле "${field}" должно быть числом`);
+  if (!Number.isFinite(n)) throw new InvalidToolArgs(t('Поле "{v0}" должно быть числом', { v0: field }));
   return n;
 }
 
@@ -112,7 +113,7 @@ export function optionalNumber(obj: Record<string, unknown>, field: string): num
 export function optionalBoolean(obj: Record<string, unknown>, field: string): boolean | undefined {
   const raw = obj[field];
   if (raw === undefined || raw === null) return undefined;
-  if (typeof raw !== 'boolean') throw new InvalidToolArgs(`Поле "${field}" должно быть true или false`);
+  if (typeof raw !== 'boolean') throw new InvalidToolArgs(t('Поле "{v0}" должно быть true или false', { v0: field }));
   return raw;
 }
 
@@ -122,7 +123,7 @@ export function optionalLimit(
   const raw = obj[field];
   if (raw === undefined || raw === null) return def;
   const n = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
-  if (!Number.isFinite(n) || n <= 0) throw new InvalidToolArgs(`Поле "${field}" должно быть положительным числом`);
+  if (!Number.isFinite(n) || n <= 0) throw new InvalidToolArgs(t('Поле "{v0}" должно быть положительным числом', { v0: field }));
   return Math.min(Math.trunc(n), max);
 }
 
@@ -132,7 +133,7 @@ export function optionalRecord(
   const raw = obj[field];
   if (raw === undefined || raw === null) return undefined;
   if (typeof raw !== 'object' || Array.isArray(raw)) {
-    throw new InvalidToolArgs(`Поле "${field}" должно быть объектом`);
+    throw new InvalidToolArgs(t('Поле "{v0}" должно быть объектом', { v0: field }));
   }
   return raw as Record<string, unknown>;
 }
@@ -144,7 +145,7 @@ export function optionalEnum<T extends string>(
   const raw = optionalString(obj, field);
   if (raw === undefined) return undefined;
   if (!(values as readonly string[]).includes(raw)) {
-    throw new InvalidToolArgs(`Поле "${field}" — одно из: ${values.join(', ')}`);
+    throw new InvalidToolArgs(t('Поле "{v0}" — одно из: {v1}', { v0: field, v1: values.join(', ') }));
   }
   return raw as T;
 }
@@ -154,11 +155,11 @@ export function optionalIsoDate(obj: Record<string, unknown>, field: string): st
   const raw = optionalString(obj, field);
   if (raw === undefined || !raw.trim()) return undefined;
   const at = new Date(raw.trim());
-  if (Number.isNaN(at.getTime())) throw new InvalidToolArgs(`Поле "${field}" должно быть датой ISO-8601`);
+  if (Number.isNaN(at.getTime())) throw new InvalidToolArgs(t('Поле "{v0}" должно быть датой ISO-8601', { v0: field }));
   return at.toISOString();
 }
 
 export const NOT_FOUND = (entity: string): Error =>
-  Object.assign(new Error(`${entity} не найдена`), { status: 404 });
+  Object.assign(new Error(t('{v0} не найдена', { v0: entity })), { status: 404 });
 
 export const FORBIDDEN = (msg: string): Error => Object.assign(new Error(msg), { status: 403 });

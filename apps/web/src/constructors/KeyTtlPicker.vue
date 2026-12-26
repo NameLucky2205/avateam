@@ -3,6 +3,7 @@ import { computed } from 'vue';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { KEY_TTL_CHOICES, ttlDateBounds, type KeyTtlChoice } from './key-expiry';
+import { t } from '@/i18n';
 
 // Выбор срока ключа: 30/90/180/365 дней или конкретная дата. Бессрочного
 // варианта нет намеренно — решение владельца от 16.10.2026 (№60679).
@@ -21,11 +22,11 @@ function setChoice(v: unknown): void {
 <template>
   <div class="flex flex-wrap items-center gap-2">
     <Select :model-value="choice" :disabled="disabled" @update:model-value="setChoice">
-      <SelectTrigger :id="`${idPrefix}-ttl`" class="h-9 w-[150px]" aria-label="Срок действия ключа">
-        <SelectValue placeholder="Срок" />
+      <SelectTrigger :id="`${idPrefix}-ttl`" class="h-9 w-[150px]" :aria-label="t('Срок действия ключа')">
+        <SelectValue :placeholder="t('Срок')" />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem v-for="c in KEY_TTL_CHOICES" :key="c.value" :value="c.value">{{ c.label }}</SelectItem>
+        <SelectItem v-for="c in KEY_TTL_CHOICES" :key="c.value" :value="c.value">{{ t(c.label) }}</SelectItem>
       </SelectContent>
     </Select>
     <Input
@@ -36,7 +37,7 @@ function setChoice(v: unknown): void {
       :max="bounds.max"
       :disabled="disabled"
       class="h-9 w-[160px]"
-      aria-label="Ключ действует до"
+      :aria-label="t('Ключ действует до')"
     />
   </div>
 </template>

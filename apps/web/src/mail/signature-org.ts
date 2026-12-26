@@ -9,7 +9,9 @@
 
 /** Формы собственности — от длинных к коротким, чтобы «ГБУЗ» не прочиталось как «ГБУ». */
 const FORMS = [
+  // i18n-ignore: Russian legal entity abbreviations for signature regex matching
   'ФГБУЗ', 'ФГБОУ', 'ФГБУ', 'ФГУП', 'ГБУЗ', 'ГБОУ', 'ГАУЗ', 'ГБУ', 'ГАУ', 'ГКУ', 'ГУП',
+  // i18n-ignore: Russian legal entity abbreviations for signature regex matching
   'МБУЗ', 'МБОУ', 'МАОУ', 'МБУ', 'МАУ', 'МКУ', 'МУП', 'ООО', 'ОАО', 'ЗАО', 'ПАО', 'НКО', 'АНО', 'АО', 'ИП',
 ];
 const FORM_RE = new RegExp(`(?:^|[\\s,(])(${FORMS.join('|')})(?=[\\s«"“„(]|$)(.*)$`);

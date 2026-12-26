@@ -5,6 +5,7 @@
 // ровно три и все дешёвые: эмодзи (символ, ничего не грузится), цвет (кружок с
 // первой буквой) и картинка из нашего хранилища (логотип проекта).
 import { api, type WikiIcon } from '../api';
+import { i18n } from '@/i18n';
 
 export interface EmojiChoice { char: string; name: string }
 
@@ -14,26 +15,26 @@ export interface EmojiChoice { char: string; name: string }
  * выбор в поиск.
  */
 export const WIKI_EMOJI: ReadonlyArray<EmojiChoice> = [
-  { char: '📘', name: 'документ' }, { char: '📗', name: 'инструкция' },
-  { char: '📕', name: 'регламент' }, { char: '📙', name: 'справочник' },
-  { char: '📂', name: 'раздел' }, { char: '🗂️', name: 'архив' },
-  { char: '📋', name: 'план' }, { char: '📝', name: 'заметка' },
-  { char: '📊', name: 'отчёт' }, { char: '📈', name: 'рост' },
-  { char: '🧾', name: 'счёт' }, { char: '🤝', name: 'договор' },
-  { char: '⚖️', name: 'право' }, { char: '🔐', name: 'доступы' },
-  { char: '🛡️', name: 'безопасность' }, { char: '🐞', name: 'ошибки' },
-  { char: '🚀', name: 'запуск' }, { char: '🧪', name: 'тесты' },
-  { char: '⚙️', name: 'настройка' }, { char: '🖥️', name: 'сервер' },
-  { char: '🧩', name: 'модуль' }, { char: '🔌', name: 'интеграция' },
-  { char: '📦', name: 'релиз' }, { char: '🗺️', name: 'дорожная карта' },
-  { char: '🎯', name: 'цель' }, { char: '💡', name: 'идея' },
-  { char: '👥', name: 'команда' }, { char: '🏢', name: 'компания' },
-  { char: '📞', name: 'связь' }, { char: '✉️', name: 'почта' },
-  { char: '💰', name: 'финансы' }, { char: '🧠', name: 'знания' },
-  { char: '🔍', name: 'анализ' }, { char: '🏗️', name: 'архитектура' },
-  { char: '📐', name: 'проектирование' }, { char: '🎨', name: 'дизайн' },
-  { char: '🔔', name: 'важное' }, { char: '⭐', name: 'избранное' },
-  { char: '✅', name: 'готово' }, { char: '⏳', name: 'в работе' },
+  { char: '📘', name: i18n('документ') }, { char: '📗', name: i18n('инструкция') },
+  { char: '📕', name: i18n('регламент') }, { char: '📙', name: i18n('справочник') },
+  { char: '📂', name: i18n('раздел') }, { char: '🗂️', name: i18n('архив') },
+  { char: '📋', name: i18n('план') }, { char: '📝', name: i18n('заметка') },
+  { char: '📊', name: i18n('отчёт') }, { char: '📈', name: i18n('рост') },
+  { char: '🧾', name: i18n('счёт') }, { char: '🤝', name: i18n('договор') },
+  { char: '⚖️', name: i18n('право') }, { char: '🔐', name: i18n('доступы') },
+  { char: '🛡️', name: i18n('безопасность') }, { char: '🐞', name: i18n('ошибки') },
+  { char: '🚀', name: i18n('запуск') }, { char: '🧪', name: i18n('тесты') },
+  { char: '⚙️', name: i18n('настройка') }, { char: '🖥️', name: i18n('сервер') },
+  { char: '🧩', name: i18n('модуль') }, { char: '🔌', name: i18n('интеграция') },
+  { char: '📦', name: i18n('релиз') }, { char: '🗺️', name: i18n('дорожная карта') },
+  { char: '🎯', name: i18n('цель') }, { char: '💡', name: i18n('идея') },
+  { char: '👥', name: i18n('команда') }, { char: '🏢', name: i18n('компания') },
+  { char: '📞', name: i18n('связь') }, { char: '✉️', name: i18n('почта') },
+  { char: '💰', name: i18n('финансы') }, { char: '🧠', name: i18n('знания') },
+  { char: '🔍', name: i18n('анализ') }, { char: '🏗️', name: i18n('архитектура') },
+  { char: '📐', name: i18n('проектирование') }, { char: '🎨', name: i18n('дизайн') },
+  { char: '🔔', name: i18n('важное') }, { char: '⭐', name: i18n('избранное') },
+  { char: '✅', name: i18n('готово') }, { char: '⏳', name: i18n('в работе') },
 ];
 
 /** Палитра кружков — та же пастель, что у аватарок людей и тегов. */

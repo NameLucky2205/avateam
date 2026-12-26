@@ -3,6 +3,7 @@ import { computed, ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import { api, type Board, type BoardSprint } from '../api';
 import { dayWithYear } from './dev-dates';
+import { t } from '@/i18n';
 
 const props = defineProps<{ boards: readonly Board[]; projectId: number }>();
 const emit = defineEmits<{ (e: 'open-board', boardId: number, projectId: number): void }>();
@@ -10,13 +11,13 @@ const emit = defineEmits<{ (e: 'open-board', boardId: number, projectId: number)
 const groups = computed(() => {
   const boards = props.boards.filter(b => b.projectId === props.projectId);
   return [
-    { title: 'Доски', items: boards.filter(b => !b.closedAt && b.kind !== 'sprint') },
-    { title: 'Спринты', items: boards.filter(b => !b.closedAt && b.kind === 'sprint') },
-    { title: 'Архив', items: boards.filter(b => b.closedAt) },
+    { title: t('Доски'), items: boards.filter(b => !b.closedAt && b.kind !== 'sprint') },
+    { title: t('Спринты'), items: boards.filter(b => !b.closedAt && b.kind === 'sprint') },
+    { title: t('Архив'), items: boards.filter(b => b.closedAt) },
   ].filter(g => g.items.length);
 });
 
-const sprintStates = { active: 'Идёт', planned: 'Запланирован', closed: 'Завершён' };
+const sprintStates = { active: t('Идёт'), planned: t('Запланирован'), closed: t('Завершён') };
 const expanded = ref<number | null>(null);
 const loading = ref(false);
 const error = ref('');
@@ -36,7 +37,7 @@ async function toggleSprints(boardId: number): Promise<void> {
     const list = await api.devSprints.list(boardId);
     if (request === generation) sprints.value = list.filter(sprint => sprint.boardId === boardId);
   } catch {
-    if (request === generation) error.value = 'Не удалось загрузить спринты. Откройте список ещё раз.';
+    if (request === generation) error.value = t('Не удалось загрузить спринты. Откройте список ещё раз.');
   } finally {
     if (request === generation) loading.value = false;
   }
@@ -45,7 +46,7 @@ async function toggleSprints(boardId: number): Promise<void> {
 
 <template>
   <div class="space-y-4 p-3 text-xs">
-    <p v-if="!groups.length" class="text-muted-foreground">В проекте нет доступных досок.</p>
+    <p v-if="!groups.length" class="text-muted-foreground">{{ t('В проекте нет доступных досок.') }}</p>
     <section v-for="group in groups" :key="group.title">
       <h3 class="mb-1 font-medium">{{ group.title }} · {{ group.items.length }}</h3>
       <ul class="divide-y divide-border">
@@ -65,27 +66,25 @@ async function toggleSprints(boardId: number): Promise<void> {
               size="xs"
               class="h-auto shrink-0 rounded px-2 py-1 text-xs font-normal hover:bg-muted"
               :aria-expanded="expanded === board.id"
-              :aria-label="'Спринты доски «' + board.name + '»'"
+              :aria-label="t('Спринты доски «') + board.name + '»'"
               @click="toggleSprints(board.id)"
-            >
-              Спринты {{ expanded === board.id ? '▴' : '▾' }}
+            > {{ t('Спринты') }} {{ expanded === board.id ? '▴' : '▾' }}
             </Button>
           </div>
           <div class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-muted-foreground">
-            <span v-if="board.kind === 'milestones'">Вехи</span>
-            <span>Открыто задач {{ board.cardCount }}</span>
-            <span v-if="board.startsOn">с {{ dayWithYear(board.startsOn) }}</span>
-            <span v-if="board.endsOn">по {{ dayWithYear(board.endsOn) }}</span>
+            <span v-if="board.kind === 'milestones'">{{ t('Вехи') }}</span>
+            <span>{{ t('Открыто задач') }} {{ board.cardCount }}</span>
+            <span v-if="board.startsOn">{{ t('с') }} {{ dayWithYear(board.startsOn) }}</span>
+            <span v-if="board.endsOn">{{ t('по') }} {{ dayWithYear(board.endsOn) }}</span>
           </div>
           <div v-if="expanded === board.id" class="mt-2 rounded-md bg-muted/50 px-3 py-2">
-            <p v-if="loading" role="status">Загрузка спринтов…</p>
+            <p v-if="loading" role="status">{{ t('Загрузка спринтов…') }}</p>
             <p v-else-if="error" role="alert" class="text-destructive">{{ error }}</p>
-            <p v-else-if="!sprints.length" class="text-muted-foreground">У доски пока нет спринтов.</p>
+            <p v-else-if="!sprints.length" class="text-muted-foreground">{{ t('У доски пока нет спринтов.') }}</p>
             <ul v-else class="space-y-2">
               <li v-for="sprint in sprints" :key="sprint.id">
                 <div class="break-words font-medium">{{ sprint.name }}</div>
-                <span class="text-muted-foreground">{{ sprintStates[sprint.state] }} · выполнено {{ sprint.doneTasks }}
-                  из {{ sprint.totalTasks }}<template v-if="sprint.endsOn"> · до {{ dayWithYear(sprint.endsOn) }}</template>
+                <span class="text-muted-foreground">{{ sprintStates[sprint.state] }} {{ t('· выполнено') }} {{ sprint.doneTasks }} {{ t('из') }} {{ sprint.totalTasks }}<template v-if="sprint.endsOn"> {{ t('· до') }} {{ dayWithYear(sprint.endsOn) }}</template>
                 </span>
               </li>
             </ul>

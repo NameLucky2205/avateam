@@ -1,12 +1,13 @@
+import { t } from '@/i18n';
 // Запись разговора и звонок из карточки: подписи без сети (GitLab #289, #290).
 export type CallRecordingState = 'none' | 'pending' | 'stored' | 'failed';
 
 /** Три разных «нет записи» — человеку важно, ждать её или нет. */
 export function recordingLabel(state: CallRecordingState | null | undefined): string {
-  if (state === 'stored') return 'Запись разговора';
-  if (state === 'pending') return 'Запись ещё не получена из АТС';
-  if (state === 'failed') return 'Запись не удалось получить из АТС';
-  return 'Запись не велась';
+  if (state === 'stored') return t('Запись разговора');
+  if (state === 'pending') return t('Запись ещё не получена из АТС');
+  if (state === 'failed') return t('Запись не удалось получить из АТС');
+  return t('Запись не велась');
 }
 
 /** Номер, который можно отдать АТС: у старых звонков вместо номера бывает служебная метка. */
@@ -19,8 +20,8 @@ export interface CallAvailability { available: boolean; extension: string | null
 
 /** Что сказать после нажатия: телефон сотрудника зазвонит первым. */
 export function callStartedText(extension: string | null): string {
-  return extension ? `АТС звонит на ваш добавочный ${extension}. Снимите трубку — соединим с клиентом.`
-    : 'АТС звонит на ваш телефон. Снимите трубку — соединим с клиентом.';
+  return extension ? t('АТС звонит на ваш добавочный {v0}. Снимите трубку — соединим с клиентом.', { v0: extension })
+    : t('АТС звонит на ваш телефон. Снимите трубку — соединим с клиентом.');
 }
 
 export interface CallFacts {
@@ -41,7 +42,7 @@ const asText = (value: unknown): string => (typeof value === 'string' ? value.tr
 function durationText(seconds: unknown): string {
   if (typeof seconds !== 'number' || !Number.isFinite(seconds) || seconds <= 0) return '';
   const whole = Math.floor(seconds); const minutes = Math.floor(whole / 60); const rest = whole % 60;
-  return [minutes ? `${minutes} мин` : '', rest ? `${rest} с` : ''].filter(Boolean).join(' ');
+  return [minutes ? t('{v0} мин', { v0: minutes }) : '', rest ? t('{v0} с', { v0: rest }) : ''].filter(Boolean).join(' ');
 }
 
 /**
@@ -57,7 +58,7 @@ export function callFactsOf(payload: unknown): CallFacts | null {
   const outbound = call.direction === 'outbound';
   const person = asObject(call.answeredBy); const starter = asObject(call.initiatedBy);
   const extension = asText(person.extension);
-  const who = asText(starter.name) || asText(person.employeeName) || asText(person.displayName) || (extension ? `доб. ${extension}` : '');
+  const who = asText(starter.name) || asText(person.employeeName) || asText(person.displayName) || (extension ? t('доб. {v0}', { v0: extension }) : '');
   const stored = asObject(call.recording).status;
   const recording: CallRecordingState = stored === 'stored' || stored === 'pending' || stored === 'failed' ? stored
     : call.recordingAvailable === true ? 'pending' : 'none';
@@ -65,10 +66,10 @@ export function callFactsOf(payload: unknown): CallFacts | null {
   const base = { duration, who, recording };
   if (call.outcome === 'answered') {
     return outbound || call.answerEvidence === 'operator'
-      ? { ...base, talked: 'yes', label: 'Разговор состоялся' }
-      : { ...base, talked: 'unknown', label: 'Соединён с АТС — ответ сотрудника не подтверждён' };
+      ? { ...base, talked: 'yes', label: t('Разговор состоялся') }
+      : { ...base, talked: 'unknown', label: t('Соединён с АТС — ответ сотрудника не подтверждён') };
   }
-  if (call.outcome === 'not_answered') return { ...base, duration: '', talked: 'no', label: 'Не дозвонились — разговора не было' };
-  if (call.outcome === 'missed') return { ...base, duration: '', talked: 'no', label: 'Пропущен — разговора не было' };
-  return { ...base, talked: 'unknown', label: 'Итог звонка неизвестен' };
+  if (call.outcome === 'not_answered') return { ...base, duration: '', talked: 'no', label: t('Не дозвонились — разговора не было') };
+  if (call.outcome === 'missed') return { ...base, duration: '', talked: 'no', label: t('Пропущен — разговора не было') };
+  return { ...base, talked: 'unknown', label: t('Итог звонка неизвестен') };
 }

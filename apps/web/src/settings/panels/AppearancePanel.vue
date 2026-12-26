@@ -9,19 +9,20 @@ import { Check, RotateCcw, Sun, Moon, Monitor, Eye } from '@/components/icons';
 import { ACCENT_PRESETS, accent, setAccent, resetAccent, DEFAULT_ACCENT_COLOR } from '../../color-scheme';
 import { isDark, isHighContrast, themeMode, setThemeMode, setHighContrast, type ThemeMode } from '../../theme';
 import { density, initDensity, setDensity, type UiDensity } from '../density';
+import { t } from '@/i18n';
 
 const current = computed(() => accent.value.toLowerCase());
 const isDefault = computed(() => current.value === DEFAULT_ACCENT_COLOR.toLowerCase());
 
 const THEME_OPTIONS: { key: ThemeMode; label: string; icon: typeof Sun }[] = [
-  { key: 'light', label: 'Светлая', icon: Sun },
-  { key: 'dark', label: 'Тёмная', icon: Moon },
-  { key: 'system', label: 'Системная', icon: Monitor },
+  { key: 'light', label: t('Светлая'), icon: Sun },
+  { key: 'dark', label: t('Тёмная'), icon: Moon },
+  { key: 'system', label: t('Системная'), icon: Monitor },
 ];
 
 const DENSITY_OPTIONS: ReadonlyArray<SegmentedOption<UiDensity>> = [
-  { value: 'comfortable', label: 'Обычная' },
-  { value: 'compact', label: 'Компактная' },
+  { value: 'comfortable', label: t('Обычная') },
+  { value: 'compact', label: t('Компактная') },
 ];
 
 const themeSegmentBtnClass =
@@ -45,10 +46,10 @@ function onCustom(e: Event): void {
 <template>
   <div class="grid gap-5">
     <div>
-      <Label class="text-xs uppercase tracking-wide text-muted-foreground">Тема</Label>
+      <Label class="text-xs uppercase tracking-wide text-muted-foreground">{{ t('Тема') }}</Label>
       <div
         role="group"
-        aria-label="Тема"
+        :aria-label="t('Тема')"
         class="mt-2 inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-[var(--v5b-segment-track-border)] bg-[var(--v5b-segment-track-bg)] p-0.5"
       >
         <Button
@@ -79,35 +80,32 @@ function onCustom(e: Event): void {
           ]"
           @click="setHighContrast(!isHighContrast)"
         >
-          <Eye class="size-4" /> Высокий контраст
-        </Button>
+          <Eye class="size-4" /> {{ t('Высокий контраст') }} </Button>
       </div>
-      <p v-if="isHighContrast" class="mt-1.5 text-xs text-muted-foreground">
-        Активна светлая контрастная палитра (WCAG AAA) со стандартным акцентным цветом.
-      </p>
+      <p v-if="isHighContrast" class="mt-1.5 text-xs text-muted-foreground"> {{ t('Активна светлая контрастная палитра (WCAG AAA) со стандартным акцентным цветом.') }} </p>
     </div>
 
     <div>
-      <Label class="text-xs uppercase tracking-wide text-muted-foreground">Плотность интерфейса</Label>
-      <p class="mt-0.5 text-xs text-muted-foreground">Высота строк таблиц и внутренние отступы.</p>
+      <Label class="text-xs uppercase tracking-wide text-muted-foreground">{{ t('Плотность интерфейса') }}</Label>
+      <p class="mt-0.5 text-xs text-muted-foreground">{{ t('Высота строк таблиц и внутренние отступы.') }}</p>
       <SegmentedControl
         :model-value="density"
         :options="DENSITY_OPTIONS"
         mode="radio"
         size="default"
-        aria-label="Плотность интерфейса"
+        :aria-label="t('Плотность интерфейса')"
         class="mt-2"
         @update:model-value="setDensity"
       />
     </div>
 
     <div>
-      <Label class="text-xs uppercase tracking-wide text-muted-foreground">Фирменный (акцентный) цвет</Label>
-      <p class="mt-0.5 text-xs text-muted-foreground">Кнопки, активные вкладки, ссылки, статусы. Работает в светлой и тёмной теме.</p>
+      <Label class="text-xs uppercase tracking-wide text-muted-foreground">{{ t('Фирменный (акцентный) цвет') }}</Label>
+      <p class="mt-0.5 text-xs text-muted-foreground">{{ t('Кнопки, активные вкладки, ссылки, статусы. Работает в светлой и тёмной теме.') }}</p>
     </div>
 
     <div>
-      <Label class="text-xs uppercase tracking-wide text-muted-foreground">Пресеты</Label>
+      <Label class="text-xs uppercase tracking-wide text-muted-foreground">{{ t('Пресеты') }}</Label>
       <div class="mt-2 grid grid-cols-2 gap-2 sm:grid-cols-3">
         <Button
           v-for="p in ACCENT_PRESETS"
@@ -122,7 +120,7 @@ function onCustom(e: Event): void {
           @click="setAccent(p.accent)"
         >
           <span class="size-5 shrink-0 rounded-full ring-1 ring-black/10" :style="{ background: isDark ? p.dark.primary : p.light.primary }"></span>
-          <span class="min-w-0 flex-1 truncate">{{ p.name }}</span>
+          <span class="min-w-0 flex-1 truncate">{{ t(p.name) }}</span>
           <Check v-if="current === p.accent.toLowerCase()" class="size-3.5 shrink-0 text-primary" />
         </Button>
       </div>
@@ -130,13 +128,12 @@ function onCustom(e: Event): void {
 
     <div class="flex flex-wrap items-center justify-between gap-3 border-t pt-3">
       <div class="flex items-center gap-2">
-        <Label for="cs-custom" class="text-sm text-muted-foreground">Свой цвет</Label>
+        <Label for="cs-custom" class="text-sm text-muted-foreground">{{ t('Свой цвет') }}</Label>
         <input id="cs-custom" type="color" :value="current" class="size-8 cursor-pointer rounded border bg-transparent p-0.5" @input="onCustom" />
         <span class="font-mono text-xs text-muted-foreground">{{ current }}</span>
       </div>
       <Button type="button" variant="ghost" size="sm" :disabled="isDefault" @click="resetAccent">
-        <RotateCcw class="size-4" /> Сбросить
-      </Button>
+        <RotateCcw class="size-4" /> {{ t('Сбросить') }} </Button>
     </div>
   </div>
 </template>

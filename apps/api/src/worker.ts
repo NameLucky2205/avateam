@@ -1,4 +1,5 @@
 import type pg from 'pg';
+import { t } from '@avateam/shared';
 import { purgeSeenEvents } from './channels/bots/store.js';
 import { purgeExpiredCallRecordings } from './channels/call-recordings.js';
 import { dropUnreferenced } from './files/gc.js';
@@ -271,7 +272,7 @@ export async function reminderTick(): Promise<void> {
             ? assignees.map((a) => a.userId)
             : (rec.author_id != null ? [rec.author_id] : []);
 
-          await notifyMany(rec.account_id, recipients, 'reminder', `Напоминание: «${rec.title}»`, rec.id, client);
+          await notifyMany(rec.account_id, recipients, 'reminder', t('Напоминание: «{title}»', { title: rec.title }), rec.id, client);
 
           await client.query(
             `UPDATE records

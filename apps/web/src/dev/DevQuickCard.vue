@@ -19,6 +19,7 @@ import AssigneePicker from './AssigneePicker.vue';
 import { isImage, pickPastedFiles, remainingAfterUpload } from './paste-files';
 import { quickCardDueHint } from './quick-card-hints';
 import { beginQuickCardSubmission, quickCardDraftKey, quickCardSubmission, readQuickCardDraft, writeQuickCardDraft } from './quick-card-draft';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   projectId: number | null;
@@ -151,7 +152,7 @@ const { markup, finishMarkup, prepareFile } = useImageMarkup();
 async function take(files: readonly File[]): Promise<void> {
   if (markup.value) return;
   const { accepted, tooBig } = pickPastedFiles([...files]);
-  for (const name of tooBig) toast.error(`«${name}» больше 50 МБ — такой файл сервер не примет`);
+  for (const name of tooBig) toast.error(t('«{v0}» больше 50 МБ — такой файл сервер не примет', { v0: name }));
   if (accepted.length === 0) return;
 
   const generation = draftGeneration;
@@ -218,7 +219,7 @@ async function save({ keepOpen = false }: { keepOpen?: boolean } = {}): Promise<
     // создания задачи, так что отказ ничего не создаёт (GitLab #107).
     let recordId = 0;
     const created = await moveWithReopenConsent(async (opts) => {
-      if (scope !== scopeVersion) throw new Error('Форма задачи закрыта');
+      if (scope !== scopeVersion) throw new Error(t('Форма задачи закрыта'));
       ({ recordId } = await api.boards.quickCard({
         ...task,
         ...(opts?.overWip ? { overWip: true } : {}),
@@ -258,7 +259,7 @@ async function save({ keepOpen = false }: { keepOpen?: boolean } = {}): Promise<
     if (scope !== scopeVersion) return;
     pending.value = remainingAfterUpload(pending.value, files, failed);
     if (failed.length > 0) {
-      toast.error(`Задача создана, но не приложилось: ${failed.map((p) => p.name).join(', ')}`);
+      toast.error(t('Задача создана, но не приложилось: {v0}', { v0: failed.map((p) => p.name).join(', ') }));
     }
 
     emit('created', recordId);
@@ -266,7 +267,7 @@ async function save({ keepOpen = false }: { keepOpen?: boolean } = {}): Promise<
     // или вставленные во время сохранения: закрытие спрятало бы их с формой.
     if (!keepOpen && !title.value && !preparingFiles.value && !markup.value && pending.value.length === 0) open.value = false;
   } catch (e) {
-    if (scope === scopeVersion) toast.error(e instanceof Error ? e.message : 'Не удалось создать задачу');
+    if (scope === scopeVersion) toast.error(e instanceof Error ? e.message : t('Не удалось создать задачу'));
   } finally {
     finishSubmission(false);
     if (scope === scopeVersion) localSaving.value = false;
@@ -288,7 +289,7 @@ defineExpose({ openForm: start });
       class="h-auto w-full justify-start gap-1.5 rounded-md px-2 py-1.5 font-normal text-muted-foreground hover:bg-background hover:text-foreground motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
       @click="start"
     >
-      <Plus class="size-3.5" /> {{ title.trim() ? 'Задача · Черновик' : 'Задача' }}
+      <Plus class="size-3.5" /> {{ title.trim() ? t('Задача · Черновик') : t('Задача') }}
     </Button>
 
     <!-- Вставку и перетаскивание ловим на всей форме: файл кладут, не целясь
@@ -306,20 +307,20 @@ defineExpose({ openForm: start });
         v-model="title"
         rows="2"
         class="w-full resize-none rounded border-0 bg-transparent p-0 text-sm outline-none placeholder:text-muted-foreground"
-        placeholder="Что сделать? Снимок можно вставить или перетащить сюда"
+        :placeholder="t('Что сделать? Снимок можно вставить или перетащить сюда')"
         autofocus
         @keydown.enter.exact.prevent="save({ keepOpen: true })"
         @keydown.esc.prevent="close"
       ></textarea>
       <div v-if="title.trim()" class="flex flex-wrap items-center justify-between gap-1 text-xs text-muted-foreground">
-        <span>{{ stored ? 'Текст сохранён в этом браузере' : 'Текст сохранится только до ухода с доски' }}</span>
+        <span>{{ stored ? t('Текст сохранён в этом браузере') : t('Текст сохранится только до ухода с доски') }}</span>
         <Button
           type="button"
           variant="link"
           size="xs"
           class="h-auto p-0 text-xs font-normal text-muted-foreground underline hover:text-foreground"
           @click="title = ''"
-        >Сбросить черновик</Button>
+        >{{ t('Сбросить черновик') }}</Button>
       </div>
 
       <!-- Что приложится к задаче. Пока её нет, файлы ждут здесь. -->
@@ -337,7 +338,7 @@ defineExpose({ openForm: start });
             variant="ghost"
             size="icon-xs"
             class="size-6 shrink-0 rounded text-muted-foreground hover:bg-background hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-            :aria-label="`Убрать ${p.name}`"
+            :aria-label="t('Убрать {v0}', { v0: p.name })"
             @click="dropPending(p.key)"
           >
             <X class="size-3.5" />
@@ -351,14 +352,14 @@ defineExpose({ openForm: start });
           class="min-w-0 w-full"
           :people="users"
           :selected="assigneeIds"
-          placeholder="Исполнитель: вы"
+          :placeholder="t('Исполнитель: вы')"
           @toggle="toggleAssignee"
         />
         <input
           v-model="dueAt"
           type="date"
           class="h-7 min-w-0 w-full rounded border border-control bg-background px-1 text-xs"
-          aria-label="Срок задачи"
+          :aria-label="t('Срок задачи')"
           :aria-describedby="`quick-card-due-hint-${columnId}`"
         />
         <p :id="`quick-card-due-hint-${columnId}`" class="text-xs leading-snug text-muted-foreground">{{ dueHint }}</p>
@@ -370,23 +371,22 @@ defineExpose({ openForm: start });
           size="xs"
           class="gap-1 rounded-md disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3"
           :disabled="!ready || saving || preparingFiles > 0"
-          title="Создать и закрыть форму"
+          :title="t('Создать и закрыть форму')"
           @click="save()"
         >
-          <Loader2 v-if="saving" class="size-3 animate-spin" /> Создать
-        </Button>
+          <Loader2 v-if="saving" class="size-3 animate-spin" /> {{ t('Создать') }} </Button>
         <Button
           type="button"
           variant="ghost"
           size="icon-xs"
           class="rounded-md text-muted-foreground hover:bg-muted [&_svg:not(.v5b-glass-icon)]:size-3.5"
-          aria-label="Закрыть форму"
+          :aria-label="t('Закрыть форму')"
           @click="close"
         >
           <X class="size-3.5" />
         </Button>
         <!-- Серия задач подряд никуда не делась — она на Enter. -->
-        <span class="text-xs text-muted-foreground">Enter — создать и ввести ещё</span>
+        <span class="text-xs text-muted-foreground">{{ t('Enter — создать и ввести ещё') }}</span>
       </div>
     </div>
   </div>

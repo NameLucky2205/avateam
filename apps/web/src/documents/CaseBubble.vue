@@ -8,6 +8,7 @@ import { computed, ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import type { FeedItem } from './case-view';
 import { isLongText, paragraphs } from './feed-text';
+import { t } from '@/i18n';
 
 const props = defineProps<{ item: FeedItem }>();
 /** Ячейки короче — «шт.», «Без НДС» — не переносятся; переносится наименование. */
@@ -42,5 +43,5 @@ function alignRight(row: string[], index: number): boolean {
       <template v-else><p v-for="(block, b) in blocks" :key="b">{{ block }}</p></template>
     </div>
   </div>
-  <Button v-if="long" type="button" variant="link" size="xs" class="mt-1 block h-auto px-0 py-0 text-xs" :aria-expanded="open" @click="open = !open">{{ open ? 'Свернуть' : 'Показать полностью' }}</Button>
+  <Button v-if="long" type="button" variant="link" size="xs" class="mt-1 block h-auto px-0 py-0 text-xs" :aria-expanded="open" @click="open = !open">{{ open ? t('Свернуть') : t('Показать полностью') }}</Button>
 </template>

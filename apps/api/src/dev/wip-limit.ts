@@ -19,6 +19,7 @@
  */
 
 import type { Db } from '../db.js';
+import { t } from '@avateam/shared';
 
 export const WIP_LIMIT_CODE = 'wip_limit';
 
@@ -36,7 +37,7 @@ export function exceedsWip(limit: number | null, cardsAlready: number): boolean 
 /** Отказ с объяснением: 409 — запрос верный, но против правила колонки. */
 export function wipConflict(column: WipColumn, cardsAlready: number): Error {
   return Object.assign(
-    new Error(`В колонке «${column.name}» уже ${cardsAlready} при пределе ${column.wipLimit}. Положить сверх предела?`),
+    new Error(t('В колонке «{v0}» уже {v1} при пределе {v2}. Положить сверх предела?', { v0: column.name, v1: cardsAlready, v2: column.wipLimit })),
     { status: 409, code: WIP_LIMIT_CODE, wipLimit: column.wipLimit, cards: cardsAlready },
   );
 }

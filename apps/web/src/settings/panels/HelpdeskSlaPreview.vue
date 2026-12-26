@@ -4,6 +4,7 @@ import {
   addWorkingMinutes, slaMinutes, zonedParts, zonedTimeToInstant,
   type SlaSettings, type TicketSlaStatus,
 } from '@avateam/shared';
+import { intlLocale, t } from '@/i18n';
 
 const props = defineProps<{
   settings: SlaSettings | null;
@@ -11,7 +12,7 @@ const props = defineProps<{
   levels: readonly string[];
 }>();
 
-const level = ref('Базовый');
+const level = ref(t('Базовый'));
 const selectedKey = ref('');
 const selectedTime = ref<string | null>(null);
 const clientZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -46,54 +47,51 @@ const result = computed(() => {
   const settings = props.settings;
   if (!current || !settings) return null;
   const instant = instantAt(start.value, zone.value);
-  if (!instant) return { error: 'Укажите существующую дату и время в выбранном часовом поясе.' };
+  if (!instant) return { error: t('Укажите существующую дату и время в выбранном часовом поясе.') };
   const minutes = slaMinutes(settings, level.value, current.key, current.minutes);
-  if (minutes == null) return { text: `У статуса «${current.name}» нет срока. Лимит уровня не применяется.` };
+  if (minutes == null) return { text: t('У статуса «{v0}» нет срока. Лимит уровня не применяется.', { v0: current.name }) };
   try {
     const end = addWorkingMinutes(instant.toISOString(), minutes, settings.schedule);
-    const format = new Intl.DateTimeFormat('ru-RU', {
+    const format = new Intl.DateTimeFormat(intlLocale(), {
       timeZone: zone.value, weekday: 'short', day: '2-digit', month: '2-digit', year: 'numeric',
       hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'shortOffset',
     });
-    const label = incoming.value ? 'Срок реакции' : 'Срок в статусе';
-    return { text: `${label} — ${format.format(new Date(end))}. Лимит ${minutes} мин.` };
+    const label = incoming.value ? t('Срок реакции') : t('Срок в статусе');
+    return { text: t('{v0} — {v1}. Лимит {v2} мин.', { v0: label, v1: format.format(new Date(end)), v2: minutes }) };
   } catch {
-    return { error: 'Не удалось рассчитать срок. Проверьте дату, график и лимит.' };
+    return { error: t('Не удалось рассчитать срок. Проверьте дату, график и лимит.') };
   }
 });
 </script>
 
 <template>
   <div class="space-y-2 rounded-md border bg-muted/30 p-3 text-xs">
-    <h4 class="text-sm font-medium">Проверить срок до сохранения</h4>
+    <h4 class="text-sm font-medium">{{ t('Проверить срок до сохранения') }}</h4>
     <template v-if="status">
       <p class="text-muted-foreground">
-        {{ incoming ? 'Пример для письма или сообщения, которое создаёт новое обращение.' : 'Отсчёт начинается при переходе в выбранный статус.' }}
-        <template v-if="settings?.schedule?.overnight">
-          Ночная смена с {{ settings.schedule.from }} до {{ settings.schedule.to }} следующего дня, {{ zone }}.
+        {{ incoming ? t('Пример для письма или сообщения, которое создаёт новое обращение.') : t('Отсчёт начинается при переходе в выбранный статус.') }}
+        <template v-if="settings?.schedule?.overnight"> {{ t('Ночная смена с') }} {{ settings.schedule.from }} {{ t('до') }} {{ settings.schedule.to }} {{ t('следующего дня,') }} {{ zone }}.
         </template>
-        <template v-else>{{ settings?.schedule ? 'Только рабочие часы' : 'Круглосуточно (24/7)' }}, {{ zone }}.</template>
+        <template v-else>{{ settings?.schedule ? t('Только рабочие часы') : t('Круглосуточно (24/7)') }}, {{ zone }}.</template>
       </p>
       <div class="flex flex-wrap gap-2">
         <label class="grid min-w-0 gap-1">
-          {{ incoming ? 'Время поступления' : 'Время смены статуса' }}
+          {{ incoming ? t('Время поступления') : t('Время смены статуса') }}
           <input v-model="start" type="datetime-local" step="1"
             :aria-invalid="!!result?.error" class="h-8 min-w-0 rounded-md border border-input bg-background px-2" />
         </label>
-        <label class="grid min-w-0 gap-1">Уровень клиента
-          <select v-model="level" class="h-8 min-w-0 rounded-md border border-input bg-background px-2">
+        <label class="grid min-w-0 gap-1">{{ t('Уровень клиента') }} <select v-model="level" class="h-8 min-w-0 rounded-md border border-input bg-background px-2">
             <option v-for="name in levels" :key="name" :value="name">{{ name }}</option>
           </select>
         </label>
-        <label class="grid min-w-0 gap-1">Статус обращения
-          <select :value="status.key" class="h-8 min-w-0 rounded-md border border-input bg-background px-2"
+        <label class="grid min-w-0 gap-1">{{ t('Статус обращения') }} <select :value="status.key" class="h-8 min-w-0 rounded-md border border-input bg-background px-2"
             @change="selectedKey = ($event.target as HTMLSelectElement).value">
-            <option v-for="(s, i) in statuses" :key="s.key" :value="s.key">{{ s.name }}{{ i === 0 ? ' (входящее)' : '' }}</option>
+            <option v-for="(s, i) in statuses" :key="s.key" :value="s.key">{{ s.name }}{{ i === 0 ? t(' (входящее)') : '' }}</option>
           </select>
         </label>
       </div>
       <p role="status" :class="result?.error ? 'text-destructive' : 'font-medium tabular-nums'">{{ result?.error ?? result?.text }}</p>
     </template>
-    <p v-else class="text-muted-foreground">Для расчёта нужны статусы обращений. Список статусов недоступен.</p>
+    <p v-else class="text-muted-foreground">{{ t('Для расчёта нужны статусы обращений. Список статусов недоступен.') }}</p>
   </div>
 </template>

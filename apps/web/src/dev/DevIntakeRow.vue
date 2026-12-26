@@ -10,6 +10,7 @@ import DevTag from './DevTag.vue';
 import PersonAvatar from './PersonAvatar.vue';
 import { severityTone, typeMark } from './dev-tones';
 import { SAME_TASK_PCT, extraLabels, relativeAge, severityLabel, shortDate } from './intake-rows';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   item: IntakeItem;
@@ -41,7 +42,7 @@ const hint = computed(() => props.item.duplicateHints[0] ?? null);
 const nearlySame = computed(() => hint.value != null && hint.value.similarityPct >= SAME_TASK_PCT);
 const meta = computed(() => {
   const item = props.item;
-  const parts = [item.authorName ?? 'Автор не указан'];
+  const parts = [item.authorName ?? t('Автор не указан')];
   if (item.gitRepoPath && item.gitIssueIid != null) parts.push(`${item.gitRepoPath} #${item.gitIssueIid}`);
   parts.push(relativeAge(item.createdAt));
   return parts.join(' · ');
@@ -62,7 +63,7 @@ const meta = computed(() => {
   >
     <Checkbox
       :model-value="checked"
-      :aria-label="`Выбрать задачу ${taskKey}`"
+      :aria-label="t('Выбрать задачу {v0}', { v0: taskKey })"
       :data-test="`intake-check-${item.id}`"
       @click.stop
       @update:model-value="emit('toggle', $event === true)"
@@ -71,7 +72,7 @@ const meta = computed(() => {
       :name="item.authorName ?? '?'"
       :kind="item.authorKind"
       class="size-8 text-xs"
-      :title="item.authorKind === 'agent' ? 'Задачу завёл агент' : item.authorKind === 'integration' ? 'Задача из GitLab, автор в ERP не найден' : undefined"
+      :title="item.authorKind === 'agent' ? t('Задачу завёл агент') : item.authorKind === 'integration' ? t('Задача из GitLab, автор в ERP не найден') : undefined"
     />
 
     <div class="flex min-w-0 flex-1 flex-col gap-1 max-sm:basis-40">
@@ -81,7 +82,7 @@ const meta = computed(() => {
         variant="link"
         size="xs"
         class="h-auto min-w-0 justify-start p-0 text-left text-sm whitespace-normal text-foreground"
-        title="Открыть карточку задачи"
+        :title="t('Открыть карточку задачи')"
         @click.stop="emit('open-record', item.id)"
       >
         <span class="line-clamp-2 break-words [overflow-wrap:anywhere]"><span class="mr-1 font-mono text-xs text-muted-foreground">{{ taskKey }}</span>{{ item.title }}</span>
@@ -93,15 +94,15 @@ const meta = computed(() => {
         <DevTag v-for="l in extraLabels(item.labels)" :key="l">{{ l }}</DevTag>
         <span v-if="item.projectName" class="text-xs text-muted-foreground">{{ item.projectName }}</span>
         <span v-if="item.snoozedUntil" class="inline-flex items-center gap-1 text-xs text-status-warning-fg">
-          <Clock class="size-3" /> До {{ shortDate(item.snoozedUntil) }}
+          <Clock class="size-3" /> {{ t('До') }} {{ shortDate(item.snoozedUntil) }}
         </span>
-        <DevTag v-if="item.waitAuthorReply" tone="warning">До ответа автора</DevTag>
+        <DevTag v-if="item.waitAuthorReply" tone="warning">{{ t('До ответа автора') }}</DevTag>
         <DevTag
           v-if="(item.waitingTicketCount ?? 0) > 0"
           tone="warning"
-          :title="`Открытых обращений клиентов: ${item.waitingTicketCount}`"
+          :title="t('Открытых обращений клиентов: {v0}', { v0: item.waitingTicketCount })"
           :data-test="`intake-waiting-tickets-${item.id}`"
-        >Ждут клиенты: {{ item.waitingTicketCount }}</DevTag>
+        >{{ t('Ждут клиенты:') }} {{ item.waitingTicketCount }}</DevTag>
       </div>
     </div>
 
@@ -109,8 +110,8 @@ const meta = computed(() => {
     <div class="flex flex-wrap items-center gap-1.5 max-sm:w-full sm:shrink-0 sm:justify-end">
       <!-- У выбранной строки дубли показывает панель справа -->
       <template v-if="hint && !selected">
-        <DevTag v-if="hintInInbox || !nearlySame" tone="warning">Похоже на {{ hintKey }} · {{ hint.similarityPct }}%</DevTag>
-        <DevTag v-else tone="info">Уже в ERP: {{ hintKey }} · {{ hint.similarityPct }}%</DevTag>
+        <DevTag v-if="hintInInbox || !nearlySame" tone="warning">{{ t('Похоже на') }} {{ hintKey }} · {{ hint.similarityPct }}%</DevTag>
+        <DevTag v-else tone="info">{{ t('Уже в ERP:') }} {{ hintKey }} · {{ hint.similarityPct }}%</DevTag>
       </template>
 
       <template v-if="selected">
@@ -122,8 +123,7 @@ const meta = computed(() => {
           :disabled="busy || accepting"
           @click.stop="emit('accept', $event)"
         >
-          <Check /> Принять
-        </Button>
+          <Check /> {{ t('Принять') }} </Button>
         <Button
           type="button"
           size="sm"
@@ -131,9 +131,7 @@ const meta = computed(() => {
           :data-test="`intake-row-snooze-${item.id}`"
           :disabled="busy"
           @click.stop="emit('snooze')"
-        >
-          Отложить
-        </Button>
+        > {{ t('Отложить') }} </Button>
         <Button
           type="button"
           size="sm"
@@ -141,9 +139,7 @@ const meta = computed(() => {
           :data-test="`intake-row-reject-${item.id}`"
           :disabled="busy"
           @click.stop="emit('reject')"
-        >
-          Отклонить
-        </Button>
+        > {{ t('Отклонить') }} </Button>
       </template>
       <Button
         v-else-if="nearlySame && hintInInbox"
@@ -154,8 +150,7 @@ const meta = computed(() => {
         :disabled="busy"
         @click.stop="emit('quick-merge')"
       >
-        <GitMerge /> Склеить
-      </Button>
+        <GitMerge /> {{ t('Склеить') }} </Button>
       <Button
         v-else-if="hint && nearlySame"
         type="button"
@@ -164,8 +159,7 @@ const meta = computed(() => {
         :data-test="`intake-row-open-${item.id}`"
         @click.stop="emit('open-record', hint.id)"
       >
-        <ExternalLink /> Открыть в ERP
-      </Button>
+        <ExternalLink /> {{ t('Открыть в ERP') }} </Button>
       <Button
         v-else
         type="button"
@@ -175,8 +169,7 @@ const meta = computed(() => {
         :disabled="busy || accepting"
         @click.stop="emit('accept', $event)"
       >
-        <Check /> Принять
-      </Button>
+        <Check /> {{ t('Принять') }} </Button>
     </div>
   </article>
 </template>

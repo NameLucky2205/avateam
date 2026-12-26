@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 // «Прогресс» проекта — только по его задачам (решение владельца 21.10.2026).
 //
 // Было (GitLab #29, жучок №154): поле метамодели «Прогресс, %» никто не
@@ -26,8 +27,8 @@ export function isProjectProgressField(typeKey: string | null | undefined, field
 /** Расчёт по задачам словами: «30 % · закрыто 3 из 10 задач». */
 export function autoProgressText(auto: ProjectProgress | null): string | null {
   if (!auto) return null;
-  if (auto.total === 0 || auto.percent == null) return 'задач нет';
-  return `${auto.percent} % · закрыто ${auto.closed} из ${auto.total} задач`;
+  if (auto.total === 0 || auto.percent == null) return t('задач нет');
+  return t('{v0} % · закрыто {v1} из {v2} задач', { v0: auto.percent, v1: auto.closed, v2: auto.total });
 }
 
 /** Что показать в сводке карточки: расчёт по задачам; не посчитали — прочерк, а не 0 %. */

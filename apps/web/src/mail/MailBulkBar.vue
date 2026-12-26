@@ -20,6 +20,7 @@ import {
 import MailMoveMenu from './MailMoveMenu.vue';
 import MailLabelMenu from './MailLabelMenu.vue';
 import MailShelfMenu from './MailShelfMenu.vue';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   /** Метки, стоящие у всех выбранных писем: по ним рисуются галочки. */
@@ -45,7 +46,7 @@ const inTrash = computed<boolean>(() => props.currentFolder === 'trash');
     <div class="flex flex-nowrap items-center gap-0.5 overflow-x-auto border-b border-border bg-primary/[0.06] px-2 py-1.5">
       <span
         class="mr-1 inline-flex shrink-0 items-center gap-1 text-xs font-semibold text-primary"
-        :title="`Выбрано переписок: ${count}`"
+        :title="t('Выбрано переписок: {v0}', { v0: count })"
       >
         <span class="grid h-5 min-w-5 place-items-center rounded-full bg-primary px-1.5 text-xs text-primary-foreground tabular-nums">
           {{ count }}
@@ -58,27 +59,27 @@ const inTrash = computed<boolean>(() => props.currentFolder === 'trash');
 
       <Tooltip>
         <TooltipTrigger as-child>
-          <Button type="button" variant="ghost" size="icon-xs" class="size-[30px] shrink-0 text-muted-foreground hover:text-foreground focus-visible:focus-ring-inset" aria-label="Прочитать" :disabled="busy" @click="emit('action', 'read')">
+          <Button type="button" variant="ghost" size="icon-xs" class="size-[30px] shrink-0 text-muted-foreground hover:text-foreground focus-visible:focus-ring-inset" :aria-label="t('Прочитать')" :disabled="busy" @click="emit('action', 'read')">
             <MailOpen class="size-4" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>Прочитать</TooltipContent>
+        <TooltipContent>{{ t('Прочитать') }}</TooltipContent>
       </Tooltip>
       <Tooltip>
         <TooltipTrigger as-child>
-          <Button type="button" variant="ghost" size="icon-xs" class="size-[30px] shrink-0 text-muted-foreground hover:text-foreground focus-visible:focus-ring-inset" aria-label="В архив" :disabled="busy" @click="emit('action', 'archive')">
+          <Button type="button" variant="ghost" size="icon-xs" class="size-[30px] shrink-0 text-muted-foreground hover:text-foreground focus-visible:focus-ring-inset" :aria-label="t('В архив')" :disabled="busy" @click="emit('action', 'archive')">
             <GlassIcon name="archive" :size="17" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>В архив</TooltipContent>
+        <TooltipContent>{{ t('В архив') }}</TooltipContent>
       </Tooltip>
       <Tooltip>
         <TooltipTrigger as-child>
-          <Button type="button" variant="ghost" size="icon-xs" class="size-[30px] shrink-0 text-muted-foreground hover:text-destructive focus-visible:focus-ring-inset" :aria-label="inTrash ? 'Удалить навсегда' : 'В корзину'" :disabled="busy" @click="emit('action', 'trash')">
+          <Button type="button" variant="ghost" size="icon-xs" class="size-[30px] shrink-0 text-muted-foreground hover:text-destructive focus-visible:focus-ring-inset" :aria-label="inTrash ? t('Удалить навсегда') : t('В корзину')" :disabled="busy" @click="emit('action', 'trash')">
             <GlassIcon name="trash" :size="17" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>{{ inTrash ? 'Удалить навсегда' : 'В корзину' }}</TooltipContent>
+        <TooltipContent>{{ inTrash ? t('Удалить навсегда') : t('В корзину') }}</TooltipContent>
       </Tooltip>
 
       <span class="mx-0.5 h-4 w-px shrink-0 bg-border"></span>
@@ -89,7 +90,7 @@ const inTrash = computed<boolean>(() => props.currentFolder === 'trash');
         align="start"
         @move="(f) => emit('action', 'move', f)"
       >
-        <Button type="button" variant="ghost" size="icon-xs" class="size-[30px] shrink-0 text-muted-foreground hover:text-foreground focus-visible:focus-ring-inset" :disabled="busy" title="Переместить" aria-label="Переместить">
+        <Button type="button" variant="ghost" size="icon-xs" class="size-[30px] shrink-0 text-muted-foreground hover:text-foreground focus-visible:focus-ring-inset" :disabled="busy" :title="t('Переместить')" :aria-label="t('Переместить')">
           <FolderInput class="size-4" />
         </Button>
       </MailMoveMenu>
@@ -101,14 +102,14 @@ const inTrash = computed<boolean>(() => props.currentFolder === 'trash');
         align="start"
         @toggle="(p) => emit('label', p)"
       >
-        <Button type="button" variant="ghost" size="icon-xs" class="size-[30px] shrink-0 text-muted-foreground hover:text-foreground focus-visible:focus-ring-inset" :disabled="busy" title="Метка" aria-label="Метка">
+        <Button type="button" variant="ghost" size="icon-xs" class="size-[30px] shrink-0 text-muted-foreground hover:text-foreground focus-visible:focus-ring-inset" :disabled="busy" :title="t('Метка')" :aria-label="t('Метка')">
           <GlassIcon name="tag" :size="16" />
         </Button>
       </MailLabelMenu>
 
       <!-- Полка ▾ — разовый перенос, без правила на отправителя -->
       <MailShelfMenu align="start" @shelve="(c) => emit('shelve', c)">
-        <Button type="button" variant="ghost" size="icon-xs" class="size-[30px] shrink-0 text-muted-foreground hover:text-foreground focus-visible:focus-ring-inset" :disabled="busy" title="Полка" aria-label="Полка">
+        <Button type="button" variant="ghost" size="icon-xs" class="size-[30px] shrink-0 text-muted-foreground hover:text-foreground focus-visible:focus-ring-inset" :disabled="busy" :title="t('Полка')" :aria-label="t('Полка')">
           <GlassIcon name="inbox" :size="16" />
         </Button>
       </MailShelfMenu>
@@ -116,20 +117,17 @@ const inTrash = computed<boolean>(() => props.currentFolder === 'trash');
       <!-- Редкие массовые действия -->
       <DropdownMenu>
         <DropdownMenuTrigger as-child>
-          <Button type="button" variant="ghost" size="icon-xs" class="size-[30px] shrink-0 text-muted-foreground hover:text-foreground focus-visible:focus-ring-inset" :disabled="busy" title="Ещё действия" aria-label="Ещё действия">
+          <Button type="button" variant="ghost" size="icon-xs" class="size-[30px] shrink-0 text-muted-foreground hover:text-foreground focus-visible:focus-ring-inset" :disabled="busy" :title="t('Ещё действия')" :aria-label="t('Ещё действия')">
             <MoreHorizontal class="size-4" />
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="start" class="w-44">
           <DropdownMenuItem @select="emit('action', 'unread')">
-            <Mail class="size-4" /> Непрочитано
-          </DropdownMenuItem>
+            <Mail class="size-4" /> {{ t('Непрочитано') }} </DropdownMenuItem>
           <DropdownMenuItem @select="emit('action', 'star')">
-            <Star class="size-4" /> Закрепить сверху
-          </DropdownMenuItem>
+            <Star class="size-4" /> {{ t('Закрепить сверху') }} </DropdownMenuItem>
           <DropdownMenuItem @select="emit('action', 'unstar')">
-            <StarOff class="size-4" /> Открепить
-          </DropdownMenuItem>
+            <StarOff class="size-4" /> {{ t('Открепить') }} </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
 
@@ -142,13 +140,13 @@ const inTrash = computed<boolean>(() => props.currentFolder === 'trash');
             variant="ghost"
             size="icon-xs"
             class="size-[30px] shrink-0 text-muted-foreground hover:text-foreground focus-visible:focus-ring-inset"
-            aria-label="Снять выбор"
+            :aria-label="t('Снять выбор')"
             @click="emit('clear')"
           >
             <X class="size-4" />
           </Button>
         </TooltipTrigger>
-        <TooltipContent>Снять выбор</TooltipContent>
+        <TooltipContent>{{ t('Снять выбор') }}</TooltipContent>
       </Tooltip>
     </div>
   </TooltipProvider>

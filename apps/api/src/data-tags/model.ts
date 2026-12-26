@@ -11,6 +11,7 @@ import type pg from 'pg';
 import { pool, tx, type Db } from '../db.js';
 import { emit } from '../events.js';
 import { accountId } from '../metamodel.js';
+import { t } from '@avateam/shared';
 
 // ─────────────────────────────────────────────────────────────────────────
 // Типы
@@ -180,10 +181,10 @@ function validateSummaryConfig(cfg: SummaryConfig | undefined): void {
   if (Object.keys(cfg).length > 50) throw Object.assign(new Error('Слишком много сводок (макс. 50)'), { status: 400 });
   for (const [k, spec] of Object.entries(cfg)) {
     if (!spec || typeof spec !== 'object' || !SUMMARY_FNS.has(spec.fn)) {
-      throw Object.assign(new Error(`Недопустимая агрегатная функция в сводке «${k}»`), { status: 400 });
+      throw Object.assign(new Error(t('Недопустимая агрегатная функция в сводке «{v0}»', { v0: k })), { status: 400 });
     }
     if (spec.where && Object.keys(spec.where).length > 20) {
-      throw Object.assign(new Error(`Слишком много условий where в сводке «${k}» (макс. 20)`), { status: 400 });
+      throw Object.assign(new Error(t('Слишком много условий where в сводке «{v0}» (макс. 20)', { v0: k })), { status: 400 });
     }
   }
 }

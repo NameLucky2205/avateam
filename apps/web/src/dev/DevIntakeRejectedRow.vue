@@ -10,6 +10,7 @@ import PersonAvatar from './PersonAvatar.vue';
 import { severityTone, typeMark } from './dev-tones';
 import { dayOf, rejectView } from './intake-rejected';
 import { extraLabels, severityLabel } from './intake-rows';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   item: IntakeItem;
@@ -30,9 +31,9 @@ const type = computed(() => typeMark(props.item.labels));
 const why = computed(() => rejectView(props.item));
 const meta = computed(() => {
   const item = props.item;
-  const parts = [item.triagedAt ? `Отклонено ${dayOf(item.triagedAt)}` : 'Отклонено'];
+  const parts = [item.triagedAt ? t('Отклонено {v0}', { v0: dayOf(item.triagedAt) }) : t('Отклонено')];
   if (item.triagedByName) parts.push(item.triagedByName);
-  parts.push(`автор: ${item.authorName ?? 'не указан'}`);
+  parts.push(t('автор: {v0}', { v0: item.authorName ?? t('не указан') }));
   if (item.gitRepoPath && item.gitIssueIid != null) parts.push(`${item.gitRepoPath} #${item.gitIssueIid}`);
   return parts.join(' · ');
 });
@@ -52,7 +53,7 @@ const meta = computed(() => {
   >
     <Checkbox
       :model-value="checked"
-      :aria-label="`Выбрать задачу ${taskKey}`"
+      :aria-label="t('Выбрать задачу {v0}', { v0: taskKey })"
       :data-test="`intake-check-${item.id}`"
       @click.stop
       @update:model-value="emit('toggle', $event === true)"
@@ -66,7 +67,7 @@ const meta = computed(() => {
         variant="link"
         size="xs"
         class="h-auto justify-start p-0 text-left text-sm whitespace-normal text-foreground"
-        title="Открыть карточку задачи"
+        :title="t('Открыть карточку задачи')"
         @click.stop="emit('open-record', item.id)"
       >
         <span class="line-clamp-2 break-words"><span class="mr-1 font-mono text-xs text-muted-foreground">{{ taskKey }}</span>{{ item.title }}</span>
@@ -76,7 +77,7 @@ const meta = computed(() => {
         <DevTag v-if="item.severity" v-bind="severityTone(item.severity)">{{ severityLabel(item.severity) }}</DevTag>
         <DevTag v-if="item.area || item.module">{{ item.area ?? item.module }}</DevTag>
         <DevTag v-for="l in extraLabels(item.labels)" :key="l">{{ l }}</DevTag>
-        <DevTag tone="neutral" :data-test="`intake-reason-${item.id}`">Причина: {{ why.label }}</DevTag>
+        <DevTag tone="neutral" :data-test="`intake-reason-${item.id}`">{{ t('Причина:') }} {{ why.label }}</DevTag>
         <span v-if="item.projectName" class="text-xs text-muted-foreground">{{ item.projectName }}</span>
       </div>
       <p v-if="why.note" class="line-clamp-2 break-words text-xs text-muted-foreground">{{ why.note }}</p>
@@ -91,7 +92,6 @@ const meta = computed(() => {
       :disabled="busy"
       @click.stop="emit('restore')"
     >
-      <Undo2 /> Вернуть
-    </Button>
+      <Undo2 /> {{ t('Вернуть') }} </Button>
   </article>
 </template>

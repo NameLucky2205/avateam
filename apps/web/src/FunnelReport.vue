@@ -2,7 +2,6 @@
 import { computed, ref, watch } from 'vue';
 import { api, type Funnel, type FunnelStage, type FunnelSource, type FunnelOwner } from './api';
 import { openStages, outcomeTotals, stageConversions, stageSumLabel } from './reports/funnel-stages';
-import { plural } from './documents/home-model';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
@@ -10,16 +9,17 @@ import {
   Wallet, TrendingUp, Target, Layers, Trophy, XCircle,
   Filter, Users, GlassIcon,
 } from '@/components/icons';
+import { formatMoney, intlLocale, t, tp } from '@/i18n';
 
-/** «1 сделка», «2 сделки», «5 сделок» — было «1 сделок», «2 сделок» (жучок №211, п. 3). */
-const dealsWord = (n: number): string => plural(n, 'сделка', 'сделки', 'сделок');
+/** «1 сделка», «2 сделки», «5 сделок» / «1 deal», «5 deals» (жучок №211, п. 3). */
+const dealsWord = (n: number): string => `${n} ${tp(n, ['сделка', 'сделки', 'сделок'], ['deal', 'deals'])}`;
 
 // ---- props ----
 const props = defineProps<{ objectTypeKey: string; teamId?: number | null }>();
 
-// форматирование денег как в KanbanView/RecordsView: «123 456 ₽»
+// форматирование денег с учётом локали (RU: «123 456 ₽», EN: «$123,456»)
 function money(n: number): string {
-  return Math.round(n).toLocaleString('ru-RU') + ' ₽';
+  return formatMoney(Math.round(n), { fractionDigits: 0 }).replace(/\u00a0(?=[^\d])/g, ' ');
 }
 function pct(n: number): string {
   return `${Math.round(n)}%`;
@@ -36,7 +36,7 @@ async function load(): Promise<void> {
   try {
     funnel.value = await api.funnel(props.objectTypeKey, props.teamId);
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось загрузить отчёт';
+    error.value = e instanceof Error ? e.message : t('Не удалось загрузить отчёт');
     funnel.value = null;
   } finally {
     loading.value = false;
@@ -76,17 +76,17 @@ const kpis = computed<Kpi[]>(() => {
   const { won, lost, closed } = outcomes.value;
   return [
     {
-      key: 'pipeline', label: 'Пайплайн', value: moneyOf(f.pipelineSum, openWithAmount),
-      hint: openWithAmount === openCount ? `${dealsWord(openCount)} в работе` : `сумма у ${openWithAmount} из ${openCount} в работе`,
+      key: 'pipeline', label: t('Пайплайн'), value: moneyOf(f.pipelineSum, openWithAmount),
+      hint: openWithAmount === openCount ? t('{v0} в работе', { v0: dealsWord(openCount) }) : t('сумма у {v0} из {v1} в работе', { v0: openWithAmount, v1: openCount }),
       icon: Wallet, tone: 'primary',
     },
     // Знаменатель называем прямо: средний чек считается по сделкам с суммой,
     // а не по всем подряд — иначе 116 сделок без суммы занижали его вшестеро.
     {
       key: 'avg',
-      label: 'Средний чек',
+      label: t('Средний чек'),
       value: moneyOf(f.avg, f.withAmount ?? f.total.count),
-      hint: f.withAmount ? `по ${f.withAmount} сделкам с суммой` : 'сумм у сделок нет',
+      hint: f.withAmount ? t('по {v0} сделкам с суммой', { v0: f.withAmount }) : t('сумм у сделок нет'),
       icon: TrendingUp,
       tone: 'neutral',
     },
@@ -94,16 +94,16 @@ const kpis = computed<Kpi[]>(() => {
     // обещала другое, и 100% при двух выигранных из 118 читались как ошибка.
     {
       key: 'conv',
-      label: 'Конверсия',
+      label: t('Конверсия'),
       // null — не закрылось ни одной сделки: «0%» читалось бы как провал.
       value: won.percent == null ? '—' : pct(won.percent),
-      hint: closed ? `выиграно ${won.count} из ${closed} закрытых` : 'закрытых сделок нет',
+      hint: closed ? t('выиграно {v0} из {v1} закрытых', { v0: won.count, v1: closed }) : t('закрытых сделок нет'),
       icon: Target,
       tone: 'primary',
     },
-    { key: 'count', label: 'Сделок', value: f.total.count.toLocaleString('ru-RU'), hint: 'всего в воронке', icon: Layers, tone: 'neutral' },
-    { key: 'won', label: 'Выиграно', value: stageSumLabel(won, money), hint: 'закрыто успешно', icon: Trophy, tone: 'success' },
-    { key: 'lost', label: 'Проиграно', value: stageSumLabel(lost, money), hint: 'потеряно', icon: XCircle, tone: 'destructive' },
+    { key: 'count', label: t('Сделок'), value: f.total.count.toLocaleString(intlLocale()), hint: t('всего в воронке'), icon: Layers, tone: 'neutral' },
+    { key: 'won', label: t('Выиграно'), value: stageSumLabel(won, money), hint: t('закрыто успешно'), icon: Trophy, tone: 'success' },
+    { key: 'lost', label: t('Проиграно'), value: stageSumLabel(lost, money), hint: t('потеряно'), icon: XCircle, tone: 'destructive' },
   ];
 });
 
@@ -151,7 +151,7 @@ function stepConversion(index: number): number | null {
 }
 function stepTitle(index: number): string {
   const step = steps.value[index];
-  return step ? `Дошли дальше: ${step.next} из ${step.reached} — сделки на следующих стадиях и выигранные` : '';
+  return step ? t('Дошли дальше: {v0} из {v1} — сделки на следующих стадиях и выигранные', { v0: step.next, v1: step.reached }) : '';
 }
 
 function stageColor(s: FunnelStage): string {
@@ -177,7 +177,7 @@ function sourceWidth(s: FunnelSource): number {
   return Math.max(4, Math.round((s.sum / sourceMax.value) * 100));
 }
 function sourceLabel(s: FunnelSource): string {
-  return s.source && s.source.trim() ? s.source : 'Без источника';
+  return s.source && s.source.trim() ? s.source : t('Без источника');
 }
 
 // палитра для источников (циклическая, в фирменных тонах)
@@ -193,7 +193,7 @@ function sourceColor(index: number): string {
 const owners = computed<FunnelOwner[]>(() =>
   [...(funnel.value?.byOwner ?? [])].sort((a, b) => b.sum - a.sum || b.count - a.count).slice(0, 8),
 );
-const PLANFIX_OWNER_HINT = 'Исполнитель перенесён из Planfix по имени: учётной записи за ним нет, в «Мои» и уведомления эти сделки не попадают. Сопоставить имя с сотрудником — «Настройки → Данные → Исполнители из Planfix».';
+const PLANFIX_OWNER_HINT = t('Исполнитель перенесён из Planfix по имени: учётной записи за ним нет, в «Мои» и уведомления эти сделки не попадают. Сопоставить имя с сотрудником — «Настройки → Данные → Исполнители из Planfix».');
 const ownerMax = computed<number>(() => {
   const vals = owners.value.map((o) => o.sum);
   return vals.length ? Math.max(...vals, 1) : 1;
@@ -202,7 +202,7 @@ function ownerWidth(o: FunnelOwner): number {
   return Math.max(4, Math.round((o.sum / ownerMax.value) * 100));
 }
 function ownerLabel(o: FunnelOwner): string {
-  return o.name && o.name.trim() ? o.name : 'Не назначен';
+  return o.name && o.name.trim() ? o.name : t('Не назначен');
 }
 function ownerInitials(o: FunnelOwner): string {
   const name = ownerLabel(o);
@@ -223,10 +223,10 @@ const isEmpty = computed<boolean>(() => {
     <header class="mb-5 flex items-center gap-3">
       <GlassIcon name="chart" :size="34" />
       <div class="min-w-0">
-        <h2 class="text-lg font-semibold leading-tight text-foreground">Отчёт по воронке</h2>
-        <p class="text-xs text-muted-foreground">CRM-аналитика продаж и конверсии</p>
+        <h2 class="text-lg font-semibold leading-tight text-foreground">{{ t('Отчёт по воронке') }}</h2>
+        <p class="text-xs text-muted-foreground">{{ t('CRM-аналитика продаж и конверсии') }}</p>
       </div>
-      <span v-if="loading" class="text-sm text-muted-foreground">обновление…</span>
+      <span v-if="loading" class="text-sm text-muted-foreground">{{ t('обновление…') }}</span>
       <div class="flex-1"></div>
       <Button
         type="button"
@@ -235,8 +235,7 @@ const isEmpty = computed<boolean>(() => {
         :disabled="loading"
         @click="load"
       >
-        <GlassIcon name="refresh" :size="17" :class="{ 'animate-spin': loading }" /> Обновить
-      </Button>
+        <GlassIcon name="refresh" :size="17" :class="{ 'animate-spin': loading }" /> {{ t('Обновить') }} </Button>
     </header>
 
     <div v-if="error" class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -249,10 +248,8 @@ const isEmpty = computed<boolean>(() => {
       class="grid place-items-center px-6 py-16 text-center"
     >
       <GlassIcon name="chart" :size="44" class="mb-3" />
-      <p class="text-base font-medium text-foreground">Пока нет данных для отчёта</p>
-      <p class="mt-1 max-w-sm text-sm text-muted-foreground">
-        Добавьте сделки с суммой и стадиями — здесь появится визуальная воронка, конверсия и разбивка по источникам.
-      </p>
+      <p class="text-base font-medium text-foreground">{{ t('Пока нет данных для отчёта') }}</p>
+      <p class="mt-1 max-w-sm text-sm text-muted-foreground"> {{ t('Добавьте сделки с суммой и стадиями — здесь появится визуальная воронка, конверсия и разбивка по источникам.') }} </p>
     </Card>
 
     <template v-else-if="funnel">
@@ -278,9 +275,8 @@ const isEmpty = computed<boolean>(() => {
         <!-- ===== Визуальная воронка (центральный элемент) ===== -->
         <Card class="lg:col-span-2 overflow-hidden p-5">
           <div class="mb-4 flex items-center gap-2">
-            <h3 class="text-sm font-semibold text-foreground">Воронка продаж</h3>
-            <span class="text-xs text-muted-foreground">
-              · масштаб по {{ funnelBasis === 'count' ? 'кол-ву сделок' : 'сумме' }}
+            <h3 class="text-sm font-semibold text-foreground">{{ t('Воронка продаж') }}</h3>
+            <span class="text-xs text-muted-foreground"> {{ t('· масштаб по') }} {{ funnelBasis === 'count' ? t('кол-ву сделок') : t('сумме') }}
             </span>
           </div>
 
@@ -320,9 +316,7 @@ const isEmpty = computed<boolean>(() => {
             </template>
           </div>
 
-          <div v-else class="rounded-lg border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground">
-            Нет активных стадий воронки
-          </div>
+          <div v-else class="rounded-lg border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground"> {{ t('Нет активных стадий воронки') }} </div>
 
           <!-- Исход: выиграно / проиграно -->
           <div v-if="outcomes.won.configured || outcomes.lost.configured" class="mt-5 grid grid-cols-2 gap-3 border-t border-border pt-4">
@@ -331,11 +325,11 @@ const isEmpty = computed<boolean>(() => {
                 <Trophy class="size-4.5" />
               </span>
               <div class="min-w-0">
-                <div class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Выиграно</div>
+                <div class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Выиграно') }}</div>
                 <div class="text-base font-bold tabular-nums text-[var(--success)]">{{ stageSumLabel(outcomes.won, money) }}</div>
                 <div v-if="outcomes.won.configured" class="text-xs text-muted-foreground">
                   {{ dealsWord(outcomes.won.count) }}
-                  <span v-if="outcomes.won.percent != null">· {{ pct(outcomes.won.percent) }} закрытых</span>
+                  <span v-if="outcomes.won.percent != null">· {{ pct(outcomes.won.percent) }} {{ t('закрытых') }}</span>
                 </div>
               </div>
             </div>
@@ -344,11 +338,11 @@ const isEmpty = computed<boolean>(() => {
                 <XCircle class="size-4.5" />
               </span>
               <div class="min-w-0">
-                <div class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Проиграно</div>
+                <div class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Проиграно') }}</div>
                 <div class="text-base font-bold tabular-nums text-destructive">{{ stageSumLabel(outcomes.lost, money) }}</div>
                 <div v-if="outcomes.lost.configured" class="text-xs text-muted-foreground">
                   {{ dealsWord(outcomes.lost.count) }}
-                  <span v-if="outcomes.lost.percent != null">· {{ pct(outcomes.lost.percent) }} закрытых</span>
+                  <span v-if="outcomes.lost.percent != null">· {{ pct(outcomes.lost.percent) }} {{ t('закрытых') }}</span>
                 </div>
               </div>
             </div>
@@ -361,7 +355,7 @@ const isEmpty = computed<boolean>(() => {
           <Card class="p-5">
             <div class="mb-4 flex items-center gap-2">
               <Filter class="size-4 text-muted-foreground" />
-              <h3 class="text-sm font-semibold text-foreground">Источники</h3>
+              <h3 class="text-sm font-semibold text-foreground">{{ t('Источники') }}</h3>
             </div>
 
             <ul v-if="sources.length" class="space-y-3">
@@ -383,16 +377,14 @@ const isEmpty = computed<boolean>(() => {
                 </div>
               </li>
             </ul>
-            <p v-else class="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
-              Нет данных по источникам
-            </p>
+            <p v-else class="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground"> {{ t('Нет данных по источникам') }} </p>
           </Card>
 
           <!-- По ответственным -->
           <Card class="p-5">
             <div class="mb-4 flex items-center gap-2">
               <Users class="size-4 text-muted-foreground" />
-              <h3 class="text-sm font-semibold text-foreground">Ответственные</h3>
+              <h3 class="text-sm font-semibold text-foreground">{{ t('Ответственные') }}</h3>
             </div>
 
             <ul v-if="owners.length" class="space-y-3">
@@ -410,9 +402,7 @@ const isEmpty = computed<boolean>(() => {
                 </div>
               </li>
             </ul>
-            <p v-else class="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground">
-              Нет данных по ответственным
-            </p>
+            <p v-else class="rounded-lg border border-dashed border-border px-3 py-6 text-center text-xs text-muted-foreground"> {{ t('Нет данных по ответственным') }} </p>
           </Card>
         </div>
       </div>

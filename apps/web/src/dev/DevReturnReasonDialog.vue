@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
 import type { ReturnReasonAnswer } from '../records/return-reason-prompt';
+import { t } from '@/i18n';
 
 interface PendingAsk {
   subtitle: string | null;
@@ -66,17 +67,17 @@ defineExpose({ ask });
 
 <template>
   <Dialog :open="pending !== null" @update:open="(v) => { if (!v) finish(null); }">
-    <DialogContent class="sm:max-w-md" description="Причина возврата задачи с проверки">
+    <DialogContent class="sm:max-w-md" :description="t('Причина возврата задачи с проверки')">
       <DialogHeader>
-        <DialogTitle>Причина возврата с проверки</DialogTitle>
+        <DialogTitle>{{ t('Причина возврата с проверки') }}</DialogTitle>
       </DialogHeader>
 
       <div class="space-y-3 text-sm" data-test="return-reason-dialog">
         <p class="text-xs text-muted-foreground">
-          {{ pending?.subtitle || 'Укажите, что нужно поправить — причина появится у исполнителя и в отчёте.' }}
+          {{ pending?.subtitle || t('Укажите, что нужно поправить — причина появится у исполнителя и в отчёте.') }}
         </p>
 
-        <div class="grid gap-1.5" role="radiogroup" aria-label="Причина возврата">
+        <div class="grid gap-1.5" role="radiogroup" :aria-label="t('Причина возврата')">
           <Button
             v-for="item in TASK_RETURN_REASONS"
             :key="item.key"
@@ -100,8 +101,7 @@ defineExpose({ ask });
         </div>
 
         <div class="space-y-1">
-          <label class="block text-xs font-medium text-muted-foreground" for="return-reason-note">
-            Пояснение {{ needsNote ? '(обязательно)' : '(по желанию)' }}
+          <label class="block text-xs font-medium text-muted-foreground" for="return-reason-note"> {{ t('Пояснение') }} {{ needsNote ? t('(обязательно)') : t('(по желанию)') }}
           </label>
           <Textarea
             id="return-reason-note"
@@ -109,19 +109,17 @@ defineExpose({ ask });
             data-test="return-reason-note"
             rows="3"
             :maxlength="MAX_RETURN_NOTE_LEN"
-            :placeholder="needsNote ? 'Опишите, что именно нужно переделать…' : 'Конкретный шаг, ошибка или ссылка — если поможет исполнителю'"
+            :placeholder="needsNote ? t('Опишите, что именно нужно переделать…') : t('Конкретный шаг, ошибка или ссылка — если поможет исполнителю')"
             @keydown.meta.enter.prevent="submit"
             @keydown.ctrl.enter.prevent="submit"
           />
-          <p v-if="noteTooLong" class="text-xs text-destructive">
-            Не больше {{ MAX_RETURN_NOTE_LEN }} символов.
-          </p>
+          <p v-if="noteTooLong" class="text-xs text-destructive"> {{ t('Не больше') }} {{ MAX_RETURN_NOTE_LEN }} {{ t('символов.') }} </p>
         </div>
       </div>
 
       <DialogFooter>
-        <Button type="button" variant="ghost" size="default" data-test="return-reason-cancel" @click="finish(null)">Отмена</Button>
-        <Button type="button" variant="default" size="default" :disabled="!canSubmit" data-test="return-reason-submit" @click="submit">Вернуть в работу</Button>
+        <Button type="button" variant="ghost" size="default" data-test="return-reason-cancel" @click="finish(null)">{{ t('Отмена') }}</Button>
+        <Button type="button" variant="default" size="default" :disabled="!canSubmit" data-test="return-reason-submit" @click="submit">{{ t('Вернуть в работу') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

@@ -19,6 +19,7 @@ import type { ProjectKind } from '../api/boards';
 import {
   PROJECT_KIND_OPTIONS, normalizeTaskKey, suggestTaskKey, taskKeyProblem, type ProjectNode,
 } from './project-code';
+import { t, intlLocale } from '@/i18n';
 
 const props = withDefaults(defineProps<{
   open: boolean;
@@ -62,13 +63,13 @@ const taskKey = computed<string>({
   set: (value) => { taskKeyRaw.value = value.toUpperCase().replace(/\s+/g, ''); },
 });
 const suggestedKey = computed(() => suggestTaskKey(title.value, props.takenTaskKeys));
-const parentChoices = computed(() => [...props.projects].sort((a, b) => a.name.localeCompare(b.name, 'ru')));
+const parentChoices = computed(() => [...props.projects].sort((a, b) => a.name.localeCompare(b.name, intlLocale())));
 const kindOptions: ReadonlyArray<{ value: ProjectKind | ''; label: string }> = [
-  { value: '', label: 'Не указано' },
-  ...PROJECT_KIND_OPTIONS.map((o) => ({ value: o.value, label: `${o.label} — ${o.hint.toLowerCase()}` })),
+  { value: '', label: t('Не указано') },
+  ...PROJECT_KIND_OPTIONS.map((o) => ({ value: o.value, label: `${t(o.label)} — ${t(o.hint).toLowerCase()}` })),
 ];
 const parentOptions = computed<Array<{ value: number | ''; label: string }>>(() => [
-  { value: '', label: 'Ни в какой — верхний уровень' },
+  { value: '', label: t('Ни в какой — верхний уровень') },
   ...parentChoices.value.map((p) => ({ value: p.projectId, label: p.name })),
 ]);
 // Карточка проекта при создании: описание, заказчик и участники (GitLab #372).
@@ -112,20 +113,20 @@ const candidates = computed(() => people.value.filter((person) =>
 const unavailable = computed(() => selected.value.filter((id) => !candidates.value.some((person) => person.id === id)));
 const problem = computed(() => {
   if (!editing.value && taskKeyProblem(taskKeyRaw.value)) return taskKeyProblem(taskKeyRaw.value)!;
-  if (!editing.value && summary.value.trim().length > SUMMARY_MAX) return `Описание не длиннее ${SUMMARY_MAX} знаков`;
-  if (!editing.value && customerId.value == null && customer.value.trim().length > CUSTOMER_MAX) return `Заказчик не длиннее ${CUSTOMER_MAX} знаков`;
+  if (!editing.value && summary.value.trim().length > SUMMARY_MAX) return t('Описание не длиннее {v0} знаков', { v0: SUMMARY_MAX });
+  if (!editing.value && customerId.value == null && customer.value.trim().length > CUSTOMER_MAX) return t('Заказчик не длиннее {v0} знаков', { v0: CUSTOMER_MAX });
   if (createdProjectId.value != null) return '';
   if (loading.value || !canEdit.value) return '';
   if (!editing.value) {
-    if (!title.value.trim()) return 'Назовите проект';
+    if (!title.value.trim()) return t('Назовите проект');
     if (props.existingProjectNames.some((name) => name.toLocaleLowerCase() === title.value.trim().toLocaleLowerCase())) {
-      return 'Проект с таким названием уже есть';
+      return t('Проект с таким названием уже есть');
     }
   }
   if (mode.value !== 'selected') return '';
-  if (!peopleLoaded.value || peopleLoading.value || peopleError.value) return 'Дождитесь загрузки списка сотрудников';
-  if (!selected.value.length) return 'Выберите хотя бы одного сотрудника';
-  if (unavailable.value.length) return 'Уберите недоступных сотрудников из выбранных';
+  if (!peopleLoaded.value || peopleLoading.value || peopleError.value) return t('Дождитесь загрузки списка сотрудников');
+  if (!selected.value.length) return t('Выберите хотя бы одного сотрудника');
+  if (unavailable.value.length) return t('Уберите недоступных сотрудников из выбранных');
   return '';
 });
 
@@ -146,7 +147,7 @@ async function loadPeople(): Promise<void> {
     peopleLoaded.value = true;
   } catch (reason) {
     if (request !== peopleRequest || activeSession !== session || !props.open) return;
-    peopleError.value = reason instanceof Error ? reason.message : 'Не удалось загрузить сотрудников';
+    peopleError.value = reason instanceof Error ? reason.message : t('Не удалось загрузить сотрудников');
   } finally {
     if (request === peopleRequest && activeSession === session) peopleLoading.value = false;
   }
@@ -163,14 +164,14 @@ async function loadProject(activeSession = session): Promise<void> {
     title.value = project.title;
     metadata.value = project.projectVisibility ?? null;
     if (!metadata.value?.canManage) {
-      error.value = 'У вас нет права менять видимость этого проекта';
+      error.value = t('У вас нет права менять видимость этого проекта');
       return;
     }
     mode.value = metadata.value.mode;
     selected.value = metadata.value.userIds.filter((id) => id !== metadata.value?.ownerId);
   } catch (reason) {
     if (activeSession !== session || !props.open) return;
-    error.value = reason instanceof Error ? reason.message : 'Не удалось загрузить настройки проекта';
+    error.value = reason instanceof Error ? reason.message : t('Не удалось загрузить настройки проекта');
   } finally {
     if (activeSession === session) loading.value = false;
   }
@@ -218,7 +219,7 @@ async function save(): Promise<void> {
   try {
     if (props.projectId != null) {
       await api.updateRecord(props.projectId, { projectVisibility });
-      toast.success('Видимость проекта сохранена');
+      toast.success(t('Видимость проекта сохранена'));
       emit('saved', props.projectId);
     } else {
       if (createdProjectId.value == null) {
@@ -252,22 +253,22 @@ async function save(): Promise<void> {
         membersDone.value = [...membersDone.value, userId];
       }
       step = 'board';
-      const board = await api.boards.create({ name: 'Задачи', kind: 'standard', projectId });
+      const board = await api.boards.create({ name: t('Задачи'), kind: 'standard', projectId });
       emit('created', { projectId, title: title.value, board });
       createdProjectId.value = null;
       settingsSaved.value = false;
       membersDone.value = [];
-      toast.success('Проект создан');
+      toast.success(t('Проект создан'));
     }
     emit('update:open', false);
   } catch (reason) {
-    const message = reason instanceof Error ? reason.message : 'Не удалось сохранить проект';
+    const message = reason instanceof Error ? reason.message : t('Не удалось сохранить проект');
     error.value = createdProjectId.value == null ? message
       : step === 'members'
-        ? `Проект уже создан. Не удалось добавить участников: ${message}. Повторите — добавятся только оставшиеся.`
+        ? t('Проект уже создан. Не удалось добавить участников: {v0}. Повторите — добавятся только оставшиеся.', { v0: message })
       : step === 'settings'
-        ? `Проект уже создан. Не удалось сохранить тип, ключ и вложенность: ${message}. Исправьте и повторите.`
-        : `Проект уже создан. Не удалось создать первую доску: ${message}. Повторите создание доски.`;
+        ? t('Проект уже создан. Не удалось сохранить тип, ключ и вложенность: {v0}. Исправьте и повторите.', { v0: message })
+        : t('Проект уже создан. Не удалось создать первую доску: {v0}. Повторите создание доски.', { v0: message });
   } finally {
     saving.value = false;
   }
@@ -276,15 +277,14 @@ async function save(): Promise<void> {
 
 <template>
   <SettingsFrame
-    :open="open" :inline="inline" :title="editing ? 'Видимость проекта' : 'Новый проект'"
+    :open="open" :inline="inline" :title="editing ? t('Видимость проекта') : t('Новый проект')"
     content-class="max-h-[90vh] overflow-y-auto sm:max-w-xl"
-    :sr-description="editing ? 'Выберите, кто сможет видеть проект, его доски и задачи' : 'Название, тип, ключ задач и кто видит проект'"
+    :sr-description="editing ? t('Выберите, кто сможет видеть проект, его доски и задачи') : t('Название, тип, ключ задач и кто видит проект')"
     @update:open="changeOpen"
   >
       <form class="space-y-4" @submit.prevent="save">
         <div v-if="loading" role="status" class="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 class="size-4 animate-spin" /> Загружаем настройки проекта…
-        </div>
+          <Loader2 class="size-4 animate-spin" /> {{ t('Загружаем настройки проекта…') }} </div>
         <div v-else-if="editing && !inline" class="text-sm font-medium">{{ title }}</div>
         <div v-else-if="!editing" class="flex items-end gap-3">
           <!-- Значок проекта собирается из названия на глазах: так он будет выглядеть в шапке карточки. -->
@@ -295,16 +295,16 @@ async function save(): Promise<void> {
             aria-hidden="true" data-test="project-create-badge"
           >{{ title.trim() ? initials(title.trim()) : '?' }}</span>
           <div class="min-w-0 flex-1 space-y-1.5">
-            <Label for="dev-project-name">Название проекта</Label>
-            <Input id="dev-project-name" v-model="title" :disabled="frozen" placeholder="Название проекта" autofocus />
+            <Label for="dev-project-name">{{ t('Название проекта') }}</Label>
+            <Input id="dev-project-name" v-model="title" :disabled="frozen" :placeholder="t('Название проекта')" autofocus />
           </div>
         </div>
 
         <fieldset v-if="!editing" :disabled="saving || settingsSaved" data-test="project-create-about" class="min-w-0 space-y-2">
-          <legend class="mb-2 text-sm font-medium">О проекте</legend>
+          <legend class="mb-2 text-sm font-medium">{{ t('О проекте') }}</legend>
           <textarea
             v-model="summary" data-test="project-create-summary" rows="2" :maxlength="SUMMARY_MAX"
-            placeholder="Коротко: что это за проект и зачем он" aria-label="Описание проекта"
+            :placeholder="t('Коротко: что это за проект и зачем он')" :aria-label="t('Описание проекта')"
             class="w-full rounded-md border border-border bg-background px-2 py-1.5 text-sm outline-none focus:border-primary"
           ></textarea>
           <div class="space-y-1.5" data-test="project-create-customer-picker">
@@ -314,7 +314,7 @@ async function save(): Promise<void> {
             <input
               v-if="customerId == null"
               v-model="customer" data-test="project-create-customer" :maxlength="CUSTOMER_MAX"
-              placeholder="Или заказчик текстом, если нет в справочнике" aria-label="Заказчик проекта"
+              :placeholder="t('Или заказчик текстом, если нет в справочнике')" :aria-label="t('Заказчик проекта')"
               class="h-8 w-full rounded-md border border-border bg-background px-2 text-sm outline-none focus:border-primary"
             />
           </div>
@@ -322,23 +322,23 @@ async function save(): Promise<void> {
 
         <!-- min-w-0: fieldset по умолчанию не уже своего содержимого, и длинное название проекта в списке «Входит в» распирало окно. -->
         <fieldset v-if="!editing" :disabled="saving || settingsSaved" data-test="project-create-settings" class="min-w-0 space-y-2">
-          <legend class="mb-2 text-sm font-medium">Что это за проект</legend>
+          <legend class="mb-2 text-sm font-medium">{{ t('Что это за проект') }}</legend>
           <div class="grid grid-cols-[6.5rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 text-sm">
-            <label for="dev-project-kind" class="text-muted-foreground">Тип</label>
+            <label for="dev-project-kind" class="text-muted-foreground">{{ t('Тип') }}</label>
             <DevSelect
               id="dev-project-kind" v-model="kind" :options="kindOptions" :disabled="saving || settingsSaved"
-              data-test="project-create-kind" aria-label="Тип"
+              data-test="project-create-kind" :aria-label="t('Тип')"
               class="h-8 w-full min-w-0 border-control bg-background px-2 text-sm shadow-none"
             />
             <template v-if="parentChoices.length">
-              <label for="dev-project-parent" class="text-muted-foreground">Входит в</label>
+              <label for="dev-project-parent" class="text-muted-foreground">{{ t('Входит в') }}</label>
               <DevSelect
                 id="dev-project-parent" v-model="parentId" :options="parentOptions" :disabled="saving || settingsSaved"
-                data-test="project-create-parent" aria-label="Входит в"
+                data-test="project-create-parent" :aria-label="t('Входит в')"
                 class="h-8 w-full min-w-0 border-control bg-background px-2 text-sm shadow-none"
               />
             </template>
-            <label for="dev-project-key" class="text-muted-foreground">Ключ задач</label>
+            <label for="dev-project-key" class="text-muted-foreground">{{ t('Ключ задач') }}</label>
             <div class="flex flex-wrap items-center gap-2">
               <input id="dev-project-key" v-model="taskKey" data-test="project-create-key" maxlength="6" autocomplete="off" spellcheck="false"
                 :placeholder="suggestedKey ?? 'AVA'"
@@ -351,19 +351,19 @@ async function save(): Promise<void> {
                 data-test="project-create-key-suggest"
                 class="h-auto min-h-6 rounded px-2 py-1 text-xs font-normal text-muted-foreground shadow-none hover:bg-muted hover:text-foreground"
                 @click="taskKey = suggestedKey ?? ''"
-              >Взять {{ suggestedKey }}</Button>
-              <span class="text-xs text-muted-foreground" data-test="project-create-key-hint">Задачи: {{ keyExample }}</span>
+              >{{ t('Взять') }} {{ suggestedKey }}</Button>
+              <span class="text-xs text-muted-foreground" data-test="project-create-key-hint">{{ t('Задачи:') }} {{ keyExample }}</span>
             </div>
           </div>
-          <p class="text-xs text-muted-foreground">Всё это можно задать и поменять позже в карточке проекта.</p>
+          <p class="text-xs text-muted-foreground">{{ t('Всё это можно задать и поменять позже в карточке проекта.') }}</p>
         </fieldset>
 
         <fieldset v-if="!editing" :disabled="saving || createdProjectId != null" data-test="project-create-members" class="min-w-0 space-y-2">
-          <legend class="mb-2 text-sm font-medium">Участники</legend>
-          <p v-if="peopleLoading" role="status" class="text-xs text-muted-foreground">Загружаем сотрудников…</p>
+          <legend class="mb-2 text-sm font-medium">{{ t('Участники') }}</legend>
+          <p v-if="peopleLoading" role="status" class="text-xs text-muted-foreground">{{ t('Загружаем сотрудников…') }}</p>
           <template v-else-if="peopleLoaded">
-            <AssigneePicker :people="memberChoices" :selected="members" placeholder="Кто работает над проектом" aria-label="Выбрать участников проекта" @toggle="toggleMember" />
-            <div v-if="members.length" class="flex flex-wrap gap-1.5" aria-label="Участники проекта">
+            <AssigneePicker :people="memberChoices" :selected="members" :placeholder="t('Кто работает над проектом')" :aria-label="t('Выбрать участников проекта')" @toggle="toggleMember" />
+            <div v-if="members.length" class="flex flex-wrap gap-1.5" :aria-label="t('Участники проекта')">
               <Button
                 v-for="id in members"
                 :key="id"
@@ -374,49 +374,41 @@ async function save(): Promise<void> {
                 class="h-auto min-h-6 rounded-md px-2 py-1 text-xs font-normal shadow-none motion-safe:active:translate-y-0"
                 @click="toggleMember(id)"
               >
-                {{ people.find((person) => person.id === id) ? personLabel(people.find((person) => person.id === id)!) : `Сотрудник №${id}` }} ×
+                {{ people.find((person) => person.id === id) ? personLabel(people.find((person) => person.id === id)!) : t('Сотрудник №{v0}', { v0: id }) }} ×
               </Button>
             </div>
           </template>
-          <p class="text-xs text-muted-foreground">Участники видны на вкладке «Команда» карточки проекта. Состав можно поменять позже.</p>
+          <p class="text-xs text-muted-foreground">{{ t('Участники видны на вкладке «Команда» карточки проекта. Состав можно поменять позже.') }}</p>
           <p v-if="membersWithoutAccess.length" data-test="project-create-members-warning" class="text-xs text-status-warning-fg">
-            {{ membersWithoutAccess.length === 1 ? 'Один участник не увидит' : `Участников, которые не увидят проект: ${membersWithoutAccess.length}. Они не увидят` }}
-            проект при выбранной видимости — откройте проект всем или добавьте их в «Выбранным людям».
-          </p>
+            {{ membersWithoutAccess.length === 1 ? t('Один участник не увидит') : t('Участников, которые не увидят проект: {v0}. Они не увидят', { v0: membersWithoutAccess.length }) }} {{ t('проект при выбранной видимости — откройте проект всем или добавьте их в «Выбранным людям».') }} </p>
         </fieldset>
 
         <fieldset v-if="canEdit && !loading" :disabled="frozen" class="min-w-0 space-y-2">
-          <legend class="mb-2 text-sm font-medium">Кто видит проект</legend>
+          <legend class="mb-2 text-sm font-medium">{{ t('Кто видит проект') }}</legend>
           <label class="flex min-h-10 cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 text-sm">
             <span class="relative inline-flex size-6 shrink-0 items-center justify-center">
               <input v-model="mode" type="radio" name="dev-project-visibility" value="all" class="peer absolute inset-0 size-6 cursor-pointer opacity-0" />
               <span aria-hidden="true" class="grid size-4 place-items-center rounded-full border border-control bg-surface-card transition-colors peer-checked:border-primary peer-focus-visible:focus-ring after:size-2 after:rounded-full after:bg-primary after:opacity-0 peer-checked:after:opacity-100"></span>
-            </span>
-            Всем сотрудникам
-          </label>
+            </span> {{ t('Всем сотрудникам') }} </label>
           <label class="flex min-h-10 cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 text-sm">
             <span class="relative inline-flex size-6 shrink-0 items-center justify-center">
               <input v-model="mode" type="radio" name="dev-project-visibility" value="private" class="peer absolute inset-0 size-6 cursor-pointer opacity-0" />
               <span aria-hidden="true" class="grid size-4 place-items-center rounded-full border border-control bg-surface-card transition-colors peer-checked:border-primary peer-focus-visible:focus-ring after:size-2 after:rounded-full after:bg-primary after:opacity-0 peer-checked:after:opacity-100"></span>
-            </span>
-            Только мне
-          </label>
+            </span> {{ t('Только мне') }} </label>
           <label class="flex min-h-10 cursor-pointer items-center gap-2 rounded-md border border-border px-3 py-2 text-sm">
             <span class="relative inline-flex size-6 shrink-0 items-center justify-center">
               <input v-model="mode" type="radio" name="dev-project-visibility" value="selected" class="peer absolute inset-0 size-6 cursor-pointer opacity-0" />
               <span aria-hidden="true" class="grid size-4 place-items-center rounded-full border border-control bg-surface-card transition-colors peer-checked:border-primary peer-focus-visible:focus-ring after:size-2 after:rounded-full after:bg-primary after:opacity-0 peer-checked:after:opacity-100"></span>
-            </span>
-            Выбранным людям
-          </label>
+            </span> {{ t('Выбранным людям') }} </label>
           <div v-if="mode === 'selected'" class="space-y-2 pt-1">
-            <p v-if="peopleLoading" role="status" class="text-xs text-muted-foreground">Загружаем сотрудников…</p>
+            <p v-if="peopleLoading" role="status" class="text-xs text-muted-foreground">{{ t('Загружаем сотрудников…') }}</p>
             <div v-else-if="peopleError" class="space-y-1">
-              <p role="alert" class="text-xs text-destructive">Не удалось загрузить сотрудников: {{ peopleError }}</p>
-              <Button type="button" size="sm" variant="outline" @click="loadPeople">Повторить загрузку</Button>
+              <p role="alert" class="text-xs text-destructive">{{ t('Не удалось загрузить сотрудников:') }} {{ peopleError }}</p>
+              <Button type="button" size="sm" variant="outline" @click="loadPeople">{{ t('Повторить загрузку') }}</Button>
             </div>
             <template v-else-if="peopleLoaded">
-              <AssigneePicker :people="candidates" :selected="selected" placeholder="Выбрать сотрудников" aria-label="Выбрать сотрудников с доступом к проекту" @toggle="togglePerson" />
-              <div v-if="selected.length" class="flex flex-wrap gap-1.5" aria-label="Сотрудники с доступом">
+              <AssigneePicker :people="candidates" :selected="selected" :placeholder="t('Выбрать сотрудников')" :aria-label="t('Выбрать сотрудников с доступом к проекту')" @toggle="togglePerson" />
+              <div v-if="selected.length" class="flex flex-wrap gap-1.5" :aria-label="t('Сотрудники с доступом')">
                 <Button
                   v-for="id in selected"
                   :key="id"
@@ -424,30 +416,30 @@ async function save(): Promise<void> {
                   variant="outline"
                   size="xs"
                   class="h-auto min-h-6 rounded-md px-2 py-1 text-xs font-normal shadow-none motion-safe:active:translate-y-0"
-                  :aria-label="`Убрать доступ: ${people.find((person) => person.id === id) ? personLabel(people.find((person) => person.id === id)!) : `недоступный сотрудник №${id}`}`"
+                  :aria-label="t('Убрать доступ: {v0}', { v0: people.find((person) => person.id === id) ? personLabel(people.find((person) => person.id === id)!) : t('недоступный сотрудник №{v0}', { v0: id }) })"
                   @click="togglePerson(id)"
                 >
-                  {{ people.find((person) => person.id === id) ? personLabel(people.find((person) => person.id === id)!) : `Недоступный сотрудник №${id}` }} ×
+                  {{ people.find((person) => person.id === id) ? personLabel(people.find((person) => person.id === id)!) : t('Недоступный сотрудник №{v0}', { v0: id }) }} ×
                 </Button>
               </div>
-              <p v-if="!candidates.length" class="text-xs text-muted-foreground">Нет доступных сотрудников для выбора</p>
+              <p v-if="!candidates.length" class="text-xs text-muted-foreground">{{ t('Нет доступных сотрудников для выбора') }}</p>
             </template>
-            <p class="text-xs text-muted-foreground">Автор проекта всегда сохраняет доступ.</p>
+            <p class="text-xs text-muted-foreground">{{ t('Автор проекта всегда сохраняет доступ.') }}</p>
           </div>
         </fieldset>
 
-        <p class="text-xs text-muted-foreground">Видимость действует на проект, его доски и задачи. Её можно изменить позже.</p>
-        <p v-if="createdProjectId != null" class="text-xs text-muted-foreground">Проект создан с выбранной видимостью. Осталось создать доску «Задачи».</p>
+        <p class="text-xs text-muted-foreground">{{ t('Видимость действует на проект, его доски и задачи. Её можно изменить позже.') }}</p>
+        <p v-if="createdProjectId != null" class="text-xs text-muted-foreground">{{ t('Проект создан с выбранной видимостью. Осталось создать доску «Задачи».') }}</p>
         <p v-if="problem" class="text-xs text-muted-foreground">{{ problem }}</p>
         <div v-if="error" class="space-y-2">
           <p role="alert" class="text-sm text-destructive">{{ error }}</p>
-          <Button v-if="editing && !metadata && !loading" type="button" size="sm" variant="outline" @click="loadProject()">Повторить загрузку настроек</Button>
+          <Button v-if="editing && !metadata && !loading" type="button" size="sm" variant="outline" @click="loadProject()">{{ t('Повторить загрузку настроек') }}</Button>
         </div>
         <component :is="inline ? 'div' : DialogFooter" :class="inline ? 'flex justify-end gap-2 border-t border-border pt-3' : undefined">
-          <Button v-if="!inline" type="button" variant="ghost" size="default" :disabled="saving" @click="changeOpen(false)">Отмена</Button>
+          <Button v-if="!inline" type="button" variant="ghost" size="default" :disabled="saving" @click="changeOpen(false)">{{ t('Отмена') }}</Button>
           <Button type="submit" variant="default" size="default" :disabled="saving || loading || !canEdit || !!problem">
             <Loader2 v-if="saving" class="mr-2 size-4 animate-spin" />
-            {{ createdProjectId != null ? (hasSettings && !settingsSaved ? 'Сохранить и создать доску' : 'Создать доску') : editing ? 'Сохранить' : 'Создать проект' }}
+            {{ createdProjectId != null ? (hasSettings && !settingsSaved ? t('Сохранить и создать доску') : t('Создать доску')) : editing ? t('Сохранить') : t('Создать проект') }}
           </Button>
         </component>
       </form>

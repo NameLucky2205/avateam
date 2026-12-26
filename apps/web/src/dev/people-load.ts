@@ -14,9 +14,9 @@
 import { projectRoleLabel, type ProjectRole } from '@avateam/shared';
 import type { LoadPerson, LoadSprint, LoadTask, PeopleLoad } from '../api';
 import { ddmm, points, pointsText, tasksText } from './backlog-rows';
+import { i18n, intlLocale, t as tr, tp } from '@/i18n';
 export { points };
 import type { DevTone } from './dev-tones';
-import { plural } from './intake-rows';
 
 export type LoadUnit = 'points' | 'tasks';
 /** Свободная единица — это ещё не место под задачу: «11 из 12» — норма. */
@@ -40,16 +40,16 @@ export interface UnitChoice { unit: LoadUnit; /** Почему очков нет
 
 export function unitOf(sprints: readonly LoadSprint[], tasks: readonly LoadTask[]): UnitChoice {
   const busy = sprints.filter((s) => tasks.some((t) => t.sprintKey === s.key && !t.cancelled));
-  if (!busy.length) return { unit: 'tasks', why: 'в идущих спринтах нет задач' };
+  if (!busy.length) return { unit: 'tasks', why: tr('в идущих спринтах нет задач') };
   const noEstimates = busy.filter((s) => !tasks.some((t) => t.sprintKey === s.key && !t.cancelled && (t.estimate ?? 0) > 0));
-  if (noEstimates.length) return { unit: 'tasks', why: `нет оценок: ${names(noEstimates)}` };
+  if (noEstimates.length) return { unit: 'tasks', why: tr('нет оценок: {v0}', { v0: names(noEstimates) }) };
   const noCapacity = busy.filter((s) => !s.capacity);
-  if (noCapacity.length) return { unit: 'tasks', why: `не указана ёмкость: ${names(noCapacity)}` };
+  if (noCapacity.length) return { unit: 'tasks', why: tr('не указана ёмкость: {v0}', { v0: names(noCapacity) }) };
   return { unit: 'points', why: null };
 }
 export const sprintTitle = (s: Pick<LoadSprint, 'name' | 'projectName'>): string => (s.projectName ? `${s.projectName} · ${s.name}` : s.name);
 const names = (sprints: readonly LoadSprint[]): string =>
-  sprints.slice(0, 2).map(sprintTitle).join(', ') + (sprints.length > 2 ? ` и ещё ${sprints.length - 2}` : '');
+  sprints.slice(0, 2).map(sprintTitle).join(', ') + (sprints.length > 2 ? tr(' и ещё {v0}', { v0: sprints.length - 2 }) : '');
 
 // --- Ёмкость ---
 
@@ -130,10 +130,10 @@ export interface LoadRow {
 
 export const productOf = (s: LoadSprint): { key: string; name: string } =>
   s.product ? { key: `p${s.product.id}`, name: s.product.title }
-    : s.projectId != null ? { key: `p${s.projectId}`, name: s.projectName ?? 'Проект' }
+    : s.projectId != null ? { key: `p${s.projectId}`, name: s.projectName ?? tr('Проект') }
       : { key: `b${s.boardId}`, name: s.name };
 const projectOf = (s: LoadSprint): { key: string; name: string } =>
-  s.projectId != null ? { key: `p${s.projectId}`, name: s.projectName ?? 'Проект' } : { key: `b${s.boardId}`, name: s.name };
+  s.projectId != null ? { key: `p${s.projectId}`, name: s.projectName ?? tr('Проект') } : { key: `b${s.boardId}`, name: s.name };
 
 function partsOf(tasks: readonly LoadTask[], unit: LoadUnit, of: (t: LoadTask) => { key: string; name: string }): LoadPart[] {
   const parts = new Map<string, LoadPart>();
@@ -143,7 +143,7 @@ function partsOf(tasks: readonly LoadTask[], unit: LoadUnit, of: (t: LoadTask) =
     part.value = round1(part.value + valueOf(t, unit));
     parts.set(key, part);
   }
-  return [...parts.values()].filter((p) => p.value > 0).sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, 'ru'));
+  return [...parts.values()].filter((p) => p.value > 0).sort((a, b) => b.value - a.value || a.name.localeCompare(b.name, intlLocale()));
 }
 
 export interface SprintSum {
@@ -221,13 +221,13 @@ export function loadView(data: PeopleLoad, only: string | null = null, inTasks =
       sprintKeys: sprints.filter((s) => crews.get(s.key)!.includes(id)).map((s) => s.key),
     };
   }).sort((a, b) => ORDER[a.state] - ORDER[b.state] || (a.state === 'free' ? b.free - a.free : a.free - b.free)
-    || a.person.name.localeCompare(b.person.name, 'ru'));
+    || a.person.name.localeCompare(b.person.name, intlLocale()));
 
   const inRows = new Set(rows.map((r) => r.person.userId));
   return {
     unit, why, rows,
     outside: data.people.filter((p) => p.capacity && !inRows.has(p.userId))
-      .sort((a, b) => b.inProgressCount - a.inProgressCount || b.openCount - a.openCount || a.name.localeCompare(b.name, 'ru')),
+      .sort((a, b) => b.inProgressCount - a.inProgressCount || b.openCount - a.openCount || a.name.localeCompare(b.name, intlLocale())),
     unassigned: live.filter((t) => isOpen(t) && ownerOf(t) == null).sort((a, b) => valueOf(b, unit) - valueOf(a, unit) || a.id - b.id),
     sums: sprints.map((sprint) => {
       const mine = all.filter((t) => t.sprintKey === sprint.key);
@@ -246,22 +246,22 @@ export function loadView(data: PeopleLoad, only: string | null = null, inTasks =
 // --- Слова ---
 
 export function stateMark(row: LoadRow, unit: LoadUnit): { label: string; tone: DevTone; title: string } {
-  const who = `${points(row.taken)} из ${points(row.capacity)}`;
+  const who = tr('{v0} из {v1}', { v0: points(row.taken), v1: points(row.capacity) });
   switch (row.state) {
-    case 'over': return { label: `перегруз ${points(-row.free)}`, tone: 'danger', title: `Перегруз на ${unitText(-row.free, unit)}: ${who}` };
-    case 'free': return { label: `запас ${points(row.free)}`, tone: 'success', title: `Есть место: может взять ещё ${unitText(row.free, unit)}` };
-    case 'away': return { label: 'в отпуске', tone: 'neutral', title: `В отпуске до ${ddmm(row.person.capacity!.vacationTo!)}` };
-    case 'none': return { label: 'нет времени', tone: 'neutral', title: 'Отпуск или дежурства заняли весь спринт' };
-    case 'inactive': return { label: 'учётка отключена', tone: 'warning', title: 'Задачи надо передать: учётка не активна' };
-    default: return { label: 'в норме', tone: 'neutral', title: who };
+    case 'over': return { label: tr('перегруз {v0}', { v0: points(-row.free) }), tone: 'danger', title: tr('Перегруз на {v0}: {v1}', { v0: unitText(-row.free, unit), v1: who }) };
+    case 'free': return { label: tr('запас {v0}', { v0: points(row.free) }), tone: 'success', title: tr('Есть место: может взять ещё {v0}', { v0: unitText(row.free, unit) }) };
+    case 'away': return { label: tr('в отпуске'), tone: 'neutral', title: tr('В отпуске до {v0}', { v0: ddmm(row.person.capacity!.vacationTo!) }) };
+    case 'none': return { label: tr('нет времени'), tone: 'neutral', title: tr('Отпуск или дежурства заняли весь спринт') };
+    case 'inactive': return { label: tr('учётка отключена'), tone: 'warning', title: tr('Задачи надо передать: учётка не активна') };
+    default: return { label: tr('в норме'), tone: 'neutral', title: who };
   }
 }
 
 /** «тимлид, разработчик»; DevOps, QA и CTO остаются прописными. */
 export function rolesText(p: LoadPerson): string {
   const roles = p.roles.map(projectRoleLabel).map((l) => (/^[А-ЯЁ][а-яё]/.test(l) ? l[0]!.toLowerCase() + l.slice(1) : l));
-  if (p.kind === 'agent') return ['агент', ...roles].join(', ');
-  return roles.join(', ') || 'роль не указана';
+  if (p.kind === 'agent') return [tr('агент'), ...roles].join(', ');
+  return roles.join(', ') || tr('роль не указана');
 }
 
 /** Вторая строка «Над чем сейчас»: чья работа и что мешает понять её объём. */
@@ -269,9 +269,9 @@ export function rowNotes(row: LoadRow): string[] {
   const c = row.person.capacity;
   return [
     ...row.projects.map((p) => `${p.name} ${points(p.value)}`),
-    ...(row.unestimated ? [`${row.unestimated} без оценки`] : []),
-    ...(row.helps ? [`помогает ещё в ${row.helps}`] : []),
-    ...(c?.dutyHoursPerWeek ? [`дежурит ${points(c.dutyHoursPerWeek)} ч в неделю`] : []),
+    ...(row.unestimated ? [tr('{v0} без оценки', { v0: row.unestimated })] : []),
+    ...(row.helps ? [tr('помогает ещё в {v0}', { v0: row.helps })] : []),
+    ...(c?.dutyHoursPerWeek ? [tr('дежурит {v0} ч в неделю', { v0: points(c.dutyHoursPerWeek) })] : []),
     ...(c && vacationNote(c.vacationFrom, c.vacationTo) ? [vacationNote(c.vacationFrom, c.vacationTo)!] : []),
   ];
 }
@@ -281,7 +281,7 @@ export function vacationNote(from: string | null, to: string | null, now: Date =
   if (!from || !to) return null;
   const today = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
   if (to < today) return null;
-  return from <= today ? `отпуск до ${ddmm(to)}` : `отпуск ${ddmm(from)}–${ddmm(to)}`;
+  return from <= today ? tr('отпуск до {v0}', { v0: ddmm(to) }) : tr('отпуск {v0}–{v1}', { v0: ddmm(from), v1: ddmm(to) });
 }
 
 // --- Полоса ---
@@ -315,7 +315,7 @@ export function barOf(row: LoadRow, scale: number): LoadBar {
 
 /** Подпись отбора: роль называет людей, а не должность. */
 const ROLE_CHIPS: Partial<Record<ProjectRole, string>> = {
-  developer: 'Разработчики', team_lead: 'Тимлиды', designer: 'Дизайнеры', product_manager: 'Менеджеры',
+  developer: i18n('Разработчики'), team_lead: i18n('Тимлиды'), designer: i18n('Дизайнеры'), product_manager: i18n('Менеджеры'),
 };
 
 export type LoadFilter = 'all' | 'over' | 'free' | 'agents' | ProjectRole;
@@ -329,8 +329,8 @@ export function matchesLoad(row: LoadRow, filter: LoadFilter): boolean {
 export function loadChips(rows: readonly LoadRow[]): Array<{ key: LoadFilter; label: string; count: number }> {
   const roles = [...new Set(rows.flatMap((r) => r.person.roles))];
   const chips: Array<{ key: LoadFilter; label: string }> = [
-    { key: 'all', label: 'Все' }, { key: 'over', label: 'Перегружены' }, { key: 'free', label: 'Есть запас' },
-    ...roles.map((r) => ({ key: r, label: ROLE_CHIPS[r] ?? projectRoleLabel(r) })), { key: 'agents', label: 'Агенты' },
+    { key: 'all', label: tr('Все') }, { key: 'over', label: tr('Перегружены') }, { key: 'free', label: tr('Есть запас') },
+    ...roles.map((r) => ({ key: r, label: ROLE_CHIPS[r] ? tr(ROLE_CHIPS[r]!) : projectRoleLabel(r) })), { key: 'agents', label: tr('Агенты') },
   ];
   return chips.map((c) => ({ ...c, count: rows.filter((r) => matchesLoad(r, c.key)).length }))
     .filter((c) => c.count > 0 || c.key === 'all' || c.key === 'over' || c.key === 'free');
@@ -405,13 +405,13 @@ export function adviceOf(view: LoadView, sprints: readonly LoadSprint[]): Advice
 export function headcount(rows: readonly LoadRow[]): string {
   const agents = rows.filter((r) => r.person.kind === 'agent').length;
   const humans = rows.length - agents;
-  return `${humans} ${plural(humans, 'человек', 'человека', 'человек')}${agents ? ` и ${agents} ${plural(agents, 'агент', 'агента', 'агентов')}` : ''}`;
+  return `${humans} ${tp(humans, ['человек', 'человека', 'человек'], ['person', 'people'])}${agents ? tr(' и {v0} {v1}', { v0: agents, v1: tp(agents, ['агент', 'агента', 'агентов'], ['agent', 'agents']) }) : ''}`;
 }
 
 /** «Анна К., Павел Р. и ещё 2». */
 export function someNames(rows: readonly LoadRow[], max = 2): string {
   const shown = rows.slice(0, max).map((r) => r.person.name).join(', ');
-  return rows.length > max ? `${shown} и ещё ${rows.length - max}` : shown;
+  return rows.length > max ? tr('{v0} и ещё {v1}', { v0: shown, v1: rows.length - max }) : shown;
 }
 
 // --- Кому отдать ---
@@ -429,14 +429,15 @@ export interface AssignChoice {
 export function assignChoices(view: LoadView, task: LoadTask): AssignChoice[] {
   const need = valueOf(task, view.unit);
   const rows = view.rows.filter((r) => r.person.capacity && !task.assigneeIds.includes(r.person.userId))
-    .sort((a, b) => Number(a.state === 'away') - Number(b.state === 'away') || b.free - a.free || a.person.name.localeCompare(b.person.name, 'ru'));
+    .sort((a, b) => Number(a.state === 'away') - Number(b.state === 'away') || b.free - a.free || a.person.name.localeCompare(b.person.name, intlLocale()));
   const choices = rows.map((r): AssignChoice => {
     const after = round1(r.taken + need);
     const over = after > r.capacity;
-    const was = `${points(r.taken)} из ${points(r.capacity)}`;
+    const was = tr('{v0} из {v1}', { v0: points(r.taken), v1: points(r.capacity) });
+    const overNote = over ? tr(', перегруз {v0}', { v0: points(round1(after - r.capacity)) }) : '';
     const note = r.state === 'away' ? stateMark(r, view.unit).title
-      : need === 0 ? `${was} · у задачи нет оценки`
-        : `${was} → станет ${points(after)}${over ? `, перегруз ${points(round1(after - r.capacity))}` : ''}`;
+      : need === 0 ? tr('{v0} · у задачи нет оценки', { v0: was })
+        : tr('{v0} → станет {v1}{v2}', { v0: was, v1: points(after), v2: overNote });
     return { person: r.person, crew: r.sprintKeys.includes(task.sprintKey), note, over: over && r.state !== 'away' };
   });
   return [...choices, ...view.outside.filter((p) => !task.assigneeIds.includes(p.userId))
@@ -448,7 +449,12 @@ export function outsideNote(p: LoadPerson): string {
   const c = p.capacity;
   const vacation = c && vacationNote(c.vacationFrom, c.vacationTo);
   return [
-    p.openCount ? `${tasksText(p.openCount)} вне спринтов${p.inProgressCount ? `, ${p.inProgressCount} в работе` : ''}` : 'открытых задач нет',
+    p.openCount
+      ? tr('{v0} вне спринтов{v1}', {
+          v0: tasksText(p.openCount),
+          v1: p.inProgressCount ? tr(', {v0} в работе', { v0: p.inProgressCount }) : '',
+        })
+      : tr('открытых задач нет'),
     ...(vacation ? [vacation] : []),
   ].join(' · ');
 }

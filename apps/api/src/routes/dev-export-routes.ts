@@ -18,6 +18,7 @@ import { exportExecutiveSummary, exportManagerRisks } from '../dev/dev-export-re
 import { httpError } from '../dev/intake-common.js';
 import { parseReportFilter, type ReportFilter } from '../dev/report-slice.js';
 import { createApiRouter, taskViewQuerySchema, wrap } from './shared.js';
+import { t } from '@avateam/shared';
 
 export const devExportRouter = createApiRouter();
 
@@ -94,7 +95,7 @@ const cardSelectionSchema = z.object({
 const sendBoardExport = wrap(async (req, res) => {
   const boardId = Number(req.params.boardId);
   if (!Number.isSafeInteger(boardId) || boardId <= 0) {
-    res.status(404).json({ error: 'Доска не найдена' });
+    res.status(404).json({ error: t('Доска не найдена') });
     return;
   }
   const q = commonExportQuerySchema.parse(req.query);
@@ -142,7 +143,7 @@ devExportRouter.get('/dev/export/executive', wrap(async (req, res) => {
 devExportRouter.get('/dev/export/project/:projectId', wrap(async (req, res) => {
   const projectId = Number(req.params.projectId);
   if (!Number.isSafeInteger(projectId) || projectId <= 0) {
-    res.status(400).json({ error: 'Некорректный projectId' });
+    res.status(400).json({ error: t('Некорректный projectId') });
     return;
   }
   const q = projectExportQuerySchema.parse(req.query);

@@ -1,3 +1,4 @@
+import { intlLocale } from '@/i18n';
 // Чистые функции клиентской сортировки и фильтрации списка переписок (тредов).
 // Вынесены из use-mail для высокой когезии и тестируемости (без сайд-эффектов,
 // без any). Стор импортирует их и применяет к загруженному списку иммутабельно.
@@ -52,9 +53,9 @@ export function compareBySort(a: MailThread, b: MailThread, sortBy: MailSortBy):
     case 'date_asc':
       return threadTime(a) - threadTime(b);
     case 'sender':
-      return senderKey(a).localeCompare(senderKey(b), 'ru');
+      return senderKey(a).localeCompare(senderKey(b), intlLocale());
     case 'subject':
-      return (a.subject || '').localeCompare(b.subject || '', 'ru');
+      return (a.subject || '').localeCompare(b.subject || '', intlLocale());
     case 'unread_first': {
       // Треды с непрочитанными выше, внутри групп — сначала новые.
       const au = a.unread > 0;

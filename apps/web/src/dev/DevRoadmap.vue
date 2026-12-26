@@ -14,6 +14,7 @@ import { PHONE_ROW } from './phone-row';
 import { doneText, RELEASE_SCOPE_NOTE, releasesOfProject, releaseTitle, showsShares } from './product-release';
 import { healthLabel, healthOption } from './project-health';
 import { goalStates, localDayNumber, projectBar, releaseBar, shiftedDates, timeline, type Scale } from './roadmap';
+import { t } from '@/i18n';
 
 /** Проекты выбранного продукта; null или нет — все проекты. */
 const props = defineProps<{ projectIds?: ReadonlySet<number> | null }>();
@@ -27,7 +28,7 @@ const now = ref(new Date());
 const anchor = ref(new Date(now.value));
 const axis = computed(() => timeline(anchor.value, scale.value));
 const today = computed(() => axis.value.x(now.value.toISOString()));
-const todayLabel = computed(() => `Сегодня ${ddmm(now.value.toISOString())}`);
+const todayLabel = computed(() => t('Сегодня {v0}', { v0: ddmm(now.value.toISOString()) }));
 const timelineViewport = ref<HTMLElement | null>(null);
 const projectHeader = ref<HTMLElement | null>(null);
 const todayMarker = ref<HTMLElement | null>(null);
@@ -42,8 +43,8 @@ const dueInput = ref('');
 
 const goal = computed(() => data.value?.goals.find((g) => String(g.id) === filter.value));
 const filterOptions = computed(() => [
-  { value: 'all', label: 'Все проекты' },
-  { value: 'none', label: 'Без цели' },
+  { value: 'all', label: t('Все проекты') },
+  { value: 'none', label: t('Без цели') },
   ...(data.value?.goals ?? []).map((g) => ({ value: String(g.id), label: `${g.quarter} · ${g.title}` })),
 ]);
 const groups = computed(() => {
@@ -99,7 +100,7 @@ async function load() {
     }
     if (filter.value !== 'none' && !goal.value) filter.value = 'all';
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось загрузить роадмап.';
+    error.value = e instanceof Error ? e.message : t('Не удалось загрузить роадмап.');
   } finally {
     loading.value = false;
   }
@@ -118,7 +119,7 @@ watch(selected, async (p, _previous, onCleanup) => {
     const workload = await api.devForecast.workload({ projectId: p.id });
     if (active) team.value = workload.humans.filter((u) => u.openCount > 0);
   } catch (e) {
-    if (active) teamError.value = e instanceof Error ? e.message : 'Не удалось загрузить ёмкость команды.';
+    if (active) teamError.value = e instanceof Error ? e.message : t('Не удалось загрузить ёмкость команды.');
   } finally {
     if (active) teamLoading.value = false;
   }
@@ -188,18 +189,18 @@ async function shiftProject(p: RoadmapProject, days: number) {
   saving.value = true;
   error.value = '';
   try {
-    const confirmed = await confirmAction(`Перенести срок проекта «${p.title}»?`, {
-      effect: `Срок изменится с ${dayWithYear(p.dueAt)} на ${dayWithYear(patch.dueAt)}. `
-        + (patch.startAt ? `Начало переместится на ${dayWithYear(patch.startAt)}.` : ''),
-      scope: 'Изменятся даты этого проекта. Сроки его задач и вех сохранятся.',
-      undo: 'Перенесите полосу обратно или укажите прежнюю дату.',
-    }, { confirmLabel: 'Перенести' });
+    const confirmed = await confirmAction(t('Перенести срок проекта «{v0}»?', { v0: p.title }), {
+      effect: t('Срок изменится с {v0} на {v1}. ', { v0: dayWithYear(p.dueAt), v1: dayWithYear(patch.dueAt) })
+        + (patch.startAt ? t('Начало переместится на {v0}.', { v0: dayWithYear(patch.startAt) }) : ''),
+      scope: t('Изменятся даты этого проекта. Сроки его задач и вех сохранятся.'),
+      undo: t('Перенесите полосу обратно или укажите прежнюю дату.'),
+    }, { confirmLabel: t('Перенести') });
     if (!confirmed) return;
     await api.updateRecord(p.id, patch);
     focusDay(patch.dueAt);
     await load();
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось изменить срок. Обновите роадмап.';
+    error.value = e instanceof Error ? e.message : t('Не удалось изменить срок. Обновите роадмап.');
   } finally {
     if (selected.value?.id === p.id) dueInput.value = localDateInput(selected.value.dueAt);
     saving.value = false;
@@ -212,28 +213,28 @@ function applyDate() {
 </script>
 
 <template>
-  <section class="min-h-0 flex-1 space-y-3 overflow-auto pb-5 text-sm" aria-label="Роадмап">
+  <section class="min-h-0 flex-1 space-y-3 overflow-auto pb-5 text-sm" :aria-label="t('Роадмап')">
     <div class="flex flex-wrap items-center gap-2">
       <DevSelect
         v-model="filter"
         :options="filterOptions"
-        aria-label="Квартальная цель"
+        :aria-label="t('Квартальная цель')"
         data-test="roadmap-goal-filter"
         class="w-auto max-w-72 text-sm"
         @change="focusGoal"
       />
-      <Button v-if="data?.canCreateGoal && !editing" type="button" variant="outline" size="sm" @click="filter = 'all'; editing = true">+ Цель</Button>
+      <Button v-if="data?.canCreateGoal && !editing" type="button" variant="outline" size="sm" @click="filter = 'all'; editing = true">{{ t('+ Цель') }}</Button>
       <div class="ml-auto flex flex-wrap items-center gap-1.5 max-md:ml-0 max-md:w-full" :class="PHONE_ROW">
-        <ButtonGroup aria-label="Масштаб шкалы">
-          <Button type="button" variant="outline" size="sm" :selected="scale === 'months'" :aria-pressed="scale === 'months'" @click="scale = 'months'">Месяцы</Button>
-          <Button type="button" variant="outline" size="sm" :selected="scale === 'quarters'" :aria-pressed="scale === 'quarters'" @click="scale = 'quarters'">Кварталы</Button>
+        <ButtonGroup :aria-label="t('Масштаб шкалы')">
+          <Button type="button" variant="outline" size="sm" :selected="scale === 'months'" :aria-pressed="scale === 'months'" @click="scale = 'months'">{{ t('Месяцы') }}</Button>
+          <Button type="button" variant="outline" size="sm" :selected="scale === 'quarters'" :aria-pressed="scale === 'quarters'" @click="scale = 'quarters'">{{ t('Кварталы') }}</Button>
         </ButtonGroup>
-        <ButtonGroup aria-label="Навигация по периодам">
-          <Button type="button" variant="outline" size="icon-sm" aria-label="Предыдущий период" @click="page(-1)">←</Button>
-          <Button type="button" variant="outline" size="sm" @click="showToday">Сегодня</Button>
-          <Button type="button" variant="outline" size="icon-sm" aria-label="Следующий период" @click="page(1)">→</Button>
+        <ButtonGroup :aria-label="t('Навигация по периодам')">
+          <Button type="button" variant="outline" size="icon-sm" :aria-label="t('Предыдущий период')" @click="page(-1)">←</Button>
+          <Button type="button" variant="outline" size="sm" @click="showToday">{{ t('Сегодня') }}</Button>
+          <Button type="button" variant="outline" size="icon-sm" :aria-label="t('Следующий период')" @click="page(1)">→</Button>
         </ButtonGroup>
-        <Button type="button" variant="outline" size="sm" :disabled="loading || saving" @click="load">Обновить</Button>
+        <Button type="button" variant="outline" size="sm" :disabled="loading || saving" @click="load">{{ t('Обновить') }}</Button>
       </div>
     </div>
 
@@ -241,20 +242,20 @@ function applyDate() {
     <div v-else-if="goal" class="flex flex-wrap items-center gap-3 rounded-lg border border-border p-3">
       <strong>{{ goal.title }}</strong>
       <span class="inline-flex items-center gap-1.5">{{ goal.quarter }} · <PersonAvatar :name="goal.owner" class="size-5 shrink-0 text-[10px]" aria-hidden="true" /> {{ goal.owner }}</span>
-      <span>{{ goalStates[goal.state] }}</span>
-      <span class="rounded-full border px-2 py-0.5 text-xs" :class="healthOption(goal.health)?.pillClass">{{ goal.health ? healthLabel(goal.health) : 'Нет оценки' }}</span>
-      <span>{{ goal.percent == null ? '—' : goal.percent + '%' }} по доступным проектам</span>
-      <Button v-if="goal.canEdit" type="button" variant="outline" size="sm" class="ml-auto" @click="editing = true">Изменить цель</Button>
+      <span>{{ t(goalStates[goal.state]) }}</span>
+      <span class="rounded-full border px-2 py-0.5 text-xs" :class="healthOption(goal.health)?.pillClass">{{ goal.health ? healthLabel(goal.health) : t('Нет оценки') }}</span>
+      <span>{{ goal.percent == null ? '—' : goal.percent + '%' }} {{ t('по доступным проектам') }}</span>
+      <Button v-if="goal.canEdit" type="button" variant="outline" size="sm" class="ml-auto" @click="editing = true">{{ t('Изменить цель') }}</Button>
     </div>
     <p v-if="error" role="alert" class="text-destructive">{{ error }}</p>
-    <p v-if="loading && !data" role="status">Загружаем роадмап…</p>
-    <p v-else-if="data && !groups.length" class="py-8 text-center text-muted-foreground">Нет доступных проектов в этой группе.</p>
+    <p v-if="loading && !data" role="status">{{ t('Загружаем роадмап…') }}</p>
+    <p v-else-if="data && !groups.length" class="py-8 text-center text-muted-foreground">{{ t('Нет доступных проектов в этой группе.') }}</p>
     <div v-else-if="data && selected" class="grid min-w-0 items-start gap-3 xl:grid-cols-[minmax(0,1fr)_19rem]">
       <div class="min-w-0 space-y-2">
         <div ref="timelineViewport" class="overflow-auto rounded-lg border border-border" data-test="timeline">
           <div class="min-w-[48rem]">
             <div class="grid grid-cols-[12rem_1fr] border-b border-border bg-muted/40">
-              <strong ref="projectHeader" class="sticky left-0 z-20 bg-background px-3 py-2">Проекты и вехи</strong>
+              <strong ref="projectHeader" class="sticky left-0 z-20 bg-background px-3 py-2">{{ t('Проекты и вехи') }}</strong>
               <div class="relative">
                 <span v-for="t in axis.ticks" :key="t.label" class="absolute inset-y-0 border-l border-border py-2 text-center text-xs text-muted-foreground" :style="{ left: t.x + '%', width: t.width + '%' }">{{ t.label }}</span>
               </div>
@@ -290,8 +291,8 @@ function applyDate() {
                       :class="[healthOption(p.health)?.pillClass ?? 'border-border bg-muted text-foreground', p.canEdit ? 'cursor-grab active:cursor-grabbing' : 'cursor-pointer']"
                       :style="barStyle(p)"
                       :data-test="'bar-' + p.id"
-                      :aria-label="p.title + ', срок ' + dayWithYear(p.dueAt)"
-                      :title="p.title + ' · ' + dayWithYear(p.dueAt) + (p.canEdit ? ' · Перетащите для переноса срока' : '')"
+                      :aria-label="p.title + t(', срок ') + dayWithYear(p.dueAt)"
+                      :title="p.title + ' · ' + dayWithYear(p.dueAt) + (p.canEdit ? t(' · Перетащите для переноса срока') : '')"
                       @click="selectedId = p.id" @pointerdown="beginDrag($event, p)" @pointermove="moveDrag"
                       @pointerup="endDrag($event, p)" @pointercancel="drag = undefined" @lostpointercapture="drag = undefined"
                     >
@@ -304,10 +305,9 @@ function applyDate() {
                       size="xs"
                       class="absolute left-3 top-4 h-auto border-0 p-0 text-xs font-normal text-muted-foreground hover:text-foreground"
                       @click="focusDay(p.dueAt); selectedId = p.id"
-                    >
-                      К сроку · {{ dayWithYear(p.dueAt) }}
+                    > {{ t('К сроку ·') }} {{ dayWithYear(p.dueAt) }}
                     </Button>
-                    <span v-else class="absolute left-3 top-4 text-xs text-muted-foreground">Без срока</span>
+                    <span v-else class="absolute left-3 top-4 text-xs text-muted-foreground">{{ t('Без срока') }}</span>
                   </div>
                 </div>
                 <div v-for="r in releasesUnder(p.id)" :key="`release-${r.id}`" class="grid grid-cols-[12rem_1fr] text-xs" :data-test="`roadmap-release-${r.id}`">
@@ -316,9 +316,9 @@ function applyDate() {
                     variant="ghost"
                     size="xs"
                     class="sticky left-0 z-10 block h-auto w-full truncate rounded-none border-0 bg-background py-1.5 pl-6 pr-2 text-left text-xs font-medium text-foreground hover:bg-background hover:underline active:bg-background focus-visible:focus-ring-inset motion-safe:active:translate-y-0"
-                    :title="`Релиз ${releaseTitle(r)}`"
+                    :title="t('Релиз {v0}', { v0: releaseTitle(r) })"
                     @click="emit('open-board', r.boardId)"
-                  >Релиз {{ releaseTitle(r) }}</Button>
+                  >{{ t('Релиз') }} {{ releaseTitle(r) }}</Button>
                   <div class="relative min-h-8 overflow-hidden">
                     <Button
                       v-if="releaseBar(r, axis)"
@@ -328,8 +328,8 @@ function applyDate() {
                       class="absolute top-1 block h-6 min-w-[5.5rem] max-w-full overflow-hidden rounded-md border-primary/35 bg-primary/10 p-0 text-left text-xs shadow-none transition-colors hover:border-primary/60 hover:bg-primary/15 active:bg-primary/20 motion-safe:active:translate-y-0"
                       :style="releaseBar(r, axis)!.style"
                       :data-test="`roadmap-release-bar-${r.id}`"
-                      :aria-label="`Релиз ${releaseTitle(r)}, ${doneText(r)}`"
-                      :title="`${releaseTitle(r)} · ${dayWithYear(r.endsOn)} · ${doneText(r)}, ${RELEASE_SCOPE_NOTE}`"
+                      :aria-label="t('Релиз {v0}, {v1}', { v0: releaseTitle(r), v1: doneText(r) })"
+                      :title="`${releaseTitle(r)} · ${dayWithYear(r.endsOn)} · ${doneText(r)}, ${t(RELEASE_SCOPE_NOTE)}`"
                       @click="emit('open-board', r.boardId)"
                     >
                       <span class="pointer-events-none absolute inset-y-0 left-0 bg-primary/25" :style="{ width: `${releaseBar(r, axis)!.percent}%` }" aria-hidden="true" />
@@ -346,7 +346,7 @@ function applyDate() {
                       class="absolute left-3 top-1.5 h-auto border-0 p-0 text-xs font-normal text-muted-foreground hover:text-foreground"
                       @click="r.endsOn ? focusDay(r.endsOn) : emit('open-board', r.boardId)"
                     >
-                      {{ r.endsOn ? dayWithYear(r.endsOn) : 'Без срока' }} · {{ r.percent }}%
+                      {{ r.endsOn ? dayWithYear(r.endsOn) : t('Без срока') }} · {{ r.percent }}%
                     </Button>
                   </div>
                 </div>
@@ -379,7 +379,7 @@ function applyDate() {
                       class="absolute left-3 top-1 h-auto border-0 p-0 text-xs font-normal text-muted-foreground hover:text-foreground"
                       @click="m.dueAt ? focusDay(m.dueAt) : emit('open-record', m.id)"
                     >
-                      {{ m.dueAt ? dayWithYear(m.dueAt) : 'Без срока' }} · {{ m.percent }}%
+                      {{ m.dueAt ? dayWithYear(m.dueAt) : t('Без срока') }} · {{ m.percent }}%
                     </Button>
                   </div>
                 </div>
@@ -396,10 +396,10 @@ function applyDate() {
                     @click="undatedOpen = !undatedOpen"
                   >
                     <span aria-hidden="true">{{ undatedOpen ? '▾' : '▸' }}</span>
-                    <span>Без сроков · {{ undatedGroups.length }}</span>
+                    <span>{{ t('Без сроков ·') }} {{ undatedGroups.length }}</span>
                   </Button>
                   <div class="flex items-center px-3 text-xs text-muted-foreground">
-                    {{ undatedOpen ? 'Нажмите на строку, чтобы открыть проект справа' : 'Свёрнуто, чтобы не мешать проектам со сроками' }}
+                    {{ undatedOpen ? t('Нажмите на строку, чтобы открыть проект справа') : t('Свёрнуто, чтобы не мешать проектам со сроками') }}
                   </div>
                 </div>
                 <template v-if="undatedOpen">
@@ -422,7 +422,7 @@ function applyDate() {
                       <span class="block text-xs font-normal text-muted-foreground">{{ healthLabel(p.health) }}</span>
                     </Button>
                     <div class="relative min-h-12 overflow-hidden">
-                      <span class="absolute left-3 top-4 text-xs text-muted-foreground">Без срока</span>
+                      <span class="absolute left-3 top-4 text-xs text-muted-foreground">{{ t('Без срока') }}</span>
                     </div>
                   </div>
                 </template>
@@ -430,10 +430,10 @@ function applyDate() {
             </div>
           </div>
         </div>
-        <p class="text-xs text-muted-foreground">Цвет полосы показывает последнюю оценку проекта. Ромб отмечает срок вехи{{ openReleases.length ? ', полоса с заливкой — релиз продукта' : '' }}. Для переноса перетащите полосу или выберите дату в панели проекта.</p>
+        <p class="text-xs text-muted-foreground">{{ t('Цвет полосы показывает последнюю оценку проекта. Ромб отмечает срок вехи') }}{{ openReleases.length ? t(', полоса с заливкой — релиз продукта') : '' }}{{ t('. Для переноса перетащите полосу или выберите дату в панели проекта.') }}</p>
       </div>
 
-      <aside class="space-y-4 rounded-lg border border-border p-4" aria-label="Выбранный проект">
+      <aside class="space-y-4 rounded-lg border border-border p-4" :aria-label="t('Выбранный проект')">
         <Button
           type="button"
           variant="link"
@@ -442,19 +442,19 @@ function applyDate() {
           @click="emit('open-record', selected.id)"
         >{{ selected.title }} ↗</Button>
         <div>
-          <span class="text-xs text-muted-foreground">{{ dayWithYear(selected.startAt) || 'Без даты начала' }} — {{ dayWithYear(selected.dueAt) || 'Без срока' }}</span>
+          <span class="text-xs text-muted-foreground">{{ dayWithYear(selected.startAt) || t('Без даты начала') }} — {{ dayWithYear(selected.dueAt) || t('Без срока') }}</span>
           <form v-if="selected.canEdit && selected.dueAt" class="mt-2 flex gap-2" @submit.prevent="applyDate">
-            <input v-model="dueInput" type="date" class="min-w-0 rounded border border-control bg-background px-2" aria-label="Новый срок" required />
-            <Button type="submit" variant="outline" size="sm" :disabled="saving || !dueInput || dueInput === localDateInput(selected.dueAt)">Перенести</Button>
+            <input v-model="dueInput" type="date" class="min-w-0 rounded border border-control bg-background px-2" :aria-label="t('Новый срок')" required />
+            <Button type="submit" variant="outline" size="sm" :disabled="saving || !dueInput || dueInput === localDateInput(selected.dueAt)">{{ t('Перенести') }}</Button>
           </form>
         </div>
         <div>
-          <h3 class="font-medium">Последний апдейт</h3>
+          <h3 class="font-medium">{{ t('Последний апдейт') }}</h3>
           <span class="text-xs" :class="healthOption(selected.health)?.pillClass">{{ healthLabel(selected.health) }} {{ dayWithYear(selected.publishedAt) }}</span>
           <p v-if="selected.summary" class="mt-1 whitespace-pre-line break-words">{{ selected.summary }}</p>
         </div>
         <div v-if="selectedReleases.length" data-test="roadmap-project-releases">
-          <h3 class="font-medium">Релизы продукта</h3>
+          <h3 class="font-medium">{{ t('Релизы продукта') }}</h3>
           <div v-for="r in selectedReleases" :key="r.id" class="mt-2">
             <Button
               type="button"
@@ -462,13 +462,13 @@ function applyDate() {
               size="xs"
               class="block h-auto w-full whitespace-normal border-0 p-0 text-left text-xs font-normal text-foreground"
               @click="emit('open-board', r.boardId)"
-            >{{ releaseTitle(r) }} · {{ doneText(r) }} · {{ dayWithYear(r.endsOn) || 'Без срока' }}</Button>
+            >{{ releaseTitle(r) }} · {{ doneText(r) }} · {{ dayWithYear(r.endsOn) || t('Без срока') }}</Button>
             <DevReleaseShares v-if="showsShares(r)" class="mt-1.5" :release="r" />
           </div>
-          <p class="mt-1.5 text-xs text-muted-foreground">Готовность — {{ RELEASE_SCOPE_NOTE }}.</p>
+          <p class="mt-1.5 text-xs text-muted-foreground">{{ t('Готовность —') }} {{ t(RELEASE_SCOPE_NOTE) }}.</p>
         </div>
-        <div><h3 class="font-medium">Вехи</h3>
-          <p v-if="!selectedMilestones.length" class="text-xs text-muted-foreground">Нет вех</p>
+        <div><h3 class="font-medium">{{ t('Вехи') }}</h3>
+          <p v-if="!selectedMilestones.length" class="text-xs text-muted-foreground">{{ t('Нет вех') }}</p>
           <Button
             v-for="m in selectedMilestones"
             :key="m.id"
@@ -477,26 +477,24 @@ function applyDate() {
             size="xs"
             class="mt-1 block h-auto w-full whitespace-normal border-0 p-0 text-left text-xs font-normal text-foreground"
             @click="emit('open-record', m.id)"
-          >{{ m.title }} · {{ m.percent }}% · {{ dayWithYear(m.dueAt) || 'Без срока' }}</Button>
+          >{{ m.title }} · {{ m.percent }}% · {{ dayWithYear(m.dueAt) || t('Без срока') }}</Button>
         </div>
-        <div><h3 class="font-medium">Зависимости</h3>
-          <p v-if="!dependencies.length" class="text-xs text-muted-foreground">Нет видимых зависимостей</p>
+        <div><h3 class="font-medium">{{ t('Зависимости') }}</h3>
+          <p v-if="!dependencies.length" class="text-xs text-muted-foreground">{{ t('Нет видимых зависимостей') }}</p>
           <p v-for="link in dependencies" :key="link.before + '-' + link.after" class="mt-1 text-xs">
-            <Button type="button" variant="link" size="xs" class="inline h-auto whitespace-normal border-0 p-0 text-left text-xs font-normal text-foreground underline" @click="emit('open-record', link.before)">{{ link.source }}</Button>
-            блокирует
-            <Button type="button" variant="link" size="xs" class="inline h-auto whitespace-normal border-0 p-0 text-left text-xs font-normal text-foreground underline" @click="emit('open-record', link.after)">{{ link.target }}</Button>
+            <Button type="button" variant="link" size="xs" class="inline h-auto whitespace-normal border-0 p-0 text-left text-xs font-normal text-foreground underline" @click="emit('open-record', link.before)">{{ link.source }}</Button> {{ t('блокирует') }} <Button type="button" variant="link" size="xs" class="inline h-auto whitespace-normal border-0 p-0 text-left text-xs font-normal text-foreground underline" @click="emit('open-record', link.after)">{{ link.target }}</Button>
           </p>
         </div>
-        <div><h3 class="font-medium">Ёмкость команды на неделю</h3>
-          <p v-if="teamLoading" role="status">Загрузка…</p>
+        <div><h3 class="font-medium">{{ t('Ёмкость команды на неделю') }}</h3>
+          <p v-if="teamLoading" role="status">{{ t('Загрузка…') }}</p>
           <p v-else-if="teamError" role="alert" class="text-destructive">{{ teamError }}</p>
-          <p v-else-if="!team.length" class="text-xs text-muted-foreground">Нет сотрудников с открытыми задачами</p>
+          <p v-else-if="!team.length" class="text-xs text-muted-foreground">{{ t('Нет сотрудников с открытыми задачами') }}</p>
           <div v-for="u in team" :key="u.userId" class="mt-1.5 flex items-center justify-between gap-2 text-xs">
             <span class="flex min-w-0 items-center gap-1.5">
               <PersonAvatar :name="u.name" class="size-5 shrink-0 text-[10px]" aria-hidden="true" />
               <span class="truncate">{{ u.name }}</span>
             </span>
-            <span class="shrink-0 tabular-nums" :class="u.overloaded ? 'text-destructive' : ''">{{ u.workloadUnits }} / {{ u.capacityUnits }} {{ u.capacity.mode === 'hours' ? 'ч' : 'зад.' }}</span>
+            <span class="shrink-0 tabular-nums" :class="u.overloaded ? 'text-destructive' : ''">{{ u.workloadUnits }} / {{ u.capacityUnits }} {{ u.capacity.mode === 'hours' ? t('ч') : t('зад.') }}</span>
           </div>
         </div>
       </aside>

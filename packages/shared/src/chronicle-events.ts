@@ -6,6 +6,8 @@
 // странице. Держим таблицу здесь, чтобы SQL и панель фильтров понимали
 // одни и те же ключи.
 
+import { i18n, t, type Locale } from './i18n/core.js';
+
 /** Имена значков ДС (@/components/icons), используемые группами (резолвятся в компоненте). */
 export type ChronicleEventIcon =
   | 'MessageSquare'
@@ -29,22 +31,36 @@ export interface ChronicleEventGroup {
 
 /** Группы типов событий. Порядок = порядок в панели фильтров. */
 export const CHRONICLE_EVENT_GROUPS: readonly ChronicleEventGroup[] = [
-  { key: 'comment', label: 'Комментарии', icon: 'MessageSquare', types: ['comment'] },
+  { key: 'comment', label: i18n('Комментарии'), icon: 'MessageSquare', types: ['comment'] },
   // Исторически статус писался двумя разными типами — обе формы в одной группе.
-  { key: 'status_change', label: 'Статусы', icon: 'GitBranch', types: ['status_change', 'status_changed'] },
-  { key: 'message', label: 'Сообщения', icon: 'Send', types: ['message'] },
-  { key: 'email', label: 'Письма', icon: 'Mail', types: ['email'] },
-  { key: 'call', label: 'Звонки', icon: 'Phone', types: ['call'] },
-  { key: 'field_change', label: 'Изменения полей', icon: 'PencilLine', types: ['field_change'] },
+  { key: 'status_change', label: i18n('Статусы'), icon: 'GitBranch', types: ['status_change', 'status_changed'] },
+  { key: 'message', label: i18n('Сообщения'), icon: 'Send', types: ['message'] },
+  { key: 'email', label: i18n('Письма'), icon: 'Mail', types: ['email'] },
+  { key: 'call', label: i18n('Звонки'), icon: 'Phone', types: ['call'] },
+  { key: 'field_change', label: i18n('Изменения полей'), icon: 'PencilLine', types: ['field_change'] },
   // Метки данных пишутся типом data_tag: без своей группы такие события
   // выпадали из ленты при любом выбранном чипе и показывались сырым словом.
-  { key: 'data_tag', label: 'Метки данных', icon: 'Tag', types: ['data_tag'] },
-  { key: 'system', label: 'Системные', icon: 'Cog', types: ['system'] },
+  { key: 'data_tag', label: i18n('Метки данных'), icon: 'Tag', types: ['data_tag'] },
+  { key: 'system', label: i18n('Системные'), icon: 'Cog', types: ['system'] },
 ] as const;
 
 const GROUP_BY_KEY: ReadonlyMap<string, ChronicleEventGroup> = new Map(
   CHRONICLE_EVENT_GROUPS.map((g) => [g.key, g] as const),
 );
+
+/** Локализованная подпись группы событий хроники по ключу. */
+export function chronicleGroupLabel(key: string, locale?: Locale): string {
+  const group = GROUP_BY_KEY.get(key);
+  return group ? t(group.label, undefined, locale) : key;
+}
+
+/** Группы событий хроники с локализованными подписями. */
+export function getLocalizedChronicleGroups(locale?: Locale): ChronicleEventGroup[] {
+  return CHRONICLE_EVENT_GROUPS.map((g) => ({
+    ...g,
+    label: t(g.label, undefined, locale),
+  }));
+}
 
 /**
  * Развернуть ключи групп в значения record_actions.type для SQL-фильтра.

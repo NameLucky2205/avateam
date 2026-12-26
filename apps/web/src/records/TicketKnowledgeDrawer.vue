@@ -20,6 +20,7 @@ import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/sonner';
+import { t } from '@/i18n';
 
 const props = withDefaults(defineProps<{
   ticketId?: number | null;
@@ -105,7 +106,7 @@ async function loadInitialPages(): Promise<void> {
     const pages = await api.boards.wikiPages('helpdesk');
     allPages.value = pages.filter((p) => p.kind === 'page' && !p.archivedAt);
   } catch (e) {
-    listError.value = e instanceof Error ? e.message : 'Не удалось загрузить базу знаний';
+    listError.value = e instanceof Error ? e.message : t('Не удалось загрузить базу знаний');
   } finally {
     listLoading.value = false;
   }
@@ -130,7 +131,7 @@ async function runSearch(term: string): Promise<void> {
     hits.value = found.filter((item) => item.kind === 'page');
   } catch (e) {
     if (seq !== searchSeq) return;
-    searchError.value = e instanceof Error ? e.message : 'Не удалось выполнить поиск по базе знаний';
+    searchError.value = e instanceof Error ? e.message : t('Не удалось выполнить поиск по базе знаний');
   } finally {
     if (seq === searchSeq) searchLoading.value = false;
   }
@@ -164,11 +165,11 @@ watch(
 );
 
 const MATCHED_IN_LABELS: Readonly<Record<string, string>> = {
-  title: 'Совпадение в заголовке',
-  text: 'Совпадение в тексте',
-  body: 'Совпадение в тексте',
-  content: 'Совпадение в тексте',
-  tags: 'Совпадение в тегах',
+  title: t('Совпадение в заголовке'),
+  text: t('Совпадение в тексте'),
+  body: t('Совпадение в тексте'),
+  content: t('Совпадение в тексте'),
+  tags: t('Совпадение в тегах'),
 };
 
 function formatMatchedIn(raw: string | null | undefined): string | undefined {
@@ -224,7 +225,7 @@ async function openPreview(id: number, title: string): Promise<void> {
     preview.value = { id: page.id, title: page.title, text: extractPlainText(page) };
   } catch (e) {
     if (seq !== previewSeq) return;
-    previewError.value = e instanceof Error ? e.message : 'Не удалось открыть статью';
+    previewError.value = e instanceof Error ? e.message : t('Не удалось открыть статью');
   } finally {
     if (seq === previewSeq) previewLoading.value = false;
   }
@@ -250,7 +251,7 @@ async function insertQuote(id: number, _title: string): Promise<void> {
     logEventSafe(id, 'insert_quote');
     emit('insert', { id: page.id, title: page.title, text: extractPlainText(page), mode: 'quote' });
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось загрузить текст статьи');
+    toast.error(e instanceof Error ? e.message : t('Не удалось загрузить текст статьи'));
   } finally {
     if (insertingKey.value === key) insertingKey.value = null;
   }
@@ -270,7 +271,7 @@ function openRequestForm(): void {
 async function submitArticleRequest(): Promise<void> {
   const topic = requestTopic.value.trim();
   if (topic.length < 3) {
-    requestError.value = 'Укажите тему статьи (от 3 символов)';
+    requestError.value = t('Укажите тему статьи (от 3 символов)');
     return;
   }
   if (requestBusy.value || typeof kbApi?.createArticleRequest !== 'function') return;
@@ -283,12 +284,12 @@ async function submitArticleRequest(): Promise<void> {
       ticketId: props.ticketId ?? null,
       space: 'helpdesk',
     });
-    toast.success('Запрос на статью отправлен редакторам базы знаний');
+    toast.success(t('Запрос на статью отправлен редакторам базы знаний'));
     requestOpen.value = false;
     requestTopic.value = '';
     requestDetails.value = '';
   } catch (e) {
-    requestError.value = e instanceof Error ? e.message : 'Не удалось отправить запрос на статью';
+    requestError.value = e instanceof Error ? e.message : t('Не удалось отправить запрос на статью');
   } finally {
     requestBusy.value = false;
   }
@@ -310,21 +311,21 @@ onBeforeUnmount(() => {
   <aside
     class="flex min-h-0 w-full shrink-0 flex-col border-t border-border bg-card max-md:max-h-[45%] md:absolute md:inset-y-0 md:right-0 md:z-[var(--z-sticky-corner)] md:w-[320px] md:border-l md:border-t-0 md:shadow-xl xl:w-[340px] 2xl:static 2xl:z-auto 2xl:shadow-none"
     role="complementary"
-    aria-label="База знаний"
+    :aria-label="t('База знаний')"
     data-test="ticket-kb-drawer"
   >
     <header class="flex shrink-0 items-center justify-between gap-2 border-b border-border px-3 py-2">
       <div class="flex min-w-0 items-center gap-1.5">
         <BookOpen class="size-4 shrink-0 text-primary" aria-hidden="true" />
-        <h3 class="truncate text-sm font-semibold text-foreground">Статьи поддержки</h3>
+        <h3 class="truncate text-sm font-semibold text-foreground">{{ t('Статьи поддержки') }}</h3>
       </div>
       <Button
         type="button"
         variant="ghost"
         size="icon-xs"
         class="shrink-0 text-muted-foreground hover:text-foreground"
-        aria-label="Закрыть базу знаний"
-        title="Закрыть базу знаний"
+        :aria-label="t('Закрыть базу знаний')"
+        :title="t('Закрыть базу знаний')"
         data-test="ticket-kb-close"
         @click="emit('close')"
       >
@@ -339,8 +340,8 @@ onBeforeUnmount(() => {
           v-model="query"
           type="search"
           class="h-8 pl-8 text-xs"
-          placeholder="Поиск статей базы знаний…"
-          aria-label="Поиск по базе знаний"
+          :placeholder="t('Поиск статей базы знаний…')"
+          :aria-label="t('Поиск по базе знаний')"
           data-test="ticket-kb-search"
         />
       </div>
@@ -356,9 +357,8 @@ onBeforeUnmount(() => {
           class="gap-1 px-1.5 text-xs font-normal text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
           @click="preview = null; previewError = ''"
         >
-          <ArrowLeft class="size-3.5" aria-hidden="true" /> К списку
-        </Button>
-        <ButtonGroup :attached="false" aria-label="Вставить из статьи" class="gap-1">
+          <ArrowLeft class="size-3.5" aria-hidden="true" /> {{ t('К списку') }} </Button>
+        <ButtonGroup :attached="false" :aria-label="t('Вставить из статьи')" class="gap-1">
           <Button
             type="button"
             variant="outline"
@@ -368,8 +368,7 @@ onBeforeUnmount(() => {
             data-test="ticket-kb-preview-insert-link"
             @click="insertLink(preview.id, preview.title)"
           >
-            <Link2 class="size-3.5" aria-hidden="true" /> Ссылку
-          </Button>
+            <Link2 class="size-3.5" aria-hidden="true" /> {{ t('Ссылку') }} </Button>
           <Button
             type="button"
             variant="default"
@@ -379,18 +378,16 @@ onBeforeUnmount(() => {
             data-test="ticket-kb-preview-insert-quote"
             @click="insertQuote(preview.id, preview.title)"
           >
-            <Quote class="size-3.5" aria-hidden="true" /> Цитату
-          </Button>
+            <Quote class="size-3.5" aria-hidden="true" /> {{ t('Цитату') }} </Button>
         </ButtonGroup>
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto px-3 py-3 text-xs">
         <h4 class="text-sm font-semibold text-foreground">{{ preview.title }}</h4>
         <p v-if="previewLoading" role="status" class="mt-3 flex items-center gap-1.5 text-muted-foreground">
-          <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> Загружаем статью…
-        </p>
+          <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> {{ t('Загружаем статью…') }} </p>
         <p v-else-if="previewError" role="alert" class="mt-3 text-destructive">{{ previewError }}</p>
         <p v-else-if="preview.text" class="mt-2 whitespace-pre-wrap leading-relaxed text-foreground/90">{{ preview.text }}</p>
-        <p v-else class="mt-2 text-muted-foreground">В статье пока нет текстового содержимого.</p>
+        <p v-else class="mt-2 text-muted-foreground">{{ t('В статье пока нет текстового содержимого.') }}</p>
       </div>
     </div>
 
@@ -400,11 +397,10 @@ onBeforeUnmount(() => {
       <section v-if="!isSearching && (suggestionsLoading || suggestedItems.length)" class="space-y-1.5" data-test="ticket-kb-suggestions">
         <div class="flex items-center gap-1.5 px-1 text-xs font-semibold text-foreground">
           <Sparkles class="size-3.5 shrink-0 text-primary" aria-hidden="true" />
-          <span>Подходит к обращению</span>
+          <span>{{ t('Подходит к обращению') }}</span>
         </div>
         <div v-if="suggestionsLoading" role="status" class="flex items-center gap-2 px-2 py-2 text-xs text-muted-foreground">
-          <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> Подбираем статьи…
-        </div>
+          <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> {{ t('Подбираем статьи…') }} </div>
         <ul v-else class="space-y-1.5">
           <li
             v-for="item in suggestedItems"
@@ -431,8 +427,7 @@ onBeforeUnmount(() => {
                 :data-test="`ticket-kb-insert-link-${item.id}`"
                 @click="insertLink(item.id, item.title)"
               >
-                <Link2 class="size-3" aria-hidden="true" /> Вставить ссылку
-              </Button>
+                <Link2 class="size-3" aria-hidden="true" /> {{ t('Вставить ссылку') }} </Button>
               <Button
                 type="button"
                 variant="outline"
@@ -443,31 +438,29 @@ onBeforeUnmount(() => {
                 @click="insertQuote(item.id, item.title)"
               >
                 <Loader2 v-if="insertingKey === `quote:${item.id}`" class="size-3 animate-spin" aria-hidden="true" />
-                <Quote v-else class="size-3" aria-hidden="true" />
-                Вставить цитату
-              </Button>
+                <Quote v-else class="size-3" aria-hidden="true" /> {{ t('Вставить цитату') }} </Button>
             </div>
           </li>
         </ul>
       </section>
 
       <div v-if="searchLoading || (!isSearching && listLoading)" role="status" class="flex items-center gap-2 px-2 py-4 text-xs text-muted-foreground">
-        <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> {{ isSearching ? 'Ищем статьи…' : 'Загружаем статьи…' }}
+        <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> {{ isSearching ? t('Ищем статьи…') : t('Загружаем статьи…') }}
       </div>
       <Banner v-else-if="isSearching && searchError" tone="danger" class="p-2.5 text-xs">
         {{ searchError }}
         <template #actions>
-          <Button type="button" variant="outline" size="xs" @click="runSearch(query)">Повторить</Button>
+          <Button type="button" variant="outline" size="xs" @click="runSearch(query)">{{ t('Повторить') }}</Button>
         </template>
       </Banner>
       <Banner v-else-if="!isSearching && listError" tone="danger" class="p-2.5 text-xs">
         {{ listError }}
         <template #actions>
-          <Button type="button" variant="outline" size="xs" @click="loadInitialPages">Повторить</Button>
+          <Button type="button" variant="outline" size="xs" @click="loadInitialPages">{{ t('Повторить') }}</Button>
         </template>
       </Banner>
       <div v-else-if="!visibleItems.length && !suggestedItems.length" class="space-y-2 px-2 py-6 text-center text-xs text-muted-foreground">
-        <p>{{ isSearching ? 'По вашему запросу статей не найдено.' : 'В базе знаний пока нет статей.' }}</p>
+        <p>{{ isSearching ? t('По вашему запросу статей не найдено.') : t('В базе знаний пока нет статей.') }}</p>
         <Button
           v-if="!requestOpen"
           type="button"
@@ -477,11 +470,10 @@ onBeforeUnmount(() => {
           data-test="ticket-kb-empty-request"
           @click="openRequestForm"
         >
-          <MessageSquarePlus class="size-3.5" aria-hidden="true" /> Статьи нет — запросить
-        </Button>
+          <MessageSquarePlus class="size-3.5" aria-hidden="true" /> {{ t('Статьи нет — запросить') }} </Button>
       </div>
       <template v-else-if="visibleItems.length">
-        <p v-if="!isSearching && suggestedItems.length" class="px-1 text-xs font-medium text-muted-foreground">Все статьи поддержки</p>
+        <p v-if="!isSearching && suggestedItems.length" class="px-1 text-xs font-medium text-muted-foreground">{{ t('Все статьи поддержки') }}</p>
         <ul class="space-y-1.5" data-test="ticket-kb-list">
           <li
             v-for="item in visibleItems"
@@ -508,8 +500,7 @@ onBeforeUnmount(() => {
                 :data-test="`ticket-kb-insert-link-${item.id}`"
                 @click="insertLink(item.id, item.title)"
               >
-                <Link2 class="size-3" aria-hidden="true" /> Вставить ссылку
-              </Button>
+                <Link2 class="size-3" aria-hidden="true" /> {{ t('Вставить ссылку') }} </Button>
               <Button
                 type="button"
                 variant="outline"
@@ -520,9 +511,7 @@ onBeforeUnmount(() => {
                 @click="insertQuote(item.id, item.title)"
               >
                 <Loader2 v-if="insertingKey === `quote:${item.id}`" class="size-3 animate-spin" aria-hidden="true" />
-                <Quote v-else class="size-3" aria-hidden="true" />
-                Вставить цитату
-              </Button>
+                <Quote v-else class="size-3" aria-hidden="true" /> {{ t('Вставить цитату') }} </Button>
             </div>
           </li>
         </ul>
@@ -532,13 +521,13 @@ onBeforeUnmount(() => {
     <!-- Подвал: запрос отсутствующей статьи («Статьи нет — запросить») -->
     <footer class="shrink-0 border-t border-border bg-muted/20 p-2.5">
       <form v-if="requestOpen" class="space-y-2" data-test="ticket-kb-request-form" @submit.prevent="submitArticleRequest">
-        <p class="text-xs font-medium text-foreground">Запросить новую статью</p>
+        <p class="text-xs font-medium text-foreground">{{ t('Запросить новую статью') }}</p>
         <Input
           v-model="requestTopic"
           type="text"
           class="h-8 text-xs"
-          placeholder="Тема статьи…"
-          aria-label="Тема новой статьи"
+          :placeholder="t('Тема статьи…')"
+          :aria-label="t('Тема новой статьи')"
           data-test="ticket-kb-request-topic"
           :disabled="requestBusy"
         />
@@ -546,8 +535,8 @@ onBeforeUnmount(() => {
           v-model="requestDetails"
           rows="2"
           class="w-full resize-none rounded-md border border-input bg-background px-2.5 py-1.5 text-xs text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
-          placeholder="Что нужно описать в статье (необязательно)…"
-          aria-label="Подробности запроса статьи"
+          :placeholder="t('Что нужно описать в статье (необязательно)…')"
+          :aria-label="t('Подробности запроса статьи')"
           data-test="ticket-kb-request-details"
           :disabled="requestBusy"
         ></textarea>
@@ -560,9 +549,7 @@ onBeforeUnmount(() => {
             class="h-7 text-xs"
             :disabled="requestBusy"
             @click="requestOpen = false; requestError = ''"
-          >
-            Отмена
-          </Button>
+          > {{ t('Отмена') }} </Button>
           <Button
             type="submit"
             variant="default"
@@ -570,9 +557,7 @@ onBeforeUnmount(() => {
             :disabled="requestBusy || requestTopic.trim().length < 3"
             data-test="ticket-kb-request-submit"
           >
-            <Loader2 v-if="requestBusy" class="size-3 animate-spin" aria-hidden="true" />
-            Отправить
-          </Button>
+            <Loader2 v-if="requestBusy" class="size-3 animate-spin" aria-hidden="true" /> {{ t('Отправить') }} </Button>
         </div>
       </form>
       <Button
@@ -584,9 +569,7 @@ onBeforeUnmount(() => {
         data-test="ticket-kb-request-toggle"
         @click="openRequestForm"
       >
-        <MessageSquarePlus class="size-3.5 shrink-0" aria-hidden="true" />
-        Статьи нет — запросить
-      </Button>
+        <MessageSquarePlus class="size-3.5 shrink-0" aria-hidden="true" /> {{ t('Статьи нет — запросить') }} </Button>
     </footer>
   </aside>
 </template>

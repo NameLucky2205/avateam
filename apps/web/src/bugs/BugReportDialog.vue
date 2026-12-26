@@ -30,6 +30,7 @@ import { Check, Copy, ImageOff, Loader2, Paperclip, Plus, Square, Trash2, Video,
 import { isImage, pickPastedFiles } from '../dev/paste-files';
 import BugFiles from './BugFiles.vue';
 import BugThread from './BugThread.vue';
+import { t as tr, intlLocale } from '@/i18n';
 
 const props = defineProps<{
   screenshot: string | null;
@@ -49,9 +50,9 @@ const MAX_FILES = 10;
 
 const tab = ref<'new' | 'mine' | 'external'>('new');
 const tabOptions = computed<SegmentedOption<'new' | 'mine' | 'external'>[]>(() => [
-  { value: 'new', label: 'Новый репорт' },
-  { value: 'mine', label: 'Мои репорты' },
-  ...(currentUser.value?.isStaff ? [{ value: 'external' as const, label: 'Внешние стенды', testId: 'bug-external-tab' }] : []),
+  { value: 'new', label: tr('Новый репорт') },
+  { value: 'mine', label: tr('Мои репорты') },
+  ...(currentUser.value?.isStaff ? [{ value: 'external' as const, label: tr('Внешние стенды'), testId: 'bug-external-tab' }] : []),
 ]);
 const description = ref('');
 const sending = ref(false);
@@ -103,7 +104,7 @@ async function toggleScreenRecording(): Promise<void> {
     if (res) {
       clearRecordedVideo();
       recordedVideo.value = { file: res.file, url: URL.createObjectURL(res.file), durationSec: res.durationSec };
-      toast.success(`Запись сохранена (${formatTimer(res.durationSec)})`);
+      toast.success(tr('Запись сохранена ({v0})', { v0: formatTimer(res.durationSec) }));
     }
     return;
   }
@@ -119,7 +120,7 @@ async function toggleScreenRecording(): Promise<void> {
         if (res) {
           clearRecordedVideo();
           recordedVideo.value = { file: res.file, url: URL.createObjectURL(res.file), durationSec: res.durationSec };
-          toast.success(`Запись экрана завершена (${formatTimer(res.durationSec)})`);
+          toast.success(tr('Запись экрана завершена ({v0})', { v0: formatTimer(res.durationSec) }));
         }
       },
     });
@@ -127,7 +128,7 @@ async function toggleScreenRecording(): Promise<void> {
   } catch (e) {
     recordingActive.value = false;
     recorderSession = null;
-    toast.error(e instanceof Error ? e.message : 'Не удалось начать запись экрана');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось начать запись экрана'));
   }
 }
 
@@ -143,7 +144,7 @@ async function reviewScreenshot(): Promise<boolean> {
     const match = /^data:image\/(jpeg|png);base64,/i.exec(data);
     if (!match) throw new Error();
     const bytes = Uint8Array.from(atob(data.slice(match[0].length)), c => c.charCodeAt(0));
-    const input = new File([bytes], 'снимок.jpg', { type: 'image/' + match[1] });
+    const input = new File([bytes], tr('снимок.jpg'), { type: 'image/' + match[1] });
     const output = await prepareFile(input, 'report');
     if (!output || generation !== captureGeneration || !attachScreenshot.value) return false;
     const result = await new Promise<string>((resolve, reject) => {
@@ -155,7 +156,7 @@ async function reviewScreenshot(): Promise<boolean> {
     if (generation !== captureGeneration || !attachScreenshot.value) return false;
     if (result.length > 4_000_000) {
       screenshotFailed.value = true;
-      toast.error('Снимок слишком большой. Отключите его или добавьте отдельным файлом.');
+      toast.error(tr('Снимок слишком большой. Отключите его или добавьте отдельным файлом.'));
       return false;
     }
     editedScreenshot.value = result;
@@ -164,7 +165,7 @@ async function reviewScreenshot(): Promise<boolean> {
   } catch {
     if (generation !== captureGeneration) return false;
     screenshotFailed.value = true;
-    toast.error('Не удалось подготовить снимок. Он не отправлен.');
+    toast.error(tr('Не удалось подготовить снимок. Он не отправлен.'));
     return false;
   } finally {
     if (generation === captureGeneration) preparingScreenshot.value = false;
@@ -193,26 +194,26 @@ async function take(files: readonly File[]): Promise<void> {
   if (markup.value || sending.value || !open.value) return;
   const generation = captureGeneration;
   const { accepted, tooBig } = pickPastedFiles([...files], MAX_FILE_BYTES);
-  for (const name of tooBig) toast.error(`«${name}» больше ${MAX_FILE_MB} МБ — такой файл сервер не примет`);
+  for (const name of tooBig) toast.error(tr('«{v0}» больше {v1} МБ — такой файл сервер не примет', { v0: name, v1: MAX_FILE_MB }));
   if (accepted.length === 0) return;
 
   // Больше десяти вложений репорт не держит: скажем об этом сразу, а не после
   // отправки — иначе лишние файлы просто не доедут и человек не поймёт почему.
   const free = Math.max(0, MAX_FILES - pending.value.length);
   if (free === 0) {
-    toast.error(`Больше ${MAX_FILES} файлов к репорту приложить нельзя`);
+    toast.error(tr('Больше {v0} файлов к репорту приложить нельзя', { v0: MAX_FILES }));
     return;
   }
   const batch = accepted.slice(0, free);
   if (batch.length < accepted.length) {
-    toast.warning(`Возьмём ${batch.length} из ${accepted.length}: предел — ${MAX_FILES} файлов`);
+    toast.warning(tr('Возьмём {v0} из {v1}: предел — {v2} файлов', { v0: batch.length, v1: accepted.length, v2: MAX_FILES }));
   }
 
   for (const item of batch) {
     const file = await prepareFile(item.file);
     if (generation !== captureGeneration || !open.value || sending.value) return;
     if (!file) continue;
-    if (file.size > MAX_FILE_BYTES) { toast.error('Обработанный снимок больше 25 МБ. Уменьшите его.'); continue; }
+    if (file.size > MAX_FILE_BYTES) { toast.error(tr('Обработанный снимок больше 25 МБ. Уменьшите его.')); continue; }
     if (pending.value.length >= MAX_FILES) return;
     pending.value.push({ key: nextKey++, file, name: file.name, preview: isImage(file) ? URL.createObjectURL(file) : null });
   }
@@ -255,11 +256,11 @@ function pickFiles(): void {
 async function submit(): Promise<void> {
   if (submitBlocked.value) return;
   if (!description.value.trim()) {
-    toast.error('Опишите, что пошло не так — без этого баг не воспроизвести');
+    toast.error(tr('Опишите, что пошло не так — без этого баг не воспроизвести'));
     return;
   }
   if (taskEnabled.value && (!steps.value.trim() || !expected.value.trim() || !dueAt.value)) {
-    toast.error('Для задачи укажите шаги, ожидаемый результат и срок');
+    toast.error(tr('Для задачи укажите шаги, ожидаемый результат и срок'));
     return;
   }
   sending.value = true;
@@ -298,12 +299,12 @@ async function submit(): Promise<void> {
       }
     }
     if (failed.length > 0) {
-      toast.error(`Репорт отправлен, но не приложилось: ${failed.join(', ')}`, {
-        description: 'Откройте «Мои репорты» и приложите файл ещё раз.',
+      toast.error(tr('Репорт отправлен, но не приложилось: {v0}', { v0: failed.join(', ') }), {
+        description: tr('Откройте «Мои репорты» и приложите файл ещё раз.'),
       });
     } else {
-      toast.success(taskId ? `Создана задача AVA-${taskId} во «Входящих»` : 'Репорт отправлен', {
-        description: 'Ответственный получил уведомление. Ответы по репорту придут сюда же, в «Мои репорты».',
+      toast.success(taskId ? tr('Создана задача AVA-{v0} во «Входящих»', { v0: taskId }) : tr('Репорт отправлен'), {
+        description: tr('Ответственный получил уведомление. Ответы по репорту придут сюда же, в «Мои репорты».'),
       });
     }
 
@@ -315,7 +316,7 @@ async function submit(): Promise<void> {
     clearPending();
     open.value = false;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось отправить репорт');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось отправить репорт'));
   } finally {
     sending.value = false;
   }
@@ -338,7 +339,7 @@ async function loadMine(): Promise<void> {
     // Открываем последний: чаще всего человек пришёл сюда за ответом по нему.
     if (openedId.value == null) openedId.value = mine.value[0]?.id ?? null;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось загрузить ваши репорты');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось загрузить ваши репорты'));
   } finally {
     mineLoading.value = false;
   }
@@ -360,7 +361,7 @@ async function loadCaptureTokens(): Promise<void> {
     const res = await api.bugCaptureTokens();
     captureTokens.value = res.items;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось загрузить токены');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось загрузить токены'));
   } finally {
     tokensLoading.value = false;
   }
@@ -381,9 +382,9 @@ async function handleCreateToken(): Promise<void> {
     captureTokens.value = [res.item, ...captureTokens.value];
     tokenName.value = '';
     tokenOriginsText.value = '';
-    toast.success('Токен создан — скопируйте его сейчас, повторно он не показывается');
+    toast.success(tr('Токен создан — скопируйте его сейчас, повторно он не показывается'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось создать токен');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось создать токен'));
   } finally {
     tokenCreating.value = false;
   }
@@ -394,9 +395,9 @@ async function copyCreatedToken(): Promise<void> {
   try {
     await navigator.clipboard?.writeText(createdTokenPlain.value);
     tokenCopied.value = true;
-    toast.success('Токен скопирован');
+    toast.success(tr('Токен скопирован'));
   } catch {
-    toast.error('Не удалось скопировать токен');
+    toast.error(tr('Не удалось скопировать токен'));
   }
 }
 
@@ -405,9 +406,9 @@ async function handleRevokeToken(id: number): Promise<void> {
   try {
     await api.revokeBugCaptureToken(id);
     captureTokens.value = captureTokens.value.map((t) => (t.id === id ? { ...t, revokedAt: new Date().toISOString() } : t));
-    toast.success('Токен отозван');
+    toast.success(tr('Токен отозван'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось отозвать токен');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось отозвать токен'));
   }
 }
 
@@ -439,7 +440,7 @@ watch(open, (isOpen) => {
 });
 
 function fmtDate(iso: string): string {
-  return new Date(iso).toLocaleString('ru-RU', {
+  return new Date(iso).toLocaleString(intlLocale(), {
     day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
   });
 }
@@ -450,21 +451,14 @@ function fmtDate(iso: string): string {
     <DialogContent class="w-[min(52rem,calc(100vw-2rem))] max-w-none" data-bug-ignore>
       <DialogHeader>
         <DialogTitle class="flex items-center gap-2.5">
-          <GlassIcon name="bug" :size="24" /> Сообщить о проблеме
-        </DialogTitle>
+          <GlassIcon name="bug" :size="24" /> {{ tr('Сообщить о проблеме') }} </DialogTitle>
         <!-- Обещание снимка даётся, только когда снимок есть: раньше окно
              утверждало «скриншот сделан автоматически» и тут же сообщало, что
              снимок не получился. -->
         <DialogDescription>
           <template v-if="tab === 'new'">
-            <template v-if="screenshotPreview">Скриншот экрана сделан автоматически. </template>
-            Опишите, что вы делали и что пошло не так — репорт с технической
-            диагностикой уйдёт ответственному.
-          </template>
-          <template v-else>
-            Отправленные репорты и ответы по ним. Здесь же можно дослать снимок
-            или файл.
-          </template>
+            <template v-if="screenshotPreview">{{ tr('Скриншот экрана сделан автоматически.') }} </template> {{ tr('Опишите, что вы делали и что пошло не так — репорт с технической диагностикой уйдёт ответственному.') }} </template>
+          <template v-else> {{ tr('Отправленные репорты и ответы по ним. Здесь же можно дослать снимок или файл.') }} </template>
         </DialogDescription>
       </DialogHeader>
 
@@ -474,7 +468,7 @@ function fmtDate(iso: string): string {
           :options="tabOptions"
           mode="tab"
           size="default"
-          aria-label="Разделы окна багрепорта"
+          :aria-label="tr('Разделы окна багрепорта')"
         />
       </div>
 
@@ -485,23 +479,17 @@ function fmtDate(iso: string): string {
           <img
             v-if="screenshotPreview"
             :src="screenshotPreview"
-            alt="Автоматический скриншот экрана"
+            :alt="tr('Автоматический скриншот экрана')"
             class="max-h-56 w-full object-contain"
           />
           <div v-else class="flex items-center gap-2 px-3 py-6 text-sm text-muted-foreground">
-            <ImageOff class="size-4 shrink-0" />
-            Репорт уйдёт без снимка, с текстом и технической диагностикой.
-          </div>
+            <ImageOff class="size-4 shrink-0" /> {{ tr('Репорт уйдёт без снимка, с текстом и технической диагностикой.') }} </div>
         </div>
 
         <ImageMarkupDialog v-if="markup" v-bind="markup" @finish="finishMarkup" />
-        <Banner v-if="screenshotFailed && attachScreenshot" tone="danger">
-          Последние пометки не сохранились. Повторите правки или отключите снимок.
-        </Banner>
+        <Banner v-if="screenshotFailed && attachScreenshot" tone="danger"> {{ tr('Последние пометки не сохранились. Повторите правки или отключите снимок.') }} </Banner>
         <div class="flex flex-wrap items-center gap-2">
-          <Button v-if="screenshotPreview" type="button" variant="outline" size="sm" :disabled="sending || preparingScreenshot" @click="reviewScreenshot">
-            Пометки и скрытие данных
-          </Button>
+          <Button v-if="screenshotPreview" type="button" variant="outline" size="sm" :disabled="sending || preparingScreenshot" @click="reviewScreenshot"> {{ tr('Пометки и скрытие данных') }} </Button>
           <Button
             type="button"
             :variant="recordingActive ? 'destructive' : 'outline'"
@@ -512,8 +500,8 @@ function fmtDate(iso: string): string {
           >
             <Square v-if="recordingActive" class="size-3.5" />
             <Video v-else class="size-3.5" />
-            <template v-if="recordingActive">Остановить ({{ formatTimer(recordingSec) }} / 02:00)</template>
-            <template v-else>{{ recordedVideo ? 'Перезаписать экран' : 'Запись экрана (до 2 мин)' }}</template>
+            <template v-if="recordingActive">{{ tr('Остановить (') }}{{ formatTimer(recordingSec) }} / 02:00)</template>
+            <template v-else>{{ recordedVideo ? tr('Перезаписать экран') : tr('Запись экрана (до 2 мин)') }}</template>
           </Button>
           <Button
             v-if="recordedVideo && !recordingActive"
@@ -521,28 +509,22 @@ function fmtDate(iso: string): string {
             variant="destructive-soft"
             size="sm"
             :disabled="sending"
-            aria-label="Удалить запись экрана"
+            :aria-label="tr('Удалить запись экрана')"
             @click="clearRecordedVideo"
           >
-            <Trash2 class="size-3.5" /> Убрать запись
-          </Button>
+            <Trash2 class="size-3.5" /> {{ tr('Убрать запись') }} </Button>
         </div>
         <div
           v-if="recordedVideo"
           class="overflow-hidden rounded-lg border border-border bg-muted/30 p-2"
           data-test="bug-video-preview"
         >
-          <p class="mb-1 text-xs text-muted-foreground">
-            Запись экрана · {{ formatTimer(recordedVideo.durationSec) }} · приложится к репорту и задаче в «Разборе»
-          </p>
+          <p class="mb-1 text-xs text-muted-foreground"> {{ tr('Запись экрана ·') }} {{ formatTimer(recordedVideo.durationSec) }} {{ tr('· приложится к репорту и задаче в «Разборе»') }} </p>
           <video :src="recordedVideo.url" controls class="max-h-48 w-full rounded bg-background" />
         </div>
         <label v-if="screenshot" class="flex items-center gap-2 text-sm">
-          <input v-model="attachScreenshot" type="checkbox" :disabled="sending || preparingScreenshot" /> Приложить снимок экрана
-        </label>
-        <p class="text-xs text-muted-foreground">
-          В репорт войдут сведения о браузере, последние ошибки и статистика запросов к API за две минуты.
-        </p>
+          <input v-model="attachScreenshot" type="checkbox" :disabled="sending || preparingScreenshot" /> {{ tr('Приложить снимок экрана') }} </label>
+        <p class="text-xs text-muted-foreground"> {{ tr('В репорт войдут сведения о браузере, последние ошибки и статистика запросов к API за две минуты.') }} </p>
 
         <!-- Вставку и перетаскивание ловим на всей форме: файл кладут, не
              целясь в поле ввода. -->
@@ -554,29 +536,24 @@ function fmtDate(iso: string): string {
           @dragleave="dragOver = false"
           @drop.prevent="onDrop"
         >
-          <label for="bug-desc" class="text-sm font-medium">Что произошло?</label>
+          <label for="bug-desc" class="text-sm font-medium">{{ tr('Что произошло?') }}</label>
           <Textarea
             id="bug-desc"
             v-model="description"
             :rows="4"
-            placeholder="Например: открыл почту, нажал на письмо — справа осталась белая пустота. Окно развёрнуто на весь экран."
+            :placeholder="tr('Например: открыл почту, нажал на письмо — справа осталась белая пустота. Окно развёрнуто на весь экран.')"
             autofocus
           />
 
           <label v-if="currentUser?.isStaff && sectionOpen('dev')" class="flex items-center gap-2 py-1 text-sm">
-            <input v-model="sendToIntake" type="checkbox" :disabled="sending" />
-            Создать задачу «Баг» во «Входящих» разработки
-          </label>
+            <input v-model="sendToIntake" type="checkbox" :disabled="sending" /> {{ tr('Создать задачу «Баг» во «Входящих» разработки') }} </label>
           <div v-if="taskEnabled" class="grid gap-2 rounded-md border p-3 text-sm">
-            <p class="text-xs text-muted-foreground">
-              Описание, шаги, ожидаемый результат, снимок и запись экрана попадут в задачу во «Входящих».
-              Исполнителем станет ответственный за баги.
-            </p>
-            <label for="bug-steps">Шаги воспроизведения</label>
+            <p class="text-xs text-muted-foreground"> {{ tr('Описание, шаги, ожидаемый результат, снимок и запись экрана попадут в задачу во «Входящих». Исполнителем станет ответственный за баги.') }} </p>
+            <label for="bug-steps">{{ tr('Шаги воспроизведения') }}</label>
             <Textarea id="bug-steps" v-model="steps" :rows="2" :maxlength="10000" :disabled="sending" />
-            <label for="bug-expected">Ожидаемый результат</label>
+            <label for="bug-expected">{{ tr('Ожидаемый результат') }}</label>
             <Textarea id="bug-expected" v-model="expected" :rows="2" :maxlength="10000" :disabled="sending" />
-            <label for="bug-due">Срок задачи</label>
+            <label for="bug-due">{{ tr('Срок задачи') }}</label>
             <input id="bug-due" v-model="dueAt" type="date" class="w-full rounded-md border bg-background p-2" :disabled="sending" />
           </div>
           <!-- Что уйдёт вместе с репортом. Автоснимок один, а этих — сколько нужно. -->
@@ -589,11 +566,8 @@ function fmtDate(iso: string): string {
               :disabled="pending.length >= MAX_FILES"
               @click="pickFiles"
             >
-              <Plus class="size-3.5" /> Приложить снимки или файлы
-            </Button>
-            <span class="text-[11px] text-muted-foreground">
-              можно вставить из буфера или перетащить сюда · до {{ MAX_FILES }} файлов, каждый до {{ MAX_FILE_MB }} МБ
-              <template v-if="pending.length"> · выбрано {{ pending.length }}</template>
+              <Plus class="size-3.5" /> {{ tr('Приложить снимки или файлы') }} </Button>
+            <span class="text-[11px] text-muted-foreground"> {{ tr('можно вставить из буфера или перетащить сюда · до') }} {{ MAX_FILES }} {{ tr('файлов, каждый до') }} {{ MAX_FILE_MB }} {{ tr('МБ') }} <template v-if="pending.length"> {{ tr('· выбрано') }} {{ pending.length }}</template>
             </span>
           </div>
 
@@ -611,7 +585,7 @@ function fmtDate(iso: string): string {
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 shrink-0 text-muted-foreground hover:bg-background hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                :aria-label="`Убрать ${p.name}`"
+                :aria-label="tr('Убрать {v0}', { v0: p.name })"
                 @click="dropPending(p.key)"
               >
                 <X class="size-3.5" />
@@ -619,27 +593,22 @@ function fmtDate(iso: string): string {
             </li>
           </ul>
 
-          <p class="text-xs text-muted-foreground">
-            Вместе с репортом уйдут: версия сборки, размер окна, открытый раздел и
-            последние ошибки консоли браузера. Пароли и куки не отправляются.
-          </p>
+          <p class="text-xs text-muted-foreground"> {{ tr('Вместе с репортом уйдут: версия сборки, размер окна, открытый раздел и последние ошибки консоли браузера. Пароли и куки не отправляются.') }} </p>
         </div>
 
         <div class="flex justify-end gap-2">
-          <Button type="button" variant="outline" size="default" :disabled="sending" @click="open = false">Отмена</Button>
+          <Button type="button" variant="outline" size="default" :disabled="sending" @click="open = false">{{ tr('Отмена') }}</Button>
           <Button type="button" variant="default" size="default" :disabled="submitBlocked" @click="submit">
             <Loader2 v-if="sending" class="size-4 animate-spin" />
-            {{ sending ? 'Отправляем…' : 'Отправить репорт' }}
+            {{ sending ? tr('Отправляем…') : tr('Отправить репорт') }}
           </Button>
         </div>
       </template>
 
       <!-- ─── мои репорты ─── -->
       <template v-else-if="tab === 'mine'">
-        <p v-if="mineLoading" class="py-6 text-center text-sm text-muted-foreground">Загрузка…</p>
-        <p v-else-if="mine.length === 0" class="py-6 text-center text-sm text-muted-foreground">
-          Вы ещё не отправляли репортов.
-        </p>
+        <p v-if="mineLoading" class="py-6 text-center text-sm text-muted-foreground">{{ tr('Загрузка…') }}</p>
+        <p v-else-if="mine.length === 0" class="py-6 text-center text-sm text-muted-foreground"> {{ tr('Вы ещё не отправляли репортов.') }} </p>
         <div v-else class="grid max-h-[70vh] gap-3 sm:grid-cols-[14rem_minmax(0,1fr)]">
           <ul class="min-h-0 overflow-y-auto pr-1">
             <li v-for="r in mine" :key="r.id">
@@ -660,9 +629,9 @@ function fmtDate(iso: string): string {
                     :class="r.status === 'open'
                       ? 'bg-status-warning-bg text-status-warning-fg'
                       : 'bg-status-success-bg text-status-success-fg'"
-                  >{{ r.status === 'open' ? 'в работе' : 'решён' }}</span>
+                  >{{ r.status === 'open' ? tr('в работе') : tr('решён') }}</span>
                 </div>
-                <span class="line-clamp-2 block text-xs">{{ r.description || 'Без описания' }}</span>
+                <span class="line-clamp-2 block text-xs">{{ r.description || tr('Без описания') }}</span>
               </Button>
             </li>
           </ul>
@@ -670,14 +639,14 @@ function fmtDate(iso: string): string {
           <div v-if="opened" class="flex min-h-0 flex-col gap-3 overflow-y-auto">
             <section class="rounded-lg border border-border bg-muted/40 px-3 py-2">
               <p class="whitespace-pre-wrap text-sm leading-relaxed">
-                {{ opened.description || 'Без описания' }}
+                {{ opened.description || tr('Без описания') }}
               </p>
             </section>
 
             <Banner
               v-if="opened.status === 'resolved'"
               tone="success"
-              :title="`Устранён ${opened.resolvedAt ? fmtDate(opened.resolvedAt) : ''}`.trim()"
+              :title="tr('Устранён {v0}', { v0: opened.resolvedAt ? fmtDate(opened.resolvedAt) : '' }).trim()"
             >
               <p v-if="opened.resolutionComment" class="whitespace-pre-wrap">
                 {{ opened.resolutionComment }}
@@ -697,23 +666,19 @@ function fmtDate(iso: string): string {
       <!-- ─── внешние стенды ─── -->
       <template v-else>
         <div class="flex flex-col gap-3 text-sm" data-test="bug-external-panel">
-          <p class="text-xs text-muted-foreground">
-            Выпустите персональный токен для браузерного расширения («apps/bug-capture-extension») или внешнего стенда:
-            баги с видео, скриншотом, консолью и сетью попадут сразу во «Входящие» разработки.
-          </p>
+          <p class="text-xs text-muted-foreground"> {{ tr('Выпустите персональный токен для браузерного расширения («apps/bug-capture-extension») или внешнего стенда: баги с видео, скриншотом, консолью и сетью попадут сразу во «Входящие» разработки.') }} </p>
           <div class="grid gap-2 rounded-lg border border-border bg-muted/20 p-3 sm:grid-cols-2">
             <div class="flex flex-col gap-1">
-              <label for="bug-token-name" class="text-xs font-medium">Название стенда или устройства</label>
-              <Input id="bug-token-name" v-model="tokenName" placeholder="Например: Chrome · тестовый стенд" />
+              <label for="bug-token-name" class="text-xs font-medium">{{ tr('Название стенда или устройства') }}</label>
+              <Input id="bug-token-name" v-model="tokenName" :placeholder="tr('Например: Chrome · тестовый стенд')" />
             </div>
             <div class="flex flex-col gap-1">
-              <label for="bug-token-origins" class="text-xs font-medium">Разрешённые origin (необязательно)</label>
+              <label for="bug-token-origins" class="text-xs font-medium">{{ tr('Разрешённые origin (необязательно)') }}</label>
               <Input id="bug-token-origins" v-model="tokenOriginsText" placeholder="https://staging.example.com" />
             </div>
             <div class="sm:col-span-2 flex justify-end">
               <Button type="button" variant="default" size="sm" :disabled="tokenCreating || !tokenName.trim()" @click="handleCreateToken">
-                <Plus class="size-3.5" /> Выпустить токен
-              </Button>
+                <Plus class="size-3.5" /> {{ tr('Выпустить токен') }} </Button>
             </div>
           </div>
 
@@ -725,11 +690,11 @@ function fmtDate(iso: string): string {
             <Button type="button" size="sm" variant="outline" @click="copyCreatedToken">
               <Check v-if="tokenCopied" class="size-3.5" />
               <Copy v-else class="size-3.5" />
-              {{ tokenCopied ? 'Скопировано' : 'Копировать' }}
+              {{ tokenCopied ? tr('Скопировано') : tr('Копировать') }}
             </Button>
           </div>
 
-          <p v-if="tokensLoading" class="text-xs text-muted-foreground">Загрузка токенов…</p>
+          <p v-if="tokensLoading" class="text-xs text-muted-foreground">{{ tr('Загрузка токенов…') }}</p>
           <ul v-else-if="captureTokens.length" class="flex max-h-56 flex-col gap-1.5 overflow-y-auto">
             <li
               v-for="t in captureTokens"
@@ -741,8 +706,8 @@ function fmtDate(iso: string): string {
                   {{ t.name }} <span class="text-muted-foreground">({{ t.tokenPrefix }}…)</span>
                 </p>
                 <p class="text-xs text-muted-foreground">
-                  {{ t.allowedOrigins.length ? t.allowedOrigins.join(', ') : 'Расширение браузера' }}
-                  <template v-if="t.revokedAt"> · отозван</template>
+                  {{ t.allowedOrigins.length ? t.allowedOrigins.join(', ') : tr('Расширение браузера') }}
+                  <template v-if="t.revokedAt"> {{ tr('· отозван') }}</template>
                 </p>
               </div>
               <Button
@@ -751,14 +716,14 @@ function fmtDate(iso: string): string {
                 size="icon-sm"
                 variant="destructive-soft"
                 class="[&_svg:not(.v5b-glass-icon)]:size-3.5"
-                aria-label="Отозвать токен"
+                :aria-label="tr('Отозвать токен')"
                 @click="handleRevokeToken(t.id)"
               >
                 <Trash2 class="size-3.5" />
               </Button>
             </li>
           </ul>
-          <p v-else class="text-xs text-muted-foreground">Токенов внешнего захвата пока нет.</p>
+          <p v-else class="text-xs text-muted-foreground">{{ tr('Токенов внешнего захвата пока нет.') }}</p>
         </div>
       </template>
     </DialogContent>

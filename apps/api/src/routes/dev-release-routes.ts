@@ -30,6 +30,7 @@ import { MAX_RELEASE_NAME_LEN } from '../dev/task-resolution.js';
 import { reportTaskRegression } from '../dev/regression.js';
 import { readReleaseCrossProjectBlockers } from '../dev/cross-project-blockers.js';
 import { createApiRouter, wrap } from './shared.js';
+import { t } from '@avateam/shared';
 
 export const devReleaseRouter = createApiRouter();
 
@@ -72,24 +73,24 @@ devReleaseRouter.get('/dev/releases/report', wrap(async (req, res) => {
 
 devReleaseRouter.get('/dev/releases/:boardId/close-check', wrap(async (req, res) => {
   const boardId = Number(req.params.boardId);
-  if (!Number.isInteger(boardId) || boardId <= 0) { res.status(404).json({ error: 'Доска не найдена' }); return; }
+  if (!Number.isInteger(boardId) || boardId <= 0) { res.status(404).json({ error: t('Доска не найдена') }); return; }
   res.json(await previewReleaseClose(boardId, viewerOf(req)));
 }));
 
 // Кросс-проектные блокеры задач релиза как риск (#432).
 devReleaseRouter.get('/dev/releases/:boardId/cross-blockers', wrap(async (req, res) => {
   const boardId = Number(req.params.boardId);
-  if (!Number.isInteger(boardId) || boardId <= 0) { res.status(404).json({ error: 'Доска не найдена' }); return; }
+  if (!Number.isInteger(boardId) || boardId <= 0) { res.status(404).json({ error: t('Доска не найдена') }); return; }
   const viewer = viewerOf(req);
-  if (viewer.isStaff === false) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (viewer.isStaff === false) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const data = await readReleaseCrossProjectBlockers(viewer, boardId);
-  if (!data) { res.status(404).json({ error: 'Релиз не найден' }); return; }
+  if (!data) { res.status(404).json({ error: t('Релиз не найден') }); return; }
   res.json(data);
 }));
 
 devReleaseRouter.post('/dev/releases/:boardId/close', wrap(async (req, res) => {
   const boardId = Number(req.params.boardId);
-  if (!Number.isInteger(boardId) || boardId <= 0) { res.status(404).json({ error: 'Доска не найдена' }); return; }
+  if (!Number.isInteger(boardId) || boardId <= 0) { res.status(404).json({ error: t('Доска не найдена') }); return; }
   // Закрывает и ответственный за релиз; closeReleaseBoard проверит право ещё раз, уже держа доску.
   await assertReleaseCloseAccess(boardId, viewerOf(req));
   const input = releaseCloseSchema.parse(req.body ?? {});
@@ -186,7 +187,7 @@ devReleaseRouter.get('/dev/product-releases/:releaseId/candidates', wrap(async (
 devReleaseRouter.get('/dev/product-releases/task/:recordId', wrap(async (req, res) => {
   const recordId = recordIdSchema.parse(req.params.recordId);
   const viewer = viewerOf(req);
-  if (!(await getRecord(recordId, viewer))) { res.status(404).json({ error: 'Задача не найдена' }); return; }
+  if (!(await getRecord(recordId, viewer))) { res.status(404).json({ error: t('Задача не найдена') }); return; }
   const [releases, choices] = await Promise.all([
     releasesOfTasks(viewer, [recordId]), projectOfTask(recordId).then((id) => releaseChoices(viewer, id)),
   ]);
@@ -234,30 +235,30 @@ const productSubscriptionsSchema = z.object({
 
 devReleaseRouter.get('/dev/product-versions', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (viewer.isStaff === false) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (viewer.isStaff === false) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   res.json(await readProductVersionsOverview(viewer, recordIdSchema.optional().parse(req.query.projectId) ?? null));
 }));
 
 devReleaseRouter.put('/dev/product-versions/subscriptions', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (viewer.isStaff === false) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (viewer.isStaff === false) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const input = productSubscriptionsSchema.parse(req.body ?? {});
   res.json(await setProductSubscriptions(viewer, input.productIds, input.subscribed));
 }));
 
 devReleaseRouter.get('/dev/product-versions/:productId/:versionKey', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (viewer.isStaff === false) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (viewer.isStaff === false) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const productId = recordIdSchema.parse(req.params.productId);
   const versionKey = versionKeyParamSchema.parse(req.params.versionKey);
   const page = await readVersionPage(viewer, productId, versionKey);
-  if (!page) { res.status(404).json({ error: 'Версия не найдена' }); return; }
+  if (!page) { res.status(404).json({ error: t('Версия не найдена') }); return; }
   res.json({ version: page });
 }));
 
 devReleaseRouter.put('/dev/product-versions/:productId/:versionKey/rating', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (viewer.isStaff === false) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (viewer.isStaff === false) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const productId = recordIdSchema.parse(req.params.productId);
   const versionKey = versionKeyParamSchema.parse(req.params.versionKey);
   const input = versionRatingSchema.parse(req.body ?? {});
@@ -266,7 +267,7 @@ devReleaseRouter.put('/dev/product-versions/:productId/:versionKey/rating', wrap
 
 devReleaseRouter.post('/dev/product-versions/:productId/:versionKey/comments', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  if (viewer.isStaff === false) { res.status(403).json({ error: 'Доступно сотрудникам' }); return; }
+  if (viewer.isStaff === false) { res.status(403).json({ error: t('Доступно сотрудникам') }); return; }
   const productId = recordIdSchema.parse(req.params.productId);
   const versionKey = versionKeyParamSchema.parse(req.params.versionKey);
   const input = versionCommentSchema.parse(req.body ?? {});

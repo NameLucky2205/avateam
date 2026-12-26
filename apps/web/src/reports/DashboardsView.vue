@@ -14,6 +14,7 @@ import {
   LayoutDashboard, Plus, Trash2, RefreshCw, AlertTriangle, Loader2,
   Maximize2, Minimize2, X, Pencil, Check,
 } from '@/components/icons';
+import { t } from '@/i18n';
 
 const emit = defineEmits<{ (e: 'open-record', id: number): void }>();
 
@@ -48,7 +49,7 @@ async function load(): Promise<void> {
       activeId.value = dashboards.value[0]?.id ?? null;
     }
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось загрузить дашборды';
+    error.value = e instanceof Error ? e.message : t('Не удалось загрузить дашборды');
   } finally {
     loading.value = false;
   }
@@ -60,7 +61,7 @@ defineExpose({ reload: load });
 async function create(): Promise<void> {
   const name = newName.value.trim();
   if (!name) {
-    createError.value = 'Введите название.';
+    createError.value = t('Введите название.');
     return;
   }
   busy.value = true;
@@ -72,20 +73,20 @@ async function create(): Promise<void> {
     await load();
     activeId.value = created.id;
   } catch (e) {
-    createError.value = e instanceof Error ? e.message : 'Не удалось создать дашборд';
+    createError.value = e instanceof Error ? e.message : t('Не удалось создать дашборд');
   } finally {
     busy.value = false;
   }
 }
 
 async function removeBoard(d: Dashboard): Promise<void> {
-  if (!(await confirmAction(`Удалить дашборд «${d.name}»?`, {'effect': 'Дашборд и его раскладка будут удалены.', 'scope': 'Выбранный дашборд; сами отчёты останутся.', 'undo': 'Автоматической отмены нет. Дашборд можно собрать заново из отчётов.'}))) return;
+  if (!(await confirmAction(t('Удалить дашборд «{v0}»?', { v0: d.name }), {'effect': t('Дашборд и его раскладка будут удалены.'), 'scope': t('Выбранный дашборд; сами отчёты останутся.'), 'undo': t('Автоматической отмены нет. Дашборд можно собрать заново из отчётов.')}))) return;
   busy.value = true;
   try {
     await api.deleteDashboard(d.id);
     await load();
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось удалить дашборд';
+    error.value = e instanceof Error ? e.message : t('Не удалось удалить дашборд');
   } finally {
     busy.value = false;
   }
@@ -109,7 +110,7 @@ async function submitRename(d: Dashboard): Promise<void> {
   if (busy.value) return;
   const next = renameValue.value.trim();
   if (!next) {
-    toast.error('Введите название дашборда.');
+    toast.error(t('Введите название дашборда.'));
     return;
   }
   if (next === d.name) {
@@ -122,26 +123,26 @@ async function submitRename(d: Dashboard): Promise<void> {
     await api.renameDashboard(d.id, next);
     cancelRename();
     await load();
-    toast.success('Дашборд переименован');
+    toast.success(t('Дашборд переименован'));
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось переименовать дашборд';
+    error.value = e instanceof Error ? e.message : t('Не удалось переименовать дашборд');
   } finally {
     busy.value = false;
   }
 }
 
 async function removeItem(item: DashboardItem): Promise<void> {
-  if (!(await confirmAction(`Убрать виджет «${item.reportName}» с дашборда?`, {
-    effect: 'Карточка исчезнет с текущего дашборда.',
-    scope: 'Только расположение на этом дашборде; сам сохранённый отчёт не удаляется.',
-    undo: 'Отчёт можно снова добавить на дашборд из списка отчётов.',
-  }, { confirmLabel: 'Убрать', destructive: true }))) return;
+  if (!(await confirmAction(t('Убрать виджет «{v0}» с дашборда?', { v0: item.reportName }), {
+    effect: t('Карточка исчезнет с текущего дашборда.'),
+    scope: t('Только расположение на этом дашборде; сам сохранённый отчёт не удаляется.'),
+    undo: t('Отчёт можно снова добавить на дашборд из списка отчётов.'),
+  }, { confirmLabel: t('Убрать'), destructive: true }))) return;
   busy.value = true;
   try {
     await api.removeDashboardItem(item.id);
     await load();
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось убрать карточку';
+    error.value = e instanceof Error ? e.message : t('Не удалось убрать карточку');
   } finally {
     busy.value = false;
   }
@@ -153,7 +154,7 @@ async function toggleWidth(item: DashboardItem): Promise<void> {
     await api.setDashboardItemWidth(item.id, item.width === 2 ? 1 : 2);
     await load();
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось изменить карточку';
+    error.value = e instanceof Error ? e.message : t('Не удалось изменить карточку');
   } finally {
     busy.value = false;
   }
@@ -181,9 +182,7 @@ function browseItem(item: DashboardItem): void {
     <!-- Заголовок раздела рисует ReportsView — здесь только действия, иначе
          на экране оказывались бы два заголовка подряд. -->
     <header class="mb-4 flex items-center gap-2">
-      <p class="min-w-0 flex-1 text-xs text-muted-foreground">
-        Несколько сохранённых отчётов на одном экране
-      </p>
+      <p class="min-w-0 flex-1 text-xs text-muted-foreground"> {{ t('Несколько сохранённых отчётов на одном экране') }} </p>
       <Button
         type="button"
         variant="outline"
@@ -191,11 +190,9 @@ function browseItem(item: DashboardItem): void {
         :disabled="loading"
         @click="load"
       >
-        <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" /> Обновить
-      </Button>
+        <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" /> {{ t('Обновить') }} </Button>
       <Button @click="createOpen = true">
-        <Plus class="size-4" /> Новый дашборд
-      </Button>
+        <Plus class="size-4" /> {{ t('Новый дашборд') }} </Button>
     </header>
 
     <div
@@ -218,14 +215,10 @@ function browseItem(item: DashboardItem): void {
       <span class="mb-4 grid size-16 place-items-center rounded-2xl bg-primary/10 text-primary">
         <LayoutDashboard class="size-8" />
       </span>
-      <p class="text-base font-semibold text-foreground">Дашбордов пока нет</p>
-      <p class="mt-1.5 max-w-md text-sm text-muted-foreground">
-        Создайте дашборд и добавьте на него сохранённые отчёты — из списка отчётов,
-        кнопкой «На дашборд».
-      </p>
+      <p class="text-base font-semibold text-foreground">{{ t('Дашбордов пока нет') }}</p>
+      <p class="mt-1.5 max-w-md text-sm text-muted-foreground"> {{ t('Создайте дашборд и добавьте на него сохранённые отчёты — из списка отчётов, кнопкой «На дашборд».') }} </p>
       <Button class="mt-5" @click="createOpen = true">
-        <Plus class="size-4" /> Создать дашборд
-      </Button>
+        <Plus class="size-4" /> {{ t('Создать дашборд') }} </Button>
     </div>
 
     <template v-else>
@@ -242,7 +235,7 @@ function browseItem(item: DashboardItem): void {
               v-model="renameValue"
               type="text"
               maxlength="120"
-              aria-label="Новое название дашборда"
+              :aria-label="t('Новое название дашборда')"
               class="h-7 w-44 bg-transparent px-1.5 text-sm text-foreground outline-none"
               :disabled="busy"
               @keydown.esc.prevent="cancelRename"
@@ -253,8 +246,8 @@ function browseItem(item: DashboardItem): void {
               size="icon-xs"
               class="text-primary"
               :disabled="busy"
-              title="Сохранить название"
-              aria-label="Сохранить название"
+              :title="t('Сохранить название')"
+              :aria-label="t('Сохранить название')"
             >
               <Check class="size-3.5" />
             </Button>
@@ -264,8 +257,8 @@ function browseItem(item: DashboardItem): void {
               size="icon-xs"
               class="text-muted-foreground hover:text-foreground"
               :disabled="busy"
-              title="Отменить переименование"
-              aria-label="Отменить переименование"
+              :title="t('Отменить переименование')"
+              :aria-label="t('Отменить переименование')"
               @click="cancelRename"
             >
               <X class="size-3.5" />
@@ -294,8 +287,8 @@ function browseItem(item: DashboardItem): void {
           size="icon-xs"
           class="text-muted-foreground hover:text-foreground"
           :disabled="busy"
-          title="Переименовать дашборд"
-          aria-label="Переименовать дашборд"
+          :title="t('Переименовать дашборд')"
+          :aria-label="t('Переименовать дашборд')"
           @click="startRename(active)"
         >
           <Pencil class="size-4" />
@@ -307,8 +300,8 @@ function browseItem(item: DashboardItem): void {
           size="icon-xs"
           class="text-muted-foreground hover:text-destructive"
           :disabled="busy"
-          title="Удалить дашборд"
-          aria-label="Удалить дашборд"
+          :title="t('Удалить дашборд')"
+          :aria-label="t('Удалить дашборд')"
           @click="removeBoard(active)"
         >
           <Trash2 class="size-4" />
@@ -320,10 +313,8 @@ function browseItem(item: DashboardItem): void {
         v-if="active && active.items.length === 0"
         class="rounded-card border border-dashed border-border bg-card px-6 py-16 text-center"
       >
-        <p class="text-sm font-medium text-foreground">На дашборде нет отчётов</p>
-        <p class="mt-1.5 text-sm text-muted-foreground">
-          Откройте список отчётов и нажмите «На дашборд» у нужного.
-        </p>
+        <p class="text-sm font-medium text-foreground">{{ t('На дашборде нет отчётов') }}</p>
+        <p class="mt-1.5 text-sm text-muted-foreground"> {{ t('Откройте список отчётов и нажмите «На дашборд» у нужного.') }} </p>
       </div>
 
       <!-- карточки -->
@@ -350,8 +341,8 @@ function browseItem(item: DashboardItem): void {
                   size="icon-xs"
                   class="text-muted-foreground hover:text-foreground"
                   :disabled="busy"
-                  :title="item.width === 2 ? 'Сузить до половины' : 'Растянуть на всю ширину'"
-                  :aria-label="item.width === 2 ? 'Сузить до половины' : 'Растянуть на всю ширину'"
+                  :title="item.width === 2 ? t('Сузить до половины') : t('Растянуть на всю ширину')"
+                  :aria-label="item.width === 2 ? t('Сузить до половины') : t('Растянуть на всю ширину')"
                   @click="toggleWidth(item)"
                 >
                   <Minimize2 v-if="item.width === 2" class="size-3.5" />
@@ -363,8 +354,8 @@ function browseItem(item: DashboardItem): void {
                   size="icon-xs"
                   class="text-muted-foreground hover:text-destructive"
                   :disabled="busy"
-                  title="Убрать с дашборда"
-                  aria-label="Убрать с дашборда"
+                  :title="t('Убрать с дашборда')"
+                  :aria-label="t('Убрать с дашборда')"
                   @click="removeItem(item)"
                 >
                   <X class="size-3.5" />
@@ -380,28 +371,24 @@ function browseItem(item: DashboardItem): void {
     <Dialog v-model:open="createOpen">
       <DialogContent class="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Новый дашборд</DialogTitle>
-          <DialogDescription>
-            Пустой набор — отчёты добавляются из их списка кнопкой «На дашборд».
-          </DialogDescription>
+          <DialogTitle>{{ t('Новый дашборд') }}</DialogTitle>
+          <DialogDescription> {{ t('Пустой набор — отчёты добавляются из их списка кнопкой «На дашборд».') }} </DialogDescription>
         </DialogHeader>
         <div class="space-y-2 py-1">
-          <Label for="dash-name" class="text-xs font-medium text-muted-foreground">Название</Label>
+          <Label for="dash-name" class="text-xs font-medium text-muted-foreground">{{ t('Название') }}</Label>
           <Input
             id="dash-name"
             v-model="newName"
-            placeholder="Например: Продажи за неделю"
+            :placeholder="t('Например: Продажи за неделю')"
             @keydown.enter.prevent="create"
           />
           <p v-if="createError" class="text-xs text-destructive">{{ createError }}</p>
         </div>
         <DialogFooter>
-          <Button variant="outline" :disabled="busy" @click="createOpen = false">Отмена</Button>
+          <Button variant="outline" :disabled="busy" @click="createOpen = false">{{ t('Отмена') }}</Button>
           <Button :disabled="busy" @click="create">
             <Loader2 v-if="busy" class="size-4 animate-spin" />
-            <Plus v-else class="size-4" />
-            Создать
-          </Button>
+            <Plus v-else class="size-4" /> {{ t('Создать') }} </Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

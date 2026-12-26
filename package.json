@@ -1,6 +1,6 @@
 {
   "name": "avateam",
-  "version": "1.0.1",
+  "version": "1.1.0",
   "private": true,
   "packageManager": "pnpm@10.33.2",
   "type": "module",
@@ -10,6 +10,7 @@
   "scripts": {
     "mcp:docs": "pnpm --filter @avateam/api exec tsx src/mcp/generate-reference.ts",
     "mcp:docs:check": "pnpm --filter @avateam/api exec tsx src/mcp/generate-reference.ts --check",
+    "i18n:check": "node tools/i18n/check-i18n.mjs --strict-unwrapped",
     "db:up": "docker compose up -d",
     "db:down": "docker compose down",
     "db:migrate": "node packages/db/migrate.mjs",

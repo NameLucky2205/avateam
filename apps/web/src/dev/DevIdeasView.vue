@@ -22,6 +22,7 @@ import {
   pluralVotes,
   type IdeaFilter,
 } from './ideas';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   projectId: number;
@@ -74,7 +75,7 @@ async function load(): Promise<void> {
       selectedId.value = res.items[0]?.id ?? null;
     }
   } catch (e) {
-    if (seq === loadSeq) error.value = e instanceof Error ? e.message : 'Не удалось загрузить замыслы';
+    if (seq === loadSeq) error.value = e instanceof Error ? e.message : t('Не удалось загрузить замыслы');
   } finally {
     if (seq === loadSeq) loading.value = false;
   }
@@ -111,11 +112,11 @@ const visibleComments = computed(() => {
 const filterChips = computed(() => {
   const c = data.value?.counts ?? { all: 0, discussing: 0, accepted: 0, postponed: 0, rejected: 0 };
   return [
-    { key: 'all' as const, label: `Все · ${c.all}` },
-    { key: 'discussing' as const, label: `Обсуждаем · ${c.discussing}` },
-    { key: 'accepted' as const, label: `Решено делать · ${c.accepted}` },
-    { key: 'postponed' as const, label: `Отложено · ${c.postponed}` },
-    { key: 'rejected' as const, label: `Не делаем · ${c.rejected}` },
+    { key: 'all' as const, label: t('Все · {v0}', { v0: c.all }) },
+    { key: 'discussing' as const, label: t('Обсуждаем · {v0}', { v0: c.discussing }) },
+    { key: 'accepted' as const, label: t('Решено делать · {v0}', { v0: c.accepted }) },
+    { key: 'postponed' as const, label: t('Отложено · {v0}', { v0: c.postponed }) },
+    { key: 'rejected' as const, label: t('Не делаем · {v0}', { v0: c.rejected }) },
   ];
 });
 
@@ -144,16 +145,16 @@ async function onSaveIdea(payload: CreateIdeaPayload): Promise<void> {
         estimateHint: payload.estimateHint,
         ...(payload.status !== undefined ? { status: payload.status } : {}),
       });
-      toast.success('Замысел обновлён');
+      toast.success(t('Замысел обновлён'));
     } else {
       const created = await api.devIdeas.create(payload);
       selectedId.value = created.id;
-      toast.success('Замысел создан');
+      toast.success(t('Замысел создан'));
     }
     newDialogOpen.value = false;
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить замысел');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить замысел'));
   } finally {
     savingIdea.value = false;
   }
@@ -175,7 +176,7 @@ async function submitNewOption(): Promise<void> {
     addingOption.value = false;
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось добавить вариант');
+    toast.error(e instanceof Error ? e.message : t('Не удалось добавить вариант'));
   } finally {
     busyOption.value = false;
   }
@@ -189,7 +190,7 @@ async function voteOption(optionId: number): Promise<void> {
     await api.devIdeas.vote(idea.id, optionId);
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить голос');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить голос'));
   } finally {
     votingOptionId.value = null;
   }
@@ -205,7 +206,7 @@ async function submitComment(): Promise<void> {
     commentDraft.value = '';
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось отправить комментарий');
+    toast.error(e instanceof Error ? e.message : t('Не удалось отправить комментарий'));
   } finally {
     busyComment.value = false;
   }
@@ -226,7 +227,7 @@ async function submitDecision(): Promise<void> {
   const mode = decideMode.value;
   if (!idea || !mode || decideBusy.value) return;
   if ((mode === 'postponed' || mode === 'rejected') && !decideReason.value.trim()) {
-    toast.error('Укажите причину решения');
+    toast.error(t('Укажите причину решения'));
     return;
   }
   decideBusy.value = true;
@@ -238,14 +239,14 @@ async function submitDecision(): Promise<void> {
     });
     decideMode.value = null;
     if (res.epic) {
-      toast.success(`Создан эпик ${res.epic.key}`);
+      toast.success(t('Создан эпик {v0}', { v0: res.epic.key }));
       emit('changed');
     } else {
-      toast.success(mode === 'postponed' ? 'Замысел отложен' : 'Замысел закрыт с причиной');
+      toast.success(mode === 'postponed' ? t('Замысел отложен') : t('Замысел закрыт с причиной'));
     }
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить решение');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить решение'));
   } finally {
     decideBusy.value = false;
   }
@@ -258,21 +259,18 @@ async function submitDecision(): Promise<void> {
       <!-- Шапка -->
       <div class="flex flex-wrap items-start justify-between gap-3">
         <div class="min-w-0 flex-1">
-          <h2 class="text-2xl font-semibold tracking-tight text-foreground">Замыслы</h2>
-          <p class="mt-0.5 text-sm text-muted-foreground">
-            Здесь придумывают и обсуждают продукт. Задачи появляются после решения «делаем»
-          </p>
+          <h2 class="text-2xl font-semibold tracking-tight text-foreground">{{ t('Замыслы') }}</h2>
+          <p class="mt-0.5 text-sm text-muted-foreground"> {{ t('Здесь придумывают и обсуждают продукт. Задачи появляются после решения «делаем»') }} </p>
         </div>
         <div class="flex items-center gap-2">
-          <Button type="button" size="sm" variant="ghost" data-test="ideas-rules-btn" @click="rulesOpen = true">Правила</Button>
+          <Button type="button" size="sm" variant="ghost" data-test="ideas-rules-btn" @click="rulesOpen = true">{{ t('Правила') }}</Button>
           <Button type="button" size="sm" variant="default" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" data-test="ideas-new-btn" @click="openCreate">
-            <Plus class="size-3.5" /> Новый замысел
-          </Button>
+            <Plus class="size-3.5" /> {{ t('Новый замысел') }} </Button>
         </div>
       </div>
 
       <!-- Фильтры -->
-      <div class="flex flex-wrap items-center gap-2" role="group" aria-label="Фильтр замыслов">
+      <div class="flex flex-wrap items-center gap-2" role="group" :aria-label="t('Фильтр замыслов')">
         <Button
           v-for="chip in filterChips"
           :key="chip.key"
@@ -290,12 +288,11 @@ async function submitDecision(): Promise<void> {
       <p v-if="error" role="alert" class="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
         <AlertTriangle class="size-4 shrink-0" />
         <span class="min-w-0 flex-1">{{ error }}</span>
-        <Button type="button" size="sm" variant="outline" @click="load">Повторить</Button>
+        <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
       </p>
 
       <div v-else-if="loading && !data" class="flex items-center gap-2 py-8 text-sm text-muted-foreground">
-        <Loader2 class="size-4 animate-spin" /> Загружаем замыслы…
-      </div>
+        <Loader2 class="size-4 animate-spin" /> {{ t('Загружаем замыслы…') }} </div>
 
       <div
         v-else-if="!filteredItems.length"
@@ -304,23 +301,21 @@ async function submitDecision(): Promise<void> {
       >
         <Sparkles class="size-7 text-muted-foreground" />
         <p class="text-sm font-medium text-foreground">
-          {{ data?.items.length ? 'По выбранному фильтру замыслов нет' : 'Замыслов пока нет' }}
+          {{ data?.items.length ? t('По выбранному фильтру замыслов нет') : t('Замыслов пока нет') }}
         </p>
-        <p class="max-w-md text-xs text-muted-foreground">
-          Запишите идею с проблемой, вариантами и критерием успеха — команда проголосует, а кнопка «Делаем → эпик» сразу создаст эпик в проекте.
-        </p>
-        <Button type="button" size="sm" variant="default" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" @click="openCreate"><Plus class="size-3.5" /> Новый замысел</Button>
+        <p class="max-w-md text-xs text-muted-foreground"> {{ t('Запишите идею с проблемой, вариантами и критерием успеха — команда проголосует, а кнопка «Делаем → эпик» сразу создаст эпик в проекте.') }} </p>
+        <Button type="button" size="sm" variant="default" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" @click="openCreate"><Plus class="size-3.5" /> {{ t('Новый замысел') }}</Button>
       </div>
 
       <template v-else>
         <!-- Таблица 1: Обсуждаем -->
         <section v-if="discussingItems.length" class="overflow-hidden rounded-xl border border-border bg-card" data-test="ideas-group-discussing">
           <div class="grid grid-cols-[minmax(0,1fr)_8.5rem_4.5rem_5.5rem_7.5rem] items-center gap-3 bg-muted/50 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground max-md:grid-cols-[minmax(0,1fr)_auto]">
-            <span>Обсуждаем · {{ discussingItems.length }}</span>
-            <span class="max-md:hidden">Откуда</span>
-            <span class="max-md:hidden">Голоса</span>
-            <span class="max-md:hidden">Оценка</span>
-            <span>Состояние</span>
+            <span>{{ t('Обсуждаем ·') }} {{ discussingItems.length }}</span>
+            <span class="max-md:hidden">{{ t('Откуда') }}</span>
+            <span class="max-md:hidden">{{ t('Голоса') }}</span>
+            <span class="max-md:hidden">{{ t('Оценка') }}</span>
+            <span>{{ t('Состояние') }}</span>
           </div>
           <Button
             v-for="item in discussingItems"
@@ -341,7 +336,7 @@ async function submitDecision(): Promise<void> {
             </div>
             <span class="truncate text-xs text-muted-foreground max-md:hidden">{{ item.sourceLabel || item.createdByName }}</span>
             <span class="tabular-nums text-foreground max-md:hidden">{{ item.votesTotal }}</span>
-            <span class="truncate text-xs text-muted-foreground max-md:hidden">{{ item.estimateHint || 'нет' }}</span>
+            <span class="truncate text-xs text-muted-foreground max-md:hidden">{{ item.estimateHint || t('нет') }}</span>
             <div>
               <DevTag :tone="ideaStatusTone(item.status)" small>{{ ideaStatusLabel(item.status) }}</DevTag>
             </div>
@@ -351,9 +346,9 @@ async function submitDecision(): Promise<void> {
         <!-- Таблица 2: Решено делать -->
         <section v-if="acceptedItems.length" class="overflow-hidden rounded-xl border border-border bg-card" data-test="ideas-group-accepted">
           <div class="grid grid-cols-[minmax(0,1fr)_11rem_9rem_6.5rem] items-center gap-3 bg-muted/50 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground max-md:grid-cols-[minmax(0,1fr)_auto]">
-            <span>Решено делать · {{ acceptedItems.length }}</span>
-            <span class="max-md:hidden">Ход</span>
-            <span class="max-md:hidden">Релиз</span>
+            <span>{{ t('Решено делать ·') }} {{ acceptedItems.length }}</span>
+            <span class="max-md:hidden">{{ t('Ход') }}</span>
+            <span class="max-md:hidden">{{ t('Релиз') }}</span>
             <span />
           </div>
           <div
@@ -372,7 +367,7 @@ async function submitDecision(): Promise<void> {
             >
               <div class="font-medium text-foreground">{{ item.title }}</div>
               <div class="mt-0.5 text-xs text-muted-foreground">
-                <template v-if="item.decidedAt">решение {{ formatShortIdeaDate(item.decidedAt) }}</template>
+                <template v-if="item.decidedAt">{{ t('решение') }} {{ formatShortIdeaDate(item.decidedAt) }}</template>
                 <template v-if="item.epic"> · {{ item.epic.key }}</template>
               </div>
             </Button>
@@ -381,12 +376,12 @@ async function submitDecision(): Promise<void> {
                 <div class="h-full rounded-full bg-status-success-icon" :style="{ width: `${item.epic?.percent ?? 0}%` }" />
               </div>
               <span class="text-xs text-muted-foreground">
-                {{ item.epic && item.epic.totalTasks > 0 ? `${item.epic.doneTasks} из ${item.epic.totalTasks} задач` : 'задач пока нет' }}
+                {{ item.epic && item.epic.totalTasks > 0 ? t('{v0} из {v1} задач', { v0: item.epic.doneTasks, v1: item.epic.totalTasks }) : t('задач пока нет') }}
               </span>
             </div>
             <div class="min-w-0 text-xs max-md:hidden">
               <div class="truncate font-medium text-foreground">{{ item.release?.version || item.release?.name || '—' }}</div>
-              <div v-if="item.release?.endsOn" class="text-muted-foreground">срок {{ formatShortIdeaDate(item.release.endsOn) }}</div>
+              <div v-if="item.release?.endsOn" class="text-muted-foreground">{{ t('срок') }} {{ formatShortIdeaDate(item.release.endsOn) }}</div>
             </div>
             <div class="flex justify-end">
               <Button
@@ -397,7 +392,7 @@ async function submitDecision(): Promise<void> {
                 class="h-7 px-2.5 text-xs"
                 :data-test="`idea-open-epic-${item.id}`"
                 @click="emit('open-record', item.epic.recordId)"
-              >К эпику</Button>
+              >{{ t('К эпику') }}</Button>
             </div>
           </div>
         </section>
@@ -405,8 +400,8 @@ async function submitDecision(): Promise<void> {
         <!-- Таблица 3: Отложено и не делаем -->
         <section v-if="closedItems.length" class="overflow-hidden rounded-xl border border-border bg-card" data-test="ideas-group-closed">
           <div class="grid grid-cols-[minmax(0,1fr)_16rem_7rem] items-center gap-3 bg-muted/50 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground max-md:grid-cols-[minmax(0,1fr)_auto]">
-            <span>Отложено и не делаем · {{ closedItems.length }}</span>
-            <span class="max-md:hidden">Почему</span>
+            <span>{{ t('Отложено и не делаем ·') }} {{ closedItems.length }}</span>
+            <span class="max-md:hidden">{{ t('Почему') }}</span>
             <span />
           </div>
           <Button
@@ -439,27 +434,26 @@ async function submitDecision(): Promise<void> {
             {{ selected.title }}
           </h3>
           <Button type="button" size="xs" variant="ghost" class="h-6 px-2 text-xs [&_svg:not(.v5b-glass-icon)]:size-3" @click="openEdit(selected)">
-            <Pencil class="size-3" /> Править
-          </Button>
+            <Pencil class="size-3" /> {{ t('Править') }} </Button>
         </div>
         <dl class="divide-y divide-border text-sm">
           <div class="grid grid-cols-[5.75rem_minmax(0,1fr)] gap-3 px-4 py-3">
-            <dt class="text-muted-foreground">Проблема</dt>
-            <dd class="whitespace-pre-line text-foreground">{{ selected.problem || selected.summary || 'Не описана' }}</dd>
+            <dt class="text-muted-foreground">{{ t('Проблема') }}</dt>
+            <dd class="whitespace-pre-line text-foreground">{{ selected.problem || selected.summary || t('Не описана') }}</dd>
           </div>
           <div class="grid grid-cols-[5.75rem_minmax(0,1fr)] gap-3 px-4 py-3">
-            <dt class="text-muted-foreground">Для кого</dt>
+            <dt class="text-muted-foreground">{{ t('Для кого') }}</dt>
             <dd>
-              <div class="text-foreground">{{ selected.audience || 'Не указано' }}</div>
+              <div class="text-foreground">{{ selected.audience || t('Не указано') }}</div>
               <div v-if="selected.audienceNote" class="text-xs text-muted-foreground">{{ selected.audienceNote }}</div>
             </dd>
           </div>
           <div class="grid grid-cols-[5.75rem_minmax(0,1fr)] gap-3 px-4 py-3">
-            <dt class="text-muted-foreground">Как поймём</dt>
-            <dd class="text-foreground">{{ selected.successCriteria || 'Не указано' }}</dd>
+            <dt class="text-muted-foreground">{{ t('Как поймём') }}</dt>
+            <dd class="text-foreground">{{ selected.successCriteria || t('Не указано') }}</dd>
           </div>
           <div v-if="selected.decisionReason" class="grid grid-cols-[5.75rem_minmax(0,1fr)] gap-3 px-4 py-3">
-            <dt class="text-muted-foreground">Решение</dt>
+            <dt class="text-muted-foreground">{{ t('Решение') }}</dt>
             <dd class="text-foreground">
               <div>{{ selected.decisionReason }}</div>
               <div v-if="selected.decidedByName" class="mt-0.5 text-xs text-muted-foreground">
@@ -473,7 +467,7 @@ async function submitDecision(): Promise<void> {
       <!-- Карточка 2: Варианты и голосование -->
       <section class="overflow-hidden rounded-xl border border-border bg-card">
         <div class="flex items-center justify-between gap-2 bg-muted/50 px-4 py-2.5">
-          <span class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">Варианты</span>
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{{ t('Варианты') }}</span>
           <div class="flex items-center gap-2">
             <span class="text-xs text-muted-foreground">{{ pluralVotes(selected.votesTotal) }}</span>
             <Button
@@ -483,7 +477,7 @@ async function submitDecision(): Promise<void> {
               class="h-auto rounded border-0 px-1.5 py-0.5 text-xs font-medium text-primary hover:bg-primary/10 active:bg-primary/15"
               data-test="idea-add-option-btn"
               @click="addingOption = !addingOption"
-            >+ Вариант</Button>
+            >{{ t('+ Вариант') }}</Button>
           </div>
         </div>
         <div v-if="selected.options.length">
@@ -500,8 +494,7 @@ async function submitDecision(): Promise<void> {
           >
             <div class="flex items-center justify-between gap-2 text-sm">
               <span class="font-medium text-foreground">{{ opt.label }} · {{ opt.title }}</span>
-              <DevTag :tone="opt.votedByMe || (idx === 0 && opt.votes > 0) ? 'success' : 'neutral'" small>
-                за {{ opt.votes }}
+              <DevTag :tone="opt.votedByMe || (idx === 0 && opt.votes > 0) ? 'success' : 'neutral'" small> {{ t('за') }} {{ opt.votes }}
               </DevTag>
             </div>
             <div class="h-1.5 w-full overflow-hidden rounded-full bg-muted">
@@ -516,18 +509,16 @@ async function submitDecision(): Promise<void> {
             </p>
           </Button>
         </div>
-        <p v-else class="px-4 py-3 text-xs text-muted-foreground">
-          Вариантов пока нет — добавьте альтернативы А и Б, чтобы команда проголосовала.
-        </p>
+        <p v-else class="px-4 py-3 text-xs text-muted-foreground"> {{ t('Вариантов пока нет — добавьте альтернативы А и Б, чтобы команда проголосовала.') }} </p>
         <form v-if="addingOption" class="flex flex-col gap-2 border-t border-border bg-muted/20 p-3" @submit.prevent="submitNewOption">
-          <Input v-model="newOptTitle" maxlength="240" placeholder="Название варианта" />
+          <Input v-model="newOptTitle" maxlength="240" :placeholder="t('Название варианта')" />
           <div class="grid grid-cols-2 gap-2">
-            <Input v-model="newOptEstimate" maxlength="80" placeholder="~5 очков" />
-            <Input v-model="newOptDetails" maxlength="600" placeholder="Детали / релиз" />
+            <Input v-model="newOptEstimate" maxlength="80" :placeholder="t('~5 очков')" />
+            <Input v-model="newOptDetails" maxlength="600" :placeholder="t('Детали / релиз')" />
           </div>
           <div class="flex justify-end gap-2">
-            <Button type="button" size="sm" variant="ghost" @click="addingOption = false">Отмена</Button>
-            <Button type="submit" size="sm" variant="default" :disabled="busyOption || !newOptTitle.trim()">Добавить</Button>
+            <Button type="button" size="sm" variant="ghost" @click="addingOption = false">{{ t('Отмена') }}</Button>
+            <Button type="submit" size="sm" variant="default" :disabled="busyOption || !newOptTitle.trim()">{{ t('Добавить') }}</Button>
           </div>
         </form>
       </section>
@@ -535,8 +526,7 @@ async function submitDecision(): Promise<void> {
       <!-- Карточка 3: Обсуждение и действия решения -->
       <section class="overflow-hidden rounded-xl border border-border bg-card">
         <div class="flex items-center justify-between gap-2 bg-muted/50 px-4 py-2.5">
-          <span class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-            Обсуждение · {{ selected.commentsCount }}
+          <span class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('Обсуждение ·') }} {{ selected.commentsCount }}
           </span>
           <Button
             v-if="selected.comments.length > 3"
@@ -545,7 +535,7 @@ async function submitDecision(): Promise<void> {
             size="xs"
             class="h-auto border-0 rounded p-0 text-xs font-medium text-foreground"
             @click="showAllComments = !showAllComments"
-          >{{ showAllComments ? 'Свернуть' : 'Все' }}</Button>
+          >{{ showAllComments ? t('Свернуть') : t('Все') }}</Button>
         </div>
 
         <div v-if="visibleComments.length" class="divide-y divide-border">
@@ -559,11 +549,11 @@ async function submitDecision(): Promise<void> {
             </div>
           </div>
         </div>
-        <p v-else class="px-4 py-3 text-xs text-muted-foreground">Комментариев пока нет.</p>
+        <p v-else class="px-4 py-3 text-xs text-muted-foreground">{{ t('Комментариев пока нет.') }}</p>
 
         <form class="flex items-center gap-2 border-t border-border px-3 py-2.5" @submit.prevent="submitComment">
-          <Input v-model="commentDraft" maxlength="4000" placeholder="Добавить аргумент в обсуждение…" class="h-8 text-xs" />
-          <Button type="submit" size="sm" variant="outline" class="h-8 shrink-0 px-2.5 [&_svg:not(.v5b-glass-icon)]:size-3.5" :disabled="busyComment || !commentDraft.trim()" aria-label="Отправить комментарий">
+          <Input v-model="commentDraft" maxlength="4000" :placeholder="t('Добавить аргумент в обсуждение…')" class="h-8 text-xs" />
+          <Button type="submit" size="sm" variant="outline" class="h-8 shrink-0 px-2.5 [&_svg:not(.v5b-glass-icon)]:size-3.5" :disabled="busyComment || !commentDraft.trim()" :aria-label="t('Отправить комментарий')">
             <Send class="size-3.5" />
           </Button>
         </form>
@@ -577,14 +567,14 @@ async function submitDecision(): Promise<void> {
             size="sm"
             data-test="idea-decide-accept"
             @click="openDecide('accepted')"
-          >Делаем → эпик</Button>
+          >{{ t('Делаем → эпик') }}</Button>
           <Button
             v-else-if="selected.epic"
             type="button"
             size="sm"
             variant="outline"
             @click="emit('open-record', selected.epic.recordId)"
-          >Открыть эпик {{ selected.epic.key }}</Button>
+          >{{ t('Открыть эпик') }} {{ selected.epic.key }}</Button>
           <Button
             v-if="selected.status !== 'accepted' && selected.status !== 'postponed'"
             type="button"
@@ -592,7 +582,7 @@ async function submitDecision(): Promise<void> {
             variant="outline"
             data-test="idea-decide-postpone"
             @click="openDecide('postponed')"
-          >Отложить</Button>
+          >{{ t('Отложить') }}</Button>
           <Button
             v-if="selected.status !== 'accepted' && selected.status !== 'rejected'"
             type="button"
@@ -600,7 +590,7 @@ async function submitDecision(): Promise<void> {
             variant="ghost"
             data-test="idea-decide-reject"
             @click="openDecide('rejected')"
-          >Не делаем</Button>
+          >{{ t('Не делаем') }}</Button>
         </div>
       </section>
     </aside>
@@ -619,37 +609,37 @@ async function submitDecision(): Promise<void> {
       <DialogContent class="sm:max-w-md" data-test="idea-decide-dialog">
         <DialogHeader>
           <DialogTitle>
-            {{ decideMode === 'accepted' ? 'Берём в работу → создать эпик' : decideMode === 'postponed' ? 'Отложить замысел' : 'Закрыть: не делаем' }}
+            {{ decideMode === 'accepted' ? t('Берём в работу → создать эпик') : decideMode === 'postponed' ? t('Отложить замысел') : t('Закрыть: не делаем') }}
           </DialogTitle>
           <DialogDescription>
             {{ decideMode === 'accepted'
-              ? 'В проекте автоматически создастся эпик (задача), а замысел перейдёт в «Решено делать».'
-              : 'Запишите причину, чтобы команда не обсуждала ту же идею по кругу.' }}
+              ? t('В проекте автоматически создастся эпик (задача), а замысел перейдёт в «Решено делать».')
+              : t('Запишите причину, чтобы команда не обсуждала ту же идею по кругу.') }}
           </DialogDescription>
         </DialogHeader>
         <form class="flex flex-col gap-3" @submit.prevent="submitDecision">
           <template v-if="decideMode === 'accepted'">
             <div v-if="selected?.options.length" class="flex flex-col gap-1">
-              <label for="decide-option" class="text-xs font-medium text-muted-foreground">Выбранный вариант</label>
+              <label for="decide-option" class="text-xs font-medium text-muted-foreground">{{ t('Выбранный вариант') }}</label>
               <select
                 id="decide-option"
                 v-model="decideOptionId"
                 class="h-9 rounded-md border border-control bg-background px-2.5 text-sm text-foreground"
               >
-                <option :value="null">Без привязки к варианту</option>
+                <option :value="null">{{ t('Без привязки к варианту') }}</option>
                 <option v-for="o in selected.options" :key="o.id" :value="o.id">
-                  {{ o.label }} · {{ o.title }} (за {{ o.votes }})
+                  {{ o.label }} · {{ o.title }} {{ t('(за') }} {{ o.votes }})
                 </option>
               </select>
             </div>
             <div v-if="data?.releases.length" class="flex flex-col gap-1">
-              <label for="decide-release" class="text-xs font-medium text-muted-foreground">Положить в релиз / веху</label>
+              <label for="decide-release" class="text-xs font-medium text-muted-foreground">{{ t('Положить в релиз / веху') }}</label>
               <select
                 id="decide-release"
                 v-model="decideReleaseBoardId"
                 class="h-9 rounded-md border border-control bg-background px-2.5 text-sm text-foreground"
               >
-                <option :value="null">Пока без релиза</option>
+                <option :value="null">{{ t('Пока без релиза') }}</option>
                 <option v-for="r in data.releases" :key="r.boardId" :value="r.boardId">
                   {{ [r.version, r.name].filter(Boolean).join(' · ') }}
                 </option>
@@ -658,7 +648,7 @@ async function submitDecision(): Promise<void> {
           </template>
           <div class="flex flex-col gap-1">
             <label for="decide-reason" class="text-xs font-medium text-muted-foreground">
-              {{ decideMode === 'accepted' ? 'Комментарий к решению (необязательно)' : 'Почему *' }}
+              {{ decideMode === 'accepted' ? t('Комментарий к решению (необязательно)') : t('Почему *') }}
             </label>
             <textarea
               id="decide-reason"
@@ -667,13 +657,13 @@ async function submitDecision(): Promise<void> {
               rows="3"
               maxlength="2000"
               class="w-full rounded-md border border-control bg-background px-3 py-2 text-sm text-foreground outline-none focus-visible:focus-ring"
-              :placeholder="decideMode === 'postponed' ? 'Например: сначала трекер в вебе, вернуться в 0.9' : decideMode === 'rejected' ? 'Например: код остаётся в GitLab, решение 0008' : 'Короткое пояснение к запуску'"
+              :placeholder="decideMode === 'postponed' ? t('Например: сначала трекер в вебе, вернуться в 0.9') : decideMode === 'rejected' ? t('Например: код остаётся в GitLab, решение 0008') : t('Короткое пояснение к запуску')"
             />
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" size="default" :disabled="decideBusy" @click="decideMode = null">Отмена</Button>
+            <Button type="button" variant="outline" size="default" :disabled="decideBusy" @click="decideMode = null">{{ t('Отмена') }}</Button>
             <Button type="submit" variant="default" size="default" :disabled="decideBusy || (decideMode !== 'accepted' && !decideReason.trim())" data-test="idea-decide-submit">
-              {{ decideBusy ? 'Сохраняем…' : decideMode === 'accepted' ? 'Создать эпик' : 'Сохранить решение' }}
+              {{ decideBusy ? t('Сохраняем…') : decideMode === 'accepted' ? t('Создать эпик') : t('Сохранить решение') }}
             </Button>
           </DialogFooter>
         </form>
@@ -684,16 +674,16 @@ async function submitDecision(): Promise<void> {
     <Dialog v-model:open="rulesOpen">
       <DialogContent class="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Как работают «Замыслы»</DialogTitle>
-          <DialogDescription>Порядок от сырой идеи до задач в бэклоге.</DialogDescription>
+          <DialogTitle>{{ t('Как работают «Замыслы»') }}</DialogTitle>
+          <DialogDescription>{{ t('Порядок от сырой идеи до задач в бэклоге.') }}</DialogDescription>
         </DialogHeader>
         <ul class="list-disc space-y-2 pl-5 text-sm text-foreground">
-          <li><strong>Сырое / Обсуждаем:</strong> описываем проблему, для кого это и как поймём успех. Предлагаем варианты А и Б и голосуем.</li>
-          <li><strong>Делаем → эпик:</strong> одним действием создаётся эпик в проекте (и при желании привязывается к релизу); ход по подзадачам виден прямо в таблице.</li>
-          <li><strong>Отложено / Не делаем:</strong> всегда фиксируется причина, чтобы команда не возвращалась к закрытому спору.</li>
+          <li><strong>{{ t('Сырое / Обсуждаем:') }}</strong> {{ t('описываем проблему, для кого это и как поймём успех. Предлагаем варианты А и Б и голосуем.') }}</li>
+          <li><strong>{{ t('Делаем → эпик:') }}</strong> {{ t('одним действием создаётся эпик в проекте (и при желании привязывается к релизу); ход по подзадачам виден прямо в таблице.') }}</li>
+          <li><strong>{{ t('Отложено / Не делаем:') }}</strong> {{ t('всегда фиксируется причина, чтобы команда не возвращалась к закрытому спору.') }}</li>
         </ul>
         <DialogFooter>
-          <Button type="button" variant="default" size="sm" @click="rulesOpen = false">Понятно</Button>
+          <Button type="button" variant="default" size="sm" @click="rulesOpen = false">{{ t('Понятно') }}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

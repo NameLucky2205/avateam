@@ -7,6 +7,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/sonner';
 import TaskRecordPicker from '../../tasks/TaskRecordPicker.vue';
+import { t, intlLocale } from '@/i18n';
 
 const props = defineProps<{
   lines: Array<{ botId: number | null; title: string; channel: string | null }>;
@@ -14,7 +15,7 @@ const props = defineProps<{
 }>();
 const boxes = computed(() => props.mailboxes.filter((box) => box.supportLine));
 const bots = (channel: string) => props.lines.filter((line) => line.botId != null && line.channel === channel);
-const weekdays = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'];
+const weekdays = [t('Пн'), t('Вт'), t('Ср'), t('Чт'), t('Пт'), t('Сб'), t('Вс')];
 interface Shift { days: number[]; from: string; to: string }
 interface DraftOperator { id: number; name: string; skills: string; shift?: Shift }
 interface Rule {
@@ -40,14 +41,14 @@ async function load(): Promise<void> {
       ...rule, botId: rule.botId ?? null, mailboxId: rule.mailboxId ?? null,
     })) };
     staff.value = people.filter((person) => person.kind === 'staff' && person.status === 'active' && person.type === 'user')
-      .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+      .sort((a, b) => a.name.localeCompare(b.name, intlLocale()));
     const profiles = new Map(settings.operatorSkills.map((profile) => [profile.userId, profile]));
     operators.value = staff.value.map((person) => {
       const profile = profiles.get(person.id);
       return { id: person.id, name: person.name || person.login, skills: profile?.skills.join(', ') ?? '', shift: profile?.shift };
     });
     words.value = Object.fromEntries(settings.rules.map((rule) => [rule.id, rule.keywords.join(', ')]));
-  } catch (e) { error.value = e instanceof Error ? e.message : 'Не удалось загрузить правила'; }
+  } catch (e) { error.value = e instanceof Error ? e.message : t('Не удалось загрузить правила'); }
   finally { loading.value = false; }
 }
 onMounted(load);
@@ -60,7 +61,7 @@ function clearSource(rule: Rule): void {
 }
 function add(): void {
   const id = crypto.randomUUID();
-  data.value.rules.push({ id, name: 'Новое правило', enabled: true, channel: null, topic: '', clientIds: [],
+  data.value.rules.push({ id, name: t('Новое правило'), enabled: true, channel: null, topic: '', clientIds: [],
     keywords: [], skill: '', operatorIds: [], responsibleId: null, mailboxId: null, botId: null });
   words.value[id] = '';
 }
@@ -75,7 +76,7 @@ async function save(): Promise<void> {
   const invalid = operators.value.find(({ shift }) => shift &&
     (!shift.days.length || !shift.from || !shift.to || shift.from === shift.to));
   if (invalid) {
-    toast.error(`Укажите дни и разное время начала и конца смены для сотрудника «${invalid.name}»`);
+    toast.error(t('Укажите дни и разное время начала и конца смены для сотрудника «{v0}»', { v0: invalid.name }));
     return;
   }
   busy.value = true;
@@ -86,79 +87,66 @@ async function save(): Promise<void> {
       operatorSkills: operators.value.map((person) => ({ userId: person.id, skills: split(person.skills), shift: person.shift }))
         .filter((person) => person.skills.length || person.shift),
     }) });
-    toast.success('Правила распределения сохранены');
-  } catch (e) { toast.error(e instanceof Error ? e.message : 'Не удалось сохранить правила'); }
+    toast.success(t('Правила распределения сохранены'));
+  } catch (e) { toast.error(e instanceof Error ? e.message : t('Не удалось сохранить правила')); }
   finally { busy.value = false; }
 }
 </script>
 
 <template>
   <section class="space-y-3 rounded-lg border p-4">
-    <h3 class="text-sm font-medium">Правила распределения и предупреждения SLA</h3>
-    <p class="text-xs text-muted-foreground">При включённом автораспределении срабатывает первое подходящее правило сверху. Все заполненные условия должны совпасть; достаточно любого из ключевых слов. Исполнитель выбирается среди операторов линии с нужным навыком. Нет подходящего оператора — обращение остаётся в очереди.</p>
-    <p v-if="loading" class="text-sm text-muted-foreground" role="status">Загрузка…</p>
+    <h3 class="text-sm font-medium">{{ t('Правила распределения и предупреждения SLA') }}</h3>
+    <p class="text-xs text-muted-foreground">{{ t('При включённом автораспределении срабатывает первое подходящее правило сверху. Все заполненные условия должны совпасть; достаточно любого из ключевых слов. Исполнитель выбирается среди операторов линии с нужным навыком. Нет подходящего оператора — обращение остаётся в очереди.') }}</p>
+    <p v-if="loading" class="text-sm text-muted-foreground" role="status">{{ t('Загрузка…') }}</p>
     <Banner v-else-if="error" tone="danger">
       {{ error }}
       <template #actions>
-        <Button type="button" variant="destructive-soft" size="xs" @click="load">Повторить</Button>
+        <Button type="button" variant="destructive-soft" size="xs" @click="load">{{ t('Повторить') }}</Button>
       </template>
     </Banner>
     <template v-else>
-      <label class="block max-w-xs text-xs text-muted-foreground">Предупредить за рабочие минуты до SLA (0 — выключить)<Input v-model.number="data.warningMinutes" type="number" min="0" max="10080" /></label>
-      <p class="text-xs text-muted-foreground">Новый интервал применяется при следующей постановке срока SLA. Просроченное назначенное обращение эскалируется ответственному из правила, а если он не задан — руководителям.</p>
+      <label class="block max-w-xs text-xs text-muted-foreground">{{ t('Предупредить за рабочие минуты до SLA (0 — выключить)') }}<Input v-model.number="data.warningMinutes" type="number" min="0" max="10080" /></label>
+      <p class="text-xs text-muted-foreground">{{ t('Новый интервал применяется при следующей постановке срока SLA. Просроченное назначенное обращение эскалируется ответственному из правила, а если он не задан — руководителям.') }}</p>
       <details class="rounded-md border p-3">
-        <summary class="cursor-pointer text-sm">Навыки и смены операторов</summary>
-        <p class="my-2 text-xs text-muted-foreground">
-          Смена ограничивает только автоматическое назначение. Без смены оператор доступен круглосуточно.
-          Отметьте дни начала смены по времени организации. Если конец раньше начала, смена заканчивается на следующий день.
-        </p>
+        <summary class="cursor-pointer text-sm">{{ t('Навыки и смены операторов') }}</summary>
+        <p class="my-2 text-xs text-muted-foreground"> {{ t('Смена ограничивает только автоматическое назначение. Без смены оператор доступен круглосуточно. Отметьте дни начала смены по времени организации. Если конец раньше начала, смена заканчивается на следующий день.') }} </p>
         <fieldset v-for="person in operators" :key="person.id" class="mb-2 space-y-2 border-t pt-2 text-xs">
           <legend class="px-1 font-medium">{{ person.name }}</legend>
           <div class="grid items-end gap-2 sm:grid-cols-2">
-            <label>Навыки через запятую<Input v-model="person.skills" /></label>
+            <label>{{ t('Навыки через запятую') }}<Input v-model="person.skills" /></label>
             <label class="flex h-9 items-center gap-2">
-              <input :checked="!!person.shift" type="checkbox" :aria-label="person.name + ', учитывать смену'" @change="toggleShift(person)" />
-              Учитывать смену
-            </label>
+              <input :checked="!!person.shift" type="checkbox" :aria-label="person.name + t(', учитывать смену')" @change="toggleShift(person)" /> {{ t('Учитывать смену') }} </label>
           </div>
           <div v-if="person.shift" class="flex flex-wrap items-center gap-3">
             <label v-for="(day, i) in weekdays" :key="day" class="flex items-center gap-1">
               <input v-model="person.shift.days" type="checkbox" :value="i + 1" />{{ day }}
             </label>
-            <label>Начало <input v-model="person.shift.from" type="time" class="rounded border bg-background p-1" /></label>
-            <label>Конец <input v-model="person.shift.to" type="time" class="rounded border bg-background p-1" /></label>
+            <label>{{ t('Начало') }} <input v-model="person.shift.from" type="time" class="rounded border bg-background p-1" /></label>
+            <label>{{ t('Конец') }} <input v-model="person.shift.to" type="time" class="rounded border bg-background p-1" /></label>
           </div>
         </fieldset>
       </details>
       <div v-for="(rule, index) in data.rules" :key="rule.id" class="space-y-2 rounded-md border p-3">
-        <div class="flex flex-wrap items-center gap-2"><label class="flex items-center gap-1 text-xs"><input v-model="rule.enabled" type="checkbox" />Включено</label><span class="text-xs text-muted-foreground">Приоритет {{ index + 1 }}</span><Button size="sm" variant="ghost" :disabled="index === 0" @click="move(index, -1)">Выше</Button><Button size="sm" variant="ghost" :disabled="index === data.rules.length - 1" @click="move(index, 1)">Ниже</Button><Button size="sm" variant="ghost" @click="data.rules = data.rules.filter((item) => item.id !== rule.id)">Удалить правило</Button></div>
-        <label class="block text-xs text-muted-foreground">Название правила<Input v-model="rule.name" maxlength="120" /></label>
-        <div class="grid gap-2 sm:grid-cols-2"><label class="block text-xs text-muted-foreground">Канал<select v-model="rule.channel" @change="clearSource(rule)" class="h-9 w-full rounded-md border bg-background px-2 text-sm"><option :value="null">Любой</option><option value="email">Почта</option><option value="telegram">Telegram</option><option value="max">MAX</option><option value="whatsapp">WhatsApp</option></select></label><label class="block text-xs text-muted-foreground">Тема содержит<Input v-model="rule.topic" maxlength="300" /></label></div>
-        <label v-if="rule.channel === 'email'" class="block text-xs text-muted-foreground">
-          Ящик поддержки
-          <select v-model="rule.mailboxId" class="h-9 w-full rounded-md border bg-background px-2 text-sm">
-            <option :value="null">Любой ящик</option>
-            <option v-if="rule.mailboxId != null && !boxes.some(box => box.id === rule.mailboxId)" :value="rule.mailboxId" disabled>
-              Ящик №{{ rule.mailboxId }} недоступен
-            </option>
+        <div class="flex flex-wrap items-center gap-2"><label class="flex items-center gap-1 text-xs"><input v-model="rule.enabled" type="checkbox" />{{ t('Включено') }}</label><span class="text-xs text-muted-foreground">{{ t('Приоритет') }} {{ index + 1 }}</span><Button size="sm" variant="ghost" :disabled="index === 0" @click="move(index, -1)">{{ t('Выше') }}</Button><Button size="sm" variant="ghost" :disabled="index === data.rules.length - 1" @click="move(index, 1)">{{ t('Ниже') }}</Button><Button size="sm" variant="ghost" @click="data.rules = data.rules.filter((item) => item.id !== rule.id)">{{ t('Удалить правило') }}</Button></div>
+        <label class="block text-xs text-muted-foreground">{{ t('Название правила') }}<Input v-model="rule.name" maxlength="120" /></label>
+        <div class="grid gap-2 sm:grid-cols-2"><label class="block text-xs text-muted-foreground">{{ t('Канал') }}<select v-model="rule.channel" @change="clearSource(rule)" class="h-9 w-full rounded-md border bg-background px-2 text-sm"><option :value="null">{{ t('Любой') }}</option><option value="email">{{ t('Почта') }}</option><option value="telegram">Telegram</option><option value="max">MAX</option><option value="whatsapp">WhatsApp</option></select></label><label class="block text-xs text-muted-foreground">{{ t('Тема содержит') }}<Input v-model="rule.topic" maxlength="300" /></label></div>
+        <label v-if="rule.channel === 'email'" class="block text-xs text-muted-foreground"> {{ t('Ящик поддержки') }} <select v-model="rule.mailboxId" class="h-9 w-full rounded-md border bg-background px-2 text-sm">
+            <option :value="null">{{ t('Любой ящик') }}</option>
+            <option v-if="rule.mailboxId != null && !boxes.some(box => box.id === rule.mailboxId)" :value="rule.mailboxId" disabled> {{ t('Ящик №') }}{{ rule.mailboxId }} {{ t('недоступен') }} </option>
             <option v-for="box in boxes" :key="box.id" :value="box.id">{{ box.address }} · №{{ box.id }}</option>
           </select>
         </label>
-        <label v-else-if="rule.channel" class="block text-xs text-muted-foreground">
-          Линия
-          <select v-model="rule.botId" class="h-9 w-full rounded-md border bg-background px-2 text-sm">
-            <option :value="null">Любая линия</option>
-            <option v-if="rule.botId != null && !bots(rule.channel).some(line => line.botId === rule.botId)" :value="rule.botId" disabled>
-              Линия №{{ rule.botId }} недоступна
-            </option>
+        <label v-else-if="rule.channel" class="block text-xs text-muted-foreground"> {{ t('Линия') }} <select v-model="rule.botId" class="h-9 w-full rounded-md border bg-background px-2 text-sm">
+            <option :value="null">{{ t('Любая линия') }}</option>
+            <option v-if="rule.botId != null && !bots(rule.channel).some(line => line.botId === rule.botId)" :value="rule.botId" disabled> {{ t('Линия №') }}{{ rule.botId }} {{ t('недоступна') }} </option>
             <option v-for="line in bots(rule.channel)" :key="line.botId ?? 0" :value="line.botId">{{ line.title }} · №{{ line.botId }}</option>
           </select>
         </label>
-        <TaskRecordPicker v-model="rule.clientIds" :types="['contact', 'counterparty']" label="Клиенты (пусто — любые)" multiple />
-        <div class="grid gap-2 sm:grid-cols-2"><label class="block text-xs text-muted-foreground">Ключевые слова через запятую<Input v-model="words[rule.id]" /></label><label class="block text-xs text-muted-foreground">Нужный навык<Input v-model="rule.skill" maxlength="80" placeholder="Любой навык" /></label></div>
-        <div class="grid gap-2 sm:grid-cols-2"><label class="block text-xs text-muted-foreground">Операторы (пусто — вся линия)<select v-model="rule.operatorIds" multiple class="h-24 w-full rounded-md border bg-background px-2 text-sm"><option v-for="person in staff" :key="person.id" :value="person.id">{{ person.name || person.login }}</option></select></label><label class="block text-xs text-muted-foreground">Ответственный за эскалацию<select v-model="rule.responsibleId" class="h-9 w-full rounded-md border bg-background px-2 text-sm"><option :value="null">Руководители поддержки</option><option v-for="person in staff" :key="person.id" :value="person.id">{{ person.name || person.login }}</option></select></label></div>
+        <TaskRecordPicker v-model="rule.clientIds" :types="['contact', 'counterparty']" :label="t('Клиенты (пусто — любые)')" multiple />
+        <div class="grid gap-2 sm:grid-cols-2"><label class="block text-xs text-muted-foreground">{{ t('Ключевые слова через запятую') }}<Input v-model="words[rule.id]" /></label><label class="block text-xs text-muted-foreground">{{ t('Нужный навык') }}<Input v-model="rule.skill" maxlength="80" :placeholder="t('Любой навык')" /></label></div>
+        <div class="grid gap-2 sm:grid-cols-2"><label class="block text-xs text-muted-foreground">{{ t('Операторы (пусто — вся линия)') }}<select v-model="rule.operatorIds" multiple class="h-24 w-full rounded-md border bg-background px-2 text-sm"><option v-for="person in staff" :key="person.id" :value="person.id">{{ person.name || person.login }}</option></select></label><label class="block text-xs text-muted-foreground">{{ t('Ответственный за эскалацию') }}<select v-model="rule.responsibleId" class="h-9 w-full rounded-md border bg-background px-2 text-sm"><option :value="null">{{ t('Руководители поддержки') }}</option><option v-for="person in staff" :key="person.id" :value="person.id">{{ person.name || person.login }}</option></select></label></div>
       </div>
-      <div class="flex flex-wrap gap-2"><Button variant="outline" :disabled="busy || data.rules.length >= 100" @click="add">Добавить правило</Button><Button :disabled="busy" @click="save">{{ busy ? 'Сохранение…' : 'Сохранить правила' }}</Button></div>
+      <div class="flex flex-wrap gap-2"><Button variant="outline" :disabled="busy || data.rules.length >= 100" @click="add">{{ t('Добавить правило') }}</Button><Button :disabled="busy" @click="save">{{ busy ? t('Сохранение…') : t('Сохранить правила') }}</Button></div>
     </template>
   </section>
 </template>

@@ -15,6 +15,7 @@ import { clientIp } from './security/login-guard.js';
 import { revokeUserSessions } from './auth/session-admin.js';
 import {
   DEFAULT_TIMEZONE, FIELD_TYPE_BY_KEY, extractIdentifiers, isValidTimezone, topoSortCalc,
+  t,
 } from '@avateam/shared';
 import {
   getFieldPermissions,
@@ -65,7 +66,7 @@ async function validateCalcField(
   try {
     extractIdentifiers(formula);
   } catch (e) {
-    throw Object.assign(new Error(`Ошибка в формуле: ${(e as Error).message}`), { status: 400 });
+    throw Object.assign(new Error(t('Ошибка в формуле: {v0}', { v0: (e as Error).message })), { status: 400 });
   }
   // Цикл: собрать остальные calc-поля типа, добавить текущее, топологически отсортировать.
   const rows = (await pool.query(
@@ -80,17 +81,17 @@ async function validateCalcField(
   // включает текущее поле): блокируем сохранение, чтобы не оставить сломанный подграф.
   const { cycle } = topoSortCalc(defs);
   if (cycle && cycle.length > 0) {
-    throw Object.assign(new Error(`Циклическая зависимость формул: ${cycle.join(' → ')}`), { status: 400 });
+    throw Object.assign(new Error(t('Циклическая зависимость формул: {v0}', { v0: cycle.join(' → ') })), { status: 400 });
   }
 }
 
 // ---------- Поля ----------
 adminRouter.post('/object-types/:key/fields', wrap(async (req, res) => {
   const ot = await objectTypeId(String(req.params.key));
-  if (!ot) return res.status(404).json({ error: 'Тип объекта не найден' });
+  if (!ot) return res.status(404).json({ error: t('Тип объекта не найден') });
   const { key, name, type, options } = req.body ?? {};
-  if (!key || !name) return res.status(400).json({ error: 'Нужны key и name' });
-  if (typeof type !== 'string' || !Object.hasOwn(FIELD_TYPE_BY_KEY, type)) return res.status(400).json({ error: `Неизвестный тип поля: ${type}` });
+  if (!key || !name) return res.status(400).json({ error: t('Нужны key и name') });
+  if (typeof type !== 'string' || !Object.hasOwn(FIELD_TYPE_BY_KEY, type)) return res.status(400).json({ error: t('Неизвестный тип поля: {v0}', { v0: type }) });
   if (type === 'calc') await validateCalcField(ot.id, String(key), options);
   const acc = await accountId();
   const pos = (await pool.query('SELECT COALESCE(MAX(position),0)+1 AS p FROM fields WHERE object_type_id=$1', [ot.id])).rows[0].p;
@@ -168,19 +169,19 @@ adminRouter.get('/admin/account', wrap(async (_req, res) => {
     'SELECT id, name, COALESCE(timezone, $2) AS timezone FROM accounts WHERE id = $1',
     [acc, DEFAULT_TIMEZONE]
   )).rows[0] as { id: number; name: string; timezone: string } | undefined;
-  if (!row) return res.status(404).json({ error: 'Аккаунт не найден' });
+  if (!row) return res.status(404).json({ error: t('Аккаунт не найден') });
   res.json(row);
 }));
 
 adminRouter.patch('/admin/account', wrap(async (req, res) => {
   const patch = accountPatchSchema.parse(req.body ?? {});
-  if (patch.timezone === undefined) return res.status(400).json({ error: 'Нечего обновлять' });
+  if (patch.timezone === undefined) return res.status(400).json({ error: t('Нечего обновлять') });
 
   const tz = patch.timezone.trim();
   // Пояс, которого платформа не знает, принимать нельзя: расчёт «сегодня»
   // молча уехал бы на UTC, а настройка выглядела бы сохранённой.
   if (!isValidTimezone(tz)) {
-    return res.status(400).json({ error: `Неизвестный часовой пояс «${tz}»` });
+    return res.status(400).json({ error: t('Неизвестный часовой пояс «{v0}»', { v0: tz }) });
   }
 
   const acc = await accountId();
@@ -212,7 +213,7 @@ function legacyOutcome(key: string): 'won' | 'lost' | null {
 
 adminRouter.post('/object-types/:key/statuses', wrap(async (req, res) => {
   const ot = await objectTypeId(String(req.params.key));
-  if (!ot) return res.status(404).json({ error: 'Тип объекта не найден' });
+  if (!ot) return res.status(404).json({ error: t('Тип объекта не найден') });
   const acc = await accountId();
   let setId = ot.statusSetId;
   if (!setId) {
@@ -221,7 +222,7 @@ adminRouter.post('/object-types/:key/statuses', wrap(async (req, res) => {
     await pool.query('UPDATE object_types SET status_set_id=$1 WHERE id=$2', [setId, ot.id]);
   }
   const { key, name, color, active } = req.body ?? {};
-  if (!key || !name) return res.status(400).json({ error: 'Нужны key и name' });
+  if (!key || !name) return res.status(400).json({ error: t('Нужны key и name') });
   // Исход воронки: явная пометка. Прежние ключи won/lost помечаем сами —
   // иначе набор, заведённый по старой схеме, потерял бы конверсию.
   const outcome = readOutcomeInput(req.body?.outcome) ?? legacyOutcome(String(key));
@@ -313,12 +314,12 @@ function normalizeRoles(raw: unknown): string[] | null {
 
 adminRouter.post('/object-types/:key/transitions', wrap(async (req, res) => {
   const ot = await objectTypeId(String(req.params.key));
-  if (!ot || !ot.statusSetId) return res.status(404).json({ error: 'У типа нет набора статусов' });
+  if (!ot || !ot.statusSetId) return res.status(404).json({ error: t('У типа нет набора статусов') });
   const { fromKey, toKey, requireComment, allowedRoles } = req.body ?? {};
   const toId = await statusIdByKey(ot.statusSetId, toKey);
-  if (!toId) return res.status(400).json({ error: 'Неизвестный целевой статус (toKey)' });
+  if (!toId) return res.status(400).json({ error: t('Неизвестный целевой статус (toKey)') });
   const fromId = fromKey ? await statusIdByKey(ot.statusSetId, fromKey) : null;
-  if (fromKey && !fromId) return res.status(400).json({ error: 'Неизвестный исходный статус (fromKey)' });
+  if (fromKey && !fromId) return res.status(400).json({ error: t('Неизвестный исходный статус (fromKey)') });
   const roles = normalizeRoles(allowedRoles);
   const rc = !!requireComment;
   // NULL-ы в from_status_id различимы в UNIQUE, поэтому upsert делаем вручную
@@ -405,15 +406,15 @@ const BUTTON_SELECT = `
 
 adminRouter.get('/object-types/:key/buttons', wrap(async (req, res) => {
   const ot = await objectTypeId(String(req.params.key));
-  if (!ot) return res.status(404).json({ error: 'Тип объекта не найден' });
+  if (!ot) return res.status(404).json({ error: t('Тип объекта не найден') });
   res.json((await pool.query(`${BUTTON_SELECT} WHERE b.object_type_id=$1 ORDER BY b.position, b.id`, [ot.id])).rows);
 }));
 
 adminRouter.post('/object-types/:key/buttons', wrap(async (req, res) => {
   const ot = await objectTypeId(String(req.params.key));
-  if (!ot) return res.status(404).json({ error: 'Тип объекта не найден' });
+  if (!ot) return res.status(404).json({ error: t('Тип объекта не найден') });
   const { label, color, targetStatusKey, scenarioId, workflowId, inMenu, silent, showConditions } = req.body ?? {};
-  if (!label) return res.status(400).json({ error: 'Нужен label' });
+  if (!label) return res.status(400).json({ error: t('Нужен label') });
   const resolvedWorkflowId = await resolveButtonWorkflowId(workflowId);
   const targetId = await statusIdByKey(ot.statusSetId, targetStatusKey);
   const pos = (await pool.query('SELECT COALESCE(MAX(position),0)+1 AS p FROM buttons WHERE object_type_id=$1', [ot.id])).rows[0].p;
@@ -471,7 +472,7 @@ adminRouter.delete('/buttons/:id', wrap(async (req, res) => {
 // ---------- Статистика заполнения полей (аналитика конструктора) ----------
 adminRouter.get('/object-types/:key/field-stats', wrap(async (req, res) => {
   const ot = await objectTypeId(String(req.params.key));
-  if (!ot) return res.status(404).json({ error: 'Тип объекта не найден' });
+  if (!ot) return res.status(404).json({ error: t('Тип объекта не найден') });
   const acc = await accountId();
   const total = Number((await pool.query(
     'SELECT count(*)::int AS n FROM records WHERE account_id=$1 AND object_type_id=$2', [acc, ot.id]

@@ -1,5 +1,6 @@
 import { ref, watch } from 'vue';
 import { toast } from '@/components/ui/sonner';
+import { t } from '@/i18n';
 
 interface DraftEditor {
   draftVersion(): number;
@@ -31,15 +32,15 @@ export function useReplyDraft(
       const result = await request(id);
       if (token !== generation || recordId() !== id || editor() !== target) return;
       if (target.draftVersion() !== revision) {
-        toast.info('За время подготовки изменилось сообщение или текст ответа. Проверьте переписку и подготовьте черновик заново.');
+        toast.info(t('За время подготовки изменилось сообщение или текст ответа. Проверьте переписку и подготовьте черновик заново.'));
         return;
       }
       target.setDraft(result.text);
       toast.success(isClient()
-        ? 'Черновик ответа клиенту готов — проверьте и нажмите «Отправить клиенту»'
-        : 'Черновик готов — проверьте и отправьте');
+        ? t('Черновик ответа клиенту готов — проверьте и нажмите «Отправить клиенту»')
+        : t('Черновик готов — проверьте и отправьте'));
     } catch (error) {
-      if (token === generation) toast.error(error instanceof Error ? error.message : 'Не удалось подготовить черновик');
+      if (token === generation) toast.error(error instanceof Error ? error.message : t('Не удалось подготовить черновик'));
     } finally {
       if (token === generation) busy.value = false;
     }

@@ -211,4 +211,14 @@ describe('редактирование собственного профиля',
     expect(applyOwnProfileChange).not.toHaveBeenCalled(); expect(host.querySelector('#mp-name')).toBeNull();
     expect(host.textContent).toContain('войдите в TeamERP');
   });
+
+  it('показывает селектор языка без нативного <select> и синхронизирует профиль с выбранной локалью', async () => {
+    vi.mocked(userProfileApi.get).mockResolvedValueOnce({ ...original, locale: 'en' });
+    mount(); await flush();
+    expect(host.querySelector('select')).toBeNull();
+    const trigger = host.querySelector<HTMLButtonElement>('[data-test="profile-locale-select"]');
+    expect(trigger).not.toBeNull();
+    expect(trigger?.textContent).toContain('Английский');
+    expect(button('Сохранить данные').disabled).toBe(true);
+  });
 });

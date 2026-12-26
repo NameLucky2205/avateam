@@ -20,6 +20,7 @@ import {
   Send,
   User as UserIcon, Tag,
 } from '@/components/icons';
+import { t } from '@/i18n';
 
 const chronicle = useChronicle();
 const { filters, users, objectTypes, eventTypeCounts, objectTypeCounts, hasActiveFilters } =
@@ -42,13 +43,13 @@ interface PeriodPreset {
   label: string;
   days: number | null;
 }
-const PERIOD_PRESETS: readonly PeriodPreset[] = [
-  { label: '24 часа', days: 1 },
-  { label: '7 дней', days: 7 },
-  { label: '30 дней', days: 30 },
-  { label: '90 дней', days: 90 },
-  { label: 'Всё время', days: null },
-] as const;
+const PERIOD_PRESETS = computed<readonly PeriodPreset[]>(() => [
+  { label: t('24 часа'), days: 1 },
+  { label: t('7 дней'), days: 7 },
+  { label: t('30 дней'), days: 30 },
+  { label: t('90 дней'), days: 90 },
+  { label: t('Всё время'), days: null },
+]);
 
 function eventCount(key: string): number {
   return eventTypeCounts.value.get(key) ?? 0;
@@ -97,15 +98,13 @@ const authorValue = computed<string>({
       @click="chronicle.toggleOnlyMine()"
     >
       <UserIcon class="size-4 shrink-0" aria-hidden="true" />
-      <span class="flex-1 truncate">Только моё</span>
+      <span class="flex-1 truncate">{{ t('Только моё') }}</span>
     </Button>
 
     <!-- период (серверный) -->
     <section class="rounded-card border border-border bg-card p-1.5 shadow-card">
-      <div class="px-1.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-        Период
-      </div>
-      <ButtonGroup orientation="vertical" :attached="false" aria-label="Период" class="flex w-full gap-0.5">
+      <div class="px-1.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('Период') }} </div>
+      <ButtonGroup orientation="vertical" :attached="false" :aria-label="t('Период')" class="flex w-full gap-0.5">
         <Button
           v-for="p in PERIOD_PRESETS"
           :key="String(p.days)"
@@ -124,14 +123,12 @@ const authorValue = computed<string>({
     </section>
 
     <!-- поиск -->
-    <Input v-model="searchInput" placeholder="Поиск в событиях…" />
+    <Input v-model="searchInput" :placeholder="t('Поиск в событиях…')" />
 
     <!-- тип события -->
     <section class="rounded-card border border-border bg-card p-1.5 shadow-card">
-      <div class="px-1.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-        Тип события
-      </div>
-      <ButtonGroup orientation="vertical" :attached="false" aria-label="Тип события" class="flex w-full gap-0.5">
+      <div class="px-1.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('Тип события') }} </div>
+      <ButtonGroup orientation="vertical" :attached="false" :aria-label="t('Тип события')" class="flex w-full gap-0.5">
         <Button
           v-for="g in EVENT_TYPES"
           :key="g.key"
@@ -145,7 +142,7 @@ const authorValue = computed<string>({
           @click="chronicle.toggleEventType(g.key)"
         >
           <component :is="ICONS[g.icon]" class="size-4 shrink-0" aria-hidden="true" />
-          <span class="min-w-0 flex-1 truncate">{{ g.label }}</span>
+          <span class="min-w-0 flex-1 truncate">{{ t(g.label) }}</span>
           <span
             class="grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums"
             :class="
@@ -165,13 +162,11 @@ const authorValue = computed<string>({
       v-if="objectTypes.length"
       class="rounded-card border border-border bg-card p-1.5 shadow-card"
     >
-      <div class="px-1.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-        Тип объекта
-      </div>
+      <div class="px-1.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('Тип объекта') }} </div>
       <ButtonGroup
         orientation="vertical"
         :attached="false"
-        aria-label="Тип объекта"
+        :aria-label="t('Тип объекта')"
         class="flex max-h-56 w-full gap-0.5 overflow-y-auto"
       >
         <Button
@@ -203,9 +198,7 @@ const authorValue = computed<string>({
 
     <!-- автор -->
     <section class="rounded-card border border-border bg-card p-1.5 shadow-card">
-      <div class="px-1.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground">
-        Автор
-      </div>
+      <div class="px-1.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('Автор') }} </div>
       <!-- При «Только моё» выбор автора заблокирован: два фильтра по автору
            противоречили друг другу, и лента оставалась пустой без объяснения. -->
       <select
@@ -213,12 +206,10 @@ const authorValue = computed<string>({
         :disabled="filters.onlyMine"
         class="h-9 w-full rounded-md border border-input bg-transparent px-2.5 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
       >
-        <option value="all">Все авторы</option>
+        <option value="all">{{ t('Все авторы') }}</option>
         <option v-for="u in users" :key="u.id" :value="String(u.id)">{{ u.name }}</option>
       </select>
-      <p v-if="filters.onlyMine" class="px-1.5 pb-1 pt-1 text-[11px] text-muted-foreground">
-        Включено «Только моё» — лента показывает ваши события.
-      </p>
+      <p v-if="filters.onlyMine" class="px-1.5 pb-1 pt-1 text-[11px] text-muted-foreground"> {{ t('Включено «Только моё» — лента показывает ваши события.') }} </p>
     </section>
 
     <!-- сброс -->
@@ -231,7 +222,7 @@ const authorValue = computed<string>({
       @click="onReset"
     >
       <RotateCcw class="size-4" aria-hidden="true" />
-      <span>Сбросить фильтры</span>
+      <span>{{ t('Сбросить фильтры') }}</span>
     </Button>
   </aside>
 </template>

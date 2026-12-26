@@ -8,6 +8,7 @@ import { isLinkTarget, linkCandidates, linkDetails, recordCommunications, setCom
 import { recordVisibleTo } from '../records.js';
 import { clientSummary } from './client-summary.js';
 import { makeLimiter } from '../security/rate-limit.js';
+import { t } from '@avateam/shared';
 
 export const crmRouter: Router = Router();
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) =>
@@ -53,7 +54,7 @@ crmRouter.get('/crm/records/:id/communications', wrap(async (req, res) => {
   const recordId = id.parse(req.params.id);
   const viewer = viewerOf(req);
   if (!(await recordVisibleTo(recordId, viewer)) || !(await isLinkTarget(recordId))) {
-    return res.status(404).json({ error: 'Договор или сделка не найдены' });
+    return res.status(404).json({ error: t('Договор или сделка не найдены') });
   }
   res.json({ items: await recordCommunications(recordId, viewer) });
 }));

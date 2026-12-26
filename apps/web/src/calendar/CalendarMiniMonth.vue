@@ -6,6 +6,7 @@ import { monthYearLabel } from './month-label';
 import { ChevronLeft, ChevronRight } from '@/components/icons';
 import { dayKey } from './calendar-utils';
 import { isCalendarToday, isSameDay, monthDays } from './calendar-layout';
+import { t, intlLocale } from '@/i18n';
 
 const props = defineProps<{
   date: Date;
@@ -21,7 +22,7 @@ const emit = defineEmits<{
 }>();
 const days = computed(() => monthDays(props.date));
 const label = computed(() => monthYearLabel(props.date, Boolean(props.navigation)));
-const weekdays = ['П', 'В', 'С', 'Ч', 'П', 'С', 'В'];
+const weekdays = [t('П'), t('В'), t('С'), t('Ч'), t('П'), t('С'), t('В')];
 const isToday = (day: Date): boolean => isCalendarToday(day, props.timeZone);
 </script>
 
@@ -33,16 +34,16 @@ const isToday = (day: Date): boolean => isCalendarToday(day, props.timeZone);
         variant="ghost"
         size="xs"
         class="h-auto rounded px-1 py-1 text-left text-xs font-semibold capitalize"
-        :aria-label="`Открыть ${label.toLowerCase()}`"
+        :aria-label="t('Открыть {v0}', { v0: label.toLowerCase() })"
         @click="emit('month', date)"
       >{{ label }}</Button>
-      <ButtonGroup v-if="navigation" :attached="false" aria-label="Навигация мини-календаря" class="gap-0.5">
+      <ButtonGroup v-if="navigation" :attached="false" :aria-label="t('Навигация мини-календаря')" class="gap-0.5">
         <Button
           type="button"
           variant="ghost"
           size="icon-xs"
           class="size-6 rounded text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-          aria-label="Предыдущий месяц в мини-календаре"
+          :aria-label="t('Предыдущий месяц в мини-календаре')"
           @click="emit('shift', -1)"
         ><ChevronLeft class="size-3.5" /></Button>
         <Button
@@ -50,7 +51,7 @@ const isToday = (day: Date): boolean => isCalendarToday(day, props.timeZone);
           variant="ghost"
           size="icon-xs"
           class="size-6 rounded text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-          aria-label="Следующий месяц в мини-календаре"
+          :aria-label="t('Следующий месяц в мини-календаре')"
           @click="emit('shift', 1)"
         ><ChevronRight class="size-3.5" /></Button>
       </ButtonGroup>
@@ -66,7 +67,7 @@ const isToday = (day: Date): boolean => isCalendarToday(day, props.timeZone);
         :selected="Boolean(selected && isSameDay(day, selected))"
         class="relative mx-auto mb-0.5 rounded-full p-0 text-xs font-normal tabular-nums"
         :class="selected && isSameDay(day, selected) ? 'font-semibold' : isToday(day) ? 'bg-primary/10 font-semibold text-primary' : day.getMonth() !== date.getMonth() ? 'bg-muted/30 text-muted-foreground' : 'text-foreground'"
-        :aria-label="day.toLocaleDateString('ru-RU', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })"
+        :aria-label="day.toLocaleDateString(intlLocale(), { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })"
         :aria-current="isToday(day) ? 'date' : undefined"
         :aria-pressed="selected ? isSameDay(day, selected) : undefined"
         @click="emit('select', day)"

@@ -1,5 +1,6 @@
 import type { RecordAttachment } from '../api';
 import { attachmentOrigin } from './attachment-rules';
+import { t, intlLocale } from '@/i18n';
 
 export type PreviewKind = 'image' | 'pdf' | 'text' | 'docx' | 'xlsx' | null;
 export type AttachmentGrouping = 'none' | 'type' | 'source' | 'date';
@@ -21,13 +22,13 @@ export function previewKind(attachment: Pick<RecordAttachment, 'filename' | 'mim
 
 export function attachmentType(attachment: Pick<RecordAttachment, 'filename' | 'mimeType'>): string {
   const mime = (attachment.mimeType ?? '').toLowerCase();
-  if (mime.startsWith('image/')) return 'Изображения';
-  if (mime.startsWith('audio/')) return 'Аудио';
-  if (mime.startsWith('video/')) return 'Видео';
-  if (/\.(zip|rar|7z|gz|tar)$/i.test(attachment.filename)) return 'Архивы';
-  if (/\.(xlsx?|ods|csv)$/i.test(attachment.filename)) return 'Таблицы';
-  if (/\.(pdf|docx?|odt|txt|rtf)$/i.test(attachment.filename)) return 'Документы';
-  return 'Другие файлы';
+  if (mime.startsWith('image/')) return t('Изображения');
+  if (mime.startsWith('audio/')) return t('Аудио');
+  if (mime.startsWith('video/')) return t('Видео');
+  if (/\.(zip|rar|7z|gz|tar)$/i.test(attachment.filename)) return t('Архивы');
+  if (/\.(xlsx?|ods|csv)$/i.test(attachment.filename)) return t('Таблицы');
+  if (/\.(pdf|docx?|odt|txt|rtf)$/i.test(attachment.filename)) return t('Документы');
+  return t('Другие файлы');
 }
 
 // Дата загрузки в списке отображается в локальном поясе браузера.
@@ -41,22 +42,22 @@ function uploadDay(iso: string): string {
 export function browseAttachments(
   attachments: readonly RecordAttachment[], query: string, grouping: AttachmentGrouping,
 ): AttachmentGroup[] {
-  const words = query.toLocaleLowerCase('ru-RU').trim().split(/\s+/).filter(Boolean);
+  const words = query.toLocaleLowerCase(intlLocale()).trim().split(/\s+/).filter(Boolean);
   const groups = new Map<string, RecordAttachment[]>();
   for (const attachment of attachments) {
     const haystack = [attachment.filename, attachmentOrigin(attachment), attachment.extracted?.subject,
-      attachment.extracted?.kind, attachment.extracted?.number].filter(Boolean).join(' ').toLocaleLowerCase('ru-RU');
+      attachment.extracted?.kind, attachment.extracted?.number].filter(Boolean).join(' ').toLocaleLowerCase(intlLocale());
     if (!words.every((word) => haystack.includes(word))) continue;
     const key = grouping === 'date' ? uploadDay(attachment.createdAt)
       : grouping === 'type' ? attachmentType(attachment)
-      : grouping === 'source' ? attachmentOrigin(attachment) || 'Источник не указан' : '';
+      : grouping === 'source' ? attachmentOrigin(attachment) || t('Источник не указан') : '';
     const group = groups.get(key) ?? [];
     group.push(attachment);
     groups.set(key, group);
   }
   if (grouping === 'date') {
     return [...groups].sort(([a], [b]) => b.localeCompare(a)).map(([key, items]) => ({
-      key, items, label: key ? key.split('-').reverse().join('.') : 'Дата не указана',
+      key, items, label: key ? key.split('-').reverse().join('.') : t('Дата не указана'),
     }));
   }
   return [...groups].map(([key, items]) => ({ key, label: key, items }));

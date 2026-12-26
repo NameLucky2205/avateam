@@ -12,6 +12,7 @@ import { runManual } from './triggers.js';
 import { viewerOf } from '../auth/middleware.js';
 import { requirePermissionAdministration } from '../permission-roles.js';
 import { workflowStepsSchema } from '../security/bounded-array.js';
+import { t } from '@avateam/shared';
 
 // HTTP-поверхность конструктора WORKFLOW. Монтируется в server.ts ПОД общим
 // requireAuth-гейтом. Весь роутер — только owner/admin: конструктор живёт в
@@ -95,7 +96,7 @@ workflowsRouter.get('/workflows', wrap(async (req, res) => {
 workflowsRouter.get('/workflows/:id', wrap(async (req, res) => {
   const id = parseId(req.params.id);
   const wf = await getWorkflow(viewerOf(req), id, projectOf(req));
-  if (!wf) return res.status(404).json({ error: 'Автоматизация не найдена' });
+  if (!wf) return res.status(404).json({ error: t('Автоматизация не найдена') });
   res.json(wf);
 }));
 

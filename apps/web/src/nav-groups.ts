@@ -13,6 +13,8 @@
 // Здесь только данные и порядок, без Vue: шапка (App.vue) и настройка панели
 // (TopBarPanel.vue) раскладывают вкладки одной и той же функцией.
 
+import { i18n, t } from '@/i18n';
+
 export type NavGroupKey =
   | 'overview' | 'work' | 'sales' | 'docs' | 'mail' | 'support' | 'knowledge' | 'dev' | 'analytics';
 
@@ -28,17 +30,17 @@ export interface NavGroupDef {
  * добавляется сюда тем же MR; не добавили — его разложит groupOf по основе.
  */
 export const NAV_GROUPS: readonly NavGroupDef[] = [
-  { key: 'overview', label: 'Обзор', items: ['overview', 'chronicle'] },
-  { key: 'work', label: 'Задачи', items: ['type:task', 'type:project', 'calendar', 'type:meeting'] },
-  { key: 'sales', label: 'Продажи', items: ['type:deal', 'type:lead', 'type:contact', 'type:counterparty'] },
-  { key: 'docs', label: 'Документы', items: ['documents', 'type:contract'] },
-  { key: 'mail', label: 'Почта', items: ['mail'] },
+  { key: 'overview', label: i18n('Обзор'), items: ['overview', 'chronicle'] },
+  { key: 'work', label: i18n('Задачи'), items: ['type:task', 'type:project', 'calendar', 'type:meeting'] },
+  { key: 'sales', label: i18n('Продажи'), items: ['type:deal', 'type:lead', 'type:contact', 'type:counterparty'] },
+  { key: 'docs', label: i18n('Документы'), items: ['documents', 'type:contract'] },
+  { key: 'mail', label: i18n('Почта'), items: ['mail'] },
   // «Каналы» — к обращениям: входящие из мессенджеров становятся обращениями,
   // и очередь поддержки живёт там же (маршруты /helpdesk в разделе channels).
-  { key: 'support', label: 'Обращения', items: ['type:ticket', 'channels'] },
-  { key: 'knowledge', label: 'База знаний', items: ['knowledge'] },
-  { key: 'dev', label: 'Разработка', items: ['dev'] },
-  { key: 'analytics', label: 'Аналитика', items: ['reports', 'finance'] },
+  { key: 'support', label: i18n('Обращения'), items: ['type:ticket', 'channels'] },
+  { key: 'knowledge', label: i18n('База знаний'), items: ['knowledge'] },
+  { key: 'dev', label: i18n('Разработка'), items: ['dev'] },
+  { key: 'analytics', label: i18n('Аналитика'), items: ['reports', 'finance'] },
 ];
 
 /**
@@ -139,7 +141,7 @@ export function buildNavGroups<T extends NavItemLike>(
       const items = tabs
         .filter((t) => !hiddenSet.has(t.key) && groupOf(t.key, t.base) === def.key)
         .sort((a, b) => compareRanks(itemRank(a.key), itemRank(b.key)));
-      return { key: def.key, label: def.label, items };
+      return { key: def.key, label: t(def.label), items };
     })
     .filter((g) => g.items.length > 0);
 }

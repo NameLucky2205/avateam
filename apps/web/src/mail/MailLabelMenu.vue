@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Check, Tag } from '@/components/icons';
 import { labelColor } from './mail-labels';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   labels: MailLabel[];
@@ -39,7 +40,7 @@ function onToggle(label: MailLabel): void {
       <slot />
     </DropdownMenuTrigger>
     <DropdownMenuContent :align="align ?? 'end'" class="max-h-72 w-56 overflow-y-auto">
-      <DropdownMenuLabel>Метки</DropdownMenuLabel>
+      <DropdownMenuLabel>{{ t('Метки') }}</DropdownMenuLabel>
       <DropdownMenuSeparator />
       <template v-if="labels.length">
         <DropdownMenuItem
@@ -67,9 +68,7 @@ function onToggle(label: MailLabel): void {
         </DropdownMenuItem>
       </template>
       <div v-else class="px-2 py-3 text-center text-xs text-muted-foreground">
-        <Tag class="mx-auto mb-1 size-4 opacity-60" />
-        Меток пока нет
-      </div>
+        <Tag class="mx-auto mb-1 size-4 opacity-60" /> {{ t('Меток пока нет') }} </div>
     </DropdownMenuContent>
   </DropdownMenu>
 </template>

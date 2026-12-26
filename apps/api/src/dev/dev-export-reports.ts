@@ -1,4 +1,5 @@
 // Групповые риски (включая лимит колонки) и сводка не сводятся к выборке задач.
+import { i18n, t } from '@avateam/shared';
 import type { Viewer } from '../records.js';
 import type { ReportFilter } from './report-slice.js';
 import { executiveReport, managerReport, type ManagerRisk } from './reports.js';
@@ -6,10 +7,10 @@ import { finalizeExport, type ExportFileResult, type ExportFormat } from './dev-
 import { projectKeysOfRecords, taskKeyFormatter } from './project-key.js';
 
 const riskNames = {
-  unestimated: 'Без оценки',
-  overdue: 'Просрочено',
-  stale: 'Без движения',
-  wip: 'Взято больше предела',
+  unestimated: i18n('Без оценки'),
+  overdue: i18n('Просрочено'),
+  stale: i18n('Без движения'),
+  wip: i18n('Взято больше предела'),
 };
 
 export async function exportManagerRisks(
@@ -20,11 +21,15 @@ export async function exportManagerRisks(
   const picked = risks.filter(risk => risk.kind === kind);
   const keyOf = taskKeyFormatter(await projectKeysOfRecords(
     picked.map(risk => risk.recordId).filter((id): id is number => id != null)));
+  const riskLabel = t(riskNames[kind]);
   const rows = picked.map(risk => [
-    risk.recordId == null ? '' : keyOf(risk.recordId), risk.title, riskNames[kind], risk.detail,
+    risk.recordId == null ? '' : keyOf(risk.recordId), risk.title, riskLabel, risk.detail,
   ]);
-  return finalizeExport([{ name: 'Риски', headers: ['Ключ', 'Задача или колонка', 'Риск', 'Описание'], rows }],
-    format, `Риски доски ${boardId} — ${riskNames[kind]}`);
+  return finalizeExport(
+    [{ name: t('Риски'), headers: [t('Ключ'), t('Задача или колонка'), t('Риск'), t('Описание')], rows }],
+    format,
+    t('Риски доски {boardId} — {risk}', { boardId, risk: riskLabel }),
+  );
 }
 
 export async function exportExecutiveSummary(
@@ -37,9 +42,10 @@ export async function exportExecutiveSummary(
   const rows = boards.filter(board => board.totalCards > 0 && (!wanted || board.projectKind === wanted)).map(board => [
     board.projectName ?? '', board.name, board.totalCards, board.doneCards, board.totalPoints, board.donePoints, board.endsOn,
   ]);
+  const sheetTitle = t('Идёт сейчас');
   return finalizeExport([{
-    name: 'Идёт сейчас',
-    headers: ['Проект', 'Доска', 'Задач', 'Выполнено', 'Очков', 'Сделано очков', 'Окончание'],
+    name: sheetTitle,
+    headers: [t('Проект'), t('Доска'), t('Задач'), t('Выполнено'), t('Очков'), t('Сделано очков'), t('Окончание')],
     rows,
-  }], format, 'Идёт сейчас');
+  }], format, sheetTitle);
 }

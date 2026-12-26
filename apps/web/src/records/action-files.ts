@@ -1,10 +1,11 @@
+import { i18n, t } from '@/i18n';
 // Файлы клиента в сообщении ленты (мессенджеры, channels/bots/files.ts на сервере).
 // Сервер пишет в payload.files вид, имя и размер, а когда файл скачан — и
 // attachmentId вложения обращения, а когда все попытки скачать исчерпаны —
 // failed: true. Ссылки-источники в ленту не попадают.
 
 const KIND_LABEL: Record<string, string> = {
-  photo: 'Фото', file: 'Файл', video: 'Видео', audio: 'Аудио', voice: 'Голосовое сообщение',
+  photo: i18n('Фото'), file: i18n('Файл'), video: i18n('Видео'), audio: i18n('Аудио'), voice: i18n('Голосовое сообщение'),
 };
 
 export interface ActionFile {
@@ -20,7 +21,8 @@ export function actionFiles(payload: Record<string, unknown> | null | undefined)
     if (!f || typeof f !== 'object') return [];
     const file = f as Record<string, unknown>;
     const name = typeof file.name === 'string' && file.name.trim() ? file.name.trim() : null;
-    const label = name ?? KIND_LABEL[String(file.kind)] ?? 'Файл';
+    const kindLabel = KIND_LABEL[String(file.kind)];
+    const label = name ?? (kindLabel ? t(kindLabel) : t('Файл'));
     const attachmentId = typeof file.attachmentId === 'number' ? file.attachmentId : null;
     const size = typeof file.size === 'number' ? file.size : null;
     const failed = attachmentId == null && file.failed === true;

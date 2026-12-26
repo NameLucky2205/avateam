@@ -9,6 +9,7 @@ import { handleGitEvent } from './dispatch.js';
 import { gitlabWebhookHandler } from './webhook.js';
 import { listRepos, updateRepo } from './repos.js';
 import { listEvents, processEvent, resetEvent, retryFailedEvents } from './events.js';
+import { t } from '@avateam/shared';
 
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) =>
   (req: Request, res: Response, next: NextFunction) => { fn(req, res).catch(next); };
@@ -61,6 +62,6 @@ gitAdminRouter.post('/git/events/retry-failed', admin, wrap(async (_req, res) =>
 // Повторить событие: ошибка снята, попытки вернулись, обработка — сейчас.
 gitAdminRouter.post('/git/events/:id/retry', admin, wrap(async (req, res) => {
   const id = idParam(req);
-  if (!(await resetEvent(id))) return res.status(409).json({ error: 'Событие уже обработано или не найдено' });
+  if (!(await resetEvent(id))) return res.status(409).json({ error: t('Событие уже обработано или не найдено') });
   res.json({ result: await processEvent(id, handleGitEvent) });
 }));

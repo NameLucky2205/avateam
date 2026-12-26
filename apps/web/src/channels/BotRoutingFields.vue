@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
+import { t } from '@/i18n';
 
 const DEFAULT_TEAM = '__default__';
 const NO_PROJECT = '__none__';
@@ -50,27 +51,25 @@ function onProjectChange(value: unknown): void {
 <template>
   <div class="grid gap-2 sm:grid-cols-2">
     <Select :model-value="teamValue" @update:model-value="onTeamChange">
-      <SelectTrigger aria-label="Команда для новых обращений" class="h-9 w-full">
-        <SelectValue placeholder="Команда по умолчанию" />
+      <SelectTrigger :aria-label="t('Команда для новых обращений')" class="h-9 w-full">
+        <SelectValue :placeholder="t('Команда по умолчанию')" />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem :value="DEFAULT_TEAM">Команда по умолчанию</SelectItem>
-        <SelectItem v-for="t in teams" :key="t.id" :value="String(t.id)">Команда «{{ t.name }}»</SelectItem>
+        <SelectItem :value="DEFAULT_TEAM">{{ t('Команда по умолчанию') }}</SelectItem>
+        <SelectItem v-for="team in teams" :key="team.id" :value="String(team.id)">{{ t('Команда «') }}{{ team.name }}»</SelectItem>
       </SelectContent>
     </Select>
     <Select :model-value="projectValue" @update:model-value="onProjectChange">
-      <SelectTrigger aria-label="Проект новых обращений" class="h-9 w-full">
-        <SelectValue placeholder="Без проекта" />
+      <SelectTrigger :aria-label="t('Проект новых обращений')" class="h-9 w-full">
+        <SelectValue :placeholder="t('Без проекта')" />
       </SelectTrigger>
       <SelectContent>
-        <SelectItem :value="NO_PROJECT">Без проекта</SelectItem>
-        <SelectItem v-for="p in projects" :key="p.id" :value="String(p.id)">Проект «{{ p.title }}»</SelectItem>
+        <SelectItem :value="NO_PROJECT">{{ t('Без проекта') }}</SelectItem>
+        <SelectItem v-for="p in projects" :key="p.id" :value="String(p.id)">{{ t('Проект «') }}{{ p.title }}»</SelectItem>
       </SelectContent>
     </Select>
     <fieldset class="sm:col-span-2">
-      <legend class="mb-1 text-xs text-muted-foreground">
-        Операторы линии — получают уведомление о новом обращении и берут его в работу; никого не выбрали — вся команда
-      </legend>
+      <legend class="mb-1 text-xs text-muted-foreground"> {{ t('Операторы линии — получают уведомление о новом обращении и берут его в работу; никого не выбрали — вся команда') }} </legend>
       <div class="flex flex-wrap gap-1.5">
         <Button
           v-for="person in people"

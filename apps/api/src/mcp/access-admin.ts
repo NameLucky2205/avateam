@@ -6,6 +6,7 @@ import { keyIdOf } from './keys.js';
 import { MAX_KEY_TOOLS } from './key-policy.js';
 import { MCP_DATA_CATEGORIES } from './data-categories.js';
 import { mcpAdminOverview, revokeManagedMcpKey, saveMcpPolicy } from './access-policy.js';
+import { t } from '@avateam/shared';
 
 export const mcpAdminRouter: express.Router = express.Router();
 
@@ -14,7 +15,7 @@ export const mcpAdminRouter: express.Router = express.Router();
 mcpAdminRouter.use('/mcp/admin', requireAuth, requireRole('owner', 'admin'));
 mcpAdminRouter.use('/mcp/admin', (req, res, next) => {
   if (!req.auth?.isStaff) {
-    res.status(403).json({ error: 'Доступ к настройкам MCP разрешён только сотрудникам' });
+    res.status(403).json({ error: t('Доступ к настройкам MCP разрешён только сотрудникам') });
     return;
   }
   next();

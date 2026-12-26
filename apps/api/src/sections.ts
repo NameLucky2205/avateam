@@ -10,7 +10,7 @@
 // с интерфейсом (@avateam/shared/sections).
 
 import type { NextFunction, Request, Response } from 'express';
-import { sectionOfApiPath, normalizeSections } from '@avateam/shared';
+import { sectionOfApiPath, normalizeSections, t } from '@avateam/shared';
 import { pool, bypassQuery } from './db.js';
 import { log } from './logger.js';
 
@@ -81,7 +81,7 @@ export async function sectionGate(req: Request, res: Response, next: NextFunctio
   try {
     const sections = await sectionsOfUser(auth.userId);
     if (!sectionAllowed(sections, section)) {
-      res.status(403).json({ error: 'Раздел закрыт администратором' });
+      res.status(403).json({ error: t('Раздел закрыт администратором') });
       return;
     }
   } catch (err) {

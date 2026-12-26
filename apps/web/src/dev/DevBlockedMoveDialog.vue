@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { loadEarlyCloseWarning } from './release-basis';
 import { blockersFromLinks, formatBlockedBadgeLabel, openBlockerDropMessage, type BlockerFilterableCard } from './board-cards';
+import { t } from '@/i18n';
 
 /** Плитка доски: блокеры и «код ещё не на проде» на ней уже посчитаны. */
 type TileSource = BlockerFilterableCard & { id?: number; git?: { unreleased?: true } };
@@ -48,12 +49,12 @@ async function ask(source: TileSource | number, column?: string): Promise<boolea
     if (!blocked && !early) return true;
     return new Promise<boolean>((resolve) => {
       pending.value = {
-        title: blocked ? 'Задача заблокирована' : 'Код ещё не выложен до конца',
+        title: blocked ? t('Задача заблокирована') : t('Код ещё не выложен до конца'),
         early,
         message: !blocked ? null : column === undefined
-          ? `Задача заблокирована: ${formatBlockedBadgeLabel(card)}. Всё равно завершить?`
+          ? t('Задача заблокирована: {v0}. Всё равно завершить?', { v0: formatBlockedBadgeLabel(card) })
           : openBlockerDropMessage(card, column),
-        action: column === undefined ? 'Завершить' : 'Перенести',
+        action: column === undefined ? t('Завершить') : t('Перенести'),
         details: card.blockedBy?.length
           ? card.blockedBy.map((b) => `${b.key} — ${b.title}`)
           : (card.blockedByTitles ?? []),
@@ -78,11 +79,11 @@ defineExpose({ ask });
           <li v-for="(item, index) in pending.details" :key="index">{{ item }}</li>
         </ul>
         <p v-if="pending?.early" class="text-foreground" data-test="early-close-warning">
-          {{ pending.early }}{{ pending.message ? '' : ' Закрыть можно и сейчас — в ленте останется отметка.' }}
+          {{ pending.early }}{{ pending.message ? '' : t(' Закрыть можно и сейчас — в ленте останется отметка.') }}
         </p>
       </div>
       <DialogFooter>
-        <Button variant="ghost" data-test="blocked-drop-cancel" @click="finish(false)">Отмена</Button>
+        <Button variant="ghost" data-test="blocked-drop-cancel" @click="finish(false)">{{ t('Отмена') }}</Button>
         <Button data-test="blocked-drop-confirm" @click="finish(true)">{{ pending?.action }}</Button>
       </DialogFooter>
     </DialogContent>

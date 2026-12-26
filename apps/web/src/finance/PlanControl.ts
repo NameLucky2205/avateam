@@ -1,8 +1,9 @@
 import { computed, onScopeDispose, ref, shallowRef, watch, type Ref } from 'vue';
 import { api, type BdrReport, type PlanControlAction, type PlanControlCommand, type PlanControlMonth, type PlanControlReport } from '../api';
+import { i18n, t } from '@/i18n';
 
 export const stateLabels: Record<PlanControlMonth['state'], string> = {
-  draft: 'Черновик', submitted: 'На согласовании', approved: 'Утверждён', closed: 'Закрыт', reopening: 'Запрошено открытие',
+  draft: i18n('Черновик'), submitted: i18n('На согласовании'), approved: i18n('Утверждён'), closed: i18n('Закрыт'), reopening: i18n('Запрошено открытие'),
 };
 
 export function needsReason(action: PlanControlAction): boolean {
@@ -53,13 +54,13 @@ export function usePlanControl(
       const ordered = [...result.months].sort((a, b) => a.month - b.month);
       if (result.kind !== kind() || result.year !== year.value || report.value?.year !== result.year ||
         ordered.length !== 12 || ordered.some((m, i) => m.month !== i + 1 || !Array.isArray(m.versions))) {
-        throw new Error('Не удалось сверить месяцы плана с отчётом.');
+        throw new Error(t('Не удалось сверить месяцы плана с отчётом.'));
       }
       months.value = ordered;
     } catch (e) {
       if (seq !== generation || rejectIfDenied(e)) return;
       months.value = [];
-      error.value = e instanceof Error ? e.message : 'Не удалось получить статус плана.';
+      error.value = e instanceof Error ? e.message : t('Не удалось получить статус плана.');
     } finally {
       if (seq === generation) {
         posting.value = false;

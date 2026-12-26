@@ -15,6 +15,7 @@ import {
   asObject, optionalBoolean, optionalEnum, optionalId, optionalLimit, optionalNumber, optionalString, requireId,
   InvalidToolArgs, NOT_FOUND, type McpTool,
 } from './args.js';
+import { t } from '@avateam/shared';
 
 const PATTERN_MIN = 2;
 const PATTERN_MAX = 200;
@@ -46,7 +47,7 @@ function parseRuleFields(obj: Record<string, unknown>): Partial<MailRuleInput> {
   if (pattern !== undefined) {
     const p = pattern.trim();
     if (p.length < PATTERN_MIN || p.length > PATTERN_MAX) {
-      throw new InvalidToolArgs(`Поле "pattern" — от ${PATTERN_MIN} до ${PATTERN_MAX} символов`);
+      throw new InvalidToolArgs(t('Поле "pattern" — от {v0} до {v1} символов', { v0: PATTERN_MIN, v1: PATTERN_MAX }));
     }
     out.pattern = p;
   }
@@ -63,7 +64,7 @@ function parseRuleFields(obj: Record<string, unknown>): Partial<MailRuleInput> {
   const priority = optionalNumber(obj, 'priority');
   if (priority !== undefined) {
     if (!Number.isInteger(priority) || priority < 0 || priority > PRIORITY_MAX) {
-      throw new InvalidToolArgs(`Поле "priority" — целое от 0 до ${PRIORITY_MAX}`);
+      throw new InvalidToolArgs(t('Поле "priority" — целое от 0 до {v0}', { v0: PRIORITY_MAX }));
     }
     out.priority = priority;
   }

@@ -1,3 +1,4 @@
+import { t, tp } from '@/i18n';
 // Подзадачи в карточке: срок по умолчанию и незавершённые при закрытии родителя.
 // Чистые функции без Vue — их проверяют тесты (subtasks.test.ts).
 
@@ -39,16 +40,8 @@ export function openChildren<T extends ChildStatus>(children: readonly T[]): T[]
 /** Текст вопроса: сколько подзадач открыто и какие (первые три по названию). */
 export function openChildrenQuestion(children: readonly ChildStatus[]): string {
   const names = children.slice(0, 3).map((c) => `«${c.title || `#${c.id}`}»`).join(', ');
-  const rest = children.length > 3 ? ` и ещё ${children.length - 3}` : '';
-  return `Не завершено подзадач: ${children.length} (${names}${rest}). Завершить их вместе с этой задачей?`;
-}
-
-/** Слово по числу: 1 подзадача, 2 подзадачи, 5 подзадач. */
-function pluralOf(n: number, one: string, few: string, many: string): string {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return one;
-  return mod10 >= 2 && mod10 <= 4 && (mod100 < 12 || mod100 > 14) ? few : many;
+  const rest = children.length > 3 ? t(' и ещё {v0}', { v0: children.length - 3 }) : '';
+  return t('Не завершено подзадач: {v0} ({v1}{v2}). Завершить их вместе с этой задачей?', { v0: children.length, v1: names, v2: rest });
 }
 
 /**
@@ -64,7 +57,7 @@ export function closedParentNote(parentActive: boolean | null, children: readonl
   if (parentActive !== false) return null;
   const n = openChildren(children).length;
   if (n === 0) return null;
-  const what = pluralOf(n, 'подзадача не завершена', 'подзадачи не завершены', 'подзадач не завершены');
-  const them = n === 1 ? 'её' : 'их';
-  return `Задача закрыта, а ${n} ${what} — закройте ${them} или верните задачу в работу.`;
+  const what = tp(n, ['подзадача не завершена', 'подзадачи не завершены', 'подзадач не завершены'], ['subtask is open', 'subtasks are open']);
+  const them = n === 1 ? t('её') : t('их');
+  return t('Задача закрыта, а {v0} {v1} — закройте {v2} или верните задачу в работу.', { v0: n, v1: what, v2: them });
 }

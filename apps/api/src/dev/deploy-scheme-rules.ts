@@ -4,6 +4,7 @@
 // событие GitLab считать «На проверке». «Готово» схема не ставит никогда: выкладка
 // на последний этап — только основание, закрывает задачу человек.
 import type { MrState } from '../git/links.js';
+import { t as tr } from '@avateam/shared';
 
 export const STAGE_KINDS = ['test', 'preprod', 'prod'] as const;
 export type StageKind = (typeof STAGE_KINDS)[number];
@@ -50,8 +51,8 @@ function badRequest(message: string): Error {
 
 function text(value: unknown, max: number, label: string): string {
   const s = typeof value === 'string' ? value.trim() : '';
-  if (!s) throw badRequest(`${label}: заполните поле`);
-  if (s.length > max) throw badRequest(`${label}: не длиннее ${max} знаков`);
+  if (!s) throw badRequest(tr('{v0}: заполните поле', { v0: label }));
+  if (s.length > max) throw badRequest(tr('{v0}: не длиннее {v1} знаков', { v0: label, v1: max }));
   return s;
 }
 
@@ -65,7 +66,7 @@ export function normalizeDeployScheme(raw: unknown): DeploySchemeInput {
   const reviewOn = o.reviewOn ?? 'merged';
   if (!REVIEW_ON.includes(reviewOn as ReviewOn)) throw badRequest('Неизвестное правило «На проверке»');
   if (!Array.isArray(o.stages)) throw badRequest('Неверный список этапов');
-  if (o.stages.length > MAX_STAGES) throw badRequest(`Этапов не больше ${MAX_STAGES}`);
+  if (o.stages.length > MAX_STAGES) throw badRequest(tr('Этапов не больше {v0}', { v0: MAX_STAGES }));
   if (enabled && !o.stages.length) throw badRequest('Добавьте хотя бы один этап');
 
   const ids = new Set<number>();
@@ -73,21 +74,21 @@ export function normalizeDeployScheme(raw: unknown): DeploySchemeInput {
   const stages = o.stages.map((item: unknown, index): DeployStageInput => {
     const s = (item && typeof item === 'object' ? item : {}) as Record<string, unknown>;
     const name = text(s.name, 40, `Этап ${index + 1}, название`);
-    if (!STAGE_KINDS.includes(s.kind as StageKind)) throw badRequest(`Этап «${name}»: неизвестный вид`);
+    if (!STAGE_KINDS.includes(s.kind as StageKind)) throw badRequest(tr('Этап «{v0}»: неизвестный вид', { v0: name }));
     const id = s.id ?? null;
     if (id !== null) {
-      if (!positiveInt(id) || ids.has(id)) throw badRequest(`Этап «${name}»: неверный номер`);
+      if (!positiveInt(id) || ids.has(id)) throw badRequest(tr('Этап «{v0}»: неверный номер', { v0: name }));
       ids.add(id);
     }
     const rawTargets = Array.isArray(s.targets) ? s.targets : [];
-    if (!rawTargets.length) throw badRequest(`Этап «${name}»: укажите ветку и окружение`);
-    if (rawTargets.length > MAX_TARGETS) throw badRequest(`Этап «${name}»: слишком много репозиториев`);
+    if (!rawTargets.length) throw badRequest(tr('Этап «{v0}»: укажите ветку и окружение', { v0: name }));
+    if (rawTargets.length > MAX_TARGETS) throw badRequest(tr('Этап «{v0}»: слишком много репозиториев', { v0: name }));
     const repos = new Set<number | null>();
     const targets = rawTargets.map((rawTarget: unknown): DeployTarget => {
       const t = (rawTarget && typeof rawTarget === 'object' ? rawTarget : {}) as Record<string, unknown>;
       const repoId = t.repoId ?? null;
-      if (repoId !== null && !positiveInt(repoId)) throw badRequest(`Этап «${name}»: неверный репозиторий`);
-      if (repos.has(repoId)) throw badRequest(`Этап «${name}»: репозиторий указан дважды`);
+      if (repoId !== null && !positiveInt(repoId)) throw badRequest(tr('Этап «{v0}»: неверный репозиторий', { v0: name }));
+      if (repos.has(repoId)) throw badRequest(tr('Этап «{v0}»: репозиторий указан дважды', { v0: name }));
       repos.add(repoId);
       const target = {
         repoId, branch: text(t.branch, 250, `Этап «${name}», ветка`),
@@ -95,7 +96,7 @@ export function normalizeDeployScheme(raw: unknown): DeploySchemeInput {
       };
       // Одно окружение у двух этапов: выкладка не знала бы, какой из них настал.
       const place = `${repoId ?? ''}|${target.environment.toLowerCase()}`;
-      if (places.has(place)) throw badRequest(`Окружение ${target.environment} указано у двух этапов`);
+      if (places.has(place)) throw badRequest(tr('Окружение {v0} указано у двух этапов', { v0: target.environment }));
       places.add(place);
       return target;
     });

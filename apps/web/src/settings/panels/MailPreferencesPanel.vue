@@ -15,6 +15,7 @@ import MailSettingsView from '../../mail/settings/MailSettingsView.vue';
 import MailSettingsSending from '../../mail/settings/MailSettingsSending.vue';
 import MailSettingsAutoReply from '../../mail/settings/MailSettingsAutoReply.vue';
 import MailSettingsNotifications from '../../mail/settings/MailSettingsNotifications.vue';
+import { t } from '@/i18n';
 
 const store = useMailSettings();
 const { loading, saving, loadError } = store;
@@ -24,11 +25,11 @@ const email = ref('');
 type MailTab = 'view' | 'sending' | 'signature' | 'autoreply' | 'notifications';
 
 const MAIL_TABS: ReadonlyArray<SegmentedOption<MailTab>> = [
-  { value: 'view', label: 'Чтение' },
-  { value: 'sending', label: 'Отправка' },
-  { value: 'signature', label: 'Подпись' },
-  { value: 'autoreply', label: 'Автоответ' },
-  { value: 'notifications', label: 'Уведомления' },
+  { value: 'view', label: t('Чтение') },
+  { value: 'sending', label: t('Отправка') },
+  { value: 'signature', label: t('Подпись') },
+  { value: 'autoreply', label: t('Автоответ') },
+  { value: 'notifications', label: t('Уведомления') },
 ];
 
 const activeTab = ref<MailTab>('view');
@@ -50,9 +51,9 @@ async function save(): Promise<void> {
   if (saving.value || loading.value) return;
   try {
     await store.save(toInput(draft));
-    toast.success('Параметры почты сохранены');
+    toast.success(t('Параметры почты сохранены'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить параметры');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить параметры'));
   }
 }
 </script>
@@ -63,10 +64,10 @@ async function save(): Promise<void> {
       <Loader2 class="size-6 animate-spin" />
     </div>
 
-    <Banner v-else-if="loadError" tone="danger" title="Не удалось загрузить параметры">
+    <Banner v-else-if="loadError" tone="danger" :title="t('Не удалось загрузить параметры')">
       {{ loadError }}
       <template #actions>
-        <Button type="button" variant="destructive-soft" size="xs" @click="reload">Повторить</Button>
+        <Button type="button" variant="destructive-soft" size="xs" @click="reload">{{ t('Повторить') }}</Button>
       </template>
     </Banner>
 
@@ -82,7 +83,7 @@ async function save(): Promise<void> {
         mode="tab"
         size="default"
         full-width
-        aria-label="Разделы параметров почты"
+        :aria-label="t('Разделы параметров почты')"
       />
 
       <div class="mt-4 min-h-[260px]">
@@ -96,9 +97,7 @@ async function save(): Promise<void> {
       <div class="flex justify-end border-t pt-3">
         <Button type="button" variant="default" size="sm" :disabled="saving" @click="save">
           <Loader2 v-if="saving" class="size-4 animate-spin" />
-          <Save v-else class="size-4" />
-          Сохранить
-        </Button>
+          <Save v-else class="size-4" /> {{ t('Сохранить') }} </Button>
       </div>
     </template>
   </div>

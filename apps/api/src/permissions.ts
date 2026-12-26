@@ -14,6 +14,7 @@ import { pool, tx } from './db.js';
 import { accountId } from './metamodel.js';
 import type { Role } from './auth/sessions.js';
 import { auditPermissionChange, hasPermissionRole, permissionRoleAllows, permissionRoleScope } from './permission-context.js';
+import { t as tr } from '@avateam/shared';
 
 export type ManagedRole = 'admin' | 'member';
 export type PermissionAction = 'view' | 'create' | 'edit' | 'delete';
@@ -456,7 +457,7 @@ export async function assertCanEditFields(
     const rule = rules.get(key);
     if (rule && !rule.canEdit) {
       throw Object.assign(
-        new Error(`Недостаточно прав: редактирование поля «${key}» запрещено`),
+        new Error(tr('Недостаточно прав: редактирование поля «{v0}» запрещено', { v0: key })),
         { status: 403 }
       );
     }
@@ -539,7 +540,7 @@ export function assertNoHiddenFields(keys: Iterable<string>, hidden: ReadonlySet
   for (const key of keys) {
     if (hidden.has(key)) {
       throw Object.assign(
-        new Error(`Недостаточно прав: поле «${key}» вам недоступно`),
+        new Error(tr('Недостаточно прав: поле «{v0}» вам недоступно', { v0: key })),
         { status: 403 }
       );
     }
@@ -627,7 +628,7 @@ export function hiddenFieldForMemberSql(typeIdExpr: string, keyExpr: string): st
 export function visibleDataSql(
   role: Role | undefined, typeIdExpr: string, key: string, expr: string
 ): string {
-  if (!/^[a-zA-Z0-9_]+$/.test(key)) throw new Error(`visibleDataSql: недопустимый ключ поля «${key}»`);
+  if (!/^[a-zA-Z0-9_]+$/.test(key)) throw new Error(tr('visibleDataSql: недопустимый ключ поля «{v0}»', { v0: key }));
   if (role !== 'member') return expr;
   return `(CASE WHEN ${hiddenFieldForMemberSql(typeIdExpr, `'${key}'`)} THEN NULL ELSE ${expr} END)`;
 }

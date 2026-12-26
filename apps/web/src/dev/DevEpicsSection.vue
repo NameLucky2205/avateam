@@ -20,6 +20,7 @@ import { confirmAction } from '@/lib/action-help';
 import DevSelect from './DevSelect.vue';
 import DevTag from './DevTag.vue';
 import type { DevTone } from './dev-tones';
+import { t as tr } from '@/i18n';
 
 const props = defineProps<{
   releaseId: number;
@@ -36,17 +37,17 @@ const emit = defineEmits<{
 }>();
 
 const STATUS_META: Record<DevEpicStatus, { label: string; tone: DevTone }> = {
-  draft: { label: 'Черновик', tone: 'neutral' },
-  active: { label: 'В работе', tone: 'info' },
-  done: { label: 'Готов', tone: 'success' },
-  archived: { label: 'Архив', tone: 'neutral' },
+  draft: { label: tr('Черновик'), tone: 'neutral' },
+  active: { label: tr('В работе'), tone: 'info' },
+  done: { label: tr('Готов'), tone: 'success' },
+  archived: { label: tr('Архив'), tone: 'neutral' },
 };
 
 const STATUS_OPTIONS: Array<{ value: DevEpicStatus; label: string }> = [
-  { value: 'draft', label: 'Черновик' },
-  { value: 'active', label: 'В работе' },
-  { value: 'done', label: 'Готов' },
-  { value: 'archived', label: 'Архив' },
+  { value: 'draft', label: tr('Черновик') },
+  { value: 'active', label: tr('В работе') },
+  { value: 'done', label: tr('Готов') },
+  { value: 'archived', label: tr('Архив') },
 ];
 
 const epics = ref<DevEpicItem[]>([]);
@@ -78,7 +79,7 @@ async function load(): Promise<void> {
     emit('loaded', res.items);
   } catch (e) {
     if (gen === loadGen) {
-      error.value = e instanceof Error ? e.message : 'Не удалось загрузить эпики релиза';
+      error.value = e instanceof Error ? e.message : tr('Не удалось загрузить эпики релиза');
     }
   } finally {
     if (gen === loadGen) loading.value = false;
@@ -106,7 +107,7 @@ async function ensureUsers(): Promise<void> {
 }
 
 const ownerOptions = computed<Array<{ value: number | null; label: string }>>(() => [
-  { value: null, label: 'Не назначен' },
+  { value: null, label: tr('Не назначен') },
   ...users.value
     .filter((u) => u.status === 'active' && u.kind !== 'agent')
     .map((u) => ({ value: u.id, label: u.name || u.login })),
@@ -155,7 +156,7 @@ async function submitForm(): Promise<void> {
   if (saving.value || !api.devEpics) return;
   const title = form.title.trim();
   if (!title) {
-    formError.value = 'Укажите название эпика';
+    formError.value = tr('Укажите название эпика');
     return;
   }
   saving.value = true;
@@ -170,7 +171,7 @@ async function submitForm(): Promise<void> {
         ownerId: form.ownerId,
         status: form.status,
       });
-      toast.success('Эпик создан');
+      toast.success(tr('Эпик создан'));
     } else {
       await api.devEpics.update(editingId.value, {
         title,
@@ -178,13 +179,13 @@ async function submitForm(): Promise<void> {
         ownerId: form.ownerId,
         status: form.status,
       });
-      toast.success('Эпик обновлён');
+      toast.success(tr('Эпик обновлён'));
     }
     formOpen.value = false;
     await load();
     emit('changed');
   } catch (e) {
-    formError.value = e instanceof Error ? e.message : 'Не удалось сохранить эпик';
+    formError.value = e instanceof Error ? e.message : tr('Не удалось сохранить эпик');
   } finally {
     saving.value = false;
   }
@@ -197,11 +198,11 @@ async function launchEpic(epic: DevEpicItem): Promise<void> {
   launchingId.value = epic.id;
   try {
     await api.devEpics.launch(epic.id);
-    toast.success(`Эпик «${epic.title}» запущен`);
+    toast.success(tr('Эпик «{v0}» запущен', { v0: epic.title }));
     await load();
     emit('changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось запустить эпик');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось запустить эпик'));
   } finally {
     launchingId.value = null;
   }
@@ -258,11 +259,11 @@ async function linkTaskToEpic(recordId: number): Promise<void> {
     const updated = await api.devEpics.linkTasks(bindEpic.value.id, [recordId]);
     bindEpic.value = updated;
     bindHits.value = bindHits.value.filter((h) => h.id !== recordId);
-    toast.success('Задача привязана к эпику');
+    toast.success(tr('Задача привязана к эпику'));
     await load();
     emit('changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось привязать задачу');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось привязать задачу'));
   } finally {
     linkingId.value = null;
   }
@@ -272,11 +273,11 @@ async function unlinkTask(epic: DevEpicItem, recordId: number): Promise<void> {
   if (!api.devEpics) return;
   try {
     await api.devEpics.unlinkTask(epic.id, recordId);
-    toast.success('Задача отвязана от эпика');
+    toast.success(tr('Задача отвязана от эпика'));
     await load();
     emit('changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось отвязать задачу');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось отвязать задачу'));
   }
 }
 
@@ -288,7 +289,7 @@ const carrying = ref(false);
 const carryLoadingReleases = ref(false);
 
 const carryReleaseOptions = computed<Array<{ value: number | null; label: string }>>(() => [
-  { value: null, label: 'Выберите следующий релиз…' },
+  { value: null, label: tr('Выберите следующий релиз…') },
   ...openReleases.value
     .filter((r) => r.id !== props.releaseId && !r.closedAt)
     .map((r) => ({ value: r.id, label: r.version ? `${r.name} (${r.version})` : r.name })),
@@ -318,14 +319,14 @@ async function submitCarryOver(): Promise<void> {
   try {
     const res = await api.devEpics.carryOver(carryEpicTarget.value.id, carryTargetReleaseId.value);
     const keptNote = res.keptClosedTaskIds.length
-      ? `, закрытые остались в текущем релизе: ${res.keptClosedTaskIds.length}`
+      ? tr(', закрытые остались в текущем релизе: {v0}', { v0: res.keptClosedTaskIds.length })
       : '';
-    toast.success(`Эпик перенесён (открытых задач: ${res.movedTaskIds.length}${keptNote})`);
+    toast.success(tr('Эпик перенесён (открытых задач: {v0}{v1})', { v0: res.movedTaskIds.length, v1: keptNote }));
     carryOpen.value = false;
     await load();
     emit('changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось перенести эпик');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось перенести эпик'));
   } finally {
     carrying.value = false;
   }
@@ -333,19 +334,19 @@ async function submitCarryOver(): Promise<void> {
 
 async function removeEpic(epic: DevEpicItem): Promise<void> {
   if (!api.devEpics) return;
-  const ok = await confirmAction(`Удалить эпик «${epic.title}»?`, {
-    effect: 'Эпик будет удалён, все связанные задачи останутся в своих проектах и спринтах.',
-    scope: 'Только группировка эпика.',
-    undo: 'Восстановить эпик нельзя — можно создать заново.',
+  const ok = await confirmAction(tr('Удалить эпик «{v0}»?', { v0: epic.title }), {
+    effect: tr('Эпик будет удалён, все связанные задачи останутся в своих проектах и спринтах.'),
+    scope: tr('Только группировка эпика.'),
+    undo: tr('Восстановить эпик нельзя — можно создать заново.'),
   });
   if (!ok) return;
   try {
     await api.devEpics.remove(epic.id);
-    toast.success('Эпик удалён');
+    toast.success(tr('Эпик удалён'));
     await load();
     emit('changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить эпик');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось удалить эпик'));
   }
 }
 </script>
@@ -354,14 +355,13 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
   <section
     v-if="epics.length || mayManage || error"
     class="overflow-hidden rounded-lg border border-border bg-card text-sm"
-    aria-label="Эпики релиза"
+    :aria-label="tr('Эпики релиза')"
     data-test="release-epics"
   >
     <header class="flex min-h-11 flex-wrap items-center gap-x-3 gap-y-1 border-b border-border bg-muted/40 px-3 py-1.5 sm:px-4">
       <div class="flex min-w-0 flex-1 items-center gap-2">
         <Layers class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <h4 class="truncate text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-          Эпики релиза<template v-if="epics.length"> · {{ epics.length }}</template>
+        <h4 class="truncate text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ tr('Эпики релиза') }}<template v-if="epics.length"> · {{ epics.length }}</template>
         </h4>
       </div>
       <Button
@@ -373,20 +373,16 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
         data-test="epic-create-btn"
         @click="openCreate"
       >
-        <Plus class="size-3.5" aria-hidden="true" /> Новый эпик
-      </Button>
+        <Plus class="size-3.5" aria-hidden="true" /> {{ tr('Новый эпик') }} </Button>
     </header>
 
     <p v-if="error" role="alert" class="flex items-center gap-3 px-4 py-3 text-destructive">
       <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button type="button" size="sm" variant="outline" @click="load">Повторить</Button>
+      <Button type="button" size="sm" variant="outline" @click="load">{{ tr('Повторить') }}</Button>
     </p>
     <div v-else-if="loading && !epics.length" class="flex items-center gap-2 px-4 py-4 text-xs text-muted-foreground">
-      <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> Загружаем эпики…
-    </div>
-    <p v-else-if="!epics.length" class="px-4 py-3 text-xs text-muted-foreground" data-test="epics-empty">
-      Эпиков пока нет. Объедините связанные задачи разных проектов в эпик, чтобы видеть общий результат и прогресс.
-    </p>
+      <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> {{ tr('Загружаем эпики…') }} </div>
+    <p v-else-if="!epics.length" class="px-4 py-3 text-xs text-muted-foreground" data-test="epics-empty"> {{ tr('Эпиков пока нет. Объедините связанные задачи разных проектов в эпик, чтобы видеть общий результат и прогресс.') }} </p>
 
     <ul v-else class="divide-y divide-border">
       <li
@@ -402,7 +398,7 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
             size="icon-xs"
             class="mt-0.5 size-6 shrink-0 rounded text-muted-foreground hover:bg-accent hover:text-foreground"
             :aria-expanded="expandedIds.has(epic.id)"
-            :aria-label="expandedIds.has(epic.id) ? `Свернуть задачи эпика ${epic.title}` : `Показать задачи эпика ${epic.title}`"
+            :aria-label="expandedIds.has(epic.id) ? tr('Свернуть задачи эпика {v0}', { v0: epic.title }) : tr('Показать задачи эпика {v0}', { v0: epic.title })"
             :data-test="`epic-toggle-${epic.id}`"
             @click="toggleExpand(epic.id)"
           >
@@ -416,8 +412,7 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
               <DevTag small :tone="STATUS_META[epic.status].tone" :data-test="`epic-status-${epic.id}`">
                 {{ STATUS_META[epic.status].label }}
               </DevTag>
-              <span v-if="epic.ownerName" class="text-xs text-muted-foreground">
-                Отв.: {{ epic.ownerName }}
+              <span v-if="epic.ownerName" class="text-xs text-muted-foreground"> {{ tr('Отв.:') }} {{ epic.ownerName }}
               </span>
             </div>
             <p
@@ -426,16 +421,14 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
             >
               {{ epic.outcomeDescription }}
             </p>
-            <p v-else class="mt-1 text-xs text-status-warning-fg">
-              Ожидаемый результат не заполнен — нужен для запуска эпика
-            </p>
+            <p v-else class="mt-1 text-xs text-status-warning-fg"> {{ tr('Ожидаемый результат не заполнен — нужен для запуска эпика') }} </p>
 
             <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
               <div class="flex min-w-36 max-w-56 flex-1 items-center gap-2">
                 <Progress
                   class="h-1.5 flex-1 [&>*]:bg-status-success-icon"
                   :model-value="epic.percent"
-                  :aria-label="`Готово ${epic.doneCount} из ${epic.totalCount}`"
+                  :aria-label="tr('Готово {v0} из {v1}', { v0: epic.doneCount, v1: epic.totalCount })"
                 />
                 <span class="shrink-0 text-xs tabular-nums text-muted-foreground" :data-test="`epic-progress-${epic.id}`">
                   {{ epic.doneCount }}/{{ epic.totalCount }} ({{ epic.percent }}%)
@@ -443,7 +436,7 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
               </div>
               <div v-if="epic.projects.length" class="flex flex-wrap items-center gap-1">
                 <DevTag v-for="p in epic.projects" :key="String(p.projectId)" small>
-                  {{ p.projectName ?? 'Без проекта' }} · {{ p.done }}/{{ p.total }}
+                  {{ p.projectName ?? tr('Без проекта') }} · {{ p.done }}/{{ p.total }}
                 </DevTag>
               </div>
             </div>
@@ -460,8 +453,7 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
               :data-test="`epic-launch-${epic.id}`"
               @click="launchEpic(epic)"
             >
-              <Play class="size-3.5" aria-hidden="true" /> Запустить
-            </Button>
+              <Play class="size-3.5" aria-hidden="true" /> {{ tr('Запустить') }} </Button>
             <Button
               type="button"
               size="sm"
@@ -470,8 +462,7 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
               :data-test="`epic-bind-${epic.id}`"
               @click="openBindDialog(epic)"
             >
-              <Link2 class="size-3.5" aria-hidden="true" /> Задачи
-            </Button>
+              <Link2 class="size-3.5" aria-hidden="true" /> {{ tr('Задачи') }} </Button>
             <Button
               v-if="epic.status !== 'done' && epic.status !== 'archived'"
               type="button"
@@ -481,15 +472,14 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
               :data-test="`epic-carry-${epic.id}`"
               @click="openCarryOver(epic)"
             >
-              <ArrowRight class="size-3.5" aria-hidden="true" /> Перенести
-            </Button>
+              <ArrowRight class="size-3.5" aria-hidden="true" /> {{ tr('Перенести') }} </Button>
             <Button
               type="button"
               size="icon-sm"
               variant="ghost"
               class="[&_svg:not(.v5b-glass-icon)]:size-3.5"
-              aria-label="Редактировать эпик"
-              title="Редактировать эпик"
+              :aria-label="tr('Редактировать эпик')"
+              :title="tr('Редактировать эпик')"
               :data-test="`epic-edit-${epic.id}`"
               @click="openEdit(epic)"
             >
@@ -500,8 +490,8 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
               size="icon-sm"
               variant="ghost"
               class="text-muted-foreground hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
-              aria-label="Удалить эпик"
-              title="Удалить эпик"
+              :aria-label="tr('Удалить эпик')"
+              :title="tr('Удалить эпик')"
               :data-test="`epic-delete-${epic.id}`"
               @click="removeEpic(epic)"
             >
@@ -515,9 +505,7 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
           class="mt-3 rounded-md border border-border bg-muted/20"
           :data-test="`epic-tasks-${epic.id}`"
         >
-          <p v-if="!epic.tasks.length" class="px-3 py-2.5 text-xs text-muted-foreground">
-            К эпику пока не привязано ни одной задачи. Задачи останутся в своих проектах и спринтах.
-          </p>
+          <p v-if="!epic.tasks.length" class="px-3 py-2.5 text-xs text-muted-foreground"> {{ tr('К эпику пока не привязано ни одной задачи. Задачи останутся в своих проектах и спринтах.') }} </p>
           <ul v-else class="divide-y divide-border">
             <li
               v-for="task in epic.tasks"
@@ -537,15 +525,15 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
               </Button>
               <DevTag v-if="task.projectName" small>{{ task.projectName }}</DevTag>
               <DevTag v-if="task.sprintName" small tone="info">{{ task.sprintName }}</DevTag>
-              <DevTag small :tone="task.closed ? 'success' : 'neutral'">{{ task.statusName ?? (task.closed ? 'Закрыта' : 'Открыта') }}</DevTag>
+              <DevTag small :tone="task.closed ? 'success' : 'neutral'">{{ task.statusName ?? (task.closed ? tr('Закрыта') : tr('Открыта')) }}</DevTag>
               <Button
                 v-if="mayManage"
                 type="button"
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 shrink-0 rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Отвязать задачу от эпика"
-                :aria-label="`Отвязать задачу ${task.key}`"
+                :title="tr('Отвязать задачу от эпика')"
+                :aria-label="tr('Отвязать задачу {v0}', { v0: task.key })"
                 :data-test="`epic-unlink-${task.id}`"
                 @click="unlinkTask(epic, task.id)"
               >
@@ -561,57 +549,53 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
     <Dialog v-model:open="formOpen">
       <DialogContent class="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{{ editingId == null ? 'Новый эпик релиза' : 'Редактировать эпик' }}</DialogTitle>
+          <DialogTitle>{{ editingId == null ? tr('Новый эпик релиза') : tr('Редактировать эпик') }}</DialogTitle>
         </DialogHeader>
         <form class="grid gap-3 text-sm" @submit.prevent="submitForm">
           <p v-if="formError" role="alert" class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger-fg">
             {{ formError }}
           </p>
-          <label class="grid gap-1 text-xs text-muted-foreground">
-            Название эпика
-            <Input
+          <label class="grid gap-1 text-xs text-muted-foreground"> {{ tr('Название эпика') }} <Input
               v-model="form.title"
               maxlength="300"
-              placeholder="Например: Единый вход и права на уровне релизов"
+              :placeholder="tr('Например: Единый вход и права на уровне релизов')"
               class="text-sm text-foreground"
               data-test="epic-title-input"
             />
           </label>
-          <label class="grid gap-1 text-xs text-muted-foreground">
-            Ожидаемый результат (обязателен для запуска)
-            <Textarea
+          <label class="grid gap-1 text-xs text-muted-foreground"> {{ tr('Ожидаемый результат (обязателен для запуска)') }} <Textarea
               v-model="form.outcomeDescription"
               rows="3"
               maxlength="4000"
-              placeholder="Что именно изменится для пользователей или бизнеса после завершения эпика"
+              :placeholder="tr('Что именно изменится для пользователей или бизнеса после завершения эпика')"
               class="text-sm text-foreground"
               data-test="epic-outcome-input"
             />
           </label>
           <div class="grid gap-3 sm:grid-cols-2">
             <div class="grid gap-1 text-xs text-muted-foreground">
-              <span>Ответственный</span>
+              <span>{{ tr('Ответственный') }}</span>
               <DevSelect
                 v-model="form.ownerId"
                 :options="ownerOptions"
-                aria-label="Ответственный за эпик"
+                :aria-label="tr('Ответственный за эпик')"
                 data-test="epic-owner-select"
               />
             </div>
             <div class="grid gap-1 text-xs text-muted-foreground">
-              <span>Статус</span>
+              <span>{{ tr('Статус') }}</span>
               <DevSelect
                 v-model="form.status"
                 :options="STATUS_OPTIONS"
-                aria-label="Статус эпика"
+                :aria-label="tr('Статус эпика')"
                 data-test="epic-status-select"
               />
             </div>
           </div>
           <DialogFooter>
-            <Button type="button" variant="ghost" size="default" :disabled="saving" @click="formOpen = false">Отмена</Button>
+            <Button type="button" variant="ghost" size="default" :disabled="saving" @click="formOpen = false">{{ tr('Отмена') }}</Button>
             <Button type="submit" variant="default" size="default" :disabled="saving || !form.title.trim()" data-test="epic-submit-btn">
-              {{ saving ? 'Сохраняем…' : (editingId == null ? 'Создать эпик' : 'Сохранить') }}
+              {{ saving ? tr('Сохраняем…') : (editingId == null ? tr('Создать эпик') : tr('Сохранить')) }}
             </Button>
           </DialogFooter>
         </form>
@@ -622,25 +606,20 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
     <Dialog v-model:open="bindOpen">
       <DialogContent class="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Привязать задачи к эпику «{{ bindEpic?.title }}»</DialogTitle>
+          <DialogTitle>{{ tr('Привязать задачи к эпику «') }}{{ bindEpic?.title }}»</DialogTitle>
         </DialogHeader>
         <div class="grid gap-3 text-sm">
-          <p class="text-xs text-muted-foreground">
-            Задачи остаются в своих проектах и спринтах — эпик лишь объединяет их в общую поставку.
-          </p>
-          <label class="grid gap-1 text-xs text-muted-foreground">
-            Поиск задачи по названию или номеру
-            <Input
+          <p class="text-xs text-muted-foreground"> {{ tr('Задачи остаются в своих проектах и спринтах — эпик лишь объединяет их в общую поставку.') }} </p>
+          <label class="grid gap-1 text-xs text-muted-foreground"> {{ tr('Поиск задачи по названию или номеру') }} <Input
               v-model="bindQuery"
-              placeholder="Введите от 2 символов…"
+              :placeholder="tr('Введите от 2 символов…')"
               class="text-sm text-foreground"
               data-test="epic-bind-search"
               @input="onBindSearchInput"
             />
           </label>
           <div v-if="bindSearching" class="flex items-center gap-2 text-xs text-muted-foreground">
-            <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> Ищем задачи…
-          </div>
+            <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> {{ tr('Ищем задачи…') }} </div>
           <ul v-else-if="bindHits.length" class="max-h-48 divide-y divide-border overflow-y-auto rounded-md border border-border">
             <li v-for="hit in bindHits" :key="hit.id" class="flex items-center gap-2 px-3 py-2 text-xs">
               <span class="min-w-0 flex-1 truncate">#{{ hit.id }} {{ hit.title }}</span>
@@ -651,12 +630,12 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
                 :disabled="linkingId === hit.id"
                 :data-test="`epic-bind-pick-${hit.id}`"
                 @click="linkTaskToEpic(hit.id)"
-              >Привязать</Button>
+              >{{ tr('Привязать') }}</Button>
             </li>
           </ul>
 
           <div v-if="unlinkedReleaseTasks.length" class="grid gap-1.5">
-            <p class="text-xs font-medium text-muted-foreground">Задачи текущего релиза без этого эпика</p>
+            <p class="text-xs font-medium text-muted-foreground">{{ tr('Задачи текущего релиза без этого эпика') }}</p>
             <ul class="max-h-48 divide-y divide-border overflow-y-auto rounded-md border border-border">
               <li v-for="t in unlinkedReleaseTasks.slice(0, 20)" :key="t.id" class="flex items-center gap-2 px-3 py-2 text-xs">
                 <span class="min-w-0 flex-1 truncate">
@@ -669,13 +648,13 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
                   :disabled="linkingId === t.id"
                   :data-test="`epic-bind-release-task-${t.id}`"
                   @click="linkTaskToEpic(t.id)"
-                >Привязать</Button>
+                >{{ tr('Привязать') }}</Button>
               </li>
             </ul>
           </div>
         </div>
         <DialogFooter>
-          <Button type="button" variant="outline" size="default" @click="bindOpen = false">Готово</Button>
+          <Button type="button" variant="outline" size="default" @click="bindOpen = false">{{ tr('Готово') }}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -684,27 +663,24 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
     <Dialog v-model:open="carryOpen">
       <DialogContent class="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Перенести эпик «{{ carryEpicTarget?.title }}»</DialogTitle>
+          <DialogTitle>{{ tr('Перенести эпик «') }}{{ carryEpicTarget?.title }}»</DialogTitle>
         </DialogHeader>
         <div class="grid gap-3 text-sm">
-          <p class="text-xs text-muted-foreground">
-            Эпик и только открытые задачи переедут в выбранный релиз. Закрытые задачи останутся в текущем релизе.
-          </p>
+          <p class="text-xs text-muted-foreground"> {{ tr('Эпик и только открытые задачи переедут в выбранный релиз. Закрытые задачи останутся в текущем релизе.') }} </p>
           <div v-if="carryLoadingReleases" class="flex items-center gap-2 text-xs text-muted-foreground">
-            <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> Загружаем доступные релизы…
-          </div>
+            <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> {{ tr('Загружаем доступные релизы…') }} </div>
           <div v-else class="grid gap-1 text-xs text-muted-foreground">
-            <span>Целевой релиз</span>
+            <span>{{ tr('Целевой релиз') }}</span>
             <DevSelect
               v-model="carryTargetReleaseId"
               :options="carryReleaseOptions"
-              aria-label="Целевой релиз для переноса"
+              :aria-label="tr('Целевой релиз для переноса')"
               data-test="epic-carry-select"
             />
           </div>
         </div>
         <DialogFooter>
-          <Button type="button" variant="ghost" size="default" :disabled="carrying" @click="carryOpen = false">Отмена</Button>
+          <Button type="button" variant="ghost" size="default" :disabled="carrying" @click="carryOpen = false">{{ tr('Отмена') }}</Button>
           <Button
             type="button"
             variant="default"
@@ -713,7 +689,7 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
             data-test="epic-carry-submit"
             @click="submitCarryOver"
           >
-            {{ carrying ? 'Переносим…' : 'Перенести эпик' }}
+            {{ carrying ? tr('Переносим…') : tr('Перенести эпик') }}
           </Button>
         </DialogFooter>
       </DialogContent>

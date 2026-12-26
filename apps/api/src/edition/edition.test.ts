@@ -5,9 +5,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   CE_LIMITS,
   capabilitiesForPlan,
+  setLocaleProvider,
   type CapabilityKey,
   type EditionContext,
 } from '@avateam/shared';
+import { requestLocale, runWithLocale } from '../client-locale.js';
 import { createCommunityPlugin } from './community.js';
 import {
   DEFAULT_UPGRADE_URL,
@@ -47,6 +49,7 @@ function makeContext(overrides: Partial<EditionContext> = {}): EditionContext {
 describe('API edition plugin contract & loader', () => {
   afterEach(() => {
     setEditionPluginForTest(null);
+    setLocaleProvider(null);
   });
 
   it('creates a pure Community Edition plugin with CE limits and 402 gating', () => {
@@ -188,6 +191,39 @@ describe('API edition plugin contract & loader', () => {
     expect(over.remaining).toBe(0);
     expect(over.canAddSeat).toBe(false);
     expect(over.message).toContain('Превышен лимит лицензии');
+  });
+
+  it('localizes 402 capability errors and seat limit messages for en requests', () => {
+    setLocaleProvider(() => requestLocale());
+    const ce = createCommunityPlugin();
+    const { res, status, json } = makeMockRes();
+    const next = vi.fn() as unknown as NextFunction;
+    runWithLocale('en', () => {
+      ce.requireCapability('crm.dadata')({} as Request, res, next);
+    });
+    expect(status).toHaveBeenCalledWith(402);
+    expect(json).toHaveBeenCalledWith(expect.objectContaining({
+      code: EDITION_CAPABILITY_ERROR_CODE,
+      error: expect.stringContaining('not available in your current AVATEAM edition'),
+    }));
+
+    const expiredEnt = makeContext({
+      status: 'expired',
+      capabilities: [],
+      readOnlyCapabilities: capabilitiesForPlan('enterprise'),
+    });
+    const expMock = makeMockRes();
+    runWithLocale('en', () => {
+      createRequireCapabilityMiddleware(() => expiredEnt, 'finance.onec')({} as Request, expMock.res, vi.fn() as unknown as NextFunction);
+    });
+    expect(expMock.json).toHaveBeenCalledWith(expect.objectContaining({
+      error: expect.stringContaining('read-only and export mode'),
+    }));
+
+    const overEn = runWithLocale('en', () => evaluateSeatLimit(makeContext({ seatsLimit: 10 }), 12));
+    expect(overEn.allowed).toBe(false);
+    expect(overEn.message).toContain('License seat limit exceeded: 12');
+    expect(overEn.message).toContain('limit: 10');
   });
 
   it('falls back to Community Edition when AVATEAM_EDITION=community or ee/ is absent', async () => {

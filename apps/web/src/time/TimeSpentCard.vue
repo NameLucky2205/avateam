@@ -29,6 +29,7 @@ import { Timer, Play, Square, Trash2, Pencil, ChevronDown, Bot } from '@/compone
 
 import { parseDuration, formatMinutes, localDayIso, TIME_NOTE_LIMIT } from './duration';
 import { pickerGroups, personLabel, type Person } from '../lib/people';
+import { t } from '@/i18n';
 
 const props = withDefaults(defineProps<{
   recordId: number;
@@ -87,9 +88,9 @@ const visibleEntries = computed(() => showLog.value ? entries.value : entries.va
 
 /** Подпись свёрнутых подробностей: «сегодня · я» или «10.09 · Клод Разработчик». */
 const contextLabel = computed<string>(() => {
-  const day = spentOn.value ? formatDay(spentOn.value) : 'сегодня';
+  const day = spentOn.value ? formatDay(spentOn.value) : t('сегодня');
   const chosen = props.people.find((p) => String(p.id) === userId.value);
-  const who = userId.value ? (chosen ? personLabel(chosen) : 'другой') : 'я';
+  const who = userId.value ? (chosen ? personLabel(chosen) : t('другой')) : t('я');
   return `${day} · ${who}`;
 });
 
@@ -117,9 +118,9 @@ function timerMinutes(from: number, until: number): number {
 
 const timerRunning = computed<boolean>(() => startedAt.value != null);
 const timerTitle = computed(() => {
-  if (startedAt.value == null) return 'Засечь время';
+  if (startedAt.value == null) return t('Засечь время');
   return timerMinutes(startedAt.value, now.value) > MAX_DAY_MINUTES
-    ? 'Остановить без записи' : 'Остановить и записать';
+    ? t('Остановить без записи') : t('Остановить и записать');
 });
 const timerElapsed = computed<string>(() => {
   if (startedAt.value == null) return '00:00';
@@ -220,17 +221,17 @@ async function startTimer(restore = false): Promise<void> {
     const needsConfirmation = await attempt(false);
     if (!needsConfirmation || version !== revision) return;
     const accepted = await confirmAction(
-      restore ? 'Восстановить прежний таймер этой задачи?' : 'У вас уже работает таймер другой задачи. Запустить ещё один?',
+      restore ? t('Восстановить прежний таймер этой задачи?') : t('У вас уже работает таймер другой задачи. Запустить ещё один?'),
       {
         effect: restore
-          ? 'У прежнего таймера на этом устройстве нет владельца. Восстановите его, только если он ваш.'
-          : 'При параллельной работе таймеров одно и то же время можно записать дважды.',
-        scope: !restore ? 'Запустится таймер открытой задачи. Первый таймер продолжит работу.'
-          : hasAnotherTimer(scope) ? 'У вас уже работает таймер другой задачи. Оба будут считать время параллельно.'
-          : 'Таймер открытой задачи будет привязан к вашей учётной записи.',
-        undo: 'Нажмите «Отмена», чтобы ничего не менять. После запуска каждый таймер можно остановить в его задаче.',
+          ? t('У прежнего таймера на этом устройстве нет владельца. Восстановите его, только если он ваш.')
+          : t('При параллельной работе таймеров одно и то же время можно записать дважды.'),
+        scope: !restore ? t('Запустится таймер открытой задачи. Первый таймер продолжит работу.')
+          : hasAnotherTimer(scope) ? t('У вас уже работает таймер другой задачи. Оба будут считать время параллельно.')
+          : t('Таймер открытой задачи будет привязан к вашей учётной записи.'),
+        undo: t('Нажмите «Отмена», чтобы ничего не менять. После запуска каждый таймер можно остановить в его задаче.'),
       },
-      { confirmLabel: restore ? 'Это мой таймер, восстановить' : 'Запустить параллельно' },
+      { confirmLabel: restore ? t('Это мой таймер, восстановить') : t('Запустить параллельно') },
     );
     if (accepted) await attempt(true);
   } finally {
@@ -250,11 +251,11 @@ async function stopTimer(): Promise<void> {
   try {
     if (runningSince(scope) !== from) return;
     if (overLimit) {
-      const confirmed = await confirmAction('Остановить таймер без записи времени?', {
-        effect: `Прошло ${formatMinutes(minutes)}. За один день можно записать до 24 ч. Внесите фактическое время вручную по дням.`,
-        scope: 'Остановится только таймер открытой задачи. В журнал время не попадёт.',
-        undo: 'Нажмите «Отмена», чтобы продолжить отсчёт. После остановки восстановить таймер нельзя.',
-      }, { confirmLabel: 'Остановить без записи', destructive: true });
+      const confirmed = await confirmAction(t('Остановить таймер без записи времени?'), {
+        effect: t('Прошло {v0}. За один день можно записать до 24 ч. Внесите фактическое время вручную по дням.', { v0: formatMinutes(minutes) }),
+        scope: t('Остановится только таймер открытой задачи. В журнал время не попадёт.'),
+        undo: t('Нажмите «Отмена», чтобы продолжить отсчёт. После остановки восстановить таймер нельзя.'),
+      }, { confirmLabel: t('Остановить без записи'), destructive: true });
       if (!confirmed) return;
     }
     const stopped = await finishTimer(scope, from, async () => {
@@ -264,7 +265,7 @@ async function stopTimer(): Promise<void> {
       return saved;
     });
     if (stopped && overLimit && version === revision) {
-      toast.success('Таймер остановлен. Внесите время вручную по дням.');
+      toast.success(t('Таймер остановлен. Внесите время вручную по дням.'));
       durationInput.value?.focus();
     }
   } finally {
@@ -286,7 +287,7 @@ function addQuick(minutes: number): void {
 async function save(): Promise<void> {
   const minutes = parsed.value;
   if (minutes == null) {
-    toast.error('Не понял длительность. Например: 90, 1:30, 1ч 30м');
+    toast.error(t('Не понял длительность. Например: 90, 1:30, 1ч 30м'));
     return;
   }
   await write(minutes);
@@ -308,7 +309,7 @@ async function write(minutes: number): Promise<boolean> {
     await load();
     if (version === revision) {
       emit('changed', summary.value?.totalMinutes ?? 0);
-      toast.success(`Записано ${formatMinutes(minutes)}`);
+      toast.success(t('Записано {v0}', { v0: formatMinutes(minutes) }));
     }
     return true;
   } catch (e) {
@@ -344,13 +345,13 @@ function cancelEdit(): void {
 
 async function saveEdit(id: number): Promise<void> {
   const minutes = parseDuration(editInput.value);
-  if (minutes == null) { toast.error('Не понял время — можно «90», «1:30», «1ч 30м»'); return; }
+  if (minutes == null) { toast.error(t('Не понял время — можно «90», «1:30», «1ч 30м»')); return; }
   try {
     await api.updateTime(id, { minutes, note: editNote.value.trim() });
     cancelEdit();
     await load();
     emit('changed', summary.value?.totalMinutes ?? 0);
-    toast.success('Запись исправлена');
+    toast.success(t('Запись исправлена'));
   } catch (e) {
     toast.error((e as Error).message);
   }
@@ -360,20 +361,20 @@ async function remove(id: number): Promise<void> {
   const entry = entries.value.find((item) => item.id === id);
   const durationText = entry ? ` (${formatMinutes(entry.minutes)})` : '';
   const confirmed = await confirmAction(
-    `Удалить запись времени${durationText}?`,
+    t('Удалить запись времени{v0}?', { v0: durationText }),
     {
-      effect: 'Запись будет удалена из журнала, а итоговое затраченное время по задаче пересчитается.',
-      scope: 'Только выбранная запись времени.',
-      undo: 'Восстановления нет — при необходимости время придётся внести заново.',
+      effect: t('Запись будет удалена из журнала, а итоговое затраченное время по задаче пересчитается.'),
+      scope: t('Только выбранная запись времени.'),
+      undo: t('Восстановления нет — при необходимости время придётся внести заново.'),
     },
-    { confirmLabel: 'Удалить', destructive: true },
+    { confirmLabel: t('Удалить'), destructive: true },
   );
   if (!confirmed) return;
   try {
     await api.deleteTime(id);
     await load();
     emit('changed', summary.value?.totalMinutes ?? 0);
-    toast.success('Запись удалена');
+    toast.success(t('Запись удалена'));
   } catch (e) {
     toast.error((e as Error).message);
   }
@@ -385,8 +386,8 @@ async function remove(id: number): Promise<void> {
 function formatInput(minutes: number): string {
   const h = Math.floor(minutes / 60);
   const m = minutes % 60;
-  if (!h) return `${m}м`;
-  return m ? `${h}ч ${m}м` : `${h}ч`;
+  if (!h) return t('{v0}м', { v0: m });
+  return m ? t('{v0}ч {v1}м', { v0: h, v1: m }) : t('{v0}ч', { v0: h });
 }
 
 /** «2026-09-10» → «10.09». Год показываем только у прошлогодних записей. */
@@ -408,30 +409,28 @@ defineExpose({ reload: () => load() });
 <template>
   <div :class="dense ? 'border-b border-border py-3' : 'rounded-lg border border-border p-4'">
     <div class="mb-2 flex items-center gap-2 text-sm font-medium">
-      <Timer class="size-4 text-muted-foreground" />
-      Затраченное время
-      <span class="flex-1"></span>
+      <Timer class="size-4 text-muted-foreground" /> {{ t('Затраченное время') }} <span class="flex-1"></span>
       <span class="tabular-nums" :class="hasTime ? 'text-foreground' : 'text-muted-foreground'">
         {{ hasTime ? totalLabel : '—' }}
       </span>
     </div>
 
-    <p v-if="!canLog" class="text-xs text-muted-foreground">Вы наблюдатель этой записи — списывать время на неё нельзя.</p>
+    <p v-if="!canLog" class="text-xs text-muted-foreground">{{ t('Вы наблюдатель этой записи — списывать время на неё нельзя.') }}</p>
     <template v-else>
     <!-- Ввод: одна строка вместо двух числовых полей со стрелочками -->
-    <Toolbar variant="plain" aria-label="Учёт времени" class="gap-1.5">
+    <Toolbar variant="plain" :aria-label="t('Учёт времени')" class="gap-1.5">
       <input
         ref="durationInput"
         v-model="input"
         type="text"
         inputmode="text"
-        placeholder="1ч 30м"
-        aria-label="Сколько времени записать"
+        :placeholder="t('1ч 30м')"
+        :aria-label="t('Сколько времени записать')"
         class="h-8 w-24 rounded-md border border-border bg-background px-2 text-sm outline-none focus:border-primary"
         @keydown.enter.prevent="save"
       />
 
-      <ButtonGroup aria-label="Быстрое добавление времени">
+      <ButtonGroup :aria-label="t('Быстрое добавление времени')">
         <Button
           v-for="q in QUICK_MINUTES"
           :key="q"
@@ -439,9 +438,9 @@ defineExpose({ reload: () => load() });
           variant="outline"
           size="sm"
           class="px-2 font-normal text-muted-foreground hover:text-foreground"
-          :title="`Прибавить ${formatMinutes(q)}`"
+          :title="t('Прибавить {v0}', { v0: formatMinutes(q) })"
           @click="addQuick(q)"
-        >+{{ q < 60 ? `${q}м` : `${q / 60}ч` }}</Button>
+        >+{{ q < 60 ? t('{v0}м', { v0: q }) : t('{v0}ч', { v0: q / 60 }) }}</Button>
       </ButtonGroup>
 
       <Button
@@ -455,7 +454,7 @@ defineExpose({ reload: () => load() });
         @click="timerRunning ? stopTimer() : startTimer()"
       >
         <component :is="timerRunning ? Square : Play" class="size-3.5" />
-        <span class="tabular-nums">{{ timerRunning ? timerElapsed : 'Таймер' }}</span>
+        <span class="tabular-nums">{{ timerRunning ? timerElapsed : t('Таймер') }}</span>
       </Button>
 
       <span class="flex-1"></span>
@@ -466,7 +465,7 @@ defineExpose({ reload: () => load() });
         size="sm"
         :disabled="saving || parsed == null"
         @click="save"
-      >Записать</Button>
+      >{{ t('Записать') }}</Button>
     </Toolbar>
 
     <Button
@@ -477,15 +476,13 @@ defineExpose({ reload: () => load() });
       class="mt-1 h-auto justify-start whitespace-normal px-0 py-0 text-left text-xs font-normal underline"
       :disabled="checkingTimer || saving"
       @click="startTimer(true)"
-    >Восстановить прежний таймер на этом устройстве</Button>
-    <p v-if="temporary" class="mt-1 text-xs text-muted-foreground">
-      Хранилище недоступно. Таймер работает только в этой вкладке до перезагрузки.
-    </p>
+    >{{ t('Восстановить прежний таймер на этом устройстве') }}</Button>
+    <p v-if="temporary" class="mt-1 text-xs text-muted-foreground"> {{ t('Хранилище недоступно. Таймер работает только в этой вкладке до перезагрузки.') }} </p>
 
     <!-- Разбор ввода: человек видит, как его поняли, до нажатия кнопки -->
     <div class="mt-1 flex flex-wrap items-center gap-x-3 text-xs">
       <span v-if="parsed != null" class="text-muted-foreground">= {{ formatMinutes(parsed) }}</span>
-      <span v-else-if="input.trim()" class="text-destructive">не понял — можно «90», «1:30», «1ч 30м»</span>
+      <span v-else-if="input.trim()" class="text-destructive">{{ t('не понял — можно «90», «1:30», «1ч 30м»') }}</span>
 
       <Button
         type="button"
@@ -493,7 +490,7 @@ defineExpose({ reload: () => load() });
         size="xs"
         :aria-expanded="showDetails"
         class="h-auto gap-1 px-1 py-0.5 text-xs font-normal text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3"
-        :title="'За какой день и чьё время'"
+        :title="t('За какой день и чьё время')"
         @click="showDetails = !showDetails"
       >
         {{ contextLabel }}
@@ -507,16 +504,16 @@ defineExpose({ reload: () => load() });
         v-model="spentOn"
         type="date"
         :max="todayIso"
-        title="За какой день засчитать"
+        :title="t('За какой день засчитать')"
         class="h-8 rounded-md border border-border bg-background px-2 text-sm"
       />
       <select
         v-if="groups.length"
         v-model="userId"
-        title="Чьё это время"
+        :title="t('Чьё это время')"
         class="h-8 rounded-md border border-border bg-background px-2 text-sm"
       >
-        <option value="">моё время</option>
+        <option value="">{{ t('моё время') }}</option>
         <optgroup v-for="g in groups" :key="g.key" :label="g.label">
           <option v-for="p in g.people" :key="p.id" :value="String(p.id)">
             {{ personLabel(p) }}
@@ -527,7 +524,7 @@ defineExpose({ reload: () => load() });
         v-model="note"
         type="text"
         :maxlength="TIME_NOTE_MAX"
-        placeholder="За что (необязательно)"
+        :placeholder="t('За что (необязательно)')"
         class="h-8 min-w-40 flex-1 rounded-md border border-border bg-background px-2 text-sm"
         @keydown.enter.prevent="save"
       />
@@ -562,7 +559,7 @@ defineExpose({ reload: () => load() });
             <input
               v-model="editInput"
               class="h-6 w-20 shrink-0 rounded border border-border bg-background px-1.5 text-xs"
-              placeholder="1ч 30м"
+              :placeholder="t('1ч 30м')"
               @keydown.enter.prevent="saveEdit(e.id)"
               @keydown.esc.prevent="cancelEdit"
             />
@@ -570,24 +567,24 @@ defineExpose({ reload: () => load() });
               v-model="editNote"
               :maxlength="TIME_NOTE_MAX"
               class="h-6 min-w-0 flex-1 rounded border border-border bg-background px-1.5 text-xs"
-              placeholder="за что"
+              :placeholder="t('за что')"
               @keydown.enter.prevent="saveEdit(e.id)"
               @keydown.esc.prevent="cancelEdit"
             />
-            <Button type="button" variant="link" size="xs" class="h-auto shrink-0 px-0 py-0 text-xs font-normal" @click="saveEdit(e.id)">сохранить</Button>
-            <Button type="button" variant="ghost" size="xs" class="h-auto shrink-0 px-1 py-0 text-xs font-normal text-muted-foreground hover:text-foreground" @click="cancelEdit">отмена</Button>
+            <Button type="button" variant="link" size="xs" class="h-auto shrink-0 px-0 py-0 text-xs font-normal" @click="saveEdit(e.id)">{{ t('сохранить') }}</Button>
+            <Button type="button" variant="ghost" size="xs" class="h-auto shrink-0 px-1 py-0 text-xs font-normal text-muted-foreground hover:text-foreground" @click="cancelEdit">{{ t('отмена') }}</Button>
           </template>
           <template v-else>
             <span v-if="e.note" class="min-w-0 flex-1 truncate">{{ e.note }}</span>
             <span v-else class="flex-1"></span>
-            <ButtonGroup v-if="e.canEdit" :attached="false" aria-label="Действия с записью времени" class="shrink-0 items-center gap-0.5 self-center">
+            <ButtonGroup v-if="e.canEdit" :attached="false" :aria-label="t('Действия с записью времени')" class="shrink-0 items-center gap-0.5 self-center">
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-xs"
                 class="size-5 shrink-0 text-muted-foreground opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Исправить запись времени"
-                aria-label="Исправить запись времени"
+                :title="t('Исправить запись времени')"
+                :aria-label="t('Исправить запись времени')"
                 @click="startEdit(e)"
               >
                 <Pencil class="size-3.5" />
@@ -597,8 +594,8 @@ defineExpose({ reload: () => load() });
                 variant="ghost"
                 size="icon-xs"
                 class="size-5 shrink-0 text-muted-foreground opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Удалить запись времени"
-                aria-label="Удалить запись времени"
+                :title="t('Удалить запись времени')"
+                :aria-label="t('Удалить запись времени')"
                 @click="remove(e.id)"
               >
                 <Trash2 class="size-3.5" />
@@ -614,7 +611,7 @@ defineExpose({ reload: () => load() });
         size="xs"
         class="mt-1 h-auto px-1 py-0.5 text-xs font-normal text-muted-foreground hover:text-foreground"
         @click="showLog = !showLog"
-      >{{ showLog ? 'свернуть журнал' : `показать все записи (${entries.length})` }}</Button>
+      >{{ showLog ? t('свернуть журнал') : t('показать все записи ({v0})', { v0: entries.length }) }}</Button>
     </div>
   </div>
 </template>

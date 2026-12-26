@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/card';
 import { SOFT_TONES } from '@/components/ui/soft-tones';
 import { GlassIcon } from '@/components/icons';
 import { formatActivityTime } from './overview-format';
+import { t as tr } from '@/i18n';
 
 const props = defineProps<{ teamId?: number | null; range: DateRange }>();
 const emit = defineEmits<{
@@ -40,7 +41,7 @@ async function load(): Promise<void> {
     if (request === generation) entries.value = page.entries;
   } catch (e) {
     if (request !== generation) return;
-    const message = e instanceof Error ? e.message : 'Не удалось загрузить входящие';
+    const message = e instanceof Error ? e.message : tr('Не удалось загрузить входящие');
     closed.value = /закрыт|403|Недостаточно прав/i.test(message);
     if (!closed.value) failure.value = message;
   } finally {
@@ -64,14 +65,14 @@ const CHANNEL_META: Record<Channel, ChannelMeta> = {
   telegram: { label: 'Telegram', tone: SOFT_TONES.data5, dot: 'bg-[var(--color-data-5)]' },
   whatsapp: { label: 'WhatsApp', tone: SOFT_TONES.data2, dot: 'bg-[var(--color-data-2)]' },
   max: { label: 'MAX', tone: SOFT_TONES.data7, dot: 'bg-[var(--color-data-7)]' },
-  phone: { label: 'Телефон', tone: SOFT_TONES.data3, dot: 'bg-[var(--color-data-3)]' },
+  phone: { label: tr('Телефон'), tone: SOFT_TONES.data3, dot: 'bg-[var(--color-data-3)]' },
 };
-const CHANNEL_FALLBACK: ChannelMeta = { label: 'Канал', tone: SOFT_TONES.neutral, dot: 'bg-muted-foreground' };
+const CHANNEL_FALLBACK: ChannelMeta = { label: tr('Канал'), tone: SOFT_TONES.neutral, dot: 'bg-muted-foreground' };
 function channelMeta(ch: string): ChannelMeta {
   return CHANNEL_META[ch as Channel] ?? { ...CHANNEL_FALLBACK, label: ch || CHANNEL_FALLBACK.label };
 }
 function entryTitle(e: CommunicationQueueEntry): string {
-  return e.contact?.title.trim() || e.recordTitle?.trim() || 'Без названия';
+  return e.contact?.title.trim() || e.recordTitle?.trim() || tr('Без названия');
 }
 function entryText(e: CommunicationQueueEntry): string {
   const t = (e.text ?? '').trim();
@@ -84,13 +85,13 @@ function entryText(e: CommunicationQueueEntry): string {
   <Card class="flex max-h-[640px] flex-col p-5">
     <div class="mb-4 flex items-center gap-2.5">
       <GlassIcon name="ai" :size="22" />
-      <h3 class="text-sm font-semibold text-foreground">Последняя активность · входящие</h3>
-      <Button v-if="!closed" type="button" variant="link" size="xs" class="ml-auto h-auto min-h-6 shrink-0 px-1.5 py-0 text-xs" @click="emit('all')">Вся лента →</Button>
+      <h3 class="text-sm font-semibold text-foreground">{{ tr('Последняя активность · входящие') }}</h3>
+      <Button v-if="!closed" type="button" variant="link" size="xs" class="ml-auto h-auto min-h-6 shrink-0 px-1.5 py-0 text-xs" @click="emit('all')">{{ tr('Вся лента →') }}</Button>
     </div>
 
-    <p v-if="loading" class="py-5 text-center text-sm text-muted-foreground" role="status">Загружаем входящие…</p>
+    <p v-if="loading" class="py-5 text-center text-sm text-muted-foreground" role="status">{{ tr('Загружаем входящие…') }}</p>
     <p v-else-if="failure" class="py-5 text-center text-sm text-[var(--tone-danger-fg)]" role="alert">
-      {{ failure }} <Button type="button" variant="link" size="xs" class="h-auto min-h-6 px-1 py-0 text-sm text-[var(--tone-danger-fg)] underline" @click="load">Повторить</Button>
+      {{ failure }} <Button type="button" variant="link" size="xs" class="h-auto min-h-6 px-1 py-0 text-sm text-[var(--tone-danger-fg)] underline" @click="load">{{ tr('Повторить') }}</Button>
     </p>
     <ul v-else-if="entries.length" class="-mr-1 flex-1 space-y-2 overflow-y-auto pr-1">
       <li v-for="e in entries" :key="e.actionId">
@@ -119,11 +120,11 @@ function entryText(e: CommunicationQueueEntry): string {
     <div v-else class="grid flex-1 place-items-center px-3 py-10 text-center">
       <div>
         <GlassIcon name="inbox" :size="44" class="mx-auto mb-3" />
-        <p class="text-sm font-medium text-foreground">{{ closed ? 'Раздел «Каналы» закрыт' : 'Пока тихо' }}</p>
+        <p class="text-sm font-medium text-foreground">{{ closed ? tr('Раздел «Каналы» закрыт') : tr('Пока тихо') }}</p>
         <p class="mt-1 text-xs text-muted-foreground">
           {{ closed
-            ? 'Доступ к каналам выдаёт администратор — здесь пусто не потому, что писем нет.'
-            : 'Входящих за выбранный период нет. Выберите более длинный период или откройте всю ленту.' }}
+            ? tr('Доступ к каналам выдаёт администратор — здесь пусто не потому, что писем нет.')
+            : tr('Входящих за выбранный период нет. Выберите более длинный период или откройте всю ленту.') }}
         </p>
       </div>
     </div>

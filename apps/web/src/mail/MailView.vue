@@ -22,6 +22,7 @@ import MailboxMirrorView from './MailboxMirrorView.vue';
 import { useMailboxMirrors } from './mailbox-mirrors';
 import { useNextSteps } from './use-next-steps';
 import MailPeopleView from './MailPeopleView.vue';
+import { t as tr } from '@/i18n';
 
 const { activeId: mirrorId, allowed: mirrorAllowed, close: closeMirror } = useMailboxMirrors();
 
@@ -30,11 +31,11 @@ const emit = defineEmits<{ (e: 'open-record', id: number): void }>();
 
 /** Подпись активной полки для заголовка списка (пусто — полка не выбрана). */
 const SHELF_LABELS: Record<string, string> = {
-  clients: 'Клиенты',
-  social: 'Соцсети',
-  newsletter: 'Рассылки',
-  service: 'Уведомления',
-  personal: 'Переписка',
+  clients: tr('Клиенты'),
+  social: tr('Соцсети'),
+  newsletter: tr('Рассылки'),
+  service: tr('Уведомления'),
+  personal: tr('Переписка'),
 };
 
 const mail = useMail();
@@ -89,7 +90,7 @@ const showMailboxBadge = computed<boolean>(
 // Название выбранного ящика — им объясняем, почему в папке меньше писем.
 const scopeLabel = computed<string>(() => {
   const id = mail.activeAccountId.value;
-  if (id === 'unassigned') return '«Без ящика»';
+  if (id === 'unassigned') return tr('«Без ящика»');
   if (id == null) return '';
   return mail.mailAccounts.value.find((a) => a.id === id)?.email ?? '';
 });
@@ -265,7 +266,7 @@ function onResetListFilters(): void {
 // называть их полным числом найденного нельзя.
 const foundLabel = computed<string>(() =>
   mail.hasMore.value
-    ? `${visibleThreads.value.length}+ (остальные — «Показать ещё» внизу списка)`
+    ? tr('{v0}+ (остальные — «Показать ещё» внизу списка)', { v0: visibleThreads.value.length })
     : String(visibleThreads.value.length),
 );
 
@@ -279,7 +280,7 @@ onBeforeUnmount(() => {
 <template>
   <MailboxMirrorView v-if="mirrorAllowed && mirrorId !== null" />
   <div v-else class="flex h-full min-h-0 flex-col">
-    <div class="mb-2 inline-flex self-start rounded-lg border border-border/75 bg-muted/60 p-0.5 text-xs" role="group" aria-label="Вид почты">
+    <div class="mb-2 inline-flex self-start rounded-lg border border-border/75 bg-muted/60 p-0.5 text-xs" role="group" :aria-label="tr('Вид почты')">
       <Button
         type="button"
         variant="ghost"
@@ -290,7 +291,7 @@ onBeforeUnmount(() => {
         :class="!peopleMode ? 'font-medium shadow-xs' : 'font-normal text-muted-foreground hover:text-foreground'"
         data-test="mail-view-threads"
         @click="peopleMode = false"
-      >Переписки</Button>
+      >{{ tr('Переписки') }}</Button>
       <Button
         type="button"
         variant="ghost"
@@ -299,10 +300,10 @@ onBeforeUnmount(() => {
         :aria-pressed="peopleMode"
         class="h-auto px-3 py-1"
         :class="peopleMode ? 'font-medium shadow-xs' : 'font-normal text-muted-foreground hover:text-foreground'"
-        title="Вся переписка с человеком одной лентой, независимо от темы"
+        :title="tr('Вся переписка с человеком одной лентой, независимо от темы')"
         data-test="mail-view-people"
         @click="peopleMode = true"
-      >Люди</Button>
+      >{{ tr('Люди') }}</Button>
     </div>
     <MailPeopleView v-if="peopleMode" class="min-h-0 flex-1" @open-message="openFromPeople" @open-contact="(id) => emit('open-record', id)" />
     <template v-else>
@@ -310,27 +311,22 @@ onBeforeUnmount(() => {
          а не вся папка — иначе непонятно, почему писем меньше, чем в счётчике. -->
     <p v-if="activeFilter" class="mb-2 flex items-center gap-1.5 px-0.5 text-xs font-medium text-primary">
       <Filter class="size-3.5 shrink-0" />
-      <span class="min-w-0 truncate">Фильтр «{{ activeFilter.name }}» · найдено: {{ foundLabel }}</span>
-      <Button type="button" variant="ghost" size="xs" class="h-6 shrink-0 px-1.5 py-0.5 text-muted-foreground hover:text-foreground" @click="clearFilter()">
-        сбросить
-      </Button>
+      <span class="min-w-0 truncate">{{ tr('Фильтр «{name}» · найдено:', { name: activeFilter.name }) }} {{ foundLabel }}</span>
+      <Button type="button" variant="ghost" size="xs" class="h-6 shrink-0 px-1.5 py-0.5 text-muted-foreground hover:text-foreground" @click="clearFilter()"> {{ tr('сбросить') }} </Button>
     </p>
     <p v-else class="mb-2 flex items-center gap-2 px-0.5 text-xs font-medium text-muted-foreground">
       <!-- Полка сужает выдачу так же, как папка: без неё в заголовке поиск
            «ничего не нашёл» выглядел ошибкой, хотя письма лежали вне полки. -->
-      <span class="min-w-0 truncate">
-        Папка «{{ activeFolderLabel }}»<template v-if="activeCategory">
-          · полка «{{ SHELF_LABELS[activeCategory] ?? activeCategory }}»</template>
-      </span>
+      <span class="min-w-0 truncate">{{ tr('Папка «{name}»', { name: activeFolderLabel }) }}<template v-if="activeCategory">{{ tr(' · полка «{name}»', { name: SHELF_LABELS[activeCategory] ?? activeCategory }) }}</template></span>
       <Button
         v-if="activeCategory"
         type="button"
         variant="ghost"
         size="xs"
         class="h-6 shrink-0 px-1.5 py-0.5 text-text-accent hover:text-text-accent"
-        title="Показать всю папку, без полки"
+        :title="tr('Показать всю папку, без полки')"
         @click="mail.selectCategory(null)"
-      >вся папка</Button>
+      >{{ tr('вся папка') }}</Button>
       <!-- «Прочитать все» бьёт по всей папке на сервере: счётчик считает всю
            папку, а список показывает последние 100 — выделением их не достать. -->
       <Button
@@ -339,9 +335,9 @@ onBeforeUnmount(() => {
         variant="ghost"
         size="xs"
         class="h-6 shrink-0 px-1.5 py-0.5 text-muted-foreground hover:text-foreground"
-        title="Пометить прочитанными все письма папки (включая не показанные в списке)"
+        :title="tr('Пометить прочитанными все письма папки (включая не показанные в списке)')"
         @click="mail.markFolderReadAll()"
-      >прочитать все</Button>
+      >{{ tr('прочитать все') }}</Button>
     </p>
 
     <div
@@ -358,7 +354,7 @@ onBeforeUnmount(() => {
         class="h-auto shrink-0 px-1 py-0 text-sm font-medium text-[var(--tone-danger-fg)] underline underline-offset-2"
         :disabled="listLoading"
         @click="mail.loadThreads()"
-      >Повторить загрузку</Button>
+      >{{ tr('Повторить загрузку') }}</Button>
     </div>
 
     <!-- Две панели делят доступную ширину без горизонтального скролла на 1024–1280px. -->
@@ -432,7 +428,7 @@ onBeforeUnmount(() => {
         :data-dragging="dragging"
         role="separator"
         aria-orientation="vertical"
-        title="Перетащите, чтобы изменить ширину"
+        :title="tr('Перетащите, чтобы изменить ширину')"
         @pointerdown.prevent="startDrag"
         @dblclick="listWidth = LIST_WIDTH_DEFAULT"
       >

@@ -1,15 +1,18 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { onMounted, ref, watch } from 'vue';
 import { login } from './auth';
 import { isDark, setThemeMode } from './theme';
+import { fetchPublicLocaleConfig } from './i18n';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Moon, Sun } from '@/components/icons';
 import AppLogo from '@/components/brand/AppLogo.vue';
+import LanguageSwitcher from './components/LanguageSwitcher.vue';
 import RegisterForm from './RegisterForm.vue';
 import PasswordInput from './components/PasswordInput.vue';
+import { t } from '@/i18n';
 
 // Активная вкладка: вход или заявка на регистрацию (одобряет администратор).
 const mode = ref<'login' | 'register'>('login');
@@ -21,6 +24,7 @@ const code = ref('');
 const error = ref('');
 const busy = ref(false);
 watch([loginName, password], () => { requiresTwoFactor.value = false; code.value = ''; });
+onMounted(() => { void fetchPublicLocaleConfig(); });
 
 /** Переключаем тему локально без отправки на сервер: пользователь ещё не авторизован. */
 function toggleLoginTheme(): void {
@@ -31,13 +35,13 @@ async function submit(): Promise<void> {
   if (busy.value) return;
   error.value = '';
   if (!loginName.value.trim() || !password.value) {
-    error.value = 'Введите логин и пароль';
+    error.value = t('Введите логин и пароль');
     return;
   }
   busy.value = true;
   try {
     if (requiresTwoFactor.value && !code.value.trim()) {
-      error.value = 'Введите код приложения или резервный код';
+      error.value = t('Введите код приложения или резервный код');
       return;
     }
     const signedIn = await login(loginName.value.trim(), password.value, code.value.trim());
@@ -128,37 +132,40 @@ async function submit(): Promise<void> {
         <AppLogo :size="36" wordmark />
       </div>
 
-      <Button
-        type="button"
-        variant="outline"
-        size="sm"
-        class="h-9 border-border/70 bg-card/70 px-3 text-[13px] text-muted-foreground backdrop-blur-sm hover:border-border hover:bg-card hover:text-foreground"
-        :aria-label="isDark ? 'Включить светлую тему' : 'Включить тёмную тему'"
-        @click="toggleLoginTheme"
-      >
-        <Sun v-if="isDark" class="size-4" />
-        <Moon v-else class="size-4" />
-        <span class="hidden sm:inline">{{ isDark ? 'Светлая' : 'Тёмная' }}</span>
-      </Button>
+      <div class="flex items-center gap-2">
+        <LanguageSwitcher size="sm" :persist-remote="false" />
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          class="h-9 border-border/70 bg-card/70 px-3 text-[13px] text-muted-foreground backdrop-blur-sm hover:border-border hover:bg-card hover:text-foreground"
+          :aria-label="isDark ? t('Включить светлую тему') : t('Включить тёмную тему')"
+          @click="toggleLoginTheme"
+        >
+          <Sun v-if="isDark" class="size-4" />
+          <Moon v-else class="size-4" />
+          <span class="hidden sm:inline">{{ isDark ? t('Светлая') : t('Тёмная') }}</span>
+        </Button>
+      </div>
     </header>
 
     <!-- Центральная композиция: прямой заголовок H1 + лаконичная рабочая форма -->
     <main class="relative z-10 mx-auto flex w-full max-w-2xl flex-1 flex-col items-center justify-center px-5 py-6 sm:px-6 sm:py-8">
       <div class="mb-6 w-full text-center sm:mb-7">
         <h1 class="login-display mx-auto max-w-[20ch] text-balance font-semibold tracking-[-0.03em] text-foreground">
-          {{ mode === 'register' ? 'Заявка на доступ' : 'Рабочее пространство команды' }}
+          {{ mode === 'register' ? t('Заявка на доступ') : t('Рабочее пространство команды') }}
         </h1>
         <p class="mx-auto mt-2.5 max-w-[44ch] text-balance text-[14px] leading-relaxed text-muted-foreground">
           {{
             mode === 'register'
-              ? 'Заполните форму — администратор проверит заявку и назначит роль.'
-              : 'Задачи, сделки, почта, календарь и документы в одном окне.'
+              ? t('Заполните форму — администратор проверит заявку и назначит роль.')
+              : t('Задачи, сделки, почта, календарь и документы в одном окне.')
           }}
         </p>
       </div>
 
       <section
-        aria-label="Авторизация"
+        :aria-label="t('Авторизация')"
         class="login-panel relative w-full max-w-[416px] overflow-hidden rounded-2xl border border-border bg-card/95 p-6 backdrop-blur-md sm:p-7"
       >
         <!-- Тонкая оптическая линия V5-B по верхнему краю карточки -->
@@ -166,8 +173,8 @@ async function submit(): Promise<void> {
 
         <Tabs v-model="mode">
           <TabsList class="grid h-10 w-full grid-cols-2 rounded-lg border border-border/50 bg-background/70 p-1 dark:bg-background/80">
-            <TabsTrigger value="login" class="h-8 text-[13px]">Вход</TabsTrigger>
-            <TabsTrigger value="register" class="h-8 text-[13px]">Регистрация</TabsTrigger>
+            <TabsTrigger value="login" class="h-8 text-[13px]">{{ t('Вход') }}</TabsTrigger>
+            <TabsTrigger value="register" class="h-8 text-[13px]">{{ t('Регистрация') }}</TabsTrigger>
           </TabsList>
 
           <TabsContent value="login" class="mt-5">
@@ -176,7 +183,7 @@ async function submit(): Promise<void> {
                  Поэтому кнопка type="button" и Enter на полях зовут submit() напрямую без нативного submit. -->
             <form class="flex flex-col gap-4" action="javascript:void(0)" novalidate @submit.prevent="submit">
               <div class="flex flex-col gap-1.5">
-                <Label for="login" class="text-[13px] font-medium">Логин или e-mail</Label>
+                <Label for="login" class="text-[13px] font-medium">{{ t('Логин или e-mail') }}</Label>
                 <Input
                   id="login"
                   v-model="loginName"
@@ -190,7 +197,7 @@ async function submit(): Promise<void> {
               </div>
 
               <div class="flex flex-col gap-1.5">
-                <Label for="password" class="text-[13px] font-medium">Пароль</Label>
+                <Label for="password" class="text-[13px] font-medium">{{ t('Пароль') }}</Label>
                 <PasswordInput
                   id="password"
                   v-model="password"
@@ -203,20 +210,18 @@ async function submit(): Promise<void> {
               </div>
 
               <div v-if="requiresTwoFactor" class="flex flex-col gap-1.5">
-                <Label for="two-factor-code" class="text-[13px] font-medium">Код приложения или резервный код</Label>
+                <Label for="two-factor-code" class="text-[13px] font-medium">{{ t('Код приложения или резервный код') }}</Label>
                 <Input
                   id="two-factor-code"
                   v-model="code"
                   class="h-10 text-[14px] tabular-nums"
                   autocomplete="one-time-code"
                   maxlength="64"
-                  placeholder="Код из приложения"
+                  :placeholder="t('Код из приложения')"
                   :disabled="busy"
                   @keydown.enter.prevent="submit"
                 />
-                <p class="text-[13px] leading-snug text-muted-foreground">
-                  Если телефон недоступен, используйте один из сохранённых резервных кодов.
-                </p>
+                <p class="text-[13px] leading-snug text-muted-foreground"> {{ t('Если телефон недоступен, используйте один из сохранённых резервных кодов.') }} </p>
               </div>
 
               <p
@@ -233,7 +238,7 @@ async function submit(): Promise<void> {
                 :disabled="busy"
                 @click="submit"
               >
-                {{ busy ? 'Вход…' : 'Войти' }}
+                {{ busy ? t('Вход…') : t('Войти') }}
               </Button>
             </form>
           </TabsContent>
@@ -247,7 +252,7 @@ async function submit(): Promise<void> {
 
     <!-- Спокойная нижняя строка статуса доступа (не мельче 13px) -->
     <footer class="relative z-10 px-6 pb-6 pt-2 text-center text-[13px] text-muted-foreground">
-      {{ mode === 'register' ? 'Заявку рассматривает администратор' : 'Доступ только для сотрудников аккаунта' }}
+      {{ mode === 'register' ? t('Заявку рассматривает администратор') : t('Доступ только для сотрудников аккаунта') }}
     </footer>
   </div>
 </template>

@@ -2,7 +2,8 @@
 // спринту, прогноз вехи и спринта, соседи при перестановке.
 import { backlogReadiness, isBacklogReady, type BacklogReadinessKey } from '@avateam/shared';
 import type { BacklogData, BacklogItem, BacklogMilestone, BacklogSprint, BacklogVelocity } from '../api';
-import { intakeType, plural } from './intake-rows';
+import { intakeType } from './intake-rows';
+import { t, tp } from '@/i18n';
 
 const DAY_MS = 86_400_000;
 /** Столько дней без единой правки — и задачу пора пересмотреть. */
@@ -19,7 +20,7 @@ export function daysSince(iso: string, now: Date = new Date()): number {
 
 export function lyingFor(since: string, now: Date = new Date()): string {
   const n = Math.max(0, daysSince(since, now));
-  return n === 0 ? 'в бэклоге с сегодня' : `в бэклоге ${n} ${plural(n, 'день', 'дня', 'дней')}`;
+  return n === 0 ? t('в бэклоге с сегодня') : t('в бэклоге {v0} {v1}', { v0: n, v1: tp(n, ['день', 'дня', 'дней'], ['day', 'days']) });
 }
 
 /** «2,5»: очки бывают дробными, но хвост из десяти знаков никому не нужен. */
@@ -28,15 +29,15 @@ export function points(n: number): string {
 }
 export function pointsText(n: number): string {
   const whole = Math.round(n * 10) / 10;
-  return `${points(n)} ${Number.isInteger(whole) ? plural(whole, 'очко', 'очка', 'очков') : 'очка'}`;
+  return `${points(n)} ${Number.isInteger(whole) ? tp(whole, ['очко', 'очка', 'очков'], ['point', 'points']) : t('очка')}`;
 }
 /** «из 38 очков»: после «из» — родительный падеж. */
 export function ofPoints(n: number): string {
   const whole = Math.round(n * 10) / 10;
-  return `${points(n)} ${Number.isInteger(whole) ? plural(whole, 'очка', 'очков', 'очков') : 'очка'}`;
+  return `${points(n)} ${Number.isInteger(whole) ? tp(whole, ['очка', 'очков', 'очков'], ['point', 'points']) : t('очка')}`;
 }
 export function tasksText(n: number): string {
-  return `${n} ${plural(n, 'задача', 'задачи', 'задач')}`;
+  return `${n} ${tp(n, ['задача', 'задачи', 'задач'], ['task', 'tasks'])}`;
 }
 
 // --- Готовность к спринту ---
@@ -51,11 +52,11 @@ export const isReady = (item: BacklogItem): boolean => isBacklogReady(item);
 /** Одно слово в строке: чего не хватает в первую очередь. */
 export function readinessBadge(item: BacklogItem): { label: string; tone: 'ok' | 'warn' | 'muted' } {
   const missing = new Set(readiness(item).filter((c) => !c.ok).map((c) => c.key));
-  if (missing.size === 0) return { label: 'готова', tone: 'ok' };
-  if (missing.has('blockers')) return { label: 'ждёт другую задачу', tone: 'warn' };
-  if (missing.has('estimate')) return { label: 'нет оценки', tone: 'muted' };
-  if (missing.has('milestone')) return { label: 'нет вехи', tone: 'muted' };
-  return { label: missing.has('description') ? 'нет описания' : 'нет критерия', tone: 'warn' };
+  if (missing.size === 0) return { label: t('готова'), tone: 'ok' };
+  if (missing.has('blockers')) return { label: t('ждёт другую задачу'), tone: 'warn' };
+  if (missing.has('estimate')) return { label: t('нет оценки'), tone: 'muted' };
+  if (missing.has('milestone')) return { label: t('нет вехи'), tone: 'muted' };
+  return { label: missing.has('description') ? t('нет описания') : t('нет критерия'), tone: 'warn' };
 }
 
 // --- Отборы ---
@@ -108,16 +109,16 @@ export interface Forecast { text: string; tone: 'ok' | 'warn' | 'muted' }
 
 /** Успеет ли команда всё открытое в вехе к сроку при своей средней скорости. */
 export function milestoneForecast(m: BacklogMilestone, velocity: BacklogVelocity | null, now: Date = new Date()): Forecast {
-  if (!m.dueAt) return { text: 'срок не задан', tone: 'muted' };
+  if (!m.dueAt) return { text: t('срок не задан'), tone: 'muted' };
   const left = -daysSince(m.dueAt, now);
-  if (left < 0) return { text: `срок прошёл ${-left} ${plural(-left, 'день', 'дня', 'дней')} назад`, tone: 'warn' };
-  const until = left === 0 ? 'срок сегодня' : `до срока ${left} ${plural(left, 'день', 'дня', 'дней')}`;
+  if (left < 0) return { text: t('срок прошёл {v0} {v1} назад', { v0: -left, v1: tp(-left, ['день', 'дня', 'дней'], ['day', 'days']) }), tone: 'warn' };
+  const until = left === 0 ? t('срок сегодня') : t('до срока {v0} {v1}', { v0: left, v1: tp(left, ['день', 'дня', 'дней'], ['day', 'days']) });
   if (!velocity) return { text: until, tone: 'muted' };
   const fits = Math.floor(velocity.perDay * left);
   const ok = fits >= m.openPoints;
   // Пока часть задач без оценки, «успеваем» было бы обещанием вслепую.
-  const verdict = !ok ? 'не успеваем' : m.unestimated > 0 ? `${m.unestimated} без оценки` : 'успеваем';
-  return { text: `${until}, войдёт ~${pointsText(fits)} · ${verdict}`, tone: !ok ? 'warn' : m.unestimated > 0 ? 'muted' : 'ok' };
+  const verdict = !ok ? t('не успеваем') : m.unestimated > 0 ? t('{v0} без оценки', { v0: m.unestimated }) : t('успеваем');
+  return { text: t('{v0}, войдёт ~{v1} · {v2}', { v0: until, v1: pointsText(fits), v2: verdict }), tone: !ok ? 'warn' : m.unestimated > 0 ? 'muted' : 'ok' };
 }
 
 export interface SprintFit { text: string; overload: boolean; percent: number | null }
@@ -125,11 +126,11 @@ export interface SprintFit { text: string; overload: boolean; percent: number | 
 /** Сколько набрано в спринт против средней скорости; extra — очки задачи, которую примеряем. */
 export function sprintFit(sprint: BacklogSprint, velocity: BacklogVelocity | null, extra = 0): SprintFit {
   const total = sprint.points + extra;
-  if (!velocity) return { text: `набрано ${pointsText(sprint.points)}`, overload: false, percent: null };
+  if (!velocity) return { text: t('набрано {v0}', { v0: pointsText(sprint.points) }), overload: false, percent: null };
   const cap = Math.round(velocity.points);
   const left = cap - total;
   return {
-    text: left >= 0 ? (extra > 0 ? 'войдёт' : `войдёт ещё ${points(left)}`) : `перегруз на ${points(-left)}`,
+    text: left >= 0 ? (extra > 0 ? t('войдёт') : t('войдёт ещё {v0}', { v0: points(left) })) : t('перегруз на {v0}', { v0: points(-left) }),
     overload: left < 0,
     percent: cap > 0 ? Math.min(100, Math.round((total / cap) * 100)) : null,
   };
@@ -160,7 +161,7 @@ export const sprintKey = (s: BacklogSprint): string => `${s.source}:${s.id}`;
 /** «В спринт 25», а у спринта с другим названием — «В «Осенний рывок»». */
 export function intoSprint(name: string): string {
   const own = /^спринт\s+(\S.*)$/i.exec(name.trim());
-  return own ? `В спринт ${own[1]}` : `В «${name.trim()}»`;
+  return own ? t('В спринт {v0}', { v0: own[1] }) : t('В «{v0}»', { v0: name.trim() });
 }
 
 export function ddmm(iso: string): string {
@@ -171,7 +172,7 @@ export function ddmm(iso: string): string {
 }
 export function sprintDates(s: Pick<BacklogSprint, 'startsOn' | 'endsOn'>): string {
   if (s.startsOn && s.endsOn) return `${ddmm(s.startsOn)}–${ddmm(s.endsOn)}`;
-  return s.endsOn ? `до ${ddmm(s.endsOn)}` : s.startsOn ? `с ${ddmm(s.startsOn)}` : '';
+  return s.endsOn ? t('до {v0}', { v0: ddmm(s.endsOn) }) : s.startsOn ? t('с {v0}', { v0: ddmm(s.startsOn) }) : '';
 }
 
 // --- Перестановка ---
@@ -210,17 +211,17 @@ export function moveLocally(
 
 export function backlogSubtitle(data: BacklogData): string {
   const queue = data.items.filter((i) => i.sprintId == null);
-  if (queue.length === 0) return 'Очередь пуста';
+  if (queue.length === 0) return t('Очередь пуста');
   const sum = queue.reduce((n, i) => n + (i.estimate ?? 0), 0);
   const blank = queue.filter((i) => i.estimate == null).length;
   return [
-    tasksText(queue.length), pointsText(sum), ...(blank > 0 ? [`${blank} без оценки`] : []), 'сверху то, что брать первым',
+    tasksText(queue.length), pointsText(sum), ...(blank > 0 ? [t('{v0} без оценки', { v0: blank })] : []), t('сверху то, что брать первым'),
   ].join(' · ');
 }
 
 /** «готово 21 из 38 очков», а пока ни одной оценки — «готово 73 из 146 задач», как на «Спринте». */
 export function sprintDone(s: Pick<BacklogSprint, 'points' | 'donePoints' | 'tasks' | 'doneTasks'>): string {
   return s.points > 0
-    ? `готово ${points(s.donePoints)} из ${ofPoints(s.points)}`
-    : `готово ${s.doneTasks} из ${s.tasks} ${plural(s.tasks, 'задачи', 'задач', 'задач')}`;
+    ? t('готово {v0} из {v1}', { v0: points(s.donePoints), v1: ofPoints(s.points) })
+    : t('готово {v0} из {v1} {v2}', { v0: s.doneTasks, v1: s.tasks, v2: tp(s.tasks, ['задачи', 'задач', 'задач'], ['task', 'tasks']) });
 }

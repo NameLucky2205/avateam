@@ -7,6 +7,7 @@ import {
 import { deliverWebhook } from './delivery.js';
 import { listWebhookDeliveries } from './deliveries.js';
 import { webhookEventsSchema } from '../security/bounded-array.js';
+import { t } from '@avateam/shared';
 
 // HTTP-поверхность управления исходящими вебхуками. Монтируется в server.ts ПОД
 // общим requireAuth-гейтом; сам роутер дополнительно требует роль owner/admin
@@ -85,7 +86,7 @@ webhooksRouter.delete('/webhooks/:id', wrap(async (req, res) => {
 webhooksRouter.post('/webhooks/:id/test', wrap(async (req, res) => {
   const id = parseId(req.params.id);
   const webhook = await getWebhookSecret(viewerOf(req), id);
-  if (!webhook) return res.status(404).json({ error: 'Вебхук не найден' });
+  if (!webhook) return res.status(404).json({ error: t('Вебхук не найден') });
   const delivered = await deliverWebhook(webhook, 'ping', {
     message: 'Team ERP webhook test',
     sentAt: new Date().toISOString(),

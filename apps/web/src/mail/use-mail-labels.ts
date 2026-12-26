@@ -6,6 +6,7 @@
 import { computed, ref, type ComputedRef, type Ref } from 'vue';
 import { api, type MailLabel } from '../api';
 import { toast } from '@/components/ui/sonner';
+import { t } from '@/i18n';
 
 /** Зависимости слайса: патч меток в списке/ветке + перезагрузка данных. */
 export interface LabelsDeps {
@@ -55,7 +56,7 @@ export function createLabelsSlice(deps: LabelsDeps): LabelsSlice {
     try {
       labels.value = await api.mail.labels();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось загрузить метки');
+      toast.error(e instanceof Error ? e.message : t('Не удалось загрузить метки'));
     } finally {
       labelsLoading.value = false;
     }
@@ -73,29 +74,29 @@ export function createLabelsSlice(deps: LabelsDeps): LabelsSlice {
   async function createLabel(name: string, color: string): Promise<void> {
     const trimmed = name.trim();
     if (!trimmed) {
-      toast.error('Введите название метки');
+      toast.error(t('Введите название метки'));
       return;
     }
     try {
       const created = await api.mail.createLabel(trimmed, color);
       labels.value = [...labels.value, created];
-      toast.success('Метка создана');
+      toast.success(t('Метка создана'));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось создать метку');
+      toast.error(e instanceof Error ? e.message : t('Не удалось создать метку'));
     }
   }
 
   async function updateLabel(id: number, patch: { name?: string; color?: string }): Promise<void> {
     if (patch.name != null && !patch.name.trim()) {
-      toast.error('Название метки не может быть пустым');
+      toast.error(t('Название метки не может быть пустым'));
       return;
     }
     try {
       const updated = await api.mail.updateLabel(id, patch);
       labels.value = labels.value.map((l) => (l.id === id ? updated : l));
-      toast.success('Метка обновлена');
+      toast.success(t('Метка обновлена'));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось обновить метку');
+      toast.error(e instanceof Error ? e.message : t('Не удалось обновить метку'));
     }
   }
 
@@ -104,11 +105,11 @@ export function createLabelsSlice(deps: LabelsDeps): LabelsSlice {
       await api.mail.deleteLabel(id);
       labels.value = labels.value.filter((l) => l.id !== id);
       if (activeLabel.value === id) activeLabel.value = null;
-      toast.success('Метка удалена');
+      toast.success(t('Метка удалена'));
       // Письма могли потерять метку — перечитываем список.
       await deps.reloadList();
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось удалить метку');
+      toast.error(e instanceof Error ? e.message : t('Не удалось удалить метку'));
     }
   }
 
@@ -128,7 +129,7 @@ export function createLabelsSlice(deps: LabelsDeps): LabelsSlice {
       await Promise.all([deps.reloadList(), deps.reloadFolders()]);
     } catch (e) {
       deps.patchMessageLabels(messageId, currentLabelIds);
-      toast.error(e instanceof Error ? e.message : 'Не удалось изменить метку');
+      toast.error(e instanceof Error ? e.message : t('Не удалось изменить метку'));
     }
   }
 

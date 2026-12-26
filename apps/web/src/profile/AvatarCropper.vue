@@ -2,6 +2,7 @@
 import { computed, onBeforeUnmount, ref, useId, watch } from 'vue';
 import { DEFAULT_AVATAR_CROP, clampAvatarCrop, getAvatarCropRect, type AvatarCrop } from '@avateam/shared';
 import { Button } from '@/components/ui/button';
+import { t } from '@/i18n';
 
 const props = defineProps<{ src: string; disabled?: boolean }>();
 const emit = defineEmits<{ change: [crop: AvatarCrop]; ready: [value: boolean]; error: [message: string] }>();
@@ -36,12 +37,12 @@ function failed(message: string) { dimensions.value = null; error.value = messag
 function loaded(event: Event) {
   const img = currentImage(event); if (!img) return;
   const width = img.naturalWidth; const height = img.naturalHeight;
-  if (!width || !height) { failed('Не удалось прочитать изображение. Выберите другое фото.'); return; }
-  if (width * height > 25_000_000) { failed('В изображении больше 25 миллионов пикселей. Выберите фото меньшего разрешения.'); return; }
+  if (!width || !height) { failed(t('Не удалось прочитать изображение. Выберите другое фото.')); return; }
+  if (width * height > 25_000_000) { failed(t('В изображении больше 25 миллионов пикселей. Выберите фото меньшего разрешения.')); return; }
   dimensions.value = { width, height }; crop.value = clampAvatarCrop(width, height, { ...DEFAULT_AVATAR_CROP });
   error.value = ''; emit('error', ''); emit('change', { ...crop.value }); emit('ready', true);
 }
-function loadFailed(event: Event) { if (currentImage(event)) failed('Не удалось открыть изображение. Выберите другое фото.'); }
+function loadFailed(event: Event) { if (currentImage(event)) failed(t('Не удалось открыть изображение. Выберите другое фото.')); }
 function update(next: AvatarCrop) {
   const d = dimensions.value; if (!d || props.disabled) return;
   crop.value = clampAvatarCrop(d.width, d.height, next); emit('change', { ...crop.value });
@@ -82,22 +83,22 @@ onBeforeUnmount(() => { mounted = false; drag = null; });
 
 <template>
   <div class="space-y-3" :aria-busy="!ready && !error">
-    <p :id="instructionsId" class="text-xs text-muted-foreground">Перетащите фото мышью или пальцем. Для точного сдвига выберите область фото и используйте стрелки клавиатуры.</p>
+    <p :id="instructionsId" class="text-xs text-muted-foreground">{{ t('Перетащите фото мышью или пальцем. Для точного сдвига выберите область фото и используйте стрелки клавиатуры.') }}</p>
     <!-- Только область сдвига принимает стрелки: остальная карточка сохраняет обычную навигацию. -->
-    <div ref="frame" role="application" aria-roledescription="Редактор кадра" aria-label="Область кадрирования фото" :aria-describedby="instructionsId" :aria-disabled="disabled || !ready" tabindex="0"
+    <div ref="frame" role="application" :aria-roledescription="t('Редактор кадра')" :aria-label="t('Область кадрирования фото')" :aria-describedby="instructionsId" :aria-disabled="disabled || !ready" tabindex="0"
       class="relative mx-auto aspect-square w-full max-w-64 touch-none overflow-hidden rounded-full border border-border bg-muted outline-none focus-visible:ring-2 focus-visible:ring-ring"
       :class="ready && !disabled ? 'cursor-grab active:cursor-grabbing' : 'cursor-default'"
       @pointerdown="pointerDown" @pointermove="pointerMove" @pointerup="pointerEnd" @pointercancel="pointerEnd" @lostpointercapture="pointerEnd" @keydown="keydown">
-      <img :key="src" ref="image" :src="src" alt="Кадр нового фото" draggable="false" class="pointer-events-none absolute max-w-none select-none" :style="imageStyle" @load="loaded" @error="loadFailed" />
-      <span v-if="!ready && !error" class="absolute inset-0 grid place-items-center px-4 text-center text-xs text-muted-foreground" role="status">Открываем изображение…</span>
-      <span v-if="error" class="absolute inset-0 grid place-items-center px-5 text-center text-xs text-muted-foreground">Изображение не открыто</span>
+      <img :key="src" ref="image" :src="src" :alt="t('Кадр нового фото')" draggable="false" class="pointer-events-none absolute max-w-none select-none" :style="imageStyle" @load="loaded" @error="loadFailed" />
+      <span v-if="!ready && !error" class="absolute inset-0 grid place-items-center px-4 text-center text-xs text-muted-foreground" role="status">{{ t('Открываем изображение…') }}</span>
+      <span v-if="error" class="absolute inset-0 grid place-items-center px-5 text-center text-xs text-muted-foreground">{{ t('Изображение не открыто') }}</span>
     </div>
     <div class="flex items-center justify-between gap-3">
-      <label :for="scaleId" class="text-xs font-medium">Масштаб <span class="tabular-nums text-muted-foreground">{{ Math.round(crop.zoom * 100) }}%</span></label>
-      <Button type="button" variant="ghost" size="sm" :disabled="disabled || !ready" @click="center">По центру</Button>
+      <label :for="scaleId" class="text-xs font-medium">{{ t('Масштаб') }} <span class="tabular-nums text-muted-foreground">{{ Math.round(crop.zoom * 100) }}%</span></label>
+      <Button type="button" variant="ghost" size="sm" :disabled="disabled || !ready" @click="center">{{ t('По центру') }}</Button>
     </div>
-    <input :id="scaleId" type="range" min="1" max="4" step="0.01" :value="crop.zoom" :disabled="disabled || !ready" aria-label="Масштаб фото" :aria-valuetext="`${Math.round(crop.zoom * 100)}%`" class="w-full accent-primary" @input="zoom" />
+    <input :id="scaleId" type="range" min="1" max="4" step="0.01" :value="crop.zoom" :disabled="disabled || !ready" :aria-label="t('Масштаб фото')" :aria-valuetext="`${Math.round(crop.zoom * 100)}%`" class="w-full accent-primary" @input="zoom" />
     <p v-if="error" class="text-sm text-destructive" role="alert">{{ error }}</p>
-    <p v-else-if="ready" class="text-xs text-muted-foreground">Сохранится видимая область круга. Если фото уже было обрезано, выберите исходный файл, чтобы показать больше.</p>
+    <p v-else-if="ready" class="text-xs text-muted-foreground">{{ t('Сохранится видимая область круга. Если фото уже было обрезано, выберите исходный файл, чтобы показать больше.') }}</p>
   </div>
 </template>

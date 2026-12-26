@@ -1,3 +1,4 @@
+import { t } from './i18n/core.js';
 import { zonedDateStart, zonedParts } from './timezone.js';
 
 export interface ReportPeriod {
@@ -11,9 +12,11 @@ export interface ReportWindow { dateFrom: string; dateTo: string; }
 
 const DAY = 86_400_000;
 function civil(raw: string | undefined): Date {
-  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) throw new Error('Выберите начало и конец периода');
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) throw new Error(t('Выберите начало и конец периода'));
   const result = new Date(`${raw}T00:00:00Z`);
-  if (!Number.isFinite(result.getTime()) || result.toISOString().slice(0, 10) !== raw) throw new Error('Укажите существующую дату периода');
+  if (!Number.isFinite(result.getTime()) || result.toISOString().slice(0, 10) !== raw) {
+    throw new Error(t('Укажите существующую дату периода'));
+  }
   return result;
 }
 function move(day: Date, days: number): Date { return new Date(day.getTime() + days * DAY); }
@@ -46,7 +49,7 @@ export function reportWindows(period: ReportPeriod | undefined, timezone: string
     }
     case 'custom':
       from = civil(period.from); to = move(civil(period.to), 1);
-      if (from >= to) throw new Error('Конец периода не может быть раньше начала');
+      if (from >= to) throw new Error(t('Конец периода не может быть раньше начала'));
       previousFrom = move(from, -(to.getTime() - from.getTime()) / DAY); break;
   }
   const current = { dateFrom: instant(from, timezone), dateTo: instant(to, timezone) };

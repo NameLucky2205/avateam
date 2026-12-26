@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import AppLogo from '@/components/brand/AppLogo.vue';
 import WhatsNewSections from './WhatsNewSections.vue';
 import { countLine, fullDayOf, pageReleases } from './whats-new-view';
+import { t } from '@/i18n';
 
 const history = ref<ChangelogHistory | null>(null);
 const loading = ref(false);
@@ -24,7 +25,7 @@ async function load(): Promise<void> {
   try {
     history.value = await api.changelog.history();
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось загрузить версии';
+    error.value = e instanceof Error ? e.message : t('Не удалось загрузить версии');
   } finally {
     loading.value = false;
   }
@@ -41,8 +42,8 @@ const pending = computed(() => history.value?.pending ?? []);
     <header class="mb-5 flex items-center gap-3">
       <GlassIcon name="info" :size="34" />
       <div class="min-w-0">
-        <h2 class="text-lg font-semibold leading-tight text-foreground">О программе</h2>
-        <p class="text-xs text-muted-foreground">Версии Team ERP и что в них менялось</p>
+        <h2 class="text-lg font-semibold leading-tight text-foreground">{{ t('О программе') }}</h2>
+        <p class="text-xs text-muted-foreground">{{ t('Версии Team ERP и что в них менялось') }}</p>
       </div>
       <div class="flex-1"></div>
       <Button
@@ -52,21 +53,17 @@ const pending = computed(() => history.value?.pending ?? []);
         :disabled="loading"
         @click="load"
       >
-        <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" /> Обновить
-      </Button>
+        <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" /> {{ t('Обновить') }} </Button>
     </header>
 
     <section class="mb-6 flex items-start gap-4 rounded-lg border bg-card px-4 py-4">
       <AppLogo :size="40" />
       <div class="min-w-0 space-y-1">
         <p class="text-base font-semibold text-foreground">
-          Team ERP<template v-if="current"> · версия {{ current.version }}</template>
+          Team ERP{{ current ? ` ${t('· версия {v0}', { v0: current.version })}` : '' }}
         </p>
-        <p v-if="current" class="text-sm text-muted-foreground">Выпущена {{ fullDayOf(current.releasedAt) }}</p>
-        <p class="text-sm text-muted-foreground">
-          Новая версия выходит, когда накопилось 5 новинок или 15 исправлений. Выкладки между ними —
-          обновления текущей версии: они видны ниже, в блоке «Обновления после версии».
-        </p>
+        <p v-if="current" class="text-sm text-muted-foreground">{{ t('Выпущена') }} {{ fullDayOf(current.releasedAt) }}</p>
+        <p class="text-sm text-muted-foreground"> {{ t('Новая версия выходит, когда накопилось 5 новинок или 15 исправлений. Выкладки между ними — обновления текущей версии: они видны ниже, в блоке «Обновления после версии».') }} </p>
       </div>
     </section>
 
@@ -75,32 +72,28 @@ const pending = computed(() => history.value?.pending ?? []);
       class="mb-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
     >
       <AlertTriangle class="mt-0.5 size-4 shrink-0" />
-      <span>{{ error }}. Нажмите «Обновить», чтобы повторить.</span>
+      <span>{{ error }}{{ t('. Нажмите «Обновить», чтобы повторить.') }}</span>
     </div>
 
     <div v-if="loading && !history" class="flex items-center gap-2 text-sm text-muted-foreground">
-      <Loader2 class="size-4 animate-spin" /> Загружаем версии…
-    </div>
+      <Loader2 class="size-4 animate-spin" /> {{ t('Загружаем версии…') }} </div>
 
     <div v-else-if="history" class="space-y-6">
       <section v-if="pending.length" class="rounded-lg border px-4 py-4">
-        <h3 class="text-sm font-semibold text-foreground">Обновления после версии {{ current?.version }}</h3>
-        <p class="mb-3 text-xs text-muted-foreground">{{ countLine(pending) }} · войдут в следующую версию</p>
+        <h3 class="text-sm font-semibold text-foreground">{{ t('Обновления после версии') }} {{ current?.version }}</h3>
+        <p class="mb-3 text-xs text-muted-foreground">{{ countLine(pending) }} {{ t('· войдут в следующую версию') }}</p>
         <WhatsNewSections :entries="pending" />
       </section>
 
       <section v-for="r in releases" :key="r.version" class="rounded-lg border px-4 py-4">
-        <h3 class="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-foreground">
-          Версия {{ r.version }}
-          <span v-if="r.current" class="rounded bg-primary/10 px-1.5 py-px text-[11px] font-medium text-primary">текущая</span>
+        <h3 class="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-foreground"> {{ t('Версия') }} {{ r.version }}
+          <span v-if="r.current" class="rounded bg-primary/10 px-1.5 py-px text-[11px] font-medium text-primary">{{ t('текущая') }}</span>
         </h3>
         <p class="mb-3 text-xs text-muted-foreground">{{ fullDayOf(r.releasedAt) }} · {{ countLine(r.entries) }}</p>
         <WhatsNewSections :entries="r.entries" />
       </section>
 
-      <p v-if="!releases.length && !pending.length" class="text-sm text-muted-foreground">
-        Описаний версий пока нет.
-      </p>
+      <p v-if="!releases.length && !pending.length" class="text-sm text-muted-foreground"> {{ t('Описаний версий пока нет.') }} </p>
     </div>
   </div>
 </template>

@@ -14,6 +14,7 @@ import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmente
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Toolbar, ToolbarGroup, ToolbarSeparator } from '@/components/ui/toolbar';
 import { toast } from '@/components/ui/sonner';
+import { formatMoney, t } from '@/i18n';
 
 type DemoStatus = 'all' | 'active' | 'overdue';
 
@@ -31,50 +32,50 @@ interface DemoRow {
 const DEMO_ROWS: readonly DemoRow[] = [
   {
     id: 'r1',
-    code: 'ДОГ-418',
-    title: 'Поставка лицензий Team ERP для филиалов',
-    owner: 'А. Смирнова',
-    amount: '1 420 000 ₽',
+    code: t('ДОГ-418'),
+    title: t('Поставка лицензий Team ERP для филиалов'),
+    owner: t('А. Смирнова'),
+    amount: formatMoney(1_420_000, { fractionDigits: 0 }),
     status: 'active',
-    statusLabel: 'В работе',
+    statusLabel: t('В работе'),
     badge: 'soft-info',
   },
   {
     id: 'r2',
-    code: 'СЧ-902',
-    title: 'Оплата хостинга и резервных каналов связи',
-    owner: 'Д. Ковалёв',
-    amount: '185 400 ₽',
+    code: t('СЧ-902'),
+    title: t('Оплата хостинга и резервных каналов связи'),
+    owner: t('Д. Ковалёв'),
+    amount: formatMoney(185_400, { fractionDigits: 0 }),
     status: 'overdue',
-    statusLabel: 'Просрочено',
+    statusLabel: t('Просрочено'),
     badge: 'soft-danger',
   },
   {
     id: 'r3',
-    code: 'АКТ-271',
-    title: 'Закрытие этапа внедрения документооборота',
-    owner: 'Е. Волкова',
-    amount: '640 000 ₽',
+    code: t('АКТ-271'),
+    title: t('Закрытие этапа внедрения документооборота'),
+    owner: t('Е. Волкова'),
+    amount: formatMoney(640_000, { fractionDigits: 0 }),
     status: 'done',
-    statusLabel: 'Подписан',
+    statusLabel: t('Подписан'),
     badge: 'soft-success',
   },
   {
     id: 'r4',
-    code: 'ДОГ-425',
-    title: 'Сопровождение корпоративной почты и интеграций',
-    owner: 'А. Смирнова',
-    amount: '310 000 ₽',
+    code: t('ДОГ-425'),
+    title: t('Сопровождение корпоративной почты и интеграций'),
+    owner: t('А. Смирнова'),
+    amount: formatMoney(310_000, { fractionDigits: 0 }),
     status: 'overdue',
-    statusLabel: 'Просрочено',
+    statusLabel: t('Просрочено'),
     badge: 'soft-danger',
   },
 ];
 
 const STATUS_OPTIONS: readonly SegmentedOption<DemoStatus>[] = [
-  { value: 'all', label: 'Все', badge: DEMO_ROWS.length },
-  { value: 'active', label: 'В работе', badge: 1 },
-  { value: 'overdue', label: 'Просрочено', badge: 2 },
+  { value: 'all', label: t('Все'), badge: DEMO_ROWS.length },
+  { value: 'active', label: t('В работе'), badge: 1 },
+  { value: 'overdue', label: t('Просрочено'), badge: 2 },
 ];
 
 const statusFilter = ref<DemoStatus>('all');
@@ -113,44 +114,43 @@ function clearSelection(): void {
 }
 
 function runBulk(label: string): void {
-  toast.success(`${label}: обработано записей — ${selectedIds.value.size}`);
+  toast.success(t('{v0}: обработано записей — {v1}', { v0: label, v1: selectedIds.value.size }));
   clearSelection();
 }
 </script>
 
 <template>
   <div class="space-y-3" data-test="ui-kit-erp-demo">
-    <Toolbar aria-label="Фильтры и действия демо-реестра">
+    <Toolbar :aria-label="t('Фильтры и действия демо-реестра')">
       <ToolbarGroup class="min-w-[14rem] flex-1">
         <div class="relative min-w-0 flex-1">
           <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input v-model="query" placeholder="Поиск по номеру, названию или ответственному…" class="h-8 pl-8 text-xs" />
+          <Input v-model="query" :placeholder="t('Поиск по номеру, названию или ответственному…')" class="h-8 pl-8 text-xs" />
         </div>
         <SegmentedControl
           v-model="statusFilter"
           :options="STATUS_OPTIONS"
           mode="tab"
           size="xs"
-          aria-label="Фильтр по статусу"
+          :aria-label="t('Фильтр по статусу')"
         />
       </ToolbarGroup>
 
       <ToolbarSeparator />
 
       <ToolbarGroup align="end">
-        <ButtonGroup aria-label="Создание документа">
-          <Button type="button" size="sm" @click="toast.info('Открыта форма создания договора')">
-            <Plus class="size-4" /> Создать
-          </Button>
+        <ButtonGroup :aria-label="t('Создание документа')">
+          <Button type="button" size="sm" @click="toast.info(t('Открыта форма создания договора'))">
+            <Plus class="size-4" /> {{ t('Создать') }} </Button>
           <DropdownMenu>
             <DropdownMenuTrigger as-child>
-              <Button type="button" size="icon-sm" aria-label="Другие типы документов">
+              <Button type="button" size="icon-sm" :aria-label="t('Другие типы документов')">
                 <ChevronDown class="size-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem @select="toast.info('Новый счёт')">Счёт на оплату</DropdownMenuItem>
-              <DropdownMenuItem @select="toast.info('Новый акт')">Акт выполненных работ</DropdownMenuItem>
+              <DropdownMenuItem @select="toast.info(t('Новый счёт'))">{{ t('Счёт на оплату') }}</DropdownMenuItem>
+              <DropdownMenuItem @select="toast.info(t('Новый акт'))">{{ t('Акт выполненных работ') }}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </ButtonGroup>
@@ -160,47 +160,40 @@ function runBulk(label: string): void {
     <Banner
       v-if="bannerVisible"
       tone="warning"
-      title="2 документа требуют внимания"
+      :title="t('2 документа требуют внимания')"
       dismissible
       @dismiss="bannerVisible = false"
-    >
-      По документам СЧ-902 и ДОГ-425 истёк плановый срок согласования.
-      <template #actions>
+    > {{ t('По документам СЧ-902 и ДОГ-425 истёк плановый срок согласования.') }} <template #actions>
         <Button
           type="button"
           variant="outline"
           size="xs"
           class="border-current/30 bg-transparent text-current hover:border-current/50 hover:bg-current/10"
           @click="statusFilter = 'overdue'"
-        >
-          Показать просроченные
-        </Button>
+        > {{ t('Показать просроченные') }} </Button>
       </template>
     </Banner>
 
     <Toolbar
       v-if="selectedIds.size > 0"
       variant="selection"
-      aria-label="Массовые действия по выбранным записям"
+      :aria-label="t('Массовые действия по выбранным записям')"
       data-test="erp-demo-selection-toolbar"
     >
-      <span class="text-xs font-semibold tabular-nums">Выбрано: {{ selectedIds.size }}</span>
+      <span class="text-xs font-semibold tabular-nums">{{ t('Выбрано:') }} {{ selectedIds.size }}</span>
       <ToolbarSeparator />
       <ToolbarGroup>
-        <ButtonGroup aria-label="Массовые операции">
-          <Button type="button" variant="outline" size="xs" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" @click="runBulk('В архив')">
-            <Archive class="size-3.5" /> В архив
-          </Button>
-          <Button type="button" variant="outline" size="xs" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" @click="runBulk('Назначить метку')">
-            <Tag class="size-3.5" /> Метка
-          </Button>
+        <ButtonGroup :aria-label="t('Массовые операции')">
+          <Button type="button" variant="outline" size="xs" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" @click="runBulk(t('В архив'))">
+            <Archive class="size-3.5" /> {{ t('В архив') }} </Button>
+          <Button type="button" variant="outline" size="xs" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" @click="runBulk(t('Назначить метку'))">
+            <Tag class="size-3.5" /> {{ t('Метка') }} </Button>
         </ButtonGroup>
-        <Button type="button" variant="destructive-soft" size="xs" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" @click="runBulk('Удаление')">
-          <Trash2 class="size-3.5" /> Удалить
-        </Button>
+        <Button type="button" variant="destructive-soft" size="xs" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" @click="runBulk(t('Удаление'))">
+          <Trash2 class="size-3.5" /> {{ t('Удалить') }} </Button>
       </ToolbarGroup>
       <ToolbarGroup align="end">
-        <Button type="button" variant="ghost" size="xs" @click="clearSelection">Снять выбор</Button>
+        <Button type="button" variant="ghost" size="xs" @click="clearSelection">{{ t('Снять выбор') }}</Button>
       </ToolbarGroup>
     </Toolbar>
 
@@ -211,14 +204,14 @@ function runBulk(label: string): void {
             <TableHead class="w-10">
               <Checkbox
                 :model-value="allSelected"
-                aria-label="Выбрать все строки демо-реестра"
+                :aria-label="t('Выбрать все строки демо-реестра')"
                 @update:model-value="toggleAll"
               />
             </TableHead>
-            <TableHead>Документ</TableHead>
-            <TableHead>Ответственный</TableHead>
-            <TableHead>Статус</TableHead>
-            <TableHead class="text-right">Сумма</TableHead>
+            <TableHead>{{ t('Документ') }}</TableHead>
+            <TableHead>{{ t('Ответственный') }}</TableHead>
+            <TableHead>{{ t('Статус') }}</TableHead>
+            <TableHead class="text-right">{{ t('Сумма') }}</TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>
@@ -226,7 +219,7 @@ function runBulk(label: string): void {
             <TableCell>
               <Checkbox
                 :model-value="selectedIds.has(row.id)"
-                :aria-label="`Выбрать ${row.code}`"
+                :aria-label="t('Выбрать {v0}', { v0: row.code })"
                 @update:model-value="toggleRow(row.id)"
               />
             </TableCell>
@@ -241,9 +234,7 @@ function runBulk(label: string): void {
             <TableCell class="text-right font-medium tabular-nums">{{ row.amount }}</TableCell>
           </TableRow>
           <TableRow v-if="filteredRows.length === 0">
-            <TableCell colspan="5" class="py-8 text-center text-xs text-muted-foreground">
-              По условиям фильтра документов нет.
-            </TableCell>
+            <TableCell colspan="5" class="py-8 text-center text-xs text-muted-foreground"> {{ t('По условиям фильтра документов нет.') }} </TableCell>
           </TableRow>
         </TableBody>
       </Table>

@@ -40,7 +40,8 @@ describe('меню пользователя в шапке (GitLab #144)', () => 
     const template = parse(source).descriptor.template!.ast as unknown as Node;
     const menus = [...elements(template)].filter((n) => n.tag === 'DropdownMenu');
     const userMenu = menus.find((menu) => [...elements(menu)]
-      .some((n) => n.tag === 'DropdownMenuTrigger' && attr(n, 'aria-label') === 'Меню пользователя'));
+      .some((n) => n.tag === 'DropdownMenuTrigger'
+        && (attr(n, 'aria-label') === 'Меню пользователя' || bound(n, 'aria-label')?.includes('Меню пользователя'))));
     expect(userMenu, 'в App.vue нет меню с триггером «Меню пользователя»').toBeDefined();
     expect(bound(userMenu!, 'modal')).toBe('false');
   });

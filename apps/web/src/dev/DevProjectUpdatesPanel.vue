@@ -12,6 +12,7 @@ import { AlertTriangle, CheckCircle2, Clock, Loader2, Send } from '@/components/
 import { Button } from '@/components/ui/button';
 import { dayWithYear } from './dev-dates';
 import { PROJECT_HEALTH_OPTIONS, healthOption } from './project-health';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   projectId: number;
@@ -45,7 +46,7 @@ async function load(): Promise<void> {
       selectedHealth.value = res.latestHealth;
     }
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось загрузить апдейты проекта';
+    error.value = e instanceof Error ? e.message : t('Не удалось загрузить апдейты проекта');
   } finally {
     loading.value = false;
   }
@@ -70,7 +71,7 @@ async function submitUpdate(): Promise<void> {
     await load();
     emit('updated');
   } catch (e) {
-    submitError.value = e instanceof Error ? e.message : 'Не удалось опубликовать апдейт';
+    submitError.value = e instanceof Error ? e.message : t('Не удалось опубликовать апдейт');
   } finally {
     submitting.value = false;
   }
@@ -89,9 +90,9 @@ watch(() => props.projectId, () => { void load(); }, { immediate: true });
     >
       <Clock class="mt-0.5 size-3.5 shrink-0" />
       <div>
-        <span class="font-medium">Нужен еженедельный апдейт.</span>
-        <span v-if="data.lastUpdatedAt"> Последний был {{ dayWithYear(data.lastUpdatedAt) }}.</span>
-        <span v-else> У проекта ещё нет ни одного апдейта статуса.</span>
+        <span class="font-medium">{{ t('Нужен еженедельный апдейт.') }}</span>
+        <span v-if="data.lastUpdatedAt"> {{ t('Последний был') }} {{ dayWithYear(data.lastUpdatedAt) }}.</span>
+        <span v-else> {{ t('У проекта ещё нет ни одного апдейта статуса.') }}</span>
       </div>
     </div>
 
@@ -101,9 +102,9 @@ watch(() => props.projectId, () => { void load(); }, { immediate: true });
       data-test="project-update-form"
       @submit.prevent="submitUpdate"
     >
-      <div class="text-xs font-medium">Новый апдейт статуса</div>
+      <div class="text-xs font-medium">{{ t('Новый апдейт статуса') }}</div>
 
-      <div class="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Состояние проекта">
+      <div class="flex flex-wrap gap-1.5" role="radiogroup" :aria-label="t('Состояние проекта')">
         <Button
           v-for="opt in PROJECT_HEALTH_OPTIONS"
           :key="opt.value"
@@ -120,7 +121,7 @@ watch(() => props.projectId, () => { void load(); }, { immediate: true });
           @click="selectedHealth = opt.value"
         >
           <span class="size-2 rounded-full" :class="opt.dotClass"></span>
-          {{ opt.label }}
+          {{ t(opt.label) }}
         </Button>
       </div>
 
@@ -128,7 +129,7 @@ watch(() => props.projectId, () => { void load(); }, { immediate: true });
         v-model="summary"
         rows="3"
         data-test="project-update-summary"
-        placeholder="Что продвинулось за неделю, где риски по срокам и что нужно для разблокировки…"
+        :placeholder="t('Что продвинулось за неделю, где риски по срокам и что нужно для разблокировки…')"
         class="w-full resize-y rounded-md border border-border bg-background px-2.5 py-1.5 text-xs outline-none focus:border-primary"
       ></textarea>
 
@@ -139,15 +140,13 @@ watch(() => props.projectId, () => { void load(); }, { immediate: true });
             type="checkbox"
             class="size-3.5"
             data-test="project-update-create-snapshot"
-          />
-          Сохранить снимок плана
-        </label>
+          /> {{ t('Сохранить снимок плана') }} </label>
         <input
           v-if="saveSnapshot"
           v-model="snapshotLabel"
           type="text"
           data-test="project-update-snapshot-label"
-          placeholder="Название снимка (необязательно)"
+          :placeholder="t('Название снимка (необязательно)')"
           class="h-7 w-full rounded-md border border-border bg-background px-2 text-xs outline-none focus:border-primary"
         />
       </div>
@@ -164,24 +163,19 @@ watch(() => props.projectId, () => { void load(); }, { immediate: true });
           class="h-auto gap-1.5 rounded-md px-3 py-1.5 text-xs [&_svg:not(.v5b-glass-icon)]:size-3.5"
         >
           <Loader2 v-if="submitting" class="size-3.5 animate-spin" />
-          <Send v-else class="size-3.5" />
-          Опубликовать апдейт
-        </Button>
+          <Send v-else class="size-3.5" /> {{ t('Опубликовать апдейт') }} </Button>
       </div>
     </form>
 
     <!-- Лента апдейтов -->
     <div v-if="loading && !data" class="flex items-center gap-2 py-4 text-xs text-muted-foreground">
-      <Loader2 class="size-4 animate-spin" /> Загружаю апдейты проекта…
-    </div>
+      <Loader2 class="size-4 animate-spin" /> {{ t('Загружаю апдейты проекта…') }} </div>
     <p v-else-if="error" class="text-xs text-destructive">{{ error }}</p>
     <p
       v-else-if="!data?.items.length"
       data-test="project-updates-empty"
       class="py-2 text-xs text-muted-foreground"
-    >
-      Апдейтов пока нет. Первый апдейт зафиксирует состояние проекта и базовый снимок плана.
-    </p>
+    > {{ t('Апдейтов пока нет. Первый апдейт зафиксирует состояние проекта и базовый снимок плана.') }} </p>
     <ul v-else class="space-y-2.5" data-test="project-updates-feed">
       <li
         v-for="item in data.items"
@@ -209,31 +203,26 @@ watch(() => props.projectId, () => { void load(); }, { immediate: true });
           class="mt-2 flex flex-wrap gap-1.5 text-[11px] text-muted-foreground"
           data-test="project-update-metrics"
         >
-          <span class="rounded bg-muted px-1.5 py-0.5 tabular-nums">
-            открыто {{ item.metrics.openTasks }}
+          <span class="rounded bg-muted px-1.5 py-0.5 tabular-nums"> {{ t('открыто') }} {{ item.metrics.openTasks }}
           </span>
           <span class="inline-flex items-center gap-1 rounded bg-muted px-1.5 py-0.5 tabular-nums">
-            <CheckCircle2 class="size-3 text-status-success-icon" />
-            готово {{ item.metrics.doneTasks }}
+            <CheckCircle2 class="size-3 text-status-success-icon" /> {{ t('готово') }} {{ item.metrics.doneTasks }}
           </span>
           <span
             v-if="item.metrics.overdueTasks > 0"
             class="inline-flex items-center gap-1 rounded bg-destructive/10 px-1.5 py-0.5 tabular-nums text-destructive"
           >
-            <AlertTriangle class="size-3" />
-            просрочено {{ item.metrics.overdueTasks }}
+            <AlertTriangle class="size-3" /> {{ t('просрочено') }} {{ item.metrics.overdueTasks }}
           </span>
           <span
             v-if="item.metrics.milestonesTotal > 0"
             class="rounded bg-muted px-1.5 py-0.5 tabular-nums"
-          >
-            вехи {{ item.metrics.milestonesClosed }}/{{ item.metrics.milestonesTotal }}
+          > {{ t('вехи') }} {{ item.metrics.milestonesClosed }}/{{ item.metrics.milestonesTotal }}
           </span>
           <span
             v-if="item.metrics.plannedDueAt"
             class="rounded bg-muted px-1.5 py-0.5"
-          >
-            срок {{ dayWithYear(item.metrics.plannedDueAt) }}
+          > {{ t('срок') }} {{ dayWithYear(item.metrics.plannedDueAt) }}
           </span>
         </div>
       </li>

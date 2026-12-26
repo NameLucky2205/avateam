@@ -16,6 +16,7 @@ import { fieldNameMap, fieldNameOf, type FieldNames } from './field-names';
 import { confirmAction } from '@/lib/action-help';
 import { openPromptDialog } from '@/lib/confirm-dialog';
 import { currentUser } from '../auth';
+import { t as tr } from '@/i18n';
 
 // Провал в записи из сводной открывает карточку записи — панель живёт в App.
 const emit = defineEmits<{ (e: 'open-record', id: number): void }>();
@@ -53,20 +54,20 @@ const fieldNames = ref<FieldNames>(new Map());
 /** Переименовать отчёт. Имя уникально в аккаунте — сервер вернёт 409 на дубль. */
 async function startRename(r: SavedReport): Promise<void> {
   const raw = await openPromptDialog({
-    title: 'Переименовать отчёт',
-    message: 'Новое имя отчёта:',
+    title: tr('Переименовать отчёт'),
+    message: tr('Новое имя отчёта:'),
     defaultValue: r.name,
     required: true,
-    confirmLabel: 'Сохранить',
+    confirmLabel: tr('Сохранить'),
   });
   const next = raw?.trim();
   if (!next || next === r.name) return;
   try {
     await api.renameReport(r.id, next);
     await loadReports();
-    toast.success('Отчёт переименован');
+    toast.success(tr('Отчёт переименован'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось переименовать');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось переименовать'));
   }
 }
 
@@ -82,7 +83,7 @@ async function loadNames(): Promise<void> {
   fieldNames.value = fieldNameMap(full);
 }
 
-const typeLabel = (key?: string | null): string => (key ? typeNames.value.get(key) ?? key : 'Все типы');
+const typeLabel = (key?: string | null): string => (key ? typeNames.value.get(key) ?? key : tr('Все типы'));
 const fieldLabel = (typeKey: string | null | undefined, key: string): string => fieldNameOf(fieldNames.value, typeKey, key);
 const loading = ref(true);
 const error = ref('');
@@ -96,7 +97,7 @@ async function loadReports(): Promise<void> {
   try {
     reports.value = await api.reports();
   } catch (e) {
-    error.value = e instanceof Error && e.message ? e.message : 'Не удалось загрузить отчёты';
+    error.value = e instanceof Error && e.message ? e.message : tr('Не удалось загрузить отчёты');
     reports.value = [];
   } finally {
     loading.value = false;
@@ -107,10 +108,10 @@ onMounted(() => { void loadReports(); void loadNames(); });
 
 // ---- навигация список ↔ конструктор ----
 const managementTemplates: Array<{ name: string; config: ReportConfig }> = [
-  { name: 'Продажи по стадиям', config: { objectTypeKey: 'deal', dimension: { kind: 'status' }, metric: { kind: 'sum', fieldKey: 'amount' }, chartType: 'bar', period: { preset: 'month', compare: true } } },
-  { name: 'Продажи по ответственным', config: { objectTypeKey: 'deal', dimension: { kind: 'assignee' }, metric: { kind: 'sum', fieldKey: 'amount' }, chartType: 'bar', period: { preset: 'month', compare: true } } },
-  { name: 'Нагрузка по задачам', config: { objectTypeKey: 'task', dimension: { kind: 'assignee' }, metric: { kind: 'count' }, chartType: 'table', period: { preset: 'month', compare: true } } },
-  { name: 'Договоры по статусам', config: { objectTypeKey: 'contract', dimension: { kind: 'status' }, metric: { kind: 'count' }, chartType: 'bar', period: { preset: 'quarter', compare: true } } },
+  { name: tr('Продажи по стадиям'), config: { objectTypeKey: 'deal', dimension: { kind: 'status' }, metric: { kind: 'sum', fieldKey: 'amount' }, chartType: 'bar', period: { preset: 'month', compare: true } } },
+  { name: tr('Продажи по ответственным'), config: { objectTypeKey: 'deal', dimension: { kind: 'assignee' }, metric: { kind: 'sum', fieldKey: 'amount' }, chartType: 'bar', period: { preset: 'month', compare: true } } },
+  { name: tr('Нагрузка по задачам'), config: { objectTypeKey: 'task', dimension: { kind: 'assignee' }, metric: { kind: 'count' }, chartType: 'table', period: { preset: 'month', compare: true } } },
+  { name: tr('Договоры по статусам'), config: { objectTypeKey: 'contract', dimension: { kind: 'status' }, metric: { kind: 'count' }, chartType: 'bar', period: { preset: 'quarter', compare: true } } },
 ];
 function openNew(): void {
   mode.value = { screen: 'builder' };
@@ -130,22 +131,22 @@ async function onSaved(): Promise<void> {
 async function askDelete(r: SavedReport): Promise<void> {
   if (deletingId.value !== null) return;
   const ok = await confirmAction(
-    `Удалить отчёт «${r.name}»?`,
+    tr('Удалить отчёт «{v0}»?', { v0: r.name }),
     {
-      effect: 'Сохранённый отчёт будет удалён вместе с его настройками и рассылками.',
-      scope: 'Выбранный отчёт и карточки этого отчёта на дашбордах; сами записи не затронуты.',
-      undo: 'Автоматической отмены нет. Отчёт придётся собрать заново в конструкторе.',
+      effect: tr('Сохранённый отчёт будет удалён вместе с его настройками и рассылками.'),
+      scope: tr('Выбранный отчёт и карточки этого отчёта на дашбордах; сами записи не затронуты.'),
+      undo: tr('Автоматической отмены нет. Отчёт придётся собрать заново в конструкторе.'),
     },
-    { confirmLabel: 'Удалить', destructive: true },
+    { confirmLabel: tr('Удалить'), destructive: true },
   );
   if (!ok) return;
   deletingId.value = r.id;
   try {
     await api.deleteReport(r.id);
-    toast.success('Отчёт удалён');
+    toast.success(tr('Отчёт удалён'));
     await loadReports();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить отчёт');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось удалить отчёт'));
   } finally {
     deletingId.value = null;
   }
@@ -153,33 +154,33 @@ async function askDelete(r: SavedReport): Promise<void> {
 
 // ---- человекочитаемое описание конфигурации ----
 const DIM_LABELS: Record<ReportDimensionKind, string> = {
-  status: 'по статусу',
-  assignee: 'по исполнителю',
-  object_type: 'по типу объекта',
-  field: 'по полю',
-  date: 'по датам',
+  status: tr('по статусу'),
+  assignee: tr('по исполнителю'),
+  object_type: tr('по типу объекта'),
+  field: tr('по полю'),
+  date: tr('по датам'),
 };
 const METRIC_LABELS: Record<ReportMetricKind, string> = {
-  count: 'количество',
-  sum: 'сумма',
-  avg: 'среднее',
-  min: 'минимум',
-  max: 'максимум',
+  count: tr('количество'),
+  sum: tr('сумма'),
+  avg: tr('среднее'),
+  min: tr('минимум'),
+  max: tr('максимум'),
 };
 const CHART_LABELS: Record<ReportChartType, string> = {
-  bar: 'столбцы',
-  pie: 'круговая',
-  line: 'линия',
-  table: 'таблица',
+  bar: tr('столбцы'),
+  pie: tr('круговая'),
+  line: tr('линия'),
+  table: tr('таблица'),
 };
 
 /** Подпись измерения: для дат — с гранулярностью, для поля — с названием поля этого типа. */
 function dimLabel(dim: ReportConfig['dimension'], typeKey: string | null | undefined): string {
   if (dim.kind === 'date' && dim.dateGranularity) {
-    const g: Record<string, string> = { day: 'по дням', week: 'по неделям', month: 'по месяцам' };
+    const g: Record<string, string> = { day: tr('по дням'), week: tr('по неделям'), month: tr('по месяцам') };
     return g[dim.dateGranularity] ?? DIM_LABELS.date;
   }
-  if (dim.kind === 'field' && dim.fieldKey) return `по полю «${fieldLabel(typeKey, dim.fieldKey)}»`;
+  if (dim.kind === 'field' && dim.fieldKey) return tr('по полю «{v0}»', { v0: fieldLabel(typeKey, dim.fieldKey) });
   return DIM_LABELS[dim.kind];
 }
 
@@ -196,7 +197,7 @@ function describe(config: ReportConfig): string {
   const parts = [typePart, dim, metric, chart];
   const filterCount = config.filter?.items.length ?? 0;
   if (filterCount > 0) {
-    parts.push(`фильтр: ${filterCount}`);
+    parts.push(tr('фильтр: {v0}', { v0: filterCount }));
   }
   return parts.join(' · ');
 }
@@ -236,7 +237,7 @@ async function openAddToBoard(r: SavedReport): Promise<void> {
   try {
     boards.value = await api.dashboards();
   } catch (e) {
-    boardsError.value = e instanceof Error ? e.message : 'Не удалось загрузить дашборды';
+    boardsError.value = e instanceof Error ? e.message : tr('Не удалось загрузить дашборды');
   }
 }
 
@@ -251,7 +252,7 @@ async function addToBoard(boardId: number): Promise<void> {
     // Если открыта вкладка дашбордов — перечитываем, чтобы карточка появилась.
     await dashboardsRef.value?.reload();
   } catch (e) {
-    boardsError.value = e instanceof Error ? e.message : 'Не удалось добавить на дашборд';
+    boardsError.value = e instanceof Error ? e.message : tr('Не удалось добавить на дашборд');
   } finally {
     addingBoard.value = false;
   }
@@ -260,7 +261,7 @@ async function addToBoard(boardId: number): Promise<void> {
 async function createBoardAndAdd(): Promise<void> {
   const name = newBoardName.value.trim();
   if (!name) {
-    boardsError.value = 'Введите название дашборда.';
+    boardsError.value = tr('Введите название дашборда.');
     return;
   }
   addingBoard.value = true;
@@ -269,7 +270,7 @@ async function createBoardAndAdd(): Promise<void> {
     const created = await api.createDashboard(name);
     await addToBoard(created.id);
   } catch (e) {
-    boardsError.value = e instanceof Error ? e.message : 'Не удалось создать дашборд';
+    boardsError.value = e instanceof Error ? e.message : tr('Не удалось создать дашборд');
     addingBoard.value = false;
   }
 }
@@ -300,8 +301,8 @@ const subscriptionsOpen = computed<boolean>({
         <BarChart3 class="size-5" />
       </span>
       <div class="min-w-0 basis-[calc(100%-3rem)] sm:basis-auto">
-        <h2 class="text-lg font-semibold leading-tight text-foreground">Отчёты</h2>
-        <p class="text-xs text-muted-foreground">Сохранённая аналитика и конструктор произвольных отчётов</p>
+        <h2 class="text-lg font-semibold leading-tight text-foreground">{{ tr('Отчёты') }}</h2>
+        <p class="text-xs text-muted-foreground">{{ tr('Сохранённая аналитика и конструктор произвольных отчётов') }}</p>
       </div>
       <div class="flex-1"></div>
       <!-- Действия отчётов на вкладке дашбордов не нужны: там свои. -->
@@ -313,11 +314,9 @@ const subscriptionsOpen = computed<boolean>({
           :disabled="loading"
           @click="loadReports"
         >
-          <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" /> Обновить
-        </Button>
+          <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" /> {{ tr('Обновить') }} </Button>
         <Button @click="openNew">
-          <Plus class="size-4" /> Новый отчёт
-        </Button>
+          <Plus class="size-4" /> {{ tr('Новый отчёт') }} </Button>
       </template>
     </header>
 
@@ -333,8 +332,7 @@ const subscriptionsOpen = computed<boolean>({
           : 'border-transparent text-muted-foreground hover:text-foreground'"
         @click="tab = 'reports'"
       >
-        <FileBarChart class="size-4" /> Отчёты
-      </Button>
+        <FileBarChart class="size-4" /> {{ tr('Отчёты') }} </Button>
       <Button
         type="button"
         variant="ghost"
@@ -345,15 +343,14 @@ const subscriptionsOpen = computed<boolean>({
           : 'border-transparent text-muted-foreground hover:text-foreground'"
         @click="tab = 'dashboards'"
       >
-        <LayoutDashboard class="size-4" /> Дашборды
-      </Button>
+        <LayoutDashboard class="size-4" /> {{ tr('Дашборды') }} </Button>
     </div>
 
     <DashboardsView v-if="tab === 'dashboards'" ref="dashboardsRef" @open-record="(id) => emit('open-record', id)" />
     <template v-else>
 
     <section class="mb-4 rounded-card border border-border bg-card p-4">
-      <h3 class="mb-2 text-sm font-medium">Управленческие шаблоны</h3>
+      <h3 class="mb-2 text-sm font-medium">{{ tr('Управленческие шаблоны') }}</h3>
       <div class="flex flex-wrap gap-2">
         <Button v-for="template in managementTemplates" :key="template.name" size="sm" variant="outline" @click="mode = { screen: 'builder', initial: template.config }">{{ template.name }}</Button>
       </div>
@@ -366,7 +363,7 @@ const subscriptionsOpen = computed<boolean>({
     >
       <AlertTriangle class="mt-0.5 size-4 shrink-0" />
       <span class="min-w-0 flex-1 break-words">{{ error }}</span>
-      <Button variant="outline" size="sm" @click="loadReports">Повторить</Button>
+      <Button variant="outline" size="sm" @click="loadReports">{{ tr('Повторить') }}</Button>
     </div>
 
     <!-- скелет -->
@@ -382,14 +379,10 @@ const subscriptionsOpen = computed<boolean>({
       <span class="mb-4 grid size-16 place-items-center rounded-2xl bg-primary/10 text-primary">
         <FileBarChart class="size-8" />
       </span>
-      <p class="text-base font-semibold text-foreground">Пока нет сохранённых отчётов</p>
-      <p class="mt-1.5 max-w-md text-sm text-muted-foreground">
-        Соберите первый отчёт в конструкторе: выберите тип объекта, измерение и метрику —
-        и сохраните результат, чтобы быстро возвращаться к нему.
-      </p>
+      <p class="text-base font-semibold text-foreground">{{ tr('Пока нет сохранённых отчётов') }}</p>
+      <p class="mt-1.5 max-w-md text-sm text-muted-foreground"> {{ tr('Соберите первый отчёт в конструкторе: выберите тип объекта, измерение и метрику — и сохраните результат, чтобы быстро возвращаться к нему.') }} </p>
       <Button class="mt-5" @click="openNew">
-        <Plus class="size-4" /> Создать первый отчёт
-      </Button>
+        <Plus class="size-4" /> {{ tr('Создать первый отчёт') }} </Button>
     </div>
 
     <!-- список карточек -->
@@ -412,15 +405,14 @@ const subscriptionsOpen = computed<boolean>({
         </div>
         <div class="mt-auto flex items-center gap-2 border-t border-border pt-3">
           <Button variant="secondary" size="sm" class="flex-1" @click="openReport(r)">
-            <FolderOpen class="size-4" /> Открыть
-          </Button>
+            <FolderOpen class="size-4" /> {{ tr('Открыть') }} </Button>
           <!-- Переименование: имя — единственное, чем карточки различают на
                глаз, а исправить его было нечем. -->
           <Button
             variant="ghost"
             size="sm"
             class="text-muted-foreground hover:text-foreground"
-            title="Переименовать"
+            :title="tr('Переименовать')"
             @click="startRename(r)"
           >
             <Pencil class="size-4" />
@@ -429,7 +421,7 @@ const subscriptionsOpen = computed<boolean>({
             variant="ghost"
             size="sm"
             class="text-muted-foreground hover:text-foreground"
-            title="На дашборд"
+            :title="tr('На дашборд')"
             @click="openAddToBoard(r)"
           >
             <LayoutDashboard class="size-4" />
@@ -439,7 +431,7 @@ const subscriptionsOpen = computed<boolean>({
             variant="ghost"
             size="sm"
             class="text-muted-foreground hover:text-foreground"
-            title="Рассылка по расписанию"
+            :title="tr('Рассылка по расписанию')"
             @click="subscriptionsFor = r"
           >
             <Mail class="size-4" />
@@ -449,8 +441,8 @@ const subscriptionsOpen = computed<boolean>({
             size="sm"
             class="text-muted-foreground hover:text-destructive"
             :disabled="deletingId === r.id"
-            aria-label="Удалить отчёт"
-            title="Удалить отчёт"
+            :aria-label="tr('Удалить отчёт')"
+            :title="tr('Удалить отчёт')"
             @click="askDelete(r)"
           >
             <Loader2 v-if="deletingId === r.id" class="size-4 animate-spin" />
@@ -466,11 +458,9 @@ const subscriptionsOpen = computed<boolean>({
     <Dialog v-model:open="addToBoardOpen">
       <DialogContent class="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>На дашборд</DialogTitle>
+          <DialogTitle>{{ tr('На дашборд') }}</DialogTitle>
           <DialogDescription>
-            «{{ addToBoardFor?.name }}» появится карточкой. Карточка ссылается на отчёт —
-            правка отчёта дойдёт до дашборда сама.
-          </DialogDescription>
+            «{{ addToBoardFor?.name }}{{ tr('» появится карточкой. Карточка ссылается на отчёт — правка отчёта дойдёт до дашборда сама.') }} </DialogDescription>
         </DialogHeader>
 
         <p v-if="boardsError" class="text-sm text-destructive">{{ boardsError }}</p>
@@ -486,27 +476,25 @@ const subscriptionsOpen = computed<boolean>({
             >
               <LayoutDashboard class="size-4 shrink-0 text-muted-foreground" />
               <span class="min-w-0 flex-1 truncate text-sm text-foreground">{{ b.name }}</span>
-              <span class="shrink-0 text-[11px] text-muted-foreground">{{ b.items.length }} карт.</span>
+              <span class="shrink-0 text-[11px] text-muted-foreground">{{ b.items.length }} {{ tr('карт.') }}</span>
             </Button>
           </li>
         </ul>
-        <p v-else class="text-sm text-muted-foreground">Дашбордов пока нет — создайте первый.</p>
+        <p v-else class="text-sm text-muted-foreground">{{ tr('Дашбордов пока нет — создайте первый.') }}</p>
 
         <div class="space-y-2 border-t border-border pt-3">
-          <Label for="new-board" class="text-xs font-medium text-muted-foreground">Или новый дашборд</Label>
+          <Label for="new-board" class="text-xs font-medium text-muted-foreground">{{ tr('Или новый дашборд') }}</Label>
           <div class="flex min-w-0 gap-2">
             <Input
               id="new-board"
               v-model="newBoardName"
               class="min-w-0 flex-1"
-              placeholder="Название"
+              :placeholder="tr('Название')"
               @keydown.enter.prevent="createBoardAndAdd"
             />
             <Button :disabled="addingBoard" @click="createBoardAndAdd">
               <Loader2 v-if="addingBoard" class="size-4 animate-spin" />
-              <Plus v-else class="size-4" />
-              Создать
-            </Button>
+              <Plus v-else class="size-4" /> {{ tr('Создать') }} </Button>
           </div>
         </div>
       </DialogContent>

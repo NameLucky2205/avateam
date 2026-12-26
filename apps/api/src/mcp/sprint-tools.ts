@@ -4,7 +4,7 @@
 //   * порядок очереди бэклога, добавление в спринт и возврат в бэклог;
 //   * создание, редактирование, запуск и закрытие спринта с решением по каждой
 //     незаконченной задаче (#405, dry_run по умолчанию true).
-import { SPRINT_DROP_REASONS, type SprintDropReasonKey } from '@avateam/shared';
+import { SPRINT_DROP_REASONS, type SprintDropReasonKey, t } from '@avateam/shared';
 import { pool } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { can } from '../permissions.js';
@@ -66,19 +66,19 @@ const IDEMPOTENCY_PROP = {
 
 function parseEstimatePoints(obj: Record<string, unknown>, field = 'points'): number | null {
   if (!(field in obj)) {
-    throw new InvalidToolArgs(`Поле "${field}" обязательно (число 0–${MAX_ESTIMATE_POINTS} или null, чтобы снять оценку)`, {
+    throw new InvalidToolArgs(t('Поле "{v0}" обязательно (число 0–{v1} или null, чтобы снять оценку)', { v0: field, v1: MAX_ESTIMATE_POINTS }), {
       code: 'missing_field',
       missing: [field],
-      hint: `Передайте число от 0 до ${MAX_ESTIMATE_POINTS} или null в поле "${field}".`,
+      hint: t('Передайте число от 0 до {v0} или null в поле "{v1}".', { v0: MAX_ESTIMATE_POINTS, v1: field }),
     });
   }
   const raw = obj[field];
   if (raw === null) return null;
   const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN;
   if (!Number.isFinite(n) || n < 0 || n > MAX_ESTIMATE_POINTS) {
-    throw new InvalidToolArgs(`Поле "${field}" должно быть числом от 0 до ${MAX_ESTIMATE_POINTS} или null`, {
+    throw new InvalidToolArgs(t('Поле "{v0}" должно быть числом от 0 до {v1} или null', { v0: field, v1: MAX_ESTIMATE_POINTS }), {
       code: 'invalid_args',
-      hint: `Укажите число очков в диапазоне 0..${MAX_ESTIMATE_POINTS} или null.`,
+      hint: t('Укажите число очков в диапазоне 0..{v0} или null.', { v0: MAX_ESTIMATE_POINTS }),
     });
   }
   return n;
@@ -89,9 +89,9 @@ function parseOptionalNullableDay(obj: Record<string, unknown>, field: string): 
   if (obj[field] === null) return null;
   const raw = optionalString(obj, field);
   if (!raw || !ISO_DAY.test(raw)) {
-    throw new InvalidToolArgs(`Поле "${field}" должно быть датой ГГГГ-ММ-ДД или null`, {
+    throw new InvalidToolArgs(t('Поле "{v0}" должно быть датой ГГГГ-ММ-ДД или null', { v0: field }), {
       code: 'invalid_args',
-      hint: `Передайте дату формата YYYY-MM-DD (например "2026-12-20") или null в поле "${field}".`,
+      hint: t('Передайте дату формата YYYY-MM-DD (например "2026-12-20") или null в поле "{v0}".', { v0: field }),
     });
   }
   return raw;
@@ -100,17 +100,17 @@ function parseOptionalNullableDay(obj: Record<string, unknown>, field: string): 
 function requireRecordIdList(obj: Record<string, unknown>, field = 'recordIds'): number[] {
   const list = optionalIdList(obj, field);
   if (!list || list.length === 0) {
-    throw new InvalidToolArgs(`Поле "${field}" обязательно и должно содержать хотя бы один id задачи`, {
+    throw new InvalidToolArgs(t('Поле "{v0}" обязательно и должно содержать хотя бы один id задачи', { v0: field }), {
       code: 'missing_field',
       missing: [field],
-      hint: `Передайте непустой массив id задач (до ${MAX_BATCH_IDS} шт.) в "${field}".`,
+      hint: t('Передайте непустой массив id задач (до {v0} шт.) в "{v1}".', { v0: MAX_BATCH_IDS, v1: field }),
     });
   }
   const unique = [...new Set(list)];
   if (unique.length > MAX_BATCH_IDS) {
-    throw new InvalidToolArgs(`Слишком много задач в "${field}" (максимум ${MAX_BATCH_IDS})`, {
+    throw new InvalidToolArgs(t('Слишком много задач в "{v0}" (максимум {v1})', { v0: field, v1: MAX_BATCH_IDS }), {
       code: 'invalid_args',
-      hint: `Разбейте список "${field}" на пачки не более ${MAX_BATCH_IDS} задач.`,
+      hint: t('Разбейте список "{v0}" на пачки не более {v1} задач.', { v0: field, v1: MAX_BATCH_IDS }),
     });
   }
   return unique;
@@ -135,9 +135,9 @@ function parseSprintDecisions(raw: unknown): SprintTaskDecisionInput[] | undefin
     });
   }
   if (raw.length > MAX_DECISIONS) {
-    throw new InvalidToolArgs(`Слишком много решений в "decisions" (максимум ${MAX_DECISIONS})`, {
+    throw new InvalidToolArgs(t('Слишком много решений в "decisions" (максимум {v0})', { v0: MAX_DECISIONS }), {
       code: 'invalid_args',
-      hint: `Передайте не более ${MAX_DECISIONS} элементов в "decisions".`,
+      hint: t('Передайте не более {v0} элементов в "decisions".', { v0: MAX_DECISIONS }),
     });
   }
   return raw.map((entry, idx) => {
@@ -145,7 +145,7 @@ function parseSprintDecisions(raw: unknown): SprintTaskDecisionInput[] | undefin
     const recordId = requireId(item, 'recordId');
     const to = optionalEnum(item, 'to', ['sprint', 'backlog', 'drop'] as const);
     if (!to) {
-      throw new InvalidToolArgs(`decisions[${idx}].to обязательно: sprint, backlog или drop`, {
+      throw new InvalidToolArgs(t('decisions[{v0}].to обязательно: sprint, backlog или drop', { v0: idx }), {
         code: 'missing_field',
         missing: [`decisions[${idx}].to`],
         allowed: ['sprint', 'backlog', 'drop'],
@@ -153,18 +153,18 @@ function parseSprintDecisions(raw: unknown): SprintTaskDecisionInput[] | undefin
     }
     const reason = optionalEnum(item, 'reason', DROP_REASON_KEYS);
     if (to === 'drop' && !reason) {
-      throw new InvalidToolArgs(`Для decisions[${idx}] с to="drop" обязательно укажите причину reason`, {
+      throw new InvalidToolArgs(t('Для decisions[{v0}] с to="drop" обязательно укажите причину reason', { v0: idx }), {
         code: 'missing_field',
         missing: [`decisions[${idx}].reason`],
         allowed: [...DROP_REASON_KEYS],
-        hint: `Допустимые причины: ${DROP_REASON_KEYS.join(', ')}.`,
+        hint: t('Допустимые причины: {v0}.', { v0: DROP_REASON_KEYS.join(', ') }),
       });
     }
     const note = optionalString(item, 'note')?.trim();
     if (note && note.length > MAX_DECISION_NOTE_LEN) {
-      throw new InvalidToolArgs(`decisions[${idx}].note длиннее ${MAX_DECISION_NOTE_LEN} символов`, {
+      throw new InvalidToolArgs(t('decisions[{v0}].note длиннее {v1} символов', { v0: idx, v1: MAX_DECISION_NOTE_LEN }), {
         code: 'invalid_args',
-        hint: `Сократите комментарий decisions[${idx}].note до ${MAX_DECISION_NOTE_LEN} символов.`,
+        hint: t('Сократите комментарий decisions[{v0}].note до {v1} символов.', { v0: idx, v1: MAX_DECISION_NOTE_LEN }),
       });
     }
     const closeChildren = optionalBoolean(item, 'closeChildren');
@@ -462,9 +462,9 @@ export const sprintTools: McpTool[] = [
       const rawRecordIds = optionalIdList(obj, 'recordIds');
       const recordIds = rawRecordIds ? [...new Set(rawRecordIds)] : undefined;
       if (recordIds && recordIds.length > MAX_BATCH_IDS) {
-        throw new InvalidToolArgs(`Слишком много задач в "recordIds" (максимум ${MAX_BATCH_IDS})`, {
+        throw new InvalidToolArgs(t('Слишком много задач в "recordIds" (максимум {v0})', { v0: MAX_BATCH_IDS }), {
           code: 'invalid_args',
-          hint: `Передайте не более ${MAX_BATCH_IDS} задач в "recordIds".`,
+          hint: t('Передайте не более {v0} задач в "recordIds".', { v0: MAX_BATCH_IDS }),
         });
       }
       return createBoardSprint(boardId, viewer.userId, { name, goal, startsOn, endsOn, capacity, recordIds }, viewer);

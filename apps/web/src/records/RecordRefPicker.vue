@@ -9,6 +9,7 @@ import { onUnmounted, ref, watch } from 'vue';
 import { api, type SearchHit } from '../api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   /** Тип записей, среди которых ищем: contact, task, project. */
@@ -83,7 +84,7 @@ function pick(id: number | null): void {
         size="xs"
         class="h-auto shrink-0 rounded px-1.5 py-0.5 text-xs font-normal text-muted-foreground hover:text-foreground"
         @click="picking = !picking"
-      >{{ value != null ? 'сменить' : 'указать' }}</Button>
+      >{{ value != null ? t('сменить') : t('указать') }}</Button>
       <Button
         v-if="!disabled && value != null"
         type="button"
@@ -91,10 +92,10 @@ function pick(id: number | null): void {
         size="xs"
         class="h-auto shrink-0 rounded px-1.5 py-0.5 text-xs font-normal text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)]"
         @click="pick(null)"
-      >убрать</Button>
+      >{{ t('убрать') }}</Button>
     </div>
     <div v-if="picking && !disabled" class="flex flex-col gap-1">
-      <Input v-model="query" class="h-8 text-xs" placeholder="Найти по названию…" aria-label="Найти запись" />
+      <Input v-model="query" class="h-8 text-xs" :placeholder="t('Найти по названию…')" :aria-label="t('Найти запись')" />
       <Button
         v-for="hit in hits" :key="hit.id"
         type="button"
@@ -103,7 +104,7 @@ function pick(id: number | null): void {
         class="h-auto w-full justify-start rounded px-2 py-1 text-left text-xs font-normal"
         @click="pick(hit.id)"
       ><span class="truncate">#{{ hit.id }} · {{ hit.title }}</span></Button>
-      <p v-if="query.trim().length >= MIN_QUERY && !hits.length" class="px-2 text-xs text-muted-foreground">Ничего не найдено</p>
+      <p v-if="query.trim().length >= MIN_QUERY && !hits.length" class="px-2 text-xs text-muted-foreground">{{ t('Ничего не найдено') }}</p>
     </div>
   </div>
 </template>

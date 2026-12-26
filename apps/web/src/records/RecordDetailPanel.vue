@@ -73,6 +73,8 @@ import ActionFiles from './ActionFiles.vue';
 import { deliveryBadge } from './delivery';
 import { clientReplyChannel } from './client-reply';
 import { quickContactOf } from './ticket-contact';
+import { CURRENCY_SYMBOLS } from '@avateam/shared';
+import { defaultCurrency, formatMoney, intlLocale, t as tr } from '@/i18n';
 // Страница записи тянет за собой таблицы и перетаскивание блоков — грузим её
 // отдельным куском, когда человек открыл соответствующий раздел.
 const RecordPageEditor = defineAsyncComponent(() => import('./RecordPageEditor.vue'));
@@ -304,9 +306,9 @@ watch(
   { immediate: true },
 );
 function ticketDevStageLabel(stage: string | null, columnName: string | null): string | null {
-  if (stage === 'prod') return 'Прод';
-  if (stage === 'preprod') return 'Предпрод';
-  if (stage === 'test') return 'Тест';
+  if (stage === 'prod') return tr('Прод');
+  if (stage === 'preprod') return tr('Предпрод');
+  if (stage === 'test') return tr('Тест');
   return columnName;
 }
 watch(() => record.value?.id, () => {
@@ -323,7 +325,7 @@ watch(isTicket, (ticket) => {
 
 // ── Линия ТП (1-я / 2-я) и эскалация обращения в Разработку → Разбор ──
 const currentSupportLine = computed<TicketSupportLine>(() => ticketSupportLine(record.value?.data));
-const supportLineLabel = computed(() => (currentSupportLine.value === 'l2' ? '2-я линия' : '1-я линия'));
+const supportLineLabel = computed(() => (currentSupportLine.value === 'l2' ? tr('2-я линия') : tr('1-я линия')));
 const nextSupportLine = computed<TicketSupportLine>(() => (currentSupportLine.value === 'l2' ? 'l1' : 'l2'));
 const canOperateTicket = computed(() => isTicket.value && currentUser.value?.isStaff !== false && mayChange.value);
 
@@ -342,11 +344,11 @@ async function transferSupportLine(): Promise<void> {
         data: { ...(record.value.data ?? {}), support_line: appliedLine },
       };
     }
-    toast.success(appliedLine === 'l2' ? 'Обращение переведено на 2-ю линию' : 'Обращение переведено на 1-ю линию');
+    toast.success(appliedLine === 'l2' ? tr('Обращение переведено на 2-ю линию') : tr('Обращение переведено на 1-ю линию'));
     await reload();
     void loadTicketDevStatus(current.id);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось перевести обращение на другую линию');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось перевести обращение на другую линию'));
   } finally {
     lineTransferBusy.value = false;
   }
@@ -354,10 +356,10 @@ async function transferSupportLine(): Promise<void> {
 
 type EscalateSeverity = 'p0' | 'p1' | 'p2' | 'p3';
 const ESCALATE_SEVERITIES: ReadonlyArray<{ value: EscalateSeverity; label: string }> = [
-  { value: 'p0', label: 'P0 — Критический' },
-  { value: 'p1', label: 'P1 — Высокий' },
-  { value: 'p2', label: 'P2 — Средний' },
-  { value: 'p3', label: 'P3 — Низкий' },
+  { value: 'p0', label: tr('P0 — Критический') },
+  { value: 'p1', label: tr('P1 — Высокий') },
+  { value: 'p2', label: tr('P2 — Средний') },
+  { value: 'p3', label: tr('P3 — Низкий') },
 ];
 const ESCALATE_NO_PROJECT = '__none__';
 
@@ -441,9 +443,9 @@ async function submitEscalateToDev(): Promise<void> {
     });
     const taskId = res.taskId;
     escalateDialogOpen.value = false;
-    toast.success(`Задача #${taskId} создана в Разработке → Разбор`, {
+    toast.success(tr('Задача #{v0} создана в Разработке → Разбор', { v0: taskId }), {
       action: {
-        label: `Открыть #${taskId}`,
+        label: tr('Открыть #{v0}', { v0: taskId }),
         onClick: () => { void openFromGraph(taskId); },
       },
     });
@@ -459,15 +461,15 @@ async function submitEscalateToDev(): Promise<void> {
         })();
     if (err?.status === 409 && err?.code === 'already_escalated' && existingTaskId) {
       escalateDialogOpen.value = false;
-      toast.warning(err.message || `Обращение уже передано в разработку: задача #${existingTaskId}`, {
+      toast.warning(err.message || tr('Обращение уже передано в разработку: задача #{v0}', { v0: existingTaskId }), {
         action: {
-          label: `Открыть #${existingTaskId}`,
+          label: tr('Открыть #{v0}', { v0: existingTaskId }),
           onClick: () => { void openFromGraph(existingTaskId); },
         },
       });
       await reload();
     } else {
-      toast.error(e instanceof Error ? e.message : 'Не удалось передать обращение в разработку');
+      toast.error(e instanceof Error ? e.message : tr('Не удалось передать обращение в разработку'));
     }
   } finally {
     escalateBusy.value = false;
@@ -490,8 +492,8 @@ function insertKnowledgeIntoComposer(payload: { id: number; title: string; text:
   if (!kbDockedViewport.value) kbDrawerOpen.value = false;
   toast.success(
     isLink
-      ? `Ссылка на статью «${payload.title}» вставлена в черновик`
-      : `Цитата из статьи «${payload.title}» вставлена в черновик`,
+      ? tr('Ссылка на статью «{v0}» вставлена в черновик', { v0: payload.title })
+      : tr('Цитата из статьи «{v0}» вставлена в черновик', { v0: payload.title }),
   );
 }
 
@@ -508,10 +510,10 @@ function notifyAndDiscardDraftFiles(targetRecordId?: number): boolean {
   const hasDraftFiles = Boolean(composerRef.value?.hasDraftFiles?.());
   if (!hasDraftFiles) return false;
   const hasDraftText = Boolean(composerRef.value?.hasDraftText?.() || clientReplyRef.value?.hasDraft?.());
-  toast.warning('Текст черновика сохранён (вложения потребуется прикрепить повторно)', {
+  toast.warning(tr('Текст черновика сохранён (вложения потребуется прикрепить повторно)'), {
     description: hasDraftText
-      ? 'Текст вернётся в поле ввода, когда откроете эту запись снова.'
-      : 'Прикреплённые файлы не сохраняются в черновике — добавьте их перед отправкой.',
+      ? tr('Текст вернётся в поле ввода, когда откроете эту запись снова.')
+      : tr('Прикреплённые файлы не сохраняются в черновике — добавьте их перед отправкой.'),
   });
   composerRef.value?.discardDraftFiles?.(targetRecordId ?? record.value?.id);
   return true;
@@ -521,8 +523,8 @@ function requestClose(): void {
   const hadDraftFiles = notifyAndDiscardDraftFiles();
   const hasDraftText = Boolean(composerRef.value?.hasDraftText?.() || clientReplyRef.value?.hasDraft?.());
   if (!hadDraftFiles && (hasDraftText || composerRef.value?.hasDraft?.())) {
-    toast.info('Черновик сохранён', {
-      description: 'Он вернётся в поле ввода, когда откроете эту запись снова.',
+    toast.info(tr('Черновик сохранён'), {
+      description: tr('Он вернётся в поле ввода, когда откроете эту запись снова.'),
     });
   }
   emit('close');
@@ -563,27 +565,27 @@ const userById = computed(() => {
 });
 
 function authorName(id: number | null): string {
-  if (id == null) return 'Система';
-  return userById.value.get(id) ?? 'Система';
+  if (id == null) return tr('Система');
+  return userById.value.get(id) ?? tr('Система');
 }
 
 // ── меню названия (как стрелка у звезды в Planfix) ──
 async function copyToClipboard(text: string, ok: string): Promise<void> {
   try { await navigator.clipboard.writeText(text); toast.success(ok); }
-  catch { toast.error('Не удалось скопировать'); }
+  catch { toast.error(tr('Не удалось скопировать')); }
 }
 function recordTitleText(): string {
   return record.value ? (record.value.title || `#${record.value.id}`) : '';
 }
 // Скопировать прямую ссылку на запись (permalink, как /task/<id> в Planfix).
 function copyRecordLink(): void {
-  if (record.value) void copyToClipboard(recordUrl(record.value.id), 'Ссылка на запись скопирована');
+  if (record.value) void copyToClipboard(recordUrl(record.value.id), tr('Ссылка на запись скопирована'));
 }
 function copyRecordTitle(): void {
-  if (record.value) void copyToClipboard(recordTitleText(), 'Название скопировано');
+  if (record.value) void copyToClipboard(recordTitleText(), tr('Название скопировано'));
 }
 function copyTitleAndLink(): void {
-  if (record.value) void copyToClipboard(`${recordTitleText()} — ${recordUrl(record.value.id)}`, 'Название и ссылка скопированы');
+  if (record.value) void copyToClipboard(`${recordTitleText()} — ${recordUrl(record.value.id)}`, tr('Название и ссылка скопированы'));
 }
 function openRecordInNewTab(): void {
   if (record.value) window.open(recordUrl(record.value.id), '_blank', 'noopener');
@@ -612,7 +614,7 @@ async function openMail(a: RecordAction, reply: boolean): Promise<void> {
     await api.mail.get(id);
   } catch {
     missingMail.value = new Set(missingMail.value).add(id);
-    toast.error('Письмо удалено из почты', { description: 'Его текст остался в ленте записи.' });
+    toast.error(tr('Письмо удалено из почты'), { description: tr('Его текст остался в ленте записи.') });
     return;
   }
   emit('open-mail', { messageId: id, reply });
@@ -652,7 +654,7 @@ async function loadTalk(): Promise<void> {
     const { items } = await api.recordCommunications(id);
     if (record.value?.id === id) talkFeed.value = { records: [], actions: items, items };
   } catch (e) {
-    if (record.value?.id === id) talkError.value = e instanceof Error ? e.message : 'Не удалось загрузить общение';
+    if (record.value?.id === id) talkError.value = e instanceof Error ? e.message : tr('Не удалось загрузить общение');
   }
 }
 const partySnapshot = computed(() => record.value?.data?._dadata);
@@ -696,7 +698,7 @@ async function onPickParty(raw: Record<string, unknown>): Promise<void> {
   partyFilling.value = true;
   try {
     applyRecord(await api.enrichParty(record.value.id,raw.inn,typeof raw.kpp === 'string' && raw.kpp ? raw.kpp : undefined, typeof raw.ogrn === 'string' && raw.ogrn ? raw.ogrn : undefined));
-    toast.success('Получены полные данные DaData. Заполнены пустые поля.');
+    toast.success(tr('Получены полные данные DaData. Заполнены пустые поля.'));
   } catch(e) { toast.error((e as Error).message); }
   finally { partyFilling.value = false; }
 }
@@ -709,7 +711,7 @@ function downloadPartyData(): void {
 }
 
 function onPickAddress(raw: Record<string, unknown>): void {
-  void saveFields({ legal_address: raw.value }, 'Адрес подставлен');
+  void saveFields({ legal_address: raw.value }, tr('Адрес подставлен'));
 }
 
 function onPickBank(raw: Record<string, unknown>): void {
@@ -717,7 +719,7 @@ function onPickBank(raw: Record<string, unknown>): void {
     bank_name: raw.value,
     bank_bik: raw.bic,
     bank_corr: raw.correspondentAccount,
-  }, 'Реквизиты банка подставлены');
+  }, tr('Реквизиты банка подставлены'));
 }
 
 /*
@@ -735,7 +737,10 @@ watch([() => record.value?.id, isContact], async ([id, contact]) => {
   try { dealsSum.value = await api.contactDealsSum(id); } catch { dealsSum.value = null; }
 }, { immediate: true });
 
-const moneyFmt = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
+const defaultCurrencySymbol = computed(() => {
+  const code = defaultCurrency();
+  return CURRENCY_SYMBOLS[code] ?? code;
+});
 
 /*
  * Выбор контрагента прямо в карточке.
@@ -765,24 +770,24 @@ function partyText(key: string): string {
 }
 
 const PARTY_FIELDS = [
-  { key: 'phone', label: 'Телефон' },
+  { key: 'phone', label: tr('Телефон') },
   { key: 'email', label: 'Email' },
-  { key: 'legal_name', label: 'Полное наименование' },
-  { key: 'inn', label: 'ИНН' },
-  { key: 'kpp', label: 'КПП' },
-  { key: 'ogrn', label: 'ОГРН / ОГРНИП' },
-  { key: 'ceo', label: 'Руководитель' },
-  { key: 'ceo_post', label: 'Должность руководителя' },
-  { key: 'signer', label: 'Подписант (в лице кого)' },
-  { key: 'legal_address', label: 'Юридический адрес' },
-  { key: 'bank_name', label: 'Банк' },
-  { key: 'bank_bik', label: 'БИК' },
-  { key: 'bank_account', label: 'Расчётный счёт' },
-  { key: 'bank_corr', label: 'Корр. счёт' },
+  { key: 'legal_name', label: tr('Полное наименование') },
+  { key: 'inn', label: tr('ИНН') },
+  { key: 'kpp', label: tr('КПП') },
+  { key: 'ogrn', label: tr('ОГРН / ОГРНИП') },
+  { key: 'ceo', label: tr('Руководитель') },
+  { key: 'ceo_post', label: tr('Должность руководителя') },
+  { key: 'signer', label: tr('Подписант (в лице кого)') },
+  { key: 'legal_address', label: tr('Юридический адрес') },
+  { key: 'bank_name', label: tr('Банк') },
+  { key: 'bank_bik', label: tr('БИК') },
+  { key: 'bank_account', label: tr('Расчётный счёт') },
+  { key: 'bank_corr', label: tr('Корр. счёт') },
 ] as const;
 type PartyDraft = Record<(typeof PARTY_FIELDS)[number]['key'] | 'title' | 'kind', string>;
 function emptyPartyDraft(): PartyDraft {
-  return { title: '', kind: 'Компания', phone: '', email: '', legal_name: '', inn: '', kpp: '', ogrn: '', ceo: '', ceo_post: '', signer: '', legal_address: '', bank_name: '', bank_bik: '', bank_account: '', bank_corr: '' };
+  return { title: '', kind: tr('Компания'), phone: '', email: '', legal_name: '', inn: '', kpp: '', ogrn: '', ceo: '', ceo_post: '', signer: '', legal_address: '', bank_name: '', bank_bik: '', bank_account: '', bank_corr: '' };
 }
 const partyDialogOpen = ref(false);
 const partySaving = ref(false);
@@ -866,7 +871,7 @@ async function useExistingParty(id: number): Promise<void> {
   try {
     applyRecord(await api.updateRecord(owner.id, { counterpartyId: id }));
     partyDialogOpen.value = false;
-    toast.success('Существующий контрагент привязан');
+    toast.success(tr('Существующий контрагент привязан'));
   } catch (error) { toast.error((error as Error).message); }
   finally { partySaving.value = false; }
 }
@@ -895,7 +900,7 @@ async function openPartyForm(mode: 'create' | 'edit'): Promise<void> {
       draft[field.key] = typeof value === 'string' ? value : '';
     }
     const kind = party.data?.kind;
-    draft.kind = kind === 'ИП' ? 'ИП' : 'Компания';
+    draft.kind = kind === 'ИП' ? tr('ИП') : tr('Компания');
     partyEditingId.value = id;
     partyFormOwnerId.value = owner.id;
     partyDraft.value = draft;
@@ -908,11 +913,11 @@ async function savePartyForm(): Promise<void> {
   const owner = record.value;
   if (!owner || partyFormOwnerId.value !== owner.id || partySaving.value) return;
   const draft = Object.fromEntries(Object.entries(partyDraft.value).map(([key, value]) => [key, value.trim()])) as PartyDraft;
-  if (!draft.title) { toast.error('Укажите название контрагента'); return; }
+  if (!draft.title) { toast.error(tr('Укажите название контрагента')); return; }
   const fieldError = Object.values(partyErrors.value)[0];
   if (fieldError) { toast.error(fieldError); return; }
   if (partyEditingId.value == null && (partyDuplicateBusy.value || partyDuplicateError.value || (partyDuplicateHits.value.length && !partyDuplicateAcknowledged.value))) {
-    toast.error('Проверьте совпадение по ИНН перед созданием');
+    toast.error(tr('Проверьте совпадение по ИНН перед созданием'));
     return;
   }
   partySaving.value = true;
@@ -934,7 +939,7 @@ async function savePartyForm(): Promise<void> {
           counterpartyCard.value = updated;
           applyRecord(await api.record(owner.id));
         }
-        toast.success('Реквизиты контрагента сохранены');
+        toast.success(tr('Реквизиты контрагента сохранены'));
       }
     } else {
       const data = Object.fromEntries(
@@ -946,11 +951,11 @@ async function savePartyForm(): Promise<void> {
       try {
         applyRecord(await api.updateRecord(owner.id, { counterpartyId: created.id }));
       } catch (error) {
-        toast.error(`Контрагент #${created.id} создан, но не привязан: ${(error as Error).message}`);
+        toast.error(tr('Контрагент #{v0} создан, но не привязан: {v1}', { v0: created.id, v1: (error as Error).message }));
         partyDialogOpen.value = false;
         return;
       }
-      toast.success('Контрагент создан и привязан');
+      toast.success(tr('Контрагент создан и привязан'));
     }
     partyDialogOpen.value = false;
     emit('updated');
@@ -1022,7 +1027,7 @@ async function setCounterparty(id: number | null): Promise<void> {
     counterpartyPicking.value = false;
     counterpartyQuery.value = '';
     counterpartyHits.value = [];
-    toast.success(id == null ? 'Контрагент снят' : 'Контрагент назначен');
+    toast.success(id == null ? tr('Контрагент снят') : tr('Контрагент назначен'));
   } catch (e) { toast.error((e as Error).message); }
 }
 
@@ -1059,7 +1064,7 @@ async function setProject(id: number | null): Promise<void> {
     projectPicking.value = false;
     projectQuery.value = '';
     projectHits.value = [];
-    toast.success(id == null ? 'Проект снят' : 'Проект назначен');
+    toast.success(id == null ? tr('Проект снят') : tr('Проект назначен'));
   } catch (e) { toast.error((e as Error).message); }
 }
 
@@ -1070,7 +1075,7 @@ const boardSeq = computed<number | null>(() => {
 });
 
 /** Приоритет задачи из data.priority (1 — высокий, 3 — низкий). */
-const PRIORITY_LABELS: Record<number, string> = { 1: 'Высокий', 2: 'Средний', 3: 'Низкий' };
+const PRIORITY_LABELS: Record<number, string> = { 1: tr('Высокий'), 2: tr('Средний'), 3: tr('Низкий') };
 /** Приоритет есть у задач и у записей, где он уже проставлен (доска пишет data.priority). */
 const hasPriority = computed(() => record.value?.objectTypeKey === 'task'
   || (record.value?.data as Record<string, unknown> | undefined)?.priority != null);
@@ -1108,9 +1113,9 @@ const usage = ref<AgentUsageSummary | null>(null);
  * входа в разы и занимает почти весь объём. Одно общее число ни о чём не говорит.
  */
 const tokenRows = computed(() => [
-  { key: 'tokensIn', label: 'Токены вход', value: usage.value?.totalIn ?? 0 },
-  { key: 'tokensOut', label: 'Токены выход', value: usage.value?.totalOut ?? 0 },
-  { key: 'tokensCached', label: 'Кэш', value: usage.value?.totalCached ?? 0 },
+  { key: 'tokensIn', label: tr('Токены вход'), value: usage.value?.totalIn ?? 0 },
+  { key: 'tokensOut', label: tr('Токены выход'), value: usage.value?.totalOut ?? 0 },
+  { key: 'tokensCached', label: tr('Кэш'), value: usage.value?.totalCached ?? 0 },
 ]);
 const hasUsage = computed<boolean>(() => tokenRows.value.some((r) => r.value > 0));
 
@@ -1147,9 +1152,9 @@ async function copyInboxAddress(): Promise<void> {
   if (!addr) return;
   try {
     await navigator.clipboard.writeText(addr);
-    toast.success('Адрес скопирован');
+    toast.success(tr('Адрес скопирован'));
   } catch {
-    toast.error('Не удалось скопировать адрес');
+    toast.error(tr('Не удалось скопировать адрес'));
   }
 }
 
@@ -1281,11 +1286,11 @@ async function loadRecord(id: number): Promise<void> {
     // рисуем тем, что пришло, но говорим, чего нет: пустые кнопки, время и
     // история при обрыве связи читались как «ничего не было».
     const parts = partialLoad();
-    const buttonsP = parts.part(api.recordButtons(id), [] as typeof buttons.value, 'кнопки действий');
-    const timeP = parts.part(api.recordTime(id), null, 'учёт времени');
-    const usageP = parts.part(api.recordTokens(id), null, 'расход ИИ');
-    const usersP = users.value.length ? Promise.resolve(users.value) : parts.part(api.users(), [], 'сотрудники');
-    const gitP = parts.part(api.recordGit(id), null, 'разработка');
+    const buttonsP = parts.part(api.recordButtons(id), [] as typeof buttons.value, tr('кнопки действий'));
+    const timeP = parts.part(api.recordTime(id), null, tr('учёт времени'));
+    const usageP = parts.part(api.recordTokens(id), null, tr('расход ИИ'));
+    const usersP = users.value.length ? Promise.resolve(users.value) : parts.part(api.users(), [], tr('сотрудники'));
+    const gitP = parts.part(api.recordGit(id), null, tr('разработка'));
 
 
     const rec = await api.record(id);
@@ -1305,7 +1310,7 @@ async function loadRecord(id: number): Promise<void> {
       // прежнего: контрагент показывался с «Суммой сделки» и «Вероятностью»
       // (жучок №198).
       needMeta
-        ? parts.part(api.objectType(rec.objectTypeKey), meta.value?.key === rec.objectTypeKey ? meta.value : null, 'поля карточки')
+        ? parts.part(api.objectType(rec.objectTypeKey), meta.value?.key === rec.objectTypeKey ? meta.value : null, tr('поля карточки'))
         : Promise.resolve(meta.value),
       needTransitions && typeof api.objectTypeTransitions === 'function'
         ? api.objectTypeTransitions(rec.objectTypeKey)
@@ -1314,7 +1319,7 @@ async function loadRecord(id: number): Promise<void> {
         : Promise.resolve(needTransitions ? [] : statusTransitions.value),
       buttonsP,
       usersP,
-      ['contact','counterparty'].includes(rec.objectTypeKey) ? parts.part(api.contactHistory(id), null, 'история контакта') : Promise.resolve(null),
+      ['contact','counterparty'].includes(rec.objectTypeKey) ? parts.part(api.contactHistory(id), null, tr('история контакта')) : Promise.resolve(null),
       timeP,
       usageP,
       gitP,
@@ -1336,7 +1341,7 @@ async function loadRecord(id: number): Promise<void> {
     // Запись могли удалить, а ссылка на неё осталась в письме или в чате.
     // Молча оставлять пустую область нельзя: человек упирается в белый экран
     // без выхода. Показываем причину и даём вернуться.
-    if (shownId.value === id) loadError.value = (e as Error).message || 'Запись не найдена';
+    if (shownId.value === id) loadError.value = (e as Error).message || tr('Запись не найдена');
     // Записи больше нет — вычёркиваем её из «Недавно просмотренных», иначе она
     // останется там навсегда и будет открывать экран «Запись не найдена».
     if (/не найдена|404/i.test((e as Error).message ?? '')) removeRecent(id);
@@ -1496,8 +1501,8 @@ function titleDraftOf(rec: { objectTypeKey: string; title: string | null }): str
 }
 const titlePlaceholder = computed(() =>
   record.value?.objectTypeKey === 'contact' && isPlaceholderName(record.value.title)
-    ? 'Имя не указано — впишите ФИО'
-    : 'Название записи');
+    ? tr('Имя не указано — впишите ФИО')
+    : tr('Название записи'));
 
 async function saveTitle(): Promise<void> {
   const t = titleDraft.value.trim();
@@ -1545,7 +1550,7 @@ async function runButton(b: ButtonRow): Promise<void> {
     if (!next) return;
     applyRecord(next);
     if (isTask.value) void loadChildren(id);
-    toast.success(`Кнопка «${b.label}» выполнена`);
+    toast.success(tr('Кнопка «{v0}» выполнена', { v0: b.label }));
   } catch (e) {
     if (!transition.current()) return;
     toast.error((e as Error).message);
@@ -1594,15 +1599,15 @@ async function runTransition<T>(
         }
         if (!key || !transition.current() || comment || !/требуется комментарий/i.test((e as Error).message)) throw e;
         const text = await openPromptDialog({
-          title: 'Комментарий к переходу',
-          message: 'Этот переход требует комментарий. Он будет записан в ленту.',
-          placeholder: 'Введите комментарий…',
+          title: tr('Комментарий к переходу'),
+          message: tr('Этот переход требует комментарий. Он будет записан в ленту.'),
+          placeholder: tr('Введите комментарий…'),
           multiline: true,
           required: true,
-          confirmLabel: 'Перевести',
+          confirmLabel: tr('Перевести'),
         });
         if (!transition.current()) return;
-        if (!text?.trim()) { toast.error('Переход отменён: комментарий обязателен'); return; }
+        if (!text?.trim()) { toast.error(tr('Переход отменён: комментарий обязателен')); return; }
         comment = text.trim();
         return attempt();
       }
@@ -1639,14 +1644,14 @@ async function changeStatus(key: unknown, finish = false): Promise<void> {
       api.setStatus(id, key, comment, returnAnswer ? { closeChildren, ...returnAnswer } : { closeChildren }));
     if (!next) return;
     if (finish) {
-      toast.success(`Статус: ${next.statusName ?? key}`);
+      toast.success(tr('Статус: {v0}', { v0: next.statusName ?? key }));
       await reload();
     } else {
       applyRecord(next);
       if (isTask.value && isFinalStatusKey(key)) void loadChildren(id);
-      toast.success('Статус обновлён');
+      toast.success(tr('Статус обновлён'));
     }
-  } catch (e) { toast.error(e instanceof Error ? e.message : 'Не удалось изменить статус'); }
+  } catch (e) { toast.error(e instanceof Error ? e.message : tr('Не удалось изменить статус')); }
 }
 
 // ── Move-It = Change-It: сменить тип записи ──
@@ -1661,12 +1666,12 @@ async function openMove(): Promise<void> {
 async function moveType(targetKey: unknown): Promise<void> {
   if (typeof targetKey !== 'string' || !targetKey || !record.value || targetKey === record.value.objectTypeKey) return;
   const t = allTypes.value.find((x) => x.key === targetKey);
-  if (!(await confirmAction(`Переместить запись в тип «${t?.name ?? targetKey}»? Статус сопоставится по ключу, calc-поля пересчитаются.`, {'effect': 'У записи изменится тип, статус сопоставится, вычисляемые поля пересчитаются.', 'scope': 'Выбранная запись и доступные в новом типе поля и действия.', 'undo': 'Тип можно сменить обратно; проверьте значения полей и статус вручную.'}))) return;
+  if (!(await confirmAction(tr('Переместить запись в тип «{v0}»? Статус сопоставится по ключу, calc-поля пересчитаются.', { v0: t?.name ?? targetKey }), {'effect': tr('У записи изменится тип, статус сопоставится, вычисляемые поля пересчитаются.'), 'scope': tr('Выбранная запись и доступные в новом типе поля и действия.'), 'undo': tr('Тип можно сменить обратно; проверьте значения полей и статус вручную.')}))) return;
   try {
     await api.moveRecord(record.value.id, targetKey);
     showMove.value = false;
     await reload();
-    toast.success('Запись перемещена');
+    toast.success(tr('Запись перемещена'));
     emit('updated');
   } catch (e) { toast.error((e as Error).message); }
 }
@@ -1725,15 +1730,15 @@ async function toggleDeletionRequest(on: boolean): Promise<void> {
   markingDeletion.value = true;
   const scope = on ? await deletionScope(rec.id) : '';
   markingDeletion.value = false;
-  if (on && !(await confirmAction(`Поставить «${rec.title || `#${rec.id}`}» на удаление?`, {
-    effect: 'Запись получит пометку «На удаление»: видно, кто и когда попросил. Удалит её тот, у кого есть право удаления. Пока её не удалили, она работает как обычно.',
+  if (on && !(await confirmAction(tr('Поставить «{v0}» на удаление?', { v0: rec.title || `#${rec.id}` }), {
+    effect: tr('Запись получит пометку «На удаление»: видно, кто и когда попросил. Удалит её тот, у кого есть право удаления. Пока её не удалили, она работает как обычно.'),
     scope,
-    undo: 'Пометку можно снять кнопкой «Снять пометку».',
+    undo: tr('Пометку можно снять кнопкой «Снять пометку».'),
   }))) return;
   markingDeletion.value = true;
   try {
     applyRecord(await (on ? api.requestDeletion(rec.id) : api.cancelDeletionRequest(rec.id)));
-    toast.success(on ? 'Запись поставлена на удаление' : 'Пометка «На удаление» снята');
+    toast.success(on ? tr('Запись поставлена на удаление') : tr('Пометка «На удаление» снята'));
     emit('updated');
   } catch (e) { toast.error((e as Error).message); }
   finally { markingDeletion.value = false; }
@@ -1748,9 +1753,9 @@ async function deleteRecord(): Promise<void> {
   deleting.value = true;
   const scope = await deletionScope(rec.id);
   deleting.value = false;
-  if (record.value?.id !== rec.id || !(await confirmAction(`Удалить запись «${title}»?`, {
+  if (record.value?.id !== rec.id || !(await confirmAction(tr('Удалить запись «{v0}»?', { v0: title }), {
     ...RECORD_DELETE_HELP,
-    effect: 'Запись исчезнет из рабочих списков и досок и попадёт в Корзину. Подзадачи вместе с ней не удаляются.',
+    effect: tr('Запись исчезнет из рабочих списков и досок и попадёт в Корзину. Подзадачи вместе с ней не удаляются.'),
     scope,
   }))) return;
   deleting.value = true;
@@ -1759,7 +1764,7 @@ async function deleteRecord(): Promise<void> {
     markRecordPresenceDeleted(rec.id);
     emit('close');
     emit('updated');
-    toast.success('Запись удалена');
+    toast.success(tr('Запись удалена'));
   } catch (e) {
     // 403 (нет прав) / 404 (не видна) приходят как Error с текстом сервера.
     toast.error((e as Error).message);
@@ -1779,7 +1784,7 @@ async function cloneRecord(): Promise<void> {
   cloning.value = true;
   try {
     const copy = await api.cloneRecord(record.value.id);
-    toast.success(`Создана копия #${copy.id}`);
+    toast.success(tr('Создана копия #{v0}', { v0: copy.id }));
     emit('updated');
     await switchTo(copy.id);
   } catch (e) {
@@ -1882,7 +1887,7 @@ async function saveField(f: FieldRow, raw: unknown, input?: HTMLInputElement | H
     lastFieldChange.value = { field: f, prev: prev ?? null };
     showInlineSaved();
   } catch (e) {
-    const message = (e as Error).message || `Поле «${f.name}» не сохранено`;
+    const message = (e as Error).message || tr('Поле «{v0}» не сохранено', { v0: f.name });
     setFieldError(f.key, message);
     toast.error(message);
     restoreInput();
@@ -1895,7 +1900,7 @@ async function undoLastFieldChange(): Promise<void> {
     applyRecord(await api.updateRecord(record.value.id, { data: { [change.field.key]: change.prev } }));
     clearFieldError(change.field.key);
     lastFieldChange.value = null;
-    toast.success(`Поле «${change.field.name}» возвращено`);
+    toast.success(tr('Поле «{v0}» возвращено', { v0: change.field.name }));
   } catch (e) { toast.error((e as Error).message); }
 }
 watch(() => record.value?.id, () => {
@@ -1962,7 +1967,7 @@ function fieldText(f: FieldRow): string {
   if (v === null || v === undefined || v === '') return '—';
   if (f.type === 'employee') return employeeName(f) ?? String(v);
   if (REF_FIELD_TYPES[f.type] && typeof v === 'number') return `#${v}`;
-  if (f.type === 'checkbox') return v ? 'Да' : 'Нет';
+  if (f.type === 'checkbox') return v ? tr('Да') : tr('Нет');
   if (Array.isArray(v)) return v.length ? v.map((x) => String(x)).join(', ') : '—';
   /*
    * Деньги и числа — теми же разрядами, что в списке.
@@ -1972,8 +1977,8 @@ function fieldText(f: FieldRow): string {
    * числами на соседних экранах.
    */
   const n = f.type === 'money' || f.type === 'number' ? decimalOrNull(v) : null;
-  if (f.type === 'money' && n !== null) return `${n.toLocaleString('ru-RU')} ₽`;
-  if (f.type === 'number' && n !== null) return n.toLocaleString('ru-RU');
+  if (f.type === 'money' && n !== null) return formatMoney(n);
+  if (f.type === 'number' && n !== null) return n.toLocaleString(intlLocale());
   /*
    * Даты — по-человечески, а не сырой ISO.
    *
@@ -2009,7 +2014,7 @@ function employeeName(f: FieldRow): string | null {
   if (v == null || v === '') return null;
   if (typeof v !== 'number') return String(v);
   const person = users.value.find((u) => u.id === v);
-  return person ? personLabel(person) : `Сотрудник #${v}`;
+  return person ? personLabel(person) : tr('Сотрудник #{v0}', { v0: v });
 }
 
 /*
@@ -2054,7 +2059,7 @@ const contactIdentity = computed<string>(() => {
   if (r?.objectTypeKey !== 'contact' || !isPlaceholderName(r.title)) return '';
   const nick = (r.title ?? '').trim();
   const reach = contactReach(r.data as Record<string, unknown> | null);
-  return [nick ? `ник в мессенджере «${nick}»` : '', reach].filter(Boolean).join(' · ') || 'имя не указано';
+  return [nick ? tr('ник в мессенджере «{v0}»', { v0: nick }) : '', reach].filter(Boolean).join(' · ') || tr('имя не указано');
 });
 
 // ── composite-поля (адрес/валюта/телефон/email/ФИО) ──
@@ -2154,7 +2159,7 @@ async function saveReminder(v: string): Promise<void> {
   const reminderAt = dateTimeInputToIso(v);
   try {
     applyRecord(await api.updateRecord(record.value.id, { data: { reminderAt, reminderFiredAt: null } }));
-    toast.success(reminderAt ? 'Напоминание установлено' : 'Напоминание убрано');
+    toast.success(reminderAt ? tr('Напоминание установлено') : tr('Напоминание убрано'));
   } catch (e) { toast.error((e as Error).message); }
 }
 
@@ -2205,7 +2210,7 @@ async function addAssignee(userId: number): Promise<void> {
     const next = await api.addAssignee(record.value.id, userId, 'assignee');
     if (record.value) record.value = { ...record.value, assignees: next };
     emit('updated');
-    toast.success('Исполнитель добавлен');
+    toast.success(tr('Исполнитель добавлен'));
   }
   catch (e) { toast.error((e as Error).message); }
 }
@@ -2215,7 +2220,7 @@ async function removeAssignee(userId: number): Promise<void> {
     const next = await api.removeAssignee(record.value.id, userId, 'assignee');
     if (record.value) record.value = { ...record.value, assignees: next };
     emit('updated');
-    toast.success('Исполнитель удалён');
+    toast.success(tr('Исполнитель удалён'));
   }
   catch (e) { toast.error((e as Error).message); }
 }
@@ -2229,14 +2234,14 @@ async function removeAssignee(userId: number): Promise<void> {
  */
 const observers = computed(() => observersOf(record.value?.assignees ?? []));
 const observerPickExclude = computed(() => observerExclude(record.value?.assignees ?? [], currentUser.value?.id));
-const OBSERVER_HINT = 'Наблюдатель видит запись и получает уведомления о смене статуса и новых комментариях, но менять её не может.';
+const OBSERVER_HINT = tr('Наблюдатель видит запись и получает уведомления о смене статуса и новых комментариях, но менять её не может.');
 async function addObserver(userId: number): Promise<void> {
   if (!record.value) return;
   try {
     const next = await api.addAssignee(record.value.id, userId, 'auditor');
     if (record.value) record.value = { ...record.value, assignees: next };
     emit('updated');
-    toast.success('Наблюдатель добавлен');
+    toast.success(tr('Наблюдатель добавлен'));
   }
   catch (e) { toast.error((e as Error).message); }
 }
@@ -2246,7 +2251,7 @@ async function removeObserver(userId: number): Promise<void> {
     const next = await api.removeAssignee(record.value.id, userId, 'auditor');
     if (record.value) record.value = { ...record.value, assignees: next };
     emit('updated');
-    toast.success('Наблюдатель убран');
+    toast.success(tr('Наблюдатель убран'));
   }
   catch (e) { toast.error((e as Error).message); }
 }
@@ -2287,7 +2292,7 @@ async function sendComment(payload: { text: string; html: string; isHidden: bool
     applyActions(res);
     composerRef.value?.sent();
     replyTo.value = null;
-    toast.success('Комментарий добавлен');
+    toast.success(tr('Комментарий добавлен'));
   } catch (e) { toast.error((e as Error).message); }
   finally { sending.value = false; }
 }
@@ -2296,21 +2301,21 @@ async function editComment(payload: { actionId: number; text: string; html: stri
   try {
     const res = await api.editComment(payload.actionId, payload.text, payload.html);
     applyActions(res);
-    toast.success('Комментарий изменён');
+    toast.success(tr('Комментарий изменён'));
   } catch (e) { toast.error((e as Error).message); }
 }
 
 async function deleteComment(actionId: number): Promise<void> {
   // Удаление срабатывало с первого нажатия, без вопроса (жучок №189).
-  if (!(await confirmAction('Удалить комментарий?', {
-    effect: 'Текст комментария исчезнет из ленты. Если на него уже ответили, на его месте останется пометка «Комментарий удалён».',
-    scope: 'Только этот комментарий; ответы на него остаются.',
-    undo: 'Восстановить комментарий нельзя — напишите его заново.',
+  if (!(await confirmAction(tr('Удалить комментарий?'), {
+    effect: tr('Текст комментария исчезнет из ленты. Если на него уже ответили, на его месте останется пометка «Комментарий удалён».'),
+    scope: tr('Только этот комментарий; ответы на него остаются.'),
+    undo: tr('Восстановить комментарий нельзя — напишите его заново.'),
   }))) return;
   try {
     const res = await api.deleteComment(actionId);
     applyActions(res);
-    toast.success('Комментарий удалён');
+    toast.success(tr('Комментарий удалён'));
   } catch (e) { toast.error((e as Error).message); }
 }
 
@@ -2318,7 +2323,7 @@ async function pinComment(payload: { actionId: number; pinned: boolean }): Promi
   try {
     const res = await api.pinComment(payload.actionId, payload.pinned);
     applyActions(res);
-    toast.success(payload.pinned ? 'Комментарий закреплён' : 'Комментарий откреплён');
+    toast.success(payload.pinned ? tr('Комментарий закреплён') : tr('Комментарий откреплён'));
   } catch (e) { toast.error((e as Error).message); }
 }
 
@@ -2532,7 +2537,7 @@ async function loadCounterpartyCollectionCases(): Promise<void> {
       .filter((r): r is CounterpartyCollectionCase => r.objectTypeKey === 'deal' || r.objectTypeKey === 'contract');
   } catch (e) {
     if (seq !== counterpartyCollectionSeq) return;
-    counterpartyCollectionError.value = e instanceof Error ? e.message : 'Не удалось загрузить сделки и договоры контрагента';
+    counterpartyCollectionError.value = e instanceof Error ? e.message : tr('Не удалось загрузить сделки и договоры контрагента');
   } finally {
     if (seq === counterpartyCollectionSeq) counterpartyCollectionLoading.value = false;
   }
@@ -2549,26 +2554,26 @@ watch([activeTab, () => record.value?.id, isCounterparty], ([tab, _id, party]) =
 
 const sectionTabs = computed(() => {
   const all = [
-    { value: 'feed', label: 'Лента', hint: 'Комментарии и история переписки', icon: MessageSquare, color: '#3b82f6' },
-    { value: 'crm-overview', label: isCounterparty.value ? 'Обзор 360°' : 'Карточка человека', hint: 'Сведения о клиенте и связанные записи', icon: isCounterparty.value ? Building2 : UserRound, color: '#0e7490', contactOnly: true },
-    { value: 'fields', label: 'Поля', hint: 'Свойства записи: статус, исполнители, сроки, поля', icon: SlidersHorizontal, color: '#8b5cf6' },
-    { value: 'page', label: 'Описание', hint: 'Страница записи: техзадание, порядок работ, условия', icon: NotebookPen, color: '#6366f1' },
-    { value: 'checklist', label: 'Чек-лист', hint: 'Пункты задачи с отметками о выполнении', icon: ListChecks, color: '#15803d', taskOnly: true },
-    { value: 'links', label: 'Связи', hint: 'Родитель, подзадачи и связанные записи', icon: Link2, color: '#ef4444' },
-    { value: 'structure', label: 'Структура', hint: 'Схема связей вокруг записи', icon: Network, color: '#c2410c' },
-    { value: 'documents', label: 'Документы', hint: 'Печатные формы по шаблонам', icon: FileText, color: 'var(--color-info-icon)' },
-    { value: 'changes', label: 'История', hint: 'Кто и что менял в записи', icon: History, color: '#a855f7' },
-    { value: 'data', label: 'Данные', hint: 'Таблицы данных, привязанные к записи', icon: Database, color: '#0f766e' },
-    { value: 'time', label: 'Время', hint: 'Учёт затраченного времени', icon: Clock, color: '#a16207' },
-    { value: 'files', label: record.value?.objectTypeKey === 'contract' ? 'Файлы договора' : 'Файлы', hint: 'Вложенные файлы и документы', icon: Paperclip, color: '#ec4899' },
-    { value: 'history', label: 'Общение', hint: 'Письма, сообщения и звонки всей команды по контрагенту и его контактам', icon: Activity, color: '#0e7490', contactOnly: true },
+    { value: 'feed', label: tr('Лента'), hint: tr('Комментарии и история переписки'), icon: MessageSquare, color: '#3b82f6' },
+    { value: 'crm-overview', label: isCounterparty.value ? tr('Обзор 360°') : tr('Карточка человека'), hint: tr('Сведения о клиенте и связанные записи'), icon: isCounterparty.value ? Building2 : UserRound, color: '#0e7490', contactOnly: true },
+    { value: 'fields', label: tr('Поля'), hint: tr('Свойства записи: статус, исполнители, сроки, поля'), icon: SlidersHorizontal, color: '#8b5cf6' },
+    { value: 'page', label: tr('Описание'), hint: tr('Страница записи: техзадание, порядок работ, условия'), icon: NotebookPen, color: '#6366f1' },
+    { value: 'checklist', label: tr('Чек-лист'), hint: tr('Пункты задачи с отметками о выполнении'), icon: ListChecks, color: '#15803d', taskOnly: true },
+    { value: 'links', label: tr('Связи'), hint: tr('Родитель, подзадачи и связанные записи'), icon: Link2, color: '#ef4444' },
+    { value: 'structure', label: tr('Структура'), hint: tr('Схема связей вокруг записи'), icon: Network, color: '#c2410c' },
+    { value: 'documents', label: tr('Документы'), hint: tr('Печатные формы по шаблонам'), icon: FileText, color: 'var(--color-info-icon)' },
+    { value: 'changes', label: tr('История'), hint: tr('Кто и что менял в записи'), icon: History, color: '#a855f7' },
+    { value: 'data', label: tr('Данные'), hint: tr('Таблицы данных, привязанные к записи'), icon: Database, color: '#0f766e' },
+    { value: 'time', label: tr('Время'), hint: tr('Учёт затраченного времени'), icon: Clock, color: '#a16207' },
+    { value: 'files', label: record.value?.objectTypeKey === 'contract' ? tr('Файлы договора') : tr('Файлы'), hint: tr('Вложенные файлы и документы'), icon: Paperclip, color: '#ec4899' },
+    { value: 'history', label: tr('Общение'), hint: tr('Письма, сообщения и звонки всей команды по контрагенту и его контактам'), icon: Activity, color: '#0e7490', contactOnly: true },
   ];
   const collections = showCounterpartySummary.value
-    ? [{ value: 'collections', label: 'Взыскание', hint: 'Этапы взыскания и списание задолженности по счетам', icon: Wallet, color: 'var(--color-warning-icon)' }]
+    ? [{ value: 'collections', label: tr('Взыскание'), hint: tr('Этапы взыскания и списание задолженности по счетам'), icon: Wallet, color: 'var(--color-warning-icon)' }]
     : [];
   // Общение, привязанное к договору или сделке (GitLab #292).
   const talk = isLinkTarget.value
-    ? [{ value: 'talk', label: 'Общение', hint: 'Письма, сообщения и звонки, привязанные к этой записи', icon: Activity, color: '#0e7490' }]
+    ? [{ value: 'talk', label: tr('Общение'), hint: tr('Письма, сообщения и звонки, привязанные к этой записи'), icon: Activity, color: '#0e7490' }]
     : [];
   return [...all.filter((t) => (!t.taskOnly || isTask.value) && (!t.contactOnly || isContact.value)), ...collections, ...talk];
 });
@@ -2702,16 +2707,16 @@ async function deleteWithChildren(): Promise<void> {
   const rec = record.value;
   if (!rec || !children.value.length) return;
   const n = children.value.length;
-  if (!(await confirmAction(`Удалить «${rec.title}» и подзадач: ${n}?`, { ...RECORD_DELETE_HELP, scope: 'Выбранная запись и перечисленные подзадачи. Восстанавливать их нужно отдельно.' }))) return;
+  if (!(await confirmAction(tr('Удалить «{v0}» и подзадач: {v1}?', { v0: rec.title, v1: n }), { ...RECORD_DELETE_HELP, scope: tr('Выбранная запись и перечисленные подзадачи. Восстанавливать их нужно отдельно.') }))) return;
   try {
     const ids = [...children.value.map((c) => c.id), rec.id];
     await api.recordsBatch({ delete: ids });
     for (const id of ids) markRecordPresenceDeleted(id);
-    toast.success(`Удалено записей: ${n + 1}`);
+    toast.success(tr('Удалено записей: {v0}', { v0: n + 1 }));
     emit('updated');
     emit('close');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось удалить'));
   }
 }
 
@@ -2761,28 +2766,28 @@ function openMerge(): void {
 async function mergeInto(target: SearchHit): Promise<void> {
   const rec = record.value;
   if (!rec) return;
-  if (!(await confirmAction(`Объединить «${rec.title}» с «${target.title}»?`, {
+  if (!(await confirmAction(tr('Объединить «{v0}» с «{v1}»?', { v0: rec.title, v1: target.title }), {
     effect: canDelete.value
-      ? 'Лента, вложения, подзадачи и исполнители перейдут в целевую запись; текущая будет удалена.'
-      : 'Лента, вложения, подзадачи и исполнители перейдут в целевую запись; текущая останется и получит пометку «На удаление».',
-    scope: 'Две выбранные записи и их связи.', undo: 'Автоматически разделить записи обратно нельзя.',
+      ? tr('Лента, вложения, подзадачи и исполнители перейдут в целевую запись; текущая будет удалена.')
+      : tr('Лента, вложения, подзадачи и исполнители перейдут в целевую запись; текущая останется и получит пометку «На удаление».'),
+    scope: tr('Две выбранные записи и их связи.'), undo: tr('Автоматически разделить записи обратно нельзя.'),
   }))) return;
   merging.value = true;
   try {
     const res = await api.mergeRecord(rec.id, target.id);
     if (res.source === 'delete_requested') {
-      toast.success(`Объединено, перенесено действий: ${res.movedActions}`, {
-        description: 'Эта запись поставлена на удаление — удалит её тот, у кого есть право удаления.',
+      toast.success(tr('Объединено, перенесено действий: {v0}', { v0: res.movedActions }), {
+        description: tr('Эта запись поставлена на удаление — удалит её тот, у кого есть право удаления.'),
       });
     } else {
       markRecordPresenceDeleted(rec.id);
-      toast.success(`Объединено, перенесено действий: ${res.movedActions}`);
+      toast.success(tr('Объединено, перенесено действий: {v0}', { v0: res.movedActions }));
     }
     mergeOpen.value = false;
     emit('updated');
     emit('close');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось объединить');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось объединить'));
   } finally {
     merging.value = false;
   }
@@ -2843,7 +2848,7 @@ async function addSubtask(): Promise<void> {
   const title = newSubtaskTitle.value;
   if (!title.trim()) { cancelSubtask(); return; }
   const me = currentUser.value?.id;
-  if (!me) { toast.error('Не удалось определить исполнителя'); return; }
+  if (!me) { toast.error(tr('Не удалось определить исполнителя')); return; }
   const due = defaultSubtaskDue(rec.dueAt);
   creatingChild.value = true;
   try {
@@ -2859,12 +2864,12 @@ async function addSubtask(): Promise<void> {
       dueAt: due.toISOString(),
       data: {},
     });
-    toast.success('Подзадача создана');
+    toast.success(tr('Подзадача создана'));
     cancelSubtask();
     await reload();
     emit('updated');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось создать подзадачу');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось создать подзадачу'));
   } finally {
     creatingChild.value = false;
   }
@@ -2884,10 +2889,10 @@ async function exportPage(format: 'md' | 'html'): Promise<void> {
   try {
     const page = await api.recordPage(record.value.id);
     if (!page.content.trim()) {
-      toast.info('Страница пуста — выгружать нечего');
+      toast.info(tr('Страница пуста — выгружать нечего'));
       return;
     }
-    const title = record.value.title || `Запись ${record.value.id}`;
+    const title = record.value.title || tr('Запись {v0}', { v0: record.value.id });
     const { pageToMarkdown, pageToHtmlFile, downloadFile } = await import('./page-export');
     if (format === 'md') {
       downloadFile(`${title}.md`, pageToMarkdown(page.content, title), 'text/markdown');
@@ -2895,7 +2900,7 @@ async function exportPage(format: 'md' | 'html'): Promise<void> {
       downloadFile(`${title}.html`, pageToHtmlFile(page.content, title), 'text/html');
     }
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось выгрузить страницу');
+    toast.error(e instanceof Error ? e.message : tr('Не удалось выгрузить страницу'));
   }
 }
 
@@ -2921,24 +2926,24 @@ async function printRecord(): Promise<void> {
     if (!current()) return;
     const content = await taskPrintContent(task, api, current);
     if (!content || !current()) return;
-    if (meta.value?.key !== 'task') throw new Error('Поля задачи ещё не загружены');
+    if (meta.value?.key !== 'task') throw new Error(tr('Поля задачи ещё не загружены'));
     const custom = cardFields.value.filter((f) => !isRedundantDateTwin(f, task));
     printTask({
       id: task.id, title: task.title, ...content, checklist: checklist.value, authorOf, people: peopleByLogin.value,
       fields: [
-        ['Статус', task.statusName], ['Приоритет', priorityLabel.value],
-        ['Проект', task.projectId != null ? task.projectName ?? '#' + task.projectId : null],
-        ['Родитель', task.parentId != null ? task.parentTitle ?? '#' + task.parentId : null],
-        ['Контрагент', task.counterpartyId != null ? task.counterpartyName ?? '#' + task.counterpartyId : null],
-        ['Постановщик', authorLabel.value],
-        ['Исполнители', assigneesMain.value.map((a) => a.name).join(', ')],
-        ['Наблюдатели', observers.value.map((a) => a.name).join(', ')],
-        ['Команда', task.teamName], ['Старт', formatDate(task.startAt)], ['Срок', formatDate(task.dueAt)],
+        [tr('Статус'), task.statusName], [tr('Приоритет'), priorityLabel.value],
+        [tr('Проект'), task.projectId != null ? task.projectName ?? '#' + task.projectId : null],
+        [tr('Родитель'), task.parentId != null ? task.parentTitle ?? '#' + task.parentId : null],
+        [tr('Контрагент'), task.counterpartyId != null ? task.counterpartyName ?? '#' + task.counterpartyId : null],
+        [tr('Постановщик'), authorLabel.value],
+        [tr('Исполнители'), assigneesMain.value.map((a) => a.name).join(', ')],
+        [tr('Наблюдатели'), observers.value.map((a) => a.name).join(', ')],
+        [tr('Команда'), task.teamName], [tr('Старт'), formatDate(task.startAt)], [tr('Срок'), formatDate(task.dueAt)],
         ...taskPrintFields(custom, (f) => isCompositeType(f.type) ? formatComposite(f.type, fieldValue(f.key)) : fieldText(f)),
       ],
     });
   } catch (e) {
-    if (current()) toast.error(e instanceof Error ? e.message : 'Не удалось подготовить задачу к печати');
+    if (current()) toast.error(e instanceof Error ? e.message : tr('Не удалось подготовить задачу к печати'));
   } finally {
     if (generation === printGeneration) printing.value = false;
   }
@@ -2955,8 +2960,8 @@ async function printRecord(): Promise<void> {
 // «Комментарии» выглядят как пустая карточка, хотя переписка рядом есть.
 const allActionsCount = computed<number>(() => visibleActionsAll.value.length);
 const feedFilterOptions = computed<readonly SegmentedOption<'all' | 'comments'>[]>(() => [
-  { value: 'all', label: 'Все действия', badge: allActionsCount.value || undefined },
-  { value: 'comments', label: 'Комментарии', badge: commentCount.value || undefined },
+  { value: 'all', label: tr('Все действия'), badge: allActionsCount.value || undefined },
+  { value: 'comments', label: tr('Комментарии'), badge: commentCount.value || undefined },
 ]);
 
 function pickFeedFilter(): void {
@@ -2982,14 +2987,14 @@ watch(() => props.recordId, () => {
 <template>
   <!-- Запись не открылась: причина и выход, а не пустая область -->
   <div v-if="!record && loadError" class="flex h-full min-h-0 flex-col items-center justify-center gap-3 bg-card p-8 text-center">
-    <p class="text-sm font-medium text-foreground">Запись не открылась</p>
+    <p class="text-sm font-medium text-foreground">{{ tr('Запись не открылась') }}</p>
     <p class="max-w-md text-sm text-muted-foreground">{{ loadError }}</p>
-    <Button type="button" variant="outline" size="sm" @click="emit('close')">Вернуться к списку</Button>
+    <Button type="button" variant="outline" size="sm" @click="emit('close')">{{ tr('Вернуться к списку') }}</Button>
   </div>
 
   <!-- Запись ещё грузится: скелетон шапки и полей, а не белое поле на
        несколько секунд (жучок №95). -->
-  <div v-else-if="!record && recordId != null" class="flex h-full min-h-0 flex-col gap-4 bg-card p-5" role="status" aria-label="Загружаем запись">
+  <div v-else-if="!record && recordId != null" class="flex h-full min-h-0 flex-col gap-4 bg-card p-5" role="status" :aria-label="tr('Загружаем запись')">
     <HolidayLoader v-if="decorations" v-bind="decorations" class="size-7" />
     <div class="h-4 w-24 animate-pulse rounded bg-skeleton" />
     <div class="h-7 w-2/3 animate-pulse rounded bg-skeleton" />
@@ -3004,7 +3009,7 @@ watch(() => props.recordId, () => {
         class="flex shrink-0 flex-col border-b max-md:max-h-[45dvh] max-md:overflow-y-auto max-md:p-3"
         :class="isTicket ? 'gap-1.5 px-4 py-2.5' : 'gap-2 p-5'"
       >
-        <h2 class="sr-only">Запись #{{ record.id }}</h2>
+        <h2 class="sr-only">{{ tr('Запись #') }}{{ record.id }}</h2>
         <RecordPresence v-if="record.id === recordId && currentUser && currentUser.isStaff !== false" :key="record.id" :record-id="record.id" />
         <div class="flex items-start gap-2">
           <div class="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1.5">
@@ -3012,7 +3017,7 @@ watch(() => props.recordId, () => {
                  оба подписаны словами: «внутр.» не объясняло, что #54288 — это
                  номер в «Задачах», в поиске и в ссылке (жучок №150). -->
             <span class="text-xs font-medium text-muted-foreground" :title="boardNumberTitle(boardSeq, record.id)">
-              <template v-if="boardSeq">на доске #{{ boardSeq }} <span class="opacity-60">· запись #{{ record.id }}</span></template>
+              <template v-if="boardSeq">{{ tr('на доске #') }}{{ boardSeq }} <span class="opacity-60">{{ tr('· запись #') }}{{ record.id }}</span></template>
               <template v-else>#{{ record.id }}</template>
             </span>
             <Badge variant="outline" class="font-normal text-muted-foreground">{{ record.objectTypeName }}</Badge>
@@ -3022,13 +3027,13 @@ watch(() => props.recordId, () => {
               size="xs"
               class="h-6 px-1.5 font-normal text-muted-foreground underline-offset-2 hover:text-foreground hover:underline"
               @click="openMove"
-            >сменить тип</Button>
+            >{{ tr('сменить тип') }}</Button>
             <Select
               v-if="showMove"
               @update:model-value="moveType($event)"
             >
-              <SelectTrigger class="h-7 w-auto min-w-36 text-xs" aria-label="Выбрать новый тип записи">
-                <SelectValue placeholder="— выберите тип —" />
+              <SelectTrigger class="h-7 w-auto min-w-36 text-xs" :aria-label="tr('Выбрать новый тип записи')">
+                <SelectValue :placeholder="tr('— выберите тип —')" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem
@@ -3050,7 +3055,7 @@ watch(() => props.recordId, () => {
                 role="status"
                 aria-live="polite"
                 class="inline-flex shrink-0 items-center gap-1 rounded-full bg-[var(--tone-success-bg)] px-2 py-0.5 text-xs font-medium text-[var(--tone-success-fg)]"
-              ><CheckCircle2 class="size-3" /> Сохранено</span>
+              ><CheckCircle2 class="size-3" /> {{ tr('Сохранено') }}</span>
             </Transition>
             <div class="ml-auto flex flex-wrap items-center gap-1">
               <Button
@@ -3058,18 +3063,18 @@ watch(() => props.recordId, () => {
                 variant="ghost"
                 size="xs"
                 class="shrink-0 px-2 text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Скопировать ссылку на запись"
+                :title="tr('Скопировать ссылку на запись')"
                 @click="copyRecordLink"
-              ><Link2 class="size-3.5" /> Ссылка</Button>
+              ><Link2 class="size-3.5" /> {{ tr('Ссылка') }}</Button>
               <Button
                 type="button"
                 variant="ghost"
                 size="xs"
                 class="shrink-0 px-2 text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
                 :disabled="cloning"
-                title="Создать копию записи"
+                :title="tr('Создать копию записи')"
                 @click="cloneRecord"
-              ><CopyPlus class="size-3.5" /> Дублировать</Button>
+              ><CopyPlus class="size-3.5" /> {{ tr('Дублировать') }}</Button>
               <Button
                 v-if="canDelete"
                 type="button"
@@ -3078,7 +3083,7 @@ watch(() => props.recordId, () => {
                 class="shrink-0 px-2 text-muted-foreground hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
                 :disabled="deleting"
                 @click="deleteRecord"
-              ><Trash2 class="size-3.5" /> Удалить</Button>
+              ><Trash2 class="size-3.5" /> {{ tr('Удалить') }}</Button>
               <Button
                 v-else-if="canMarkDeletion && !deleteRequested"
                 type="button"
@@ -3086,9 +3091,9 @@ watch(() => props.recordId, () => {
                 size="xs"
                 class="shrink-0 px-2 text-muted-foreground hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
                 :disabled="markingDeletion"
-                title="Удалить запись вы не вправе: пометка покажет тем, кто вправе, что её нужно удалить"
+                :title="tr('Удалить запись вы не вправе: пометка покажет тем, кто вправе, что её нужно удалить')"
                 @click="toggleDeletionRequest(true)"
-              ><Trash2 class="size-3.5" /> На удаление</Button>
+              ><Trash2 class="size-3.5" /> {{ tr('На удаление') }}</Button>
             </div>
           </div>
           <Button
@@ -3097,15 +3102,15 @@ watch(() => props.recordId, () => {
             size="icon-xs"
             data-test="record-close-btn"
             class="shrink-0 text-muted-foreground hover:text-foreground"
-            aria-label="Закрыть карточку"
-            title="Закрыть карточку (Esc)"
+            :aria-label="tr('Закрыть карточку')"
+            :title="tr('Закрыть карточку (Esc)')"
             @click="requestClose"
           ><X class="size-4" /></Button>
         </div>
         <div class="flex items-center gap-1">
           <textarea
             v-if="isTask && narrowScreen" id="record-title-input" v-model="titleDraft" :readonly="!mayEdit"
-            aria-label="Название задачи" :placeholder="titlePlaceholder"
+            :aria-label="tr('Название задачи')" :placeholder="titlePlaceholder"
             class="field-sizing-content min-w-0 flex-1 resize-none rounded-md bg-transparent py-1 text-base font-semibold focus-visible:focus-ring"
             rows="2" @blur="saveTitle" @keydown.enter.prevent="($event.target as HTMLTextAreaElement).blur()"
           />
@@ -3127,26 +3132,26 @@ watch(() => props.recordId, () => {
                 variant="ghost"
                 size="icon-xs"
                 class="shrink-0 text-muted-foreground hover:text-foreground"
-                title="Действия с записью"
-                aria-label="Действия с записью"
+                :title="tr('Действия с записью')"
+                :aria-label="tr('Действия с записью')"
               ><ChevronDown class="size-4" /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" class="w-64">
               <DropdownMenuItem v-if="mayEdit" @select="focusTitle">
-                <Pencil class="size-4 text-muted-foreground" /> <span class="flex-1">Редактировать название</span>
+                <Pencil class="size-4 text-muted-foreground" /> <span class="flex-1">{{ tr('Редактировать название') }}</span>
               </DropdownMenuItem>
               <DropdownMenuItem @select="copyRecordTitle">
-                <Copy class="size-4 text-muted-foreground" /> <span class="flex-1">Копировать название</span>
+                <Copy class="size-4 text-muted-foreground" /> <span class="flex-1">{{ tr('Копировать название') }}</span>
               </DropdownMenuItem>
               <DropdownMenuItem @select="copyTitleAndLink">
-                <CopyPlus class="size-4 text-muted-foreground" /> <span class="flex-1">Копировать название и ссылку</span>
+                <CopyPlus class="size-4 text-muted-foreground" /> <span class="flex-1">{{ tr('Копировать название и ссылку') }}</span>
               </DropdownMenuItem>
               <DropdownMenuItem v-if="inboxAddress" @select="copyInboxAddress">
-                <AtSign class="size-4 text-muted-foreground" /> <span class="flex-1">Копировать e-mail записи</span>
+                <AtSign class="size-4 text-muted-foreground" /> <span class="flex-1">{{ tr('Копировать e-mail записи') }}</span>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem @select="openRecordInNewTab">
-                <ExternalLink class="size-4 text-muted-foreground" /> <span class="flex-1">Открыть в новой вкладке</span>
+                <ExternalLink class="size-4 text-muted-foreground" /> <span class="flex-1">{{ tr('Открыть в новой вкладке') }}</span>
               </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
@@ -3157,22 +3162,22 @@ watch(() => props.recordId, () => {
           v-if="readOnlyReason && !mayChange"
           class="rounded-md border bg-muted/40 px-3 py-1.5 text-xs text-muted-foreground"
           role="status"
-        >Только просмотр. {{ readOnlyReason }}</p>
-        <p v-if="contractKindLabel" class="-mt-1 truncate text-xs text-muted-foreground" :title="`Вид договора: ${contractKindLabel}`">{{ contractKindLabel }}</p>
+        >{{ tr('Только просмотр.') }} {{ readOnlyReason }}</p>
+        <p v-if="contractKindLabel" class="-mt-1 truncate text-xs text-muted-foreground" :title="tr('Вид договора: {v0}', { v0: contractKindLabel })">{{ contractKindLabel }}</p>
         <div class="flex flex-wrap items-center gap-x-4 gap-y-2">
           <!-- Статус описывает запись, кнопки выполняют действия. Одинаковая
                геометрия и явные подписи не дают принять их за два статуса. -->
           <!-- У справочников без статусов (контакт) серая плашка «—» ничего не говорила. -->
           <div v-if="(meta?.statuses ?? []).length || record.statusName" class="flex items-center gap-2">
-            <span class="text-xs text-muted-foreground">Статус</span>
+            <span class="text-xs text-muted-foreground">{{ tr('Статус') }}</span>
             <Badge
               class="h-8 min-w-28 border-transparent px-3 py-0 text-xs font-medium"
               :style="solidBadgeColors(record.statusColor)"
-              :title="`Текущий статус: ${record.statusName || 'не задан'}`"
+              :title="tr('Текущий статус: {v0}', { v0: record.statusName || tr('не задан') })"
             >{{ record.statusName || '—' }}</Badge>
           </div>
           <div v-if="(buttons.length && mayChange) || (isTicket && !ticketDetailsOpen && finalStatus && !isFinished && !finishButtonConfigured && mayChange)" class="flex flex-wrap items-center gap-2">
-            <span class="text-xs text-muted-foreground">Действия</span>
+            <span class="text-xs text-muted-foreground">{{ tr('Действия') }}</span>
             <Button
               v-for="b in buttons" :key="b.id"
               type="button"
@@ -3180,7 +3185,7 @@ watch(() => props.recordId, () => {
               size="sm"
               class="h-8 min-w-28 px-3 py-0 text-xs font-medium shadow-none hover:brightness-95"
               :style="solidBadgeColors(b.color)"
-              :title="b.targetStatusKey ? `Изменить статус: ${b.label}` : `Выполнить действие: ${b.label}`"
+              :title="b.targetStatusKey ? tr('Изменить статус: {v0}', { v0: b.label }) : tr('Выполнить действие: {v0}', { v0: b.label })"
               @click="runButton(b)"
             >{{ b.label }}</Button>
             <Button
@@ -3190,14 +3195,14 @@ watch(() => props.recordId, () => {
               variant="outline"
               class="h-8"
               :disabled="finishing"
-              :title="`Перевести в статус «${finalStatus.name}»`"
+              :title="tr('Перевести в статус «{v0}»', { v0: finalStatus.name })"
               @click="finishRecord"
-            ><CheckCircle2 class="size-4" /> Завершить</Button>
+            ><CheckCircle2 class="size-4" /> {{ tr('Завершить') }}</Button>
           </div>
         </div>
         <div v-if="record.objectTypeKey === 'contract'" class="flex flex-wrap gap-3 text-xs">
-          <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="activeTab = 'feed'">Комментарии · {{ commentCount }}</Button>
-          <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="activeTab = 'files'">Файлы договора</Button>
+          <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="activeTab = 'feed'">{{ tr('Комментарии ·') }} {{ commentCount }}</Button>
+          <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="activeTab = 'files'">{{ tr('Файлы договора') }}</Button>
         </div>
         <!-- Пометка «На удаление»: кто и когда попросил; снять может тот, кто правит запись. -->
         <Banner
@@ -3205,16 +3210,12 @@ watch(() => props.recordId, () => {
           tone="danger"
           class="items-center py-2"
         >
-          <span class="font-medium">На удаление.</span>
-          Попросил(а) {{ deleteRequestLabel }}.
-          <template v-if="!canDelete"> Удалит тот, у кого есть право удаления.</template>
+          <span class="font-medium">{{ tr('На удаление.') }}</span> {{ tr('Попросил(а)') }} {{ deleteRequestLabel }}.
+          <template v-if="!canDelete"> {{ tr('Удалит тот, у кого есть право удаления.') }}</template>
           <template #actions>
             <Button v-if="canDelete" type="button" size="xs" variant="destructive-soft" class="px-2 [&_svg:not(.v5b-glass-icon)]:size-3.5" :disabled="deleting" @click="deleteRecord">
-              <Trash2 class="size-3.5" /> Удалить
-            </Button>
-            <Button v-if="canMarkDeletion" type="button" size="xs" variant="ghost" class="px-2" :disabled="markingDeletion" @click="toggleDeletionRequest(false)">
-              Снять пометку
-            </Button>
+              <Trash2 class="size-3.5" /> {{ tr('Удалить') }} </Button>
+            <Button v-if="canMarkDeletion" type="button" size="xs" variant="ghost" class="px-2" :disabled="markingDeletion" @click="toggleDeletionRequest(false)"> {{ tr('Снять пометку') }} </Button>
           </template>
         </Banner>
         <Banner
@@ -3223,7 +3224,7 @@ watch(() => props.recordId, () => {
           data-test="return-reason-banner"
           class="py-2"
         >
-          <span class="font-medium">Возврат с проверки: {{ recordReturnBanner.label }}</span>
+          <span class="font-medium">{{ tr('Возврат с проверки:') }} {{ recordReturnBanner.label }}</span>
           <span v-if="recordReturnBanner.note"> — {{ recordReturnBanner.note }}</span>
         </Banner>
         <Banner
@@ -3231,50 +3232,46 @@ watch(() => props.recordId, () => {
           tone="warning"
           class="py-2"
         >
-          <template v-if="contractTermWarning === 'unavailable'">Не удалось загрузить часовой пояс организации для сверки дат. Откройте карточку повторно.</template>
+          <template v-if="contractTermWarning === 'unavailable'">{{ tr('Не удалось загрузить часовой пояс организации для сверки дат. Откройте карточку повторно.') }}</template>
           <template v-else-if="contractTermWarning === 'expired' || contractTermWarning === 'missing'">
-            <template v-if="contractTermWarning === 'expired'">Дата окончания договора прошла, хотя статус остаётся «Действующий». Проверьте продление или завершите договор.</template>
-            <template v-else>У действующего договора не указана дата окончания. Проверьте условия договора и заполните срок, если он предусмотрен.</template>
-            Эти условия нужно уточнить до подключения автоматического выставления документов.
-          </template>
+            <template v-if="contractTermWarning === 'expired'">{{ tr('Дата окончания договора прошла, хотя статус остаётся «Действующий». Проверьте продление или завершите договор.') }}</template>
+            <template v-else>{{ tr('У действующего договора не указана дата окончания. Проверьте условия договора и заполните срок, если он предусмотрен.') }}</template> {{ tr('Эти условия нужно уточнить до подключения автоматического выставления документов.') }} </template>
           <template v-else>
-            <template v-if="contractTermWarning === 'conflict'">«Окончание» и «Срок» указывают на разные дни в часовом поясе организации.</template>
-            <template v-else-if="contractTermWarning === 'reversed'">Начало договора позже окончания.</template>
-            <template v-else>В договоре есть некорректная дата.</template>
-            Сверьте даты с договором. До исправления автоматическая смена статуса и напоминания о продлении приостановлены.
-          </template>
+            <template v-if="contractTermWarning === 'conflict'">{{ tr('«Окончание» и «Срок» указывают на разные дни в часовом поясе организации.') }}</template>
+            <template v-else-if="contractTermWarning === 'reversed'">{{ tr('Начало договора позже окончания.') }}</template>
+            <template v-else>{{ tr('В договоре есть некорректная дата.') }}</template> {{ tr('Сверьте даты с договором. До исправления автоматическая смена статуса и напоминания о продлении приостановлены.') }} </template>
         </Banner>
         <div v-if="showCounterpartySummary" class="rounded-lg border border-border bg-muted/20 px-3 py-2 text-sm">
           <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-            <span class="text-xs font-medium text-muted-foreground">{{ isCounterparty ? 'Реквизиты контрагента' : 'Контрагент и реквизиты' }}</span>
+            <span class="text-xs font-medium text-muted-foreground">{{ isCounterparty ? tr('Реквизиты контрагента') : tr('Контрагент и реквизиты') }}</span>
             <div class="flex flex-wrap gap-x-3 gap-y-1">
-              <Button v-if="summaryPartyId != null && !isCounterparty" type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="openFromGraph(summaryPartyId)">Открыть карточку ↗</Button>
-              <Button v-if="summaryPartyId != null && canManageCounterparty" type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="openPartyForm('edit')">Изменить реквизиты</Button>
-              <Button v-if="!isCounterparty && canManageCounterparty" type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="pickCounterparty">{{ summaryPartyId != null ? 'Сменить' : 'Найти контрагента' }}</Button>
-              <Button v-if="!isCounterparty && canManageCounterparty" type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="openPartyForm('create')">Создать контрагента</Button>
+              <Button v-if="summaryPartyId != null && !isCounterparty" type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="openFromGraph(summaryPartyId)">{{ tr('Открыть карточку ↗') }}</Button>
+              <Button v-if="summaryPartyId != null && canManageCounterparty" type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="openPartyForm('edit')">{{ tr('Изменить реквизиты') }}</Button>
+              <Button v-if="!isCounterparty && canManageCounterparty" type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="pickCounterparty">{{ summaryPartyId != null ? tr('Сменить') : tr('Найти контрагента') }}</Button>
+              <Button v-if="!isCounterparty && canManageCounterparty" type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="openPartyForm('create')">{{ tr('Создать контрагента') }}</Button>
             </div>
           </div>
           <template v-if="summaryPartyId != null">
             <Button v-if="!isCounterparty" type="button" variant="link" size="sm" class="mt-1 h-6 max-w-full justify-start px-0 text-left text-sm" @click="openFromGraph(summaryPartyId)"><span class="truncate">{{ record.counterpartyName || `#${summaryPartyId}` }}</span></Button>
             <p v-if="partyText('legal_name') && partyText('legal_name') !== (isCounterparty ? record.title : record.counterpartyName)" class="truncate text-xs text-muted-foreground" :title="partyText('legal_name')">{{ partyText('legal_name') }}</p>
             <div v-if="summaryParty" class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-0.5 text-xs text-muted-foreground">
-              <span v-if="partyText('inn')">ИНН {{ partyText('inn') }}</span>
-              <span v-if="partyText('kpp')">КПП {{ partyText('kpp') }}</span>
-              <span v-if="partyText('ogrn')">ОГРН {{ partyText('ogrn') }}</span>
+              <span v-if="partyText('inn')">{{ tr('ИНН') }} {{ partyText('inn') }}</span>
+              <span v-if="partyText('kpp')">{{ tr('КПП') }} {{ partyText('kpp') }}</span>
+              <span v-if="partyText('ogrn')">{{ tr('ОГРН') }} {{ partyText('ogrn') }}</span>
               <span v-if="partyText('legal_address') || partyText('address')" class="min-w-0 truncate" :title="partyText('legal_address') || partyText('address')">{{ partyText('legal_address') || partyText('address') }}</span>
               <a v-if="partyText('phone')" class="inline-flex min-h-6 items-center text-primary hover:underline" :href="`tel:${partyText('phone')}`">{{ partyText('phone') }}</a>
               <CallButton v-if="partyText('phone')" :record-id="record.id" :phone="partyText('phone')" compact />
               <a v-if="partyText('email')" class="inline-flex min-h-6 items-center text-primary hover:underline" :href="`mailto:${partyText('email')}`">{{ partyText('email') }}</a>
-              <span v-if="!partyText('inn')" class="text-status-warning-fg">ИНН не заполнен — проверьте карточку</span>
+              <span v-if="!partyText('inn')" class="text-status-warning-fg">{{ tr('ИНН не заполнен — проверьте карточку') }}</span>
             </div>
-            <p v-if="counterpartyCardError" class="mt-1 text-xs text-destructive">Не удалось загрузить реквизиты. Откройте карточку контрагента.</p>
+            <p v-if="counterpartyCardError" class="mt-1 text-xs text-destructive">{{ tr('Не удалось загрузить реквизиты. Откройте карточку контрагента.') }}</p>
           </template>
-          <p v-else class="mt-1 text-xs text-muted-foreground">Связь не указана — найдите или создайте контрагента.</p>
+          <p v-else class="mt-1 text-xs text-muted-foreground">{{ tr('Связь не указана — найдите или создайте контрагента.') }}</p>
           <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 border-t border-border/60 pt-2 text-xs">
-            <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="activeTab = 'feed'; feedFilter = 'all'">Все действия</Button>
-            <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="activeTab = 'changes'">История изменений</Button>
-            <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="activeTab = 'documents'">Документы</Button>
-            <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" data-test="crm-collections-link" @click="activeTab = 'collections'">Взыскание</Button>
+            <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="activeTab = 'feed'; feedFilter = 'all'">{{ tr('Все действия') }}</Button>
+            <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="activeTab = 'changes'">{{ tr('История изменений') }}</Button>
+            <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="activeTab = 'documents'">{{ tr('Документы') }}</Button>
+            <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" data-test="crm-collections-link" @click="activeTab = 'collections'">{{ tr('Взыскание') }}</Button>
           </div>
         </div>
         <!-- Установленная версия продукта и обещания заказчику (GitLab #418) -->
@@ -3285,22 +3282,16 @@ watch(() => props.recordId, () => {
         >
           <div class="flex flex-wrap items-center justify-between gap-2">
             <span class="inline-flex items-center gap-1.5 font-semibold text-foreground">
-              <Package class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" />
-              Версия у заказчика и обещания
-            </span>
+              <Package class="size-3.5 shrink-0 text-muted-foreground" aria-hidden="true" /> {{ tr('Версия у заказчика и обещания') }} </span>
             <span
               v-if="customerDeliverySummary.stats.maxVersionsBehind > 0"
               class="rounded-full border border-status-warning-border bg-status-warning-bg px-2 py-0.5 text-xs font-medium text-status-warning-fg"
               data-test="crm-deliveries-lag"
-            >
-              Отстаёт на {{ customerDeliverySummary.stats.maxVersionsBehind }} верс.
-            </span>
+            > {{ tr('Отстаёт на') }} {{ customerDeliverySummary.stats.maxVersionsBehind }} {{ tr('верс.') }} </span>
             <span
               v-else-if="customerDeliverySummary.installedVersions.length > 0"
               class="rounded-full border border-status-success-border bg-status-success-bg px-2 py-0.5 text-xs font-medium text-status-success-fg"
-            >
-              Актуальная версия
-            </span>
+            > {{ tr('Актуальная версия') }} </span>
           </div>
           <div v-if="customerDeliverySummary.installedVersions.length" class="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 text-muted-foreground">
             <span v-for="inst in customerDeliverySummary.installedVersions" :key="inst.id">
@@ -3323,15 +3314,13 @@ watch(() => props.recordId, () => {
               <span v-if="pr.slipReason" class="shrink-0">{{ pr.slipReason }}</span>
             </p>
           </div>
-          <p v-else-if="customerDeliverySummary.stats.openPromises > 0" class="mt-1 text-muted-foreground">
-            Открытых обещаний: {{ customerDeliverySummary.stats.openPromises }} (рисков срыва нет).
-          </p>
+          <p v-else-if="customerDeliverySummary.stats.openPromises > 0" class="mt-1 text-muted-foreground"> {{ tr('Открытых обещаний:') }} {{ customerDeliverySummary.stats.openPromises }} {{ tr('(рисков срыва нет).') }} </p>
         </div>
         <!-- быстрые действия (как зелёный тулбар в Planfix); для обращений сворачиваются с мета-блоком -->
         <Toolbar
           v-if="!isTicket || ticketDetailsOpen"
           variant="plain"
-          aria-label="Быстрые действия с записью"
+          :aria-label="tr('Быстрые действия с записью')"
           class="gap-1.5 pt-0.5"
         >
           <!-- Набор зависит от открытого раздела: в «Описании» комментарий и
@@ -3339,38 +3328,33 @@ watch(() => props.recordId, () => {
           <template v-if="activeTab === 'page'">
             <DropdownMenu>
               <DropdownMenuTrigger as-child>
-                <Button type="button" size="sm" variant="outline"><Download class="size-4" /> Выгрузить</Button>
+                <Button type="button" size="sm" variant="outline"><Download class="size-4" /> {{ tr('Выгрузить') }}</Button>
               </DropdownMenuTrigger>
               <DropdownMenuContent align="start">
                 <DropdownMenuItem @select="exportPage('md')">Markdown (.md)</DropdownMenuItem>
-                <DropdownMenuItem @select="exportPage('html')">Веб-страница (.html)</DropdownMenuItem>
+                <DropdownMenuItem @select="exportPage('html')">{{ tr('Веб-страница (.html)') }}</DropdownMenuItem>
               </DropdownMenuContent>
             </DropdownMenu>
           </template>
           <template v-else>
-            <Button v-if="mayComment" type="button" size="sm" variant="outline" @click="addCommentAction"><MessageSquare class="size-4" /> Комментарий</Button>
+            <Button v-if="mayComment" type="button" size="sm" variant="outline" @click="addCommentAction"><MessageSquare class="size-4" /> {{ tr('Комментарий') }}</Button>
             <template v-if="mayAddChild">
               <template v-if="addingSubtask">
                 <input
                   ref="subtaskInput"
                   v-model="newSubtaskTitle"
                   type="text"
-                  placeholder="Название подзадачи"
+                  :placeholder="tr('Название подзадачи')"
                   class="h-8 w-56 rounded-md border border-border bg-background px-2 text-sm outline-none focus:border-primary"
                   :disabled="creatingChild"
                   @keydown.enter.prevent="addSubtask"
                   @keydown.esc.prevent="cancelSubtask"
                 />
-                <Button type="button" variant="default" size="sm" :disabled="creatingChild || !newSubtaskTitle.trim()" @click="addSubtask">
-                  Создать
-                </Button>
-                <Button type="button" size="sm" variant="ghost" :disabled="creatingChild" @click="cancelSubtask">
-                  Отмена
-                </Button>
+                <Button type="button" variant="default" size="sm" :disabled="creatingChild || !newSubtaskTitle.trim()" @click="addSubtask"> {{ tr('Создать') }} </Button>
+                <Button type="button" size="sm" variant="ghost" :disabled="creatingChild" @click="cancelSubtask"> {{ tr('Отмена') }} </Button>
               </template>
               <Button v-else type="button" size="sm" variant="outline" :disabled="creatingChild" @click="startSubtask">
-                <ListPlus class="size-4" /> Подзадача
-              </Button>
+                <ListPlus class="size-4" /> {{ tr('Подзадача') }} </Button>
               <TaskFromTemplate
                 v-if="isLinkTarget && record.id === shownId && !addingSubtask && rights?.edit && rights.addChild
                   && currentUser && currentUser.isStaff !== false && (record.projectId == null || record.projectName != null)"
@@ -3379,7 +3363,7 @@ watch(() => props.recordId, () => {
               />
             </template>
           </template>
-          <Button v-if="mayEdit" type="button" size="sm" variant="outline" @click="editRecord"><Pencil class="size-4" /> Редактировать</Button>
+          <Button v-if="mayEdit" type="button" size="sm" variant="outline" @click="editRecord"><Pencil class="size-4" /> {{ tr('Редактировать') }}</Button>
           <!-- «Завершить» встроенное показываем только тогда, когда такого
                перехода нет среди настроенных кнопок: иначе рядом стояли две
                кнопки, делающие ровно одно и то же. -->
@@ -3389,46 +3373,46 @@ watch(() => props.recordId, () => {
             size="sm"
             variant="outline"
             :disabled="finishing"
-            :title="`Перевести в статус «${finalStatus.name}»`"
+            :title="tr('Перевести в статус «{v0}»', { v0: finalStatus.name })"
             @click="finishRecord"
-          ><CheckCircle2 class="size-4" /> Завершить</Button>
-          <Button type="button" size="sm" variant="outline" :disabled="printing" @click="printRecord"><Printer class="size-4" /> {{ printing ? 'Готовим к печати…' : 'Напечатать' }}</Button>
+          ><CheckCircle2 class="size-4" /> {{ tr('Завершить') }}</Button>
+          <Button type="button" size="sm" variant="outline" :disabled="printing" @click="printRecord"><Printer class="size-4" /> {{ printing ? tr('Готовим к печати…') : tr('Напечатать') }}</Button>
 
           <DropdownMenu>
             <DropdownMenuTrigger as-child>
-              <Button type="button" size="icon-sm" variant="outline" title="Ещё действия" aria-label="Ещё действия"><MoreHorizontal class="size-4" /></Button>
+              <Button type="button" size="icon-sm" variant="outline" :title="tr('Ещё действия')" :aria-label="tr('Ещё действия')"><MoreHorizontal class="size-4" /></Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="start" class="w-60">
               <DropdownMenuItem @select="openMerge">
-                <Network class="size-4 text-muted-foreground" /> <span class="flex-1">Объединить с записью…</span>
+                <Network class="size-4 text-muted-foreground" /> <span class="flex-1">{{ tr('Объединить с записью…') }}</span>
               </DropdownMenuItem>
               <DropdownMenuItem @select="calendarOpen = true">
-                <CalendarClock class="size-4 text-muted-foreground" /> <span class="flex-1">Добавить в календарь…</span>
+                <CalendarClock class="size-4 text-muted-foreground" /> <span class="flex-1">{{ tr('Добавить в календарь…') }}</span>
               </DropdownMenuItem>
               <DropdownMenuSeparator />
               <DropdownMenuItem @select="cloneRecord">
-                <CopyPlus class="size-4 text-muted-foreground" /> <span class="flex-1">Сделать копию</span>
+                <CopyPlus class="size-4 text-muted-foreground" /> <span class="flex-1">{{ tr('Сделать копию') }}</span>
               </DropdownMenuItem>
               <DropdownMenuItem :disabled="printing" @select="printRecord">
-                <Printer class="size-4 text-muted-foreground" /> <span class="flex-1">Напечатать</span>
+                <Printer class="size-4 text-muted-foreground" /> <span class="flex-1">{{ tr('Напечатать') }}</span>
               </DropdownMenuItem>
               <template v-if="!canDelete && canMarkDeletion">
                 <DropdownMenuSeparator />
                 <DropdownMenuItem v-if="!deleteRequested" @select="toggleDeletionRequest(true)">
-                  <Trash2 class="size-4 text-muted-foreground" /> <span class="flex-1">Поставить на удаление</span>
+                  <Trash2 class="size-4 text-muted-foreground" /> <span class="flex-1">{{ tr('Поставить на удаление') }}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem v-else @select="toggleDeletionRequest(false)">
-                  <Trash2 class="size-4 text-muted-foreground" /> <span class="flex-1">Снять пометку «На удаление»</span>
+                  <Trash2 class="size-4 text-muted-foreground" /> <span class="flex-1">{{ tr('Снять пометку «На удаление»') }}</span>
                 </DropdownMenuItem>
               </template>
               <template v-if="canDelete">
                 <DropdownMenuSeparator />
                 <DropdownMenuItem @select="deleteRecord">
-                  <Trash2 class="size-4 text-muted-foreground" /> <span class="flex-1">Удалить</span>
+                  <Trash2 class="size-4 text-muted-foreground" /> <span class="flex-1">{{ tr('Удалить') }}</span>
                 </DropdownMenuItem>
                 <DropdownMenuItem v-if="children.length" @select="deleteWithChildren">
                   <Trash2 class="size-4 text-destructive" />
-                  <span class="flex-1 text-destructive">Удалить с подзадачами ({{ children.length }})</span>
+                  <span class="flex-1 text-destructive">{{ tr('Удалить с подзадачами (') }}{{ children.length }})</span>
                 </DropdownMenuItem>
               </template>
             </DropdownMenuContent>
@@ -3443,13 +3427,13 @@ watch(() => props.recordId, () => {
 
     <Dialog :open="!!childrenQuestion" @update:open="(open) => { if (!open) answerChildrenQuestion(false); }">
       <DialogContent v-if="childrenQuestion" class="max-w-md" :description="childrenQuestion.message">
-        <DialogHeader><DialogTitle>Завершить задачу и подзадачи?</DialogTitle></DialogHeader>
+        <DialogHeader><DialogTitle>{{ tr('Завершить задачу и подзадачи?') }}</DialogTitle></DialogHeader>
         <p class="whitespace-pre-line break-words text-sm">{{ childrenQuestion.message }}</p>
-        <p class="text-sm text-muted-foreground">{{ CLOSE_WITH_CHILDREN_HELP.effect }} {{ CLOSE_WITH_CHILDREN_HELP.undo }}</p>
+        <p class="text-sm text-muted-foreground">{{ tr(CLOSE_WITH_CHILDREN_HELP.effect) }} {{ tr(CLOSE_WITH_CHILDREN_HELP.undo) }}</p>
         <div class="flex flex-wrap justify-end gap-2">
-          <Button type="button" variant="outline" size="default" @click="answerChildrenQuestion(false)">Отмена</Button>
-          <Button v-if="children.length" type="button" variant="outline" size="default" @click="showChildren">К подзадачам</Button>
-          <Button type="button" variant="default" size="default" @click="answerChildrenQuestion(true)">Закрыть все</Button>
+          <Button type="button" variant="outline" size="default" @click="answerChildrenQuestion(false)">{{ tr('Отмена') }}</Button>
+          <Button v-if="children.length" type="button" variant="outline" size="default" @click="showChildren">{{ tr('К подзадачам') }}</Button>
+          <Button type="button" variant="default" size="default" @click="answerChildrenQuestion(true)">{{ tr('Закрыть все') }}</Button>
         </div>
       </DialogContent>
     </Dialog>
@@ -3457,20 +3441,14 @@ watch(() => props.recordId, () => {
     <!-- Выбор записи для объединения: ищем по названию, номер знать не нужно. -->
     <Dialog v-model:open="mergeOpen">
       <DialogContent class="max-w-lg">
-        <DialogHeader><DialogTitle>Объединить с записью</DialogTitle></DialogHeader>
-        <p class="text-xs text-muted-foreground">
-          Лента, вложения, подзадачи и исполнители переедут в выбранную запись, а текущая
-          {{ canDelete ? 'будет удалена в Корзину.' : 'останется с пометкой «На удаление»: удалять записи этого типа вы не вправе.' }}
+        <DialogHeader><DialogTitle>{{ tr('Объединить с записью') }}</DialogTitle></DialogHeader>
+        <p class="text-xs text-muted-foreground"> {{ tr('Лента, вложения, подзадачи и исполнители переедут в выбранную запись, а текущая') }} {{ canDelete ? tr('будет удалена в Корзину.') : tr('останется с пометкой «На удаление»: удалять записи этого типа вы не вправе.') }}
         </p>
-        <Input v-model="mergeQuery" placeholder="Найти запись по названию…" class="h-9" autofocus />
+        <Input v-model="mergeQuery" :placeholder="tr('Найти запись по названию…')" class="h-9" autofocus />
         <div class="max-h-72 min-h-24 overflow-y-auto rounded-md border border-border">
-          <p v-if="mergeSearching" class="px-3 py-6 text-center text-sm text-muted-foreground">Ищем…</p>
-          <p v-else-if="mergeQuery.trim().length < 2" class="px-3 py-6 text-center text-sm text-muted-foreground">
-            Введите хотя бы два символа
-          </p>
-          <p v-else-if="!mergeHits.length" class="px-3 py-6 text-center text-sm text-muted-foreground">
-            Ничего не найдено
-          </p>
+          <p v-if="mergeSearching" class="px-3 py-6 text-center text-sm text-muted-foreground">{{ tr('Ищем…') }}</p>
+          <p v-else-if="mergeQuery.trim().length < 2" class="px-3 py-6 text-center text-sm text-muted-foreground"> {{ tr('Введите хотя бы два символа') }} </p>
+          <p v-else-if="!mergeHits.length" class="px-3 py-6 text-center text-sm text-muted-foreground"> {{ tr('Ничего не найдено') }} </p>
           <Button
             v-for="h in mergeHits" :key="h.id"
             type="button"
@@ -3491,27 +3469,25 @@ watch(() => props.recordId, () => {
     <Dialog v-model:open="partyDialogOpen">
       <DialogContent class="flex max-h-[90vh] flex-col overflow-hidden sm:max-w-2xl">
         <DialogHeader class="shrink-0">
-          <DialogTitle>{{ partyEditingId == null ? 'Создать контрагента' : 'Изменить реквизиты контрагента' }}</DialogTitle>
+          <DialogTitle>{{ partyEditingId == null ? tr('Создать контрагента') : tr('Изменить реквизиты контрагента') }}</DialogTitle>
         </DialogHeader>
         <p class="shrink-0 text-xs text-muted-foreground">
-          <template v-if="partyEditingId != null">Изменения будут видны во всех связанных записях. Прежние значения останутся в истории карточки.</template>
-          <template v-else>Новый контрагент появится в справочнике и будет привязан к этой записи. {{ record.counterpartyId != null ? 'Прежний контрагент сохранится в справочнике; связь можно вернуть через «Сменить».' : 'Связь можно позже изменить.' }}</template>
+          <template v-if="partyEditingId != null">{{ tr('Изменения будут видны во всех связанных записях. Прежние значения останутся в истории карточки.') }}</template>
+          <template v-else>{{ tr('Новый контрагент появится в справочнике и будет привязан к этой записи.') }} {{ record.counterpartyId != null ? tr('Прежний контрагент сохранится в справочнике; связь можно вернуть через «Сменить».') : tr('Связь можно позже изменить.') }}</template>
         </p>
         <!-- novalidate: ошибки показываем свои, по-русски, а не подсказку браузера. -->
         <form class="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden" novalidate @submit.prevent="savePartyForm">
           <div class="min-h-0 flex-1 space-y-4 overflow-y-auto pr-1">
           <div class="grid grid-cols-1 gap-3 sm:grid-cols-2">
-            <label class="flex flex-col gap-1 text-xs font-medium sm:col-span-2">
-              Название в справочнике *
-              <Input v-model="partyDraft.title" maxlength="500" placeholder="ООО «Ромашка»" autofocus />
+            <label class="flex flex-col gap-1 text-xs font-medium sm:col-span-2"> {{ tr('Название в справочнике *') }} <Input v-model="partyDraft.title" maxlength="500" :placeholder="tr('ООО «Ромашка»')" autofocus />
             </label>
             <div class="flex flex-col gap-1 text-xs font-medium">
-              <span>Тип контрагента</span>
+              <span>{{ tr('Тип контрагента') }}</span>
               <Select v-model="partyDraft.kind">
-                <SelectTrigger class="h-9" aria-label="Тип контрагента"><SelectValue /></SelectTrigger>
+                <SelectTrigger class="h-9" :aria-label="tr('Тип контрагента')"><SelectValue /></SelectTrigger>
                 <SelectContent>
-                  <SelectItem value="Компания">Компания</SelectItem>
-                  <SelectItem value="ИП">ИП</SelectItem>
+                  <SelectItem value="Компания">{{ tr('Компания') }}</SelectItem>
+                  <SelectItem value="ИП">{{ tr('ИП') }}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
@@ -3532,34 +3508,30 @@ watch(() => props.recordId, () => {
             </label>
           </div>
           <div v-if="partyEditingId == null && /^(?:\d{10}|\d{12})$/.test(partyDraft.inn.trim())" class="rounded-md border border-border bg-muted/30 p-3 text-xs">
-            <p v-if="partyDuplicateBusy" class="text-muted-foreground">Проверяем ИНН по справочнику…</p>
-            <div v-else-if="partyDuplicateError" class="flex items-center gap-2 text-destructive">
-              Не удалось проверить ИНН на совпадения.
-              <Button type="button" variant="link" size="xs" class="h-auto p-0 text-destructive underline" @click="partyDuplicateRetry++">Повторить</Button>
+            <p v-if="partyDuplicateBusy" class="text-muted-foreground">{{ tr('Проверяем ИНН по справочнику…') }}</p>
+            <div v-else-if="partyDuplicateError" class="flex items-center gap-2 text-destructive"> {{ tr('Не удалось проверить ИНН на совпадения.') }} <Button type="button" variant="link" size="xs" class="h-auto p-0 text-destructive underline" @click="partyDuplicateRetry++">{{ tr('Повторить') }}</Button>
             </div>
             <template v-else-if="partyDuplicateHits.length">
-              <p class="font-medium">С таким ИНН уже есть контрагент:</p>
+              <p class="font-medium">{{ tr('С таким ИНН уже есть контрагент:') }}</p>
               <div v-for="hit in partyDuplicateHits" :key="hit.id" class="mt-1 flex items-center justify-between gap-2">
                 <span class="min-w-0">
                   <span class="block truncate">{{ hit.title }} · #{{ hit.id }}</span>
                   <span v-if="typeof hit.data.kpp === 'string' || typeof hit.data.legal_name === 'string'" class="block truncate text-muted-foreground">
-                    <template v-if="typeof hit.data.kpp === 'string'">КПП {{ hit.data.kpp }}</template>
+                    <template v-if="typeof hit.data.kpp === 'string'">{{ tr('КПП') }} {{ hit.data.kpp }}</template>
                     <template v-if="typeof hit.data.legal_name === 'string'"> · {{ hit.data.legal_name }}</template>
                   </span>
                 </span>
-                <Button type="button" variant="link" size="xs" class="h-auto shrink-0 p-0 font-normal" :disabled="partySaving" @click="useExistingParty(hit.id)">Выбрать</Button>
+                <Button type="button" variant="link" size="xs" class="h-auto shrink-0 p-0 font-normal" :disabled="partySaving" @click="useExistingParty(hit.id)">{{ tr('Выбрать') }}</Button>
               </div>
               <label class="mt-3 flex items-start gap-2 text-muted-foreground">
-                <input v-model="partyDuplicateAcknowledged" type="checkbox" class="mt-0.5" />
-                Это отдельный контрагент или филиал — создать новую карточку с тем же ИНН
-              </label>
+                <input v-model="partyDuplicateAcknowledged" type="checkbox" class="mt-0.5" /> {{ tr('Это отдельный контрагент или филиал — создать новую карточку с тем же ИНН') }} </label>
             </template>
-            <p v-else class="text-muted-foreground">Совпадений по ИНН нет.</p>
+            <p v-else class="text-muted-foreground">{{ tr('Совпадений по ИНН нет.') }}</p>
           </div>
           </div>
           <div class="flex shrink-0 justify-end gap-2 border-t border-border pt-3">
-            <Button type="button" variant="outline" size="default" :disabled="partySaving" @click="partyDialogOpen = false">Отмена</Button>
-            <Button type="submit" variant="default" size="default" :disabled="partySaving || !partyDraft.title.trim() || Object.keys(partyErrors).length > 0 || (partyEditingId == null && (partyDuplicateBusy || partyDuplicateError || (partyDuplicateHits.length > 0 && !partyDuplicateAcknowledged)))">{{ partySaving ? 'Сохраняем…' : partyEditingId == null ? 'Создать и привязать' : 'Сохранить' }}</Button>
+            <Button type="button" variant="outline" size="default" :disabled="partySaving" @click="partyDialogOpen = false">{{ tr('Отмена') }}</Button>
+            <Button type="submit" variant="default" size="default" :disabled="partySaving || !partyDraft.title.trim() || Object.keys(partyErrors).length > 0 || (partyEditingId == null && (partyDuplicateBusy || partyDuplicateError || (partyDuplicateHits.length > 0 && !partyDuplicateAcknowledged)))">{{ partySaving ? tr('Сохраняем…') : partyEditingId == null ? tr('Создать и привязать') : tr('Сохранить') }}</Button>
           </div>
         </form>
       </DialogContent>
@@ -3570,58 +3542,48 @@ watch(() => props.recordId, () => {
       <DialogContent
         v-if="escalateDialogOpen"
         class="sm:max-w-lg"
-        description="Передать обращение в Разработку → Разбор"
+        :description="tr('Передать обращение в Разработку → Разбор')"
         data-test="ticket-escalate-dialog"
       >
         <DialogHeader>
           <DialogTitle class="flex items-center gap-2">
             <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
               <Code2 class="size-4" />
-            </span>
-            Передать в разработку
-          </DialogTitle>
+            </span> {{ tr('Передать в разработку') }} </DialogTitle>
         </DialogHeader>
-        <p class="text-sm text-muted-foreground">
-          Создаст отдельную задачу в разделе «Разработка → Разбор» и свяжет её с этим обращением.
-        </p>
+        <p class="text-sm text-muted-foreground"> {{ tr('Создаст отдельную задачу в разделе «Разработка → Разбор» и свяжет её с этим обращением.') }} </p>
         <form class="flex flex-col gap-3.5" @submit.prevent="submitEscalateToDev">
           <div class="space-y-1.5">
-            <Label for="esc-title" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Название задачи
-            </Label>
+            <Label for="esc-title" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ tr('Название задачи') }} </Label>
             <Input
               id="esc-title"
               v-model="escalateTitle"
               :disabled="escalateBusy"
-              placeholder="Краткое название дефекта или доработки"
+              :placeholder="tr('Краткое название дефекта или доработки')"
               data-test="escalate-title"
             />
           </div>
           <div class="grid gap-3 sm:grid-cols-2">
             <div class="space-y-1.5">
-              <Label for="esc-project" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Проект разработки
-              </Label>
+              <Label for="esc-project" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ tr('Проект разработки') }} </Label>
               <Select v-model="escalateProjectId" :disabled="escalateBusy">
-                <SelectTrigger id="esc-project" class="h-9 w-full min-w-0" aria-label="Проект разработки" data-test="escalate-project">
-                  <SelectValue placeholder="Без проекта" />
+                <SelectTrigger id="esc-project" class="h-9 w-full min-w-0" :aria-label="tr('Проект разработки')" data-test="escalate-project">
+                  <SelectValue :placeholder="tr('Без проекта')" />
                 </SelectTrigger>
                 <SelectContent>
-                  <SelectItem :value="ESCALATE_NO_PROJECT">Без проекта (по умолчанию)</SelectItem>
+                  <SelectItem :value="ESCALATE_NO_PROJECT">{{ tr('Без проекта (по умолчанию)') }}</SelectItem>
                   <SelectItem v-for="p in escalateProjects" :key="p.id" :value="String(p.id)">{{ p.title }}</SelectItem>
                 </SelectContent>
               </Select>
             </div>
             <div class="space-y-1.5">
-              <Label for="esc-severity" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                Критичность
-              </Label>
+              <Label for="esc-severity" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ tr('Критичность') }} </Label>
               <Select
                 :model-value="escalateSeverity"
                 :disabled="escalateBusy"
                 @update:model-value="escalateSeverity = ($event as EscalateSeverity)"
               >
-                <SelectTrigger id="esc-severity" class="h-9 w-full min-w-0" aria-label="Критичность" data-test="escalate-severity">
+                <SelectTrigger id="esc-severity" class="h-9 w-full min-w-0" :aria-label="tr('Критичность')" data-test="escalate-severity">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -3631,15 +3593,13 @@ watch(() => props.recordId, () => {
             </div>
           </div>
           <div class="space-y-1.5">
-            <Label for="esc-summary" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Описание для разработки
-            </Label>
+            <Label for="esc-summary" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ tr('Описание для разработки') }} </Label>
             <Textarea
               id="esc-summary"
               v-model="escalateSummary"
               :disabled="escalateBusy"
               class="min-h-[88px]"
-              placeholder="Шаги воспроизведения, ожидаемый и фактический результат, влияние на клиента…"
+              :placeholder="tr('Шаги воспроизведения, ожидаемый и фактический результат, влияние на клиента…')"
               data-test="escalate-summary"
             />
           </div>
@@ -3647,20 +3607,18 @@ watch(() => props.recordId, () => {
             <Checkbox
               :disabled="escalateBusy"
               :model-value="escalatePauseSla"
-              aria-label="Приостановить SLA обращения (Ждёт клиента)"
+              :aria-label="tr('Приостановить SLA обращения (Ждёт клиента)')"
               data-test="escalate-pause-sla"
               @update:model-value="escalatePauseSla = $event === true"
             />
-            <span class="text-sm text-foreground">Приостановить SLA обращения (Ждёт клиента)</span>
+            <span class="text-sm text-foreground">{{ tr('Приостановить SLA обращения (Ждёт клиента)') }}</span>
           </label>
           <DialogFooter>
-            <Button type="button" variant="outline" size="default" :disabled="escalateBusy" @click="escalateDialogOpen = false">
-              Отмена
-            </Button>
+            <Button type="button" variant="outline" size="default" :disabled="escalateBusy" @click="escalateDialogOpen = false"> {{ tr('Отмена') }} </Button>
             <Button type="submit" variant="default" size="default" :disabled="escalateBusy || !escalateTitle.trim()" data-test="escalate-submit">
               <Loader2 v-if="escalateBusy" class="size-4 animate-spin" />
               <Code2 v-else class="size-4" />
-              {{ escalateBusy ? 'Отправляем…' : 'Передать в разработку' }}
+              {{ escalateBusy ? tr('Отправляем…') : tr('Передать в разработку') }}
             </Button>
           </DialogFooter>
         </form>
@@ -3684,7 +3642,7 @@ watch(() => props.recordId, () => {
                   :options="feedFilterOptions"
                   mode="radio"
                   size="xs"
-                  aria-label="Фильтр ленты"
+                  :aria-label="tr('Фильтр ленты')"
                 />
               </div>
 
@@ -3726,27 +3684,27 @@ watch(() => props.recordId, () => {
                     data-test="ticket-support-line-badge"
                   >{{ supportLineLabel }}</span>
                   <span v-if="record.contactId != null" class="min-w-0 truncate">
-                    <span class="text-muted-foreground">Клиент: </span>
+                    <span class="text-muted-foreground">{{ tr('Клиент:') }} </span>
                     <Button type="button" variant="link" size="xs" class="h-6 px-0" @click="openFromGraph(record.contactId)">{{ record.contactName ?? ('#' + record.contactId) }}</Button>
                   </span>
                   <span v-if="record.counterpartyId != null" class="min-w-0 truncate">
-                    <span class="text-muted-foreground">Организация: </span>
+                    <span class="text-muted-foreground">{{ tr('Организация:') }} </span>
                     <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="openFromGraph(record.counterpartyId)">{{ record.counterpartyName ?? ('#' + record.counterpartyId) }}</Button>
                   </span>
                   <span class="min-w-0 truncate">
-                    <span class="text-muted-foreground">Исполнитель: </span>
+                    <span class="text-muted-foreground">{{ tr('Исполнитель:') }} </span>
                     <span class="text-foreground">{{ assigneesMain.length ? assigneesMain.map((a) => a.name).join(', ') : '—' }}</span>
                   </span>
                   <span
                     v-if="isTicketSlaPaused(record)"
                     class="inline-flex shrink-0 items-center rounded-md bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground"
                     data-test="ticket-sla-paused"
-                  >SLA на паузе</span>
+                  >{{ tr('SLA на паузе') }}</span>
                   <span v-else-if="slaDeadline" class="shrink-0" :class="slaOverdue ? 'font-medium text-destructive' : ''">
-                    <span class="text-muted-foreground">Ответить до: </span>
+                    <span class="text-muted-foreground">{{ tr('Ответить до:') }} </span>
                     {{ formatDateTime(slaDeadline) }}
                     <span v-if="ticketSla" :class="DEADLINE_TONE[ticketSla.tone]"> · {{ ticketSla.text }}</span>
-                    <span v-else-if="slaOverdue"> · просрочено</span>
+                    <span v-else-if="slaOverdue"> {{ tr('· просрочено') }}</span>
                   </span>
                   <div class="ml-auto flex flex-wrap items-center gap-1.5">
                     <Button
@@ -3760,7 +3718,7 @@ watch(() => props.recordId, () => {
                       @click="transferSupportLine"
                     >
                       <ArrowRightLeft class="size-3.5 text-muted-foreground" />
-                      {{ lineTransferBusy ? 'Переводим…' : (nextSupportLine === 'l2' ? 'На 2-ю линию' : 'На 1-ю линию') }}
+                      {{ lineTransferBusy ? tr('Переводим…') : (nextSupportLine === 'l2' ? tr('На 2-ю линию') : tr('На 1-ю линию')) }}
                     </Button>
                     <Button
                       v-if="canOperateTicket"
@@ -3772,9 +3730,7 @@ watch(() => props.recordId, () => {
                       data-test="ticket-escalate-dev"
                       @click="openEscalateDialog"
                     >
-                      <Code2 class="size-3.5" />
-                      В разработку
-                    </Button>
+                      <Code2 class="size-3.5" /> {{ tr('В разработку') }} </Button>
                     <Button
                       type="button"
                       variant="ghost"
@@ -3784,7 +3740,7 @@ watch(() => props.recordId, () => {
                       data-test="ticket-details-toggle"
                       @click="ticketDetailsOpen = !ticketDetailsOpen"
                     >
-                      {{ ticketDetailsOpen ? 'Скрыть детали' : 'Детали' }}
+                      {{ ticketDetailsOpen ? tr('Скрыть детали') : tr('Детали') }}
                       <ChevronUp v-if="ticketDetailsOpen" class="size-3.5" />
                       <ChevronDown v-else class="size-3.5" />
                     </Button>
@@ -3797,8 +3753,7 @@ watch(() => props.recordId, () => {
                   data-test="ticket-dev-status"
                 >
                   <span class="inline-flex shrink-0 items-center gap-1 font-medium text-muted-foreground">
-                    <Code2 class="size-3.5" aria-hidden="true" /> Разработка:
-                  </span>
+                    <Code2 class="size-3.5" aria-hidden="true" /> {{ tr('Разработка:') }} </span>
                   <div
                     v-for="dt in ticketDevStatus.tasks"
                     :key="dt.id"
@@ -3820,38 +3775,33 @@ watch(() => props.recordId, () => {
                       class="inline-flex min-h-6 items-center rounded-md border border-border bg-muted/60 px-2 py-0.5 text-xs text-foreground"
                       :data-test="`ticket-dev-stage-${dt.id}`"
                     >
-                      {{ dt.statusName ?? dt.statusKey ?? 'В очереди' }}<template v-if="ticketDevStageLabel(dt.stage, dt.columnName)"> · {{ ticketDevStageLabel(dt.stage, dt.columnName) }}</template>
+                      {{ dt.statusName ?? dt.statusKey ?? tr('В очереди') }}<template v-if="ticketDevStageLabel(dt.stage, dt.columnName)"> · {{ ticketDevStageLabel(dt.stage, dt.columnName) }}</template>
                     </span>
                     <span
                       v-if="dt.fixedInVersion"
                       class="inline-flex min-h-6 items-center gap-1 rounded-md border border-status-success-border bg-status-success-bg px-2 py-0.5 text-xs font-medium text-status-success-fg"
                       data-test="ticket-fixed-in-version"
                     >
-                      <CheckCircle2 class="size-3.5 shrink-0" aria-hidden="true" />
-                      Исправлено в версии {{ dt.fixedInVersion }}
+                      <CheckCircle2 class="size-3.5 shrink-0" aria-hidden="true" /> {{ tr('Исправлено в версии') }} {{ dt.fixedInVersion }}
                     </span>
                     <span
                       v-else-if="dt.targetVersion"
                       class="inline-flex min-h-6 items-center rounded-md border border-border bg-muted/40 px-2 py-0.5 text-xs text-muted-foreground"
                       data-test="ticket-target-version"
-                    >
-                      План: {{ dt.targetVersion }}
+                    > {{ tr('План:') }} {{ dt.targetVersion }}
                     </span>
                   </div>
                 </div>
                 <div
                   v-if="isTicket && !ticketDetailsOpen && record.counterpartyId == null && record.data?.needsCompany === true"
                   class="mb-3 rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning-fg"
-                >
-                  Организация клиента не указана — уровень SLA «Базовый». Укажите её здесь —
-                  она запишется клиенту и перейдёт во все его открытые обращения.
-                  <QuickContactForm v-if="record.contactId != null" class="mt-2 text-foreground" :contact-id="record.contactId" :contact-title="record.contactName ?? null" @saved="reload" />
+                > {{ tr('Организация клиента не указана — уровень SLA «Базовый». Укажите её здесь — она запишется клиенту и перейдёт во все его открытые обращения.') }} <QuickContactForm v-if="record.contactId != null" class="mt-2 text-foreground" :contact-id="record.contactId" :contact-title="record.contactName ?? null" @saved="reload" />
                 </div>
                 <!-- сводка деталей СВЕРХУ (как главная карточка Planfix): два столбца + поля записи -->
                 <div v-if="!isTicket || ticketDetailsOpen" class="mb-5 grid grid-cols-1 gap-x-8 border-b pb-3 text-sm sm:grid-cols-2" data-test="record-meta-grid">
                   <!-- Обращение: клиент — человек, «Контрагент» — его организация (0131) -->
                   <div v-if="record.objectTypeKey === 'ticket' && record.contactId != null" class="border-b border-border/60 py-2 sm:col-span-2">
-                    <div class="text-xs text-muted-foreground">Клиент</div>
+                    <div class="text-xs text-muted-foreground">{{ tr('Клиент') }}</div>
                     <Button type="button" variant="link" size="sm" class="mt-0.5 h-auto justify-start whitespace-normal p-0 text-left text-sm font-normal" @click="openFromGraph(record.contactId)">{{ record.contactName ?? ('#' + record.contactId) }}</Button>
                   </div>
                   <!-- Только когда приём сам пометил «нужно юрлицо» (needsCompany): без
@@ -3860,96 +3810,92 @@ watch(() => props.recordId, () => {
                   <div
                     v-if="record.objectTypeKey === 'ticket' && record.counterpartyId == null && record.data?.needsCompany === true"
                     class="rounded-lg border border-status-warning-border bg-status-warning-bg px-3 py-2 text-sm text-status-warning-fg sm:col-span-2"
-                  >
-                    Организация клиента не указана — уровень SLA «Базовый». Укажите её здесь —
-                    она запишется клиенту и перейдёт во все его открытые обращения.
-                    <QuickContactForm v-if="record.contactId != null" class="mt-2 text-foreground" :contact-id="record.contactId" :contact-title="record.contactName ?? null" @saved="reload" />
+                  > {{ tr('Организация клиента не указана — уровень SLA «Базовый». Укажите её здесь — она запишется клиенту и перейдёт во все его открытые обращения.') }} <QuickContactForm v-if="record.contactId != null" class="mt-2 text-foreground" :contact-id="record.contactId" :contact-title="record.contactName ?? null" @saved="reload" />
                   </div>
                   <div v-if="record.counterpartyId != null" class="border-b border-border/60 py-2 sm:col-span-2">
-                    <div class="text-xs text-muted-foreground">{{ record.objectTypeKey === 'ticket' ? 'Организация' : 'Контрагент' }}</div>
+                    <div class="text-xs text-muted-foreground">{{ record.objectTypeKey === 'ticket' ? tr('Организация') : tr('Контрагент') }}</div>
                     <Button type="button" variant="link" size="sm" class="mt-0.5 h-auto justify-start whitespace-normal p-0 text-left text-sm font-normal" @click="openFromGraph(record.counterpartyId)">{{ record.counterpartyName ?? ('#' + record.counterpartyId) }}</Button>
                   </div>
                   <div v-if="record.projectId != null" class="border-b border-border/60 py-2">
-                    <div class="text-xs text-muted-foreground">Проект</div>
+                    <div class="text-xs text-muted-foreground">{{ tr('Проект') }}</div>
                     <Button type="button" variant="link" size="sm" class="mt-0.5 h-auto justify-start whitespace-normal p-0 text-left text-sm font-normal" @click="openFromGraph(record.projectId)">{{ record.projectName ?? ('#' + record.projectId) }}</Button>
                   </div>
                   <div v-if="record.parentId != null" class="border-b border-border/60 py-2">
-                    <div class="text-xs text-muted-foreground">Родитель</div>
+                    <div class="text-xs text-muted-foreground">{{ tr('Родитель') }}</div>
                     <Button type="button" variant="link" size="sm" class="mt-0.5 h-auto justify-start whitespace-normal p-0 text-left text-sm font-normal" @click="openFromGraph(record.parentId)">{{ record.parentTitle ?? ('#' + record.parentId) }}</Button>
                   </div>
                   <!-- Постановщик: обязателен по правилам, но в карточке его не
                        было — «кто это придумал» выяснялось на словах. -->
                   <div class="border-b border-border/60 py-2">
-                    <div class="text-xs text-muted-foreground" :title="FIELD_HINTS.author">Постановщик</div>
+                    <div class="text-xs text-muted-foreground" :title="tr(FIELD_HINTS.author!)">{{ tr('Постановщик') }}</div>
                     <div class="mt-0.5">{{ authorLabel || '—' }}</div>
                   </div>
                   <div class="border-b border-border/60 py-2">
-                    <div class="text-xs text-muted-foreground">Исполнители</div>
+                    <div class="text-xs text-muted-foreground">{{ tr('Исполнители') }}</div>
                     <div class="mt-0.5 flex flex-wrap gap-x-2 gap-y-1">
                       <span v-for="a in assigneesMain" :key="a.id" class="text-primary">{{ a.name }}</span>
                       <span v-if="!assigneesMain.length" class="text-muted-foreground">—</span>
                     </div>
                   </div>
                   <div v-if="observers.length" class="border-b border-border/60 py-2" :title="OBSERVER_HINT">
-                    <div class="text-xs text-muted-foreground">Наблюдатели</div>
+                    <div class="text-xs text-muted-foreground">{{ tr('Наблюдатели') }}</div>
                     <div class="mt-0.5 flex flex-wrap gap-x-2 gap-y-1">
                       <span v-for="a in observers" :key="a.id">{{ a.name }}</span>
                     </div>
                   </div>
                   <div v-if="record.startAt" class="border-b border-border/60 py-2">
-                    <div class="text-xs text-muted-foreground">Старт</div>
+                    <div class="text-xs text-muted-foreground">{{ tr('Старт') }}</div>
                     <div class="mt-0.5">{{ formatDate(record.startAt) }}</div>
                   </div>
                   <div v-if="record.dueAt" class="border-b border-border/60 py-2">
-                    <div class="text-xs text-muted-foreground">Срок</div>
+                    <div class="text-xs text-muted-foreground">{{ tr('Срок') }}</div>
                     <div class="mt-0.5">{{ formatDate(record.dueAt) }}</div>
                   </div>
                   <div v-if="isTicket" class="border-b border-border/60 py-2">
-                    <div class="text-xs text-muted-foreground">Линия ТП</div>
+                    <div class="text-xs text-muted-foreground">{{ tr('Линия ТП') }}</div>
                     <div class="mt-0.5">{{ supportLineLabel }}</div>
                   </div>
                   <div v-if="record.teamName" class="border-b border-border/60 py-2">
-                    <div class="text-xs text-muted-foreground">Команда</div>
+                    <div class="text-xs text-muted-foreground">{{ tr('Команда') }}</div>
                     <div class="mt-0.5">{{ record.teamName }}</div>
                   </div>
                   <!-- Срок SLA: до какого времени надо ответить в текущем статусе.
                        Дедлайн считался по лимиту статуса, но в карточке не
                        показывался — в обращении стоял только «Уровень SLA —». -->
                   <div v-if="isTicketSlaPaused(record) || slaDeadline" class="border-b border-border/60 py-2">
-                    <div class="text-xs text-muted-foreground">Ответить до</div>
-                    <div v-if="isTicketSlaPaused(record)" class="mt-0.5 text-muted-foreground">
-                      SLA на паузе<template v-if="slaDeadline"> (прежний срок: {{ formatDateTime(slaDeadline) }})</template>
+                    <div class="text-xs text-muted-foreground">{{ tr('Ответить до') }}</div>
+                    <div v-if="isTicketSlaPaused(record)" class="mt-0.5 text-muted-foreground"> {{ tr('SLA на паузе') }}<template v-if="slaDeadline"> {{ tr('(прежний срок:') }} {{ formatDateTime(slaDeadline) }})</template>
                     </div>
                     <div v-else-if="slaDeadline" class="mt-0.5" :class="slaOverdue ? 'font-medium text-destructive' : ''">
                       {{ formatDateTime(slaDeadline) }}
                       <span v-if="ticketSla" :class="DEADLINE_TONE[ticketSla.tone]"> · {{ ticketSla.text }}</span>
-                      <span v-else-if="slaOverdue"> — просрочено</span>
+                      <span v-else-if="slaOverdue"> {{ tr('— просрочено') }}</span>
                     </div>
                   </div>
                   <!-- Приоритет задачи: панель доски пишет его в data.priority,
                        и в полной карточке он не показывался вовсе. -->
-                  <div v-if="priorityLabel" class="border-b border-border/60 py-2" :title="FIELD_HINTS.priority">
-                    <div class="text-xs text-muted-foreground">Приоритет</div>
+                  <div v-if="priorityLabel" class="border-b border-border/60 py-2" :title="tr(FIELD_HINTS.priority!)">
+                    <div class="text-xs text-muted-foreground">{{ tr('Приоритет') }}</div>
                     <div class="mt-0.5">{{ priorityLabel }}</div>
                   </div>
                   <!-- Код: ссылка на коммит должна быть в самой задаче и
                        кликаться. Кладёт вебхук GitLab, агент через link_commit
                        или человек руками — в панели «Разработки» тем же полем. -->
-                  <div v-if="commits.length" class="border-b border-border/60 py-2" :title="FIELD_HINTS.commits">
-                    <div class="text-xs text-muted-foreground">Код</div>
+                  <div v-if="commits.length" class="border-b border-border/60 py-2" :title="tr(FIELD_HINTS.commits!)">
+                    <div class="text-xs text-muted-foreground">{{ tr('Код') }}</div>
                     <div class="mt-0.5 flex flex-wrap items-center gap-1.5">
                       <a
                         v-for="c in commits" :key="c.sha"
                         :href="c.url ?? undefined" target="_blank" rel="noopener"
                         class="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-primary hover:underline"
-                        :title="[c.title, c.agent ? `работал ${c.agent}` : ''].filter(Boolean).join(' · ')"
+                        :title="[c.title, c.agent ? tr('работал {v0}', { v0: c.agent }) : ''].filter(Boolean).join(' · ')"
                       >{{ c.sha }}</a>
                     </div>
                   </div>
                   <!-- Кто из агентов исполнял: коммит подписан человеком с его
                        машины, и без этой строки работа агента не видна. -->
-                  <div v-if="agentsWorked.length" class="border-b border-border/60 py-2" :title="FIELD_HINTS.agent">
-                    <div class="text-xs text-muted-foreground">Исполнял агент</div>
+                  <div v-if="agentsWorked.length" class="border-b border-border/60 py-2" :title="tr(FIELD_HINTS.agent!)">
+                    <div class="text-xs text-muted-foreground">{{ tr('Исполнял агент') }}</div>
                     <div class="mt-0.5">{{ agentsWorked.join(', ') }}</div>
                   </div>
                   <!-- Токены: во что обошлась работа агента. Вход, выход и кэш
@@ -3958,18 +3904,18 @@ watch(() => props.recordId, () => {
                     v-for="row in tokenRows" :key="row.key"
                     v-show="hasUsage"
                     class="border-b border-border/60 py-2"
-                    :title="FIELD_HINTS[row.key]"
+                    :title="FIELD_HINTS[row.key] ? tr(FIELD_HINTS[row.key]!) : undefined"
                   >
                     <div class="text-xs text-muted-foreground">{{ row.label }}</div>
                     <div class="mt-0.5 tabular-nums">
-                      {{ row.value > 0 ? row.value.toLocaleString('ru-RU') : '—' }}
+                      {{ row.value > 0 ? row.value.toLocaleString(intlLocale()) : '—' }}
                     </div>
                   </div>
                   <!-- сделки контрагента: число и сумма -->
                   <div v-if="dealsSum && dealsSum.count > 0" class="border-b border-border/60 py-2">
-                    <div class="text-xs text-muted-foreground">Сделки</div>
+                    <div class="text-xs text-muted-foreground">{{ tr('Сделки') }}</div>
                     <div class="mt-0.5">
-                      {{ dealsSum.count }}<template v-if="dealsSum.sum != null"> на {{ moneyFmt.format(dealsSum.sum) }} ₽</template>
+                      {{ dealsSum.count }}<template v-if="dealsSum.sum != null"> {{ tr('на') }} {{ formatMoney(dealsSum.sum, { fractionDigits: 0 }) }}</template>
                     </div>
                   </div>
                   <!-- кастомные поля записи (read-only сводка) -->
@@ -3988,8 +3934,8 @@ watch(() => props.recordId, () => {
                     <div v-else class="mt-0.5 break-words">{{ fieldText(f) }}</div>
                   </div>
                   <!-- Прогресс проекта — доля закрытых задач; ручного поля больше нет (0212). -->
-                  <div v-if="record.objectTypeKey === 'project'" class="border-b border-border/60 py-2" title="Доля закрытых задач проекта: считается сама, руками не задаётся">
-                    <div class="text-xs text-muted-foreground">Прогресс</div>
+                  <div v-if="record.objectTypeKey === 'project'" class="border-b border-border/60 py-2" :title="tr('Доля закрытых задач проекта: считается сама, руками не задаётся')">
+                    <div class="text-xs text-muted-foreground">{{ tr('Прогресс') }}</div>
                     <div class="mt-0.5">{{ projectProgressLabel(projectProgress) }}</div>
                     <Progress v-if="projectProgress?.percent != null" class="mt-1 h-1.5" :model-value="projectProgress.percent" />
                   </div>
@@ -3998,8 +3944,7 @@ watch(() => props.recordId, () => {
                   <!-- ── Закреплённые комментарии ── -->
                   <section v-if="pinnedComments.length" class="flex flex-col gap-3">
                     <div class="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                      <Pin class="size-3.5" /> Закреплённые
-                    </div>
+                      <Pin class="size-3.5" /> {{ tr('Закреплённые') }} </div>
                     <div class="flex flex-col gap-3 rounded-lg border border-status-warning-border bg-status-warning-bg p-3">
                       <CommentItem
                         v-for="p in pinnedComments" :key="p.id"
@@ -4031,8 +3976,8 @@ watch(() => props.recordId, () => {
                         <span
                           v-if="mergedFromId(a)"
                           class="ml-1 rounded bg-muted px-1"
-                          :title="`Перенесено при объединении из записи #${mergedFromId(a)}`"
-                        >из #{{ mergedFromId(a) }}</span>
+                          :title="tr('Перенесено при объединении из записи #{v0}', { v0: mergedFromId(a) })"
+                        >{{ tr('из #') }}{{ mergedFromId(a) }}</span>
                         <span class="ml-1 opacity-70">{{ formatDateTime(a.createdAt) }}</span>
                       </template>
                       <template v-else>
@@ -4056,8 +4001,8 @@ watch(() => props.recordId, () => {
                             </Badge>
                             <Badge
                               v-if="mergedFromId(a)" variant="outline" class="text-[10px]"
-                              :title="`Перенесено при объединении из записи #${mergedFromId(a)}`"
-                            >из #{{ mergedFromId(a) }}</Badge>
+                              :title="tr('Перенесено при объединении из записи #{v0}', { v0: mergedFromId(a) })"
+                            >{{ tr('из #') }}{{ mergedFromId(a) }}</Badge>
                             <Badge v-if="deliveryBadge(a)" variant="outline" :class="deliveryBadge(a)!.cls" class="text-[10px]" :title="deliveryBadge(a)!.title">
                               {{ deliveryBadge(a)!.label }}
                             </Badge>
@@ -4074,7 +4019,7 @@ watch(() => props.recordId, () => {
                               <div class="min-w-0 flex-1">
                                 <div class="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                                   <span class="text-sm font-semibold leading-snug">
-                                    {{ emailActionMeta(a).subject || '(без темы)' }}
+                                    {{ emailActionMeta(a).subject || tr('(без темы)') }}
                                   </span>
                                   <span
                                     class="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium"
@@ -4084,11 +4029,10 @@ watch(() => props.recordId, () => {
                                   >
                                     <ArrowUpRight v-if="a.direction === 'out'" class="size-3" />
                                     <ArrowDownLeft v-else class="size-3" />
-                                    {{ a.direction === 'out' ? 'исходящее' : 'входящее' }}
+                                    {{ a.direction === 'out' ? tr('исходящее') : tr('входящее') }}
                                   </span>
                                 </div>
-                                <p v-if="emailActionMeta(a).fromLabel" class="mt-0.5 truncate text-xs text-muted-foreground">
-                                  От: {{ emailActionMeta(a).fromLabel }}
+                                <p v-if="emailActionMeta(a).fromLabel" class="mt-0.5 truncate text-xs text-muted-foreground"> {{ tr('От:') }} {{ emailActionMeta(a).fromLabel }}
                                 </p>
                               </div>
                             </div>
@@ -4107,17 +4051,15 @@ watch(() => props.recordId, () => {
                               size="xs"
                               class="mt-1 h-auto p-0 font-normal underline-offset-2"
                               @click="toggleMail(a.id)"
-                            >{{ expandedMail.has(a.id) ? 'Свернуть письмо' : 'Показать письмо целиком' }}</Button>
+                            >{{ expandedMail.has(a.id) ? tr('Свернуть письмо') : tr('Показать письмо целиком') }}</Button>
 
                             <!-- Переход к самому письму: сквозной путь карточка → почта,
                                  чтобы ответить сразу, не разыскивая письмо руками. -->
-                            <ButtonGroup v-if="mailReachable(a)" aria-label="Действия с письмом" class="mt-2">
+                            <ButtonGroup v-if="mailReachable(a)" :aria-label="tr('Действия с письмом')" class="mt-2">
                               <Button type="button" size="xs" variant="outline" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" @click="openMail(a, false)">
-                                <Mail class="size-3.5" /> Открыть письмо
-                              </Button>
+                                <Mail class="size-3.5" /> {{ tr('Открыть письмо') }} </Button>
                               <Button type="button" size="xs" variant="outline" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" @click="openMail(a, true)">
-                                <Reply class="size-3.5" /> Ответить
-                              </Button>
+                                <Reply class="size-3.5" /> {{ tr('Ответить') }} </Button>
                             </ButtonGroup>
                           </div>
 
@@ -4157,8 +4099,8 @@ watch(() => props.recordId, () => {
                                   variant="outline"
                                   size="icon-xs"
                                   class="size-6 rounded-full border-dashed text-muted-foreground shadow-none hover:border-primary hover:text-primary [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                                  title="Добавить реакцию"
-                                  aria-label="Добавить реакцию"
+                                  :title="tr('Добавить реакцию')"
+                                  :aria-label="tr('Добавить реакцию')"
                                 ><SmilePlus class="size-3.5" /></Button>
                               </PopoverTrigger>
                               <PopoverContent class="w-auto p-1" align="start">
@@ -4169,7 +4111,7 @@ watch(() => props.recordId, () => {
                                     variant="ghost"
                                     size="icon-xs"
                                     class="rounded-md text-base"
-                                    :aria-label="`Реакция ${emoji}`"
+                                    :aria-label="tr('Реакция {v0}', { v0: emoji })"
                                     @click="react(a, emoji)"
                                   >{{ emoji }}</Button>
                                 </div>
@@ -4243,19 +4185,17 @@ watch(() => props.recordId, () => {
                       :disabled="loadingOlder"
                       @click="loadOlderActions"
                     >
-                      {{ loadingOlder ? 'Загрузка…' : `Показать более ранние (${record.actionsMeta.total - record.actionsMeta.loaded})` }}
+                      {{ loadingOlder ? tr('Загрузка…') : tr('Показать более ранние ({v0})', { v0: record.actionsMeta.total - record.actionsMeta.loaded }) }}
                     </Button>
                   </div>
 
-                  <div v-if="!visibleActions.length" class="py-8 text-center text-sm text-muted-foreground">
-                    Пока пусто
-                  </div>
+                  <div v-if="!visibleActions.length" class="py-8 text-center text-sm text-muted-foreground"> {{ tr('Пока пусто') }} </div>
                 </div>
               </div>
 
               <!-- единый переключаемый нижний композер для обращений с ответом клиенту -->
               <div v-if="replyChannel && mayComment" class="shrink-0 border-t border-border bg-card" data-test="ticket-unified-composer">
-                <div class="flex items-center gap-1 border-b border-border/80 bg-muted/40 px-3 pt-1.5" role="tablist" aria-label="Режим ответа">
+                <div class="flex items-center gap-1 border-b border-border/80 bg-muted/40 px-3 pt-1.5" role="tablist" :aria-label="tr('Режим ответа')">
                   <Button
                     type="button"
                     variant="ghost"
@@ -4269,9 +4209,8 @@ watch(() => props.recordId, () => {
                     data-test="composer-tab-reply"
                     @click="ticketComposerTab = 'reply'"
                   >
-                    <Send class="size-3.5" />
-                    Ответ клиенту ({{ replyChannel }})
-                    <span v-if="ticketComposerTab !== 'reply' && clientReplyRef?.hasDraft?.()" class="size-1.5 rounded-full bg-primary" aria-label="Есть черновик" />
+                    <Send class="size-3.5" /> {{ tr('Ответ клиенту (') }}{{ replyChannel }})
+                    <span v-if="ticketComposerTab !== 'reply' && clientReplyRef?.hasDraft?.()" class="size-1.5 rounded-full bg-primary" :aria-label="tr('Есть черновик')" />
                   </Button>
                   <Button
                     type="button"
@@ -4286,9 +4225,7 @@ watch(() => props.recordId, () => {
                     data-test="composer-tab-note"
                     @click="ticketComposerTab = 'note'"
                   >
-                    <Lock class="size-3.5" />
-                    Внутренняя заметка
-                    <span v-if="ticketComposerTab !== 'note' && composerRef?.hasDraft?.()" class="size-1.5 rounded-full bg-[var(--tone-warning-fg)]" aria-label="Есть черновик" />
+                    <Lock class="size-3.5" /> {{ tr('Внутренняя заметка') }} <span v-if="ticketComposerTab !== 'note' && composerRef?.hasDraft?.()" class="size-1.5 rounded-full bg-[var(--tone-warning-fg)]" :aria-label="tr('Есть черновик')" />
                   </Button>
                   <Button
                     v-if="isTicket && helpdeskKbCanRead"
@@ -4302,9 +4239,7 @@ watch(() => props.recordId, () => {
                     data-test="ticket-kb-toggle"
                     @click="kbDrawerOpen = !kbDrawerOpen"
                   >
-                    <BookOpen class="size-3.5" />
-                    База знаний
-                  </Button>
+                    <BookOpen class="size-3.5" /> {{ tr('База знаний') }} </Button>
                 </div>
                 <ClientReplyBox
                   v-show="ticketComposerTab === 'reply'"
@@ -4336,10 +4271,10 @@ watch(() => props.recordId, () => {
               <template v-else>
                 <p v-if="record.ticketReply?.reason && record.data?.channelKey !== 'phone'" class="border-t px-5 py-3 text-xs text-muted-foreground">{{ record.ticketReply.reason }}</p>
                 <!-- ввод комментария; наблюдателю — только чтение (жучок №228) -->
-                <p v-if="!mayComment" class="border-t px-5 py-3 text-xs text-muted-foreground">{{ readOnlyReason ?? 'Комментировать эту запись вам нельзя' }}</p>
+                <p v-if="!mayComment" class="border-t px-5 py-3 text-xs text-muted-foreground">{{ readOnlyReason ?? tr('Комментировать эту запись вам нельзя') }}</p>
                 <template v-else>
                   <div v-if="isTicket && helpdeskKbCanRead" class="flex items-center justify-between border-t border-border bg-muted/30 px-4 py-1.5">
-                    <span class="text-xs text-muted-foreground">Быстрый поиск инструкций для ответа</span>
+                    <span class="text-xs text-muted-foreground">{{ tr('Быстрый поиск инструкций для ответа') }}</span>
                     <Button
                       type="button"
                       variant="outline"
@@ -4351,9 +4286,7 @@ watch(() => props.recordId, () => {
                       data-test="ticket-kb-toggle"
                       @click="kbDrawerOpen = !kbDrawerOpen"
                     >
-                      <BookOpen class="size-3.5" />
-                      База знаний
-                    </Button>
+                      <BookOpen class="size-3.5" /> {{ tr('База знаний') }} </Button>
                   </div>
                   <CommentComposer
                     ref="composerRef"
@@ -4381,29 +4314,28 @@ watch(() => props.recordId, () => {
               <!-- Фильтр по полю -->
               <div class="sticky top-0 z-10 -mt-4 mb-3 flex flex-col gap-2 bg-card pt-4">
                 <div class="flex flex-wrap items-center gap-2 rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground" role="note">
-                  <span class="min-w-0 flex-1">Изменения сохраняются сразу, как только вы выходите из поля.</span>
-                  <Button v-if="lastFieldChange" type="button" size="xs" variant="outline" @click="undoLastFieldChange">
-                    Отменить: «{{ lastFieldChange.field.name }}»
+                  <span class="min-w-0 flex-1">{{ tr('Изменения сохраняются сразу, как только вы выходите из поля.') }}</span>
+                  <Button v-if="lastFieldChange" type="button" size="xs" variant="outline" @click="undoLastFieldChange"> {{ tr('Отменить: «') }}{{ lastFieldChange.field.name }}»
                   </Button>
-                  <Button type="button" variant="default" size="xs" @click="activeTab = 'feed'">Готово</Button>
+                  <Button type="button" variant="default" size="xs" @click="activeTab = 'feed'">{{ tr('Готово') }}</Button>
                 </div>
-                <Input v-model="fieldFilter" placeholder="Фильтр по полю" class="h-9" />
+                <Input v-model="fieldFilter" :placeholder="tr('Фильтр по полю')" class="h-9" />
               </div>
 
               <!-- номер + ссылки на связанные записи (редактируемые свойства — в правой панели «Деталей») -->
               <div class="mb-3 flex flex-col">
-                <div v-if="matchesFieldFilter('Номер')" class="border-b border-border/60 py-2">
-                  <div class="text-xs text-muted-foreground">Номер</div>
+                <div v-if="matchesFieldFilter(tr('Номер'))" class="border-b border-border/60 py-2">
+                  <div class="text-xs text-muted-foreground">{{ tr('Номер') }}</div>
                   <div class="mt-0.5 tabular-nums">#{{ record.id }}</div>
                 </div>
-                <div v-if="record.counterpartyId != null && matchesFieldFilter('Контрагент')" class="border-b border-border/60 py-2">
-                  <div class="text-xs text-muted-foreground">Контрагент</div>
+                <div v-if="record.counterpartyId != null && matchesFieldFilter(tr('Контрагент'))" class="border-b border-border/60 py-2">
+                  <div class="text-xs text-muted-foreground">{{ tr('Контрагент') }}</div>
                   <Button type="button" variant="link" size="sm" class="mt-0.5 h-auto justify-start whitespace-normal p-0 text-left text-sm font-normal" @click="openFromGraph(record.counterpartyId)">{{ record.counterpartyName ?? ('#' + record.counterpartyId) }}</Button>
                 </div>
                 <!-- Проект и приоритет правятся и здесь: в режиме «Редактировать»
                      их не было, приоритет пропадал из виду (жучок №107). -->
-                <div v-if="record.objectTypeKey !== 'project' && matchesFieldFilter('Проект')" class="border-b border-border/60 py-2">
-                  <div class="text-xs text-muted-foreground">Проект</div>
+                <div v-if="record.objectTypeKey !== 'project' && matchesFieldFilter(tr('Проект'))" class="border-b border-border/60 py-2">
+                  <div class="text-xs text-muted-foreground">{{ tr('Проект') }}</div>
                   <div class="mt-0.5 flex items-center gap-2">
                     <Button v-if="record.projectId != null" type="button" variant="link" size="sm" class="h-auto min-w-0 justify-start p-0 text-left text-sm font-normal" @click="openFromGraph(record.projectId)"><span class="truncate">{{ record.projectName ?? ('#' + record.projectId) }}</span></Button>
                     <span v-else class="text-muted-foreground">—</span>
@@ -4413,21 +4345,21 @@ watch(() => props.recordId, () => {
                       size="xs"
                       class="h-6 shrink-0 px-1.5 font-normal text-muted-foreground hover:text-foreground"
                       @click="activeTab = 'links'; projectPicking = true"
-                    >{{ record.projectId != null ? 'сменить' : 'указать' }}</Button>
+                    >{{ record.projectId != null ? tr('сменить') : tr('указать') }}</Button>
                   </div>
                 </div>
-                <div v-if="hasPriority && matchesFieldFilter('Приоритет')" class="border-b border-border/60 py-2">
-                  <div class="text-xs text-muted-foreground">Приоритет</div>
+                <div v-if="hasPriority && matchesFieldFilter(tr('Приоритет'))" class="border-b border-border/60 py-2">
+                  <div class="text-xs text-muted-foreground">{{ tr('Приоритет') }}</div>
                   <Select :model-value="priorityValue" @update:model-value="setPriority">
-                    <SelectTrigger class="mt-0.5 h-8 w-48" aria-label="Приоритет"><SelectValue placeholder="Без приоритета" /></SelectTrigger>
+                    <SelectTrigger class="mt-0.5 h-8 w-48" :aria-label="tr('Приоритет')"><SelectValue :placeholder="tr('Без приоритета')" /></SelectTrigger>
                     <SelectContent>
-                      <SelectItem value="none">Без приоритета</SelectItem>
+                      <SelectItem value="none">{{ tr('Без приоритета') }}</SelectItem>
                       <SelectItem v-for="(label, level) in PRIORITY_LABELS" :key="level" :value="String(level)">{{ label }}</SelectItem>
                     </SelectContent>
                   </Select>
                 </div>
-                <div v-if="record.parentId != null && matchesFieldFilter('Родитель')" class="border-b border-border/60 py-2">
-                  <div class="text-xs text-muted-foreground">Родитель</div>
+                <div v-if="record.parentId != null && matchesFieldFilter(tr('Родитель'))" class="border-b border-border/60 py-2">
+                  <div class="text-xs text-muted-foreground">{{ tr('Родитель') }}</div>
                   <Button type="button" variant="link" size="sm" class="mt-0.5 h-auto justify-start whitespace-normal p-0 text-left text-sm font-normal" @click="openFromGraph(record.parentId)">{{ record.parentTitle ?? ('#' + record.parentId) }}</Button>
                 </div>
               </div>
@@ -4439,29 +4371,29 @@ watch(() => props.recordId, () => {
                 организация, адрес и банк; каждый заполняет свои поля.
               -->
               <div v-if="isCounterparty && dadataOn" class="flex flex-col gap-2 rounded-lg border border-border p-3">
-                <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Заполнить из DaData</span>
-                <p class="text-xs text-muted-foreground">{{ partyFilling ? 'Получаем реквизиты…' : 'Выберите организацию: загрузим реквизиты, доступные email, телефоны и адрес. Уже заполненные значения сохранятся.' }}</p>
+                <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ tr('Заполнить из DaData') }}</span>
+                <p class="text-xs text-muted-foreground">{{ partyFilling ? tr('Получаем реквизиты…') : tr('Выберите организацию: загрузим реквизиты, доступные email, телефоны и адрес. Уже заполненные значения сохранятся.') }}</p>
                 <DadataSuggest
                   kind="party"
-                  label="Организация по названию или ИНН"
-                  placeholder="ООО «Ромашка» или 7707083893"
+                  :label="tr('Организация по названию или ИНН')"
+                  :placeholder="tr('ООО «Ромашка» или 7707083893')"
                   @pick="onPickParty"
                 />
                 <DadataSuggest
                   kind="address"
-                  label="Юридический адрес"
-                  placeholder="город, улица, дом"
+                  :label="tr('Юридический адрес')"
+                  :placeholder="tr('город, улица, дом')"
                   @pick="onPickAddress"
                 />
                 <DadataSuggest
                   kind="bank"
-                  label="Банк по БИК или названию"
-                  placeholder="044525225 или Сбербанк"
+                  :label="tr('Банк по БИК или названию')"
+                  :placeholder="tr('044525225 или Сбербанк')"
                   @pick="onPickBank"
                 />
               </div>
 
-              <Button v-if="isCounterparty && partySnapshot" type="button" variant="link" size="sm" class="h-auto justify-start p-0 text-left text-sm font-normal" @click="downloadPartyData">Скачать все сведения DaData</Button>
+              <Button v-if="isCounterparty && partySnapshot" type="button" variant="link" size="sm" class="h-auto justify-start p-0 text-left text-sm font-normal" @click="downloadPartyData">{{ tr('Скачать все сведения DaData') }}</Button>
 
               <!-- кастомные поля (редактируемые), фильтруются по названию -->
               <div class="flex flex-col gap-3">
@@ -4477,7 +4409,7 @@ watch(() => props.recordId, () => {
                       <Badge variant="secondary" class="font-normal tabular-nums">
                         {{ calcDisplay(f) }}
                       </Badge>
-                      <p class="mt-1 text-xs text-muted-foreground">вычисляется автоматически</p>
+                      <p class="mt-1 text-xs text-muted-foreground">{{ tr('вычисляется автоматически') }}</p>
                     </div>
                     <!-- checkbox -->
                     <div v-else-if="f.type === 'checkbox'" class="pt-1.5">
@@ -4536,7 +4468,7 @@ watch(() => props.recordId, () => {
                         :model-value="numberInputValue(fieldValue(f.key))"
                         @change="onFieldInputChange(f, $event)"
                       />
-                      <span v-if="f.type === 'money'" class="text-sm text-muted-foreground">₽</span>
+                      <span v-if="f.type === 'money'" class="text-sm text-muted-foreground">{{ defaultCurrencySymbol }}</span>
                     </div>
                     <!-- composite (адрес/валюта/телефон/email/ФИО): набор инпутов подполей -->
                     <div
@@ -4574,7 +4506,7 @@ watch(() => props.recordId, () => {
                       <span v-else class="text-sm text-muted-foreground">—</span>
                       <PersonPickMenu v-if="!isFieldReadOnly(f.key)" include-non-assignable :people="users" :title="f.name" @pick="(id) => saveField(f, id)">
                         <Button type="button" variant="ghost" size="xs" class="h-6 shrink-0 px-1.5 font-normal text-muted-foreground hover:text-foreground">
-                          {{ fieldValue(f.key) != null ? 'сменить' : 'выбрать' }}
+                          {{ fieldValue(f.key) != null ? tr('сменить') : tr('выбрать') }}
                         </Button>
                       </PersonPickMenu>
                       <Button
@@ -4584,7 +4516,7 @@ watch(() => props.recordId, () => {
                         size="xs"
                         class="h-6 shrink-0 px-1.5 font-normal text-muted-foreground hover:text-destructive"
                         @click="saveField(f, null)"
-                      >убрать</Button>
+                      >{{ tr('убрать') }}</Button>
                     </div>
                     <!-- Ссылка на контакт, задачу или проект — поиском по названию. -->
                     <RecordRefPicker
@@ -4608,9 +4540,7 @@ watch(() => props.recordId, () => {
                       v-if="isFieldPermissionReadOnly(f.key) && f.type !== 'calc'"
                       class="mt-1 text-xs text-muted-foreground"
                       data-test="field-readonly-hint"
-                    >
-                      Только чтение
-                    </p>
+                    > {{ tr('Только чтение') }} </p>
                     <p
                       v-if="fieldErrors[f.key]"
                       :id="`field-err-${f.key}`"
@@ -4621,7 +4551,7 @@ watch(() => props.recordId, () => {
                     </p>
                   </div>
                 </div>
-                <div v-if="!(meta?.fields ?? []).length" class="text-sm text-muted-foreground">Полей нет</div>
+                <div v-if="!(meta?.fields ?? []).length" class="text-sm text-muted-foreground">{{ tr('Полей нет') }}</div>
               </div>
             </TabsContent>
 
@@ -4632,10 +4562,9 @@ watch(() => props.recordId, () => {
                 <div class="flex flex-col gap-2">
                   <div class="flex items-center justify-between text-sm">
                     <span class="flex items-center gap-1.5 font-medium">
-                      <ListChecks class="size-4 text-muted-foreground" /> Чек-лист
-                    </span>
+                      <ListChecks class="size-4 text-muted-foreground" /> {{ tr('Чек-лист') }} </span>
                     <span class="text-muted-foreground tabular-nums">
-                      {{ checklistDone }} из {{ checklistTotal }}
+                      {{ checklistDone }} {{ tr('из') }} {{ checklistTotal }}
                     </span>
                   </div>
                   <HolidayProgress v-if="decorations" v-bind="decorations" :percent="checklistPercent" />
@@ -4658,7 +4587,7 @@ watch(() => props.recordId, () => {
                       :id="`checklist-edit-${i}`"
                       v-model="itemDraft"
                       class="h-7 min-w-0 flex-1 rounded-md border border-input bg-background px-2 text-sm"
-                      aria-label="Текст пункта"
+                      :aria-label="tr('Текст пункта')"
                       @keydown.enter.prevent="saveItemEdit(i)"
                       @keydown.esc.prevent="cancelItemEdit"
                       @blur="saveItemEdit(i)"
@@ -4670,7 +4599,7 @@ watch(() => props.recordId, () => {
                       size="sm"
                       class="h-auto min-w-0 flex-1 cursor-text justify-start whitespace-normal px-1 py-0.5 text-left text-sm font-normal hover:bg-transparent"
                       :class="item.done ? 'text-muted-foreground line-through' : ''"
-                      title="Щёлкните, чтобы исправить текст"
+                      :title="tr('Щёлкните, чтобы исправить текст')"
                       :disabled="checklistSaving"
                       @click="startItemEdit(i)"
                     >{{ item.text }}</Button>
@@ -4680,22 +4609,20 @@ watch(() => props.recordId, () => {
                       size="icon-xs"
                       class="size-6 shrink-0 text-muted-foreground opacity-0 transition motion-hover hover:text-destructive focus-visible:opacity-100 group-hover:opacity-100"
                       :disabled="checklistSaving"
-                      aria-label="Удалить пункт"
+                      :aria-label="tr('Удалить пункт')"
                       @click="removeChecklistItem(i)"
                     >
                       <X class="size-4" />
                     </Button>
                   </div>
-                  <div v-if="!checklistTotal" class="py-6 text-center text-sm text-muted-foreground">
-                    Пунктов пока нет
-                  </div>
+                  <div v-if="!checklistTotal" class="py-6 text-center text-sm text-muted-foreground"> {{ tr('Пунктов пока нет') }} </div>
                 </div>
 
                 <!-- добавление -->
                 <div class="flex items-center gap-2">
                   <Input
                     v-model="checklistDraft"
-                    placeholder="Новый пункт…"
+                    :placeholder="tr('Новый пункт…')"
                     class="h-9"
                     :disabled="checklistSaving"
                     @keyup.enter="addChecklistItem"
@@ -4708,8 +4635,7 @@ watch(() => props.recordId, () => {
                     :disabled="checklistSaving || !checklistDraft.trim()"
                     @click="addChecklistItem"
                   >
-                    <Plus class="size-4" /> Добавить
-                  </Button>
+                    <Plus class="size-4" /> {{ tr('Добавить') }} </Button>
                 </div>
               </div>
             </TabsContent>
@@ -4736,7 +4662,7 @@ watch(() => props.recordId, () => {
                      поля контрагента не было ни в карточке, ни в диалоге создания —
                      связь заводилась только импортом. -->
                 <div class="flex gap-3">
-                  <span class="w-28 shrink-0 text-muted-foreground">{{ record.objectTypeKey === 'contact' ? 'Работает у' : 'Контрагент' }}</span>
+                  <span class="w-28 shrink-0 text-muted-foreground">{{ record.objectTypeKey === 'contact' ? tr('Работает у') : tr('Контрагент') }}</span>
                   <div class="flex min-w-0 flex-1 flex-col gap-1">
                     <div class="flex items-center gap-2">
                       <Button v-if="record.counterpartyId != null" type="button" variant="link" size="sm" class="h-auto min-w-0 justify-start p-0 text-left text-sm font-normal" @click="openFromGraph(record.counterpartyId)"><span class="truncate">{{ record.counterpartyName || `#${record.counterpartyId}` }}</span></Button>
@@ -4747,7 +4673,7 @@ watch(() => props.recordId, () => {
                         size="xs"
                         class="h-6 shrink-0 px-1.5 font-normal text-muted-foreground hover:text-foreground"
                         @click="counterpartyPicking = !counterpartyPicking"
-                      >{{ record.counterpartyId != null ? 'сменить' : 'указать' }}</Button>
+                      >{{ record.counterpartyId != null ? tr('сменить') : tr('указать') }}</Button>
                       <Button
                         v-if="record.counterpartyId != null"
                         type="button"
@@ -4755,10 +4681,10 @@ watch(() => props.recordId, () => {
                         size="xs"
                         class="h-6 shrink-0 px-1.5 font-normal text-muted-foreground hover:text-destructive"
                         @click="setCounterparty(null)"
-                      >убрать</Button>
+                      >{{ tr('убрать') }}</Button>
                     </div>
                     <div v-if="counterpartyPicking" class="flex flex-col gap-1">
-                      <Input v-model="counterpartyQuery" class="h-8 text-xs" placeholder="Найти организацию или ИП…" />
+                      <Input v-model="counterpartyQuery" class="h-8 text-xs" :placeholder="tr('Найти организацию или ИП…')" />
                       <Button
                         v-for="hit in counterpartyHits" :key="hit.id"
                         type="button"
@@ -4771,7 +4697,7 @@ watch(() => props.recordId, () => {
                   </div>
                 </div>
                 <div v-if="record.objectTypeKey !== 'project'" class="flex gap-3">
-                  <span class="w-28 shrink-0 text-muted-foreground">Проект</span>
+                  <span class="w-28 shrink-0 text-muted-foreground">{{ tr('Проект') }}</span>
                   <div class="flex min-w-0 flex-1 flex-col gap-1">
                     <div class="flex items-center gap-2">
                       <Button v-if="record.projectId != null" type="button" variant="link" size="sm" class="h-auto min-w-0 justify-start p-0 text-left text-sm font-normal" @click="openFromGraph(record.projectId)"><span class="truncate">{{ record.projectName || `#${record.projectId}` }}</span></Button>
@@ -4782,7 +4708,7 @@ watch(() => props.recordId, () => {
                         size="xs"
                         class="h-6 shrink-0 px-1.5 font-normal text-muted-foreground hover:text-foreground"
                         @click="projectPicking = !projectPicking"
-                      >{{ record.projectId != null ? 'сменить' : 'указать' }}</Button>
+                      >{{ record.projectId != null ? tr('сменить') : tr('указать') }}</Button>
                       <Button
                         v-if="record.projectId != null"
                         type="button"
@@ -4790,10 +4716,10 @@ watch(() => props.recordId, () => {
                         size="xs"
                         class="h-6 shrink-0 px-1.5 font-normal text-muted-foreground hover:text-destructive"
                         @click="setProject(null)"
-                      >убрать</Button>
+                      >{{ tr('убрать') }}</Button>
                     </div>
                     <div v-if="projectPicking" class="flex flex-col gap-1">
-                      <Input v-model="projectQuery" class="h-8 text-xs" placeholder="Найти проект…" aria-label="Найти проект" />
+                      <Input v-model="projectQuery" class="h-8 text-xs" :placeholder="tr('Найти проект…')" :aria-label="tr('Найти проект')" />
                       <Button
                         v-for="hit in projectHits" :key="hit.id"
                         type="button"
@@ -4802,20 +4728,19 @@ watch(() => props.recordId, () => {
                         class="h-auto w-full justify-start rounded px-2 py-1 text-left font-normal"
                         @click="setProject(hit.id)"
                       ><span class="truncate">#{{ hit.id }} · {{ hit.title }}</span></Button>
-                      <p v-if="projectQuery.trim().length >= 2 && !projectHits.length" class="px-2 text-xs text-muted-foreground">Проектов не найдено</p>
+                      <p v-if="projectQuery.trim().length >= 2 && !projectHits.length" class="px-2 text-xs text-muted-foreground">{{ tr('Проектов не найдено') }}</p>
                     </div>
                   </div>
                 </div>
                 <div class="flex gap-3">
-                  <span class="w-28 shrink-0 text-muted-foreground">Родитель</span>
+                  <span class="w-28 shrink-0 text-muted-foreground">{{ tr('Родитель') }}</span>
                   <Button v-if="record.parentId != null" type="button" variant="link" size="sm" class="h-auto justify-start whitespace-normal p-0 text-left text-sm font-normal" @click="openFromGraph(record.parentId)">{{ record.parentTitle || `#${record.parentId}` }}</Button>
                   <span v-else>—</span>
                 </div>
               </div>
               <!-- Подзадачи: счета, акты и прочее, что заводят под договором -->
               <div v-if="children.length" ref="childrenList" tabindex="-1" class="mb-5 rounded focus-visible:focus-ring">
-                <p class="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                  Подзадачи · {{ children.length }}
+                <p class="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ tr('Подзадачи ·') }} {{ children.length }}
                 </p>
                 <p v-if="closedParentWarning" class="mb-1.5 rounded-md border border-status-warning-border bg-status-warning-bg px-2.5 py-1.5 text-xs text-status-warning-fg" role="note">
                   {{ closedParentWarning }}
@@ -4864,10 +4789,10 @@ watch(() => props.recordId, () => {
                    их завести (жучки №161, №193). -->
               <div v-if="typicalContract" class="mb-5 flex flex-wrap items-center gap-3 rounded-md border px-3 py-2">
                 <p class="mr-auto min-w-0 text-sm">
-                  <span class="font-medium">Типовой договор (NDA / партнёрский)</span>
-                  <span class="block text-xs text-muted-foreground">Контрагент проверяется по ЕГРЮЛ, договор получает номер в реестре{{ record.objectTypeKey === 'deal' ? ' и связывается с этой сделкой' : '' }}.</span>
+                  <span class="font-medium">{{ tr('Типовой договор (NDA / партнёрский)') }}</span>
+                  <span class="block text-xs text-muted-foreground">{{ tr('Контрагент проверяется по ЕГРЮЛ, договор получает номер в реестре') }}{{ record.objectTypeKey === 'deal' ? tr(' и связывается с этой сделкой') : '' }}.</span>
                 </p>
-                <Button type="button" size="sm" variant="outline" @click="openTypicalContract"><FileText class="size-4" />Создать договор</Button>
+                <Button type="button" size="sm" variant="outline" @click="openTypicalContract"><FileText class="size-4" />{{ tr('Создать договор') }}</Button>
                 <ContractCreateDialog
                   v-if="typicalContractUsed"
                   :key="`typical-${record.id}`"
@@ -4899,15 +4824,9 @@ watch(() => props.recordId, () => {
                   <span class="mx-auto mb-3 grid size-14 place-items-center rounded-2xl bg-muted text-muted-foreground">
                     <FileText class="size-7" />
                   </span>
-                  <p class="text-sm font-medium text-foreground">Для типа «{{ record.objectTypeName }}» шаблонов документов нет</p>
+                  <p class="text-sm font-medium text-foreground">{{ tr('Для типа «') }}{{ record.objectTypeName }}{{ tr('» шаблонов документов нет') }}</p>
                   <!-- Жучок №202: раздел шаблонов один, у него две части; счёт — из 1С, а не по шаблону. -->
-                  <p class="mt-2 text-xs text-muted-foreground">
-                    Шаблоны заводит администратор в «Настройки → Шаблоны документов»: договор
-                    из файла Word с номером, датой и сверкой экземпляра клиента (шаблон договора
-                    подходит и сделкам) — в части «Договоры Word»; КП, акт, письмо по полям
-                    записи — в части «Печатные формы». Счёт на оплату выставляется в 1С и
-                    появляется в ERP после загрузки.
-                  </p>
+                  <p class="mt-2 text-xs text-muted-foreground"> {{ tr('Шаблоны заводит администратор в «Настройки → Шаблоны документов»: договор из файла Word с номером, датой и сверкой экземпляра клиента (шаблон договора подходит и сделкам) — в части «Договоры Word»; КП, акт, письмо по полям записи — в части «Печатные формы». Счёт на оплату выставляется в 1С и появляется в ERP после загрузки.') }} </p>
                 </div>
               </div>
             </TabsContent>
@@ -4942,10 +4861,8 @@ watch(() => props.recordId, () => {
             <TabsContent v-if="showCounterpartySummary" value="collections" class="min-h-0 flex-1 overflow-y-auto px-5 py-4" data-test="crm-collections-tab">
               <div class="space-y-3">
                 <div>
-                  <h3 class="text-sm font-semibold text-foreground">Взыскание и списание задолженности</h3>
-                  <p class="mt-0.5 text-xs text-muted-foreground">
-                    Контроль просроченных счетов, перевод этапов взыскания и подготовка писем клиенту прямо из CRM.
-                  </p>
+                  <h3 class="text-sm font-semibold text-foreground">{{ tr('Взыскание и списание задолженности') }}</h3>
+                  <p class="mt-0.5 text-xs text-muted-foreground"> {{ tr('Контроль просроченных счетов, перевод этапов взыскания и подготовка писем клиенту прямо из CRM.') }} </p>
                 </div>
                 <CollectionPanel
                   v-if="isLinkTarget"
@@ -4957,16 +4874,14 @@ watch(() => props.recordId, () => {
                   @open-record="openFromGraph"
                 />
                 <template v-else-if="isCounterparty">
-                  <p v-if="counterpartyCollectionLoading" role="status" class="text-xs text-muted-foreground">Загружаем сделки и договоры контрагента…</p>
+                  <p v-if="counterpartyCollectionLoading" role="status" class="text-xs text-muted-foreground">{{ tr('Загружаем сделки и договоры контрагента…') }}</p>
                   <Banner v-else-if="counterpartyCollectionError" tone="danger">
                     {{ counterpartyCollectionError }}
                     <template #actions>
-                      <Button type="button" variant="outline" size="xs" @click="loadCounterpartyCollectionCases">Повторить</Button>
+                      <Button type="button" variant="outline" size="xs" @click="loadCounterpartyCollectionCases">{{ tr('Повторить') }}</Button>
                     </template>
                   </Banner>
-                  <p v-else-if="!counterpartyCollectionCases.length" class="rounded-lg border border-dashed border-border px-4 py-6 text-center text-xs text-muted-foreground">
-                    У этого контрагента пока нет сделок или договоров для взыскания.
-                  </p>
+                  <p v-else-if="!counterpartyCollectionCases.length" class="rounded-lg border border-dashed border-border px-4 py-6 text-center text-xs text-muted-foreground"> {{ tr('У этого контрагента пока нет сделок или договоров для взыскания.') }} </p>
                   <div v-else class="space-y-4">
                     <div
                       v-for="item in counterpartyCollectionCases"
@@ -4981,7 +4896,7 @@ watch(() => props.recordId, () => {
                           class="h-auto min-w-0 justify-start p-0 text-left text-sm"
                           @click="openFromGraph(item.id)"
                         >
-                          <span class="truncate">{{ item.objectTypeKey === 'deal' ? 'Сделка' : 'Договор' }} #{{ item.id }} · {{ item.title }}</span>
+                          <span class="truncate">{{ item.objectTypeKey === 'deal' ? tr('Сделка') : tr('Договор') }} #{{ item.id }} · {{ item.title }}</span>
                         </Button>
                         <span v-if="item.statusName" class="text-xs text-muted-foreground">{{ item.statusName }}</span>
                       </div>
@@ -5002,14 +4917,14 @@ watch(() => props.recordId, () => {
             <!-- Общение договора и сделки -->
             <TabsContent v-if="isLinkTarget" value="talk" class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
               <p v-if="talkError" class="mb-3 text-sm text-destructive" role="alert">{{ talkError }}</p>
-              <p v-else-if="!talkFeed" class="py-8 text-center text-sm text-muted-foreground">Загружаем общение…</p>
+              <p v-else-if="!talkFeed" class="py-8 text-center text-sm text-muted-foreground">{{ tr('Загружаем общение…') }}</p>
               <ContactFeed v-if="talkFeed" record-feed :contact-id="record.id" :history="talkFeed" @open-mail="emit('open-mail', $event)" @open-record="openFromGraph" />
             </TabsContent>
 
             <!-- История (только contact) -->
             <TabsContent v-if="isContact" value="history" class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
               <div v-if="isCounterparty && employees.length" class="mb-4 rounded-lg border p-3">
-                <p class="mb-2 font-medium">Контакты организации</p>
+                <p class="mb-2 font-medium">{{ tr('Контакты организации') }}</p>
                 <Button v-for="person in employees" :key="person.id" type="button" variant="link" size="sm" class="flex h-auto justify-start whitespace-normal px-0 py-1 text-left text-sm font-normal" @click="openFromGraph(person.id)">{{ person.title }}</Button>
               </div>
               <ContactFeed :contact-id="record.id" :history="history" @open-mail="emit('open-mail', $event)" @open-record="openFromGraph" />
@@ -5034,10 +4949,10 @@ watch(() => props.recordId, () => {
           v-show="activeTab === 'fields'"
           role="separator"
           aria-orientation="vertical"
-          aria-label="Ширина панели свойств"
+          :aria-label="tr('Ширина панели свойств')"
           :aria-valuenow="propsPanel.width.value"
           tabindex="0"
-          title="Потяните, чтобы изменить ширину; двойной щелчок — как было"
+          :title="tr('Потяните, чтобы изменить ширину; двойной щелчок — как было')"
           class="relative z-10 -mx-1 hidden w-2 shrink-0 cursor-col-resize transition-colors motion-hover hover:bg-primary/25 focus-visible:bg-primary/30 focus-visible:outline-none md:block"
           @pointerdown="propsPanel.startResize"
           @dblclick="propsPanel.reset"
@@ -5046,9 +4961,9 @@ watch(() => props.recordId, () => {
         <aside v-show="activeTab === 'fields'" class="flex w-full shrink-0 flex-col gap-3.5 overflow-y-auto border-t px-5 pb-5 pt-3 text-sm max-md:max-h-[45%] md:w-[var(--props-w)] md:border-l md:border-t-0 md:pt-2" :style="{ '--props-w': `${propsPanel.width.value}px` }">
           <!-- статус -->
           <div class="flex flex-col gap-1.5">
-            <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Статус</span>
+            <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ tr('Статус') }}</span>
             <Select :model-value="record.statusKey ?? undefined" :disabled="!mayChange" @update:model-value="changeStatus">
-              <SelectTrigger class="h-9" aria-label="Статус записи" :title="mayChange ? undefined : (readOnlyReason ?? undefined)"><SelectValue placeholder="—" /></SelectTrigger>
+              <SelectTrigger class="h-9" :aria-label="tr('Статус записи')" :title="mayChange ? undefined : (readOnlyReason ?? undefined)"><SelectValue placeholder="—" /></SelectTrigger>
               <SelectContent>
                 <!-- Архивные статусы из Planfix («Устаревший процесс», «Актуальная статья») не
                      предлагаем, текущий остаётся (жучок №116, п. 4).
@@ -5061,7 +4976,7 @@ watch(() => props.recordId, () => {
                   :data-transition-disabled="!statusTransitionCheck(s.key).allowed ? 'true' : undefined"
                 >
                   <span>{{ s.name }}</span>
-                  <span v-if="!statusTransitionCheck(s.key).allowed" class="ml-1.5 text-xs text-muted-foreground">(недоступен)</span>
+                  <span v-if="!statusTransitionCheck(s.key).allowed" class="ml-1.5 text-xs text-muted-foreground">{{ tr('(недоступен)') }}</span>
                 </SelectItem>
               </SelectContent>
             </Select>
@@ -5070,8 +4985,7 @@ watch(() => props.recordId, () => {
           <!-- почтовый адрес записи -->
           <div v-if="inboxAddress" class="flex flex-col gap-1.5">
             <span class="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-              <AtSign class="size-3.5" /> Почтовый адрес записи
-            </span>
+              <AtSign class="size-3.5" /> {{ tr('Почтовый адрес записи') }} </span>
             <div class="flex items-center gap-1.5 rounded-md border border-input bg-muted/40 px-2 py-1.5">
               <code class="min-w-0 flex-1 select-all break-all font-mono text-xs leading-snug text-foreground">{{ inboxAddress }}</code>
               <Button
@@ -5079,19 +4993,17 @@ watch(() => props.recordId, () => {
                 variant="ghost"
                 size="icon-xs"
                 class="shrink-0 text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Скопировать адрес"
-                aria-label="Скопировать адрес"
+                :title="tr('Скопировать адрес')"
+                :aria-label="tr('Скопировать адрес')"
                 @click="copyInboxAddress"
               ><Copy class="size-3.5" /></Button>
             </div>
-            <p class="text-xs leading-snug text-muted-foreground">
-              Письма на этот адрес попадут в ленту записи.
-            </p>
+            <p class="text-xs leading-snug text-muted-foreground"> {{ tr('Письма на этот адрес попадут в ленту записи.') }} </p>
           </div>
 
           <!-- исполнители -->
           <div class="flex flex-col gap-1.5">
-            <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Исполнители</span>
+            <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ tr('Исполнители') }}</span>
             <div class="flex flex-wrap items-center gap-1.5">
               <span
                 v-for="a in assigneesMain" :key="a.id"
@@ -5108,29 +5020,29 @@ watch(() => props.recordId, () => {
                   variant="ghost"
                   size="icon-xs"
                   class="size-4 rounded-full p-0 opacity-60 hover:bg-transparent hover:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3"
-                  :title="`Убрать исполнителя: ${a.name}`"
-                  :aria-label="`Убрать исполнителя: ${a.name}`"
+                  :title="tr('Убрать исполнителя: {v0}', { v0: a.name })"
+                  :aria-label="tr('Убрать исполнителя: {v0}', { v0: a.name })"
                   @click="removeAssignee(a.id)"
                 >
                   <X class="size-3" />
                 </Button>
               </span>
-              <PersonPickMenu v-if="mayAddMembers" :people="users" :exclude="assigneesMain.map((a) => a.id)" title="Добавить исполнителя" @pick="addAssignee">
+              <PersonPickMenu v-if="mayAddMembers" :people="users" :exclude="assigneesMain.map((a) => a.id)" :title="tr('Добавить исполнителя')" @pick="addAssignee">
                 <Button
                   type="button"
                   variant="outline"
                   size="xs"
                   class="h-6 gap-1 rounded-full border-dashed px-2 font-normal text-muted-foreground shadow-none hover:border-primary hover:text-primary [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                  title="Добавить исполнителя"
-                  aria-label="Добавить исполнителя"
-                ><Plus class="size-3.5" /> исполнитель</Button>
+                  :title="tr('Добавить исполнителя')"
+                  :aria-label="tr('Добавить исполнителя')"
+                ><Plus class="size-3.5" /> {{ tr('исполнитель') }}</Button>
               </PersonPickMenu>
             </div>
           </div>
 
           <!-- наблюдатели (жучок №113): видят и получают уведомления, но не меняют -->
           <div class="flex flex-col gap-1.5">
-            <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground" :title="OBSERVER_HINT">Наблюдатели</span>
+            <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground" :title="OBSERVER_HINT">{{ tr('Наблюдатели') }}</span>
             <div class="flex flex-wrap items-center gap-1.5">
               <span
                 v-for="a in observers" :key="a.id"
@@ -5144,22 +5056,22 @@ watch(() => props.recordId, () => {
                   variant="ghost"
                   size="icon-xs"
                   class="size-4 rounded-full p-0 opacity-60 hover:bg-transparent hover:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3"
-                  :title="`Убрать наблюдателя: ${a.name}`"
-                  :aria-label="`Убрать наблюдателя: ${a.name}`"
+                  :title="tr('Убрать наблюдателя: {v0}', { v0: a.name })"
+                  :aria-label="tr('Убрать наблюдателя: {v0}', { v0: a.name })"
                   @click="removeObserver(a.id)"
                 >
                   <X class="size-3" />
                 </Button>
               </span>
-              <PersonPickMenu v-if="mayAddMembers" include-non-assignable :people="users" :exclude="observerPickExclude" title="Добавить наблюдателя" @pick="addObserver">
+              <PersonPickMenu v-if="mayAddMembers" include-non-assignable :people="users" :exclude="observerPickExclude" :title="tr('Добавить наблюдателя')" @pick="addObserver">
                 <Button
                   type="button"
                   variant="outline"
                   size="xs"
                   class="h-6 gap-1 rounded-full border-dashed px-2 font-normal text-muted-foreground shadow-none hover:border-primary hover:text-primary [&_svg:not(.v5b-glass-icon)]:size-3.5"
                   :title="OBSERVER_HINT"
-                  aria-label="Добавить наблюдателя"
-                ><Plus class="size-3.5" /> наблюдатель</Button>
+                  :aria-label="tr('Добавить наблюдателя')"
+                ><Plus class="size-3.5" /> {{ tr('наблюдатель') }}</Button>
               </PersonPickMenu>
             </div>
             <p class="text-xs leading-snug text-muted-foreground">{{ OBSERVER_HINT }}</p>
@@ -5167,7 +5079,7 @@ watch(() => props.recordId, () => {
 
           <!-- срок -->
           <div class="flex flex-col gap-1.5">
-            <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Срок</span>
+            <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ tr('Срок') }}</span>
             <input
               type="date"
               class="h-9 rounded-md border border-input bg-transparent px-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-ring"
@@ -5179,7 +5091,7 @@ watch(() => props.recordId, () => {
 
           <!-- старт -->
           <div class="flex flex-col gap-1.5">
-            <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Старт</span>
+            <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ tr('Старт') }}</span>
             <input
               type="date"
               class="h-9 rounded-md border border-input bg-transparent px-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-ring"
@@ -5191,7 +5103,7 @@ watch(() => props.recordId, () => {
 
           <!-- напоминание по времени -->
           <div class="flex flex-col gap-1.5">
-            <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Напоминание</span>
+            <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ tr('Напоминание') }}</span>
             <div class="flex items-center gap-1.5">
               <input
                 type="datetime-local"
@@ -5205,8 +5117,8 @@ watch(() => props.recordId, () => {
                 variant="outline"
                 size="icon"
                 class="size-9 shrink-0 text-muted-foreground shadow-none hover:border-destructive hover:text-destructive"
-                title="Убрать напоминание"
-                aria-label="Убрать напоминание"
+                :title="tr('Убрать напоминание')"
+                :aria-label="tr('Убрать напоминание')"
                 @click="clearReminder"
               ><X class="size-4" /></Button>
             </div>
@@ -5214,16 +5126,16 @@ watch(() => props.recordId, () => {
 
           <!-- повтор (только для задач) -->
           <div v-if="isTask" class="flex flex-col gap-1.5">
-            <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">Повтор</span>
+            <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ tr('Повтор') }}</span>
             <TaskRecurrenceEditor :key="record.id" :record-id="record.id" :value="record.data?.recurrence" :disabled="!mayEdit" @saved="applyRecord" />
           </div>
 
           <!-- read-only -->
           <div class="flex flex-col gap-2 border-t pt-4 text-xs text-muted-foreground">
-            <div class="flex justify-between"><span>Затрачено</span><span class="text-foreground">{{ formatMinutes(timeSummary?.totalMinutes ?? 0) }}</span></div>
-            <div class="flex justify-between"><span>Команда</span><span class="text-foreground">{{ record.teamName || '—' }}</span></div>
-            <div class="flex justify-between"><span>Создано</span><span class="text-foreground">{{ formatDate(record.createdAt) }}</span></div>
-            <div class="flex justify-between"><span>Обновлено</span><span class="text-foreground">{{ formatDate(record.updatedAt) }}</span></div>
+            <div class="flex justify-between"><span>{{ tr('Затрачено') }}</span><span class="text-foreground">{{ formatMinutes(timeSummary?.totalMinutes ?? 0) }}</span></div>
+            <div class="flex justify-between"><span>{{ tr('Команда') }}</span><span class="text-foreground">{{ record.teamName || '—' }}</span></div>
+            <div class="flex justify-between"><span>{{ tr('Создано') }}</span><span class="text-foreground">{{ formatDate(record.createdAt) }}</span></div>
+            <div class="flex justify-between"><span>{{ tr('Обновлено') }}</span><span class="text-foreground">{{ formatDate(record.updatedAt) }}</span></div>
           </div>
         </aside>
         </div>

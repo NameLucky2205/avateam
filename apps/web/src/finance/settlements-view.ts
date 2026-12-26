@@ -1,9 +1,10 @@
 // Подписи вкладок «Долги» и «Календарь»: даты — ГГГГ-ММ-ДД, как в API.
 // Чистые функции — проверяются тестами без браузера.
 import type { DebtGroup, DebtSide } from '../api';
+import { i18n, t } from '@/i18n';
 
 /** Колонки давности — как AGE_LIMITS сервера: 30, 90, 365 дней. */
-export const AGE_LABELS = ['до 30 дней', '31–90 дней', '91–365 дней', 'старше года'] as const;
+export const AGE_LABELS = [i18n('до 30 дней'), i18n('31–90 дней'), i18n('91–365 дней'), i18n('старше года')] as const;
 const AGE_LIMITS = [30, 90, 365];
 
 /** Колонка давности по числу дней — та же, что считает сервер. */
@@ -14,21 +15,21 @@ export function ageColumn(days: number): number {
 
 const GROUPS: Record<DebtSide, Record<DebtGroup, { title: string; hint: string }>> = {
   receivable: {
-    customers: { title: 'Покупатели', hint: 'Акты и накладные, которые покупатель ещё не оплатил' },
-    suppliers: { title: 'Авансы поставщикам', hint: 'Мы заплатили, а акта или накладной от поставщика ещё нет' },
-    other: { title: 'Прочие', hint: 'Расчёты с прочими контрагентами: займы, возвраты, депозиты' },
+    customers: { title: i18n('Покупатели'), hint: i18n('Акты и накладные, которые покупатель ещё не оплатил') },
+    suppliers: { title: i18n('Авансы поставщикам'), hint: i18n('Мы заплатили, а акта или накладной от поставщика ещё нет') },
+    other: { title: i18n('Прочие'), hint: i18n('Расчёты с прочими контрагентами: займы, возвраты, депозиты') },
   },
   payable: {
-    suppliers: { title: 'Поставщики', hint: 'Акты и накладные поставщиков, которые мы ещё не оплатили' },
-    customers: { title: 'Авансы покупателей', hint: 'Покупатель заплатил, а акта или накладной ему ещё нет' },
-    other: { title: 'Прочие', hint: 'Расчёты с прочими контрагентами: займы, возвраты, депозиты' },
+    suppliers: { title: i18n('Поставщики'), hint: i18n('Акты и накладные поставщиков, которые мы ещё не оплатили') },
+    customers: { title: i18n('Авансы покупателей'), hint: i18n('Покупатель заплатил, а акта или накладной ему ещё нет') },
+    other: { title: i18n('Прочие'), hint: i18n('Расчёты с прочими контрагентами: займы, возвраты, депозиты') },
   },
 };
 export const GROUP_ORDER: Record<DebtSide, DebtGroup[]> = {
   receivable: ['customers', 'suppliers', 'other'], payable: ['suppliers', 'customers', 'other'],
 };
-export const groupTitle = (side: DebtSide, group: DebtGroup): string => GROUPS[side][group].title;
-export const groupHint = (side: DebtSide, group: DebtGroup): string => GROUPS[side][group].hint;
+export const groupTitle = (side: DebtSide, group: DebtGroup): string => t(GROUPS[side][group].title);
+export const groupHint = (side: DebtSide, group: DebtGroup): string => t(GROUPS[side][group].hint);
 
 /** «29.10.2026». */
 export function dayLabel(day: string): string {
@@ -44,8 +45,8 @@ export function weekLabel(from: string, to: string): string {
 
 /** «просрочен 28 дн.», «сегодня», «через 5 дн.». */
 export function dueHint(overdueDays: number): string {
-  if (overdueDays > 0) return `просрочен ${overdueDays} дн.`;
-  return overdueDays === 0 ? 'сегодня' : `через ${-overdueDays} дн.`;
+  if (overdueDays > 0) return t('просрочен {v0} дн.', { v0: overdueDays });
+  return overdueDays === 0 ? t('сегодня') : t('через {v0} дн.', { v0: -overdueDays });
 }
 
 /** Доля старше года, в процентах; 0 — долга нет. */

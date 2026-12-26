@@ -9,6 +9,7 @@ import { openPromptDialog } from '@/lib/confirm-dialog';
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref } from 'vue';
 import { req } from '../http';
 import { currentUser } from '@/auth';
+import { hasCapability } from '@/edition';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Badge, type BadgeVariants } from '@/components/ui/badge';
@@ -31,6 +32,7 @@ import UserForm from './UserForm.vue';
 import UserAvatar from '../profile/UserAvatar.vue';
 import BugConsole from './BugConsole.vue';
 import { activityDate, presenceText, PRESENCE_HINT, type UserPresence } from './activity-types';
+import { t as tr, intlLocale } from '@/i18n';
 const UserActivityDialog = defineAsyncComponent(() => import('./UserActivityDialog.vue'));
 const emit = defineEmits<{ openRecord: [id: number] }>();
 const activityUser = ref<AdminUser | null>(null);
@@ -39,13 +41,14 @@ const presenceError = ref('');
 let presenceTimer: ReturnType<typeof setInterval> | undefined;
 let presenceBusy = false;
 async function loadPresence() {
+  if (!hasCapability('security.activity_audit')) return;
   if (presenceBusy || document.visibilityState !== 'visible') return;
   presenceBusy = true;
   try {
     const rows = await req<UserPresence[]>('/api/admin/users/presence');
     presence.value = Object.fromEntries(rows.map(row => [row.userId, row]));
     presenceError.value = '';
-  } catch { presence.value = {}; presenceError.value = 'Не удалось обновить присутствие. Повторим автоматически.'; }
+  } catch { presence.value = {}; presenceError.value = tr('Не удалось обновить присутствие. Повторим автоматически.'); }
   finally { presenceBusy = false; }
 }
 function resumePresence() { void loadPresence(); }
@@ -56,9 +59,9 @@ type AdminTab = 'users' | 'requests' | 'bugs' | 'mailboxes';
 const MIN_PASSWORD = 10;
 
 const ROLE_LABEL: Readonly<Record<Role, string>> = {
-  owner: 'Владелец',
-  admin: 'Администратор',
-  member: 'Участник',
+  owner: tr('Владелец'),
+  admin: tr('Администратор'),
+  member: tr('Участник'),
 };
 const ROLE_VARIANT: Readonly<Record<Role, BadgeVariants['variant']>> = {
   owner: 'default',
@@ -84,24 +87,24 @@ const formUserId = ref<number | null | undefined>(undefined);
 const pendingId = ref<number | null>(null);
 
 const tabs: readonly { key: AdminTab; label: string; icon: typeof Users }[] = [
-  { key: 'users', label: 'Пользователи', icon: Users },
-  { key: 'requests', label: 'Заявки', icon: UserPlus },
-  { key: 'bugs', label: 'Баги', icon: Bug },
-  { key: 'mailboxes', label: 'Почтовые ящики', icon: Mail },
+  { key: 'users', label: tr('Пользователи'), icon: Users },
+  { key: 'requests', label: tr('Заявки'), icon: UserPlus },
+  { key: 'bugs', label: tr('Баги'), icon: Bug },
+  { key: 'mailboxes', label: tr('Почтовые ящики'), icon: Mail },
 ];
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : tr('Непредвиденная ошибка');
 }
 
 /** Отбор по типу учётки: люди и программы вперемешку плохо читаются. */
 const kindFilter = ref<'all' | 'staff' | 'client' | 'agent'>('all');
 
 const KIND_TABS = [
-  { value: 'all', label: 'Все' },
-  { value: 'staff', label: 'Сотрудники' },
-  { value: 'agent', label: 'Агенты' },
-  { value: 'client', label: 'Клиенты' },
+  { value: 'all', label: tr('Все') },
+  { value: 'staff', label: tr('Сотрудники') },
+  { value: 'agent', label: tr('Агенты') },
+  { value: 'client', label: tr('Клиенты') },
 ] as const;
 
 /** Сколько учёток каждого типа — счётчик рядом с вкладкой. */
@@ -215,7 +218,7 @@ async function approveRequest(r: SignupRequest): Promise<void> {
       method: 'POST',
       body: JSON.stringify({ role, kind }),
     });
-    toast.success(`Доступ для «${r.login}» выдан`);
+    toast.success(tr('Доступ для «{v0}» выдан', { v0: r.login }));
     await Promise.all([loadRequests(), loadUsers()]);
   } catch (e) {
     toast.error(message(e));
@@ -226,10 +229,10 @@ async function approveRequest(r: SignupRequest): Promise<void> {
 
 async function rejectRequest(r: SignupRequest): Promise<void> {
   const reason = await openPromptDialog({
-    title: `Отклонить заявку «${r.login}»?`,
-    message: 'Укажите причину отклонения (необязательно):',
-    placeholder: 'Причина…',
-    confirmLabel: 'Отклонить',
+    title: tr('Отклонить заявку «{v0}»?', { v0: r.login }),
+    message: tr('Укажите причину отклонения (необязательно):'),
+    placeholder: tr('Причина…'),
+    confirmLabel: tr('Отклонить'),
   });
   if (reason == null) return;
   pendingId.value = r.id;
@@ -238,7 +241,7 @@ async function rejectRequest(r: SignupRequest): Promise<void> {
       method: 'POST',
       body: JSON.stringify(reason.trim() ? { reason: reason.trim() } : {}),
     });
-    toast.success(`Заявка «${r.login}» отклонена`);
+    toast.success(tr('Заявка «{v0}» отклонена', { v0: r.login }));
     await loadRequests();
   } catch (e) {
     toast.error(message(e));
@@ -249,7 +252,7 @@ async function rejectRequest(r: SignupRequest): Promise<void> {
 
 /** «12.08.2026 17:40» — админу важно видеть, сколько заявка ждёт. */
 function requestDate(iso: string): string {
-  return new Date(iso).toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
+  return new Date(iso).toLocaleString(intlLocale(), { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' });
 }
 
 function openCreate(): void {
@@ -307,7 +310,7 @@ async function submitPassword(): Promise<void> {
   const pwd = newPassword.value;
   if (!u) return;
   if (pwd.length < MIN_PASSWORD) {
-    toast.error(`Пароль должен содержать минимум ${MIN_PASSWORD} символов`);
+    toast.error(tr('Пароль должен содержать минимум {v0} символов', { v0: MIN_PASSWORD }));
     return;
   }
   pendingId.value = u.id;
@@ -316,7 +319,7 @@ async function submitPassword(): Promise<void> {
       method: 'POST',
       body: JSON.stringify({ password: pwd }),
     });
-    toast.success(`Пароль для «${u.login}» обновлён`);
+    toast.success(tr('Пароль для «{v0}» обновлён', { v0: u.login }));
     passwordFor.value = null;
     newPassword.value = '';
   } catch (e) {
@@ -330,10 +333,10 @@ async function createMailbox(u: AdminUser): Promise<void> {
   // Логин-почта давала «a@b.c@avateam.ru» (жучок №234): тогда предлагаем user<id>@.
   const suggested = suggestMailbox(u.login, 'avateam.ru') || `user${u.id}@avateam.ru`;
   const address = await openPromptDialog({
-    title: `Почтовый ящик для «${u.login}»`,
-    message: 'Введите адрес почтового ящика:',
+    title: tr('Почтовый ящик для «{v0}»', { v0: u.login }),
+    message: tr('Введите адрес почтового ящика:'),
     defaultValue: suggested,
-    confirmLabel: 'Создать',
+    confirmLabel: tr('Создать'),
   });
   if (address == null) return;
   const trimmed = address.trim();
@@ -343,7 +346,7 @@ async function createMailbox(u: AdminUser): Promise<void> {
       method: 'POST',
       body: JSON.stringify(trimmed ? { address: trimmed } : {}),
     });
-    toast.success(`Почтовый ящик для «${u.login}» заведён`);
+    toast.success(tr('Почтовый ящик для «{v0}» заведён', { v0: u.login }));
     await Promise.all([loadUsers(), loadMailboxes()]);
   } catch (e) {
     toast.error(message(e));
@@ -353,9 +356,9 @@ async function createMailbox(u: AdminUser): Promise<void> {
 }
 
 function statusLabel(status: string): string {
-  if (status === 'active') return 'Разрешён';
-  if (status === 'disabled') return 'Деактивирован';
-  if (status === 'blocked') return 'Заблокирован';
+  if (status === 'active') return tr('Разрешён');
+  if (status === 'disabled') return tr('Деактивирован');
+  if (status === 'blocked') return tr('Заблокирован');
   return status;
 }
 
@@ -363,13 +366,13 @@ async function toggleUserStatus(u: AdminUser): Promise<void> {
   const isActive = u.status === 'active';
   if (isActive) {
     const confirmed = await confirmAction(
-      `Отключить доступ для «${u.login}»?`,
+      tr('Отключить доступ для «{v0}»?', { v0: u.login }),
       {
-        effect: 'Пользователь больше не сможет войти в систему, а активные сессии перестанут работать.',
-        scope: 'Только выбранная учётная запись. Все созданные записи, комментарии и история сохранятся.',
-        undo: 'Доступ можно вернуть в любой момент кнопкой «Разблокировать» в списке или карточке пользователя.',
+        effect: tr('Пользователь больше не сможет войти в систему, а активные сессии перестанут работать.'),
+        scope: tr('Только выбранная учётная запись. Все созданные записи, комментарии и история сохранятся.'),
+        undo: tr('Доступ можно вернуть в любой момент кнопкой «Разблокировать» в списке или карточке пользователя.'),
       },
-      { confirmLabel: 'Деактивировать', destructive: true },
+      { confirmLabel: tr('Деактивировать'), destructive: true },
     );
     if (!confirmed) return;
   }
@@ -380,7 +383,7 @@ async function toggleUserStatus(u: AdminUser): Promise<void> {
       method: 'PATCH',
       body: JSON.stringify({ status: nextStatus }),
     });
-    toast.success(isActive ? `Пользователь «${u.login}» деактивирован` : `Доступ для «${u.login}» восстановлен`);
+    toast.success(isActive ? tr('Пользователь «{v0}» деактивирован', { v0: u.login }) : tr('Доступ для «{v0}» восстановлен', { v0: u.login }));
     await loadUsers();
   } catch (e) {
     toast.error(message(e));
@@ -390,11 +393,11 @@ async function toggleUserStatus(u: AdminUser): Promise<void> {
 }
 
 async function removeUser(u: AdminUser): Promise<void> {
-  if (!(await confirmAction(`Удалить пользователя «${u.login}»?`, {'effect': 'Учётная запись будет удалена.', 'scope': 'Выбранный пользователь; при наличии записей, действий или назначений удаление запрещено.', 'undo': 'Восстановления нет. Для временного запрета входа деактивируйте пользователя.'}))) return;
+  if (!(await confirmAction(tr('Удалить пользователя «{v0}»?', { v0: u.login }), {'effect': tr('Учётная запись будет удалена.'), 'scope': tr('Выбранный пользователь; при наличии записей, действий или назначений удаление запрещено.'), 'undo': tr('Восстановления нет. Для временного запрета входа деактивируйте пользователя.')}))) return;
   pendingId.value = u.id;
   try {
     await req<{ ok: boolean }>(`/api/admin/users/${u.id}`, { method: 'DELETE' });
-    toast.success(`Пользователь «${u.login}» удалён`);
+    toast.success(tr('Пользователь «{v0}» удалён', { v0: u.login }));
     await Promise.all([loadUsers(), loadMailboxes()]);
   } catch (e) {
     toast.error(message(e));
@@ -421,14 +424,14 @@ onUnmounted(() => { clearInterval(presenceTimer); document.removeEventListener('
           <ShieldCheck class="size-5" />
         </span>
         <div>
-          <h1 class="text-xl font-semibold text-foreground">Администрирование платформы</h1>
-          <p class="text-sm text-muted-foreground">Пользователи, доступы и почтовые ящики</p>
+          <h1 class="text-xl font-semibold text-foreground">{{ tr('Администрирование платформы') }}</h1>
+          <p class="text-sm text-muted-foreground">{{ tr('Пользователи, доступы и почтовые ящики') }}</p>
         </div>
       </div>
     </header>
 
     <!-- Вкладки -->
-    <nav aria-label="Разделы администрирования" class="flex flex-wrap items-center gap-1.5">
+    <nav :aria-label="tr('Разделы администрирования')" class="flex flex-wrap items-center gap-1.5">
       <Button
         v-for="t in tabs"
         :key="t.key"
@@ -457,48 +460,46 @@ onUnmounted(() => { clearInterval(presenceTimer); document.removeEventListener('
 
     <!-- ── Вкладка «Пользователи» ── -->
     <template v-else-if="tab === 'users'">
-      <Toolbar variant="plain" aria-label="Фильтры пользователей" class="justify-between gap-3">
+      <Toolbar variant="plain" :aria-label="tr('Фильтры пользователей')" class="justify-between gap-3">
         <SegmentedControl
           v-model="kindFilter"
           :options="kindOptions"
           mode="radio"
           size="default"
-          aria-label="Тип учётной записи"
+          :aria-label="tr('Тип учётной записи')"
         />
         <div class="relative w-full max-w-xs">
           <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input v-model="search" placeholder="Поиск по логину, имени, email…" class="pl-8" />
+          <Input v-model="search" :placeholder="tr('Поиск по логину, имени, email…')" class="pl-8" />
         </div>
         <Button type="button" variant="default" size="sm" @click="openCreate">
-          <Plus class="size-4" /> Создать пользователя
-        </Button>
+          <Plus class="size-4" /> {{ tr('Создать пользователя') }} </Button>
       </Toolbar>
 
       <Card>
         <CardContent class="p-0">
           <div v-if="loading" class="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
-            <Loader2 class="size-4 animate-spin" /> Загрузка…
-          </div>
+            <Loader2 class="size-4 animate-spin" /> {{ tr('Загрузка…') }} </div>
           <Table v-else>
             <TableHeader>
               <TableRow>
-                <TableHead>Логин</TableHead>
-                <TableHead>Имя</TableHead>
+                <TableHead>{{ tr('Логин') }}</TableHead>
+                <TableHead>{{ tr('Имя') }}</TableHead>
                 <!-- Два разных адреса (репорт №14): e-mail — для входа и
                      уведомлений, ящик — внутренняя почта в системе. В одной
                      колонке их путали. -->
                 <TableHead>E-mail</TableHead>
-                <TableHead>Ящик</TableHead>
-                <TableHead>Роль</TableHead>
-                <TableHead>Тип</TableHead>
-                <TableHead>Доступ</TableHead>
-                <TableHead>Активность</TableHead>
-                <TableHead class="text-right">Действия</TableHead>
+                <TableHead>{{ tr('Ящик') }}</TableHead>
+                <TableHead>{{ tr('Роль') }}</TableHead>
+                <TableHead>{{ tr('Тип') }}</TableHead>
+                <TableHead>{{ tr('Доступ') }}</TableHead>
+                <TableHead>{{ tr('Активность') }}</TableHead>
+                <TableHead class="text-right">{{ tr('Действия') }}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
               <TableEmpty v-if="filteredUsers.length === 0" :colspan="9">
-                {{ search.trim() ? 'Ничего не найдено' : 'Пользователей пока нет' }}
+                {{ search.trim() ? tr('Ничего не найдено') : tr('Пользователей пока нет') }}
               </TableEmpty>
               <TableRow v-for="u in filteredUsers" :key="u.id">
                 <TableCell class="font-medium text-foreground">{{ u.login }}</TableCell>
@@ -524,15 +525,15 @@ onUnmounted(() => { clearInterval(presenceTimer); document.removeEventListener('
                   <Badge
                     v-if="u.kind === 'client'"
                     class="gap-1 border-[var(--tone-warning-border)] bg-[var(--tone-warning-bg)] font-normal text-[var(--tone-warning-fg)]"
-                  >Клиент</Badge>
+                  >{{ tr('Клиент') }}</Badge>
                   <!-- Агента тоже подсвечиваем: спросить с программы нельзя,
                        спрашивают с её ответственного. -->
                   <Badge
                     v-else-if="u.kind === 'agent'"
                     class="gap-1 border-[var(--tone-info-border)] bg-[var(--tone-info-bg)] font-normal text-[var(--tone-info-fg)]"
-                    :title="u.agent?.ownerName ? `Отвечает: ${u.agent.ownerName}` : 'Ответственный не назначен'"
-                  ><Bot class="size-3" /> Агент</Badge>
-                  <span v-else class="text-sm text-muted-foreground">Сотрудник</span>
+                    :title="u.agent?.ownerName ? tr('Отвечает: {v0}', { v0: u.agent.ownerName }) : tr('Ответственный не назначен')"
+                  ><Bot class="size-3" /> {{ tr('Агент') }}</Badge>
+                  <span v-else class="text-sm text-muted-foreground">{{ tr('Сотрудник') }}</span>
                 </TableCell>
                 <TableCell>
                   <Badge
@@ -547,35 +548,35 @@ onUnmounted(() => { clearInterval(presenceTimer); document.removeEventListener('
                     variant="ghost"
                     size="xs"
                     class="block h-auto min-w-44 whitespace-normal rounded-md px-1.5 py-1 text-left text-xs font-normal hover:underline motion-safe:active:translate-y-0"
-                    :aria-label="`Активность пользователя ${u.login}`"
+                    :aria-label="tr('Активность пользователя {v0}', { v0: u.login })"
                     @click="activityUser = u"
                   >
-                    <span class="flex items-center gap-1.5 font-medium" :class="presence[u.id]?.online ? 'text-primary' : 'text-muted-foreground'" :title="PRESENCE_HINT">
+                    <span class="flex items-center gap-1.5 font-medium" :class="presence[u.id]?.online ? 'text-primary' : 'text-muted-foreground'" :title="tr(PRESENCE_HINT)">
                       <span class="size-2 rounded-full" :class="presence[u.id]?.online ? 'bg-primary' : 'bg-muted-foreground/40'" />
                       {{ presenceText(presence[u.id]) }}
                     </span>
-                    <span class="mt-1 block text-muted-foreground">Активность: {{ activityDate(presence[u.id]?.lastActiveAt) }}</span>
-                    <span class="block text-muted-foreground">Вход: {{ activityDate(presence[u.id]?.lastLoginAt) }}</span>
+                    <span class="mt-1 block text-muted-foreground">{{ tr('Активность:') }} {{ activityDate(presence[u.id]?.lastActiveAt) }}</span>
+                    <span class="block text-muted-foreground">{{ tr('Вход:') }} {{ activityDate(presence[u.id]?.lastLoginAt) }}</span>
                     <span v-if="u.kind === 'agent' && presence[u.id]?.lastApiAt" class="block text-muted-foreground">API: {{ activityDate(presence[u.id]?.lastApiAt) }}</span>
                   </Button>
                 </TableCell>
                 <TableCell>
                   <div class="flex items-center justify-end gap-1">
                     <Button
-                      type="button" variant="ghost" size="icon-sm" class="disabled:pointer-events-auto" title="Редактировать" aria-label="Редактировать"
+                      type="button" variant="ghost" size="icon-sm" class="disabled:pointer-events-auto" :title="tr('Редактировать')" :aria-label="tr('Редактировать')"
                       :disabled="pendingId === u.id || !mayManage(u)" @click="openEdit(u.id)"
                     >
                       <Pencil class="size-4" />
                     </Button>
                     <Button
-                      type="button" variant="ghost" size="icon-sm" class="disabled:pointer-events-auto" title="Сбросить пароль" aria-label="Сбросить пароль"
+                      type="button" variant="ghost" size="icon-sm" class="disabled:pointer-events-auto" :title="tr('Сбросить пароль')" :aria-label="tr('Сбросить пароль')"
                       :disabled="pendingId === u.id || !mayManage(u)" @click="askPassword(u)"
                     >
                       <KeyRound class="size-4" />
                     </Button>
                     <Button
                       v-if="!u.mailbox"
-                      type="button" variant="ghost" size="icon-sm" class="text-primary disabled:pointer-events-auto" title="Завести ящик" aria-label="Завести ящик"
+                      type="button" variant="ghost" size="icon-sm" class="text-primary disabled:pointer-events-auto" :title="tr('Завести ящик')" :aria-label="tr('Завести ящик')"
                       :disabled="pendingId === u.id || !mayManage(u)" @click="createMailbox(u)"
                     >
                       <MailPlus class="size-4" />
@@ -586,8 +587,8 @@ onUnmounted(() => { clearInterval(presenceTimer); document.removeEventListener('
                       :class="u.status === 'active'
                         ? 'text-muted-foreground hover:text-[var(--tone-warning-fg)]'
                         : 'text-[var(--tone-success-fg)] hover:opacity-80'"
-                      :title="u.status === 'active' ? 'Деактивировать (запретить вход)' : 'Разблокировать (разрешить вход)'"
-                      :aria-label="u.status === 'active' ? `Деактивировать пользователя ${u.login}` : `Разблокировать пользователя ${u.login}`"
+                      :title="u.status === 'active' ? tr('Деактивировать (запретить вход)') : tr('Разблокировать (разрешить вход)')"
+                      :aria-label="u.status === 'active' ? tr('Деактивировать пользователя {v0}', { v0: u.login }) : tr('Разблокировать пользователя {v0}', { v0: u.login })"
                       :disabled="pendingId === u.id || !mayManage(u) || isSelf(u.id) || (u.role === 'owner' && ownerCount <= 1)"
                       @click="toggleUserStatus(u)"
                     >
@@ -597,8 +598,8 @@ onUnmounted(() => { clearInterval(presenceTimer); document.removeEventListener('
                     <Button
                       type="button" variant="ghost" size="icon-sm"
                       class="text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] disabled:pointer-events-auto"
-                      title="Удалить"
-                      aria-label="Удалить"
+                      :title="tr('Удалить')"
+                      :aria-label="tr('Удалить')"
                       :disabled="pendingId === u.id || !mayManage(u) || isSelf(u.id) || (u.role === 'owner' && ownerCount <= 1)"
                       @click="removeUser(u)"
                     >
@@ -619,25 +620,22 @@ onUnmounted(() => { clearInterval(presenceTimer); document.removeEventListener('
       <Card>
         <CardContent class="p-0">
           <div v-if="requestsLoading" class="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
-            <Loader2 class="size-4 animate-spin" /> Загрузка…
-          </div>
+            <Loader2 class="size-4 animate-spin" /> {{ tr('Загрузка…') }} </div>
           <Table v-else>
             <TableHeader>
               <TableRow>
-                <TableHead>Подана</TableHead>
-                <TableHead>Логин</TableHead>
-                <TableHead>Имя</TableHead>
+                <TableHead>{{ tr('Подана') }}</TableHead>
+                <TableHead>{{ tr('Логин') }}</TableHead>
+                <TableHead>{{ tr('Имя') }}</TableHead>
                 <TableHead>E-mail</TableHead>
-                <TableHead>Комментарий</TableHead>
-                <TableHead>Роль</TableHead>
-                <TableHead>Тип</TableHead>
-                <TableHead class="text-right">Решение</TableHead>
+                <TableHead>{{ tr('Комментарий') }}</TableHead>
+                <TableHead>{{ tr('Роль') }}</TableHead>
+                <TableHead>{{ tr('Тип') }}</TableHead>
+                <TableHead class="text-right">{{ tr('Решение') }}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              <TableEmpty v-if="pendingRequests.length === 0" :colspan="8">
-                Заявок на рассмотрении нет
-              </TableEmpty>
+              <TableEmpty v-if="pendingRequests.length === 0" :colspan="8"> {{ tr('Заявок на рассмотрении нет') }} </TableEmpty>
               <TableRow v-for="r in pendingRequests" :key="r.id">
                 <TableCell class="whitespace-nowrap text-muted-foreground">{{ requestDate(r.createdAt) }}</TableCell>
                 <TableCell class="font-medium text-foreground">{{ r.login }}</TableCell>
@@ -650,22 +648,22 @@ onUnmounted(() => { clearInterval(presenceTimer); document.removeEventListener('
                   <select
                     v-model="requestRole[r.id]"
                     class="h-8 rounded-md border border-input bg-background px-2 text-sm"
-                    aria-label="Роль при одобрении"
+                    :aria-label="tr('Роль при одобрении')"
                   >
-                    <option :value="undefined" disabled hidden>Участник</option>
-                    <option value="member">Участник</option>
-                    <option value="admin" :disabled="(requestKind[r.id] ?? 'client') === 'client'">Администратор</option>
+                    <option :value="undefined" disabled hidden>{{ tr('Участник') }}</option>
+                    <option value="member">{{ tr('Участник') }}</option>
+                    <option value="admin" :disabled="(requestKind[r.id] ?? 'client') === 'client'">{{ tr('Администратор') }}</option>
                   </select>
                 </TableCell>
                 <TableCell>
                   <select
                     :value="requestKind[r.id] ?? 'client'"
                     class="h-8 rounded-md border border-input bg-background px-2 text-sm"
-                    aria-label="Тип учётной записи"
+                    :aria-label="tr('Тип учётной записи')"
                     @change="onRequestKindChange(r.id, ($event.target as HTMLSelectElement).value as UserKind)"
                   >
-                    <option value="client">Клиент</option>
-                    <option value="staff">Сотрудник</option>
+                    <option value="client">{{ tr('Клиент') }}</option>
+                    <option value="staff">{{ tr('Сотрудник') }}</option>
                   </select>
                 </TableCell>
                 <TableCell>
@@ -676,16 +674,14 @@ onUnmounted(() => { clearInterval(presenceTimer); document.removeEventListener('
                       @click="approveRequest(r)"
                     >
                       <Loader2 v-if="pendingId === r.id" class="size-4 animate-spin" />
-                      <Check v-else class="size-4" /> Одобрить
-                    </Button>
+                      <Check v-else class="size-4" /> {{ tr('Одобрить') }} </Button>
                     <Button
                       type="button" variant="destructive-soft" size="sm"
                       class="gap-1.5"
                       :disabled="pendingId === r.id"
                       @click="rejectRequest(r)"
                     >
-                      <X class="size-4" /> Отклонить
-                    </Button>
+                      <X class="size-4" /> {{ tr('Отклонить') }} </Button>
                   </div>
                 </TableCell>
               </TableRow>
@@ -707,15 +703,13 @@ onUnmounted(() => { clearInterval(presenceTimer); document.removeEventListener('
           <Table>
             <TableHeader>
               <TableRow>
-                <TableHead>Пользователь</TableHead>
-                <TableHead>Адрес ящика</TableHead>
-                <TableHead>Отображаемое имя</TableHead>
+                <TableHead>{{ tr('Пользователь') }}</TableHead>
+                <TableHead>{{ tr('Адрес ящика') }}</TableHead>
+                <TableHead>{{ tr('Отображаемое имя') }}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
-              <TableEmpty v-if="mailboxes.length === 0" :colspan="3">
-                Почтовых ящиков пока нет
-              </TableEmpty>
+              <TableEmpty v-if="mailboxes.length === 0" :colspan="3"> {{ tr('Почтовых ящиков пока нет') }} </TableEmpty>
               <TableRow v-for="m in mailboxes" :key="m.id">
                 <TableCell class="font-medium text-foreground">{{ m.userName }}</TableCell>
                 <TableCell>
@@ -746,7 +740,7 @@ onUnmounted(() => { clearInterval(presenceTimer); document.removeEventListener('
     <Dialog :open="passwordFor !== null" @update:open="(v) => { if (!v) passwordFor = null; }">
       <DialogContent class="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Новый пароль для «{{ passwordFor?.login }}»</DialogTitle>
+          <DialogTitle>{{ tr('Новый пароль для «') }}{{ passwordFor?.login }}»</DialogTitle>
         </DialogHeader>
         <form class="space-y-3" @submit.prevent="submitPassword">
           <div class="flex gap-2">
@@ -754,26 +748,20 @@ onUnmounted(() => { clearInterval(presenceTimer); document.removeEventListener('
               v-model="newPassword"
               :type="showPassword ? 'text' : 'password'"
               autocomplete="new-password"
-              :placeholder="`Минимум ${MIN_PASSWORD} символов`"
+              :placeholder="tr('Минимум {v0} символов', { v0: MIN_PASSWORD })"
               class="flex-1"
             />
             <Button type="button" variant="outline" size="default" @click="showPassword = !showPassword">
-              {{ showPassword ? 'Скрыть' : 'Показать' }}
+              {{ showPassword ? tr('Скрыть') : tr('Показать') }}
             </Button>
           </div>
           <div class="flex items-center justify-between gap-2">
-            <Button type="button" variant="ghost" size="sm" @click="generatePassword">
-              Придумать пароль
-            </Button>
-            <span v-if="newPassword && newPassword.length < MIN_PASSWORD" class="text-xs text-destructive">
-              Коротко: нужно не меньше {{ MIN_PASSWORD }} символов
-            </span>
+            <Button type="button" variant="ghost" size="sm" @click="generatePassword"> {{ tr('Придумать пароль') }} </Button>
+            <span v-if="newPassword && newPassword.length < MIN_PASSWORD" class="text-xs text-destructive"> {{ tr('Коротко: нужно не меньше') }} {{ MIN_PASSWORD }} {{ tr('символов') }} </span>
           </div>
           <DialogFooter>
-            <Button type="button" variant="outline" size="default" @click="passwordFor = null">Отмена</Button>
-            <Button type="submit" variant="default" size="default" :disabled="newPassword.length < MIN_PASSWORD || pendingId === passwordFor?.id">
-              Сменить пароль
-            </Button>
+            <Button type="button" variant="outline" size="default" @click="passwordFor = null">{{ tr('Отмена') }}</Button>
+            <Button type="submit" variant="default" size="default" :disabled="newPassword.length < MIN_PASSWORD || pendingId === passwordFor?.id"> {{ tr('Сменить пароль') }} </Button>
           </DialogFooter>
         </form>
       </DialogContent>

@@ -4,7 +4,7 @@
 import type { BacklogVelocity, Board, BoardCard, BoardColumn, BoardSprint, SprintLateDetail } from '../api';
 import { daysSince, ddmm, points, workdaysLeft } from './backlog-rows';
 import { COLUMN_STAGES } from './board-columns';
-import { plural } from './intake-rows';
+import { i18n, t as tr, tp } from '@/i18n';
 
 /** Спринт любого из двух видов: внутри постоянной доски или сама доска-спринт. */
 export interface SprintInfo {
@@ -21,7 +21,7 @@ export interface SprintInfo {
 }
 
 export type SprintMissing = 'dates' | 'goal' | 'capacity';
-const MISSING_TEXT: Record<SprintMissing, string> = { dates: 'даты', goal: 'цель', capacity: 'ёмкость' };
+const MISSING_TEXT: Record<SprintMissing, string> = { dates: i18n('даты'), goal: i18n('цель'), capacity: i18n('ёмкость') };
 
 export function sprintMissing(s: Pick<SprintInfo, 'startsOn' | 'endsOn' | 'goal' | 'capacity'>): SprintMissing[] {
   return [
@@ -30,7 +30,7 @@ export function sprintMissing(s: Pick<SprintInfo, 'startsOn' | 'endsOn' | 'goal'
     ...(s.capacity ? [] : ['capacity' as const]),
   ];
 }
-export const missingText = (missing: readonly SprintMissing[]): string => missing.map((m) => MISSING_TEXT[m]).join(', ');
+export const missingText = (missing: readonly SprintMissing[]): string => missing.map((m) => tr(MISSING_TEXT[m])).join(', ');
 
 /** Ёмкость из поля ввода: пусто — не задана (null), негодное — undefined. */
 export function parseCapacity(raw: string | number | null | undefined): number | null | undefined {
@@ -112,37 +112,41 @@ export function sprintForecast(
 }
 
 export function timeLeftText(s: SprintInfo, now: Date = new Date()): string {
-  if (s.state === 'closed') return 'завершён';
-  if (s.state === 'planned') return 'ещё не начался';
+  if (s.state === 'closed') return tr('завершён');
+  if (s.state === 'planned') return tr('ещё не начался');
   const late = s.endsOn ? daysSince(`${s.endsOn}T00:00`, now) : 0;
-  if (late > 0) return `срок прошёл ${late} ${plural(late, 'день', 'дня', 'дней')} назад`;
+  if (late > 0) return tr('срок прошёл {v0} {v1} назад', { v0: late, v1: tp(late, ['день', 'дня', 'дней'], ['day', 'days']) });
   const n = workdaysLeft(s.endsOn, now);
   if (n == null) return '';
-  return n === 0 ? 'рабочих дней не осталось'
-    : `${plural(n, 'остался', 'осталось', 'осталось')} ${n} ${plural(n, 'рабочий день', 'рабочих дня', 'рабочих дней')}`;
+  return n === 0 ? tr('рабочих дней не осталось')
+    : tr('{v0} {v1} {v2}', {
+      v0: tp(n, ['остался', 'осталось', 'осталось'], ['left:', 'left:']),
+      v1: n,
+      v2: tp(n, ['рабочий день', 'рабочих дня', 'рабочих дней'], ['workday', 'workdays']),
+    });
 }
 
 /** Вторая половина подзаголовка: даты, сколько осталось, команда. Цель рядом обрезается, они — нет. */
 export function sprintTerms(s: SprintInfo, team: string | null, now: Date = new Date()): string {
   const dates = s.startsOn && s.endsOn ? `${ddmm(s.startsOn)} – ${ddmm(s.endsOn)}` : '';
-  return [dates, timeLeftText(s, now), team ? `команда ${team}` : '']
+  return [dates, timeLeftText(s, now), team ? tr('команда {v0}', { v0: team }) : '']
     .filter(Boolean).join(' · ');
 }
 
 export function capacityText(capacity: number, total: number): string {
   const over = total - capacity;
-  return over > 0 ? `ёмкость ${points(capacity)}, набрано больше на ${points(over)}` : `ёмкость ${points(capacity)}`;
+  return over > 0 ? tr('ёмкость {v0}, набрано больше на {v1}', { v0: points(capacity), v1: points(over) }) : tr('ёмкость {v0}', { v0: points(capacity) });
 }
 
 // --- Быстрые отборы ---
 
 export const SPRINT_PICKS = [
-  { key: 'all', label: 'Все' },
-  { key: 'mine', label: 'Мои' },
-  { key: 'blocked', label: 'Заблокированы' },
-  { key: 'returned', label: 'Возвраты' },
-  { key: 'late', label: 'Вне плана' },
-  { key: 'unassigned', label: 'Без исполнителя' },
+  { key: 'all', label: i18n('Все') },
+  { key: 'mine', label: i18n('Мои') },
+  { key: 'blocked', label: i18n('Заблокированы') },
+  { key: 'returned', label: i18n('Возвраты') },
+  { key: 'late', label: i18n('Вне плана') },
+  { key: 'unassigned', label: i18n('Без исполнителя') },
 ] as const;
 export type SprintPick = (typeof SPRINT_PICKS)[number]['key'];
 
@@ -170,24 +174,27 @@ export function matchesPick(c: PickCard, pick: SprintPick, ctx: PickContext): bo
 export function pickChips(cards: readonly PickCard[], ctx: PickContext): Array<{ key: SprintPick; label: string; count: number }> {
   return SPRINT_PICKS
     .filter((p) => (p.key !== 'returned' || ctx.returns) && (p.key !== 'late' || ctx.late))
-    .map((p) => ({ ...p, count: cards.filter((c) => matchesPick(c, p.key, ctx)).length }));
+    .map((p) => ({ key: p.key, label: tr(p.label), count: cards.filter((c) => matchesPick(c, p.key, ctx)).length }));
 }
 
 /** «значит: в работе · лимит 6» — что колонка значит и какой у неё предел. */
 export function columnMeaning(col: Pick<BoardColumn, 'stage' | 'wipLimit'>): string {
-  const label = COLUMN_STAGES.find((s) => s.value === col.stage)?.label.split(' — ')[0]?.toLowerCase() ?? col.stage;
-  return `значит: ${label} · ${col.wipLimit == null ? 'без лимита' : `лимит ${col.wipLimit}`}`;
+  const raw = COLUMN_STAGES.find((s) => s.value === col.stage)?.label;
+  const label = (raw ? tr(raw) : col.stage).split(' — ')[0]?.toLowerCase() ?? col.stage;
+  return col.wipLimit == null
+    ? tr('значит: {v0} · без лимита', { v0: label })
+    : tr('значит: {v0} · лимит {v1}', { v0: label, v1: col.wipLimit });
 }
 
 /** Подсказка к метке «вне плана» на карточке: кто решил, что вытеснила, причина (GitLab #406). */
 export function lateBadgeTooltip(detail: SprintLateDetail | null | undefined): string {
-  if (!detail) return 'Добавлена в спринт после его запуска';
-  const parts: string[] = ['Добавлена в спринт после его запуска'];
-  if (detail.decidedByName) parts.push(`решил: ${detail.decidedByName}`);
+  if (!detail) return tr('Добавлена в спринт после его запуска');
+  const parts: string[] = [tr('Добавлена в спринт после его запуска')];
+  if (detail.decidedByName) parts.push(tr('решил: {v0}', { v0: detail.decidedByName }));
   if (detail.displaced.length > 0) {
     const names = detail.displaced.map((d) => `${d.key}${d.title ? ` «${d.title}»` : ''}`).join(', ');
-    parts.push(`вытеснила: ${names}`);
+    parts.push(tr('вытеснила: {v0}', { v0: names }));
   }
-  if (detail.reason) parts.push(`причина: ${detail.reason}`);
+  if (detail.reason) parts.push(tr('причина: {v0}', { v0: detail.reason }));
   return parts.join(' · ');
 }

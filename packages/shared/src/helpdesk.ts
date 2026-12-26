@@ -1,3 +1,5 @@
+import { t } from './i18n/core.js';
+
 /**
  * Время реакции на обращение: от поступления до взятия в работу.
  *
@@ -12,13 +14,13 @@ const DAY = 24 * HOUR;
 /** «12 мин», «2 ч 5 мин», «3 дн 4 ч»; две старшие единицы, без нулевых хвостов. */
 export function formatReaction(seconds: number | null | undefined): string {
   if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return '';
-  if (seconds < MINUTE) return 'меньше минуты';
+  if (seconds < MINUTE) return t('меньше минуты');
   const days = Math.floor(seconds / DAY);
   const hours = Math.floor((seconds % DAY) / HOUR);
   const minutes = Math.floor((seconds % HOUR) / MINUTE);
-  if (days > 0) return hours > 0 ? `${days} дн ${hours} ч` : `${days} дн`;
-  if (hours > 0) return minutes > 0 ? `${hours} ч ${minutes} мин` : `${hours} ч`;
-  return `${minutes} мин`;
+  if (days > 0) return hours > 0 ? t('{days} дн {hours} ч', { days, hours }) : t('{days} дн', { days });
+  if (hours > 0) return minutes > 0 ? t('{hours} ч {minutes} мин', { hours, minutes }) : t('{hours} ч', { hours });
+  return t('{minutes} мин', { minutes });
 }
 
 /** Секунды от поступления до взятия; null — не взято или даты нечитаемы. */

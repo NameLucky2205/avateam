@@ -1,5 +1,6 @@
 import { pool } from './db.js';
 import { accountId } from './metamodel.js';
+import { t as tr } from '@avateam/shared';
 
 // Команды (рабочие пространства) внутри аккаунта + членство. Видимость записей
 // для роли member опирается на эти данные (см. records.ts).
@@ -106,7 +107,7 @@ export async function addMember(teamId: number, userId: number): Promise<void> {
   const user = (await pool.query(
     'SELECT 1 FROM users WHERE id=$1 AND account_id=$2', [userId, acc]
   )).rowCount;
-  if (!user) throw Object.assign(new Error(`Сотрудник не найден: ${userId}`), { status: 400 });
+  if (!user) throw Object.assign(new Error(tr('Сотрудник не найден: {v0}', { v0: userId })), { status: 400 });
 
   await pool.query(
     'INSERT INTO team_members (team_id, user_id) VALUES ($1,$2) ON CONFLICT DO NOTHING',

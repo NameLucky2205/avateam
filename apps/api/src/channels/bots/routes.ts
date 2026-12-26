@@ -14,6 +14,7 @@ import { recordTypeKey, replyToClient } from './reply.js';
 import { addBot, changeToken, connectBot, disconnectBot, removeBot } from './service.js';
 import { getBot, listBots, updateBot } from './store.js';
 import { channelBotAssigneeIdsSchema } from '../../security/bounded-array.js';
+import { t } from '@avateam/shared';
 
 export const channelBotsRouter: express.Router = express.Router();
 const lg = log('channel-bots');
@@ -87,7 +88,7 @@ channelBotsRouter.post('/channel-bots', admin, wrap(async (req, res) => {
 channelBotsRouter.patch('/channel-bots/:id', admin, wrap(async (req, res) => {
   const id = idOf(req);
   const { token, ...patch } = patchSchema.parse(req.body);
-  if (!(await getBot(id))) return res.status(404).json({ error: 'Бот не найден' });
+  if (!(await getBot(id))) return res.status(404).json({ error: t('Бот не найден') });
   if (token) {
     await changeToken(id, token, baseUrl(req));
     lg.info({ actorId: req.auth!.userId, botId: id }, 'токен бота заменён');
@@ -114,7 +115,7 @@ channelBotsRouter.post('/channel-bots/:id/disconnect', admin, wrap(async (req, r
 
 channelBotsRouter.delete('/channel-bots/:id', admin, wrap(async (req, res) => {
   const id = idOf(req);
-  if (!(await getBot(id))) return res.status(404).json({ error: 'Бот не найден' });
+  if (!(await getBot(id))) return res.status(404).json({ error: t('Бот не найден') });
   await removeBot(id, baseUrl(req));
   lg.info({ actorId: req.auth!.userId, botId: id }, 'бот удалён');
   return res.json({ ok: true });
@@ -128,11 +129,11 @@ channelBotsRouter.post('/records/:id/client-reply', wrap(async (req, res) => {
   const id = idOf(req);
   const viewer = viewerOf(req);
   // Внешняя учётка (клиент с кабинетом) не пишет клиентам от имени бота поддержки.
-  if (!viewer.isStaff) return res.status(403).json({ error: 'Отвечать клиентам могут только сотрудники' });
-  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!viewer.isStaff) return res.status(403).json({ error: t('Отвечать клиентам могут только сотрудники') });
+  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: t('Запись не найдена') });
   const typeKey = await recordTypeKey(id);
   if (!typeKey || !(await can(typeKey, req.auth!.role, 'edit'))) {
-    return res.status(403).json({ error: 'Недостаточно прав: отвечать клиенту может тот, кто вправе править обращение' });
+    return res.status(403).json({ error: t('Недостаточно прав: отвечать клиенту может тот, кто вправе править обращение') });
   }
   await assertMayHandleTicket(id, { userId: viewer.userId, role: req.auth!.role });
   const { text, operationId, sourceActionId } = replySchema.parse(req.body);

@@ -12,6 +12,7 @@ import type { Viewer } from '../records.js';
 import { syncGitLabIssue, type GitLabIssueInput } from '../integrations/gitlab-issue.js';
 import { moveRecord } from './boards.js';
 import { httpError } from './intake-common.js';
+import { t } from '@avateam/shared';
 
 export interface GitLabApiIssue {
   id?: number; iid: number; title: string; description?: string | null; state?: string | null;
@@ -97,7 +98,7 @@ async function fetchOpenIssues(baseUrl: string, projectPath: string): Promise<Gi
       redirect: 'error',
       signal: AbortSignal.timeout(30_000),
     });
-    if (!res.ok) throw httpError(502, `GitLab ответил ${res.status} на список задач ${projectPath}`);
+    if (!res.ok) throw httpError(502, t('GitLab ответил {v0} на список задач {v1}', { v0: res.status, v1: projectPath }));
     const batch = await res.json() as GitLabApiIssue[];
     out.push(...batch);
     if (batch.length < PER_PAGE) break;

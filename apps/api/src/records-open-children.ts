@@ -10,6 +10,7 @@ import type { TaskResolution } from './dev/task-resolution.js';
 import {
   OPEN_CHILDREN_CODE, closesRecord, finalStatusKey, openChildrenMessage, type OpenChild,
 } from './open-children-rules.js';
+import { t } from '@avateam/shared';
 
 /*
  * Закрыть задачу с открытыми подзадачами — только с явным согласием.
@@ -101,7 +102,7 @@ async function assertMayCloseChild(child: OpenChild, viewer: Viewer): Promise<vo
     await assertMayHandleTicket(child.id, { userId: viewer.userId, role: viewer.role });
   } catch (e) {
     const reason = e instanceof Error ? e.message : 'нет прав';
-    throw Object.assign(new Error(`Подзадачу ${name} вам не закрыть: ${reason}`), { status: 403 });
+    throw Object.assign(new Error(t('Подзадачу {v0} вам не закрыть: {v1}', { v0: name, v1: reason })), { status: 403 });
   }
 }
 

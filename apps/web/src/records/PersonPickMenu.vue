@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Bot, Search } from '@/components/icons';
 import { pickerGroups, personLabel, isAgent, type Person } from '../lib/people';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   people: readonly Person[];
@@ -54,8 +55,8 @@ function onOpenChange(open: boolean): void {
           <input
             v-model="query"
             class="h-7 min-w-0 flex-1 bg-transparent text-xs outline-none"
-            placeholder="Имя или фамилия"
-            aria-label="Найти человека"
+            :placeholder="t('Имя или фамилия')"
+            :aria-label="t('Найти человека')"
             @keydown.stop
           />
         </div>
@@ -73,7 +74,7 @@ function onOpenChange(open: boolean): void {
         </DropdownMenuItem>
       </template>
       <p v-if="!groups.length" class="px-2 py-3 text-center text-xs text-muted-foreground">
-        {{ query.trim() ? 'Никого не нашлось' : 'Все добавлены' }}
+        {{ query.trim() ? t('Никого не нашлось') : t('Все добавлены') }}
       </p>
     </DropdownMenuContent>
   </DropdownMenu>

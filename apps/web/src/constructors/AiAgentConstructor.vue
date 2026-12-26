@@ -12,13 +12,14 @@ import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Plus, Trash2, Bot, Sparkles, Send, BookOpen, Loader2, Wrench } from '@/components/icons';
+import { t } from '@/i18n';
 
 // Провайдеры ИИ. «Мок» — офлайн-заглушка по умолчанию (ключ не нужен).
 const PROVIDERS: { value: string; label: string }[] = [
-  { value: 'mock', label: 'Мок (по умолчанию)' },
+  { value: 'mock', label: t('Мок (по умолчанию)') },
   { value: 'openai', label: 'OpenAI' },
   { value: 'anthropic', label: 'Anthropic' },
-  { value: 'openai-compatible', label: 'OpenAI-совместимый' },
+  { value: 'openai-compatible', label: t('OpenAI-совместимый') },
 ];
 
 function providerLabel(value: string): string {
@@ -48,7 +49,7 @@ const running = ref(false);
 const runResult = ref<AiRunResult | null>(null);
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : t('Непредвиденная ошибка');
 }
 
 const selectedAgent = computed(() => agents.value.find((a) => a.id === selectedId.value) ?? null);
@@ -113,13 +114,13 @@ async function createAgent(): Promise<void> {
     newAgentName.value = '';
     await loadAgents();
     await selectAgent(created.id);
-    toast.success(`Агент «${created.name}» создан`);
+    toast.success(t('Агент «{v0}» создан', { v0: created.name }));
   } catch (e) { toast.error(message(e)); }
 }
 
 async function removeAgent(): Promise<void> {
   if (!selectedAgent.value) return;
-  if (!(await confirmAction(`Удалить агента «${selectedAgent.value.name}»? База знаний агента будет удалена.`, {'effect': 'Агент и его база знаний будут удалены.', 'scope': 'Выбранный агент.', 'undo': 'Восстановления нет; сохраните нужные инструкции и материалы заранее.'}))) return;
+  if (!(await confirmAction(t('Удалить агента «{v0}»? База знаний агента будет удалена.', { v0: selectedAgent.value.name }), {'effect': t('Агент и его база знаний будут удалены.'), 'scope': t('Выбранный агент.'), 'undo': t('Восстановления нет; сохраните нужные инструкции и материалы заранее.')}))) return;
   const name = selectedAgent.value.name;
   try {
     await api.deleteAiAgent(selectedAgent.value.id);
@@ -127,7 +128,7 @@ async function removeAgent(): Promise<void> {
     detail.value = null;
     runResult.value = null;
     await loadAgents();
-    toast.success(`Агент «${name}» удалён`);
+    toast.success(t('Агент «{v0}» удалён', { v0: name }));
   } catch (e) { toast.error(message(e)); }
 }
 
@@ -140,7 +141,7 @@ function clampTemp(v: number): number {
 async function saveSettings(): Promise<void> {
   if (selectedId.value == null || saving.value) return;
   const name = form.value.name.trim();
-  if (!name) { toast.error('Имя агента не может быть пустым'); return; }
+  if (!name) { toast.error(t('Имя агента не может быть пустым')); return; }
   saving.value = true;
   try {
     await api.updateAiAgent(selectedId.value, {
@@ -152,7 +153,7 @@ async function saveSettings(): Promise<void> {
       toolsEnabled: form.value.toolsEnabled,
     });
     await Promise.all([loadAgents(), loadDetail()]);
-    toast.success('Настройки агента сохранены');
+    toast.success(t('Настройки агента сохранены'));
   } catch (e) { toast.error(message(e)); }
   finally { saving.value = false; }
 }
@@ -161,13 +162,13 @@ async function addSource(): Promise<void> {
   if (selectedId.value == null || addingSource.value) return;
   const title = newSource.value.title.trim();
   const content = newSource.value.content.trim();
-  if (!title || !content) { toast.error('Заполните заголовок и содержимое источника'); return; }
+  if (!title || !content) { toast.error(t('Заполните заголовок и содержимое источника')); return; }
   addingSource.value = true;
   try {
     await api.addAiSource(selectedId.value, { title, content });
     newSource.value = { title: '', content: '' };
     await Promise.all([loadAgents(), loadDetail()]);
-    toast.success('Источник добавлен в базу знаний');
+    toast.success(t('Источник добавлен в базу знаний'));
   } catch (e) { toast.error(message(e)); }
   finally { addingSource.value = false; }
 }
@@ -176,14 +177,14 @@ async function removeSource(id: number): Promise<void> {
   try {
     await api.deleteAiSource(id);
     await Promise.all([loadAgents(), loadDetail()]);
-    toast.success('Источник удалён');
+    toast.success(t('Источник удалён'));
   } catch (e) { toast.error(message(e)); }
 }
 
 async function runAgent(): Promise<void> {
   if (selectedId.value == null || running.value) return;
   const prompt = testPrompt.value.trim();
-  if (!prompt) { toast.error('Введите запрос для агента'); return; }
+  if (!prompt) { toast.error(t('Введите запрос для агента')); return; }
   running.value = true;
   runResult.value = null;
   try {
@@ -203,8 +204,7 @@ onMounted(loadAgents);
     <Card>
       <CardHeader class="flex flex-row items-center justify-between gap-2 space-y-0">
         <CardTitle class="flex items-center gap-2 text-base">
-          <Bot class="size-4 text-primary" /> ИИ-агенты
-        </CardTitle>
+          <Bot class="size-4 text-primary" /> {{ t('ИИ-агенты') }} </CardTitle>
         <Badge variant="secondary">{{ agents.length }}</Badge>
       </CardHeader>
       <CardContent class="flex flex-col gap-3">
@@ -220,20 +220,17 @@ onMounted(loadAgents);
             @click="selectAgent(a.id)"
           >
             <span class="flex-1 truncate text-sm" :class="a.id === selectedId ? 'font-medium text-foreground' : 'text-foreground'">{{ a.name }}</span>
-            <Badge variant="secondary" class="font-normal" :title="`Источников в базе знаний: ${a.sourceCount}`">
+            <Badge variant="secondary" class="font-normal" :title="t('Источников в базе знаний: {v0}', { v0: a.sourceCount })">
               <BookOpen class="size-3" /> {{ a.sourceCount }}
             </Badge>
           </li>
-          <li v-if="!agents.length && !loadingList" class="px-3 py-8 text-center text-sm text-muted-foreground">
-            Агентов пока нет
-          </li>
+          <li v-if="!agents.length && !loadingList" class="px-3 py-8 text-center text-sm text-muted-foreground"> {{ t('Агентов пока нет') }} </li>
         </ul>
 
         <div class="flex gap-2 border-t pt-3">
-          <Input v-model="newAgentName" placeholder="Новый агент" class="h-9" @keyup.enter="createAgent" />
+          <Input v-model="newAgentName" :placeholder="t('Новый агент')" class="h-9" @keyup.enter="createAgent" />
           <Button size="sm" class="shrink-0" :disabled="!newAgentName.trim()" @click="createAgent">
-            <Plus class="size-4" /> Создать
-          </Button>
+            <Plus class="size-4" /> {{ t('Создать') }} </Button>
         </div>
       </CardContent>
     </Card>
@@ -245,32 +242,31 @@ onMounted(loadAgents);
         <CardHeader class="flex flex-row items-center justify-between gap-2 space-y-0">
           <div class="flex min-w-0 items-center gap-2">
             <Sparkles class="size-4 shrink-0 text-primary" />
-            <CardTitle class="truncate text-base">Настройки агента</CardTitle>
-            <span v-if="loadingDetail" class="text-xs text-muted-foreground">· загрузка…</span>
+            <CardTitle class="truncate text-base">{{ t('Настройки агента') }}</CardTitle>
+            <span v-if="loadingDetail" class="text-xs text-muted-foreground">{{ t('· загрузка…') }}</span>
           </div>
           <Button variant="destructive" size="sm" class="shrink-0" @click="removeAgent">
-            <Trash2 class="size-4" /> Удалить
-          </Button>
+            <Trash2 class="size-4" /> {{ t('Удалить') }} </Button>
         </CardHeader>
         <CardContent class="flex flex-col gap-4">
           <div class="flex flex-col gap-1.5">
-            <Label>Имя агента</Label>
-            <Input v-model="form.name" placeholder="Например, Ассистент поддержки" />
+            <Label>{{ t('Имя агента') }}</Label>
+            <Input v-model="form.name" :placeholder="t('Например, Ассистент поддержки')" />
           </div>
 
           <div class="flex flex-col gap-1.5">
-            <Label>Системный промпт · роль агента</Label>
+            <Label>{{ t('Системный промпт · роль агента') }}</Label>
             <Textarea
               v-model="form.systemPrompt"
               rows="6"
               class="min-h-32 font-mono text-[13px] leading-relaxed"
-              placeholder="Опишите роль и поведение агента. Например: «Ты — вежливый ассистент службы поддержки. Отвечай кратко, опираясь на базу знаний.»"
+              :placeholder="t('Опишите роль и поведение агента. Например: «Ты — вежливый ассистент службы поддержки. Отвечай кратко, опираясь на базу знаний.»')"
             />
           </div>
 
           <div class="grid gap-4 sm:grid-cols-2">
             <div class="flex flex-col gap-1.5">
-              <Label>Провайдер ИИ</Label>
+              <Label>{{ t('Провайдер ИИ') }}</Label>
               <Select :model-value="form.provider" @update:model-value="form.provider = String($event)">
                 <SelectTrigger>
                   <SelectValue>{{ providerLabel(form.provider) }}</SelectValue>
@@ -281,14 +277,14 @@ onMounted(loadAgents);
               </Select>
             </div>
             <div class="flex flex-col gap-1.5">
-              <Label>Модель</Label>
-              <Input v-model="form.model" placeholder="по умолчанию" />
+              <Label>{{ t('Модель') }}</Label>
+              <Input v-model="form.model" :placeholder="t('по умолчанию')" />
             </div>
           </div>
 
           <div class="flex flex-col gap-1.5">
             <Label class="flex items-center justify-between">
-              <span>Температура</span>
+              <span>{{ t('Температура') }}</span>
               <span class="text-xs font-normal text-muted-foreground">{{ Number(form.temperature).toFixed(2) }}</span>
             </Label>
             <div class="flex items-center gap-3">
@@ -310,22 +306,16 @@ onMounted(loadAgents);
             <input type="checkbox" v-model="form.toolsEnabled" class="mt-0.5 size-4 accent-primary" />
             <span class="flex flex-col gap-0.5">
               <span class="flex items-center gap-1.5 text-sm font-medium text-foreground">
-                <Wrench class="size-4 text-primary" /> Инструменты (действия на данных)
-              </span>
-              <span class="text-xs text-muted-foreground">
-                Разрешить агенту искать, читать, создавать записи, менять статусы и оставлять комментарии —
-                строго в пределах прав текущего пользователя. Работает только с боевым провайдером.
-              </span>
+                <Wrench class="size-4 text-primary" /> {{ t('Инструменты (действия на данных)') }} </span>
+              <span class="text-xs text-muted-foreground"> {{ t('Разрешить агенту искать, читать, создавать записи, менять статусы и оставлять комментарии — строго в пределах прав текущего пользователя. Работает только с боевым провайдером.') }} </span>
             </span>
           </label>
 
-          <p class="rounded-md border border-dashed border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground">
-            API-ключи задаются на сервере через переменные окружения (AI_API_KEY). В интерфейсе ключи не хранятся.
-          </p>
+          <p class="rounded-md border border-dashed border-border bg-muted/30 px-3 py-2 text-xs text-muted-foreground"> {{ t('API-ключи задаются на сервере через переменные окружения (AI_API_KEY). В интерфейсе ключи не хранятся.') }} </p>
 
           <div class="flex justify-end border-t pt-3">
             <Button :disabled="saving || !form.name.trim()" @click="saveSettings">
-              {{ saving ? 'Сохранение…' : 'Сохранить' }}
+              {{ saving ? t('Сохранение…') : t('Сохранить') }}
             </Button>
           </div>
         </CardContent>
@@ -335,7 +325,7 @@ onMounted(loadAgents);
       <Card>
         <CardHeader class="flex flex-row items-center justify-between gap-2 space-y-0">
           <CardTitle class="flex items-center gap-2 text-base">
-            <BookOpen class="size-4 text-primary" /> База знаний <span class="text-sm font-normal text-muted-foreground">(RAG)</span>
+            <BookOpen class="size-4 text-primary" /> {{ t('База знаний') }} <span class="text-sm font-normal text-muted-foreground">(RAG)</span>
           </CardTitle>
           <Badge variant="secondary">{{ detail.sources.length }}</Badge>
         </CardHeader>
@@ -349,28 +339,26 @@ onMounted(loadAgents);
               <Button
                 variant="ghost" size="sm"
                 class="shrink-0 text-muted-foreground hover:text-destructive"
-                aria-label="Удалить источник"
+                :aria-label="t('Удалить источник')"
                 @click="removeSource(s.id)"
               >
                 <Trash2 class="size-4" />
               </Button>
             </li>
-            <li v-if="!detail.sources.length" class="py-8 text-center text-sm text-muted-foreground">
-              База знаний пуста. Добавьте первый источник ниже.
-            </li>
+            <li v-if="!detail.sources.length" class="py-8 text-center text-sm text-muted-foreground"> {{ t('База знаний пуста. Добавьте первый источник ниже.') }} </li>
           </ul>
 
           <div class="flex flex-col gap-2 rounded-lg border border-dashed border-border bg-muted/30 p-3">
             <div class="flex flex-col gap-1.5">
-              <Label>Заголовок источника</Label>
-              <Input v-model="newSource.title" placeholder="Например, Регламент возвратов" />
+              <Label>{{ t('Заголовок источника') }}</Label>
+              <Input v-model="newSource.title" :placeholder="t('Например, Регламент возвратов')" />
             </div>
             <div class="flex flex-col gap-1.5">
-              <Label>Содержимое</Label>
+              <Label>{{ t('Содержимое') }}</Label>
               <Textarea
                 v-model="newSource.content"
                 rows="4"
-                placeholder="Текст, на который агент будет опираться при ответах"
+                :placeholder="t('Текст, на который агент будет опираться при ответах')"
               />
             </div>
             <div class="flex justify-end">
@@ -379,7 +367,7 @@ onMounted(loadAgents);
                 :disabled="addingSource || !newSource.title.trim() || !newSource.content.trim()"
                 @click="addSource"
               >
-                <Plus class="size-4" /> {{ addingSource ? 'Добавление…' : 'Добавить' }}
+                <Plus class="size-4" /> {{ addingSource ? t('Добавление…') : t('Добавить') }}
               </Button>
             </div>
           </div>
@@ -390,44 +378,41 @@ onMounted(loadAgents);
       <Card>
         <CardHeader class="flex flex-row items-center gap-2 space-y-0">
           <CardTitle class="flex items-center gap-2 text-base">
-            <Sparkles class="size-4 text-primary" /> Тест-площадка
-          </CardTitle>
+            <Sparkles class="size-4 text-primary" /> {{ t('Тест-площадка') }} </CardTitle>
         </CardHeader>
         <CardContent class="flex flex-col gap-3">
           <div class="flex flex-col gap-1.5">
-            <Label>Запрос к агенту</Label>
+            <Label>{{ t('Запрос к агенту') }}</Label>
             <Textarea
               v-model="testPrompt"
               rows="3"
-              placeholder="Задайте вопрос — агент ответит с учётом промпта и базы знаний"
+              :placeholder="t('Задайте вопрос — агент ответит с учётом промпта и базы знаний')"
               @keydown.ctrl.enter="runAgent"
               @keydown.meta.enter="runAgent"
             />
           </div>
           <div class="flex items-center justify-between gap-2">
-            <span class="text-xs text-muted-foreground">Ctrl/⌘ + Enter — запустить</span>
+            <span class="text-xs text-muted-foreground">{{ t('Ctrl/⌘ + Enter — запустить') }}</span>
             <Button :disabled="running || !testPrompt.trim()" @click="runAgent">
               <Loader2 v-if="running" class="size-4 animate-spin" />
               <Send v-else class="size-4" />
-              {{ running ? 'Выполняется…' : 'Запустить' }}
+              {{ running ? t('Выполняется…') : t('Запустить') }}
             </Button>
           </div>
 
           <div v-if="running" class="flex items-center gap-2 rounded-lg border bg-muted/40 px-4 py-6 text-sm text-muted-foreground">
-            <Loader2 class="size-4 animate-spin" /> Агент думает…
-          </div>
+            <Loader2 class="size-4 animate-spin" /> {{ t('Агент думает…') }} </div>
 
           <div v-else-if="runResult" class="flex flex-col gap-3 rounded-card border bg-card p-4 shadow-card">
             <div class="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-              <Bot class="size-4 text-primary" /> Ответ агента
-            </div>
+              <Bot class="size-4 text-primary" /> {{ t('Ответ агента') }} </div>
             <p class="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{{ runResult.text }}</p>
 
             <div v-if="runResult.usedSources.length" class="flex flex-col gap-1.5 border-t pt-3">
               <span class="text-xs font-medium text-muted-foreground">
                 {{ runResult.sourcesKind === 'matched'
-                  ? 'Использованные источники'
-                  : 'Ни один источник не подошёл к вопросу — переданы как общий контекст' }}
+                  ? t('Использованные источники')
+                  : t('Ни один источник не подошёл к вопросу — переданы как общий контекст') }}
               </span>
               <div class="flex flex-wrap gap-1.5">
                 <Badge v-for="u in runResult.usedSources" :key="u.id" variant="secondary" class="font-normal">
@@ -435,9 +420,7 @@ onMounted(loadAgents);
                 </Badge>
               </div>
             </div>
-            <p v-else class="border-t pt-3 text-xs text-muted-foreground">
-              Источники базы знаний не использовались.
-            </p>
+            <p v-else class="border-t pt-3 text-xs text-muted-foreground"> {{ t('Источники базы знаний не использовались.') }} </p>
           </div>
         </CardContent>
       </Card>
@@ -445,9 +428,7 @@ onMounted(loadAgents);
 
     <!-- ничего не выбрано -->
     <Card v-else>
-      <CardContent class="py-16 text-center text-sm text-muted-foreground">
-        Выберите агента слева или создайте нового
-      </CardContent>
+      <CardContent class="py-16 text-center text-sm text-muted-foreground"> {{ t('Выберите агента слева или создайте нового') }} </CardContent>
     </Card>
   </div>
 </template>

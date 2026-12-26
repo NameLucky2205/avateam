@@ -28,6 +28,7 @@ import { MONEY_PARTY_CATALOGS } from '../integrations/onec.js';
 import { financeOverview } from './overview-report.js';
 import { calendarReport, debtsReport } from './settlements-report.js';
 import { liquidityReport } from './liquidity-report.js';
+import { t } from '@avateam/shared';
 
 export const financeRouter: express.Router = express.Router();
 
@@ -97,7 +98,7 @@ async function planActor(req: Request) {
 
 const requirePlan = (action: 'canEdit' | 'canFill') => (req: Request, res: Response, next: NextFunction) => {
   if (!permissionsFor(req)[action]) {
-    res.status(403).json({ error: 'Нет права на эту операцию с планом. Обратитесь к владельцу аккаунта.' });
+    res.status(403).json({ error: t('Нет права на эту операцию с планом. Обратитесь к владельцу аккаунта.') });
     return;
   }
   next();
@@ -111,7 +112,7 @@ const requirePlan = (action: 'canEdit' | 'canFill') => (req: Request, res: Respo
 financeRouter.use('/finance', (req, res, next) => {
   res.set('Cache-Control', 'private, no-store');
   if (!canSeeFinance(req.auth)) {
-    res.status(403).json({ error: 'Доступ к разделу «Финансы» открыт только владельцу аккаунта. По вопросам доступа обратитесь к владельцу аккаунта.' });
+    res.status(403).json({ error: t('Доступ к разделу «Финансы» открыт только владельцу аккаунта. По вопросам доступа обратитесь к владельцу аккаунта.') });
     return;
   }
   next();
@@ -214,14 +215,14 @@ async function loadPayroll(req: Request, res: Response, month: string, from?: st
   let reader: ReturnType<typeof accountingReaderFor>;
   try { reader = accountingReaderFor(req.auth?.accountId ?? 0); }
   catch {
-    res.status(503).json({ error: 'Подключение к Бухгалтерии не настроено. Обратитесь к администратору.' });
+    res.status(503).json({ error: t('Подключение к Бухгалтерии не настроено. Обратитесь к администратору.') });
     return null;
   }
   const labels = await payrollLabels();
   try { return await accountingPayrollReport(reader, month, labels, from ?? month, today); }
   catch {
     bankLog.warn('Не удалось получить начисления из Бухгалтерии');
-    res.status(502).json({ error: 'Не удалось проверить начисления за выбранный период. Обновите отчёт позже.' });
+    res.status(502).json({ error: t('Не удалось проверить начисления за выбранный период. Обновите отчёт позже.') });
     return null;
   }
 }
@@ -256,7 +257,7 @@ function unconfiguredPayrollReport(month: string, from = month) {
 financeRouter.get(['/finance/payroll', '/finance/payroll.xlsx'], wrap(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   if (!controlAccess(req).canReadPayroll) {
-    return res.status(403).json({ error: 'Доступ к начислениям зарплаты выдаёт владелец аккаунта.' });
+    return res.status(403).json({ error: t('Доступ к начислениям зарплаты выдаёт владелец аккаунта.') });
   }
   const q = payrollQuery.parse(req.query);
   const today = await localDay();
@@ -289,13 +290,13 @@ financeRouter.put('/finance/payroll/classification', wrap(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   const viewer = viewerOf(req);
   if (!canSeeFinance(req.auth)) {
-    return res.status(403).json({ error: 'Доступ к разделу «Финансы» открыт только владельцу аккаунта. По вопросам доступа обратитесь к владельцу аккаунта.' });
+    return res.status(403).json({ error: t('Доступ к разделу «Финансы» открыт только владельцу аккаунта. По вопросам доступа обратитесь к владельцу аккаунта.') });
   }
   const input = classificationSchema.parse(req.body);
   const report = await loadPayroll(req, res, input.month);
   if (!report) return;
   if (!report.types.some(item => item.kind === 'payroll' && item.code === input.code)) {
-    return res.status(409).json({ error: 'Вид начисления не найден за этот месяц. Обновите отчёт.' });
+    return res.status(409).json({ error: t('Вид начисления не найден за этот месяц. Обновите отчёт.') });
   }
   return res.json(await setPayrollLabel(input, viewer.userId));
 }));
@@ -324,7 +325,7 @@ financeRouter.get('/finance/control', wrap(async (req, res) => {
   try { report = await inspectMonth(accountId, month, today); }
   catch {
     bankLog.warn({ month }, 'Не удалось получить данные для контроля');
-    return res.status(502).json({ error: 'Не удалось получить полную выписку Бухгалтерии. Обновите список позже.' });
+    return res.status(502).json({ error: t('Не удалось получить полную выписку Бухгалтерии. Обновите список позже.') });
   }
   const reviews = await controlReviews(month, report.findings.map(item => item.id), viewerOf(req));
   return res.json({ configured: true, ...report, reviews, canReview: controlAccess(req).canReview });
@@ -333,14 +334,14 @@ financeRouter.get('/finance/control', wrap(async (req, res) => {
 financeRouter.put('/finance/control/review', wrap(async (req, res) => {
   res.set('Cache-Control', 'private, no-store');
   if (!controlAccess(req).canReview) {
-    return res.status(403).json({ error: 'Для изменения проверки нужен доступ от владельца аккаунта.' });
+    return res.status(403).json({ error: t('Для изменения проверки нужен доступ от владельца аккаунта.') });
   }
   const input = reviewSchema.parse(req.body);
   const today = await localDay();
   let exists;
   try { exists = await findingExists(req.auth?.accountId ?? 0, input.month, today, input.id); }
-  catch { return res.status(502).json({ error: 'Не удалось сверить данные с 1С. Повторите сохранение позже.' }); }
-  if (!exists) return res.status(409).json({ error: 'Результаты сверки изменились. Обновите список проверок.' });
+  catch { return res.status(502).json({ error: t('Не удалось сверить данные с 1С. Повторите сохранение позже.') }); }
+  if (!exists) return res.status(409).json({ error: t('Результаты сверки изменились. Обновите список проверок.') });
   return res.json(await saveReview(input, viewerOf(req)));
 }));
 
@@ -368,7 +369,7 @@ financeRouter.get('/finance/accounting-bank', wrap(async (req, res) => {
     const reason = e instanceof Error && /^(?:1C |(?:Unexpected|Invalid|Incomplete|Inconsistent) 1C )/.test(e.message)
       ? e.message : 'Ошибка обработки выписки';
     bankLog.warn({ month: period, reason }, 'Выписка Бухгалтерии не получена');
-    return res.status(502).json({ error: 'Не удалось получить полную выписку из 1С:Бухгалтерии. Обновите данные позже.' });
+    return res.status(502).json({ error: t('Не удалось получить полную выписку из 1С:Бухгалтерии. Обновите данные позже.') });
   }
 }));
 

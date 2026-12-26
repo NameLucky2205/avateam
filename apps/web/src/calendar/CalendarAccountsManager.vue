@@ -24,6 +24,7 @@ import {
   type LucideIcon,
 } from '@/components/icons';
 import { PROVIDER_META, providerMeta } from './calendar-utils';
+import { t, intlLocale } from '@/i18n';
 
 const emit = defineEmits<{ (e: 'changed'): void }>();
 
@@ -54,7 +55,7 @@ const deletingId = ref<number | null>(null);
 function formatSyncedAt(iso: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
-  return d.toLocaleString('ru-RU', {
+  return d.toLocaleString(intlLocale(), {
     day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
   });
 }
@@ -65,7 +66,7 @@ async function loadAccounts(): Promise<void> {
   try {
     accounts.value = await api.calendar.accounts();
   } catch (e) {
-    loadError.value = e instanceof Error ? e.message : 'Не удалось загрузить календари';
+    loadError.value = e instanceof Error ? e.message : t('Не удалось загрузить календари');
   } finally {
     loading.value = false;
   }
@@ -120,7 +121,7 @@ async function connectGoogle(): Promise<void> {
     const { url } = await api.calendar.googleAuthUrl();
     window.location.href = url; // редирект на страницу согласия Google
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось начать подключение Google');
+    toast.error(e instanceof Error ? e.message : t('Не удалось начать подключение Google'));
     googleStarting.value = false;
   }
 }
@@ -146,16 +147,16 @@ async function connectOutlook(): Promise<void> {
   try {
     const { url } = await api.calendar.outlookAuthUrl();
     const popup = window.open(url, 'calendar-oauth', 'width=540,height=700');
-    if (!popup) { toast.error('Браузер заблокировал всплывающее окно — разрешите popup'); return; }
+    if (!popup) { toast.error(t('Браузер заблокировал всплывающее окно — разрешите popup')); return; }
     const before = accounts.value.length;
     await new Promise<void>((resolve) => {
       const timer = setInterval(() => { if (popup.closed) { clearInterval(timer); resolve(); } }, 700);
       setTimeout(() => { clearInterval(timer); resolve(); }, 3 * 60_000);
     });
     await loadAccounts();
-    if (accounts.value.length > before) toast.success('Календарь Outlook подключён');
+    if (accounts.value.length > before) toast.success(t('Календарь Outlook подключён'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось подключить Outlook');
+    toast.error(e instanceof Error ? e.message : t('Не удалось подключить Outlook'));
   } finally {
     outlookStarting.value = false;
   }
@@ -181,7 +182,7 @@ function onProviderChange(value: string): void {
 
 // Плейсхолдер URL по провайдеру (CalDAV/Yandex/ICS).
 const urlPlaceholder = computed<string>(() => {
-  if (form.provider === 'yandex') return 'https://caldav.yandex.ru/calendars/<логин>/events-default/';
+  if (form.provider === 'yandex') return t('https://caldav.yandex.ru/calendars/<логин>/events-default/');
   if (form.provider === 'ics') return 'https://example.com/calendar.ics';
   return 'https://host/remote.php/dav/calendars/<user>/<calendar>/';
 });
@@ -204,12 +205,12 @@ async function connect(): Promise<void> {
   connecting.value = true;
   try {
     await api.calendar.connectAccount(input);
-    toast.success(`Календарь «${input.name}» подключён`);
+    toast.success(t('Календарь «{v0}» подключён', { v0: input.name }));
     resetForm();
     await loadAccounts();
     emit('changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось подключить календарь');
+    toast.error(e instanceof Error ? e.message : t('Не удалось подключить календарь'));
   } finally {
     connecting.value = false;
   }
@@ -223,7 +224,7 @@ async function toggleActive(account: CalendarAccount): Promise<void> {
     await loadAccounts();
     emit('changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось изменить календарь');
+    toast.error(e instanceof Error ? e.message : t('Не удалось изменить календарь'));
   } finally {
     togglingId.value = null;
   }
@@ -232,23 +233,23 @@ async function toggleActive(account: CalendarAccount): Promise<void> {
 async function removeAccount(account: CalendarAccount): Promise<void> {
   if (deletingId.value !== null) return;
   const confirmed = await confirmAction(
-    `Удалить календарь «${account.name}»?`,
+    t('Удалить календарь «{v0}»?', { v0: account.name }),
     {
-      effect: 'Подключение календаря и его синхронизированные события исчезнут из Team ERP.',
-      scope: 'Только подключение в Team ERP; события во внешнем календаре не затрагиваются.',
-      undo: 'Чтобы вернуть календарь, его придётся подключить и авторизовать заново.',
+      effect: t('Подключение календаря и его синхронизированные события исчезнут из Team ERP.'),
+      scope: t('Только подключение в Team ERP; события во внешнем календаре не затрагиваются.'),
+      undo: t('Чтобы вернуть календарь, его придётся подключить и авторизовать заново.'),
     },
-    { confirmLabel: 'Удалить', destructive: true },
+    { confirmLabel: t('Удалить'), destructive: true },
   );
   if (!confirmed) return;
   deletingId.value = account.id;
   try {
     await api.calendar.deleteAccount(account.id);
-    toast.success(`Календарь «${account.name}» удалён`);
+    toast.success(t('Календарь «{v0}» удалён', { v0: account.name }));
     await loadAccounts();
     emit('changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить календарь');
+    toast.error(e instanceof Error ? e.message : t('Не удалось удалить календарь'));
   } finally {
     deletingId.value = null;
   }
@@ -259,9 +260,7 @@ async function removeAccount(account: CalendarAccount): Promise<void> {
       <div class="grid gap-4 py-1">
         <!-- ── подключённые ── -->
         <section class="space-y-2">
-          <div class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Подключённые
-          </div>
+          <div class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Подключённые') }} </div>
 
           <div v-if="loading" class="grid place-items-center py-6 text-muted-foreground">
             <Loader2 class="size-5 animate-spin" />
@@ -276,7 +275,7 @@ async function removeAccount(account: CalendarAccount): Promise<void> {
                 size="xs"
                 class="h-6 border-current/30 bg-transparent px-2 text-current hover:border-current/50 hover:bg-current/10"
                 @click="loadAccounts"
-              >Повторить</Button>
+              >{{ t('Повторить') }}</Button>
             </template>
           </Banner>
 
@@ -301,7 +300,7 @@ async function removeAccount(account: CalendarAccount): Promise<void> {
                   :title="acc.lastError"
                 >
                   <AlertTriangle class="mt-px size-3 shrink-0" />
-                  <span class="min-w-0 truncate">Не синхронизируется: {{ acc.lastError }}</span>
+                  <span class="min-w-0 truncate">{{ t('Не синхронизируется:') }} {{ acc.lastError }}</span>
                 </span>
                 <!-- Подключение без кред событий не принесёт: так и пишем,
                      вместо «Синхронизирован» с датой последнего опроса. -->
@@ -310,10 +309,9 @@ async function removeAccount(account: CalendarAccount): Promise<void> {
                   class="mt-0.5 flex items-start gap-1 text-[11px] text-status-warning-fg"
                 >
                   <AlertTriangle class="mt-px size-3 shrink-0" />
-                  <span class="min-w-0">Подключение не завершено — событий не будет, пока не пройдёт вход</span>
+                  <span class="min-w-0">{{ t('Подключение не завершено — событий не будет, пока не пройдёт вход') }}</span>
                 </span>
-                <span v-else-if="acc.lastSyncAt" class="mt-0.5 block text-[11px] text-muted-foreground">
-                  Синхронизирован {{ formatSyncedAt(acc.lastSyncAt) }}
+                <span v-else-if="acc.lastSyncAt" class="mt-0.5 block text-[11px] text-muted-foreground"> {{ t('Синхронизирован') }} {{ formatSyncedAt(acc.lastSyncAt) }}
                 </span>
               </span>
               <Button
@@ -324,9 +322,9 @@ async function removeAccount(account: CalendarAccount): Promise<void> {
                 :class="acc.active ? '' : 'text-muted-foreground hover:text-foreground'"
                 :selected="acc.active"
                 :aria-pressed="acc.active"
-                :aria-label="acc.active ? `Отключить ${acc.name}` : `Включить ${acc.name}`"
+                :aria-label="acc.active ? t('Отключить {v0}', { v0: acc.name }) : t('Включить {v0}', { v0: acc.name })"
                 :disabled="togglingId === acc.id"
-                :title="acc.active ? 'Отключить' : 'Включить'"
+                :title="acc.active ? t('Отключить') : t('Включить')"
                 @click="toggleActive(acc)"
               >
                 <Loader2 v-if="togglingId === acc.id" class="size-4 animate-spin" />
@@ -337,9 +335,9 @@ async function removeAccount(account: CalendarAccount): Promise<void> {
                 variant="ghost"
                 size="icon-xs"
                 class="shrink-0 text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)]"
-                :aria-label="`Удалить ${acc.name}`"
+                :aria-label="t('Удалить {v0}', { v0: acc.name })"
                 :disabled="deletingId === acc.id"
-                title="Удалить"
+                :title="t('Удалить')"
                 @click="removeAccount(acc)"
               >
                 <Loader2 v-if="deletingId === acc.id" class="size-4 animate-spin" />
@@ -348,20 +346,16 @@ async function removeAccount(account: CalendarAccount): Promise<void> {
             </li>
           </ul>
 
-          <p v-else class="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
-            Пока нет подключённых календарей.
-          </p>
+          <p v-else class="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground"> {{ t('Пока нет подключённых календарей.') }} </p>
         </section>
 
         <!-- ── форма подключения ── -->
         <section class="space-y-3 rounded-lg border border-border bg-muted/30 p-3">
-          <div class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Новый календарь
-          </div>
+          <div class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Новый календарь') }} </div>
 
           <!-- Провайдер -->
           <div class="space-y-1.5">
-            <Label class="text-xs text-muted-foreground">Провайдер</Label>
+            <Label class="text-xs text-muted-foreground">{{ t('Провайдер') }}</Label>
             <Select :model-value="form.provider" @update:model-value="onProviderChange(String($event))">
               <SelectTrigger>
                 <SelectValue>{{ providerMeta(form.provider).label }}</SelectValue>
@@ -376,62 +370,50 @@ async function removeAccount(account: CalendarAccount): Promise<void> {
 
           <!-- Google: подключение через OAuth (редирект на согласие Google) -->
           <template v-if="isGoogle">
-            <Banner v-if="!googleConfigured" tone="warning" class="px-2.5 py-2 text-[11px]">
-              Google-интеграция не настроена на сервере. Админу нужно задать env <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, <code>GOOGLE_REDIRECT_URI</code>.
+            <Banner v-if="!googleConfigured" tone="warning" class="px-2.5 py-2 text-[11px]"> {{ t('Google-интеграция не настроена на сервере. Админу нужно задать env') }} <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, <code>GOOGLE_REDIRECT_URI</code>.
             </Banner>
-            <Banner v-else tone="info" class="px-2.5 py-2 text-[11px]">
-              Вы будете перенаправлены в Google для входа и согласия (доступ только на чтение календаря).
-            </Banner>
+            <Banner v-else tone="info" class="px-2.5 py-2 text-[11px]"> {{ t('Вы будете перенаправлены в Google для входа и согласия (доступ только на чтение календаря).') }} </Banner>
             <Button type="button" variant="default" size="default" class="w-full" :disabled="!googleConfigured || googleStarting" @click="connectGoogle">
               <Loader2 v-if="googleStarting" class="size-4 animate-spin" />
-              <Mail v-else class="size-4" />
-              Подключить Google
-            </Button>
+              <Mail v-else class="size-4" /> {{ t('Подключить Google') }} </Button>
           </template>
 
           <!-- Outlook / Microsoft 365: окно входа Microsoft (то же приложение, что и почта) -->
           <template v-else-if="isOutlook">
-            <Banner v-if="!outlookConfigured" tone="warning" class="px-2.5 py-2 text-[11px]">
-              Microsoft-интеграция не настроена на сервере (env <code>MS_MAIL_CLIENT_ID</code>).
+            <Banner v-if="!outlookConfigured" tone="warning" class="px-2.5 py-2 text-[11px]"> {{ t('Microsoft-интеграция не настроена на сервере (env') }} <code>MS_MAIL_CLIENT_ID</code>).
             </Banner>
-            <Banner v-else tone="info" class="px-2.5 py-2 text-[11px]">
-              Откроется окно входа Microsoft — подтвердите доступ к календарю (только чтение). Отдельная регистрация не нужна: используется то же приложение, что и для почты.
-            </Banner>
+            <Banner v-else tone="info" class="px-2.5 py-2 text-[11px]"> {{ t('Откроется окно входа Microsoft — подтвердите доступ к календарю (только чтение). Отдельная регистрация не нужна: используется то же приложение, что и для почты.') }} </Banner>
             <Button type="button" variant="default" size="default" class="w-full" :disabled="!outlookConfigured || outlookStarting" @click="connectOutlook">
               <Loader2 v-if="outlookStarting" class="size-4 animate-spin" />
-              <Building2 v-else class="size-4" />
-              Войти через Microsoft
-            </Button>
+              <Building2 v-else class="size-4" /> {{ t('Войти через Microsoft') }} </Button>
           </template>
 
           <!-- CalDAV / Yandex / ICS: URL + логин/пароль -->
           <template v-else>
             <div class="space-y-1.5">
-              <Label for="ca-name" class="text-xs text-muted-foreground">Название</Label>
-              <Input id="ca-name" v-model="form.name" placeholder="Например: Рабочий" />
+              <Label for="ca-name" class="text-xs text-muted-foreground">{{ t('Название') }}</Label>
+              <Input id="ca-name" v-model="form.name" :placeholder="t('Например: Рабочий')" />
             </div>
 
             <div class="space-y-1.5">
-              <Label for="ca-url" class="text-xs text-muted-foreground">URL календаря</Label>
+              <Label for="ca-url" class="text-xs text-muted-foreground">{{ t('URL календаря') }}</Label>
               <Input id="ca-url" v-model="form.url" type="url" :placeholder="urlPlaceholder" />
-              <p v-if="form.url.trim() && !credentialValid" class="text-[11px] text-destructive">
-                Укажите корректный URL (http/https).
-              </p>
+              <p v-if="form.url.trim() && !credentialValid" class="text-[11px] text-destructive"> {{ t('Укажите корректный URL (http/https).') }} </p>
             </div>
 
             <div class="grid grid-cols-2 gap-2">
               <div class="space-y-1.5">
-                <Label for="ca-user" class="text-xs text-muted-foreground">Логин</Label>
-                <Input id="ca-user" v-model="form.username" autocomplete="off" placeholder="логин" />
+                <Label for="ca-user" class="text-xs text-muted-foreground">{{ t('Логин') }}</Label>
+                <Input id="ca-user" v-model="form.username" autocomplete="off" :placeholder="t('логин')" />
               </div>
               <div class="space-y-1.5">
-                <Label for="ca-pass" class="text-xs text-muted-foreground">Пароль</Label>
-                <Input id="ca-pass" v-model="form.password" type="password" autocomplete="new-password" placeholder="пароль / app-password" />
+                <Label for="ca-pass" class="text-xs text-muted-foreground">{{ t('Пароль') }}</Label>
+                <Input id="ca-pass" v-model="form.password" type="password" autocomplete="new-password" :placeholder="t('пароль / app-password')" />
               </div>
             </div>
 
             <div class="space-y-1.5">
-              <Label class="text-xs text-muted-foreground">Цвет</Label>
+              <Label class="text-xs text-muted-foreground">{{ t('Цвет') }}</Label>
               <div class="flex flex-wrap gap-1.5">
                 <Button
                   v-for="c in COLOR_OPTIONS"
@@ -444,21 +426,17 @@ async function removeAccount(account: CalendarAccount): Promise<void> {
                   :aria-pressed="form.color === c"
                   :style="{ background: c }"
                   :title="c"
-                  :aria-label="`Цвет ${c}`"
+                  :aria-label="t('Цвет {v0}', { v0: c })"
                   @click="form.color = c"
                 />
               </div>
             </div>
 
-            <Banner tone="info" class="px-2.5 py-2 text-[11px]">
-              Только чтение событий. Для Яндекс/iCloud используйте пароль приложения (app-password).
-            </Banner>
+            <Banner tone="info" class="px-2.5 py-2 text-[11px]"> {{ t('Только чтение событий. Для Яндекс/iCloud используйте пароль приложения (app-password).') }} </Banner>
 
             <Button type="button" variant="default" size="default" class="w-full" :disabled="!canConnect" @click="connect">
               <Loader2 v-if="connecting" class="size-4 animate-spin" />
-              <Link2 v-else class="size-4" />
-              Подключить
-            </Button>
+              <Link2 v-else class="size-4" /> {{ t('Подключить') }} </Button>
           </template>
         </section>
       </div>

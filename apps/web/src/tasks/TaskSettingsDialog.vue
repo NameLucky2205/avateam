@@ -11,6 +11,7 @@ import { currentUser } from '../auth';
 import { taskSettingsRequest, type CompletionPolicies, type CompletionPolicy, type TaskTemplate, type TaskTemplateNode } from './task-settings-api';
 import TaskTemplateNodeEditor from './TaskTemplateNodeEditor.vue';
 import TaskRecordPicker from './TaskRecordPicker.vue';
+import { t } from '@/i18n';
 
 const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ (event: 'update:open', value: boolean): void; (event: 'created', id: number): void }>();
@@ -53,7 +54,7 @@ async function load(): Promise<void> {
       selectPolicy();
     }
   } catch (e) {
-    if (request === generation) error.value = e instanceof Error ? e.message : 'Не удалось загрузить настройки';
+    if (request === generation) error.value = e instanceof Error ? e.message : t('Не удалось загрузить настройки');
   } finally { if (request === generation) loading.value = false; }
 }
 watch([() => props.open, projectId], ([visible]) => {
@@ -91,8 +92,8 @@ async function save(): Promise<void> {
     const body = cleanNode(draftBody.value);
     await taskSettingsRequest(editingId.value == null ? 'templates' : `templates/${editingId.value}`,
       editingId.value == null ? 'POST' : 'PUT', { name: name.value, body, projectId: projectOnly.value ? projectId.value : null });
-    reset(); await load(); toast.success('Шаблон сохранён');
-  } catch (e) { toast.error(e instanceof Error ? e.message : 'Не удалось сохранить шаблон'); }
+    reset(); await load(); toast.success(t('Шаблон сохранён'));
+  } catch (e) { toast.error(e instanceof Error ? e.message : t('Не удалось сохранить шаблон')); }
   finally { busy.value = false; }
 }
 function choose(template: TaskTemplate): void {
@@ -109,16 +110,16 @@ async function create(template: TaskTemplate): Promise<void> {
       title: taskTitle.value.trim(), dueAt: dueAt.value, assigneeIds: [currentUser.value.id], projectId: projectId.value,
       ...(template.body.preset === 'bug' ? { bug: bug.value } : {}),
     });
-    toast.success(`Создано задач: ${result.created}. Исполнитель — вы`);
+    toast.success(t('Создано задач: {v0}. Исполнитель — вы', { v0: result.created }));
     emit('created', result.id); open.value = false;
-  } catch (e) { toast.error(e instanceof Error ? e.message : 'Не удалось создать задачи'); }
+  } catch (e) { toast.error(e instanceof Error ? e.message : t('Не удалось создать задачи')); }
   finally { busy.value = false; }
 }
 async function remove(template: TaskTemplate): Promise<void> {
   if (!(await openConfirmDialog({
-    title: `Удалить шаблон «${template.name}»?`,
-    message: 'Созданные задачи останутся.',
-    confirmLabel: 'Удалить',
+    title: t('Удалить шаблон «{v0}»?', { v0: template.name }),
+    message: t('Созданные задачи останутся.'),
+    confirmLabel: t('Удалить'),
     destructive: true,
   }))) return;
   busy.value = true;
@@ -126,18 +127,18 @@ async function remove(template: TaskTemplate): Promise<void> {
     const scope = template.projectId ? `?projectId=${template.projectId}` : '';
     await taskSettingsRequest(`templates/${template.id}${scope}`, 'DELETE'); await load();
   }
-  catch (e) { toast.error(e instanceof Error ? e.message : 'Не удалось удалить шаблон'); }
+  catch (e) { toast.error(e instanceof Error ? e.message : t('Не удалось удалить шаблон')); }
   finally { busy.value = false; }
 }
 async function savePolicy(inherit = false): Promise<void> {
   const key = policyScope.value === 'types' ? 'task' : policyProjectId.value;
-  if (!key) { toast.error('Укажите номер проекта'); return; }
+  if (!key) { toast.error(t('Укажите номер проекта')); return; }
   busy.value = true;
   try {
     policies.value = await taskSettingsRequest<CompletionPolicies>(`completion-policies/${policyScope.value}/${key}`,
       'PUT', inherit ? null : policy.value);
-    selectPolicy(); toast.success('Правило завершения сохранено');
-  } catch (e) { toast.error(e instanceof Error ? e.message : 'Не удалось сохранить правило'); }
+    selectPolicy(); toast.success(t('Правило завершения сохранено'));
+  } catch (e) { toast.error(e instanceof Error ? e.message : t('Не удалось сохранить правило')); }
   finally { busy.value = false; }
 }
 </script>
@@ -145,44 +146,43 @@ async function savePolicy(inherit = false): Promise<void> {
 <template>
   <Dialog v-model:open="open">
     <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
-      <DialogHeader><DialogTitle>Шаблоны и правила задач</DialogTitle></DialogHeader>
-      <div class="flex gap-2"><Button size="sm" :variant="tab === 'templates' ? 'default' : 'outline'" @click="tab = 'templates'">Шаблоны</Button><Button v-if="admin" size="sm" :variant="tab === 'completion' ? 'default' : 'outline'" @click="tab = 'completion'">Завершение задач</Button></div>
+      <DialogHeader><DialogTitle>{{ t('Шаблоны и правила задач') }}</DialogTitle></DialogHeader>
+      <div class="flex gap-2"><Button size="sm" :variant="tab === 'templates' ? 'default' : 'outline'" @click="tab = 'templates'">{{ t('Шаблоны') }}</Button><Button v-if="admin" size="sm" :variant="tab === 'completion' ? 'default' : 'outline'" @click="tab = 'completion'">{{ t('Завершение задач') }}</Button></div>
       <div v-if="tab === 'templates'" class="space-y-2">
-        <p class="text-xs text-muted-foreground">Выберите проект, чтобы увидеть его шаблоны и создать в нём задачи.</p>
+        <p class="text-xs text-muted-foreground">{{ t('Выберите проект, чтобы увидеть его шаблоны и создать в нём задачи.') }}</p>
         <fieldset :disabled="busy">
-          <TaskRecordPicker v-model="projectIds" :types="['project']" label="Проект, если нужен" />
+          <TaskRecordPicker v-model="projectIds" :types="['project']" :label="t('Проект, если нужен')" />
         </fieldset>
       </div>
-      <p v-if="loading" role="status" class="text-sm text-muted-foreground">Загрузка…</p>
-      <p v-else-if="error" role="alert" class="text-sm text-destructive">{{ error }} <Button type="button" variant="link" size="xs" class="h-auto px-0 py-0 text-sm text-destructive underline" @click="load">Повторить</Button></p>
+      <p v-if="loading" role="status" class="text-sm text-muted-foreground">{{ t('Загрузка…') }}</p>
+      <p v-else-if="error" role="alert" class="text-sm text-destructive">{{ error }} <Button type="button" variant="link" size="xs" class="h-auto px-0 py-0 text-sm text-destructive underline" @click="load">{{ t('Повторить') }}</Button></p>
       <div v-else-if="tab === 'templates'" class="space-y-4">
         <div v-for="template in templates" :key="template.id" class="flex flex-wrap items-center gap-2 rounded-md border p-3">
           <div class="min-w-0 flex-1">
             <p class="font-medium">{{ template.name }}</p>
             <p class="text-xs text-muted-foreground">
-              {{ typeof template.id === 'string' ? 'Готовый шаблон' : (template.projectId ? 'Проект' : 'Аккаунт') + ' · №' + template.id }}
-              · подзадач {{ template.body.children.length }}
+              {{ typeof template.id === 'string' ? t('Готовый шаблон') : (template.projectId ? t('Проект') : t('Аккаунт')) + ' · №' + template.id }} {{ t('· подзадач') }} {{ template.body.children.length }}
             </p>
           </div>
-          <Button size="sm" :disabled="busy" :data-test="`use-template-${template.id}`" @click="choose(template)">Использовать</Button>
-          <Button v-if="typeof template.id === 'string'" size="sm" variant="ghost" :disabled="busy" @click="edit(template)">Настроить копию</Button>
+          <Button size="sm" :disabled="busy" :data-test="`use-template-${template.id}`" @click="choose(template)">{{ t('Использовать') }}</Button>
+          <Button v-if="typeof template.id === 'string'" size="sm" variant="ghost" :disabled="busy" @click="edit(template)">{{ t('Настроить копию') }}</Button>
           <template v-else-if="admin || template.createdBy === currentUser?.id">
-            <Button size="sm" variant="ghost" :disabled="busy" @click="edit(template)">Изменить</Button>
-            <Button size="sm" variant="ghost" :disabled="busy" @click="remove(template)">Удалить</Button>
+            <Button size="sm" variant="ghost" :disabled="busy" @click="edit(template)">{{ t('Изменить') }}</Button>
+            <Button size="sm" variant="ghost" :disabled="busy" @click="remove(template)">{{ t('Удалить') }}</Button>
           </template>
           <div v-if="selectedId === template.id" class="w-full space-y-2 border-t pt-3">
-            <Label for="task-title">Название задачи</Label>
+            <Label for="task-title">{{ t('Название задачи') }}</Label>
             <Input id="task-title" v-model="taskTitle" maxlength="300" />
-            <Label for="template-due">Срок задач · исполнитель — вы</Label>
+            <Label for="template-due">{{ t('Срок задач · исполнитель — вы') }}</Label>
             <Input id="template-due" v-model="dueAt" type="date" />
             <template v-if="template.body.preset === 'bug'">
-              <Label for="bug-steps">Шаги воспроизведения</Label>
+              <Label for="bug-steps">{{ t('Шаги воспроизведения') }}</Label>
               <Textarea id="bug-steps" v-model="bug.steps" required maxlength="10000" />
-              <Label for="bug-expected">Ожидаемый результат</Label>
+              <Label for="bug-expected">{{ t('Ожидаемый результат') }}</Label>
               <Textarea id="bug-expected" v-model="bug.expected" required maxlength="10000" />
-              <Label for="bug-actual">Фактический результат</Label>
+              <Label for="bug-actual">{{ t('Фактический результат') }}</Label>
               <Textarea id="bug-actual" v-model="bug.actual" maxlength="10000" />
-              <Label for="bug-evidence">Доказательства или ссылки</Label>
+              <Label for="bug-evidence">{{ t('Доказательства или ссылки') }}</Label>
               <Textarea id="bug-evidence" v-model="bug.evidence" maxlength="10000" />
             </template>
             <ul v-if="template.body.checklist.length" class="list-inside list-disc text-xs text-muted-foreground">
@@ -192,30 +192,30 @@ async function savePolicy(inherit = false): Promise<void> {
               data-test="create-from-template"
               :disabled="busy || !dueAt || !taskTitle.trim() || (template.body.preset === 'bug' && (!bug.steps.trim() || !bug.expected.trim()))"
               @click="create(template)"
-            >Создать задачи</Button>
-            <Button variant="ghost" :disabled="busy" @click="selectedId = null">Отмена</Button>
+            >{{ t('Создать задачи') }}</Button>
+            <Button variant="ghost" :disabled="busy" @click="selectedId = null">{{ t('Отмена') }}</Button>
           </div>
         </div>
         <div class="space-y-2 rounded-md border p-3">
-          <h3 class="font-medium">{{ editingId ? 'Изменить шаблон' : 'Новый шаблон' }}</h3>
-          <p v-if="draftBody.preset === 'bug'" class="text-xs text-muted-foreground">При создании задачи потребуется заполнить шаги и ожидаемый результат.</p>
-          <Label for="template-scope">Кому доступен шаблон</Label>
+          <h3 class="font-medium">{{ editingId ? t('Изменить шаблон') : t('Новый шаблон') }}</h3>
+          <p v-if="draftBody.preset === 'bug'" class="text-xs text-muted-foreground">{{ t('При создании задачи потребуется заполнить шаги и ожидаемый результат.') }}</p>
+          <Label for="template-scope">{{ t('Кому доступен шаблон') }}</Label>
           <select id="template-scope" v-model="projectOnly" :disabled="editingId != null || busy" class="h-9 w-full rounded-md border bg-background px-2 text-sm">
-            <option :value="false">Всем сотрудникам аккаунта</option>
-            <option v-if="projectId" :value="true">Только в выбранном проекте</option>
+            <option :value="false">{{ t('Всем сотрудникам аккаунта') }}</option>
+            <option v-if="projectId" :value="true">{{ t('Только в выбранном проекте') }}</option>
           </select>
-          <Label for="template-name">Название шаблона</Label><Input id="template-name" v-model="name" maxlength="120" />
+          <Label for="template-name">{{ t('Название шаблона') }}</Label><Input id="template-name" v-model="name" maxlength="120" />
           <TaskTemplateNodeEditor v-model="draftBody" />
-          <div class="flex gap-2"><Button :disabled="busy || !name.trim() || !draftBody.title.trim()" @click="save">Сохранить шаблон</Button><Button v-if="editingId || draftBody.preset" variant="ghost" @click="reset">Отмена</Button></div>
+          <div class="flex gap-2"><Button :disabled="busy || !name.trim() || !draftBody.title.trim()" @click="save">{{ t('Сохранить шаблон') }}</Button><Button v-if="editingId || draftBody.preset" variant="ghost" @click="reset">{{ t('Отмена') }}</Button></div>
         </div>
       </div>
       <div v-else class="space-y-3">
-        <p class="text-xs text-muted-foreground">Правило проекта имеет приоритет над правилом типа. Без настройки сохраняется подтверждение закрытия подзадач.</p>
-        <Label for="completion-scope">Где действует правило</Label><select id="completion-scope" v-model="policyScope" class="h-9 w-full rounded-md border bg-background px-2 text-sm"><option value="types">Все задачи</option><option value="projects">Выбранный проект</option></select>
-        <TaskRecordPicker v-if="policyScope === 'projects'" v-model="policyProjectIds" :types="['project']" label="Проект" />
-        <Label for="completion-children">Открытые подзадачи</Label><select id="completion-children" v-model="policy.children" class="h-9 w-full rounded-md border bg-background px-2 text-sm"><option value="confirm">Предлагать завершить вместе</option><option value="block">Запрещать закрытие родителя</option><option value="allow">Разрешать закрыть только родителя</option></select>
-        <Label for="completion-checklist">Незавершённый чек-лист</Label><select id="completion-checklist" v-model="policy.checklist" class="h-9 w-full rounded-md border bg-background px-2 text-sm"><option value="allow">Разрешать закрытие</option><option value="block">Запрещать закрытие до выполнения всех пунктов</option></select>
-        <div class="flex gap-2"><Button :disabled="busy" @click="savePolicy()">Сохранить правило</Button><Button :disabled="busy" variant="outline" @click="savePolicy(true)">Сбросить к наследуемому</Button></div>
+        <p class="text-xs text-muted-foreground">{{ t('Правило проекта имеет приоритет над правилом типа. Без настройки сохраняется подтверждение закрытия подзадач.') }}</p>
+        <Label for="completion-scope">{{ t('Где действует правило') }}</Label><select id="completion-scope" v-model="policyScope" class="h-9 w-full rounded-md border bg-background px-2 text-sm"><option value="types">{{ t('Все задачи') }}</option><option value="projects">{{ t('Выбранный проект') }}</option></select>
+        <TaskRecordPicker v-if="policyScope === 'projects'" v-model="policyProjectIds" :types="['project']" :label="t('Проект')" />
+        <Label for="completion-children">{{ t('Открытые подзадачи') }}</Label><select id="completion-children" v-model="policy.children" class="h-9 w-full rounded-md border bg-background px-2 text-sm"><option value="confirm">{{ t('Предлагать завершить вместе') }}</option><option value="block">{{ t('Запрещать закрытие родителя') }}</option><option value="allow">{{ t('Разрешать закрыть только родителя') }}</option></select>
+        <Label for="completion-checklist">{{ t('Незавершённый чек-лист') }}</Label><select id="completion-checklist" v-model="policy.checklist" class="h-9 w-full rounded-md border bg-background px-2 text-sm"><option value="allow">{{ t('Разрешать закрытие') }}</option><option value="block">{{ t('Запрещать закрытие до выполнения всех пунктов') }}</option></select>
+        <div class="flex gap-2"><Button :disabled="busy" @click="savePolicy()">{{ t('Сохранить правило') }}</Button><Button :disabled="busy" variant="outline" @click="savePolicy(true)">{{ t('Сбросить к наследуемому') }}</Button></div>
       </div>
     </DialogContent>
   </Dialog>

@@ -1,3 +1,4 @@
+import { intlLocale } from '@/i18n';
 /**
  * Даты раздела «Разработка»: всегда с годом и всегда по местному календарю.
  *
@@ -34,7 +35,7 @@ export function dayWithYear(value: string | null | undefined): string {
   if (!value) return '';
   const d = parse(value);
   if (!d) return '';
-  return d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
+  return d.toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
 }
 
 /** «12.10.26» — для узких подписей (столбики недель), где полная дата не влезает. */

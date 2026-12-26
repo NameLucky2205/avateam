@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 // Имя контакта-заглушка из ника мессенджера: «🧟», «.», «~», «...» (жучки №84,
 // №138, №199). Импорт Planfix взял ник за имя у 71 контакта; новые такие имена
 // больше не заводятся (ab125ee), а старые карточка и список показывали как имя —
@@ -28,5 +29,5 @@ export function contactDisplayName(rec: ContactLike): string {
   const title = rec.title ?? '';
   if (rec.objectTypeKey !== 'contact' || !isPlaceholderName(title)) return title;
   const reach = contactReach(rec.data);
-  return reach ? `Без имени · ${reach}` : 'Без имени';
+  return reach ? t('Без имени · {v0}', { v0: reach }) : t('Без имени');
 }

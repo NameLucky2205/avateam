@@ -9,15 +9,17 @@
  * Чистые функции без Vue: проверяются тестами (board-labels.test.ts).
  */
 
+import { i18n, intlLocale, t } from '@/i18n';
+
 export interface LabeledBoard {
   id: number;
   name: string;
   projectName?: string | null;
 }
 
-const NO_PROJECT = 'Без проекта';
+const NO_PROJECT = i18n('Без проекта');
 
-const keyOf = (s: string): string => s.trim().toLocaleLowerCase('ru');
+const keyOf = (s: string): string => s.trim().toLocaleLowerCase(intlLocale());
 
 /** Полное имя доски для подсказки: «Проект · Доска». */
 export function boardFullName(b: LabeledBoard): string {
@@ -27,7 +29,7 @@ export function boardFullName(b: LabeledBoard): string {
 /** Подписи досок: уникальные — как есть, одноимённые — с проектом, а при совпадении и его — с номером. */
 export function boardLabels(boards: readonly LabeledBoard[]): Map<number, string> {
   const byName = countBy(boards, (b) => keyOf(b.name));
-  const withProject = (b: LabeledBoard): string => `${b.projectName ?? NO_PROJECT} · ${b.name}`;
+  const withProject = (b: LabeledBoard): string => `${b.projectName ?? t(NO_PROJECT)} · ${b.name}`;
   const byFull = countBy(boards, (b) => keyOf(withProject(b)));
   return new Map(boards.map((b) => {
     if ((byName.get(keyOf(b.name)) ?? 0) < 2) return [b.id, b.name];

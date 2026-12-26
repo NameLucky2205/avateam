@@ -35,6 +35,7 @@ import type { ProjectKind } from '../api/boards';
 import DevProjectUpdatesPanel from './DevProjectUpdatesPanel.vue';
 import DevProjectHistoryPanel from './DevProjectHistoryPanel.vue';
 import DevSelect from './DevSelect.vue';
+import { t as tr } from '@/i18n';
 const DevIncidentsSection = defineAsyncComponent(() => import('./DevIncidentsSection.vue'));
 const DevWiki = defineAsyncComponent(() => import('./DevWiki.vue'));
 
@@ -68,8 +69,8 @@ export interface ProjectActions { visibility: boolean; rename: boolean; archive:
 const WEEK_CHOICES = [6, 12, 26] as const;
 
 /** Пустые «Люди/Агенты» — не поломка: объясняем, откуда прочерк (GitLab #168). */
-const EMPTY_SIDE_TITLE = 'Пусто: нет закрытых задач с таким исполнителем и записанных часов. '
-  + 'У задач, перенесённых из Planfix и Weeek, исполнители — не сотрудники Team ERP, поэтому их закрытие сюда не попадает.';
+const EMPTY_SIDE_TITLE = tr('Пусто: нет закрытых задач с таким исполнителем и записанных часов. ')
+  + tr('У задач, перенесённых из Planfix и Weeek, исполнители — не сотрудники Team ERP, поэтому их закрытие сюда не попадает.');
 
 const rows = ref<ProjectAnalyticsRow[]>([]);
 const healthItems = ref<ProjectHealthSummaryItem[]>([]);
@@ -90,20 +91,20 @@ function rowKind(r: { kind?: ProjectKind | null; isProduct?: boolean }): Project
 }
 
 const allTabs = [
-  ['overview', 'Обзор'],
-  ['boards', 'Доски и спринты'],
-  ['code', 'Код'],
-  ['wiki', 'Вики'],
-  ['team', 'Команда'],
-  ['updates', 'Апдейты'],
-  ['incidents', 'Сбои'],
-  ['history', 'История и план'],
+  ['overview', tr('Обзор')],
+  ['boards', tr('Доски и спринты')],
+  ['code', tr('Код')],
+  ['wiki', tr('Вики')],
+  ['team', tr('Команда')],
+  ['updates', tr('Апдейты')],
+  ['incidents', tr('Сбои')],
+  ['history', tr('История и план')],
 ] as const;
 type DetailTab = typeof allTabs[number][0];
 const tabs = props.single ? allTabs.filter(([key]) => key !== 'code') : allTabs;
 const detailTab = ref<DetailTab>(props.single ?? 'overview');
 const projectRoles = new Map([
-  ['assignee', 'Ответственный'], ['participant', 'Участник'], ['auditor', 'Наблюдатель'],
+  ['assignee', tr('Ответственный')], ['participant', tr('Участник')], ['auditor', tr('Наблюдатель')],
 ]);
 
 function openIncidentRecord(id: number): void {
@@ -131,7 +132,7 @@ const withClosed = ref(false);
 const filterStatus = ref<string | null>('');
 const projectStatuses = computed(() => projectStatusOptions(rows.value));
 const statusSelectOptions = computed<Array<{ value: string | null; label: string }>>(() => [
-  { value: '', label: 'Все статусы' },
+  { value: '', label: tr('Все статусы') },
   ...projectStatuses.value.map((s) => ({ value: s.key, label: s.label })),
 ]);
 
@@ -174,7 +175,7 @@ const visible = computed<ProjectAnalyticsRow[]>(() => {
 const finishedCount = computed<number>(() => finishedProjectCount(rows.value));
 /** Пустой список: «проектов не видно вовсе» и «только завершённые» — разные ответы. */
 const emptyText = computed<string | null>(() => filterStatus.value !== '' && !visible.value.length
-  ? 'Проектов с этим статусом нет. Выберите другой статус или покажите все.'
+  ? tr('Проектов с этим статусом нет. Выберите другой статус или покажите все.')
   : projectsEmptyText(rows.value, withClosed.value, visible.value.length));
 
 /** Максимум активности по всем проектам — общая высота спарклайнов. */
@@ -194,15 +195,15 @@ const totals = computed(() => {
 /** Часы из минут: «482 мин» читается хуже, чем «8 ч». */
 function hours(minutes: number): string {
   if (minutes <= 0) return '—';
-  if (minutes < 60) return `${minutes} мин`;
-  return `${(minutes / 60).toFixed(minutes < 600 ? 1 : 0)} ч`;
+  if (minutes < 60) return tr('{v0} мин', { v0: minutes });
+  return tr('{v0} ч', { v0: (minutes / 60).toFixed(minutes < 600 ? 1 : 0) });
 }
 
 /** Токены: миллионы и тысячи, иначе колонка превращается в частокол цифр. */
 function tokens(n: number): string {
   if (n <= 0) return '—';
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)} млн`;
-  if (n >= 1_000) return `${Math.round(n / 1_000)} тыс`;
+  if (n >= 1_000_000) return tr('{v0} млн', { v0: (n / 1_000_000).toFixed(1) });
+  if (n >= 1_000) return tr('{v0} тыс', { v0: Math.round(n / 1_000) });
   return String(n);
 }
 
@@ -238,7 +239,7 @@ async function load(): Promise<void> {
     rows.value = analytics;
     if (filterStatus.value !== '' && !projectStatuses.value.some(s => s.key === filterStatus.value)) filterStatus.value = '';
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось загрузить аналитику';
+    error.value = e instanceof Error ? e.message : tr('Не удалось загрузить аналитику');
   } finally {
     loading.value = false;
   }
@@ -330,14 +331,14 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
     <!-- Список проектов -->
     <div v-if="!single" class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-card border border-border bg-card">
       <div class="flex flex-wrap items-center gap-2 border-b border-border px-3 py-2">
-        <span class="text-sm font-medium">Проекты</span>
+        <span class="text-sm font-medium">{{ tr('Проекты') }}</span>
         <span class="text-xs text-muted-foreground">
-          {{ visible.length }} · задач {{ totals.tasks }}, открытых {{ totals.open }}
+          {{ visible.length }} {{ tr('· задач') }} {{ totals.tasks }}{{ tr(', открытых') }} {{ totals.open }}
         </span>
         <DevSelect
           v-model="filterStatus"
           :options="statusSelectOptions"
-          aria-label="Статус проекта"
+          :aria-label="tr('Статус проекта')"
           data-test="projects-status-filter"
           class="h-7 w-auto max-w-44 border-control bg-background px-2 text-xs shadow-none"
         />
@@ -347,23 +348,21 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
             class="h-auto min-h-6 rounded px-2 py-1 text-xs motion-safe:active:translate-y-0"
             :class="weeks === w ? 'font-medium' : 'font-normal text-muted-foreground hover:text-foreground'"
             @click="weeks = w"
-          >{{ w }} нед.</Button>
+          >{{ w }} {{ tr('нед.') }}</Button>
           <!-- Число рядом с переключателем: сколько проектов он добавит. При
                нуле видно заранее, что список не изменится (GitLab #140). -->
           <label
             v-if="filterStatus === ''"
             class="ml-2 flex cursor-pointer items-center gap-1 text-xs text-muted-foreground"
-            :title="finishedCount === 0 ? 'Проектов без открытых задач нет — список не изменится' : `Добавит проектов без открытых задач: ${finishedCount}`"
+            :title="finishedCount === 0 ? tr('Проектов без открытых задач нет — список не изменится') : tr('Добавит проектов без открытых задач: {v0}', { v0: finishedCount })"
           >
-            <Checkbox :model-value="withClosed" @update:model-value="withClosed = $event === true" />
-            с завершёнными ({{ finishedCount }})
+            <Checkbox :model-value="withClosed" @update:model-value="withClosed = $event === true" /> {{ tr('с завершёнными (') }}{{ finishedCount }})
           </label>
         </div>
       </div>
 
       <div v-if="loading" class="flex items-center gap-2 px-3 py-6 text-sm text-muted-foreground">
-        <Loader2 class="size-4 animate-spin" /> Считаю по задачам, времени и расходу агентов…
-      </div>
+        <Loader2 class="size-4 animate-spin" /> {{ tr('Считаю по задачам, времени и расходу агентов…') }} </div>
       <p v-else-if="error" class="px-3 py-6 text-sm text-destructive">{{ error }}</p>
       <p v-else-if="emptyText" class="px-3 py-6 text-sm text-muted-foreground">
         {{ emptyText }}
@@ -373,18 +372,18 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
         <table class="w-full text-sm">
           <thead class="sticky top-0 z-10 bg-card text-xs text-muted-foreground">
             <tr class="border-b border-border">
-              <th class="px-3 py-2 text-left font-normal">Проект</th>
-              <th class="px-2 py-2 text-left font-normal" title="светофор последнего апдейта и еженедельный ритм">Статус</th>
+              <th class="px-3 py-2 text-left font-normal">{{ tr('Проект') }}</th>
+              <th class="px-2 py-2 text-left font-normal" :title="tr('светофор последнего апдейта и еженедельный ритм')">{{ tr('Статус') }}</th>
               <!-- Заголовок = переключатель сортировки: аналитику читают с
                    разными вопросами, и «где больше всего просрочено» так же
                    законен, как «где больше открытых». -->
               <th
                 v-for="c in ([
-                  ['open', 'Задачи', 'открытые / все'],
-                  ['overdue', 'Просроч.', 'открытые с прошедшим сроком; «не разобр.» — перенесённые из Planfix/Weeek без исполнителя, в число не входят'],
-                  ['people', 'Люди', 'закрыто задач, где исполнитель — сотрудник · записанные часы. Задача с человеком и агентом — в обеих колонках'],
-                  ['agents', 'Агенты', 'закрыто задач, где исполнитель — агент · записанные часы. Задача с человеком и агентом — в обеих колонках'],
-                  ['tokens', 'Токены', 'вход, выход и кэш вместе'],
+                  ['open', tr('Задачи'), tr('открытые / все')],
+                  ['overdue', tr('Просроч.'), tr('открытые с прошедшим сроком; «не разобр.» — перенесённые из Planfix/Weeek без исполнителя, в число не входят')],
+                  ['people', tr('Люди'), tr('закрыто задач, где исполнитель — сотрудник · записанные часы. Задача с человеком и агентом — в обеих колонках')],
+                  ['agents', tr('Агенты'), tr('закрыто задач, где исполнитель — агент · записанные часы. Задача с человеком и агентом — в обеих колонках')],
+                  ['tokens', tr('Токены'), tr('вход, выход и кэш вместе')],
                 ] as const)"
                 :key="c[0]"
                 class="cursor-pointer px-2 py-2 text-right font-normal hover:text-foreground"
@@ -399,13 +398,13 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
               <th
                 class="cursor-pointer px-3 py-2 text-left font-normal hover:text-foreground"
                 :class="sort === 'activity' ? 'text-foreground' : ''"
-                title="события по неделям"
+                :title="tr('события по неделям')"
                 role="button"
                 tabindex="0"
                 @keydown.enter.prevent="sort = 'activity'"
                 @keydown.space.prevent="sort = 'activity'"
                 @click="sort = 'activity'"
-              >Активность<span v-if="sort === 'activity'">&nbsp;↓</span></th>
+              >{{ tr('Активность') }}<span v-if="sort === 'activity'">&nbsp;↓</span></th>
             </tr>
           </thead>
           <tbody>
@@ -426,14 +425,13 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
                   <Button
                     type="button" variant="link" size="xs" data-test="project-row-open"
                     class="h-auto min-h-6 min-w-0 max-w-full justify-start p-0 text-left text-sm font-normal text-foreground hover:text-primary"
-                    :title="`Открыть проект «${r.name}»`" @click.stop="emit('open-project', r.projectId)"
+                    :title="tr('Открыть проект «{v0}»', { v0: r.name })" @click.stop="emit('open-project', r.projectId)"
                   ><span class="truncate">{{ r.name }}</span></Button>
                 </div>
                 <span v-if="r.status" class="pl-3.5 text-xs text-muted-foreground">{{ r.status }}</span>
                 <span v-if="parentName(r)" data-test="project-parent-label" class="pl-3.5 text-xs text-muted-foreground"
-                  :title="`Входит в проект «${parentName(r)}»`">↳ в составе «{{ parentName(r) }}»</span>
-                <span v-if="childCount(r.projectId)" data-test="project-children-count" class="pl-3.5 text-xs text-muted-foreground">
-                  вложенных проектов: {{ childCount(r.projectId) }}
+                  :title="tr('Входит в проект «{v0}»', { v0: parentName(r) })">{{ tr('↳ в составе «') }}{{ parentName(r) }}»</span>
+                <span v-if="childCount(r.projectId)" data-test="project-children-count" class="pl-3.5 text-xs text-muted-foreground"> {{ tr('вложенных проектов:') }} {{ childCount(r.projectId) }}
                 </span>
                 <span v-if="rowKind(r) || codeModeBadge(r.codeMode)" class="mt-0.5 flex flex-wrap items-center gap-1 pl-3.5">
                   <span v-if="rowKind(r)" data-test="project-kind-badge"
@@ -445,10 +443,9 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
                   <span v-if="codeModeBadge(r.codeMode)" data-test="project-code-badge"
                     class="rounded border border-border/70 bg-muted/50 px-1.5 py-px text-xs text-muted-foreground">{{ codeModeBadge(r.codeMode) }}</span>
                 </span>
-                <span v-if="r.hasOwner === false" title="Нет активного ответственного среди сотрудников"
+                <span v-if="r.hasOwner === false" :title="tr('Нет активного ответственного среди сотрудников')"
                   class="mt-1 flex items-center gap-1 pl-3.5 text-xs text-status-warning-fg">
-                  <AlertTriangle class="size-3 shrink-0" /> Нет активного ответственного
-                </span>
+                  <AlertTriangle class="size-3 shrink-0" /> {{ tr('Нет активного ответственного') }} </span>
               </td>
               <td class="px-2 py-1.5">
                 <div class="flex flex-wrap items-center gap-1">
@@ -464,13 +461,13 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
                   <Button
                     v-if="projectHealth(r.projectId)?.updateOverdue !== false" type="button" variant="secondary" size="xs" data-test="project-row-overdue-update"
                     class="h-auto min-h-6 rounded-full bg-muted/60 px-2 py-0.5 text-xs font-normal text-muted-foreground hover:text-foreground motion-safe:active:translate-y-0"
-                    title="С последнего апдейта прошло больше 7 дней (или его ещё не было)" @click.stop="openProjectTab(r.projectId, 'updates')"
-                  >Нужен апдейт</Button>
+                    :title="tr('С последнего апдейта прошло больше 7 дней (или его ещё не было)')" @click.stop="openProjectTab(r.projectId, 'updates')"
+                  >{{ tr('Нужен апдейт') }}</Button>
                   <Button
                     v-if="(projectHealth(r.projectId)?.dueShiftsCount ?? 0) > 0" type="button" variant="ghost" size="xs" data-test="project-row-shifts-badge"
                     class="h-auto min-h-6 rounded bg-status-warning-bg px-2 py-0.5 text-xs font-normal tabular-nums text-status-warning-fg hover:bg-status-warning-bg/80 motion-safe:active:translate-y-0"
-                    :title="`Переносов сроков проекта и вех: ${projectHealth(r.projectId)?.dueShiftsCount}`" @click.stop="openProjectTab(r.projectId, 'history')"
-                  >сдвигов {{ projectHealth(r.projectId)?.dueShiftsCount }}</Button>
+                    :title="tr('Переносов сроков проекта и вех: {v0}', { v0: projectHealth(r.projectId)?.dueShiftsCount })" @click.stop="openProjectTab(r.projectId, 'history')"
+                  >{{ tr('сдвигов') }} {{ projectHealth(r.projectId)?.dueShiftsCount }}</Button>
                 </div>
               </td>
               <td class="px-2 py-1.5 text-right tabular-nums">
@@ -480,22 +477,21 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
                 {{ r.tasks.overdue || '—' }}
                 <!-- Не разобрано — рядом, не в «Просрочено» (GitLab #168). -->
                 <span v-if="r.tasks.unsorted" class="ml-1 text-xs text-muted-foreground" :title="unsortedTitle(r.tasks)">
-                  +{{ r.tasks.unsorted }} не разобр.
-                </span>
+                  +{{ r.tasks.unsorted }} {{ tr('не разобр.') }} </span>
               </td>
               <!--
                 Задачи и часы рядом: часы записывают не всегда (у перенесённых
                 задач их нет вовсе), и колонка с одним прочерком читалась как
                 «люди тут ничего не делали», хотя ими закрыты сотни задач.
               -->
-              <td class="px-2 py-1.5 text-right tabular-nums" title="закрыто задач · записанные часы">
+              <td class="px-2 py-1.5 text-right tabular-nums" :title="tr('закрыто задач · записанные часы')">
                 <span v-if="r.people.closed || r.people.minutes">
                   {{ r.people.closed || '—' }}
                   <span class="text-xs text-muted-foreground">· {{ hours(r.people.minutes) }}</span>
                 </span>
                 <span v-else class="text-muted-foreground" :title="EMPTY_SIDE_TITLE">—</span>
               </td>
-              <td class="px-2 py-1.5 text-right tabular-nums" title="закрыто задач · записанные часы">
+              <td class="px-2 py-1.5 text-right tabular-nums" :title="tr('закрыто задач · записанные часы')">
                 <span v-if="r.agents.closed || r.agents.minutes">
                   {{ r.agents.closed || '—' }}
                   <span class="text-xs text-muted-foreground">· {{ hours(r.agents.minutes) }}</span>
@@ -507,7 +503,7 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
               </td>
               <td class="px-3 py-1.5">
                 <!-- Спарклайн: шкала общая, поэтому проекты сравнимы между собой -->
-                <div class="flex h-5 items-end gap-px" :title="`события по неделям: ${r.activity.join(', ')}`">
+                <div class="flex h-5 items-end gap-px" :title="tr('события по неделям: {v0}', { v0: r.activity.join(', ') })">
                   <span
                     v-for="(n, i) in r.activity" :key="i"
                     class="w-1 rounded-sm"
@@ -528,14 +524,11 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
       :class="single ? 'flex-1' : 'flex-[1.4] lg:w-[440px] lg:flex-none'"
     >
       <div v-if="(loadingDetail || (single && loading)) && !detail" class="flex items-center gap-2 px-3 py-6 text-sm text-muted-foreground">
-        <Loader2 class="size-4 animate-spin" /> Собираю разбор…
-      </div>
+        <Loader2 class="size-4 animate-spin" /> {{ tr('Собираю разбор…') }} </div>
       <p v-else-if="!detail && single" role="alert" class="px-3 py-6 text-sm text-muted-foreground">
-        {{ error || 'Проект не найден или у вас нет к нему доступа. Выберите другой в списке «Проект» наверху.' }}
+        {{ error || tr('Проект не найден или у вас нет к нему доступа. Выберите другой в списке «Проект» наверху.') }}
       </p>
-      <p v-else-if="!detail" class="px-3 py-6 text-sm text-muted-foreground">
-        Выберите проект в списке, чтобы увидеть его доски, документы, код и команду.
-      </p>
+      <p v-else-if="!detail" class="px-3 py-6 text-sm text-muted-foreground"> {{ tr('Выберите проект в списке, чтобы увидеть его доски, документы, код и команду.') }} </p>
       <template v-else>
         <div class="border-b border-border px-3 py-2">
           <div class="flex items-center gap-2">
@@ -549,9 +542,9 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
               {{ healthOption(projectHealth(detail.projectId)?.health)?.label }}
             </span>
             <DevExportMenu
-              label="Выгрузить проект целиком"
+              :label="tr('Выгрузить проект целиком')"
               :endpoint="`/api/dev/export/project/${detail.projectId}`"
-              :fallback-name="`Проект ${detail.name}`"
+              :fallback-name="tr('Проект {v0}', { v0: detail.name })"
             />
           </div>
           <DevProjectHeader
@@ -563,40 +556,37 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
             <Button
               v-if="!single" type="button" variant="outline" size="xs" data-test="project-enter"
               class="h-auto min-h-6 rounded-md px-2 py-0.5 text-xs shadow-none"
-              title="Обзор, разбор, доски, вики и отчёты этого проекта" @click="emit('open-project', detail.projectId)"
-            >Открыть проект</Button>
+              :title="tr('Обзор, разбор, доски, вики и отчёты этого проекта')" @click="emit('open-project', detail.projectId)"
+            >{{ tr('Открыть проект') }}</Button>
             <a :href="recordPath(detail.projectId)" target="_blank" rel="noopener noreferrer"
-              class="inline-flex min-h-6 items-center font-medium text-primary hover:underline" title="Открыть карточку проекта в новой вкладке">
-              Открыть карточку
-            </a>
+              class="inline-flex min-h-6 items-center font-medium text-primary hover:underline" :title="tr('Открыть карточку проекта в новой вкладке')"> {{ tr('Открыть карточку') }} </a>
             <template v-if="actions">
               <Button v-if="actions.visibility" type="button" variant="link" size="xs" data-test="project-manage-visibility"
-                class="h-auto min-h-6 p-0 text-xs font-normal text-muted-foreground hover:text-foreground" @click="emit('manage', 'visibility', detail.projectId)">Видимость</Button>
+                class="h-auto min-h-6 p-0 text-xs font-normal text-muted-foreground hover:text-foreground" @click="emit('manage', 'visibility', detail.projectId)">{{ tr('Видимость') }}</Button>
               <Button v-if="actions.rename" type="button" variant="link" size="xs" data-test="project-manage-rename"
-                class="h-auto min-h-6 p-0 text-xs font-normal text-muted-foreground hover:text-foreground" @click="emit('manage', 'rename', detail.projectId)">Переименовать</Button>
+                class="h-auto min-h-6 p-0 text-xs font-normal text-muted-foreground hover:text-foreground" @click="emit('manage', 'rename', detail.projectId)">{{ tr('Переименовать') }}</Button>
               <Button v-if="actions.archive" type="button" variant="link" size="xs" data-test="project-manage-archive"
-                class="h-auto min-h-6 p-0 text-xs font-normal text-muted-foreground hover:text-destructive" title="Закрыть доски проекта и убрать его в архив; вернуть можно из раздела «Архив»"
-                @click="emit('manage', 'archive', detail.projectId)">В архив</Button>
+                class="h-auto min-h-6 p-0 text-xs font-normal text-muted-foreground hover:text-destructive" :title="tr('Закрыть доски проекта и убрать его в архив; вернуть можно из раздела «Архив»')"
+                @click="emit('manage', 'archive', detail.projectId)">{{ tr('В архив') }}</Button>
               <!-- Удалить можно только пустой проект: с задачами — только в архив. Проверяет и сервер. -->
               <Button v-if="actions.remove && detail.tasks.total === 0" type="button" variant="link" size="xs" data-test="project-manage-remove"
-                class="h-auto min-h-6 p-0 text-xs font-normal text-muted-foreground hover:text-destructive" title="Проект без задач можно удалить: он уйдёт в Корзину на 30 дней"
-                @click="emit('manage', 'remove', detail.projectId)">Удалить</Button>
+                class="h-auto min-h-6 p-0 text-xs font-normal text-muted-foreground hover:text-destructive" :title="tr('Проект без задач можно удалить: он уйдёт в Корзину на 30 дней')"
+                @click="emit('manage', 'remove', detail.projectId)">{{ tr('Удалить') }}</Button>
             </template>
-            <span>всего {{ detail.tasks.total }}</span>
-            <span>открыто {{ detail.tasks.open }}</span>
-            <span>закрыто {{ detail.tasks.closed }}</span>
+            <span>{{ tr('всего') }} {{ detail.tasks.total }}</span>
+            <span>{{ tr('открыто') }} {{ detail.tasks.open }}</span>
+            <span>{{ tr('закрыто') }} {{ detail.tasks.closed }}</span>
             <span v-if="detail.tasks.overdue" class="flex items-center gap-1 text-destructive">
-              <AlertTriangle class="size-3" /> просрочено {{ detail.tasks.overdue }}
+              <AlertTriangle class="size-3" /> {{ tr('просрочено') }} {{ detail.tasks.overdue }}
             </span>
-            <span v-if="detail.tasks.unsorted" :title="unsortedTitle(detail.tasks)">
-              не разобрано {{ detail.tasks.unsorted }}
+            <span v-if="detail.tasks.unsorted" :title="unsortedTitle(detail.tasks)"> {{ tr('не разобрано') }} {{ detail.tasks.unsorted }}
             </span>
           </div>
 
           <div
             class="mt-2 flex flex-wrap items-center gap-1 border-t border-border/60 pt-2"
             role="tablist"
-            aria-label="Разделы проекта"
+            :aria-label="tr('Разделы проекта')"
             data-test="project-detail-tabs"
           >
             <Button
@@ -611,7 +601,7 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
               <span
                 v-if="tab[0] === 'updates' && projectHealth(detail.projectId)?.updateOverdue !== false"
                 class="inline-block size-1.5 rounded-full bg-amber-500 align-middle"
-                title="Нужен еженедельный апдейт"
+                :title="tr('Нужен еженедельный апдейт')"
               ></span>
             </Button>
           </div>
@@ -657,13 +647,13 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
             />
           </div>
           <section v-else-if="detailTab === 'team'" class="space-y-2 p-3 text-xs">
-            <h3 class="font-medium">Участники проекта</h3>
-            <p v-if="!detail.members?.length" class="text-muted-foreground">Нет доступных участников проекта.</p>
+            <h3 class="font-medium">{{ tr('Участники проекта') }}</h3>
+            <p v-if="!detail.members?.length" class="text-muted-foreground">{{ tr('Нет доступных участников проекта.') }}</p>
             <ul v-else class="space-y-2">
               <li v-for="member in detail.members" :key="`${member.userId}-${member.role}`" class="flex items-center gap-2">
                 <User class="size-3.5 shrink-0 text-muted-foreground" />
                 <span class="min-w-0 flex-1 break-words">{{ member.name }}</span>
-                <span class="text-muted-foreground">{{ projectRoles.get(member.role) ?? 'Участник' }}</span>
+                <span class="text-muted-foreground">{{ projectRoles.get(member.role) ?? tr('Участник') }}</span>
               </li>
             </ul>
           </section>
@@ -672,17 +662,17 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
             <!-- Динамика: создано против закрытого -->
             <div class="px-3 py-3">
               <div class="mb-2 flex items-center justify-between text-xs">
-                <span class="font-medium">По неделям</span>
+                <span class="font-medium">{{ tr('По неделям') }}</span>
                 <span class="flex items-center gap-2 text-muted-foreground">
-                  <span class="flex items-center gap-1"><span class="size-2 rounded-sm bg-primary/70"></span>создано</span>
-                  <span class="flex items-center gap-1"><span class="size-2 rounded-sm bg-status-success-icon"></span>закрыто</span>
+                  <span class="flex items-center gap-1"><span class="size-2 rounded-sm bg-primary/70"></span>{{ tr('создано') }}</span>
+                  <span class="flex items-center gap-1"><span class="size-2 rounded-sm bg-status-success-icon"></span>{{ tr('закрыто') }}</span>
                 </span>
               </div>
               <div class="flex h-24 items-end gap-1">
                 <div
                   v-for="w in detail.weeks" :key="w.week"
                   class="flex min-w-0 flex-1 flex-col items-center gap-0.5"
-                  :title="`Неделя с ${dayWithYear(w.week)}: создано ${w.created}, закрыто ${w.closed}, ${w.minutes} мин, токенов ${w.tokens}`"
+                  :title="tr('Неделя с {v0}: создано {v1}, закрыто {v2}, {v3} мин, токенов {v4}', { v0: dayWithYear(w.week), v1: w.created, v2: w.closed, v3: w.minutes, v4: w.tokens })"
                 >
                   <div class="flex h-20 w-full items-end justify-center gap-px">
                     <span class="w-1/2 rounded-t-sm bg-primary/70" :style="{ height: barHeight(w, 'created') }"></span>
@@ -691,24 +681,21 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
                   <span class="truncate text-xs text-muted-foreground">{{ weekLabel(w.week) }}</span>
                 </div>
               </div>
-              <p class="mt-2 text-xs text-muted-foreground">
-                Закрытие считается по переводу задачи в неактивный статус. У задач, перенесённых из
-                старых систем, таких событий нет — они видны в «закрыто» сверху, но не в динамике.
-              </p>
+              <p class="mt-2 text-xs text-muted-foreground"> {{ tr('Закрытие считается по переводу задачи в неактивный статус. У задач, перенесённых из старых систем, таких событий нет — они видны в «закрыто» сверху, но не в динамике.') }} </p>
             </div>
 
           </template>
 
           <!-- Состав продукта: сам проект и всё, что в него вложено, с общим итогом (GitLab #372). -->
           <section v-if="detailTab === 'overview' && family" data-test="project-family" class="border-t border-border px-3 py-3">
-            <h3 class="mb-2 text-xs font-medium">Состав: проект и вложенные</h3>
+            <h3 class="mb-2 text-xs font-medium">{{ tr('Состав: проект и вложенные') }}</h3>
             <table class="w-full text-xs">
               <thead>
                 <tr class="text-left text-xs text-muted-foreground">
-                  <th class="py-1 font-normal">Проект</th>
-                  <th class="w-16 py-1 text-right font-normal">Открыто</th>
-                  <th class="w-16 py-1 text-right font-normal">Закрыто</th>
-                  <th class="w-20 py-1 text-right font-normal">Просрочено</th>
+                  <th class="py-1 font-normal">{{ tr('Проект') }}</th>
+                  <th class="w-16 py-1 text-right font-normal">{{ tr('Открыто') }}</th>
+                  <th class="w-16 py-1 text-right font-normal">{{ tr('Закрыто') }}</th>
+                  <th class="w-20 py-1 text-right font-normal">{{ tr('Просрочено') }}</th>
                 </tr>
               </thead>
               <tbody>
@@ -725,18 +712,18 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
               </tbody>
               <tfoot>
                 <tr data-test="project-family-total" class="border-t border-border font-medium">
-                  <td class="py-1">Всего вместе с вложенными</td>
+                  <td class="py-1">{{ tr('Всего вместе с вложенными') }}</td>
                   <td class="py-1 text-right tabular-nums">{{ family.total.open }}</td>
                   <td class="py-1 text-right tabular-nums">{{ family.total.closed }}</td>
                   <td class="py-1 text-right tabular-nums" :class="family.total.overdue ? 'text-destructive' : ''">{{ family.total.overdue }}</td>
                 </tr>
               </tfoot>
             </table>
-            <p class="mt-1 text-xs text-muted-foreground">Считаются проекты, которые вам видны. Счётчики выше — только по самому проекту.</p>
+            <p class="mt-1 text-xs text-muted-foreground">{{ tr('Считаются проекты, которые вам видны. Счётчики выше — только по самому проекту.') }}</p>
           </section>
 
           <section v-if="detailTab === 'overview' || detailTab === 'team'" class="border-t border-border px-3 py-3">
-            <h3 class="mb-2 text-xs font-medium">Исполнители задач</h3>
+            <h3 class="mb-2 text-xs font-medium">{{ tr('Исполнители задач') }}</h3>
             <p v-if="!detail.performers.length" class="text-xs text-muted-foreground">
               {{ performersEmptyText(detail.tasks) }}
             </p>
@@ -751,10 +738,7 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
                 </span>
               </li>
             </ul>
-            <p class="mt-2 text-xs text-muted-foreground">
-              Справа показаны закрытые и назначенные задачи, время и токены.
-              Если у задачи два исполнителя, она учитывается у обоих.
-            </p>
+            <p class="mt-2 text-xs text-muted-foreground"> {{ tr('Справа показаны закрытые и назначенные задачи, время и токены. Если у задачи два исполнителя, она учитывается у обоих.') }} </p>
           </section>
         </div>
       </template>

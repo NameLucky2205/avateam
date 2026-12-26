@@ -19,6 +19,7 @@ import {
   type TaskDiscipline,
   type TaskSeverity,
 } from '@avateam/shared';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   recordId: number;
@@ -72,12 +73,11 @@ function commitEnvironment(raw: string): void {
   <div class="flex items-center gap-3" data-test="severity-row">
     <span
       class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground"
-      title="Серьёзность проблемы: P0 критичный, P1 высокий, P2 средний, P3 низкий"
+      :title="t('Серьёзность проблемы: P0 критичный, P1 высокий, P2 средний, P3 низкий')"
     >
-      <ShieldAlert class="size-3.5" /> Серьёзность
-    </span>
+      <ShieldAlert class="size-3.5" /> {{ t('Серьёзность') }} </span>
     <DevSelect
-      v-if="mayEdit" data-test="severity-select" aria-label="Серьёзность" class="h-7 w-auto px-2 text-xs" :class="severityToneClass"
+      v-if="mayEdit" data-test="severity-select" :aria-label="t('Серьёзность')" class="h-7 w-auto px-2 text-xs" :class="severityToneClass"
       :options="severityChoices" :model-value="currentSeverity" @update:model-value="(value) => emit('set-meta', 'severity', value)"
     />
     <span
@@ -91,10 +91,9 @@ function commitEnvironment(raw: string): void {
   <div class="flex items-center gap-3" data-test="component-row">
     <span
       class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground"
-      title="Компонент системы (api, web, db, mail, security, qa или свой)"
+      :title="t('Компонент системы (api, web, db, mail, security, qa или свой)')"
     >
-      <Layers class="size-3.5" /> Компонент
-    </span>
+      <Layers class="size-3.5" /> {{ t('Компонент') }} </span>
     <input
       v-if="mayEdit"
       type="text"
@@ -102,7 +101,7 @@ function commitEnvironment(raw: string): void {
       :list="compListId"
       :value="componentText"
       data-test="component-input"
-      aria-label="Компонент"
+      :aria-label="t('Компонент')"
       class="h-7 w-44 rounded border border-transparent bg-transparent px-1.5 text-sm outline-none placeholder:text-muted-foreground hover:border-border focus:border-primary"
       placeholder="api, web, db…"
       @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
@@ -114,10 +113,9 @@ function commitEnvironment(raw: string): void {
   <div class="flex items-center gap-3" data-test="environment-row">
     <span
       class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground"
-      title="Окружение, в котором проявляется задача (prod, staging, dev, local или стенд)"
+      :title="t('Окружение, в котором проявляется задача (prod, staging, dev, local или стенд)')"
     >
-      <Server class="size-3.5" /> Окружение
-    </span>
+      <Server class="size-3.5" /> {{ t('Окружение') }} </span>
     <input
       v-if="mayEdit"
       type="text"
@@ -125,7 +123,7 @@ function commitEnvironment(raw: string): void {
       :list="envListId"
       :value="environmentText"
       data-test="environment-input"
-      aria-label="Окружение"
+      :aria-label="t('Окружение')"
       class="h-7 w-44 rounded border border-transparent bg-transparent px-1.5 text-sm outline-none placeholder:text-muted-foreground hover:border-border focus:border-primary"
       placeholder="prod, staging, dev…"
       @keydown.enter.prevent="($event.target as HTMLInputElement).blur()"
@@ -137,12 +135,11 @@ function commitEnvironment(raw: string): void {
   <div class="flex items-center gap-3" data-test="discipline-row">
     <span
       class="flex w-36 shrink-0 items-center gap-1.5 text-muted-foreground"
-      title="Направление работы: код (Frontend, Backend, Mobile, DevOps, QA) или дизайн, контент, управление"
+      :title="t('Направление работы: код (Frontend, Backend, Mobile, DevOps, QA) или дизайн, контент, управление')"
     >
-      <Layers class="size-3.5" /> Направление
-    </span>
+      <Layers class="size-3.5" /> {{ t('Направление') }} </span>
     <DevSelect
-      v-if="mayEdit" data-test="discipline-select" aria-label="Направление работы" class="h-7 w-auto border-transparent bg-transparent px-1.5"
+      v-if="mayEdit" data-test="discipline-select" :aria-label="t('Направление работы')" class="h-7 w-auto border-transparent bg-transparent px-1.5"
       :class="currentDiscipline ? 'text-foreground' : 'text-muted-foreground'"
       :options="disciplineChoices" :model-value="currentDiscipline" @update:model-value="(value) => emit('set-meta', 'discipline', value)"
     />

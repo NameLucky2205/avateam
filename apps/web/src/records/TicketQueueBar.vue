@@ -18,6 +18,7 @@ import { formatReaction } from '@avateam/shared';
 import { req } from '../http';
 import { ticketQueueState, type TicketQueueInput } from './ticket-queue';
 import { formatDateTime } from './record-detail';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   ticket: TicketQueueInput & { id: number };
@@ -27,7 +28,7 @@ const props = defineProps<{
 }>();
 const emit = defineEmits<{ (e: 'taken'): void; (e: 'spam'): void }>();
 
-const supportLineLabel = computed(() => (props.supportLine === 'l2' ? '2-я линия' : props.supportLine === 'l1' ? '1-я линия' : null));
+const supportLineLabel = computed(() => (props.supportLine === 'l2' ? t('2-я линия') : props.supportLine === 'l1' ? t('1-я линия') : null));
 
 const TICK_MS = 30_000;
 const now = ref(new Date());
@@ -47,10 +48,14 @@ async function take(): Promise<void> {
     const answer = await req<TakeAnswer>(`/api/records/${props.ticket.id}/take`, { method: 'POST' });
     const reaction = formatReaction(answer.reactionSeconds);
     if (answer.statusWarning) toast.warning(answer.statusWarning);
-    else toast.success(answer.alreadyTaken ? 'Обращение уже ваше' : `Обращение ваше${reaction ? ` — время реакции ${reaction}` : ''}`);
+    else if (answer.alreadyTaken) toast.success(t('Обращение уже ваше'));
+    else {
+      const suffix = reaction ? t(' — время реакции {reaction}', { reaction }) : '';
+      toast.success(t('Обращение ваше{suffix}', { suffix }));
+    }
     emit('taken');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось взять обращение');
+    toast.error(e instanceof Error ? e.message : t('Не удалось взять обращение'));
     emit('taken'); // отказ «уже взял …» — карточку обновить, чтобы было видно кто
   } finally {
     taking.value = false;
@@ -59,22 +64,22 @@ async function take(): Promise<void> {
 
 const marking = ref(false);
 const SPAM_HELP = {
-  effect: 'Обращение закроется, уведомления по нему погаснут. Письма этого отправителя больше не станут обращениями — останутся в ящике.',
-  scope: 'Отправитель — домен письма (wp-link1.ru), у бесплатной почты — только сам адрес.',
-  undo: 'Откройте обращение снова любым открытым статусом — отправитель снова будет заводить обращения.',
+  effect: t('Обращение закроется, уведомления по нему погаснут. Письма этого отправителя больше не станут обращениями — останутся в ящике.'),
+  scope: t('Отправитель — домен письма (wp-link1.ru), у бесплатной почты — только сам адрес.'),
+  undo: t('Откройте обращение снова любым открытым статусом — отправитель снова будет заводить обращения.'),
 };
 
 async function markSpam(): Promise<void> {
   if (marking.value || !props.canTake) return;
-  if (!(await confirmAction('Закрыть обращение как спам?', SPAM_HELP))) return;
+  if (!(await confirmAction(t('Закрыть обращение как спам?'), SPAM_HELP))) return;
   marking.value = true;
   try {
     const answer = await req<{ sender: string | null }>(`/api/records/${props.ticket.id}/spam`, { method: 'POST' });
-    toast.success('Закрыто как спам', answer.sender
-      ? { description: `Письма ${answer.sender} больше не станут обращениями` } : undefined);
+    toast.success(t('Закрыто как спам'), answer.sender
+      ? { description: t('Письма {v0} больше не станут обращениями', { v0: answer.sender }) } : undefined);
     emit('spam');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось закрыть как спам');
+    toast.error(e instanceof Error ? e.message : t('Не удалось закрыть как спам'));
   } finally {
     marking.value = false;
   }
@@ -93,13 +98,8 @@ async function markSpam(): Promise<void> {
         class="inline-flex shrink-0 items-center rounded-md border border-current/25 px-1.5 py-0.5 text-xs font-medium"
         data-test="queue-bar-support-line"
       >{{ supportLineLabel }}</span>
-      <span>
-        В очереди <b>{{ state.waiting }}</b> — обращение ещё никто не взял
-        <!-- Жучок №208: после просрочки видно, кто уже знает, что клиент ждёт. -->
-        <span v-if="state.overdue" class="block text-xs">
-          Срок ответа прошёл — линии сообщено {{ formatDateTime(state.overdue.lineAt) }}<template v-if="state.overdue.escalatedAt">,
-            руководителям — {{ formatDateTime(state.overdue.escalatedAt) }}</template><template v-else-if="state.overdue.escalateAt">;
-            если никто не возьмёт, {{ formatDateTime(state.overdue.escalateAt) }} сообщим руководителям</template>
+      <span> {{ t('В очереди') }} <b>{{ state.waiting }}</b> {{ t('— обращение ещё никто не взял') }} <!-- Жучок №208: после просрочки видно, кто уже знает, что клиент ждёт. -->
+        <span v-if="state.overdue" class="block text-xs"> {{ t('Срок ответа прошёл — линии сообщено') }} {{ formatDateTime(state.overdue.lineAt) }}<template v-if="state.overdue.escalatedAt">{{ t(', руководителям —') }} {{ formatDateTime(state.overdue.escalatedAt) }}</template><template v-else-if="state.overdue.escalateAt">{{ t('; если никто не возьмёт,') }} {{ formatDateTime(state.overdue.escalateAt) }} {{ t('сообщим руководителям') }}</template>
         </span>
       </span>
     </span>
@@ -109,14 +109,14 @@ async function markSpam(): Promise<void> {
         class="inline-flex shrink-0 items-center rounded-md border border-current/25 px-1.5 py-0.5 text-xs font-medium"
         data-test="queue-bar-support-line"
       >{{ supportLineLabel }}</span>
-      <span>Назначено вам <b>{{ state.waiting }}</b> назад<template v-if="canTake"> — возьмите в работу</template></span>
+      <span>{{ t('Назначено вам') }} <b>{{ state.waiting }}</b> {{ t('назад') }}<template v-if="canTake"> {{ t('— возьмите в работу') }}</template></span>
     </span>
     <div v-if="canTake" class="flex items-center gap-2">
       <Button size="sm" :disabled="taking || marking" @click="take">
-        <Hand class="size-4" />{{ taking ? 'Берём…' : 'Взять в работу' }}
+        <Hand class="size-4" />{{ taking ? t('Берём…') : t('Взять в работу') }}
       </Button>
-      <Button size="sm" variant="outline" :disabled="taking || marking" title="Реклама или рассылка: закрыть, и письма отправителя больше не станут обращениями" @click="markSpam">
-        <MailWarning class="size-4" />{{ marking ? 'Закрываем…' : 'Спам' }}
+      <Button size="sm" variant="outline" :disabled="taking || marking" :title="t('Реклама или рассылка: закрыть, и письма отправителя больше не станут обращениями')" @click="markSpam">
+        <MailWarning class="size-4" />{{ marking ? t('Закрываем…') : t('Спам') }}
       </Button>
     </div>
   </div>
@@ -126,7 +126,7 @@ async function markSpam(): Promise<void> {
       class="inline-flex shrink-0 items-center rounded-md border border-border bg-surface-card px-1.5 py-0.5 text-xs font-medium text-foreground"
       data-test="queue-bar-support-line"
     >{{ supportLineLabel }}</span>
-    <span>Назначено: <span class="text-foreground">{{ state.names }}</span> — ещё не взято в работу ({{ state.waiting }})</span>
+    <span>{{ t('Назначено:') }} <span class="text-foreground">{{ state.names }}</span> {{ t('— ещё не взято в работу (') }}{{ state.waiting }})</span>
   </div>
   <div v-else-if="state.kind === 'taken'" class="mx-5 mt-3 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
     <span
@@ -134,6 +134,6 @@ async function markSpam(): Promise<void> {
       class="inline-flex shrink-0 items-center rounded-md border border-border bg-surface-card px-1.5 py-0.5 text-xs font-medium text-foreground"
       data-test="queue-bar-support-line"
     >{{ supportLineLabel }}</span>
-    <span>Взято в работу: <span class="text-foreground">{{ state.mine ? 'вами' : state.who }}</span><template v-if="state.reaction">, время реакции {{ state.reaction }}</template></span>
+    <span>{{ t('Взято в работу:') }} <span class="text-foreground">{{ state.mine ? t('вами') : state.who }}</span><template v-if="state.reaction">{{ t(', время реакции') }} {{ state.reaction }}</template></span>
   </div>
 </template>

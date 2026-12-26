@@ -5,7 +5,9 @@ import { rememberUserAvatar, resetUserAvatars } from './profile/user-avatar-stat
 import type { AvatarProfile } from './profile/user-avatar-state';
 import type { OwnProfile } from './profile/user-profile-api';
 import { setEditionContext, resetEditionContext } from './edition';
-import type { AvatarDisplaySize, EditionContext } from '@avateam/shared';
+import { applyServerLocaleConfig, getLocaleMutationSeq, localeHeader } from './i18n';
+import type { AvatarDisplaySize, EditionContext, Locale } from '@avateam/shared';
+import { t as tr } from '@/i18n';
 
 // Хранилище сессии на клиенте: токен в localStorage + реактивное состояние.
 // Компромисс Ф0: Bearer-токен в localStorage (просто при отдельном API-origin).
@@ -46,7 +48,14 @@ export interface AuthUser {
   avatarUrl?: string | null;
   avatarVersion?: number;
   avatarDisplaySize?: AvatarDisplaySize;
+  /** Личный язык интерфейса пользователя (null — язык по умолчанию). */
+  locale?: Locale | null;
 }
+
+type AuthMeResponse = AuthUser & {
+  defaultLocale?: Locale | null;
+  defaultCurrency?: string | null;
+};
 
 function withoutFinance(user: AuthUser): AuthUser {
   const copy = { ...user };
@@ -98,6 +107,7 @@ export function applyOwnProfileChange(profile: OwnProfile, sessionToken: string)
     ...user,
     name: [profile.name, profile.surname].map((part) => part.trim()).filter(Boolean).join(' '),
     avatarDisplaySize: profile.avatarDisplaySize,
+    ...(profile.locale !== undefined ? { locale: profile.locale } : {}),
   };
   applyAvatarChange({ userId: profile.id, avatarUrl: profile.avatarUrl, avatarVersion: profile.avatarVersion });
   saveUser(currentUser.value);
@@ -112,9 +122,13 @@ export function applyOwnProfileChange(profile: OwnProfile, sessionToken: string)
  * CSV по UTC).
  */
 export function authHeader(): Record<string, string> {
-  if (!token.value) return {};
+  if (!token.value) return { ...localeHeader() };
   const zone = browserTimeZone();
-  return { Authorization: `Bearer ${token.value}`, ...(zone ? { 'X-Time-Zone': zone } : {}) };
+  return {
+    Authorization: `Bearer ${token.value}`,
+    ...(zone ? { 'X-Time-Zone': zone } : {}),
+    ...localeHeader(),
+  };
 }
 
 function setSession(t: string, user: AuthUser): void {
@@ -143,18 +157,32 @@ export function clearAuth(): void {
 export async function login(loginName: string, password: string, code?: string): Promise<boolean> {
   const res = await fetch('/api/auth/login', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
+    headers: { 'Content-Type': 'application/json', ...localeHeader() },
     body: JSON.stringify({ login: loginName, password, ...(code ? { code } : {}) })
   });
   if (!res.ok) {
     const body = (await res.json().catch(() => ({}))) as { error?: string };
     throw new Error(body.error ?? `HTTP ${res.status}`);
   }
-  const data = (await res.json()) as { requiresTwoFactor?: boolean; token: string; user: AuthUser };
+  const data = (await res.json()) as {
+    requiresTwoFactor?: boolean;
+    token: string;
+    user: AuthMeResponse;
+    defaultLocale?: Locale | null;
+    defaultCurrency?: string | null;
+  };
   if (data.requiresTwoFactor) return false;
-  if (!data.token || !data.user) throw new Error('Не удалось подтвердить вход');
-  setSession(data.token, data.user);
-  if (data.user.canFinance === undefined) void refreshMe();
+  if (!data.token || !data.user) throw new Error(tr('Не удалось подтвердить вход'));
+  const { defaultLocale: userDefaultLocale, defaultCurrency: userDefaultCurrency, ...cleanUser } = data.user;
+  const effectiveDefaultLocale = data.defaultLocale ?? userDefaultLocale;
+  const effectiveDefaultCurrency = data.defaultCurrency ?? userDefaultCurrency;
+  await applyServerLocaleConfig({
+    ...(cleanUser.locale !== undefined ? { userLocale: cleanUser.locale } : {}),
+    ...(effectiveDefaultLocale !== undefined ? { defaultLocale: effectiveDefaultLocale } : {}),
+    ...(effectiveDefaultCurrency !== undefined ? { defaultCurrency: effectiveDefaultCurrency } : {}),
+  });
+  setSession(data.token, cleanUser);
+  if (cleanUser.canFinance === undefined) void refreshMe();
   return true;
 }
 
@@ -181,15 +209,23 @@ export async function refreshMe(): Promise<void> {
   if (!token.value) return;
   const requestedToken = token.value;
   const requestedProfileRevision = profileRevision;
+  const requestedLocaleSeq = getLocaleMutationSeq();
   try {
-    const res = await fetch('/api/auth/me', { headers: authHeader(), cache: 'no-store' });
-    if (!res.ok) throw new Error('Не удалось подтвердить доступ');
-    let user = (await res.json()) as AuthUser;
+    const res = await fetch('/api/auth/me', { headers: { ...authHeader(), ...localeHeader() }, cache: 'no-store' });
+    if (!res.ok) throw new Error(tr('Не удалось подтвердить доступ'));
+    const me = (await res.json()) as AuthMeResponse;
     if (token.value !== requestedToken) return;
+    const { defaultLocale, defaultCurrency, ...userRest } = me;
+    let user: AuthUser = userRest;
     const current = currentUser.value;
     // Перечитка, начатая до сохранения формы, не возвращает прежнее имя.
     if (current?.id === user.id && requestedProfileRevision !== profileRevision) {
-      user = { ...user, name: current.name, avatarDisplaySize: current.avatarDisplaySize };
+      user = {
+        ...user,
+        name: current.name,
+        avatarDisplaySize: current.avatarDisplaySize,
+        ...(current.locale !== undefined ? { locale: current.locale } : {}),
+      };
     }
     if (current?.id === user.id && (current.avatarVersion ?? 0) > (user.avatarVersion ?? 0)) {
       user = { ...user, avatarUrl: current.avatarUrl, avatarVersion: current.avatarVersion };
@@ -198,6 +234,12 @@ export async function refreshMe(): Promise<void> {
     saveUser(user);
     rememberOwnAvatar(user);
     if (user.edition) setEditionContext(user.edition);
+    await applyServerLocaleConfig({
+      ...(user.locale !== undefined ? { userLocale: user.locale } : {}),
+      ...(defaultLocale !== undefined ? { defaultLocale } : {}),
+      ...(defaultCurrency !== undefined ? { defaultCurrency } : {}),
+      ifLocaleSeqUnchanged: requestedLocaleSeq,
+    });
   } catch {
     if (token.value === requestedToken && currentUser.value?.canFinance) {
       currentUser.value = withoutFinance(currentUser.value);
@@ -208,7 +250,7 @@ export async function refreshMe(): Promise<void> {
 /** Выйти: завершить сессию на сервере (best-effort) и очистить локально. */
 export async function logout(): Promise<void> {
   try {
-    await fetch('/api/auth/logout', { method: 'POST', headers: authHeader() });
+    await fetch('/api/auth/logout', { method: 'POST', headers: { ...authHeader(), ...localeHeader() } });
   } catch {
     /* всё равно очищаем локально */
   }

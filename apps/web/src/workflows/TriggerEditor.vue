@@ -12,6 +12,7 @@ import {
   TRIGGER_TYPES, EVENTS,
   type WfTrigger, type WfTriggerType, type WfEvent, type KeyName,
 } from './workflow-types';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   trigger: WfTrigger;
@@ -41,30 +42,29 @@ function setCron(event: unknown): void {
   <Card>
     <CardHeader>
       <CardTitle class="flex items-center gap-2 text-base">
-        <span class="size-2 rounded-full bg-[oklch(0.62_0.13_255)]"></span> Триггер
-      </CardTitle>
+        <span class="size-2 rounded-full bg-[oklch(0.62_0.13_255)]"></span> {{ t('Триггер') }} </CardTitle>
     </CardHeader>
     <CardContent class="flex flex-col gap-4">
-      <div role="radiogroup" aria-label="Тип триггера" class="grid gap-2 sm:grid-cols-3">
+      <div role="radiogroup" :aria-label="t('Тип триггера')" class="grid gap-2 sm:grid-cols-3">
         <Button
-          v-for="t in TRIGGER_TYPES"
-          :key="t.value"
+          v-for="tt in TRIGGER_TYPES"
+          :key="tt.value"
           type="button"
           variant="outline"
           size="default"
           role="radio"
-          :selected="trigger.type === t.value"
-          :aria-checked="trigger.type === t.value"
+          :selected="trigger.type === tt.value"
+          :aria-checked="trigger.type === tt.value"
           class="flex h-auto w-full flex-col items-start justify-start gap-1 whitespace-normal p-3 text-left font-normal shadow-none motion-safe:active:translate-y-0"
-          @click="emit('change-type', t.value)"
+          @click="emit('change-type', tt.value)"
         >
           <span
             class="flex items-center gap-2 text-sm font-medium"
-            :class="trigger.type === t.value ? 'text-text-accent' : 'text-foreground'"
+            :class="trigger.type === tt.value ? 'text-text-accent' : 'text-foreground'"
           >
-            <component :is="t.icon" class="size-4 text-primary" /> {{ t.label }}
+            <component :is="tt.icon" class="size-4 text-primary" /> {{ t(tt.label) }}
           </span>
-          <span class="text-xs text-muted-foreground">{{ t.hint }}</span>
+          <span class="text-xs text-muted-foreground">{{ t(tt.hint) }}</span>
         </Button>
       </div>
 
@@ -73,31 +73,31 @@ function setCron(event: unknown): void {
         <Separator />
         <div class="grid gap-4 sm:grid-cols-2">
           <div class="flex flex-col gap-1.5">
-            <Label>Тип объекта</Label>
+            <Label>{{ t('Тип объекта') }}</Label>
             <Select
               :model-value="trigger.objectTypeKey || ANY_OBJECT_TYPE"
               @update:model-value="(v) => setObjectType(v === ANY_OBJECT_TYPE ? '' : String(v))"
             >
-              <SelectTrigger aria-label="Тип объекта" class="w-full">
+              <SelectTrigger :aria-label="t('Тип объекта')" class="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem :value="ANY_OBJECT_TYPE">Любой тип</SelectItem>
+                <SelectItem :value="ANY_OBJECT_TYPE">{{ t('Любой тип') }}</SelectItem>
                 <SelectItem v-for="ot in objectTypes" :key="ot.key" :value="ot.key">{{ ot.name }}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <div class="flex flex-col gap-1.5">
-            <Label>Событие</Label>
+            <Label>{{ t('Событие') }}</Label>
             <Select
               :model-value="trigger.event ?? 'created'"
               @update:model-value="(v) => setEvent(String(v) as WfEvent)"
             >
-              <SelectTrigger aria-label="Событие" class="w-full">
+              <SelectTrigger :aria-label="t('Событие')" class="w-full">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem v-for="ev in EVENTS" :key="ev.value" :value="ev.value">{{ ev.label }}</SelectItem>
+                <SelectItem v-for="ev in EVENTS" :key="ev.value" :value="ev.value">{{ t(ev.label) }}</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -108,10 +108,10 @@ function setCron(event: unknown): void {
       <template v-else-if="trigger.type === 'schedule'">
         <Separator />
         <div class="flex flex-col gap-1.5">
-          <Label>Расписание</Label>
+          <Label>{{ t('Расписание') }}</Label>
           <Input
             :model-value="trigger.cron ?? ''"
-            placeholder="0 9 * * * — каждый день в 9:00"
+            :placeholder="t('0 9 * * * — каждый день в 9:00')"
             class="font-mono text-sm"
             @update:model-value="setCron($event)"
           />
@@ -119,23 +119,13 @@ function setCron(event: unknown): void {
                обещала полный cron, и «0 9 * * *» сохранялось, но не
                срабатывало ни разу. -->
           <p class="text-xs leading-snug text-muted-foreground">
-            <strong>Интервал</strong> между запусками:
-            <code class="rounded bg-muted px-1">*/5 * * * *</code> — каждые 5 минут,
-            <code class="rounded bg-muted px-1">0 */2 * * *</code> — каждые 2 часа.
-            Короткие формы тоже работают: <code class="rounded bg-muted px-1">15m</code>,
+            <strong>{{ t('Интервал') }}</strong> {{ t('между запусками:') }} <code class="rounded bg-muted px-1">*/5 * * * *</code> {{ t('— каждые 5 минут,') }} <code class="rounded bg-muted px-1">0 */2 * * *</code> {{ t('— каждые 2 часа. Короткие формы тоже работают:') }} <code class="rounded bg-muted px-1">15m</code>,
             <code class="rounded bg-muted px-1">2h</code>, <code class="rounded bg-muted px-1">1d</code>.
           </p>
           <p class="text-xs leading-snug text-muted-foreground">
-            <strong>Время суток</strong>:
-            <code class="rounded bg-muted px-1">0 9 * * *</code> — каждый день в 9:00,
-            <code class="rounded bg-muted px-1">30 8 * * 1-5</code> — по будням в 8:30.
-            Считается по времени сервера; первый запуск — в ближайшую точку
-            расписания <em>после</em> сохранения, задним числом не запускается.
-          </p>
-          <p class="text-xs leading-snug text-status-warning-fg">
-            Числа дня месяца и месяца («0 9 1 * *») не поддерживаются —
-            такое расписание не будет сохранено.
-          </p>
+            <strong>{{ t('Время суток') }}</strong>:
+            <code class="rounded bg-muted px-1">0 9 * * *</code> {{ t('— каждый день в 9:00,') }} <code class="rounded bg-muted px-1">30 8 * * 1-5</code> {{ t('— по будням в 8:30. Считается по времени сервера; первый запуск — в ближайшую точку расписания') }} <em>{{ t('после') }}</em> {{ t('сохранения, задним числом не запускается.') }} </p>
+          <p class="text-xs leading-snug text-status-warning-fg"> {{ t('Числа дня месяца и месяца («0 9 1 * *») не поддерживаются — такое расписание не будет сохранено.') }} </p>
         </div>
       </template>
     </CardContent>

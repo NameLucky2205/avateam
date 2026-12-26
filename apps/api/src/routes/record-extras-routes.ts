@@ -1,6 +1,6 @@
 import express, { type Request } from 'express';
 import { z } from 'zod';
-import { documentTemplateSchema, documentTemplatePatchSchema, documentGenerateSchema, statusChangeSchema } from '@avateam/shared';
+import { documentTemplateSchema, documentTemplatePatchSchema, documentGenerateSchema, statusChangeSchema, t } from '@avateam/shared';
 import { pool } from '../db.js';
 import { log } from '../logger.js';
 import type { Role } from '../auth/sessions.js';
@@ -94,7 +94,7 @@ recordExtrasRouter.post('/records/:id/time', wrap(async (req, res) => {
   const { minutes, note, spentOn, userId } = timeAddSchema.parse(req.body);
   const viewer = viewerOf(req);
   const id = Number(req.params.id);
-  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: t('Запись не найдена') });
   const safeMinutes = validateMinutes(minutes); // целое >0, ≤ предела — иначе 400
   // Участник списывал время за любого коллегу (жучок №227): за других — только
   // владелец и администратор (проверка в addTimeEntry по actorRole).
@@ -106,7 +106,7 @@ recordExtrasRouter.post('/records/:id/time', wrap(async (req, res) => {
 recordExtrasRouter.get('/records/:id/time', wrap(async (req, res) => {
   const viewer = viewerOf(req);
   const id = Number(req.params.id);
-  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: t('Запись не найдена') });
   res.json(await listTime(id, { userId: req.auth!.userId, role: req.auth!.role }));
 }));
 
@@ -125,10 +125,10 @@ recordExtrasRouter.post('/records/:id/tokens', wrap(async (req, res) => {
   const body = tokensAddSchema.parse(req.body);
   const viewer = viewerOf(req);
   const id = Number(req.params.id);
-  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: t('Запись не найдена') });
   const typeKey = await recordObjectTypeKey(id);
   if (!typeKey || !(await can(typeKey, viewer.role, 'edit'))) {
-    return res.status(403).json({ error: 'Недостаточно прав: редактирование записей этого типа запрещено' });
+    return res.status(403).json({ error: t('Недостаточно прав: редактирование записей этого типа запрещено') });
   }
   res.status(201).json(await logTokens({
     recordId: id,
@@ -143,7 +143,7 @@ recordExtrasRouter.post('/records/:id/tokens', wrap(async (req, res) => {
 recordExtrasRouter.get('/records/:id/tokens', wrap(async (req, res) => {
   const viewer = viewerOf(req);
   const id = Number(req.params.id);
-  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: t('Запись не найдена') });
   res.json(await usageOf(id));
 }));
 
@@ -160,14 +160,14 @@ recordExtrasRouter.post('/records/:id/commits', wrap(async (req, res) => {
   const body = commitAddSchema.parse(req.body);
   const viewer = viewerOf(req);
   const id = Number(req.params.id);
-  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: t('Запись не найдена') });
   await assertMayChangeTask(id, req.auth!.userId);
   res.status(201).json(await attachCommit({ recordId: id, ...body, actorId: req.auth!.userId }));
 }));
 recordExtrasRouter.delete('/records/:id/commits/:sha', wrap(async (req, res) => {
   const viewer = viewerOf(req);
   const id = Number(req.params.id);
-  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: t('Запись не найдена') });
   await assertMayChangeTask(id, req.auth!.userId);
   res.json(await detachCommit(id, String(req.params.sha)));
 }));
@@ -175,7 +175,7 @@ recordExtrasRouter.delete('/records/:id/commits/:sha', wrap(async (req, res) => 
 recordExtrasRouter.get('/records/:id/git', wrap(async (req, res) => {
   const viewer = viewerOf(req);
   const id = Number(req.params.id);
-  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: t('Запись не найдена') });
   res.json(await recordGitPanel(id, viewer));
 }));
 
@@ -193,12 +193,12 @@ recordExtrasRouter.post(
     const recordId = Number(req.params.id);
     const viewer = viewerOf(req);
     const record = Number.isInteger(recordId) ? await getRecord(recordId, viewer) : null;
-    if (!record) { res.status(404).json({ error: 'Запись не найдена' }); return; }
+    if (!record) { res.status(404).json({ error: t('Запись не найдена') }); return; }
     const draft = z.enum(['0', '1']).optional().parse(req.query.draft) === '1';
-    if (!(draft ? record.rights?.comment : record.rights?.edit)) { res.status(403).json({ error: 'Прикрепление файлов запрещено' }); return; }
+    if (!(draft ? record.rights?.comment : record.rights?.edit)) { res.status(403).json({ error: t('Прикрепление файлов запрещено') }); return; }
     const body = req.body as Buffer;
     if (!Buffer.isBuffer(body) || body.length === 0) {
-      res.status(400).json({ error: 'Пустой файл' }); return;
+      res.status(400).json({ error: t('Пустой файл') }); return;
     }
     const rawName = typeof req.query.name === 'string' && req.query.name.trim()
       ? req.query.name : 'file';
@@ -225,7 +225,7 @@ recordExtrasRouter.post(
 recordExtrasRouter.get('/records/:id/export', wrap(async (req, res) => {
   const id = Number(req.params.id);
   const viewer = viewerOf(req);
-  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: 'Запись не найдена' }); return; }
+  if (!Number.isInteger(id) || id <= 0) { res.status(404).json({ error: t('Запись не найдена') }); return; }
 
   const attach = (filename: string): void => {
     res.setHeader('Content-Disposition', `attachment; filename*=UTF-8''${encodeURIComponent(filename)}`);
@@ -233,7 +233,7 @@ recordExtrasRouter.get('/records/:id/export', wrap(async (req, res) => {
 
   if (req.query.format === 'zip') {
     const archive = await exportRecordZip(id, viewer);
-    if (!archive) { res.status(404).json({ error: 'Запись не найдена' }); return; }
+    if (!archive) { res.status(404).json({ error: t('Запись не найдена') }); return; }
     res.setHeader('Content-Type', 'application/zip');
     attach(archive.filename);
     res.end(archive.data);
@@ -241,7 +241,7 @@ recordExtrasRouter.get('/records/:id/export', wrap(async (req, res) => {
   }
 
   const data = await exportRecord(id, viewer);
-  if (!data) { res.status(404).json({ error: 'Запись не найдена' }); return; }
+  if (!data) { res.status(404).json({ error: t('Запись не найдена') }); return; }
   res.setHeader('Content-Type', 'application/json; charset=utf-8');
   attach(exportFilename(data.record as { id: number; seq?: number | null; title?: string }, 'json'));
   res.end(JSON.stringify(data, null, 2));
@@ -256,15 +256,15 @@ recordExtrasRouter.get('/records/:id/attachments', wrap(async (req, res) => {
 
 recordExtrasRouter.get('/records/:id/attachments/:attachmentId/versions', wrap(async (req, res) => {
   const ids = attachmentRoute(req);
-  if (!ids) return res.status(400).json({ error: 'Неверный номер файла' });
+  if (!ids) return res.status(400).json({ error: t('Неверный номер файла') });
   res.json(await listAttachmentFiles(ids.recordId, viewerOf(req), { attachmentId: ids.attachmentId }));
 }));
 
 recordExtrasRouter.post('/records/:id/attachments/:attachmentId/versions',
   express.raw({ type: '*/*', limit: ATTACHMENT_MAX_BYTES }), wrap(async (req, res) => {
     const ids = attachmentRoute(req);
-    if (!ids) return res.status(400).json({ error: 'Неверный номер файла' });
-    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: 'Пустой файл' });
+    if (!ids) return res.status(400).json({ error: t('Неверный номер файла') });
+    if (!Buffer.isBuffer(req.body) || !req.body.length) return res.status(400).json({ error: t('Пустой файл') });
     const rawMime = typeof req.headers['x-file-type'] === 'string' ? req.headers['x-file-type'] : null;
     const mimeType = sanitizeUploadedAttachmentMime(rawMime, req.body) ?? 'application/octet-stream';
     res.status(201).json(await addAttachmentVersion(ids.recordId, ids.attachmentId, viewerOf(req), {
@@ -291,12 +291,12 @@ function attachmentRoute(req: Request): { recordId: number; attachmentId: number
 recordExtrasRouter.patch('/records/:id/attachments/:attachmentId', wrap(async (req, res) => {
   const { filename, baseVersion } = attachmentRenameSchema.parse(req.body);
   const ids = attachmentRoute(req);
-  if (!ids || !(await getRecord(ids.recordId, viewerOf(req)))) return res.status(404).json({ error: 'Файл не найден' });
+  if (!ids || !(await getRecord(ids.recordId, viewerOf(req)))) return res.status(404).json({ error: t('Файл не найден') });
   res.json(await renameAttachment(ids.recordId, ids.attachmentId, filename, viewerOf(req), baseVersion));
 }));
 recordExtrasRouter.delete('/records/:id/attachments/:attachmentId', wrap(async (req, res) => {
   const ids = attachmentRoute(req);
-  if (!ids || !(await getRecord(ids.recordId, viewerOf(req)))) return res.status(404).json({ error: 'Файл не найден' });
+  if (!ids || !(await getRecord(ids.recordId, viewerOf(req)))) return res.status(404).json({ error: t('Файл не найден') });
   await removeAttachment(ids.recordId, ids.attachmentId, viewerOf(req), versionNumber.optional().parse(req.query.baseVersion));
   res.json({ ok: true });
 }));
@@ -329,7 +329,7 @@ recordExtrasRouter.get('/files/:key', wrap(async (req, res) => {
   const key = String(req.params.key);
   const recordImage = await resolveImageForViewer(viewer, key);
   const found = recordImage ?? await resolveWikiImage(viewer, key);
-  if (!found) return res.status(404).json({ error: 'Файл не найден' });
+  if (!found) return res.status(404).json({ error: t('Файл не найден') });
 
   // Тип берём из базы — он определён по содержимому при загрузке. nosniff, чтобы
   // браузер не передумал и не решил, что перед ним HTML.
@@ -351,7 +351,7 @@ recordExtrasRouter.get('/files/:key', wrap(async (req, res) => {
  */
 recordExtrasRouter.get('/wiki-files/:key', wrap(async (req, res) => {
   const found = await resolveWikiAttachment(viewerOf(req), String(req.params.key));
-  if (!found) return res.status(404).json({ error: 'Файл не найден' });
+  if (!found) return res.status(404).json({ error: t('Файл не найден') });
 
   res.setHeader('Content-Type', found.mimeType);
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -366,7 +366,7 @@ recordExtrasRouter.get('/wiki-files/:key', wrap(async (req, res) => {
 recordExtrasRouter.get('/attachments/:id/download', wrap(async (req, res) => {
   const row = await getAttachmentVersion(attachmentIdParam.parse(req.params.id), versionNumber.parse(req.query.version ?? 1), viewerOf(req));
   if (!(await fileExists(row.storageKey))) {
-    return res.status(410).json({ error: 'Содержимое файла недоступно' });
+    return res.status(410).json({ error: t('Содержимое файла недоступно') });
   }
   res.setHeader('Content-Type', safeDownloadMime(row.mimeType));
   res.setHeader('X-Content-Type-Options', 'nosniff');
@@ -399,14 +399,14 @@ recordExtrasRouter.delete('/time/:id', wrap(async (req, res) => {
 // row-scope по перебору id отличал бы существующие записи и биты их состояния.
 recordExtrasRouter.get('/records/:id/buttons', wrap(async (req, res) => {
   if (!(await getRecord(Number(req.params.id), viewerOf(req)))) {
-    return res.status(404).json({ error: 'Запись не найдена' });
+    return res.status(404).json({ error: t('Запись не найдена') });
   }
   const rec = (await pool.query(
     `SELECT r.object_type_id, r.title, r.data, r.status_id, s.key AS status_key, s.status_set_id
      FROM records r LEFT JOIN statuses s ON s.id = r.status_id WHERE r.id = $1`,
     [Number(req.params.id)]
   )).rows[0];
-  if (!rec) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!rec) return res.status(404).json({ error: t('Запись не найдена') });
   const all = (await pool.query(
     `SELECT b.id, b.label, b.color, s.key AS "targetStatusKey", b.scenario_id AS "scenarioId",
             b.workflow_id AS "workflowId",
@@ -510,7 +510,7 @@ recordExtrasRouter.get('/chronicle', wrap(async (req, res) => {
    */
   const limitRaw = req.query.limit;
   if (limitRaw !== undefined && !/^\d+$/.test(String(limitRaw))) {
-    res.status(400).json({ error: 'Параметр limit должен быть целым числом' });
+    res.status(400).json({ error: t('Параметр limit должен быть целым числом') });
     return;
   }
   const limit = limitRaw !== undefined ? Number(limitRaw) : undefined;
@@ -538,7 +538,7 @@ recordExtrasRouter.post('/records/:id/buttons/:buttonId', wrap(async (req, res) 
   const recordId = Number(req.params.id);
   const viewer = viewerOf(req);
   if (!(await getRecord(recordId, viewer))) {
-    return res.status(404).json({ error: 'Запись не найдена' });
+    return res.status(404).json({ error: t('Запись не найдена') });
   }
   const acc = await accountId();
   // Кнопка — только своего типа: по одному id запускалась кнопка любого типа
@@ -551,7 +551,7 @@ recordExtrasRouter.post('/records/:id/buttons/:buttonId', wrap(async (req, res) 
       WHERE b.id = $1`,
     [Number(req.params.buttonId), recordId]
   )).rows[0];
-  if (!btn) return res.status(404).json({ error: 'Кнопка не найдена' });
+  if (!btn) return res.status(404).json({ error: t('Кнопка не найдена') });
   const userId = req.auth!.userId;
   const role = req.auth!.role;
   /*
@@ -563,7 +563,7 @@ recordExtrasRouter.post('/records/:id/buttons/:buttonId', wrap(async (req, res) 
    */
   const typeKey = await recordObjectTypeKey(recordId);
   if (typeKey && !(await can(typeKey, role, 'edit'))) {
-    return res.status(403).json({ error: 'Недостаточно прав: редактирование записей этого типа запрещено' });
+    return res.status(403).json({ error: t('Недостаточно прав: редактирование записей этого типа запрещено') });
   }
   await assertMayChangeTask(recordId, userId);
   await assertMayHandleTicket(recordId, { userId, role });
@@ -571,7 +571,7 @@ recordExtrasRouter.post('/records/:id/buttons/:buttonId', wrap(async (req, res) 
   const workflow = btn.workflow_id ? await getActiveWorkflowById(acc, Number(btn.workflow_id)) : null;
   if (btn.workflow_id ? !workflow?.steps.length : !btn.target_key) {
     return res.status(409).json({
-      error: 'Действие кнопки недоступно. Попросите администратора проверить привязку и включить правило.',
+      error: t('Действие кнопки недоступно. Попросите администратора проверить привязку и включить правило.'),
       status: 'unavailable', statusApplied: false,
     });
   }
@@ -593,20 +593,20 @@ recordExtrasRouter.post('/records/:id/buttons/:buttonId', wrap(async (req, res) 
         const reason = result ? `Сбой автоматизации №${result.runId}.` : 'Автоматизация отключена.';
         return res.status(409).json({
           ...automation,
-          error: `${reason} Часть изменений могла сохраниться. Перед повтором сверьте карточку и журнал запусков с администратором.`,
+          error: t('{v0} Часть изменений могла сохраниться. Перед повтором сверьте карточку и журнал запусков с администратором.', { v0: reason }),
         });
       }
     }
     const record = await getRecord(recordId, viewer);
     if (!record) return res.status(409).json({
-      error: 'Кнопка выполнена, но запись больше недоступна. Проверьте права перед повтором.', automation, statusApplied,
+      error: t('Кнопка выполнена, но запись больше недоступна. Проверьте права перед повтором.'), automation, statusApplied,
     });
     res.json(automation ? { ...record, automation } : record);
   } catch (err) {
     log('record-buttons').error({ err, recordId, buttonId: req.params.buttonId, statusApplied }, 'button execution failed');
     return res.status(409).json({
       status: 'failed', statusApplied, automation,
-      error: 'Действие кнопки не завершено. Часть изменений могла сохраниться. Перед повтором сверьте карточку и журнал с администратором.',
+      error: t('Действие кнопки не завершено. Часть изменений могла сохраниться. Перед повтором сверьте карточку и журнал с администратором.'),
     });
   }
 }));
@@ -645,12 +645,12 @@ recordExtrasRouter.post('/records/:id/comment', wrap(async (req, res) => {
   const { text, parentActionId, isHidden, html, attachmentIds, imagePoint } = commentSchema.parse(req.body);
   // RBAC: писать комментарий можно только в видимую запись (как edit/delete/pin).
   const viewer = viewerOf(req);
-  if (isHidden && viewer.isStaff !== true) return res.status(403).json({ error: 'Внутренние комментарии доступны сотрудникам' });
+  if (isHidden && viewer.isStaff !== true) return res.status(403).json({ error: t('Внутренние комментарии доступны сотрудникам') });
   if (!(await getRecord(Number(req.params.id), viewer))) {
-    return res.status(404).json({ error: 'Запись не найдена' });
+    return res.status(404).json({ error: t('Запись не найдена') });
   }
   const rec = await addComment(Number(req.params.id), text, req.auth!.userId, { parentActionId, isHidden, html, attachmentIds, imagePoint, viewer });
-  if (!rec) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!rec) return res.status(404).json({ error: t('Запись не найдена') });
   res.status(201).json(rec);
 }));
 
@@ -697,10 +697,10 @@ recordExtrasRouter.post('/records/:id/assignees', wrap(async (req, res) => {
   const viewer = viewerOf(req);
   // Row-scope: нельзя менять исполнителей записи вне своей видимости (record_assignees
   // не под RLS — изоляция через видимость записи, как у status/move/comment).
-  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: t('Запись не найдена') });
   const typeKey = await recordObjectTypeKey(id);
   if (!typeKey || !(await can(typeKey, req.auth!.role, 'edit'))) {
-    return res.status(403).json({ error: 'Недостаточно прав: редактирование записей этого типа запрещено' });
+    return res.status(403).json({ error: t('Недостаточно прав: редактирование записей этого типа запрещено') });
   }
   // Состав задачи — её изменение: постановщик, исполнитель, администратор.
   await assertMayChangeTask(id, req.auth!.userId);
@@ -714,10 +714,10 @@ recordExtrasRouter.delete('/records/:id/assignees/:userId', wrap(async (req, res
   const role = assigneeRoleQuery.parse(req.query.role ? String(req.query.role) : undefined);
   const id = Number(req.params.id);
   const viewer = viewerOf(req);
-  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: 'Запись не найдена' });
+  if (!(await recordVisibleTo(id, viewer))) return res.status(404).json({ error: t('Запись не найдена') });
   const typeKey = await recordObjectTypeKey(id);
   if (!typeKey || !(await can(typeKey, req.auth!.role, 'edit'))) {
-    return res.status(403).json({ error: 'Недостаточно прав: редактирование записей этого типа запрещено' });
+    return res.status(403).json({ error: t('Недостаточно прав: редактирование записей этого типа запрещено') });
   }
   // Себя снимает любой участник задачи, других — постановщик и администратор,
   // последнего исполнителя — никто (жучок №229, проверка в removeAssignee).

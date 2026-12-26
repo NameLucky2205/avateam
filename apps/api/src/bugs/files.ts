@@ -17,6 +17,7 @@ import { sniffImageMime } from '../files/image-type.js';
 // правила безопасные и уже проверены (ни html, ни svg в отдаваемых типах).
 import { attachmentMime, safeAttachmentName } from '../files/wiki-attachments.js';
 import { displayNameSql } from '../user-name.js';
+import { t } from '@avateam/shared';
 
 /*
  * Потолки вложений репорта.
@@ -111,7 +112,7 @@ export async function storeBugFile(
   if (!report) throw httpError(404, 'Репорт не найден');
   if (!Buffer.isBuffer(body) || body.length === 0) throw httpError(400, 'Пустое тело запроса');
   if (body.length > BUG_FILE_MAX_BYTES) {
-    throw httpError(413, `Файл больше ${Math.round(BUG_FILE_MAX_BYTES / 1024 / 1024)} МБ — такой не примем`);
+    throw httpError(413, t('Файл больше {v0} МБ — такой не примем', { v0: Math.round(BUG_FILE_MAX_BYTES / 1024 / 1024) }));
   }
 
   const imageMime = sniffImageMime(body);

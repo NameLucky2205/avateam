@@ -3,6 +3,7 @@ import { computed, ref, watch } from 'vue';
 import { api } from '../api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { t } from '@/i18n';
 const props = defineProps<{ recordId: number; data: Record<string, unknown>; mayEdit: boolean; statusSince?: string | null; active?: boolean; visibleFieldKeys?: readonly string[]; readOnlyFieldKeys?: readonly string[] }>();
 const emit = defineEmits<{ changed: [] }>();
 const visible = (key: string) => props.visibleFieldKeys?.includes(key) ?? false;
@@ -25,18 +26,18 @@ async function save() {
   const data = { ...changes.value };
   busy.value = true; error.value = '';
   try { await api.updateRecord(props.recordId, { data }); emit('changed'); }
-  catch (e) { error.value = e instanceof Error ? e.message : 'Не удалось сохранить действие'; }
+  catch (e) { error.value = e instanceof Error ? e.message : t('Не удалось сохранить действие'); }
   finally { busy.value = false; }
 }
 
 </script>
 <template>
   <section v-if="visible('next_action') || visible('loss_reason')" class="space-y-2 rounded-lg border border-border p-3">
-    <h3 class="text-sm font-medium">Следующее действие по сделке</h3>
-    <p v-if="stale" role="status" class="text-xs text-status-warning-fg">Застой на этапе: {{ stagnantDays }} дн. Проверьте актуальность следующего действия.</p>
-    <label v-if="visible('next_action')" class="block text-xs">Следующее действие<Input v-model="action" :disabled="!editable('next_action') || busy" placeholder="Что и с кем сделать дальше" maxlength="2000" /></label>
-    <label v-if="visible('loss_reason')" class="block text-xs">Причина проигрыша<Input v-model="reason" :disabled="!editable('loss_reason') || busy" placeholder="Обязательна перед переходом в проигранную стадию" maxlength="2000" /></label>
+    <h3 class="text-sm font-medium">{{ t('Следующее действие по сделке') }}</h3>
+    <p v-if="stale" role="status" class="text-xs text-status-warning-fg">{{ t('Застой на этапе:') }} {{ stagnantDays }} {{ t('дн. Проверьте актуальность следующего действия.') }}</p>
+    <label v-if="visible('next_action')" class="block text-xs">{{ t('Следующее действие') }}<Input v-model="action" :disabled="!editable('next_action') || busy" :placeholder="t('Что и с кем сделать дальше')" maxlength="2000" /></label>
+    <label v-if="visible('loss_reason')" class="block text-xs">{{ t('Причина проигрыша') }}<Input v-model="reason" :disabled="!editable('loss_reason') || busy" :placeholder="t('Обязательна перед переходом в проигранную стадию')" maxlength="2000" /></label>
     <p v-if="error" role="alert" class="text-xs text-destructive">{{ error }}</p>
-    <Button v-if="mayEdit" size="sm" :disabled="busy || !hasChanges" @click="save">Сохранить</Button>
+    <Button v-if="mayEdit" size="sm" :disabled="busy || !hasChanges" @click="save">{{ t('Сохранить') }}</Button>
   </section>
 </template>

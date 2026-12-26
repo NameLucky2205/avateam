@@ -1,3 +1,4 @@
+import { i18n, t } from '@/i18n';
 /**
  * Колонка доски: что она значит и какой у неё предел. Одни правила для меню
  * колонки на доске и для «Настроек проекта» (GitLab #397).
@@ -8,23 +9,23 @@
  * но человек выбирает не ключ, а смысл — что колонка значит на доске.
  */
 export const COLUMN_STAGES = [
-  { value: 'backlog', label: 'Бэклог — ещё не взяли' },
-  { value: 'active', label: 'В работе' },
-  { value: 'waiting', label: 'Ожидание — ждём ответа' },
-  { value: 'review', label: 'На проверке' },
-  { value: 'done', label: 'Готово' },
-  { value: 'cancelled', label: 'Отменено' },
+  { value: 'backlog', label: i18n('Бэклог — ещё не взяли') },
+  { value: 'active', label: i18n('В работе') },
+  { value: 'waiting', label: i18n('Ожидание — ждём ответа') },
+  { value: 'review', label: i18n('На проверке') },
+  { value: 'done', label: i18n('Готово') },
+  { value: 'cancelled', label: i18n('Отменено') },
 ] as const;
 
 export type ColumnStage = (typeof COLUMN_STAGES)[number]['value'];
 
 const STAGE_SHORT_LABELS: Record<ColumnStage, string> = {
-  backlog: 'Бэклог',
-  active: 'В работе',
-  waiting: 'Ожидание',
-  review: 'На проверке',
-  done: 'Готово',
-  cancelled: 'Отменено',
+  backlog: i18n('Бэклог'),
+  active: i18n('В работе'),
+  waiting: i18n('Ожидание'),
+  review: i18n('На проверке'),
+  done: i18n('Готово'),
+  cancelled: i18n('Отменено'),
 };
 
 export interface ColumnStageMismatch {
@@ -85,13 +86,14 @@ export function inferColumnStage(name: string): ColumnStage | null {
 export function columnStageMismatch(name: string, stage: string): ColumnStageMismatch | null {
   const expected = inferColumnStage(name);
   if (!expected || expected === stage) return null;
-  const expectedLabel = STAGE_SHORT_LABELS[expected];
-  const actualLabel = (STAGE_SHORT_LABELS as Record<string, string>)[stage] ?? stage;
+  const expectedLabel = t(STAGE_SHORT_LABELS[expected]);
+  const actualRaw = (STAGE_SHORT_LABELS as Record<string, string>)[stage];
+  const actualLabel = actualRaw ? t(actualRaw) : stage;
   return {
     expected,
     expectedLabel,
     actualLabel,
-    message: `Название похоже на «${expectedLabel}», а значение колонки — «${actualLabel}»`,
+    message: t('Название похоже на «{v0}», а значение колонки — «{v1}»', { v0: expectedLabel, v1: actualLabel }),
   };
 }
 

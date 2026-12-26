@@ -2,6 +2,7 @@
 // структурированное поле data (code, missing, hint, allowed), чтобы агент сразу
 // понимал, чего не хватает и какой следующий шаг выполнить.
 import { z } from 'zod';
+import { i18n, t } from '@avateam/shared';
 import { InvalidToolArgs, type ToolErrorDetails } from './args.js';
 
 export const RPC_METHOD_NOT_FOUND = -32601;
@@ -22,13 +23,13 @@ export interface MappedRpcError {
 const DOMAIN_CODE_RE = /^[a-z][a-z0-9_]*$/i;
 
 const KNOWN_CODE_HINTS: Readonly<Record<string, string>> = {
-  sprint_incomplete: 'Заполните недостающие поля (даты startsOn/endsOn, цель goal, ёмкость capacity) через update_sprint и повторите start_sprint.',
-  active_sprint_exists: 'На доске уже идёт активный спринт — завершите его через close_sprint, затем запустите новый.',
-  sprint_already_active: 'Спринт уже активен — проверьте состояние через list_sprints.',
-  idempotency_conflict: 'Этот idempotencyKey уже использовался с другими аргументами. Передайте новый idempotencyKey для нового запроса.',
-  idempotency_in_progress: 'Запрос с этим idempotencyKey ещё выполняется. Повторите через несколько секунд с тем же ключом.',
-  tool_not_allowed: 'Проверьте инструменты ключа в «Мои ИИ-агенты и MCP» и разрешения организации.',
-  open_children: 'У записи есть открытые подзадачи. Проверьте их и повторите с closeChildren=true, если нужно закрыть вместе.',
+  sprint_incomplete: i18n('Заполните недостающие поля (даты startsOn/endsOn, цель goal, ёмкость capacity) через update_sprint и повторите start_sprint.'),
+  active_sprint_exists: i18n('На доске уже идёт активный спринт — завершите его через close_sprint, затем запустите новый.'),
+  sprint_already_active: i18n('Спринт уже активен — проверьте состояние через list_sprints.'),
+  idempotency_conflict: i18n('Этот idempotencyKey уже использовался с другими аргументами. Передайте новый idempotencyKey для нового запроса.'),
+  idempotency_in_progress: i18n('Запрос с этим idempotencyKey ещё выполняется. Повторите через несколько секунд с тем же ключом.'),
+  tool_not_allowed: i18n('Проверьте инструменты ключа в «Мои ИИ-агенты и MCP» и разрешения организации.'),
+  open_children: i18n('У записи есть открытые подзадачи. Проверьте их и повторите с closeChildren=true, если нужно закрыть вместе.'),
 };
 
 function cleanData(data: Partial<RpcErrorData> & { code: string }): RpcErrorData {
@@ -36,7 +37,7 @@ function cleanData(data: Partial<RpcErrorData> & { code: string }): RpcErrorData
     code: data.code,
     ...(data.missing && data.missing.length > 0 ? { missing: data.missing } : {}),
     ...(data.allowed && data.allowed.length > 0 ? { allowed: data.allowed } : {}),
-    ...(data.hint ? { hint: data.hint } : {}),
+    ...(data.hint ? { hint: t(data.hint) } : {}),
   };
 }
 
@@ -48,9 +49,11 @@ export function mapRpcError(e: unknown, context?: { toolName?: string }): Mapped
       code: d?.code ?? 'invalid_args',
       missing: d?.missing,
       allowed: d?.allowed,
-      hint: d?.hint ?? (context?.toolName ? `Проверьте аргументы по схеме инструмента "${context.toolName}" (tools/list).` : undefined),
+      hint: d?.hint ?? (context?.toolName
+        ? t('Проверьте аргументы по схеме инструмента "{tool}" (tools/list).', { tool: context.toolName })
+        : undefined),
     });
-    return { code: RPC_INVALID_PARAMS, message: e.message, data };
+    return { code: RPC_INVALID_PARAMS, message: t(e.message), data };
   }
 
   if (e instanceof z.ZodError) {
@@ -59,16 +62,21 @@ export function mapRpcError(e: unknown, context?: { toolName?: string }): Mapped
         .filter((i) => i.code === 'invalid_type' && i.path.length > 0)
         .map((i) => i.path.join('.')),
     )];
-    const summary = e.issues.slice(0, 3).map((i) => (i.path.length ? `${i.path.join('.')}: ${i.message}` : i.message)).join('; ');
+    const summary = e.issues
+      .slice(0, 3)
+      .map((i) => (i.path.length ? `${i.path.join('.')}: ${t(i.message)}` : t(i.message)))
+      .join('; ');
     return {
       code: RPC_INVALID_PARAMS,
-      message: summary ? `Ошибка валидации аргументов: ${summary}` : 'Ошибка валидации аргументов',
+      message: summary
+        ? t('Ошибка валидации аргументов: {summary}', { summary })
+        : t('Ошибка валидации аргументов'),
       data: cleanData({
         code: 'validation_error',
         missing,
         hint: context?.toolName
-          ? `Исправьте указанные поля согласно inputSchema инструмента "${context.toolName}" и повторите вызов.`
-          : 'Исправьте указанные поля и повторите вызов.',
+          ? t('Исправьте указанные поля согласно inputSchema инструмента "{tool}" и повторите вызов.', { tool: context.toolName })
+          : t('Исправьте указанные поля и повторите вызов.'),
       }),
     };
   }
@@ -83,7 +91,7 @@ export function mapRpcError(e: unknown, context?: { toolName?: string }): Mapped
       missing?: unknown;
       allowed?: unknown;
     };
-    const rawMessage = typeof obj.message === 'string' && obj.message ? obj.message : 'Внутренняя ошибка';
+    const rawMessage = typeof obj.message === 'string' && obj.message ? t(obj.message) : t('Внутренняя ошибка');
     const domainCode = typeof obj.code === 'string' && DOMAIN_CODE_RE.test(obj.code) ? obj.code : undefined;
     const explicitHint = typeof obj.hint === 'string' ? obj.hint : undefined;
     const missing = Array.isArray(obj.missing) ? obj.missing.filter((x): x is string => typeof x === 'string') : undefined;
@@ -95,7 +103,7 @@ export function mapRpcError(e: unknown, context?: { toolName?: string }): Mapped
         missing,
         allowed,
         hint: explicitHint ?? (domainCode ? KNOWN_CODE_HINTS[domainCode] : undefined)
-          ?? (obj.rpcCode === RPC_METHOD_NOT_FOUND ? 'Запросите актуальный список инструментов через tools/list.' : undefined),
+          ?? (obj.rpcCode === RPC_METHOD_NOT_FOUND ? t('Запросите актуальный список инструментов через tools/list.') : undefined),
       });
       return { code: obj.rpcCode, message: rawMessage, data };
     }
@@ -103,7 +111,7 @@ export function mapRpcError(e: unknown, context?: { toolName?: string }): Mapped
     if (obj.status === 403 || obj.status === 401) {
       const codeKey = domainCode ?? 'forbidden';
       const toolHint = codeKey === 'tool_not_allowed' && context?.toolName
-        ? `Проверьте инструмент "${context.toolName}" в «Мои ИИ-агенты и MCP» и разрешения организации.`
+        ? t('Проверьте инструмент "{tool}" в «Мои ИИ-агенты и MCP» и разрешения организации.', { tool: context.toolName })
         : undefined;
       return {
         code: RPC_UNAUTHORIZED,
@@ -111,7 +119,7 @@ export function mapRpcError(e: unknown, context?: { toolName?: string }): Mapped
         data: cleanData({
           code: codeKey,
           hint: explicitHint ?? toolHint ?? KNOWN_CODE_HINTS[codeKey]
-            ?? 'Проверьте права пользователя на этот проект/запись и роль ключа (member/admin).',
+            ?? t('Проверьте права пользователя на этот проект/запись и роль ключа (member/admin).'),
         }),
       };
     }
@@ -122,7 +130,7 @@ export function mapRpcError(e: unknown, context?: { toolName?: string }): Mapped
         message: rawMessage,
         data: cleanData({
           code: domainCode ?? 'not_found',
-          hint: explicitHint ?? 'Проверьте переданный id и доступ к объекту через соответствующий инструмент чтения (list_*, get_*).',
+          hint: explicitHint ?? t('Проверьте переданный id и доступ к объекту через соответствующий инструмент чтения (list_*, get_*).'),
         }),
       };
     }
@@ -135,7 +143,7 @@ export function mapRpcError(e: unknown, context?: { toolName?: string }): Mapped
         data: cleanData({
           code: codeKey,
           missing,
-          hint: explicitHint ?? KNOWN_CODE_HINTS[codeKey] ?? 'Состояние объекта изменилось — перечитайте данные и повторите действие.',
+          hint: explicitHint ?? KNOWN_CODE_HINTS[codeKey] ?? t('Состояние объекта изменилось — перечитайте данные и повторите действие.'),
         }),
       };
     }
@@ -159,7 +167,7 @@ export function mapRpcError(e: unknown, context?: { toolName?: string }): Mapped
   // (docs/agent/security.md); подробности уже пишутся в серверный журнал в routes.ts.
   return {
     code: RPC_INTERNAL,
-    message: 'Внутренняя ошибка',
-    data: { code: 'internal', hint: 'Повторите запрос позже или проверьте журнал сервера.' },
+    message: t('Внутренняя ошибка'),
+    data: { code: 'internal', hint: t('Повторите запрос позже или проверьте журнал сервера.') },
   };
 }

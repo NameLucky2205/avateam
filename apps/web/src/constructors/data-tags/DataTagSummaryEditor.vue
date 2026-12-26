@@ -6,6 +6,7 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Plus, Trash2 } from '@/components/icons';
 import { SUMMARY_FNS, isNumericSubField, isValidKey, slugifyKey, summaryFnNeedsField } from './data-tag-helpers';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   summaryConfig: DataTagSummaryConfig;
@@ -90,10 +91,9 @@ function commit(): void {
 <template>
   <div class="flex flex-col gap-3">
     <div class="flex items-center justify-between">
-      <h4 class="text-sm font-semibold text-foreground">Сводки</h4>
+      <h4 class="text-sm font-semibold text-foreground">{{ t('Сводки') }}</h4>
       <Button variant="outline" size="sm" @click="addRow">
-        <Plus class="size-4" /> Сводка
-      </Button>
+        <Plus class="size-4" /> {{ t('Сводка') }} </Button>
     </div>
 
     <ul class="flex flex-col gap-2">
@@ -104,7 +104,7 @@ function commit(): void {
       >
         <Input
           :model-value="row.key"
-          placeholder="ключ сводки"
+          :placeholder="t('ключ сводки')"
           class="h-9 font-mono text-xs"
           :class="(!isValidKey(row.key) && row.key) || duplicateKeys.has(row.key) ? 'border-destructive' : ''"
           @update:model-value="setKey(i, String($event))"
@@ -116,7 +116,7 @@ function commit(): void {
         >
           <SelectTrigger class="h-9"><SelectValue /></SelectTrigger>
           <SelectContent>
-            <SelectItem v-for="f in SUMMARY_FNS" :key="f.key" :value="f.key">{{ f.name }}</SelectItem>
+            <SelectItem v-for="f in SUMMARY_FNS" :key="f.key" :value="f.key">{{ t(f.name) }}</SelectItem>
           </SelectContent>
         </Select>
         <Select
@@ -125,7 +125,7 @@ function commit(): void {
           @update:model-value="update(i, { field: String($event) }); commit()"
         >
           <SelectTrigger class="h-9" :class="!row.field ? 'border-destructive' : ''">
-            <SelectValue placeholder="поле" />
+            <SelectValue :placeholder="t('поле')" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem v-for="f in numericFields" :key="f.key" :value="f.key">
@@ -133,25 +133,21 @@ function commit(): void {
             </SelectItem>
           </SelectContent>
         </Select>
-        <span v-else class="text-xs text-muted-foreground">все строки</span>
+        <span v-else class="text-xs text-muted-foreground">{{ t('все строки') }}</span>
         <Button
           variant="ghost"
           size="sm"
           class="text-muted-foreground hover:text-destructive"
-          aria-label="Удалить сводку"
+          :aria-label="t('Удалить сводку')"
           @click="removeRow(i)"
         >
           <Trash2 class="size-4" />
         </Button>
       </li>
-      <li v-if="!rows.length" class="rounded-md border border-dashed py-6 text-center text-sm text-muted-foreground">
-        Сводок пока нет
-      </li>
+      <li v-if="!rows.length" class="rounded-md border border-dashed py-6 text-center text-sm text-muted-foreground"> {{ t('Сводок пока нет') }} </li>
     </ul>
 
-    <p v-if="duplicateKeys.size" class="text-xs text-destructive">Ключи сводок должны быть уникальными.</p>
-    <p v-if="!numericFields.length" class="text-xs text-muted-foreground">
-      Для агрегаций sum/avg/min/max нужны числовые подполя (тип «Число» или «Деньги»).
-    </p>
+    <p v-if="duplicateKeys.size" class="text-xs text-destructive">{{ t('Ключи сводок должны быть уникальными.') }}</p>
+    <p v-if="!numericFields.length" class="text-xs text-muted-foreground"> {{ t('Для агрегаций sum/avg/min/max нужны числовые подполя (тип «Число» или «Деньги»).') }} </p>
   </div>
 </template>

@@ -17,6 +17,7 @@
 import type pg from 'pg';
 import { finalStatusKey } from './open-children-rules.js';
 import { effectiveCompletionPolicy, loadCompletionPolicies, openChecklistCount } from './task-completion-policy.js';
+import { t } from '@avateam/shared';
 
 interface Queryable {
   query(text: string, params?: unknown[]): Promise<{ rows: unknown[] }>;
@@ -154,7 +155,7 @@ export async function logCascadeClose(
   )).rows[0] as { id: number; title: string | null } | undefined;
   if (!parent) {
     throw Object.assign(
-      new Error(`Запись #${childId} не подзадача #${parentId} — закрыть её вместе с ним нельзя`),
+      new Error(t('Запись #{v0} не подзадача #{v1} — закрыть её вместе с ним нельзя', { v0: childId, v1: parentId })),
       { status: 400 },
     );
   }

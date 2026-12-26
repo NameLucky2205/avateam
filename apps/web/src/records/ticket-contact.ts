@@ -17,6 +17,7 @@ import type { Role } from '../auth';
 import { replyChannelLabel } from './client-reply';
 import { executors } from './ticket-list';
 import { CLOSED_TICKET_STATUSES } from './ticket-queue';
+import { t } from '@/i18n';
 
 export type QuickContact = { kind: 'call'; phone: string } | { kind: 'reply'; channel: string };
 
@@ -63,8 +64,8 @@ function lineOf(action: FeedAction): ConversationLine | null {
   if (direction !== 'in' && direction !== 'out') return null;
   const from = action.payload?.from;
   const author = direction === 'out'
-    ? action.authorName?.trim() || 'Мы'
-    : from?.name?.trim() || from?.email?.trim() || action.authorName?.trim() || 'Клиент';
+    ? action.authorName?.trim() || t('Мы')
+    : from?.name?.trim() || from?.email?.trim() || action.authorName?.trim() || t('Клиент');
   return { id: action.id, direction, author, at: action.createdAt, subject: action.payload?.subject ?? null, text };
 }
 

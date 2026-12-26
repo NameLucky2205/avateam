@@ -25,6 +25,7 @@ import ClientSummaryPanel from './ClientSummaryPanel.vue';
 import {
   feedChannels, feedEmployees, fileSizeLabel, filterFeed, groupFeedByDay, isLinkable, mailParticipants, type FeedChannel,
 } from './contact-feed';
+import { t } from '@/i18n';
 
 /*
  * recordFeed — лента договора или сделки (GitLab #292): те же строки, но только
@@ -41,14 +42,14 @@ const employees = computed(() => feedEmployees(items.value));
 const groups = computed(() => groupFeedByDay(filterFeed(items.value, { channel: channel.value, userId: userId.value })));
 const talkCount = computed(() => channels.value.reduce((sum, c) => sum + c.count, 0));
 const channelOptions = computed<SegmentedOption<FeedChannel>[]>(() => [
-  { value: 'talk', label: 'Всё общение', badge: talkCount.value, testId: 'feed-channel-talk' },
+  { value: 'talk', label: t('Всё общение'), badge: talkCount.value, testId: 'feed-channel-talk' },
   ...channels.value.map((c) => ({
     value: c.key as FeedChannel,
     label: c.label,
     badge: c.count,
     testId: `feed-channel-${c.key}`,
   })),
-  ...(props.recordFeed ? [] : [{ value: 'all' as FeedChannel, label: 'Все события', testId: 'feed-channel-all' }]),
+  ...(props.recordFeed ? [] : [{ value: 'all' as FeedChannel, label: t('Все события'), testId: 'feed-channel-all' }]),
 ]);
 
 /** Развёрнутое письмо коллеги: null — свёрнуто. */
@@ -81,7 +82,7 @@ async function toggleMail(item: ContactHistoryAction): Promise<void> {
     // Пока шёл запрос, открыли другое письмо или другую карточку — ответ уже не нужен.
     if (openedId.value === messageId && props.contactId === feed) opened.value = message;
   } catch (e) {
-    if (openedId.value === messageId) openError.value = e instanceof Error ? e.message : 'Не удалось открыть письмо';
+    if (openedId.value === messageId) openError.value = e instanceof Error ? e.message : t('Не удалось открыть письмо');
   } finally {
     if (openedId.value === messageId) opening.value = false;
   }
@@ -96,7 +97,7 @@ async function download(file: ContactMailFile): Promise<void> {
     link.href = url; link.download = file.filename; link.click();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   } catch (e) {
-    openError.value = e instanceof Error ? e.message : 'Не удалось скачать вложение';
+    openError.value = e instanceof Error ? e.message : t('Не удалось скачать вложение');
   }
 }
 </script>
@@ -105,13 +106,13 @@ async function download(file: ContactMailFile): Promise<void> {
   <div data-test="contact-feed">
     <!-- Сводка перед звонком — только в карточке клиента, не в ленте договора (GitLab #294) -->
     <ClientSummaryPanel v-if="!recordFeed" :contact-id="contactId" @open-record="emit('open-record', $event)" @open-mail="emit('open-mail', $event)" />
-    <Toolbar variant="plain" aria-label="Фильтры ленты общения" class="mb-2">
+    <Toolbar variant="plain" :aria-label="t('Фильтры ленты общения')" class="mb-2">
       <SegmentedControl
         v-model="channel"
         :options="channelOptions"
         mode="radio"
         size="sm"
-        aria-label="Фильтр ленты по каналу"
+        :aria-label="t('Фильтр ленты по каналу')"
       />
       <Select
         v-if="employees.length > 1"
@@ -120,25 +121,19 @@ async function download(file: ContactMailFile): Promise<void> {
       >
         <SelectTrigger
           class="ml-auto h-8 w-auto min-w-36 text-xs"
-          aria-label="Фильтр ленты по сотруднику"
+          :aria-label="t('Фильтр ленты по сотруднику')"
           data-test="feed-employee"
         >
-          <SelectValue placeholder="Все сотрудники" />
+          <SelectValue :placeholder="t('Все сотрудники')" />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem value="__all__">Все сотрудники</SelectItem>
+          <SelectItem value="__all__">{{ t('Все сотрудники') }}</SelectItem>
           <SelectItem v-for="e in employees" :key="e.key" :value="String(e.key)">{{ e.label }} · {{ e.count }}</SelectItem>
         </SelectContent>
       </Select>
     </Toolbar>
-    <p v-if="recordFeed" class="mb-3 text-xs text-muted-foreground">
-      Письма, сообщения и звонки, привязанные к этой записи. Единственный действующий договор или открытая сделка клиента
-      получают общение сами; если их несколько, событие ждёт выбора в карточке контрагента с пометкой «уточнить».
-    </p>
-    <p v-else class="mb-3 text-xs text-muted-foreground">
-      Письма, сообщения и звонки всей команды по этому контрагенту и его контактам. Письма — из ваших ящиков
-      и рабочих ящиков коллег; личные ящики коллег сюда не попадают.
-    </p>
+    <p v-if="recordFeed" class="mb-3 text-xs text-muted-foreground"> {{ t('Письма, сообщения и звонки, привязанные к этой записи. Единственный действующий договор или открытая сделка клиента получают общение сами; если их несколько, событие ждёт выбора в карточке контрагента с пометкой «уточнить».') }} </p>
+    <p v-else class="mb-3 text-xs text-muted-foreground"> {{ t('Письма, сообщения и звонки всей команды по этому контрагенту и его контактам. Письма — из ваших ящиков и рабочих ящиков коллег; личные ящики коллег сюда не попадают.') }} </p>
 
     <div v-if="groups.length" class="flex flex-col gap-4">
       <section v-for="group in groups" :key="group.key" :aria-label="group.label">
@@ -150,7 +145,7 @@ async function download(file: ContactMailFile): Promise<void> {
               <template v-if="it.kind === 'record'">
                 <div class="flex flex-wrap items-center gap-2">
                   <Badge variant="secondary" class="font-normal">{{ it.objectTypeKey }}</Badge>
-                  <span class="font-medium">{{ it.title || '(без названия)' }}</span>
+                  <span class="font-medium">{{ it.title || t('(без названия)') }}</span>
                   <span v-if="it.statusName" class="text-xs text-muted-foreground">· {{ it.statusName }}</span>
                 </div>
               </template>
@@ -163,8 +158,8 @@ async function download(file: ContactMailFile): Promise<void> {
                   </Badge>
                   <span class="text-xs text-muted-foreground">{{ it.recordTitle }}</span>
                   <span v-if="it.userName" class="text-xs text-muted-foreground" data-test="feed-employee-name">· {{ it.userName }}</span>
-                  <span v-if="it.mine === false" class="rounded-full bg-muted px-1.5 py-0.5 text-xs text-muted-foreground" :title="`Письмо из рабочего ящика ${it.mailbox ?? ''}`">ящик коллеги</span>
-                  <span v-if="it.attachments" class="inline-flex items-center gap-0.5 text-xs text-muted-foreground" :title="`Вложений: ${it.attachments}`">
+                  <span v-if="it.mine === false" class="rounded-full bg-muted px-1.5 py-0.5 text-xs text-muted-foreground" :title="t('Письмо из рабочего ящика {v0}', { v0: it.mailbox ?? '' })">{{ t('ящик коллеги') }}</span>
+                  <span v-if="it.attachments" class="inline-flex items-center gap-0.5 text-xs text-muted-foreground" :title="t('Вложений: {v0}', { v0: it.attachments })">
                     <Paperclip class="size-3" />{{ it.attachments }}
                   </span>
                   <CallRecordingPlayer v-if="it.type === 'call' && it.recording" :action-id="it.id" :state="it.recording" />
@@ -180,19 +175,19 @@ async function download(file: ContactMailFile): Promise<void> {
                   :aria-controls="it.mine === false ? `feed-mail-body-${it.messageId}` : undefined"
                   :data-test="`feed-mail-${it.messageId}`"
                   @click="toggleMail(it)"
-                >{{ it.subject || 'Без темы' }}</Button>
+                >{{ it.subject || t('Без темы') }}</Button>
 
                 <div v-if="it.messageId && openedId === it.messageId" :id="`feed-mail-body-${it.messageId}`" class="mt-2 rounded-lg border bg-muted/30 p-3" data-test="feed-mail-opened">
-                  <p v-if="opening" class="text-xs text-muted-foreground">Открываем письмо…</p>
+                  <p v-if="opening" class="text-xs text-muted-foreground">{{ t('Открываем письмо…') }}</p>
                   <p v-if="openError" class="text-xs text-destructive" role="alert">{{ openError }}</p>
                   <template v-if="opened">
                     <dl class="mb-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
-                      <dt>От</dt><dd class="break-words text-foreground">{{ mailParticipants(opened).from }}</dd>
-                      <dt>Кому</dt><dd class="break-words text-foreground">{{ mailParticipants(opened).to || '—' }}</dd>
-                      <template v-if="mailParticipants(opened).cc"><dt>Копия</dt><dd class="break-words text-foreground">{{ mailParticipants(opened).cc }}</dd></template>
-                      <dt>Ящик</dt><dd class="break-words text-foreground">{{ opened.mailbox }} · {{ opened.userName }}</dd>
+                      <dt>{{ t('От') }}</dt><dd class="break-words text-foreground">{{ mailParticipants(opened).from }}</dd>
+                      <dt>{{ t('Кому') }}</dt><dd class="break-words text-foreground">{{ mailParticipants(opened).to || '—' }}</dd>
+                      <template v-if="mailParticipants(opened).cc"><dt>{{ t('Копия') }}</dt><dd class="break-words text-foreground">{{ mailParticipants(opened).cc }}</dd></template>
+                      <dt>{{ t('Ящик') }}</dt><dd class="break-words text-foreground">{{ opened.mailbox }} · {{ opened.userName }}</dd>
                     </dl>
-                    <p class="whitespace-pre-wrap break-words">{{ opened.text || 'Текста в письме нет.' }}</p>
+                    <p class="whitespace-pre-wrap break-words">{{ opened.text || t('Текста в письме нет.') }}</p>
                     <ul v-if="opened.files.length" class="mt-2 flex flex-wrap gap-2">
                       <li v-for="file in opened.files" :key="file.id">
                         <Button
@@ -200,13 +195,13 @@ async function download(file: ContactMailFile): Promise<void> {
                           variant="outline"
                           size="xs"
                           class="h-auto gap-1 rounded-md bg-background px-2 py-1 text-xs font-normal shadow-none [&_svg:not(.v5b-glass-icon)]:size-3"
-                          :aria-label="`Скачать вложение ${file.filename}`"
+                          :aria-label="t('Скачать вложение {v0}', { v0: file.filename })"
                           :data-test="`feed-file-${file.id}`"
                           @click="download(file)"
                         ><Paperclip class="size-3" />{{ file.filename }} <span class="text-muted-foreground">{{ fileSizeLabel(file.sizeBytes) }}</span></Button>
                       </li>
                     </ul>
-                    <p class="mt-2 text-xs text-muted-foreground">Только чтение: у владельца ящика письмо не помечается прочитанным.</p>
+                    <p class="mt-2 text-xs text-muted-foreground">{{ t('Только чтение: у владельца ящика письмо не помечается прочитанным.') }}</p>
                   </template>
                 </div>
                 <p v-else-if="it.text" class="mt-0.5 line-clamp-6 whitespace-pre-wrap break-words">{{ it.text }}</p>
@@ -217,7 +212,7 @@ async function download(file: ContactMailFile): Promise<void> {
       </section>
     </div>
     <div v-else class="py-8 text-center text-sm text-muted-foreground" data-test="feed-empty">
-      {{ items.length ? 'По выбранным фильтрам ничего нет' : recordFeed ? 'К этой записи общение пока не привязано' : 'История пуста' }}
+      {{ items.length ? t('По выбранным фильтрам ничего нет') : recordFeed ? t('К этой записи общение пока не привязано') : t('История пуста') }}
     </div>
   </div>
 </template>

@@ -6,6 +6,7 @@ import { initTheme } from './theme';
 import { initColorScheme } from './color-scheme';
 import { initDensity } from './settings/density';
 import { installConsoleBuffer } from './bugs/console-buffer';
+import { currentLocale, initLocale, t, tc, tp } from './i18n';
 
 // Хвост ошибок консоли для багрепорта-жучка: ставим до всего остального,
 // чтобы застать и ошибки инициализации.
@@ -66,9 +67,9 @@ document.addEventListener('visibilitychange', () => {
       if (fresh && fresh !== currentEntry) {
         staleNotified = true;
         import('@/components/ui/sonner').then(({ toast }) => {
-          toast.info('Вышло обновление Team ERP', {
+          toast.info(t('Вышло обновление Team ERP'), {
             duration: 60_000,
-            action: { label: 'Обновить', onClick: () => window.location.reload() },
+            action: { label: t('Обновить'), onClick: () => window.location.reload() },
           });
         }).catch(() => window.location.reload());
       }
@@ -81,9 +82,19 @@ document.addEventListener('visibilitychange', () => {
 initTheme(); // применить сохранённую/системную тему до монтирования
 initColorScheme(); // применить сохранённый акцентный цвет (цветовая схема)
 initDensity(); // применить сохранённую плотность интерфейса до монтирования
-const app = createApp(App);
-app.config.errorHandler = (err, _instance, info) => {
-  reportError(err instanceof Error ? err.message : String(err), err instanceof Error ? `${err.stack}\ninfo: ${info}` : info);
-  console.error(err);
-};
-app.mount('#app');
+void initLocale().catch(() => undefined).then(() => {
+  const app = createApp(App);
+  app.config.globalProperties.$t = t;
+  app.config.globalProperties.$tc = tc;
+  app.config.globalProperties.$tp = tp;
+  Object.defineProperty(app.config.globalProperties, '$locale', {
+    get: () => currentLocale.value,
+    enumerable: true,
+    configurable: true,
+  });
+  app.config.errorHandler = (err, _instance, info) => {
+    reportError(err instanceof Error ? err.message : String(err), err instanceof Error ? `${err.stack}\ninfo: ${info}` : info);
+    console.error(err);
+  };
+  app.mount('#app');
+});

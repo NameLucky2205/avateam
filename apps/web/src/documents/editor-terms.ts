@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 // Начальные значения окна «Условия и исполнение» — без Vue, чтобы проверялись тестами.
 
 /**
@@ -13,8 +14,8 @@ export function initialAmount(termsAmount: number | null, recordAmount: number |
 /** Русская запись суммы: пробелы отделяют только полные группы по три цифры. */
 export function normalizeAmount(value: string | number | null, inheritedAmount?: number): { amount: number | null; error: string; fromCard: boolean } {
   const empty = { amount: null, error: '', fromCard: false };
-  const invalid = { ...empty, error: 'Введите сумму числом, например 1 700 000,50.' };
-  const precision = { ...empty, error: 'Укажите сумму с точностью до копеек.' };
+  const invalid = { ...empty, error: t('Введите сумму числом, например 1 700 000,50.') };
+  const precision = { ...empty, error: t('Укажите сумму с точностью до копеек.') };
   if (value === null) return empty;
   let amount: number;
   if (typeof value === 'number') {
@@ -29,10 +30,10 @@ export function normalizeAmount(value: string | number | null, inheritedAmount?:
     amount = Number(input.replace(/[ \u00a0\u202f]/g, '').replace(',', '.'));
   }
   if (!Number.isFinite(amount)) return invalid;
-  if (amount < 0) return { ...empty, error: 'Укажите сумму не меньше нуля.' };
+  if (amount < 0) return { ...empty, error: t('Укажите сумму не меньше нуля.') };
   // Начальная сумма карточки не становится собственной, даже если она legacy.
   if (typeof value === 'number' && amount === inheritedAmount) return { ...empty, fromCard: true };
-  if (amount > 999_999_999_999) return { ...empty, error: 'Укажите сумму не больше 999 999 999 999.' };
+  if (amount > 999_999_999_999) return { ...empty, error: t('Укажите сумму не больше 999 999 999 999.') };
   if (Math.round(amount * 100) / 100 !== amount) return precision;
   if (amount === inheritedAmount) return { ...empty, fromCard: true };
   return { amount, error: '', fromCard: false };

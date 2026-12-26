@@ -10,6 +10,7 @@
 
 import type { FilterGroup } from '../api';
 import type { LifePreset } from './list-model';
+import { t, tp } from '@/i18n';
 
 /** Условие пресета для сервера; «Все» — без условия. */
 export function lifeStateGroup(preset: LifePreset): FilterGroup | null {
@@ -56,20 +57,18 @@ export interface CountLabelInput {
 export function listCountLabel(o: CountLabelInput): string {
   if (o.loading && o.loaded === 0) return '…';
   if (o.shown !== o.loaded) {
-    return `${o.shown} из ${o.loaded}${o.total > o.loaded ? ` / ${o.total}` : ''}`;
+    return o.total > o.loaded
+      ? t('{v0} из {v1} / {v2}', { v0: o.shown, v1: o.loaded, v2: o.total })
+      : t('{v0} из {v1}', { v0: o.shown, v1: o.loaded });
   }
   const all = o.presets?.all;
   const hiddenByPreset = o.preset !== 'all' && all != null && all > o.total;
-  return hiddenByPreset ? `${o.total} из ${all}` : String(o.total);
+  return hiddenByPreset ? t('{v0} из {v1}', { v0: o.total, v1: all }) : String(o.total);
 }
 
-/** «запись / записи / записей» для числа. */
+/** «запись / записи / записей» / «record / records» для числа. */
 export function recordsWord(n: number): string {
-  const mod10 = n % 10;
-  const mod100 = n % 100;
-  if (mod10 === 1 && mod100 !== 11) return 'запись';
-  if (mod10 >= 2 && mod10 <= 4 && (mod100 < 10 || mod100 >= 20)) return 'записи';
-  return 'записей';
+  return tp(n, ['запись', 'записи', 'записей'], ['record', 'records']);
 }
 
 export interface FooterInput {
@@ -89,15 +88,15 @@ export interface FooterInput {
  */
 export function listFooterText(o: FooterInput): string {
   if (o.truncated) {
-    return `Показаны первые ${o.loaded} из ${o.total} — уточните фильтр, чтобы увидеть остальные.`;
+    return t('Показаны первые {v0} из {v1} — уточните фильтр, чтобы увидеть остальные.', { v0: o.loaded, v1: o.total });
   }
   if (o.shown !== o.loaded) {
-    return `Показано ${o.shown} из ${o.loaded} — остальные скрыты фильтрами над списком.`;
+    return t('Показано {v0} из {v1} — остальные скрыты фильтрами над списком.', { v0: o.shown, v1: o.loaded });
   }
   const all = o.presets?.all;
   if (o.preset !== 'all' && all != null && all > o.total) {
-    const lead = o.total === 1 ? 'Показана' : 'Показаны все';
-    return `${lead} ${o.total} ${recordsWord(o.total)} (из ${all}).`;
+    const lead = o.total === 1 ? t('Показана') : t('Показаны все');
+    return t('{v0} {v1} {v2} (из {v3}).', { v0: lead, v1: o.total, v2: recordsWord(o.total), v3: all });
   }
-  return `Показаны все записи: ${o.total}.`;
+  return t('Показаны все записи: {v0}.', { v0: o.total });
 }

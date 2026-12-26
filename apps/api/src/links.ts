@@ -19,6 +19,7 @@ import { OBSERVER_READ_ONLY } from './record-rights.js';
 import { projectRecordScopeSql } from './dev/project-access.js';
 import { RECORD_OPEN_SQL } from './record-open.js';
 import { recordReadScopeSql } from './records/scope.js';
+import { t } from '@avateam/shared';
 
 /** Допустимые виды связи: связана / зависит от / блокирует / дубль (from=дубль → to=оригинал). */
 export const LINK_KINDS = ['rel', 'depends', 'blocks', 'duplicate'] as const;
@@ -171,7 +172,7 @@ async function insertDuplicateLinkInTx(c: Db, fromId: number, toId: number): Pro
   } catch (e) {
     if ((e as { code?: string }).code === '23505') {
       throw Object.assign(
-        new Error(`Запись #${fromId} уже отмечена как дубль другой записи. У дубля может быть только один оригинал.`),
+        new Error(t('Запись #{v0} уже отмечена как дубль другой записи. У дубля может быть только один оригинал.', { v0: fromId })),
         { status: 400 },
       );
     }

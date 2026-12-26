@@ -1,4 +1,5 @@
 import { computed, ref } from 'vue';
+import { t } from '@/i18n';
 
 export type TaskViewScope = { mode: 'mine' | 'all' | 'created' | 'watching' } | { mode: 'user'; userId: number };
 export interface TaskScopeRequest { taskScope?: 'mine' | 'all' | 'user' | 'created' | 'watching'; taskUserId?: number; }
@@ -31,7 +32,7 @@ export const taskScopeKey = computed(() => selection.value.mode === 'user'
 export function setTaskViewScope(value: TaskViewScope): void {
   if (!['mine', 'all', 'user', 'created', 'watching'].includes(value.mode) || (value.mode === 'user'
     && (!Number.isSafeInteger(value.userId) || value.userId <= 0))) {
-    throw new Error('Выберите исполнителя');
+    throw new Error(t('Выберите исполнителя'));
   }
   selection.value = { ...value };
 }

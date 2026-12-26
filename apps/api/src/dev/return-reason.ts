@@ -14,6 +14,7 @@ import {
   TASK_RETURN_REASON_KEYS,
   taskReturnReasonLabel,
   type TaskReturnReason,
+  t,
 } from '@avateam/shared';
 import type { Db } from '../db.js';
 
@@ -52,7 +53,7 @@ export function isTaskReturnTransition(
 export function validateReturnReason(rawReason: unknown, rawNote?: unknown): ResolvedReturnReason {
   if (!isTaskReturnReason(rawReason)) {
     throw Object.assign(
-      new Error(`Укажите причину возврата из списка: ${TASK_RETURN_REASON_KEYS.join(', ')}`),
+      new Error(t('Укажите причину возврата из списка: {v0}', { v0: TASK_RETURN_REASON_KEYS.join(', ') })),
       { status: 400, code: RETURN_REASON_REQUIRED_CODE, allowed: [...TASK_RETURN_REASON_KEYS] },
     );
   }
@@ -62,7 +63,7 @@ export function validateReturnReason(rawReason: unknown, rawNote?: unknown): Res
   }
   if (noteStr.length > MAX_RETURN_NOTE_LEN) {
     throw Object.assign(
-      new Error(`Пояснение к возврату длиннее ${MAX_RETURN_NOTE_LEN} символов`),
+      new Error(t('Пояснение к возврату длиннее {v0} символов', { v0: MAX_RETURN_NOTE_LEN })),
       { status: 400, code: 'invalid_return_note' },
     );
   }

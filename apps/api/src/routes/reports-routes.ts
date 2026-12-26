@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { taskViewScopeFields } from '@avateam/shared';
+import { taskViewScopeFields, t } from '@avateam/shared';
 import type { Role } from '../auth/sessions.js';
 import { requireRole, viewerOf } from '../auth/middleware.js';
 import { accountTimezone } from '../metamodel.js';
@@ -142,7 +142,7 @@ reportsRouter.post('/reports/export', wrap(async (req, res) => {
     taskScope: input.taskScope, taskUserId: input.taskUserId,
   });
   const csv = reportToCsv(result, {
-    rowsTitle: input.rowsTitle ?? 'Значение',
+    rowsTitle: input.rowsTitle ?? t('Значение'),
     ...(input.columnsTitle ? { columnsTitle: input.columnsTitle } : {}),
   });
   // Имя файла в заголовке — только ASCII: кириллица в Content-Disposition без
@@ -204,7 +204,7 @@ reportsRouter.patch('/dashboards/:id', wrap(async (req, res) => {
   const viewer = viewerOf(req);
   await visibleBoard(Number(req.params.id), viewer.role, true, viewer.userId);
   const ok = await renameDashboard(Number(req.params.id), name, viewer);
-  if (!ok) { res.status(404).json({ error: 'Дашборд не найден' }); return; }
+  if (!ok) { res.status(404).json({ error: t('Дашборд не найден') }); return; }
   res.json({ ok: true });
 }));
 reportsRouter.delete('/dashboards/:id', wrap(async (req, res) => {
@@ -245,7 +245,7 @@ reportsRouter.post('/report-subscriptions', requireRole('owner', 'admin'), wrap(
 reportsRouter.patch('/report-subscriptions/:id', requireRole('owner', 'admin'), wrap(async (req, res) => {
   const active = z.boolean().parse(req.body?.isActive);
   const ok = await setSubscriptionActive(Number(req.params.id), active);
-  if (!ok) { res.status(404).json({ error: 'Подписка не найдена' }); return; }
+  if (!ok) { res.status(404).json({ error: t('Подписка не найдена') }); return; }
   res.json({ ok: true });
 }));
 reportsRouter.delete('/report-subscriptions/:id', requireRole('owner', 'admin'), wrap(async (req, res) => {

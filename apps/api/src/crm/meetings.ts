@@ -1,3 +1,4 @@
+import { t } from '@avateam/shared';
 import type { Db } from '../db.js';
 import { pool, tx } from '../db.js';
 import { accountId, getObjectTypeByKey } from '../metamodel.js';
@@ -105,7 +106,7 @@ export async function syncMeetingCrm(
     }
     const newIds = ids.filter(id => !previous.includes(id));
     // Внутреннее приглашение не отправляет письмо наружу: почтовая отправка остаётся явным действием.
-    if (newIds.length) await notifyMany(acc, newIds, 'assigned', `Вы приглашены на встречу «${input.title}». Ответьте в календаре.`, crmId, db as import('pg').PoolClient);
+    if (newIds.length) await notifyMany(acc, newIds, 'assigned', t('Вы приглашены на встречу «{title}». Ответьте в календаре.', { title: input.title }), crmId, db as import('pg').PoolClient);
   }
   await saveMeetingDetails(db, acc, viewer, meetingId, linkedId, originalInput, allDay);
   return crmId;
@@ -135,7 +136,7 @@ export async function respondToMeeting(id: number, viewer: Viewer, response: Exc
     const updated = await db.query(`UPDATE crm_meeting_participants SET response=$4,responded_at=now() WHERE account_id=$1 AND meeting_id=$2 AND user_id=$3 RETURNING user_id`, [acc, id, viewer.userId, response]);
     if (!updated.rowCount) error('Вы не указаны участником встречи', 403);
     if (meeting.crm_record_id) await db.query("INSERT INTO record_actions(record_id,author_id,type,text) VALUES($1,$2,'system',$3)", [meeting.crm_record_id, viewer.userId, `Ответ участника встречи: ${{ accepted: 'принял', declined: 'отклонил', tentative: 'под вопросом' }[response]}`]);
-    if (meeting.owner_user_id) await notifyMany(acc, [Number(meeting.owner_user_id)], 'comment', 'Участник ответил на приглашение встречи', meeting.crm_record_id, db);
+    if (meeting.owner_user_id) await notifyMany(acc, [Number(meeting.owner_user_id)], 'comment', t('Участник ответил на приглашение встречи'), meeting.crm_record_id, db);
   });
   return meetingParticipants(id, viewer);
 }

@@ -1,3 +1,5 @@
+import { t } from './i18n/core.js';
+
 /**
  * Готовность задачи к спринту — одно правило для строки «Бэклога» и для числа
  * «готовы к спринту» на «Обзоре проекта» (GitLab #390).
@@ -15,11 +17,11 @@ export interface BacklogReadinessInput {
 /** Пять условий, с которыми задачу можно брать не глядя. */
 export function backlogReadiness(item: BacklogReadinessInput): Array<{ key: BacklogReadinessKey; label: string; ok: boolean }> {
   return [
-    { key: 'description', label: 'Описание', ok: item.hasDescription },
-    { key: 'estimate', label: 'Оценка', ok: item.estimate != null },
-    { key: 'milestone', label: 'Веха', ok: item.milestoneId != null },
-    { key: 'blockers', label: 'Нет блокирующих задач', ok: item.blockers === 0 },
-    { key: 'acceptance', label: 'Критерий приёмки', ok: item.hasAcceptance },
+    { key: 'description', label: t('Описание'), ok: item.hasDescription },
+    { key: 'estimate', label: t('Оценка'), ok: item.estimate != null },
+    { key: 'milestone', label: t('Веха'), ok: item.milestoneId != null },
+    { key: 'blockers', label: t('Нет блокирующих задач'), ok: item.blockers === 0 },
+    { key: 'acceptance', label: t('Критерий приёмки'), ok: item.hasAcceptance },
   ];
 }
 

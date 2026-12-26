@@ -27,6 +27,7 @@ import {
   type VersionRatingValue,
 } from './product-versions-rules.js';
 import type { VersionCommentItem, VersionRatingItem } from './product-versions-types.js';
+import { t } from '@avateam/shared';
 
 export const MAX_VERSION_COMMENT_LEN = 4000;
 export const MAX_RATING_COMMENT_LEN = 2000;
@@ -340,7 +341,7 @@ export async function addVersionComment(
     const body = rawBody.trim();
     if (!body) throw httpError(400, 'Напишите текст комментария');
     if (body.length > MAX_VERSION_COMMENT_LEN) {
-      throw httpError(400, `Комментарий не должен превышать ${MAX_VERSION_COMMENT_LEN} символов`);
+      throw httpError(400, t('Комментарий не должен превышать {v0} символов', { v0: MAX_VERSION_COMMENT_LEN }));
     }
     const { rows } = await pool.query<{ id: string; created_at: Date }>(
       `INSERT INTO dev_version_comments (account_id, product_id, version_key, author_id, body)

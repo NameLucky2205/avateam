@@ -1,4 +1,5 @@
 import { reactive } from 'vue';
+import { t } from '@/i18n';
 
 export interface ConfirmDialogOptions {
   title: string;
@@ -76,8 +77,8 @@ export function openConfirmDialog(options: ConfirmDialogOptions): Promise<boolea
       kind: 'confirm',
       title: options.title,
       message: options.message ?? '',
-      confirmLabel: options.confirmLabel ?? 'Подтвердить',
-      cancelLabel: options.cancelLabel ?? 'Отмена',
+      confirmLabel: options.confirmLabel ?? t('Подтвердить'),
+      cancelLabel: options.cancelLabel ?? t('Отмена'),
       destructive: options.destructive ?? false,
       resolve,
     });
@@ -92,8 +93,8 @@ export function openPromptDialog(options: PromptDialogOptions): Promise<string |
       message: options.message ?? '',
       placeholder: options.placeholder ?? '',
       defaultValue: options.defaultValue ?? '',
-      confirmLabel: options.confirmLabel ?? 'Сохранить',
-      cancelLabel: options.cancelLabel ?? 'Отмена',
+      confirmLabel: options.confirmLabel ?? t('Сохранить'),
+      cancelLabel: options.cancelLabel ?? t('Отмена'),
       multiline: options.multiline ?? false,
       required: options.required ?? false,
       resolve,

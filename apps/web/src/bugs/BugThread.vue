@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/sonner';
 import { Loader2, Send } from '@/components/icons';
+import { t, intlLocale } from '@/i18n';
 
 const props = defineProps<{
   reportId: number;
@@ -32,7 +33,7 @@ async function load(): Promise<void> {
   try {
     comments.value = await api.bugReportComments(props.reportId);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось загрузить переписку');
+    toast.error(e instanceof Error ? e.message : t('Не удалось загрузить переписку'));
   } finally {
     loading.value = false;
   }
@@ -48,14 +49,14 @@ async function send(): Promise<void> {
     text.value = '';
     emit('sent');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось отправить');
+    toast.error(e instanceof Error ? e.message : t('Не удалось отправить'));
   } finally {
     sending.value = false;
   }
 }
 
 function fmtTime(iso: string): string {
-  return new Date(iso).toLocaleString('ru-RU', {
+  return new Date(iso).toLocaleString(intlLocale(), {
     day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
   });
 }
@@ -65,11 +66,10 @@ onMounted(load);
 
 <template>
   <section class="flex min-h-0 flex-col gap-2">
-    <h3 class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
-      Переписка<template v-if="comments.length"> · {{ comments.length }}</template>
+    <h3 class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Переписка') }}<template v-if="comments.length"> · {{ comments.length }}</template>
     </h3>
 
-    <p v-if="loading" class="text-xs text-muted-foreground">Загрузка…</p>
+    <p v-if="loading" class="text-xs text-muted-foreground">{{ t('Загрузка…') }}</p>
     <ul v-else-if="comments.length" class="flex max-h-64 flex-col gap-2 overflow-y-auto pr-1">
       <li
         v-for="c in comments"
@@ -86,20 +86,18 @@ onMounted(load);
         <p class="whitespace-pre-wrap leading-relaxed">{{ c.text }}</p>
       </li>
     </ul>
-    <p v-else class="text-xs text-muted-foreground">
-      Пока пусто. Напишите сюда — вторая сторона получит уведомление.
-    </p>
+    <p v-else class="text-xs text-muted-foreground"> {{ t('Пока пусто. Напишите сюда — вторая сторона получит уведомление.') }} </p>
 
     <div class="flex items-end gap-1.5">
       <Textarea
         v-model="text"
         :rows="2"
         class="min-h-0 flex-1 resize-none"
-        placeholder="Ответить в репорте… Ctrl+Enter — отправить"
+        :placeholder="t('Ответить в репорте… Ctrl+Enter — отправить')"
         @keydown.ctrl.enter.prevent="send"
         @keydown.meta.enter.prevent="send"
       />
-      <Button size="sm" class="gap-1.5" aria-label="Отправить" :disabled="sending || !text.trim()" @click="send">
+      <Button size="sm" class="gap-1.5" :aria-label="t('Отправить')" :disabled="sending || !text.trim()" @click="send">
         <Loader2 v-if="sending" class="size-4 animate-spin" />
         <Send v-else class="size-4" />
       </Button>

@@ -17,6 +17,7 @@ import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover
 import { ChevronLeft, ChevronRight, CalendarOff, GlassIcon } from '@/components/icons';
 import { priorityDef, priorityOf } from './tasks/task-meta';
 import { undatedBadge } from './records/undated';
+import { t as tr, intlLocale } from '@/i18n';
 
 // ---- props ----
 const props = defineProps<{ objectTypeKey: string; teamId?: number | null; filter?: FilterConditions }>();
@@ -27,10 +28,10 @@ const statuses = ref<StatusRow[]>([]);
 
 // ---- константы ----
 const MS_PER_DAY = 86_400_000;
-const WEEKDAYS = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс'] as const;
+const WEEKDAYS = [tr('Пн'), tr('Вт'), tr('Ср'), tr('Чт'), tr('Пт'), tr('Сб'), tr('Вс')] as const;
 const MONTHS = [
-  'Январь', 'Февраль', 'Март', 'Апрель', 'Май', 'Июнь',
-  'Июль', 'Август', 'Сентябрь', 'Октябрь', 'Ноябрь', 'Декабрь',
+  tr('Январь'), tr('Февраль'), tr('Март'), tr('Апрель'), tr('Май'), tr('Июнь'),
+  tr('Июль'), tr('Август'), tr('Сентябрь'), tr('Октябрь'), tr('Ноябрь'), tr('Декабрь'),
 ] as const;
 const CHIPS_PER_DAY = 3;
 
@@ -161,7 +162,7 @@ function goToday(): void {
   cursor.value = { year: t.getFullYear(), month: t.getMonth() };
 }
 function dayTitle(d: Date): string {
-  return d.toLocaleDateString('ru-RU', { weekday: 'short', day: 'numeric', month: 'long' });
+  return d.toLocaleDateString(intlLocale(), { weekday: 'short', day: 'numeric', month: 'long' });
 }
 
 // ---- цвет/подпись чипа: статус приоритетнее, иначе приоритет задачи ----
@@ -222,7 +223,7 @@ async function load(): Promise<void> {
     // Не пришли — календарь всё равно рисуем, но говорим, что фильтр по
     // статусу сейчас неточен.
     const parts = partialLoad();
-    const meta = await parts.part(api.objectType(props.objectTypeKey), null, 'статусы для фильтра');
+    const meta = await parts.part(api.objectType(props.objectTypeKey), null, tr('статусы для фильтра'));
     if (generation !== requestGeneration) return;
     statuses.value = meta?.statuses ?? [];
     const partsMessage = parts.message();
@@ -248,7 +249,7 @@ async function load(): Promise<void> {
     total.value = res.total;
     truncated.value = res.truncated;
   } catch (e) {
-    if (generation === requestGeneration) error.value = e instanceof Error ? e.message : 'Не удалось загрузить календарь';
+    if (generation === requestGeneration) error.value = e instanceof Error ? e.message : tr('Не удалось загрузить календарь');
   } finally {
     if (generation === requestGeneration) loading.value = false;
   }
@@ -281,35 +282,33 @@ watch(taskScopeKey, () => {
   <div class="flex flex-col gap-4">
     <!-- шапка: навигация по месяцам -->
     <header>
-      <Toolbar variant="plain" aria-label="Навигация по календарю" class="gap-3">
+      <Toolbar variant="plain" :aria-label="tr('Навигация по календарю')" class="gap-3">
         <div class="flex items-center gap-1.5">
-          <ButtonGroup aria-label="Переключение месяца">
-            <Button type="button" variant="outline" size="icon-sm" :disabled="loading" title="Предыдущий месяц" aria-label="Предыдущий месяц" @click="shiftMonth(-1)">
+          <ButtonGroup :aria-label="tr('Переключение месяца')">
+            <Button type="button" variant="outline" size="icon-sm" :disabled="loading" :title="tr('Предыдущий месяц')" :aria-label="tr('Предыдущий месяц')" @click="shiftMonth(-1)">
               <ChevronLeft class="size-4" />
             </Button>
-            <Button type="button" variant="outline" size="icon-sm" :disabled="loading" title="Следующий месяц" aria-label="Следующий месяц" @click="shiftMonth(1)">
+            <Button type="button" variant="outline" size="icon-sm" :disabled="loading" :title="tr('Следующий месяц')" :aria-label="tr('Следующий месяц')" @click="shiftMonth(1)">
               <ChevronRight class="size-4" />
             </Button>
           </ButtonGroup>
-          <Button type="button" variant="outline" size="sm" :disabled="loading" @click="goToday">Сегодня</Button>
+          <Button type="button" variant="outline" size="sm" :disabled="loading" @click="goToday">{{ tr('Сегодня') }}</Button>
         </div>
 
         <h2 class="text-xl font-bold capitalize tracking-tight text-foreground">{{ monthLabel }}</h2>
 
-        <span v-if="loading" class="text-sm text-muted-foreground">загрузка…</span>
+        <span v-if="loading" class="text-sm text-muted-foreground">{{ tr('загрузка…') }}</span>
         <Badge v-if="undated" variant="secondary" class="gap-1 font-normal text-muted-foreground" :title="undated.title">
           <CalendarOff class="size-3" /> {{ undated.text }}
         </Badge>
         <!-- Набор упёрся в потолок: честно говорим, что показано не всё, вместо
              молчаливого показа части как целого. -->
-        <Badge v-if="truncated" variant="secondary" class="gap-1 font-normal text-status-warning-fg">
-          показаны первые {{ records.length }} из {{ total }}
+        <Badge v-if="truncated" variant="secondary" class="gap-1 font-normal text-status-warning-fg"> {{ tr('показаны первые') }} {{ records.length }} {{ tr('из') }} {{ total }}
         </Badge>
 
         <div class="flex-1"></div>
         <Button type="button" variant="outline" size="sm" :disabled="loading" @click="load">
-          <GlassIcon name="refresh" :size="17" :class="{ 'animate-spin': loading }" /> Обновить
-        </Button>
+          <GlassIcon name="refresh" :size="17" :class="{ 'animate-spin': loading }" /> {{ tr('Обновить') }} </Button>
       </Toolbar>
     </header>
 
@@ -362,14 +361,14 @@ watch(taskScopeKey, () => {
                 variant="secondary"
                 size="xs"
                 class="h-auto w-full justify-start gap-1.5 rounded-md border-transparent bg-muted/60 px-1.5 py-1 text-left text-xs font-normal hover:border-primary/40 hover:bg-muted"
-                :title="r.title || '(без названия)'"
+                :title="r.title || tr('(без названия)')"
                 @click="openRecord(r)"
               >
                 <span
                   class="size-2 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)]"
                   :style="{ background: chipColor(r) }"
                 ></span>
-                <span class="min-w-0 flex-1 truncate leading-tight">{{ r.title || '(без названия)' }}</span>
+                <span class="min-w-0 flex-1 truncate leading-tight">{{ r.title || tr('(без названия)') }}</span>
               </Button>
 
               <Popover
@@ -383,8 +382,8 @@ watch(taskScopeKey, () => {
                     variant="ghost"
                     size="xs"
                     class="h-auto justify-start rounded px-1.5 py-0.5 text-left text-[11px] font-medium text-muted-foreground hover:text-foreground"
-                    :aria-label="`Показать все записи (${cell.records.length}) за ${dayTitle(cell.date)}`"
-                  >+{{ hiddenCount(cell) }} ещё</Button>
+                    :aria-label="tr('Показать все записи ({v0}) за {v1}', { v0: cell.records.length, v1: dayTitle(cell.date) })"
+                  >+{{ hiddenCount(cell) }} {{ tr('ещё') }}</Button>
                 </PopoverTrigger>
                 <PopoverContent align="start" class="w-72 p-2.5">
                   <div class="mb-2 flex items-center justify-between gap-2 border-b border-border/80 pb-1.5">
@@ -399,14 +398,14 @@ watch(taskScopeKey, () => {
                       variant="ghost"
                       size="xs"
                       class="h-auto w-full justify-start gap-1.5 rounded-md px-2 py-1.5 text-left text-xs font-normal"
-                      :title="r.title || '(без названия)'"
+                      :title="r.title || tr('(без названия)')"
                       @click="openPopoverKey = null; openRecord(r)"
                     >
                       <span
                         class="size-2 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)]"
                         :style="{ background: chipColor(r) }"
                       ></span>
-                      <span class="min-w-0 flex-1 truncate leading-tight">{{ r.title || '(без названия)' }}</span>
+                      <span class="min-w-0 flex-1 truncate leading-tight">{{ r.title || tr('(без названия)') }}</span>
                       <span v-if="r.statusName" class="shrink-0 text-[10px] text-muted-foreground">{{ r.statusName }}</span>
                     </Button>
                   </div>

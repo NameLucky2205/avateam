@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/card';
 import DevTag from './DevTag.vue';
 import { ddmm } from './backlog-rows';
 import { bottleneckText, passedPick, shortDays, standingPick, stepMark, stepName, stepReason, type ReportPick } from './report-main-view';
+import { t } from '@/i18n';
 
 const props = defineProps<{ main: ReportMain }>();
 const emit = defineEmits<{ pick: [pick: ReportPick]; 'open-record': [id: number] }>();
@@ -32,7 +33,7 @@ const link = 'inline h-auto gap-0 whitespace-normal rounded border-0 p-0 align-b
       <span>{{ bottleneckText(main) }}</span>
     </p>
     <div :class="GRID" class="hidden border-y border-border/60 bg-muted/50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground" aria-hidden="true">
-      <span>Где стоит задача</span><span>Среднее время</span><span>Дней</span><span>Почему</span><span />
+      <span>{{ t('Где стоит задача') }}</span><span>{{ t('Среднее время') }}</span><span>{{ t('Дней') }}</span><span>{{ t('Почему') }}</span><span />
     </div>
     <ul class="divide-y divide-border/60 border-t border-border/60 md:border-t-0">
       <li v-for="r in rows" :key="r.step.key" :class="GRID" class="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-1.5 px-4 py-3 text-sm" :data-test="`report-step-${r.step.key}`">
@@ -42,19 +43,17 @@ const link = 'inline h-auto gap-0 whitespace-normal rounded border-0 p-0 align-b
         </span>
         <Button
           v-if="r.step.avgDays != null" type="button" variant="link" size="xs" :class="link" class="justify-self-end text-sm font-medium tabular-nums md:justify-self-start" :data-test="`report-days-${r.step.key}`"
-          :aria-label="`${r.name}: в среднем ${shortDays(r.step.avgDays)} дня. Показать задачи`" @click="emit('pick', passedPick(r.step, main))"
-        >{{ shortDays(r.step.avgDays) }}<span class="md:hidden"> дн.</span></Button>
-        <span v-else class="justify-self-end text-muted-foreground md:justify-self-start" title="За это время шаг никто не прошёл">—</span>
+          :aria-label="t('{v0}: в среднем {v1} дня. Показать задачи', { v0: r.name, v1: shortDays(r.step.avgDays) })" @click="emit('pick', passedPick(r.step, main))"
+        >{{ shortDays(r.step.avgDays) }}<span class="md:hidden"> {{ t('дн.') }}</span></Button>
+        <span v-else class="justify-self-end text-muted-foreground md:justify-self-start" :title="t('За это время шаг никто не прошёл')">—</span>
         <span class="order-4 min-w-0 text-[13px] text-muted-foreground md:order-none">
           {{ r.reason.text }}
           <template v-if="r.reason.longest"> · <Button type="button" variant="link" size="xs" :class="link" class="text-[13px] font-normal" :title="r.reason.longest.title" @click="emit('open-record', r.reason.longest.id)">{{ r.reason.longest.key }}</Button> {{ r.reason.longest.text }}</template>
-          <template v-if="r.step.standing"> · <Button type="button" variant="link" size="xs" :class="link" class="text-[13px] font-normal" :data-test="`report-standing-${r.step.key}`" @click="emit('pick', standingPick(r.step, main))">сейчас здесь {{ r.step.standing }}</Button></template>
+          <template v-if="r.step.standing"> · <Button type="button" variant="link" size="xs" :class="link" class="text-[13px] font-normal" :data-test="`report-standing-${r.step.key}`" @click="emit('pick', standingPick(r.step, main))">{{ t('сейчас здесь') }} {{ r.step.standing }}</Button></template>
         </span>
         <span class="order-5 self-start md:order-none md:self-auto"><DevTag :tone="r.mark.tone">{{ r.mark.label }}</DevTag></span>
       </li>
     </ul>
-    <p class="border-t border-border/60 px-4 py-2 text-xs text-muted-foreground">
-      Среднее — по задачам, прошедшим шаг с {{ ddmm(main.path.since) }}. Повторный заход на шаг прибавляется.
-    </p>
+    <p class="border-t border-border/60 px-4 py-2 text-xs text-muted-foreground"> {{ t('Среднее — по задачам, прошедшим шаг с') }} {{ ddmm(main.path.since) }}{{ t('. Повторный заход на шаг прибавляется.') }} </p>
   </Card>
 </template>

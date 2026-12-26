@@ -30,7 +30,7 @@ import DevSelect from './DevSelect.vue';
 import DevTag from './DevTag.vue';
 import type { DevTone } from './dev-tones';
 import { dayWithYear } from './dev-dates';
-import { plural } from './intake-rows';
+import { t, tp } from '@/i18n';
 
 const props = defineProps<{
   projectId: number;
@@ -43,48 +43,48 @@ const emit = defineEmits<{
 }>();
 
 const DELIVERY_STATUS_META: Record<DeliveryStatus, { label: string; tone: DevTone }> = {
-  planned: { label: 'Готовится', tone: 'info' },
-  delivered: { label: 'Поставлена', tone: 'success' },
-  rolled_back: { label: 'Откат', tone: 'danger' },
+  planned: { label: t('Готовится'), tone: 'info' },
+  delivered: { label: t('Поставлена'), tone: 'success' },
+  rolled_back: { label: t('Откат'), tone: 'danger' },
 };
 
 const PHASE_META: Record<DeliveryChecklistPhase, { label: string; tone: DevTone }> = {
-  install: { label: 'Установка', tone: 'info' },
-  upgrade: { label: 'Обновление', tone: 'warning' },
-  rollback: { label: 'Откат', tone: 'danger' },
+  install: { label: t('Установка'), tone: 'info' },
+  upgrade: { label: t('Обновление'), tone: 'warning' },
+  rollback: { label: t('Откат'), tone: 'danger' },
 };
 
 const PROMISE_STATUS_META: Record<PromiseStatus, { label: string; tone: DevTone }> = {
-  open: { label: 'В работе', tone: 'info' },
-  at_risk: { label: 'Под риском', tone: 'warning' },
-  missed: { label: 'Сорвано', tone: 'danger' },
-  delivered: { label: 'Выполнено', tone: 'success' },
+  open: { label: t('В работе'), tone: 'info' },
+  at_risk: { label: t('Под риском'), tone: 'warning' },
+  missed: { label: t('Сорвано'), tone: 'danger' },
+  delivered: { label: t('Выполнено'), tone: 'success' },
 };
 
 const ENV_OPTIONS = [
-  { value: 'prod', label: 'Прод (prod)' },
-  { value: 'stage', label: 'Предпрод (stage)' },
-  { value: 'test', label: 'Тест (test)' },
-  { value: 'pilot', label: 'Пилот (pilot)' },
+  { value: 'prod', label: t('Прод (prod)') },
+  { value: 'stage', label: t('Предпрод (stage)') },
+  { value: 'test', label: t('Тест (test)') },
+  { value: 'pilot', label: t('Пилот (pilot)') },
 ];
 
 const DELIVERY_STATUS_OPTIONS: Array<{ value: DeliveryStatus; label: string }> = [
-  { value: 'planned', label: 'Готовится к поставке' },
-  { value: 'delivered', label: 'Поставлена заказчику' },
-  { value: 'rolled_back', label: 'Откачена' },
+  { value: 'planned', label: t('Готовится к поставке') },
+  { value: 'delivered', label: t('Поставлена заказчику') },
+  { value: 'rolled_back', label: t('Откачена') },
 ];
 
 const PHASE_OPTIONS: Array<{ value: DeliveryChecklistPhase; label: string }> = [
-  { value: 'install', label: 'Установка' },
-  { value: 'upgrade', label: 'Обновление' },
-  { value: 'rollback', label: 'Откат' },
+  { value: 'install', label: t('Установка') },
+  { value: 'upgrade', label: t('Обновление') },
+  { value: 'rollback', label: t('Откат') },
 ];
 
 const PROMISE_STATUS_OPTIONS: Array<{ value: PromiseStatus; label: string }> = [
-  { value: 'open', label: 'В работе' },
-  { value: 'at_risk', label: 'Под риском' },
-  { value: 'delivered', label: 'Выполнено' },
-  { value: 'missed', label: 'Сорвано' },
+  { value: 'open', label: t('В работе') },
+  { value: 'at_risk', label: t('Под риском') },
+  { value: 'delivered', label: t('Выполнено') },
+  { value: 'missed', label: t('Сорвано') },
 ];
 
 type TabKey = 'deliveries' | 'promises';
@@ -130,7 +130,7 @@ async function load(): Promise<void> {
     }
   } catch (e) {
     if (gen === loadGen) {
-      error.value = e instanceof Error ? e.message : 'Не удалось загрузить поставки и обещания';
+      error.value = e instanceof Error ? e.message : t('Не удалось загрузить поставки и обещания');
     }
   } finally {
     if (gen === loadGen) loading.value = false;
@@ -153,16 +153,16 @@ async function loadReleases(): Promise<void> {
 }
 
 const releaseOptions = computed<Array<{ value: number | null; label: string }>>(() => [
-  { value: null, label: 'Без привязки к релизу' },
+  { value: null, label: t('Без привязки к релизу') },
   ...releases.value.map((r) => ({
     value: r.id,
-    label: [r.version || r.name, r.endsOn ? `до ${dayWithYear(r.endsOn)}` : null].filter(Boolean).join(' · '),
+    label: [r.version || r.name, r.endsOn ? t('до {v0}', { v0: dayWithYear(r.endsOn) }) : null].filter(Boolean).join(' · '),
   })),
 ]);
 
 function lagText(behind: number): string {
-  if (behind <= 0) return 'Актуальная версия';
-  return `Отстаёт на ${behind} ${plural(behind, 'версию', 'версии', 'версий')}`;
+  if (behind <= 0) return t('Актуальная версия');
+  return t('Отстаёт на {v0} {v1}', { v0: behind, v1: tp(behind, ['версию', 'версии', 'версий'], ['version', 'versions']) });
 }
 
 function lagTone(behind: number): DevTone {
@@ -184,7 +184,7 @@ async function onToggleChecklistItem(delivery: CustomerDeliveryItem, item: Deliv
     deliveries.value = deliveries.value.map((d) => (d.id === updated.id ? updated : d));
     if (currentInstalled.value?.id === updated.id) currentInstalled.value = updated;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось обновить чек-лист');
+    toast.error(e instanceof Error ? e.message : t('Не удалось обновить чек-лист'));
   } finally {
     togglingChecklistKey.value = null;
   }
@@ -194,10 +194,10 @@ async function markDeliveryStatus(delivery: CustomerDeliveryItem, status: Delive
   if (!api.devDeliveries?.update) return;
   try {
     await api.devDeliveries.update(delivery.id, { status });
-    toast.success(status === 'delivered' ? `Версия ${delivery.versionLabel} отмечена поставленной` : 'Статус поставки обновлён');
+    toast.success(status === 'delivered' ? t('Версия {v0} отмечена поставленной', { v0: delivery.versionLabel }) : t('Статус поставки обновлён'));
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось изменить статус поставки');
+    toast.error(e instanceof Error ? e.message : t('Не удалось изменить статус поставки'));
   }
 }
 
@@ -205,10 +205,10 @@ async function removeDelivery(delivery: CustomerDeliveryItem): Promise<void> {
   if (!api.devDeliveries?.remove) return;
   try {
     await api.devDeliveries.remove(delivery.id);
-    toast.success('Поставка удалена');
+    toast.success(t('Поставка удалена'));
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить поставку');
+    toast.error(e instanceof Error ? e.message : t('Не удалось удалить поставку'));
   }
 }
 
@@ -252,10 +252,10 @@ function openCreateDelivery(): void {
   deliveryForm.knownIssues = '';
   deliveryForm.composition = [];
   deliveryForm.checklist = [
-    { id: 'chk-backup', text: 'Снять резервную копию БД перед обновлением', done: false, phase: 'upgrade' },
-    { id: 'chk-migrations', text: 'Применить миграции БД', done: false, phase: 'install' },
-    { id: 'chk-smoke', text: 'Проверить ключевые сценарии у заказчика', done: false, phase: 'install' },
-    { id: 'chk-rollback', text: 'Подготовить план отката', done: false, phase: 'rollback' },
+    { id: 'chk-backup', text: t('Снять резервную копию БД перед обновлением'), done: false, phase: 'upgrade' },
+    { id: 'chk-migrations', text: t('Применить миграции БД'), done: false, phase: 'install' },
+    { id: 'chk-smoke', text: t('Проверить ключевые сценарии у заказчика'), done: false, phase: 'install' },
+    { id: 'chk-rollback', text: t('Подготовить план отката'), done: false, phase: 'rollback' },
   ];
   newChecklistText.value = '';
   newCompTitle.value = '';
@@ -292,9 +292,9 @@ async function applyReleasePrefill(releaseId: number | null): Promise<void> {
     if (!deliveryForm.checklist.length && pre.defaultChecklist.length) {
       deliveryForm.checklist = pre.defaultChecklist;
     }
-    toast.success(`Состав заполнен из релиза «${pre.releaseName}»`);
+    toast.success(t('Состав заполнен из релиза «{v0}»', { v0: pre.releaseName }));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось загрузить состав релиза');
+    toast.error(e instanceof Error ? e.message : t('Не удалось загрузить состав релиза'));
   } finally {
     prefillingRelease.value = false;
   }
@@ -331,7 +331,7 @@ async function submitDelivery(): Promise<void> {
   if (savingDelivery.value || !api.devDeliveries) return;
   const versionLabel = deliveryForm.versionLabel.trim();
   if (!versionLabel) {
-    deliveryFormError.value = 'Укажите версию поставки';
+    deliveryFormError.value = t('Укажите версию поставки');
     return;
   }
   savingDelivery.value = true;
@@ -351,7 +351,7 @@ async function submitDelivery(): Promise<void> {
         knownIssues: deliveryForm.knownIssues,
         autoFillFromRelease: false,
       });
-      toast.success('Поставка добавлена');
+      toast.success(t('Поставка добавлена'));
     } else {
       await api.devDeliveries.update(editingDeliveryId.value, {
         releaseId: deliveryForm.releaseId,
@@ -363,12 +363,12 @@ async function submitDelivery(): Promise<void> {
         instructions: deliveryForm.instructions,
         knownIssues: deliveryForm.knownIssues,
       });
-      toast.success('Поставка обновлена');
+      toast.success(t('Поставка обновлена'));
     }
     deliveryDialogOpen.value = false;
     await load();
   } catch (e) {
-    deliveryFormError.value = e instanceof Error ? e.message : 'Не удалось сохранить поставку';
+    deliveryFormError.value = e instanceof Error ? e.message : t('Не удалось сохранить поставку');
   } finally {
     savingDelivery.value = false;
   }
@@ -422,7 +422,7 @@ async function submitPromise(): Promise<void> {
   if (savingPromise.value || !api.devDeliveries) return;
   const title = promiseForm.title.trim();
   if (!title) {
-    promiseFormError.value = 'Укажите суть обещания';
+    promiseFormError.value = t('Укажите суть обещания');
     return;
   }
   savingPromise.value = true;
@@ -438,7 +438,7 @@ async function submitPromise(): Promise<void> {
         status: promiseForm.status,
         notes: promiseForm.notes,
       });
-      toast.success('Обещание зафиксировано');
+      toast.success(t('Обещание зафиксировано'));
     } else {
       await api.devDeliveries.updatePromise(editingPromiseId.value, {
         releaseId: promiseForm.releaseId,
@@ -447,12 +447,12 @@ async function submitPromise(): Promise<void> {
         status: promiseForm.status,
         notes: promiseForm.notes,
       });
-      toast.success('Обещание обновлено');
+      toast.success(t('Обещание обновлено'));
     }
     promiseDialogOpen.value = false;
     await load();
   } catch (e) {
-    promiseFormError.value = e instanceof Error ? e.message : 'Не удалось сохранить обещание';
+    promiseFormError.value = e instanceof Error ? e.message : t('Не удалось сохранить обещание');
   } finally {
     savingPromise.value = false;
   }
@@ -462,10 +462,10 @@ async function markPromiseDelivered(p: CustomerPromiseItem): Promise<void> {
   if (!api.devDeliveries?.updatePromise) return;
   try {
     await api.devDeliveries.updatePromise(p.id, { status: 'delivered' });
-    toast.success('Обещание отмечено выполненным');
+    toast.success(t('Обещание отмечено выполненным'));
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось обновить обещание');
+    toast.error(e instanceof Error ? e.message : t('Не удалось обновить обещание'));
   }
 }
 
@@ -473,10 +473,10 @@ async function removePromise(p: CustomerPromiseItem): Promise<void> {
   if (!api.devDeliveries?.removePromise) return;
   try {
     await api.devDeliveries.removePromise(p.id);
-    toast.success('Обещание удалено');
+    toast.success(t('Обещание удалено'));
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось удалить обещание');
+    toast.error(e instanceof Error ? e.message : t('Не удалось удалить обещание'));
   }
 }
 
@@ -488,17 +488,14 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
     <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border/60 bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
       <div class="flex min-w-0 grow items-center gap-2">
         <Package class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <h2 class="truncate text-xs font-semibold uppercase tracking-wide">
-          Поставки заказчику и обещания<template v-if="customerName"> · {{ customerName }}</template>
+        <h2 class="truncate text-xs font-semibold uppercase tracking-wide"> {{ t('Поставки заказчику и обещания') }}<template v-if="customerName"> · {{ customerName }}</template>
         </h2>
       </div>
       <div v-if="canManage" class="flex flex-wrap items-center gap-1.5">
         <Button type="button" size="sm" variant="outline" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" data-test="promise-create-btn" @click="openCreatePromise">
-          <Plus aria-hidden="true" /> Обещание
-        </Button>
+          <Plus aria-hidden="true" /> {{ t('Обещание') }} </Button>
         <Button type="button" variant="default" size="sm" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" data-test="delivery-create-btn" @click="openCreateDelivery">
-          <Plus aria-hidden="true" /> Поставка
-        </Button>
+          <Plus aria-hidden="true" /> {{ t('Поставка') }} </Button>
       </div>
     </div>
 
@@ -506,7 +503,7 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 px-4 py-2.5 text-xs">
       <div class="flex flex-wrap items-center gap-2" data-test="delivery-current-summary">
         <template v-if="currentInstalled">
-          <span class="text-muted-foreground">У заказчика сейчас:</span>
+          <span class="text-muted-foreground">{{ t('У заказчика сейчас:') }}</span>
           <strong class="font-semibold text-foreground">{{ currentInstalled.versionLabel }}</strong>
           <span class="rounded border border-border bg-muted px-1.5 py-0.5 text-xs text-muted-foreground">{{ currentInstalled.environment }}</span>
           <DevTag
@@ -517,17 +514,14 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
           >
             {{ lagText(currentInstalled.versionsBehind) }}
           </DevTag>
-          <span v-if="latestProductVersion && currentInstalled.versionsBehind > 0" class="text-muted-foreground">
-            (актуальная: {{ latestProductVersion }})
+          <span v-if="latestProductVersion && currentInstalled.versionsBehind > 0" class="text-muted-foreground"> {{ t('(актуальная:') }} {{ latestProductVersion }})
           </span>
         </template>
-        <span v-else class="text-muted-foreground">
-          Установленная у заказчика версия ещё не зафиксирована.
-          <template v-if="latestProductVersion"> Актуальная версия продукта: {{ latestProductVersion }}.</template>
+        <span v-else class="text-muted-foreground"> {{ t('Установленная у заказчика версия ещё не зафиксирована.') }} <template v-if="latestProductVersion"> {{ t('Актуальная версия продукта:') }} {{ latestProductVersion }}.</template>
         </span>
       </div>
 
-      <div class="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Разделы поставок заказчику">
+      <div class="flex flex-wrap items-center gap-1.5" role="tablist" :aria-label="t('Разделы поставок заказчику')">
         <Button
           type="button"
           variant="outline"
@@ -540,7 +534,7 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
           :class="activeTab === 'deliveries' ? '' : 'text-muted-foreground hover:text-foreground'"
           @click="activeTab = 'deliveries'"
         >
-          <span>Поставки</span>
+          <span>{{ t('Поставки') }}</span>
           <span class="tabular-nums opacity-80">{{ deliveries.length }}</span>
         </Button>
         <Button
@@ -555,7 +549,7 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
           :class="activeTab === 'promises' ? '' : 'text-muted-foreground hover:text-foreground'"
           @click="activeTab = 'promises'"
         >
-          <span>Обещания</span>
+          <span>{{ t('Обещания') }}</span>
           <span class="tabular-nums opacity-80">{{ promiseCounts.all }}</span>
           <span
             v-if="slippingPromisesCount > 0"
@@ -570,17 +564,14 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
 
     <p v-if="error" role="alert" class="flex items-center gap-3 px-4 py-3 text-sm text-destructive">
       <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button type="button" size="sm" variant="outline" @click="load">Повторить</Button>
+      <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
     </p>
     <div v-else-if="loading && !deliveries.length && !promises.length" class="flex items-center gap-2 px-4 py-5 text-xs text-muted-foreground">
-      <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> Загружаем поставки и обещания…
-    </div>
+      <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> {{ t('Загружаем поставки и обещания…') }} </div>
 
     <!-- Вкладка 1: Поставки и карточка подготовки -->
     <template v-else-if="activeTab === 'deliveries'">
-      <p v-if="!deliveries.length" class="px-4 py-5 text-sm text-muted-foreground" data-test="deliveries-empty">
-        Поставок по этому проекту пока нет. Создайте поставку, чтобы зафиксировать версию у заказчика, состав и чек-лист обновления.
-      </p>
+      <p v-if="!deliveries.length" class="px-4 py-5 text-sm text-muted-foreground" data-test="deliveries-empty"> {{ t('Поставок по этому проекту пока нет. Создайте поставку, чтобы зафиксировать версию у заказчика, состав и чек-лист обновления.') }} </p>
       <ul v-else class="divide-y divide-border/60">
         <li
           v-for="d in deliveries"
@@ -622,8 +613,7 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
               <span v-if="d.deliveredAt" class="text-xs text-muted-foreground">
                 · {{ dayWithYear(d.deliveredAt.slice(0, 10)) }}
               </span>
-              <span v-if="d.release" class="text-xs text-muted-foreground">
-                · Релиз: {{ d.release.version || d.release.name }}
+              <span v-if="d.release" class="text-xs text-muted-foreground"> {{ t('· Релиз:') }} {{ d.release.version || d.release.name }}
               </span>
             </div>
 
@@ -637,8 +627,7 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
                 :data-test="`delivery-mark-delivered-${d.id}`"
                 @click="markDeliveryStatus(d, 'delivered')"
               >
-                <CheckCircle2 aria-hidden="true" /> Поставлена
-              </Button>
+                <CheckCircle2 aria-hidden="true" /> {{ t('Поставлена') }} </Button>
               <Button
                 v-if="d.status === 'delivered'"
                 type="button"
@@ -648,15 +637,14 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
                 :data-test="`delivery-rollback-${d.id}`"
                 @click="markDeliveryStatus(d, 'rolled_back')"
               >
-                <RotateCcw aria-hidden="true" /> Откат
-              </Button>
+                <RotateCcw aria-hidden="true" /> {{ t('Откат') }} </Button>
               <Button
                 type="button"
                 size="icon-sm"
                 variant="ghost"
                 class="[&_svg:not(.v5b-glass-icon)]:size-3.5"
-                aria-label="Редактировать поставку"
-                title="Редактировать поставку"
+                :aria-label="t('Редактировать поставку')"
+                :title="t('Редактировать поставку')"
                 :data-test="`delivery-edit-${d.id}`"
                 @click="openEditDelivery(d)"
               >
@@ -667,8 +655,8 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
                 size="icon-sm"
                 variant="ghost"
                 class="text-muted-foreground hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                aria-label="Удалить поставку"
-                title="Удалить поставку"
+                :aria-label="t('Удалить поставку')"
+                :title="t('Удалить поставку')"
                 :data-test="`delivery-delete-${d.id}`"
                 @click="removeDelivery(d)"
               >
@@ -685,13 +673,12 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
           >
             <div class="space-y-3">
               <div>
-                <h3 class="font-semibold uppercase tracking-wide text-muted-foreground">
-                  Состав поставки ({{ d.composition.length }})
+                <h3 class="font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Состав поставки (') }}{{ d.composition.length }})
                 </h3>
                 <ul v-if="d.composition.length" class="mt-1.5 space-y-1">
                   <li v-for="(item, idx) in d.composition" :key="`${item.recordId ?? idx}-${item.title}`" class="flex items-start gap-2">
                     <DevTag small :tone="item.kind === 'fix' ? 'info' : 'success'" class="mt-0.5 shrink-0">
-                      {{ item.kind === 'fix' ? 'Исправление' : 'Новое' }}
+                      {{ item.kind === 'fix' ? t('Исправление') : t('Новое') }}
                     </DevTag>
                     <Button
                       v-if="item.recordId != null"
@@ -706,18 +693,18 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
                     <span v-else class="min-w-0 flex-1 py-0.5 text-foreground">{{ item.title }}</span>
                   </li>
                 </ul>
-                <p v-else class="mt-1 text-muted-foreground">Состав поставки пока не заполнен.</p>
+                <p v-else class="mt-1 text-muted-foreground">{{ t('Состав поставки пока не заполнен.') }}</p>
               </div>
 
               <div v-if="d.instructions">
-                <h3 class="font-semibold uppercase tracking-wide text-muted-foreground">Инструкция по установке / обновлению</h3>
+                <h3 class="font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Инструкция по установке / обновлению') }}</h3>
                 <p class="mt-1 whitespace-pre-line break-words rounded-md border border-border bg-card px-2.5 py-2 text-foreground">
                   {{ d.instructions }}
                 </p>
               </div>
 
               <div v-if="d.knownIssues">
-                <h3 class="font-semibold uppercase tracking-wide text-status-warning-fg">Известные ограничения</h3>
+                <h3 class="font-semibold uppercase tracking-wide text-status-warning-fg">{{ t('Известные ограничения') }}</h3>
                 <p class="mt-1 whitespace-pre-line break-words rounded-md border border-status-warning-border bg-status-warning-bg px-2.5 py-2 text-status-warning-fg">
                   {{ d.knownIssues }}
                 </p>
@@ -725,8 +712,7 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
             </div>
 
             <div>
-              <h3 class="font-semibold uppercase tracking-wide text-muted-foreground">
-                Чек-лист поставки ({{ d.checklistDone }}/{{ d.checklistTotal }})
+              <h3 class="font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Чек-лист поставки (') }}{{ d.checklistDone }}/{{ d.checklistTotal }})
               </h3>
               <ul v-if="d.checklist.length" class="mt-1.5 space-y-1.5">
                 <li
@@ -749,7 +735,7 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
                   </DevTag>
                 </li>
               </ul>
-              <p v-else class="mt-1 text-muted-foreground">Пунктов чек-листа пока нет.</p>
+              <p v-else class="mt-1 text-muted-foreground">{{ t('Пунктов чек-листа пока нет.') }}</p>
             </div>
           </div>
         </li>
@@ -758,9 +744,7 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
 
     <!-- Вкладка 2: Обещания заказчику (#418) -->
     <template v-else>
-      <p v-if="!promises.length" class="px-4 py-5 text-sm text-muted-foreground" data-test="promises-empty">
-        Обещаний заказчику пока нет. Зафиксируйте договорённость и привяжите к релизу, чтобы вовремя увидеть сдвиг сроков.
-      </p>
+      <p v-if="!promises.length" class="px-4 py-5 text-sm text-muted-foreground" data-test="promises-empty"> {{ t('Обещаний заказчику пока нет. Зафиксируйте договорённость и привяжите к релизу, чтобы вовремя увидеть сдвиг сроков.') }} </p>
       <ul v-else class="divide-y divide-border/60">
         <li
           v-for="p in promises"
@@ -778,12 +762,10 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
               </div>
               <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
                 <span v-if="p.promisedDate" class="inline-flex items-center gap-1">
-                  <CalendarDays class="size-3.5" aria-hidden="true" />
-                  Обещано к {{ dayWithYear(p.promisedDate) }}
+                  <CalendarDays class="size-3.5" aria-hidden="true" /> {{ t('Обещано к') }} {{ dayWithYear(p.promisedDate) }}
                 </span>
-                <span v-if="p.release">
-                  · Релиз: {{ p.release.version || p.release.name }}
-                  <template v-if="p.release.endsOn"> (срок {{ dayWithYear(p.release.endsOn) }})</template>
+                <span v-if="p.release"> {{ t('· Релиз:') }} {{ p.release.version || p.release.name }}
+                  <template v-if="p.release.endsOn"> {{ t('(срок') }} {{ dayWithYear(p.release.endsOn) }})</template>
                 </span>
               </p>
               <p
@@ -810,15 +792,14 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
                 :data-test="`promise-done-${p.id}`"
                 @click="markPromiseDelivered(p)"
               >
-                <CheckCircle2 aria-hidden="true" /> Выполнено
-              </Button>
+                <CheckCircle2 aria-hidden="true" /> {{ t('Выполнено') }} </Button>
               <Button
                 type="button"
                 size="icon-sm"
                 variant="ghost"
                 class="[&_svg:not(.v5b-glass-icon)]:size-3.5"
-                aria-label="Редактировать обещание"
-                title="Редактировать обещание"
+                :aria-label="t('Редактировать обещание')"
+                :title="t('Редактировать обещание')"
                 :data-test="`promise-edit-${p.id}`"
                 @click="openEditPromise(p)"
               >
@@ -829,8 +810,8 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
                 size="icon-sm"
                 variant="ghost"
                 class="text-muted-foreground hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                aria-label="Удалить обещание"
-                title="Удалить обещание"
+                :aria-label="t('Удалить обещание')"
+                :title="t('Удалить обещание')"
                 :data-test="`promise-delete-${p.id}`"
                 @click="removePromise(p)"
               >
@@ -846,7 +827,7 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
     <Dialog v-model:open="deliveryDialogOpen">
       <DialogContent class="max-h-[90vh] overflow-y-auto sm:max-w-2xl">
         <DialogHeader>
-          <DialogTitle>{{ editingDeliveryId == null ? 'Новая поставка заказчику' : 'Редактировать поставку' }}</DialogTitle>
+          <DialogTitle>{{ editingDeliveryId == null ? t('Новая поставка заказчику') : t('Редактировать поставку') }}</DialogTitle>
         </DialogHeader>
         <form class="grid gap-3 text-sm" @submit.prevent="submitDelivery">
           <p v-if="deliveryFormError" role="alert" class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger-fg">
@@ -854,12 +835,12 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
           </p>
           <div class="grid gap-3 sm:grid-cols-2">
             <div class="grid gap-1 text-xs text-muted-foreground">
-              <span>Связанный релиз</span>
+              <span>{{ t('Связанный релиз') }}</span>
               <div class="flex items-center gap-1.5">
                 <DevSelect
                   v-model="deliveryForm.releaseId"
                   :options="releaseOptions"
-                  aria-label="Связанный релиз"
+                  :aria-label="t('Связанный релиз')"
                   class="min-w-0 flex-1"
                   data-test="delivery-release-select"
                   @change="(val) => { if (editingDeliveryId == null && val != null) void applyReleasePrefill(val); }"
@@ -874,17 +855,13 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
                   data-test="delivery-prefill-btn"
                   @click="applyReleasePrefill(deliveryForm.releaseId)"
                 >
-                  <RefreshCw :class="prefillingRelease ? 'animate-spin' : ''" aria-hidden="true" />
-                  Из релиза
-                </Button>
+                  <RefreshCw :class="prefillingRelease ? 'animate-spin' : ''" aria-hidden="true" /> {{ t('Из релиза') }} </Button>
               </div>
             </div>
-            <label class="grid gap-1 text-xs text-muted-foreground">
-              Версия поставки
-              <Input
+            <label class="grid gap-1 text-xs text-muted-foreground"> {{ t('Версия поставки') }} <Input
                 v-model="deliveryForm.versionLabel"
                 maxlength="120"
-                placeholder="Например: v2.4.0"
+                :placeholder="t('Например: v2.4.0')"
                 class="text-sm text-foreground"
                 data-test="delivery-version-input"
               />
@@ -893,20 +870,20 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
 
           <div class="grid gap-3 sm:grid-cols-2">
             <div class="grid gap-1 text-xs text-muted-foreground">
-              <span>Среда</span>
+              <span>{{ t('Среда') }}</span>
               <DevSelect
                 v-model="deliveryForm.environment"
                 :options="ENV_OPTIONS"
-                aria-label="Среда установки"
+                :aria-label="t('Среда установки')"
                 data-test="delivery-env-select"
               />
             </div>
             <div class="grid gap-1 text-xs text-muted-foreground">
-              <span>Статус</span>
+              <span>{{ t('Статус') }}</span>
               <DevSelect
                 v-model="deliveryForm.status"
                 :options="DELIVERY_STATUS_OPTIONS"
-                aria-label="Статус поставки"
+                :aria-label="t('Статус поставки')"
                 data-test="delivery-status-select"
               />
             </div>
@@ -914,15 +891,15 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
 
           <!-- Редактор состава -->
           <div class="grid gap-1.5 text-xs">
-            <span class="font-medium text-muted-foreground">Состав поставки ({{ deliveryForm.composition.length }})</span>
+            <span class="font-medium text-muted-foreground">{{ t('Состав поставки (') }}{{ deliveryForm.composition.length }})</span>
             <div class="flex gap-1.5">
               <Input
                 v-model="newCompTitle"
-                placeholder="Добавить пункт состава…"
+                :placeholder="t('Добавить пункт состава…')"
                 class="h-8 text-xs text-foreground"
                 @keydown.enter.prevent="addCompositionRow"
               />
-              <Button type="button" size="sm" variant="outline" @click="addCompositionRow">Добавить</Button>
+              <Button type="button" size="sm" variant="outline" @click="addCompositionRow">{{ t('Добавить') }}</Button>
             </div>
             <ul v-if="deliveryForm.composition.length" class="max-h-32 space-y-1 overflow-y-auto rounded-md border border-border p-2">
               <li v-for="(item, idx) in deliveryForm.composition" :key="idx" class="flex items-center gap-2">
@@ -934,7 +911,7 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
                   variant="ghost"
                   size="icon-xs"
                   class="size-6 shrink-0 rounded text-muted-foreground hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                  aria-label="Убрать пункт состава"
+                  :aria-label="t('Убрать пункт состава')"
                   @click="removeCompositionRow(idx)"
                 >
                   <X aria-hidden="true" />
@@ -945,21 +922,21 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
 
           <!-- Редактор чек-листа -->
           <div class="grid gap-1.5 text-xs">
-            <span class="font-medium text-muted-foreground">Чек-лист установки / обновления / отката</span>
+            <span class="font-medium text-muted-foreground">{{ t('Чек-лист установки / обновления / отката') }}</span>
             <div class="flex flex-wrap gap-1.5">
               <Input
                 v-model="newChecklistText"
-                placeholder="Новый пункт чек-листа…"
+                :placeholder="t('Новый пункт чек-листа…')"
                 class="h-8 min-w-44 flex-1 text-xs text-foreground"
                 @keydown.enter.prevent="addChecklistRow"
               />
               <DevSelect
                 v-model="newChecklistPhase"
                 :options="PHASE_OPTIONS"
-                aria-label="Этап чек-листа"
+                :aria-label="t('Этап чек-листа')"
                 class="w-36"
               />
-              <Button type="button" size="sm" variant="outline" @click="addChecklistRow">Добавить</Button>
+              <Button type="button" size="sm" variant="outline" @click="addChecklistRow">{{ t('Добавить') }}</Button>
             </div>
             <ul v-if="deliveryForm.checklist.length" class="max-h-36 space-y-1 overflow-y-auto rounded-md border border-border p-2">
               <li v-for="chk in deliveryForm.checklist" :key="chk.id" class="flex items-center gap-2">
@@ -970,7 +947,7 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
                   variant="ghost"
                   size="icon-xs"
                   class="size-6 shrink-0 rounded text-muted-foreground hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                  aria-label="Удалить пункт чек-листа"
+                  :aria-label="t('Удалить пункт чек-листа')"
                   @click="removeChecklistRow(chk.id)"
                 >
                   <X aria-hidden="true" />
@@ -979,30 +956,26 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
             </ul>
           </div>
 
-          <label class="grid gap-1 text-xs text-muted-foreground">
-            Инструкция по установке / обновлению
-            <Textarea
+          <label class="grid gap-1 text-xs text-muted-foreground"> {{ t('Инструкция по установке / обновлению') }} <Textarea
               v-model="deliveryForm.instructions"
               rows="3"
-              placeholder="Пошаговые команды, переменные окружения, проверки…"
+              :placeholder="t('Пошаговые команды, переменные окружения, проверки…')"
               class="text-sm text-foreground"
               data-test="delivery-instructions-input"
             />
           </label>
-          <label class="grid gap-1 text-xs text-muted-foreground">
-            Известные ограничения
-            <Textarea
+          <label class="grid gap-1 text-xs text-muted-foreground"> {{ t('Известные ограничения') }} <Textarea
               v-model="deliveryForm.knownIssues"
               rows="2"
-              placeholder="Что не вошло или требует внимания на стороне заказчика"
+              :placeholder="t('Что не вошло или требует внимания на стороне заказчика')"
               class="text-sm text-foreground"
               data-test="delivery-known-issues-input"
             />
           </label>
           <DialogFooter>
-            <Button type="button" variant="ghost" size="default" :disabled="savingDelivery" @click="deliveryDialogOpen = false">Отмена</Button>
+            <Button type="button" variant="ghost" size="default" :disabled="savingDelivery" @click="deliveryDialogOpen = false">{{ t('Отмена') }}</Button>
             <Button type="submit" variant="default" size="default" :disabled="savingDelivery || !deliveryForm.versionLabel.trim()" data-test="delivery-submit-btn">
-              {{ savingDelivery ? 'Сохраняем…' : 'Сохранить' }}
+              {{ savingDelivery ? t('Сохраняем…') : t('Сохранить') }}
             </Button>
           </DialogFooter>
         </form>
@@ -1013,26 +986,22 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
     <Dialog v-model:open="promiseDialogOpen">
       <DialogContent class="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{{ editingPromiseId == null ? 'Новое обещание заказчику' : 'Редактировать обещание' }}</DialogTitle>
+          <DialogTitle>{{ editingPromiseId == null ? t('Новое обещание заказчику') : t('Редактировать обещание') }}</DialogTitle>
         </DialogHeader>
         <form class="grid gap-3 text-sm" @submit.prevent="submitPromise">
           <p v-if="promiseFormError" role="alert" class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger-fg">
             {{ promiseFormError }}
           </p>
-          <label class="grid gap-1 text-xs text-muted-foreground">
-            Что обещано заказчику
-            <Input
+          <label class="grid gap-1 text-xs text-muted-foreground"> {{ t('Что обещано заказчику') }} <Input
               v-model="promiseForm.title"
               maxlength="300"
-              placeholder="Например: Выгрузка актов сверки в 1С"
+              :placeholder="t('Например: Выгрузка актов сверки в 1С')"
               class="text-sm text-foreground"
               data-test="promise-title-input"
             />
           </label>
           <div class="grid gap-3 sm:grid-cols-2">
-            <label class="grid gap-1 text-xs text-muted-foreground">
-              Обещанная дата
-              <Input
+            <label class="grid gap-1 text-xs text-muted-foreground"> {{ t('Обещанная дата') }} <Input
                 v-model="promiseForm.promisedDate"
                 type="date"
                 class="text-sm text-foreground"
@@ -1040,39 +1009,37 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
               />
             </label>
             <div class="grid gap-1 text-xs text-muted-foreground">
-              <span>Статус</span>
+              <span>{{ t('Статус') }}</span>
               <DevSelect
                 v-model="promiseForm.status"
                 :options="PROMISE_STATUS_OPTIONS"
-                aria-label="Статус обещания"
+                :aria-label="t('Статус обещания')"
                 data-test="promise-status-select"
               />
             </div>
           </div>
           <div class="grid gap-1 text-xs text-muted-foreground">
-            <span>Связанный релиз (для контроля сдвига сроков)</span>
+            <span>{{ t('Связанный релиз (для контроля сдвига сроков)') }}</span>
             <DevSelect
               v-model="promiseForm.releaseId"
               :options="releaseOptions"
-              aria-label="Связанный релиз обещания"
+              :aria-label="t('Связанный релиз обещания')"
               data-test="promise-release-select"
             />
           </div>
-          <label class="grid gap-1 text-xs text-muted-foreground">
-            Заметки
-            <Textarea
+          <label class="grid gap-1 text-xs text-muted-foreground"> {{ t('Заметки') }} <Textarea
               v-model="promiseForm.notes"
               rows="2"
               maxlength="4000"
-              placeholder="Кто обещал, контекст, ссылка на переписку"
+              :placeholder="t('Кто обещал, контекст, ссылка на переписку')"
               class="text-sm text-foreground"
               data-test="promise-notes-input"
             />
           </label>
           <DialogFooter>
-            <Button type="button" variant="ghost" size="default" :disabled="savingPromise" @click="promiseDialogOpen = false">Отмена</Button>
+            <Button type="button" variant="ghost" size="default" :disabled="savingPromise" @click="promiseDialogOpen = false">{{ t('Отмена') }}</Button>
             <Button type="submit" variant="default" size="default" :disabled="savingPromise || !promiseForm.title.trim()" data-test="promise-submit-btn">
-              {{ savingPromise ? 'Сохраняем…' : 'Сохранить' }}
+              {{ savingPromise ? t('Сохраняем…') : t('Сохранить') }}
             </Button>
           </DialogFooter>
         </form>

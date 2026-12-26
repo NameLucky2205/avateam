@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/popover';
 import { Loader2, ImagePlus, Eraser } from '@/components/icons';
 import { toast } from '@/components/ui/sonner';
+import { t } from '@/i18n';
 
 const props = defineProps<{ pageId: number; icon: WikiIcon | null }>();
 const emit = defineEmits<{ (e: 'change', icon: WikiIcon | null): void }>();
@@ -36,7 +37,7 @@ async function uploadIcon(event: Event): Promise<void> {
     const up = await api.boards.uploadWikiImage(props.pageId, file);
     pick({ kind: 'image', key: up.key });
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : 'Не удалось загрузить картинку');
+    toast.error(err instanceof Error ? err.message : t('Не удалось загрузить картинку'));
   } finally {
     uploading.value = false;
   }
@@ -45,11 +46,11 @@ async function uploadIcon(event: Event): Promise<void> {
 
 <template>
   <Popover v-model:open="open">
-    <PopoverTrigger class="rounded p-0.5 transition-colors hover:bg-muted" title="Иконка статьи">
+    <PopoverTrigger class="rounded p-0.5 transition-colors hover:bg-muted" :title="t('Иконка статьи')">
       <slot />
     </PopoverTrigger>
     <PopoverContent align="start" class="w-72 p-3">
-      <p class="mb-1.5 text-xs font-medium text-muted-foreground">Значок</p>
+      <p class="mb-1.5 text-xs font-medium text-muted-foreground">{{ t('Значок') }}</p>
       <div class="grid grid-cols-8 gap-1">
         <Button
           v-for="e in WIKI_EMOJI"
@@ -58,12 +59,12 @@ async function uploadIcon(event: Event): Promise<void> {
           variant="ghost"
           size="icon-xs"
           class="rounded border-0 text-base font-normal hover:bg-muted motion-safe:active:translate-y-0"
-          :title="e.name"
+          :title="t(e.name)"
           @click="pick({ kind: 'emoji', char: e.char })"
         >{{ e.char }}</Button>
       </div>
 
-      <p class="mb-1.5 mt-3 text-xs font-medium text-muted-foreground">Цвет</p>
+      <p class="mb-1.5 mt-3 text-xs font-medium text-muted-foreground">{{ t('Цвет') }}</p>
       <div class="flex flex-wrap gap-1.5">
         <Button
           v-for="hex in ICON_COLORS"
@@ -88,9 +89,7 @@ async function uploadIcon(event: Event): Promise<void> {
           @click="fileInput?.click()"
         >
           <Loader2 v-if="uploading" class="size-3.5 animate-spin" />
-          <ImagePlus v-else class="size-3.5" />
-          Своя картинка
-        </Button>
+          <ImagePlus v-else class="size-3.5" /> {{ t('Своя картинка') }} </Button>
         <Button
           v-if="icon"
           type="button"
@@ -99,8 +98,7 @@ async function uploadIcon(event: Event): Promise<void> {
           class="ml-auto h-auto gap-1.5 rounded border-0 px-2 py-1 text-xs font-normal text-muted-foreground hover:bg-muted [&_svg:not(.v5b-glass-icon)]:size-3.5"
           @click="pick(null)"
         >
-          <Eraser class="size-3.5" /> Убрать
-        </Button>
+          <Eraser class="size-3.5" /> {{ t('Убрать') }} </Button>
       </div>
       <input ref="fileInput" type="file" accept="image/*" class="hidden" @change="uploadIcon" />
     </PopoverContent>

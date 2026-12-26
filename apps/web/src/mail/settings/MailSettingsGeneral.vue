@@ -11,6 +11,7 @@ import { Mail } from '@/components/icons';
 import SignatureEditor from './SignatureEditor.vue';
 import type { MailSettingsDraft } from './mail-settings-draft';
 import { MAIL_BRANDS, MAIL_BRAND_KEYS, type MailBrandKey } from '@avateam/shared';
+import { t } from '@/i18n';
 
 const NO_BRAND = '__none__';
 const brandOptions = MAIL_BRAND_KEYS.map((key) => ({ key, name: MAIL_BRANDS[key].name }));
@@ -27,47 +28,34 @@ function onBrandChange(v: unknown): void {
   <div class="space-y-4">
     <div class="space-y-1.5">
       <Label class="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        <Mail class="size-3.5" /> Адрес ящика
-      </Label>
+        <Mail class="size-3.5" /> {{ t('Адрес ящика') }} </Label>
       <Input :model-value="email" readonly disabled class="bg-muted/50 text-muted-foreground" />
     </div>
 
     <div class="space-y-1.5">
-      <Label for="ms-name" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Имя отправителя
-      </Label>
-      <Input id="ms-name" v-model="draft.displayName" placeholder="Например: Иван Иванов" />
-      <p class="text-xs text-muted-foreground">Показывается получателям в поле «От кого».</p>
+      <Label for="ms-name" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Имя отправителя') }} </Label>
+      <Input id="ms-name" v-model="draft.displayName" :placeholder="t('Например: Иван Иванов')" />
+      <p class="text-xs text-muted-foreground">{{ t('Показывается получателям в поле «От кого».') }}</p>
     </div>
 
     <div class="space-y-1.5">
-      <Label for="ms-signature" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Подпись
-      </Label>
-      <SignatureEditor v-model="draft.signature" placeholder="С уважением,&#10;Иван Иванов" />
-      <p class="text-xs text-muted-foreground">
-        Автоматически добавляется в конец новых писем и ответов. Форматирование, цвет
-        текста и фона, ссылки и логотип компании (кнопка с картинкой) — сохранятся в письме.
-      </p>
+      <Label for="ms-signature" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Подпись') }} </Label>
+      <SignatureEditor v-model="draft.signature" :placeholder="t('С уважением,\nИван Иванов')" />
+      <p class="text-xs text-muted-foreground"> {{ t('Автоматически добавляется в конец новых писем и ответов. Форматирование, цвет текста и фона, ссылки и логотип компании (кнопка с картинкой) — сохранятся в письме.') }} </p>
     </div>
 
     <div class="space-y-1.5">
-      <Label for="ms-brand" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        Оформление писем
-      </Label>
+      <Label for="ms-brand" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Оформление писем') }} </Label>
       <Select :model-value="draft.defaultBrand ?? NO_BRAND" @update:model-value="onBrandChange">
-        <SelectTrigger id="ms-brand" aria-label="Оформление писем">
+        <SelectTrigger id="ms-brand" :aria-label="t('Оформление писем')">
           <SelectValue />
         </SelectTrigger>
         <SelectContent>
-          <SelectItem :value="NO_BRAND">Без оформления</SelectItem>
+          <SelectItem :value="NO_BRAND">{{ t('Без оформления') }}</SelectItem>
           <SelectItem v-for="o in brandOptions" :key="o.key" :value="o.key">{{ o.name }}</SelectItem>
         </SelectContent>
       </Select>
-      <p class="text-xs text-muted-foreground">
-        Фирменная шапка с логотипом и подвал с контактами в новых письмах. В окне письма
-        оформление можно сменить для конкретного письма (поле «Стиль»).
-      </p>
+      <p class="text-xs text-muted-foreground"> {{ t('Фирменная шапка с логотипом и подвал с контактами в новых письмах. В окне письма оформление можно сменить для конкретного письма (поле «Стиль»).') }} </p>
     </div>
   </div>
 </template>

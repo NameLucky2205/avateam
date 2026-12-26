@@ -1,12 +1,14 @@
 import { z } from 'zod';
 import type { WorkflowStage } from './document-workflows.js';
+import { getLocale, t } from './i18n/core.js';
+import { intlLocale } from './i18n/format.js';
 import {
   TAB_FILTERS, buildRows, isOrphanInvoice, matches, orphanSummary,
   parseSearch, type CaseRow, type FilterKey, type Filters, type HomeRow,
   type HomeRows, type HomeTab, type WorkflowHomeData, type OrphanSummary, type ParsedSearch, type SearchDict, type TodayGroup, type TodayItem,
 } from './workflow-home-model.js';
 import {
-  BUILT_IN_VIEWS, COLUMNS, DUE_FIXED, KIND_OPTIONS, LIFE_OPTIONS, TAB_LABELS,
+  BUILT_IN_VIEWS, COLUMNS, DUE_FIXED, KIND_OPTIONS, LIFE_OPTIONS, ORPHAN_GROUP, TAB_LABELS,
   caseNouns, exportCell, groupValue, moneyCells, monthOptions, payOptions, sortRows, toCsv,
 } from './workflow-home-view.js';
 import { buildKpis, debtNotes, type Kpi } from './workflow-home-kpis.js';
@@ -108,15 +110,25 @@ export interface WorkflowHomePage {
   today: string;
 }
 
-const collator = new Intl.Collator('ru', { numeric: true, sensitivity: 'base' });
-const nouns = (tab: HomeTab, rows: readonly WorkflowHomeRow[], kind?: string | null): [string, string, string] => tab === 'deal'
-  ? caseNouns(rows as CaseRow[], kind) : tab === 'invoices' ? ['счёт', 'счёта', 'счетов'] : tab === 'clients'
-    ? ['клиент', 'клиента', 'клиентов'] : ['дело', 'дела', 'дел'];
+const collators = {
+  'ru-RU': new Intl.Collator('ru-RU', { numeric: true, sensitivity: 'base' }),
+  'en-US': new Intl.Collator('en-US', { numeric: true, sensitivity: 'base' }),
+};
+const activeCollator = (): Intl.Collator => collators[intlLocale()];
+
+const nouns = (tab: HomeTab, rows: readonly WorkflowHomeRow[], kind?: string | null): [string, string, string] => {
+  if (tab === 'deal') return caseNouns(rows as CaseRow[], kind);
+  const en = getLocale() === 'en';
+  if (tab === 'invoices') return en ? ['invoice', 'invoices', 'invoices'] : ['счёт', 'счёта', 'счетов'];
+  if (tab === 'clients') return en ? ['client', 'clients', 'clients'] : ['клиент', 'клиента', 'клиентов'];
+  return en ? ['item', 'items', 'items'] : ['дело', 'дела', 'дел'];
+};
 
 function distinct(values: Array<string | null | undefined>): string[] {
   const counts = new Map<string, number>();
   for (const value of values) if (value) counts.set(value, (counts.get(value) ?? 0) + 1);
-  return [...counts].sort((a, b) => b[1] - a[1] || collator.compare(a[0], b[0])).map(([value]) => value);
+  const coll = activeCollator();
+  return [...counts].sort((a, b) => b[1] - a[1] || coll.compare(a[0], b[0])).map(([value]) => value);
 }
 function dictionary(snapshot: WorkflowHomeData): SearchDict {
   const stages = [...snapshot.stages.deal, ...snapshot.stages.contract]
@@ -145,16 +157,17 @@ function selection(snapshot: WorkflowHomeData, query: WorkflowHomeQuery, userId:
   const parsed = query.search.trim() ? parseSearch(query.search, dict, query.today) : null;
   const effective = { ...query.filters, ...(parsed?.filters ?? {}) };
   const filtered = (all[query.tab] as WorkflowHomeRow[]).filter(row => matches(row, effective, query.tab, query.today, userId));
+  const coll = activeCollator();
   if (query.tab === 'today') return { all, filtered, sorted: [...filtered].sort((a, b) => {
     const first = a as TodayItem, second = b as TodayItem;
-    return String(first.date).localeCompare(String(second.date)) || collator.compare(first.id, second.id);
+    return String(first.date).localeCompare(String(second.date)) || coll.compare(first.id, second.id);
   }), effective, parsed, dict, groups: [] };
   const ordered = sortRows(filtered as HomeRow[], query.sort.key, query.sort.dir, query.today);
   if (!query.group) {
     const sorted = [...ordered.filter(row => !isOrphanInvoice(row)), ...ordered.filter(isOrphanInvoice)];
     const firstOrphan = sorted.findIndex(isOrphanInvoice);
     const orphanRows = firstOrphan < 0 ? [] : sorted.slice(firstOrphan);
-    const groups = orphanRows.length ? [{ key: 'Клиента нет в ERP', count: orphanRows.length, startIndex: firstOrphan,
+    const groups = orphanRows.length ? [{ key: t(ORPHAN_GROUP), count: orphanRows.length, startIndex: firstOrphan,
       nouns: nouns(query.tab, orphanRows), ...workflowHomeTotals(orphanRows, all.byCase) }] : [];
     return { all, filtered, sorted, effective, parsed, dict, groups };
   }
@@ -167,7 +180,7 @@ function selection(snapshot: WorkflowHomeData, query: WorkflowHomeQuery, userId:
   }
   const owners = invoiceOwners(ordered);
   const grouped = [...map].map(([key, rows]) => ({ key, rows, money: workflowHomeTotals(rows, all.byCase, owners) }))
-    .sort((a, b) => b.money.sum - a.money.sum || b.rows.length - a.rows.length || collator.compare(a.key, b.key));
+    .sort((a, b) => b.money.sum - a.money.sum || b.rows.length - a.rows.length || coll.compare(a.key, b.key));
   const groups: WorkflowHomeGroup[] = [];
   const sorted: HomeRow[] = [];
   for (const group of grouped) {
@@ -199,23 +212,31 @@ function facets(snapshot: WorkflowHomeData, query: WorkflowHomeQuery, selected: 
   };
   const stages = selected.effective.kind ? snapshot.stages[selected.effective.kind as 'deal' | 'contract'] : [...snapshot.stages.deal, ...snapshot.stages.contract]
     .filter((stage, index, list) => list.findIndex(item => item.key === stage.key) === index);
-  add('due', query.tab === 'clients' ? 'Ближайший срок' : 'Срок оплаты', [...DUE_FIXED, ...monthOptions(rowDates.map(item => item.due), query.today, 1, 4), ['none', 'Без срока'] as [string, string]]
-    .map(([value, label]) => option('due', value, label)));
-  add('created', query.tab === 'invoices' ? 'Дата счёта' : 'Дата сделки', [['30', 'За 30 дней'] as [string, string], ...monthOptions(rowDates.map(item => item.created), query.today, -1, 3)]
-    .map(([value, label]) => option('created', value, label)));
-  add('kind', 'Запись', KIND_OPTIONS.map(([value, label]) => option('kind', value, label)));
-  add('stage', 'Этап', [...LIFE_OPTIONS.map(([value, label]) => option('life', value, label)), ...stages.map(stage => option('stage', stage.key, stage.name))]);
-  add('type', 'Тип договора', selected.dict.types.slice(0, 16).map(value => option('type', value, value)));
+  add('due', query.tab === 'clients' ? t('Ближайший срок') : t('Срок оплаты'), [
+    ...DUE_FIXED.map(([value, label]) => [value, t(label)] as [string, string]),
+    ...monthOptions(rowDates.map(item => item.due), query.today, 1, 4),
+    ['none', t('Без срока')] as [string, string],
+  ].map(([value, label]) => option('due', value, label)));
+  add('created', query.tab === 'invoices' ? t('Дата счёта') : t('Дата сделки'), [
+    ['30', t('За 30 дней')] as [string, string],
+    ...monthOptions(rowDates.map(item => item.created), query.today, -1, 3),
+  ].map(([value, label]) => option('created', value, label)));
+  add('kind', t('Запись'), KIND_OPTIONS.map(([value, label]) => option('kind', value, t(label))));
+  add('stage', t('Этап'), [
+    ...LIFE_OPTIONS.map(([value, label]) => option('life', value, t(label))),
+    ...stages.map(stage => option('stage', stage.key, stage.name)),
+  ]);
+  add('type', t('Тип договора'), selected.dict.types.slice(0, 16).map(value => option('type', value, value)));
   const home = selected.dict.regions[0];
   const inHome = new Set(snapshot.parties.filter(item => item.region === home).map(item => item.city).filter(Boolean));
   const cities = selected.dict.cities.slice(0, 24);
-  const homeCities = [...(home ? [option('region', home, 'вся')] : []), ...cities.filter(city => inHome.has(city)).map(city => option('city', city, city))].filter(keep);
+  const homeCities = [...(home ? [option('region', home, t('вся'))] : []), ...cities.filter(city => inHome.has(city)).map(city => option('city', city, city))].filter(keep);
   const otherCities = cities.filter(city => !inHome.has(city)).map(city => option('city', city, city)).filter(keep);
   if (home && homeCities[0]) homeCities[0].sub = home;
-  if (home && homeCities.length && otherCities[0]) otherCities[0].sub = 'Другие';
-  add('place', 'Регион', [...homeCities, ...otherCities]);
-  add('mgr', 'Менеджер', [option('mgr', 'me', 'Мои'), ...selected.dict.managers.slice(0, 12).map(value => option('mgr', value, value))]);
-  add('pay', 'Оплата', payOptions(query.tab).map(([value, label]) => option('pay', value, label)));
+  if (home && homeCities.length && otherCities[0]) otherCities[0].sub = t('Другие');
+  add('place', t('Регион'), [...homeCities, ...otherCities]);
+  add('mgr', t('Менеджер'), [option('mgr', 'me', t('Мои')), ...selected.dict.managers.slice(0, 12).map(value => option('mgr', value, value))]);
+  add('pay', t('Оплата'), payOptions(query.tab).map(([value, label]) => option('pay', value, label)));
   return result;
 }
 
@@ -252,11 +273,11 @@ function safeCsvText(value: string | number | null): string | number | null {
   return typeof value === 'string' && /^[\s\u0000-\u001f]*[=+@-]/.test(value) ? `'${value}` : value;
 }
 export function buildWorkflowHomeCsv(snapshot: WorkflowHomeData, query: WorkflowHomeQuery, columns: readonly string[], userId: number | null): { csv: string; count: number } {
-  if (query.tab === 'today') throw new Error('Для этой вкладки выгрузка недоступна');
+  if (query.tab === 'today') throw new Error(t('Для этой вкладки выгрузка недоступна'));
   const kind = query.tab === 'deal' ? 'case' : query.tab;
   const allowed = COLUMNS[kind];
   if (!columns.length || columns.length > allowed.length || new Set(columns).size !== columns.length || columns.some(key => !allowed.some(column => column.key === key))) {
-    throw new Error('Выберите столбцы текущей вкладки');
+    throw new Error(t('Выберите столбцы текущей вкладки'));
   }
   const selected = selection(snapshot, query, userId);
   const rows = selected.sorted as HomeRow[];
@@ -272,7 +293,7 @@ export function buildWorkflowHomeCsv(snapshot: WorkflowHomeData, query: Workflow
   // В одной колонке Excel только одна валюта. Ограничиваем ширину файла
   // при повреждённом справочнике, сохраняя редкие валюты в текстовой ячейке.
   const layout = columns.map(key => {
-    const label = allowed.find(column => column.key === key)!.label;
+    const label = t(allowed.find(column => column.key === key)!.label);
     if (!['amount', 'sum', 'debt', 'rest'].includes(key)) {
       return { header: [label], cells: (row: HomeRow) => [exportCell(row, key)] };
     }
@@ -280,16 +301,16 @@ export function buildWorkflowHomeCsv(snapshot: WorkflowHomeData, query: Workflow
     const codes = [...new Set([...cells.values()].flatMap(values => values.map(part => part.currency)))].sort();
     if (!codes.length) return { header: [label], cells: () => [null] };
     if (codes.length > 16) return { header: [label], cells: (row: HomeRow) => [
-      cells.get(row)!.map(part => `${part.value} ${part.currency}`).join(' · '),
+      cells.get(row)!.map(part => `${part.value} ${part.currency === 'без валюты' ? t('без валюты') : part.currency}`).join(' · '),
     ] };
     return {
-      header: codes.map(code => `${label}, ${code === 'RUB' ? '₽' : code}`),
+      header: codes.map(code => `${label}, ${code === 'RUB' ? '₽' : code === 'без валюты' ? t('без валюты') : code}`),
       cells: (row: HomeRow) => codes.map(code => cells.get(row)!.find(part => part.currency === code)?.value ?? null),
     };
   });
   const header = layout.flatMap(column => column.header);
-  if (kind === 'case') header.splice(1, 0, 'Номер в ERP');
-  if (kind === 'clients') header.splice(1, 0, 'ИНН');
+  if (kind === 'case') header.splice(1, 0, t('Номер в ERP'));
+  if (kind === 'clients') header.splice(1, 0, t('ИНН'));
   const lines = rows.map(row => {
     const line: Array<string | number | null> = layout.flatMap<string | number | null>(column => column.cells(row));
     if (row.type === 'case') line.splice(1, 0, row.id);

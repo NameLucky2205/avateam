@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 export interface HumanizedError {
   message: string;
   detail?: string;
@@ -59,29 +60,29 @@ export function humanizeError(err: unknown): HumanizedError {
   const status = extractStatus(err, raw);
 
   if (NETWORK_ERROR_RE.test(raw)) {
-    return translated('Нет связи с сервером. Проверьте подключение к интернету.', raw, status);
+    return translated(t('Нет связи с сервером. Проверьте подключение к интернету.'), raw, status);
   }
 
   if (status === 502 || status === 503 || status === 504 || GATEWAY_ERROR_RE.test(raw)) {
-    return translated('Сервер временно недоступен. Попробуйте ещё раз.', raw, status);
+    return translated(t('Сервер временно недоступен. Попробуйте ещё раз.'), raw, status);
   }
 
   if (status === 500 || (status !== undefined && status >= 500) || SERVER_500_RE.test(raw)) {
-    return translated('Ошибка на сервере. Попробуйте повторить через минуту.', raw, status);
+    return translated(t('Ошибка на сервере. Попробуйте повторить через минуту.'), raw, status);
   }
 
   if (status === 401 || AUTH_401_RE.test(raw) || raw === 'Требуется вход') {
-    return translated('Сессия истекла — войдите заново.', raw, status ?? 401);
+    return translated(t('Сессия истекла — войдите заново.'), raw, status ?? 401);
   }
 
   if (status === 403 || FORBIDDEN_403_RE.test(raw)) {
     if (hasCyrillic(raw)) return { message: raw };
-    return translated('Недостаточно прав для этого действия.', raw, status ?? 403);
+    return translated(t('Недостаточно прав для этого действия.'), raw, status ?? 403);
   }
 
   if (status === 404) {
     if (hasCyrillic(raw)) return { message: raw };
-    return translated('Запрошенные данные не найдены.', raw, status);
+    return translated(t('Запрошенные данные не найдены.'), raw, status);
   }
 
   if (status === 400 || status === 422) {
@@ -90,12 +91,12 @@ export function humanizeError(err: unknown): HumanizedError {
     if (firstField && hasCyrillic(firstField)) {
       return translated(firstField, raw, status);
     }
-    return translated('Проверьте введённые данные.', raw, status);
+    return translated(t('Проверьте введённые данные.'), raw, status);
   }
 
   if (raw && hasCyrillic(raw)) {
     return { message: raw };
   }
 
-  return translated('Не удалось выполнить запрос. Попробуйте ещё раз.', raw, status);
+  return translated(t('Не удалось выполнить запрос. Попробуйте ещё раз.'), raw, status);
 }

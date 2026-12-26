@@ -26,6 +26,7 @@ import MailSettingsSending from './settings/MailSettingsSending.vue';
 import MailSettingsAutoReply from './settings/MailSettingsAutoReply.vue';
 import MailSettingsNotifications from './settings/MailSettingsNotifications.vue';
 import MailSettingsRules from './settings/MailSettingsRules.vue';
+import { t } from '@/i18n';
 
 const props = defineProps<{ open: boolean }>();
 
@@ -73,27 +74,23 @@ async function save(): Promise<void> {
   if (saving.value || loading.value) return;
   try {
     await settingsStore.save(toInput(draft));
-    toast.success('Настройки сохранены');
+    toast.success(t('Настройки сохранены'));
     close();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить настройки');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить настройки'));
   }
 }
 </script>
 
 <template>
   <Dialog :open="open" @update:open="onOpenChange">
-    <DialogContent class="flex max-h-[88vh] w-[min(48rem,calc(100vw-2rem))] max-w-none flex-col gap-0 overflow-hidden p-0" description="Настройки почтового ящика">
+    <DialogContent class="flex max-h-[88vh] w-[min(48rem,calc(100vw-2rem))] max-w-none flex-col gap-0 overflow-hidden p-0" :description="t('Настройки почтового ящика')">
       <DialogHeader class="shrink-0 px-6 pb-3 pt-6">
         <DialogTitle class="flex items-center gap-2">
           <span class="grid size-8 shrink-0 place-items-center rounded-lg bg-primary/10 text-primary">
             <Settings class="size-4" />
-          </span>
-          Настройки почты
-        </DialogTitle>
-        <DialogDescription>
-          Имя, подпись, вид списка, правила отправки, автоответ и уведомления.
-        </DialogDescription>
+          </span> {{ t('Настройки почты') }} </DialogTitle>
+        <DialogDescription> {{ t('Имя, подпись, вид списка, правила отправки, автоответ и уведомления.') }} </DialogDescription>
       </DialogHeader>
 
       <!-- загрузка -->
@@ -108,7 +105,7 @@ async function save(): Promise<void> {
       >
         <AlertCircle class="mt-0.5 size-4 shrink-0" />
         <div class="min-w-0 flex-1">
-          <p class="font-medium">Не удалось загрузить настройки</p>
+          <p class="font-medium">{{ t('Не удалось загрузить настройки') }}</p>
           <p class="mt-0.5 text-xs text-destructive/80">{{ loadError }}</p>
           <Button
             type="button"
@@ -116,21 +113,19 @@ async function save(): Promise<void> {
             size="xs"
             class="mt-2 border-destructive/40 bg-transparent text-[var(--tone-danger-fg)] hover:bg-destructive/10"
             @click="openAndLoad"
-          >
-            Повторить
-          </Button>
+          > {{ t('Повторить') }} </Button>
         </div>
       </div>
 
       <!-- вкладки -->
       <Tabs v-else v-model="activeTab" class="flex min-h-0 w-full flex-1 flex-col px-6">
         <TabsList class="flex w-full shrink-0 justify-start gap-1 overflow-x-auto">
-          <TabsTrigger value="general">Общие</TabsTrigger>
-          <TabsTrigger value="view">Вид</TabsTrigger>
-          <TabsTrigger value="sending">Отправка</TabsTrigger>
-          <TabsTrigger value="autoreply">Автоответ</TabsTrigger>
-          <TabsTrigger value="notifications">Уведомления</TabsTrigger>
-          <TabsTrigger value="rules">Правила</TabsTrigger>
+          <TabsTrigger value="general">{{ t('Общие') }}</TabsTrigger>
+          <TabsTrigger value="view">{{ t('Вид') }}</TabsTrigger>
+          <TabsTrigger value="sending">{{ t('Отправка') }}</TabsTrigger>
+          <TabsTrigger value="autoreply">{{ t('Автоответ') }}</TabsTrigger>
+          <TabsTrigger value="notifications">{{ t('Уведомления') }}</TabsTrigger>
+          <TabsTrigger value="rules">{{ t('Правила') }}</TabsTrigger>
         </TabsList>
 
         <div class="-mx-1 mt-4 min-h-0 flex-1 overflow-y-auto px-1 pt-1 pb-4">
@@ -144,12 +139,10 @@ async function save(): Promise<void> {
       </Tabs>
 
       <div class="flex shrink-0 flex-wrap justify-end gap-2 border-t bg-background px-6 py-4">
-        <Button variant="outline" :disabled="saving" @click="close">Отмена</Button>
+        <Button variant="outline" :disabled="saving" @click="close">{{ t('Отмена') }}</Button>
         <Button :disabled="saving || loading || loadError != null" @click="save">
           <Loader2 v-if="saving" class="size-4 animate-spin" />
-          <Save v-else class="size-4" />
-          Сохранить
-        </Button>
+          <Save v-else class="size-4" /> {{ t('Сохранить') }} </Button>
       </div>
     </DialogContent>
   </Dialog>

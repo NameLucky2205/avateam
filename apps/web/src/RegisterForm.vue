@@ -7,6 +7,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { MailCheck } from '@/components/icons';
 import PasswordInput from './components/PasswordInput.vue';
+import { t } from '@/i18n';
 
 // Форма ЗАЯВКИ на регистрацию. Самостоятельной регистрации нет: заявку
 // рассматривает администратор — одобряет с назначением роли или отклоняет.
@@ -27,15 +28,15 @@ async function submit(): Promise<void> {
   if (busy.value) return;
   error.value = '';
   if (!name.value.trim()) {
-    error.value = 'Введите имя';
+    error.value = t('Введите имя');
     return;
   }
   if (loginName.value.trim().length < 2) {
-    error.value = 'Введите логин (минимум 2 символа)';
+    error.value = t('Введите логин (минимум 2 символа)');
     return;
   }
   if (password.value.length < PASSWORD_MIN) {
-    error.value = `Пароль должен быть не короче ${PASSWORD_MIN} символов`;
+    error.value = t('Пароль должен быть не короче {v0} символов', { v0: PASSWORD_MIN });
     return;
   }
   busy.value = true;
@@ -63,39 +64,36 @@ async function submit(): Promise<void> {
     <span class="grid size-12 place-items-center rounded-full bg-primary/10 text-primary">
       <MailCheck class="size-6" />
     </span>
-    <p class="font-medium text-foreground">Заявка отправлена</p>
-    <p class="text-sm text-muted-foreground">
-      Администратор рассмотрит её и выдаст доступ с нужной ролью.
-      После одобрения входите со своим логином и паролем.
-    </p>
+    <p class="font-medium text-foreground">{{ t('Заявка отправлена') }}</p>
+    <p class="text-sm text-muted-foreground"> {{ t('Администратор рассмотрит её и выдаст доступ с нужной ролью. После одобрения входите со своим логином и паролем.') }} </p>
   </div>
 
   <form v-else class="flex flex-col gap-4" @submit.prevent="submit">
     <div class="grid grid-cols-2 gap-3">
       <div class="flex flex-col gap-1.5">
-        <Label for="reg-name">Имя</Label>
-        <Input id="reg-name" v-model="name" autocomplete="given-name" placeholder="Иван" autofocus />
+        <Label for="reg-name">{{ t('Имя') }}</Label>
+        <Input id="reg-name" v-model="name" autocomplete="given-name" :placeholder="t('Иван')" autofocus />
       </div>
       <div class="flex flex-col gap-1.5">
-        <Label for="reg-surname">Фамилия</Label>
-        <Input id="reg-surname" v-model="surname" autocomplete="family-name" placeholder="Петров" />
+        <Label for="reg-surname">{{ t('Фамилия') }}</Label>
+        <Input id="reg-surname" v-model="surname" autocomplete="family-name" :placeholder="t('Петров')" />
       </div>
     </div>
     <div class="flex flex-col gap-1.5">
-      <Label for="reg-email">E-mail <span class="text-muted-foreground">(для связи, необязательно)</span></Label>
+      <Label for="reg-email">E-mail <span class="text-muted-foreground">{{ t('(для связи, необязательно)') }}</span></Label>
       <Input id="reg-email" v-model="email" type="email" autocomplete="email" placeholder="ivan@example.ru" />
     </div>
     <div class="flex flex-col gap-1.5">
-      <Label for="reg-login">Логин</Label>
+      <Label for="reg-login">{{ t('Логин') }}</Label>
       <Input id="reg-login" v-model="loginName" autocomplete="username" placeholder="ivan" />
     </div>
     <div class="flex flex-col gap-1.5">
-      <Label for="reg-password">Пароль</Label>
+      <Label for="reg-password">{{ t('Пароль') }}</Label>
       <PasswordInput id="reg-password" v-model="password" autocomplete="new-password" placeholder="••••••••" />
     </div>
     <div class="flex flex-col gap-1.5">
-      <Label for="reg-comment">Зачем нужен доступ <span class="text-muted-foreground">(необязательно)</span></Label>
-      <Textarea id="reg-comment" v-model="comment" :rows="2" placeholder="Отдел, должность или задача" />
+      <Label for="reg-comment">{{ t('Зачем нужен доступ') }} <span class="text-muted-foreground">{{ t('(необязательно)') }}</span></Label>
+      <Textarea id="reg-comment" v-model="comment" :rows="2" :placeholder="t('Отдел, должность или задача')" />
     </div>
 
     <p v-if="error" class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -103,7 +101,7 @@ async function submit(): Promise<void> {
     </p>
 
     <Button type="submit" class="w-full" :disabled="busy">
-      {{ busy ? 'Отправляем…' : 'Отправить заявку' }}
+      {{ busy ? t('Отправляем…') : t('Отправить заявку') }}
     </Button>
   </form>
 </template>

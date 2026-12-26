@@ -11,6 +11,7 @@ import {
   EMPTY_FILTERS, LEVEL_OPTIONS, buildLogsQuery, formatLogTime, hasDetails, levelView,
   type AppLogItem, type AppLogsFilters, type AppLogsPage, type AppLogsStatus,
 } from './app-logs';
+import { t } from '@/i18n';
 
 const PAGE = 100;
 const SEARCH_DEBOUNCE_MS = 400;
@@ -29,7 +30,7 @@ const expanded = ref<Set<number>>(new Set());
 let generation = 0;
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : t('Непредвиденная ошибка');
 }
 
 async function loadStatus(): Promise<void> {
@@ -119,65 +120,42 @@ const field = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
 
 <template>
   <div class="flex flex-col gap-3">
-    <div v-if="status && !status.configured" class="rounded-lg border border-border bg-muted/40 p-4 text-sm">
-      Журнал приложения не подключён: на сервере не задана переменная
-      <code>DATABASE_URL_LOGS</code>. Пока её нет, записи пишутся только в вывод
-      контейнера и пропадают при выкладке.
-    </div>
+    <div v-if="status && !status.configured" class="rounded-lg border border-border bg-muted/40 p-4 text-sm"> {{ t('Журнал приложения не подключён: на сервере не задана переменная') }} <code>DATABASE_URL_LOGS</code>{{ t('. Пока её нет, записи пишутся только в вывод контейнера и пропадают при выкладке.') }} </div>
 
     <template v-else-if="status">
-      <p class="text-xs text-muted-foreground">
-        Хранятся {{ status.retentionDays }} дн., пишутся записи уровня «{{ status.minLevel }}» и выше.
-        <span v-if="status.failing" class="text-status-warning-fg">
-          Сейчас база логов не принимает записи — свежие могут отсутствовать.
-        </span>
-        <span v-if="status.dropped > 0">Отброшено при перегрузке с последнего запуска: {{ status.dropped }}.</span>
+      <p class="text-xs text-muted-foreground"> {{ t('Хранятся') }} {{ status.retentionDays }} {{ t('дн., пишутся записи уровня «') }}{{ status.minLevel }}{{ t('» и выше.') }} <span v-if="status.failing" class="text-status-warning-fg"> {{ t('Сейчас база логов не принимает записи — свежие могут отсутствовать.') }} </span>
+        <span v-if="status.dropped > 0">{{ t('Отброшено при перегрузке с последнего запуска:') }} {{ status.dropped }}.</span>
       </p>
 
       <!-- Фильтры -->
       <div class="flex flex-wrap items-end gap-2">
-        <label class="flex flex-col gap-1 text-xs text-muted-foreground">
-          Уровень
-          <select v-model="filters.level" :class="field">
-            <option v-for="o in LEVEL_OPTIONS" :key="o.value" :value="o.value">{{ o.label }}</option>
+        <label class="flex flex-col gap-1 text-xs text-muted-foreground"> {{ t('Уровень') }} <select v-model="filters.level" :class="field">
+            <option v-for="o in LEVEL_OPTIONS" :key="o.value" :value="o.value">{{ t(o.label) }}</option>
           </select>
         </label>
-        <label class="flex flex-col gap-1 text-xs text-muted-foreground">
-          Модуль
-          <select v-model="filters.module" :class="[field, 'max-w-48']">
-            <option value="">Все модули</option>
+        <label class="flex flex-col gap-1 text-xs text-muted-foreground"> {{ t('Модуль') }} <select v-model="filters.module" :class="[field, 'max-w-48']">
+            <option value="">{{ t('Все модули') }}</option>
             <option v-for="m in modules" :key="m" :value="m">{{ m }}</option>
           </select>
         </label>
-        <label class="flex min-w-48 flex-1 flex-col gap-1 text-xs text-muted-foreground">
-          Текст
-          <Input v-model="filters.q" placeholder="Сообщение или текст ошибки" maxlength="200" />
+        <label class="flex min-w-48 flex-1 flex-col gap-1 text-xs text-muted-foreground"> {{ t('Текст') }} <Input v-model="filters.q" :placeholder="t('Сообщение или текст ошибки')" maxlength="200" />
         </label>
-        <label class="flex flex-col gap-1 text-xs text-muted-foreground">
-          С
-          <input v-model="filters.from" type="datetime-local" :class="field">
+        <label class="flex flex-col gap-1 text-xs text-muted-foreground"> {{ t('С') }} <input v-model="filters.from" type="datetime-local" :class="field">
         </label>
-        <label class="flex flex-col gap-1 text-xs text-muted-foreground">
-          По
-          <input v-model="filters.to" type="datetime-local" :class="field">
+        <label class="flex flex-col gap-1 text-xs text-muted-foreground"> {{ t('По') }} <input v-model="filters.to" type="datetime-local" :class="field">
         </label>
-        <Button type="button" variant="outline" size="sm" class="h-9" title="Сбросить фильтры" @click="resetFilters">
-          <RotateCcw class="size-4" /> Сбросить
-        </Button>
+        <Button type="button" variant="outline" size="sm" class="h-9" :title="t('Сбросить фильтры')" @click="resetFilters">
+          <RotateCcw class="size-4" /> {{ t('Сбросить') }} </Button>
       </div>
-      <p v-if="filters.reqId" class="text-xs text-muted-foreground">
-        Показаны записи запроса <code>{{ filters.reqId }}</code>.
-        <Button type="button" variant="link" size="xs" class="h-auto p-0 align-baseline text-xs font-normal" @click="filters = { ...filters, reqId: '' }">Показать все</Button>
+      <p v-if="filters.reqId" class="text-xs text-muted-foreground"> {{ t('Показаны записи запроса') }} <code>{{ filters.reqId }}</code>.
+        <Button type="button" variant="link" size="xs" class="h-auto p-0 align-baseline text-xs font-normal" @click="filters = { ...filters, reqId: '' }">{{ t('Показать все') }}</Button>
       </p>
 
       <p v-if="error" class="text-sm text-destructive">{{ error }}</p>
 
       <div v-if="loading" class="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-        <Loader2 class="size-4 animate-spin" /> Загрузка…
-      </div>
-      <p v-else-if="items.length === 0 && !error" class="py-6 text-sm text-muted-foreground">
-        Записей по этим условиям нет.
-      </p>
+        <Loader2 class="size-4 animate-spin" /> {{ t('Загрузка…') }} </div>
+      <p v-else-if="items.length === 0 && !error" class="py-6 text-sm text-muted-foreground"> {{ t('Записей по этим условиям нет.') }} </p>
 
       <!-- Записи -->
       <div v-else-if="items.length > 0" class="overflow-x-auto rounded-lg border border-border">
@@ -185,7 +163,7 @@ const field = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
           class="grid grid-cols-[1rem_10.5rem_6rem_8rem_minmax(16rem,1fr)] items-center gap-x-3 border-b border-border
                  bg-muted/50 px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground"
         >
-          <span /><span>Когда</span><span>Уровень</span><span>Модуль</span><span>Сообщение</span>
+          <span /><span>{{ t('Когда') }}</span><span>{{ t('Уровень') }}</span><span>{{ t('Модуль') }}</span><span>{{ t('Сообщение') }}</span>
         </div>
         <div class="divide-y divide-border">
           <div v-for="item in items" :key="item.id">
@@ -238,14 +216,12 @@ const field = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
             </div>
             <div v-if="expanded.has(item.id)" class="space-y-2 bg-muted/30 px-3 py-2 pl-10 text-xs">
               <div class="flex flex-wrap gap-x-4 gap-y-1 text-muted-foreground">
-                <span v-if="item.reqId">
-                  Запрос:
-                  <Button type="button" variant="link" size="xs" class="h-auto p-0 align-baseline font-mono text-xs font-normal" @click.stop="showRequest(item.reqId)">
+                <span v-if="item.reqId"> {{ t('Запрос:') }} <Button type="button" variant="link" size="xs" class="h-auto p-0 align-baseline font-mono text-xs font-normal" @click.stop="showRequest(item.reqId)">
                     {{ item.reqId }}
                   </Button>
                 </span>
-                <span v-if="item.userId">Пользователь № {{ item.userId }}</span>
-                <span v-if="item.accountId">Аккаунт № {{ item.accountId }}</span>
+                <span v-if="item.userId">{{ t('Пользователь №') }} {{ item.userId }}</span>
+                <span v-if="item.accountId">{{ t('Аккаунт №') }} {{ item.accountId }}</span>
               </div>
               <pre
                 v-if="item.err?.stack"
@@ -262,14 +238,12 @@ const field = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
 
       <div v-if="nextCursor && !loading" class="flex justify-center">
         <Button type="button" variant="outline" size="sm" :disabled="loadingMore" @click="loadMore">
-          <Loader2 v-if="loadingMore" class="size-4 animate-spin" /> Показать ещё
-        </Button>
+          <Loader2 v-if="loadingMore" class="size-4 animate-spin" /> {{ t('Показать ещё') }} </Button>
       </div>
     </template>
 
     <div v-else-if="error" class="text-sm text-destructive">{{ error }}</div>
     <div v-else class="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-      <Loader2 class="size-4 animate-spin" /> Загрузка…
-    </div>
+      <Loader2 class="size-4 animate-spin" /> {{ t('Загрузка…') }} </div>
   </div>
 </template>

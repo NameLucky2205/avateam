@@ -1,3 +1,4 @@
+import { t } from '@/i18n';
 /**
  * Тост после возврата из Корзины.
  *
@@ -12,10 +13,12 @@ export interface RestoreToast {
 }
 
 export function restoreToast(rec: { title: string | null; objectTypeName?: string | null }): RestoreToast {
-  const title = rec.title?.trim() || 'Без названия';
+  const title = rec.title?.trim() || t('Без названия');
   const kind = rec.objectTypeName?.trim();
   return {
-    message: 'Восстановлено',
-    description: `${kind ? `${kind} ` : ''}«${title}» снова на своём месте; в ленте записи видно, кто вернул её из Корзины`,
+    message: t('Восстановлено'),
+    description: kind
+      ? t('{v0} «{v1}» снова на своём месте; в ленте записи видно, кто вернул её из Корзины', { v0: kind, v1: title })
+      : t('«{v0}» снова на своём месте; в ленте записи видно, кто вернул её из Корзины', { v0: title }),
   };
 }

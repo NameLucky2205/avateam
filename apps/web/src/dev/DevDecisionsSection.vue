@@ -18,6 +18,7 @@ import DevSelect from './DevSelect.vue';
 import DevTag from './DevTag.vue';
 import type { DevTone } from './dev-tones';
 import { dayWithYear } from './dev-dates';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   projectId: number;
@@ -29,9 +30,9 @@ const emit = defineEmits<{
 }>();
 
 const STATUS_META: Record<DevDecisionStatus, { label: string; tone: DevTone }> = {
-  active: { label: 'Действует', tone: 'success' },
-  superseded: { label: 'Заменено', tone: 'warning' },
-  revoked: { label: 'Отменено', tone: 'neutral' },
+  active: { label: t('Действует'), tone: 'success' },
+  superseded: { label: t('Заменено'), tone: 'warning' },
+  revoked: { label: t('Отменено'), tone: 'neutral' },
 };
 
 type FilterValue = '' | DevDecisionStatus;
@@ -68,7 +69,7 @@ async function load(): Promise<void> {
     canManage.value = res.canManage;
   } catch (e) {
     if (gen === loadGen) {
-      error.value = e instanceof Error ? e.message : 'Не удалось загрузить журнал решений';
+      error.value = e instanceof Error ? e.message : t('Не удалось загрузить журнал решений');
     }
   } finally {
     if (gen === loadGen) loading.value = false;
@@ -78,10 +79,10 @@ async function load(): Promise<void> {
 watch([() => props.projectId, statusFilter], () => { void load(); }, { immediate: true });
 
 const filterTabs = computed<Array<{ value: FilterValue; label: string; count: number }>>(() => [
-  { value: 'active', label: 'Действующие', count: counts.value.active },
-  { value: 'superseded', label: 'Заменённые', count: counts.value.superseded },
-  { value: 'revoked', label: 'Отменённые', count: counts.value.revoked },
-  { value: '', label: 'Все', count: counts.value.all },
+  { value: 'active', label: t('Действующие'), count: counts.value.active },
+  { value: 'superseded', label: t('Заменённые'), count: counts.value.superseded },
+  { value: 'revoked', label: t('Отменённые'), count: counts.value.revoked },
+  { value: '', label: t('Все'), count: counts.value.all },
 ]);
 
 async function loadAuxiliary(): Promise<void> {
@@ -104,12 +105,12 @@ async function loadAuxiliary(): Promise<void> {
 }
 
 const releaseOptions = computed<Array<{ value: number | null; label: string }>>(() => [
-  { value: null, label: 'Без релиза' },
+  { value: null, label: t('Без релиза') },
   ...releases.value.map((r) => ({ value: r.id, label: r.version ? `${r.name} (${r.version})` : r.name })),
 ]);
 
 const wikiOptions = computed<Array<{ value: number | null; label: string }>>(() => [
-  { value: null, label: 'Без страницы вики' },
+  { value: null, label: t('Без страницы вики') },
   ...wikiPages.value.map((p) => ({ value: p.id, label: p.title })),
 ]);
 
@@ -160,7 +161,7 @@ async function submitForm(): Promise<void> {
   if (saving.value || !api.devDecisions) return;
   const title = form.title.trim();
   if (!title) {
-    formError.value = 'Укажите заголовок решения';
+    formError.value = t('Укажите заголовок решения');
     return;
   }
   saving.value = true;
@@ -175,7 +176,7 @@ async function submitForm(): Promise<void> {
         releaseId: form.releaseId,
         wikiPageId: form.wikiPageId,
       });
-      toast.success('Решение добавлено в журнал');
+      toast.success(t('Решение добавлено в журнал'));
     } else {
       await api.devDecisions.update(editingId.value, {
         title,
@@ -184,12 +185,12 @@ async function submitForm(): Promise<void> {
         releaseId: form.releaseId,
         wikiPageId: form.wikiPageId,
       });
-      toast.success('Решение обновлено');
+      toast.success(t('Решение обновлено'));
     }
     formOpen.value = false;
     await load();
   } catch (e) {
-    formError.value = e instanceof Error ? e.message : 'Не удалось сохранить решение';
+    formError.value = e instanceof Error ? e.message : t('Не удалось сохранить решение');
   } finally {
     saving.value = false;
   }
@@ -208,13 +209,13 @@ const superseding = ref(false);
 const supersedeError = ref('');
 
 const SUPERSEDE_MODE_OPTIONS: Array<{ value: SupersedeMode; label: string }> = [
-  { value: 'new', label: 'Заменить новым решением' },
-  { value: 'existing', label: 'Заменить существующим решением' },
-  { value: 'revoke', label: 'Отменить решение' },
+  { value: 'new', label: t('Заменить новым решением') },
+  { value: 'existing', label: t('Заменить существующим решением') },
+  { value: 'revoke', label: t('Отменить решение') },
 ];
 
 const supersedeExistingOptions = computed<Array<{ value: number | null; label: string }>>(() => [
-  { value: null, label: 'Выберите решение…' },
+  { value: null, label: t('Выберите решение…') },
   ...allForSupersede.value
     .filter((d) => d.id !== supersedeTarget.value?.id)
     .map((d) => ({ value: d.id, label: `ADR-${d.number}: ${d.title}` })),
@@ -243,18 +244,18 @@ async function submitSupersede(): Promise<void> {
   if (!supersedeTarget.value || superseding.value || !api.devDecisions) return;
   supersedeError.value = '';
   if (supersedeMode.value === 'new' && !supersedeNewTitle.value.trim()) {
-    supersedeError.value = 'Укажите заголовок нового решения';
+    supersedeError.value = t('Укажите заголовок нового решения');
     return;
   }
   if (supersedeMode.value === 'existing' && supersedeById.value == null) {
-    supersedeError.value = 'Выберите заменяющее решение';
+    supersedeError.value = t('Выберите заменяющее решение');
     return;
   }
   superseding.value = true;
   try {
     if (supersedeMode.value === 'revoke') {
       await api.devDecisions.supersede(supersedeTarget.value.id, { status: 'revoked' });
-      toast.success(`ADR-${supersedeTarget.value.number} отменено`);
+      toast.success(t('ADR-{v0} отменено', { v0: supersedeTarget.value.number }));
     } else if (supersedeMode.value === 'new') {
       const res = await api.devDecisions.supersede(supersedeTarget.value.id, {
         status: 'superseded',
@@ -266,20 +267,20 @@ async function submitSupersede(): Promise<void> {
       });
       toast.success(
         res.replacement
-          ? `ADR-${supersedeTarget.value.number} заменено на ADR-${res.replacement.number}`
-          : 'Решение заменено',
+          ? t('ADR-{v0} заменено на ADR-{v1}', { v0: supersedeTarget.value.number, v1: res.replacement.number })
+          : t('Решение заменено'),
       );
     } else {
       await api.devDecisions.supersede(supersedeTarget.value.id, {
         status: 'superseded',
         supersededById: supersedeById.value,
       });
-      toast.success(`ADR-${supersedeTarget.value.number} отмечено как заменённое`);
+      toast.success(t('ADR-{v0} отмечено как заменённое', { v0: supersedeTarget.value.number }));
     }
     supersedeOpen.value = false;
     await load();
   } catch (e) {
-    supersedeError.value = e instanceof Error ? e.message : 'Не удалось изменить статус решения';
+    supersedeError.value = e instanceof Error ? e.message : t('Не удалось изменить статус решения');
   } finally {
     superseding.value = false;
   }
@@ -332,10 +333,10 @@ async function attachTask(recordId: number): Promise<void> {
     const updated = await api.devDecisions.linkRecords(linkDecision.value.id, [recordId]);
     linkDecision.value = updated;
     linkHits.value = linkHits.value.filter((h) => h.id !== recordId);
-    toast.success('Задача привязана к решению');
+    toast.success(t('Задача привязана к решению'));
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось привязать задачу');
+    toast.error(e instanceof Error ? e.message : t('Не удалось привязать задачу'));
   } finally {
     linkingId.value = null;
   }
@@ -345,10 +346,10 @@ async function detachTask(decision: DevDecisionItem, recordId: number): Promise<
   if (!api.devDecisions) return;
   try {
     await api.devDecisions.unlinkRecord(decision.id, recordId);
-    toast.success('Задача отвязана от решения');
+    toast.success(t('Задача отвязана от решения'));
     await load();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось отвязать задачу');
+    toast.error(e instanceof Error ? e.message : t('Не удалось отвязать задачу'));
   }
 }
 
@@ -371,12 +372,12 @@ async function submitImportWiki(): Promise<void> {
   importError.value = '';
   try {
     const res = await api.devDecisions.importWiki(props.projectId, importWikiPageId.value);
-    toast.success(`Импортировано решений из вики: ${res.count}`);
+    toast.success(t('Импортировано решений из вики: {v0}', { v0: res.count }));
     importOpen.value = false;
     statusFilter.value = 'active';
     await load();
   } catch (e) {
-    importError.value = e instanceof Error ? e.message : 'Не удалось импортировать решения из вики';
+    importError.value = e instanceof Error ? e.message : t('Не удалось импортировать решения из вики');
   } finally {
     importing.value = false;
   }
@@ -388,21 +389,18 @@ async function submitImportWiki(): Promise<void> {
     <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-border/60 bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
       <div class="flex min-w-0 grow items-center gap-2">
         <BookOpen class="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
-        <h2 class="truncate text-xs font-semibold uppercase tracking-wide">
-          Журнал решений (ADR)<template v-if="counts.all"> · {{ counts.all }}</template>
+        <h2 class="truncate text-xs font-semibold uppercase tracking-wide"> {{ t('Журнал решений (ADR)') }}<template v-if="counts.all"> · {{ counts.all }}</template>
         </h2>
       </div>
       <div v-if="canManage" class="flex flex-wrap items-center gap-1.5">
         <Button type="button" size="sm" variant="outline" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" data-test="decision-import-btn" @click="openImportWiki">
-          <Upload class="size-3.5" aria-hidden="true" /> Из вики
-        </Button>
+          <Upload class="size-3.5" aria-hidden="true" /> {{ t('Из вики') }} </Button>
         <Button type="button" size="sm" variant="default" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" data-test="decision-create-btn" @click="openCreate">
-          <Plus class="size-3.5" aria-hidden="true" /> Новое решение
-        </Button>
+          <Plus class="size-3.5" aria-hidden="true" /> {{ t('Новое решение') }} </Button>
       </div>
     </div>
 
-    <div class="flex flex-wrap items-center gap-1.5 border-b border-border/60 px-4 py-2" role="group" aria-label="Фильтр решений по статусу">
+    <div class="flex flex-wrap items-center gap-1.5 border-b border-border/60 px-4 py-2" role="group" :aria-label="t('Фильтр решений по статусу')">
       <Button
         v-for="tab in filterTabs"
         :key="tab.value || 'all'"
@@ -423,15 +421,14 @@ async function submitImportWiki(): Promise<void> {
 
     <p v-if="error" role="alert" class="flex items-center gap-3 px-4 py-3 text-sm text-destructive">
       <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button type="button" size="sm" variant="outline" @click="load">Повторить</Button>
+      <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
     </p>
     <div v-else-if="loading && !items.length" class="flex items-center gap-2 px-4 py-5 text-xs text-muted-foreground">
-      <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> Загружаем журнал решений…
-    </div>
+      <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> {{ t('Загружаем журнал решений…') }} </div>
     <p v-else-if="!items.length" class="px-4 py-5 text-sm text-muted-foreground" data-test="decisions-empty">
       {{ statusFilter === 'active'
-        ? 'Действующих решений пока нет. Зафиксируйте архитектурное или продуктовое решение или импортируйте из вики.'
-        : 'В выбранном статусе решений нет.' }}
+        ? t('Действующих решений пока нет. Зафиксируйте архитектурное или продуктовое решение или импортируйте из вики.')
+        : t('В выбранном статусе решений нет.') }}
     </p>
 
     <ul v-else class="divide-y divide-border/60">
@@ -455,7 +452,7 @@ async function submitImportWiki(): Promise<void> {
             <p class="mt-1 flex flex-wrap items-center gap-x-2 gap-y-0.5 text-xs text-muted-foreground">
               <span>{{ dayWithYear(d.decidedAt.slice(0, 10)) }}</span>
               <span v-if="d.decidedByName">· {{ d.decidedByName }}</span>
-              <span v-if="d.release">· Релиз: {{ d.release.version ?? d.release.name }}</span>
+              <span v-if="d.release">{{ t('· Релиз:') }} {{ d.release.version ?? d.release.name }}</span>
               <Button
                 v-if="d.wikiPage"
                 type="button"
@@ -468,8 +465,7 @@ async function submitImportWiki(): Promise<void> {
                 <FileText class="size-3 shrink-0" aria-hidden="true" /> {{ d.wikiPage.title }}
               </Button>
             </p>
-            <p v-if="d.supersededBy" class="mt-1 text-xs text-status-warning-fg" :data-test="`decision-superseded-by-${d.id}`">
-              Заменено на ADR-{{ d.supersededBy.number }}: {{ d.supersededBy.title }}
+            <p v-if="d.supersededBy" class="mt-1 text-xs text-status-warning-fg" :data-test="`decision-superseded-by-${d.id}`"> {{ t('Заменено на ADR-') }}{{ d.supersededBy.number }}: {{ d.supersededBy.title }}
             </p>
           </div>
 
@@ -482,8 +478,7 @@ async function submitImportWiki(): Promise<void> {
               :data-test="`decision-link-btn-${d.id}`"
               @click="openLinkTasks(d)"
             >
-              <Link2 class="size-3.5" aria-hidden="true" /> Задачи
-            </Button>
+              <Link2 class="size-3.5" aria-hidden="true" /> {{ t('Задачи') }} </Button>
             <Button
               v-if="d.status === 'active'"
               type="button"
@@ -493,15 +488,14 @@ async function submitImportWiki(): Promise<void> {
               :data-test="`decision-supersede-btn-${d.id}`"
               @click="openSupersede(d)"
             >
-              <ArrowRightLeft class="size-3.5" aria-hidden="true" /> Заменить
-            </Button>
+              <ArrowRightLeft class="size-3.5" aria-hidden="true" /> {{ t('Заменить') }} </Button>
             <Button
               type="button"
               size="icon-sm"
               variant="ghost"
               class="[&_svg:not(.v5b-glass-icon)]:size-3.5"
-              aria-label="Редактировать решение"
-              title="Редактировать решение"
+              :aria-label="t('Редактировать решение')"
+              :title="t('Редактировать решение')"
               :data-test="`decision-edit-btn-${d.id}`"
               @click="openEdit(d)"
             >
@@ -512,11 +506,11 @@ async function submitImportWiki(): Promise<void> {
 
         <div v-if="d.decision || d.rationale" class="mt-2.5 grid gap-2 text-xs sm:grid-cols-2">
           <div v-if="d.decision" class="rounded-md border border-border/70 bg-muted/20 px-3 py-2">
-            <p class="font-medium text-muted-foreground">Решение</p>
+            <p class="font-medium text-muted-foreground">{{ t('Решение') }}</p>
             <p class="mt-1 whitespace-pre-line break-words text-foreground">{{ d.decision }}</p>
           </div>
           <div v-if="d.rationale" class="rounded-md border border-border/70 bg-muted/20 px-3 py-2">
-            <p class="font-medium text-muted-foreground">Обоснование</p>
+            <p class="font-medium text-muted-foreground">{{ t('Обоснование') }}</p>
             <p class="mt-1 whitespace-pre-line break-words text-foreground">{{ d.rationale }}</p>
           </div>
         </div>
@@ -543,8 +537,8 @@ async function submitImportWiki(): Promise<void> {
               variant="ghost"
               size="icon-xs"
               class="size-6 shrink-0 rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
-              :aria-label="`Отвязать задачу ${rec.key}`"
-              title="Отвязать задачу"
+              :aria-label="t('Отвязать задачу {v0}', { v0: rec.key })"
+              :title="t('Отвязать задачу')"
               @click="detachTask(d, rec.id)"
             >
               <X class="size-3" aria-hidden="true" />
@@ -558,68 +552,62 @@ async function submitImportWiki(): Promise<void> {
     <Dialog v-model:open="formOpen">
       <DialogContent class="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>{{ editingId == null ? 'Новое решение проекта (ADR)' : 'Редактировать решение' }}</DialogTitle>
+          <DialogTitle>{{ editingId == null ? t('Новое решение проекта (ADR)') : t('Редактировать решение') }}</DialogTitle>
         </DialogHeader>
         <form class="grid gap-3 text-sm" @submit.prevent="submitForm">
           <p v-if="formError" role="alert" class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger-fg">
             {{ formError }}
           </p>
-          <label class="grid gap-1 text-xs text-muted-foreground">
-            Заголовок решения
-            <Input
+          <label class="grid gap-1 text-xs text-muted-foreground"> {{ t('Заголовок решения') }} <Input
               v-model="form.title"
               maxlength="300"
-              placeholder="Например: Храним сессии в PostgreSQL вместо Redis"
+              :placeholder="t('Например: Храним сессии в PostgreSQL вместо Redis')"
               class="text-sm text-foreground"
               data-test="decision-title-input"
             />
           </label>
-          <label class="grid gap-1 text-xs text-muted-foreground">
-            Что решили
-            <Textarea
+          <label class="grid gap-1 text-xs text-muted-foreground"> {{ t('Что решили') }} <Textarea
               v-model="form.decision"
               rows="3"
               maxlength="10000"
-              placeholder="Конкретное техническое или продуктовое решение"
+              :placeholder="t('Конкретное техническое или продуктовое решение')"
               class="text-sm text-foreground"
               data-test="decision-body-input"
             />
           </label>
-          <label class="grid gap-1 text-xs text-muted-foreground">
-            Обоснование (почему выбрали этот вариант)
-            <Textarea
+          <label class="grid gap-1 text-xs text-muted-foreground"> {{ t('Обоснование (почему выбрали этот вариант)') }} <Textarea
               v-model="form.rationale"
               rows="3"
               maxlength="10000"
-              placeholder="Контекст, альтернативы, плюсы и ограничения"
+              :placeholder="t('Контекст, альтернативы, плюсы и ограничения')"
               class="text-sm text-foreground"
               data-test="decision-rationale-input"
             />
           </label>
           <div class="grid gap-3 sm:grid-cols-2">
             <div class="grid gap-1 text-xs text-muted-foreground">
-              <span>Релиз (необязательно)</span>
+              <span>{{ t('Релиз (необязательно)') }}</span>
               <DevSelect
                 v-model="form.releaseId"
                 :options="releaseOptions"
-                aria-label="Связанный релиз"
+                :aria-label="t('Связанный релиз')"
                 data-test="decision-release-select"
               />
             </div>
             <div class="grid gap-1 text-xs text-muted-foreground">
-              <span>Страница вики (необязательно)</span>
+              <span>{{ t('Страница вики (необязательно)') }}</span>
               <DevSelect
                 v-model="form.wikiPageId"
                 :options="wikiOptions"
-                aria-label="Связанная страница вики"
+                :aria-label="t('Связанная страница вики')"
                 data-test="decision-wiki-select"
               />
             </div>
           </div>
           <DialogFooter>
-            <Button type="button" variant="ghost" size="default" :disabled="saving" @click="formOpen = false">Отмена</Button>
+            <Button type="button" variant="ghost" size="default" :disabled="saving" @click="formOpen = false">{{ t('Отмена') }}</Button>
             <Button type="submit" variant="default" size="default" :disabled="saving || !form.title.trim()" data-test="decision-submit-btn">
-              {{ saving ? 'Сохраняем…' : (editingId == null ? 'Зафиксировать' : 'Сохранить') }}
+              {{ saving ? t('Сохраняем…') : (editingId == null ? t('Зафиксировать') : t('Сохранить')) }}
             </Button>
           </DialogFooter>
         </form>
@@ -630,43 +618,37 @@ async function submitImportWiki(): Promise<void> {
     <Dialog v-model:open="supersedeOpen">
       <DialogContent class="sm:max-w-lg">
         <DialogHeader>
-          <DialogTitle>Изменить статус ADR-{{ supersedeTarget?.number }}</DialogTitle>
+          <DialogTitle>{{ t('Изменить статус ADR-') }}{{ supersedeTarget?.number }}</DialogTitle>
         </DialogHeader>
         <div class="grid gap-3 text-sm">
           <p v-if="supersedeError" role="alert" class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger-fg">
             {{ supersedeError }}
           </p>
           <div class="grid gap-1 text-xs text-muted-foreground">
-            <span>Действие</span>
+            <span>{{ t('Действие') }}</span>
             <DevSelect
               v-model="supersedeMode"
               :options="SUPERSEDE_MODE_OPTIONS"
-              aria-label="Способ замены или отмены решения"
+              :aria-label="t('Способ замены или отмены решения')"
               data-test="decision-supersede-mode"
             />
           </div>
           <template v-if="supersedeMode === 'new'">
-            <label class="grid gap-1 text-xs text-muted-foreground">
-              Заголовок нового решения
-              <Input
+            <label class="grid gap-1 text-xs text-muted-foreground"> {{ t('Заголовок нового решения') }} <Input
                 v-model="supersedeNewTitle"
                 maxlength="300"
                 class="text-sm text-foreground"
                 data-test="decision-supersede-title"
               />
             </label>
-            <label class="grid gap-1 text-xs text-muted-foreground">
-              Новое решение
-              <Textarea
+            <label class="grid gap-1 text-xs text-muted-foreground"> {{ t('Новое решение') }} <Textarea
                 v-model="supersedeNewDecision"
                 rows="3"
                 class="text-sm text-foreground"
                 data-test="decision-supersede-body"
               />
             </label>
-            <label class="grid gap-1 text-xs text-muted-foreground">
-              Обоснование
-              <Textarea
+            <label class="grid gap-1 text-xs text-muted-foreground"> {{ t('Обоснование') }} <Textarea
                 v-model="supersedeNewRationale"
                 rows="2"
                 class="text-sm text-foreground"
@@ -674,22 +656,20 @@ async function submitImportWiki(): Promise<void> {
             </label>
           </template>
           <div v-else-if="supersedeMode === 'existing'" class="grid gap-1 text-xs text-muted-foreground">
-            <span>Заменяющее решение</span>
+            <span>{{ t('Заменяющее решение') }}</span>
             <DevSelect
               v-model="supersedeById"
               :options="supersedeExistingOptions"
-              aria-label="Выбор заменяющего решения"
+              :aria-label="t('Выбор заменяющего решения')"
               data-test="decision-supersede-existing"
             />
           </div>
-          <p v-else class="text-xs text-muted-foreground">
-            Решение останется в истории журнала со статусом «Отменено».
-          </p>
+          <p v-else class="text-xs text-muted-foreground"> {{ t('Решение останется в истории журнала со статусом «Отменено».') }} </p>
         </div>
         <DialogFooter>
-          <Button type="button" variant="ghost" size="default" :disabled="superseding" @click="supersedeOpen = false">Отмена</Button>
+          <Button type="button" variant="ghost" size="default" :disabled="superseding" @click="supersedeOpen = false">{{ t('Отмена') }}</Button>
           <Button type="button" variant="default" size="default" :disabled="superseding" data-test="decision-supersede-submit" @click="submitSupersede">
-            {{ superseding ? 'Сохраняем…' : 'Подтвердить' }}
+            {{ superseding ? t('Сохраняем…') : t('Подтвердить') }}
           </Button>
         </DialogFooter>
       </DialogContent>
@@ -699,22 +679,19 @@ async function submitImportWiki(): Promise<void> {
     <Dialog v-model:open="linkOpen">
       <DialogContent class="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Привязать задачи к ADR-{{ linkDecision?.number }}</DialogTitle>
+          <DialogTitle>{{ t('Привязать задачи к ADR-') }}{{ linkDecision?.number }}</DialogTitle>
         </DialogHeader>
         <div class="grid gap-3 text-sm">
-          <label class="grid gap-1 text-xs text-muted-foreground">
-            Поиск задачи
-            <Input
+          <label class="grid gap-1 text-xs text-muted-foreground"> {{ t('Поиск задачи') }} <Input
               v-model="linkQuery"
-              placeholder="Название или номер задачи…"
+              :placeholder="t('Название или номер задачи…')"
               class="text-sm text-foreground"
               data-test="decision-link-search"
               @input="onLinkInput"
             />
           </label>
           <div v-if="linkSearching" class="flex items-center gap-2 text-xs text-muted-foreground">
-            <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> Ищем задачи…
-          </div>
+            <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> {{ t('Ищем задачи…') }} </div>
           <ul v-else-if="linkHits.length" class="max-h-56 divide-y divide-border overflow-y-auto rounded-md border border-border">
             <li v-for="hit in linkHits" :key="hit.id" class="flex items-center gap-2 px-3 py-2 text-xs">
               <span class="min-w-0 flex-1 truncate">#{{ hit.id }} {{ hit.title }}</span>
@@ -725,12 +702,12 @@ async function submitImportWiki(): Promise<void> {
                 :disabled="linkingId === hit.id"
                 :data-test="`decision-link-pick-${hit.id}`"
                 @click="attachTask(hit.id)"
-              >Привязать</Button>
+              >{{ t('Привязать') }}</Button>
             </li>
           </ul>
         </div>
         <DialogFooter>
-          <Button type="button" variant="outline" size="default" @click="linkOpen = false">Готово</Button>
+          <Button type="button" variant="outline" size="default" @click="linkOpen = false">{{ t('Готово') }}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -739,27 +716,25 @@ async function submitImportWiki(): Promise<void> {
     <Dialog v-model:open="importOpen">
       <DialogContent class="sm:max-w-md">
         <DialogHeader>
-          <DialogTitle>Импорт решений из вики</DialogTitle>
+          <DialogTitle>{{ t('Импорт решений из вики') }}</DialogTitle>
         </DialogHeader>
         <div class="grid gap-3 text-sm">
-          <p class="text-xs text-muted-foreground">
-            Заголовки и абзацы выбранной страницы будут разобраны в отдельные записи ADR без потери текста и со ссылкой на исходную страницу.
-          </p>
+          <p class="text-xs text-muted-foreground"> {{ t('Заголовки и абзацы выбранной страницы будут разобраны в отдельные записи ADR без потери текста и со ссылкой на исходную страницу.') }} </p>
           <p v-if="importError" role="alert" class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger-fg">
             {{ importError }}
           </p>
           <div class="grid gap-1 text-xs text-muted-foreground">
-            <span>Страница вики</span>
+            <span>{{ t('Страница вики') }}</span>
             <DevSelect
               v-model="importWikiPageId"
               :options="wikiOptions"
-              aria-label="Страница вики для импорта"
+              :aria-label="t('Страница вики для импорта')"
               data-test="decision-import-wiki-select"
             />
           </div>
         </div>
         <DialogFooter>
-          <Button type="button" variant="ghost" size="default" :disabled="importing" @click="importOpen = false">Отмена</Button>
+          <Button type="button" variant="ghost" size="default" :disabled="importing" @click="importOpen = false">{{ t('Отмена') }}</Button>
           <Button
             type="button"
             variant="default"
@@ -768,7 +743,7 @@ async function submitImportWiki(): Promise<void> {
             data-test="decision-import-submit"
             @click="submitImportWiki"
           >
-            {{ importing ? 'Импортируем…' : 'Импортировать' }}
+            {{ importing ? t('Импортируем…') : t('Импортировать') }}
           </Button>
         </DialogFooter>
       </DialogContent>

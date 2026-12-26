@@ -4,6 +4,7 @@ import { api, type ImageComments, type RecordAttachment } from '../api';
 import { Button } from '@/components/ui/button';
 import { clamp, normalizedPoint, type Point } from './image-markup';
 import { ImageMarkupDialog, useImageMarkup } from './use-image-markup';
+import { t } from '@/i18n';
 
 const props = defineProps<{ recordId: number; attachment: RecordAttachment; url: string; blob: Blob; current: boolean }>();
 const emit = defineEmits<{ (e: 'revised'): void; (e: 'commented'): void }>();
@@ -21,7 +22,7 @@ async function load(): Promise<void> {
   try {
     data.value = await api.imageComments(props.recordId, props.attachment.id, version, controller.signal);
   } catch {
-    error.value = 'Не удалось загрузить комментарии к изображению.';
+    error.value = t('Не удалось загрузить комментарии к изображению.');
   }
 }
 onMounted(load);
@@ -61,7 +62,7 @@ async function submit(): Promise<void> {
     emit('commented');
     await load();
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось добавить комментарий';
+    error.value = e instanceof Error ? e.message : t('Не удалось добавить комментарий');
   } finally { busy.value = false; }
 }
 
@@ -76,7 +77,7 @@ async function edit(): Promise<void> {
     await api.uploadAttachmentVersion(props.recordId, props.attachment.id, version, output, controller.signal);
     if (!controller.signal.aborted) emit('revised');
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось обновить снимок';
+    error.value = e instanceof Error ? e.message : t('Не удалось обновить снимок');
   } finally { busy.value = false; }
 }
 </script>
@@ -85,16 +86,12 @@ async function edit(): Promise<void> {
   <div class="space-y-2">
     <ImageMarkupDialog v-if="markup" v-bind="markup" @finish="finishMarkup" />
     <div class="flex flex-wrap gap-2">
-      <Button v-if="current && attachment.canRevise" type="button" size="sm" variant="outline" :disabled="busy || !!selection" @click="edit">
-        Пометки и скрытие данных
-      </Button>
+      <Button v-if="current && attachment.canRevise" type="button" size="sm" variant="outline" :disabled="busy || !!selection" @click="edit"> {{ t('Пометки и скрытие данных') }} </Button>
       <Button v-if="data?.canComment && !selection" type="button" size="sm" variant="outline" :disabled="busy"
-        @click="selection = { x: 0.5, y: 0.5 }">Комментарий в точке</Button>
+        @click="selection = { x: 0.5, y: 0.5 }">{{ t('Комментарий в точке') }}</Button>
     </div>
-    <p v-if="current && attachment.canRevise" class="text-xs text-muted-foreground">
-      Пометки сохраняются новой версией. Оригинал останется в истории.
-    </p>
-    <p v-if="selection" class="text-sm">Укажите точку на снимке мышью или стрелками клавиатуры.</p>
+    <p v-if="current && attachment.canRevise" class="text-xs text-muted-foreground"> {{ t('Пометки сохраняются новой версией. Оригинал останется в истории.') }} </p>
+    <p v-if="selection" class="text-sm">{{ t('Укажите точку на снимке мышью или стрелками клавиатуры.') }}</p>
     <div class="relative mx-auto w-fit max-w-full">
       <img :src="url" :alt="attachment.filename" class="block max-h-[50dvh] max-w-full" />
       <Button
@@ -103,7 +100,7 @@ async function edit(): Promise<void> {
         variant="ghost"
         size="default"
         class="absolute inset-0 h-auto w-auto cursor-crosshair rounded-none border-0 p-0 hover:bg-transparent active:bg-transparent motion-safe:active:translate-y-0"
-        :aria-label="`Точка X ${Math.round(selection.x * 100)}%, Y ${Math.round(selection.y * 100)}%`"
+        :aria-label="t('Точка X {v0}%, Y {v1}%', { v0: Math.round(selection.x * 100), v1: Math.round(selection.y * 100) })"
         @click="place"
         @keydown="move"
       >
@@ -120,19 +117,19 @@ async function edit(): Promise<void> {
           class="absolute size-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white text-xs text-white shadow motion-safe:active:-translate-y-1/2"
           :class="selectedId === comment.id ? 'bg-destructive hover:bg-destructive' : 'bg-blue-700 hover:bg-blue-700'"
           :style="style(comment.point)"
-          :aria-label="`Комментарий ${index + 1} — ${comment.text}`"
+          :aria-label="t('Комментарий {v0} — {v1}', { v0: index + 1, v1: comment.text })"
           :title="comment.text"
           @click="selectedId = comment.id"
         >{{ index + 1 }}</Button>
       </template>
     </div>
     <form v-if="selection" class="space-y-2" @submit.prevent="submit">
-      <textarea v-model="message" rows="2" maxlength="20000" aria-label="Комментарий к точке" placeholder="Комментарий к точке"
+      <textarea v-model="message" rows="2" maxlength="20000" :aria-label="t('Комментарий к точке')" :placeholder="t('Комментарий к точке')"
         class="w-full rounded border bg-background p-2 text-sm" :disabled="busy"></textarea>
-      <p class="text-xs text-muted-foreground">{{ data?.internal ? 'Внутренний комментарий в ленте задачи.' : 'Комментарий появится в ленте задачи.' }}</p>
+      <p class="text-xs text-muted-foreground">{{ data?.internal ? t('Внутренний комментарий в ленте задачи.') : t('Комментарий появится в ленте задачи.') }}</p>
       <div class="flex flex-wrap gap-2">
-        <Button type="submit" variant="default" size="sm" :disabled="busy || !message.trim()">Отправить</Button>
-        <Button type="button" variant="outline" size="sm" :disabled="busy" @click="selection = null; message = ''">Отмена</Button>
+        <Button type="submit" variant="default" size="sm" :disabled="busy || !message.trim()">{{ t('Отправить') }}</Button>
+        <Button type="button" variant="outline" size="sm" :disabled="busy" @click="selection = null; message = ''">{{ t('Отмена') }}</Button>
       </div>
     </form>
     <p v-if="error" role="alert" class="text-sm text-destructive">{{ error }}</p>
@@ -147,7 +144,7 @@ async function edit(): Promise<void> {
       :class="{ 'border-primary': selectedId === comment.id }"
       @click="selectedId = comment.id"
     >
-      <strong>{{ index + 1 }} · {{ comment.author || 'Автор' }}{{ comment.isHidden ? ' · Внутренний' : '' }}</strong>
+      <strong>{{ index + 1 }} · {{ comment.author || t('Автор') }}{{ comment.isHidden ? t(' · Внутренний') : '' }}</strong>
       {{ comment.text }}
     </Button>
   </div>

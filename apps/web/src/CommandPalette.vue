@@ -20,6 +20,7 @@ import { api, type EventHit, type SearchHit, type WikiHit } from './api';
 import { recent, type RecentItem } from './recent';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
+import { t as tr, intlLocale } from '@/i18n';
 
 interface TypeLite {
   key: string;
@@ -45,22 +46,22 @@ export type PaletteSpecial =
   | 'about';
 
 const SPECIAL_SECTIONS: readonly { key: PaletteSpecial; label: string; keywords?: string }[] = [
-  { key: 'overview', label: 'Обзор' },
-  { key: 'chronicle', label: 'Хроника' },
-  { key: 'calendar', label: 'Календарь' },
-  { key: 'documents', label: 'Документы', keywords: 'документооборот' },
-  { key: 'mail', label: 'Почта' },
-  { key: 'channels', label: 'Каналы' },
-  { key: 'knowledge', label: 'База знаний', keywords: 'вики' },
-  { key: 'dev', label: 'Разработка' },
-  { key: 'reports', label: 'Отчёты' },
-  { key: 'finance', label: 'Финансы' },
-  { key: 'assistant', label: 'ИИ-ассистент', keywords: 'ассистент ии ai чат' },
-  { key: 'admin', label: 'Администрирование', keywords: 'админ пользователи доступы' },
-  { key: 'settings', label: 'Настройки', keywords: 'настройка' },
-  { key: 'trash', label: 'Корзина', keywords: 'удалённые' },
-  { key: 'help', label: 'Справка', keywords: 'помощь инструкция документация руководство f1 горячие клавиши как сделать' },
-  { key: 'about', label: 'О системе', keywords: 'о программе версия' },
+  { key: 'overview', label: tr('Обзор') },
+  { key: 'chronicle', label: tr('Хроника') },
+  { key: 'calendar', label: tr('Календарь') },
+  { key: 'documents', label: tr('Документы'), keywords: tr('документооборот') },
+  { key: 'mail', label: tr('Почта') },
+  { key: 'channels', label: tr('Каналы') },
+  { key: 'knowledge', label: tr('База знаний'), keywords: tr('вики') },
+  { key: 'dev', label: tr('Разработка') },
+  { key: 'reports', label: tr('Отчёты') },
+  { key: 'finance', label: tr('Финансы') },
+  { key: 'assistant', label: tr('ИИ-ассистент'), keywords: tr('ассистент ии ai чат') },
+  { key: 'admin', label: tr('Администрирование'), keywords: tr('админ пользователи доступы') },
+  { key: 'settings', label: tr('Настройки'), keywords: tr('настройка') },
+  { key: 'trash', label: tr('Корзина'), keywords: tr('удалённые') },
+  { key: 'help', label: tr('Справка'), keywords: tr('помощь инструкция документация руководство f1 горячие клавиши как сделать') },
+  { key: 'about', label: tr('О системе'), keywords: tr('о программе версия') },
 ];
 
 const DEFAULT_FALLBACK_SPECIALS: ReadonlySet<PaletteSpecial> = new Set(['channels', 'settings', 'trash', 'help', 'about']);
@@ -167,7 +168,7 @@ async function runSearch(q: string): Promise<void> {
       eventHits.value = [];
       total.value = 0;
       page.value = 1;
-      searchError.value = e instanceof Error ? e.message : 'Поиск не ответил';
+      searchError.value = e instanceof Error ? e.message : tr('Поиск не ответил');
     }
   } finally {
     if (seq === searchSeq) loading.value = false;
@@ -225,8 +226,8 @@ const sectionItems = computed<SectionItem[]>(() => {
   const all: SectionItem[] = [
     ...props.types.map((t) => ({
       id: `type:${t.key}`,
-      label: `Перейти → ${t.name}`,
-      searchText: `перейти ${t.name}`.toLowerCase(),
+      label: tr('Перейти → {v0}', { v0: t.name }),
+      searchText: tr('перейти {v0}', { v0: t.name }).toLowerCase(),
       run: () => emit('go-type', t.key),
     })),
     ...specials,
@@ -297,9 +298,9 @@ function indexOfSection(sectionOrdinal: number): number {
 function eventWhen(hit: EventHit): string {
   const d = new Date(hit.startAt);
   if (Number.isNaN(d.getTime())) return '';
-  const day = d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' });
+  const day = d.toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric' });
   if (hit.allDay) return day;
-  return `${day}, ${d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}`;
+  return `${day}, ${d.toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' })}`;
 }
 
 function reportBug(): void {
@@ -363,8 +364,8 @@ function sectionGlass(id: string): GlassIconName {
 
 // --- подпись бейджа контекста: ПОЧЕМУ запись нашлась (сквозной поиск) ---
 function matchedLabel(matchedIn: SearchHit['matchedIn']): string | null {
-  if (matchedIn === 'fields') return 'в полях';
-  if (matchedIn === 'feed') return 'в ленте';
+  if (matchedIn === 'fields') return tr('в полях');
+  if (matchedIn === 'feed') return tr('в ленте');
   return null;
 }
 
@@ -430,8 +431,8 @@ watch(
         @keydown="onKeydown"
       >
         <div aria-hidden="true" class="cmdk-brand-edge h-[2px] w-full" />
-        <DialogTitle class="sr-only">Командная палитра</DialogTitle>
-        <DialogDescription class="sr-only">Поиск записей и быстрая навигация по разделам</DialogDescription>
+        <DialogTitle class="sr-only">{{ tr('Командная палитра') }}</DialogTitle>
+        <DialogDescription class="sr-only">{{ tr('Поиск записей и быстрая навигация по разделам') }}</DialogDescription>
 
         <!-- поле ввода -->
         <div class="flex items-center gap-3 border-b border-border/80 px-4">
@@ -440,7 +441,7 @@ watch(
             ref="inputRef"
             v-model="query"
             type="text"
-            placeholder="Поиск по задачам, сделкам, контактам, полям и комментариям…"
+            :placeholder="tr('Поиск по задачам, сделкам, контактам, полям и комментариям…')"
             autocomplete="off"
             spellcheck="false"
             class="h-12 w-full border-0 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
@@ -454,9 +455,7 @@ watch(
         <div class="max-h-[60vh] overflow-y-auto p-1.5">
           <!-- группа: Недавние (только при пустом запросе, первой) -->
           <template v-if="recentItems.length">
-            <div class="px-2.5 pb-1 pt-1.5 text-xs font-medium text-muted-foreground">
-              Недавние
-            </div>
+            <div class="px-2.5 pb-1 pt-1.5 text-xs font-medium text-muted-foreground"> {{ tr('Недавние') }} </div>
             <Button
               v-for="(item, i) in recentItems"
               :key="`recent-${item.id}`"
@@ -472,7 +471,7 @@ watch(
               @mousemove="activeIndex = indexOfRecent(i)"
             >
               <GlassIcon :name="item.kind === 'wiki' ? 'wiki' : 'history'" :size="19" />
-              <span class="min-w-0 flex-1 truncate font-medium">{{ item.title || '(без названия)' }}</span>
+              <span class="min-w-0 flex-1 truncate font-medium">{{ item.title || tr('(без названия)') }}</span>
               <span v-if="item.typeName" class="shrink-0 text-xs text-muted-foreground">{{ item.typeName }}</span>
             </Button>
           </template>
@@ -504,7 +503,7 @@ watch(
                 <span class="font-medium">{{ entry.hit.title }}</span>
                 <!-- Пробел в тексте, а не только отступ: иначе при копировании и для экранного диктора «Название№ 120/26» (GitLab #132). -->
                 <template v-if="entry.hit.detail">{{ ' ' }}<span class="ml-0.5 text-xs text-muted-foreground">{{ entry.hit.detail }}</span></template>
-                <span v-if="entry.hit.deleteRequested" class="ml-1.5 rounded bg-destructive/10 px-1 text-[11px] text-destructive">на удалении</span>
+                <span v-if="entry.hit.deleteRequested" class="ml-1.5 rounded bg-destructive/10 px-1 text-[11px] text-destructive">{{ tr('на удалении') }}</span>
               </span>
               <span class="shrink-0 text-xs tabular-nums text-muted-foreground">#{{ entry.hit.id }}</span>
               <span class="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -535,7 +534,7 @@ watch(
             :disabled="loadingMore"
             class="w-full justify-center text-xs font-medium text-muted-foreground hover:bg-accent/60"
             @click="loadMoreHits"
-          >{{ loadingMore ? 'Загрузка…' : `Показать ещё (${total - hits.length})` }}</Button>
+          >{{ loadingMore ? tr('Загрузка…') : tr('Показать ещё ({v0})', { v0: total - hits.length }) }}</Button>
 
           <!-- группа: База знаний · Компания -->
           <template v-if="companyWikiHits.length">
@@ -544,7 +543,7 @@ watch(
               data-test="palette-kb-company-heading"
             >
               <GlassIcon name="wiki" :size="15" />
-              <span>База знаний · Компания</span>
+              <span>{{ tr('База знаний · Компания') }}</span>
             </div>
             <Button
               v-for="(hit, i) in companyWikiHits"
@@ -563,14 +562,14 @@ watch(
               <GlassIcon name="wiki" :size="19" class="mt-0.5" />
               <span class="min-w-0 flex-1">
                 <span class="block truncate font-medium">
-                  <Folder v-if="hit.kind === 'folder'" class="mr-1 inline size-3.5 align-[-2px] text-muted-foreground" aria-label="Папка" />{{ hit.title }}
+                  <Folder v-if="hit.kind === 'folder'" class="mr-1 inline size-3.5 align-[-2px] text-muted-foreground" :aria-label="tr('Папка')" />{{ hit.title }}
                 </span>
                 <span v-if="hit.snippet" class="block truncate text-xs text-muted-foreground">{{ hit.snippet }}</span>
               </span>
               <span
                 v-if="hit.matchedIn === 'text'"
                 class="shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
-              >в тексте</span>
+              >{{ tr('в тексте') }}</span>
             </Button>
           </template>
 
@@ -581,7 +580,7 @@ watch(
               data-test="palette-kb-helpdesk-heading"
             >
               <GlassIcon name="wiki" :size="15" />
-              <span>База знаний · Поддержка</span>
+              <span>{{ tr('База знаний · Поддержка') }}</span>
             </div>
             <Button
               v-for="(hit, i) in helpdeskWikiHits"
@@ -600,14 +599,14 @@ watch(
               <GlassIcon name="wiki" :size="19" class="mt-0.5" />
               <span class="min-w-0 flex-1">
                 <span class="block truncate font-medium">
-                  <Folder v-if="hit.kind === 'folder'" class="mr-1 inline size-3.5 align-[-2px] text-muted-foreground" aria-label="Папка" />{{ hit.title }}
+                  <Folder v-if="hit.kind === 'folder'" class="mr-1 inline size-3.5 align-[-2px] text-muted-foreground" :aria-label="tr('Папка')" />{{ hit.title }}
                 </span>
                 <span v-if="hit.snippet" class="block truncate text-xs text-muted-foreground">{{ hit.snippet }}</span>
               </span>
               <span
                 v-if="hit.matchedIn === 'text'"
                 class="shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
-              >в тексте</span>
+              >{{ tr('в тексте') }}</span>
             </Button>
           </template>
 
@@ -617,7 +616,7 @@ watch(
               class="flex items-center gap-1.5 px-2.5 pb-1 pt-2 text-xs font-medium text-muted-foreground"
             >
               <GlassIcon name="calendar" :size="15" />
-              <span>Календарь</span>
+              <span>{{ tr('Календарь') }}</span>
             </div>
             <Button
               v-for="(hit, i) in eventHits"
@@ -641,9 +640,7 @@ watch(
 
           <!-- группа: Разделы -->
           <template v-if="sectionItems.length">
-            <div class="px-2.5 pb-1 pt-2 text-xs font-medium text-muted-foreground">
-              Разделы
-            </div>
+            <div class="px-2.5 pb-1 pt-2 text-xs font-medium text-muted-foreground"> {{ tr('Разделы') }} </div>
             <Button
               v-for="(item, i) in sectionItems"
               :key="`section-${item.id}`"
@@ -668,41 +665,36 @@ watch(
           <div
             v-if="loading"
             class="px-3 py-6 text-center text-sm text-muted-foreground"
-          >Поиск…</div>
+          >{{ tr('Поиск…') }}</div>
           <div
             v-else-if="searchError"
             class="px-3 py-6 text-center text-sm text-destructive"
-          >Поиск не ответил: {{ searchError }}. Повторите запрос.</div>
+          >{{ tr('Поиск не ответил:') }} {{ searchError }}{{ tr('. Повторите запрос.') }}</div>
           <div
             v-else-if="query.trim() && !flatItems.length"
             class="px-3 py-6 text-center text-sm text-muted-foreground"
-          >Ничего не найдено</div>
+          >{{ tr('Ничего не найдено') }}</div>
         </div>
 
         <!-- подсказка по клавишам -->
         <div class="flex items-center gap-4 border-t border-border/80 bg-muted/35 px-4 py-2 text-[11px] text-muted-foreground">
           <span class="flex items-center gap-1">
             <kbd class="rounded border border-border bg-surface-card px-1 py-0.5 text-[10px]">↑</kbd>
-            <kbd class="rounded border border-border bg-surface-card px-1 py-0.5 text-[10px]">↓</kbd>
-            навигация
-          </span>
+            <kbd class="rounded border border-border bg-surface-card px-1 py-0.5 text-[10px]">↓</kbd> {{ tr('навигация') }} </span>
           <span class="flex items-center gap-1">
             <kbd class="inline-flex items-center rounded border border-border bg-surface-card px-1 py-0.5">
               <CornerDownLeft class="size-3" />
-            </kbd>
-            выбрать
-          </span>
+            </kbd> {{ tr('выбрать') }} </span>
           <span class="flex-1"></span>
           <Button
             type="button"
             variant="ghost"
             size="xs"
             class="h-6 gap-1 rounded-md px-2 text-[11px] font-normal text-muted-foreground hover:bg-accent hover:text-foreground"
-            title="Сообщить о проблеме: снимок экрана сделаем вместе с результатами поиска"
+            :title="tr('Сообщить о проблеме: снимок экрана сделаем вместе с результатами поиска')"
             @click="reportBug"
           >
-            <GlassIcon name="bug" :size="16" /> Сообщить о проблеме
-          </Button>
+            <GlassIcon name="bug" :size="16" /> {{ tr('Сообщить о проблеме') }} </Button>
         </div>
       </DialogContent>
     </DialogPortal>

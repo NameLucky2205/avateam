@@ -9,6 +9,7 @@ import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
+import { t } from '@/i18n';
 
 const props = withDefaults(defineProps<{
   spaces?: KbSpaceInfo[];
@@ -36,7 +37,7 @@ const effectiveSpaces = computed<KbSpaceInfo[]>(() => {
   if (props.spaces.length > 0) return props.spaces;
   if (props.access) {
     return [
-      { key: 'helpdesk', label: 'Поддержка', canRead: props.access.canRead, canManage: props.access.canManage },
+      { key: 'helpdesk', label: t('Поддержка'), canRead: props.access.canRead, canManage: props.access.canManage },
     ];
   }
   return [];
@@ -46,7 +47,7 @@ const readableSpaces = computed<KbSpaceInfo[]>(() => effectiveSpaces.value.filte
 const spaceOptions = computed<Array<SegmentedOption<KbSpace>>>(() =>
   readableSpaces.value.map((s) => ({
     value: s.key,
-    label: s.label,
+    label: t(s.label),
     testId: `kb-space-${s.key}`,
   })),
 );
@@ -167,7 +168,7 @@ async function saveAccess(): Promise<void> {
     emit('access-changed', access);
     saved.value = true;
   } catch (e) {
-    saveError.value = e instanceof Error ? e.message : 'Не удалось сохранить доступ';
+    saveError.value = e instanceof Error ? e.message : t('Не удалось сохранить доступ');
   } finally {
     saving.value = false;
   }
@@ -179,8 +180,7 @@ async function saveAccess(): Promise<void> {
     <div class="flex shrink-0 flex-wrap items-center justify-between gap-2">
       <div class="flex flex-wrap items-center gap-2">
         <Button v-if="canReturnToTickets" type="button" variant="outline" size="sm" @click="emit('open-tickets')">
-          <ArrowLeft class="size-4" aria-hidden="true" /> К обращениям
-        </Button>
+          <ArrowLeft class="size-4" aria-hidden="true" /> {{ t('К обращениям') }} </Button>
 
         <SegmentedControl
           v-if="spaceOptions.length > 0"
@@ -188,21 +188,19 @@ async function saveAccess(): Promise<void> {
           :options="spaceOptions"
           mode="tab"
           size="sm"
-          aria-label="Пространства базы знаний"
+          :aria-label="t('Пространства базы знаний')"
           data-test="kb-space-switcher"
           @update:model-value="selectSpace"
         />
       </div>
 
       <details v-if="activeSpace === 'helpdesk' && access?.canManage" class="group relative ml-auto">
-        <summary class="flex h-8 cursor-pointer items-center gap-2 rounded-md border border-border px-3 text-sm hover:bg-muted focus-visible:outline focus-visible:outline-ring">
-          Доступ к базе знаний
-          <ChevronDown class="size-4 group-open:-rotate-180" aria-hidden="true" />
+        <summary class="flex h-8 cursor-pointer items-center gap-2 rounded-md border border-border px-3 text-sm hover:bg-muted focus-visible:outline focus-visible:outline-ring"> {{ t('Доступ к базе знаний') }} <ChevronDown class="size-4 group-open:-rotate-180" aria-hidden="true" />
         </summary>
         <form class="absolute right-0 z-20 mt-1 w-72 max-w-[calc(100vw-2rem)] space-y-3 rounded-lg border border-border bg-popover p-3 shadow-md" @submit.prevent="saveAccess">
           <fieldset :disabled="saving" class="space-y-2">
-            <legend class="text-sm font-medium">Команды с доступом</legend>
-            <p class="text-xs text-muted-foreground">Без выбранных команд база доступна только администраторам.</p>
+            <legend class="text-sm font-medium">{{ t('Команды с доступом') }}</legend>
+            <p class="text-xs text-muted-foreground">{{ t('Без выбранных команд база доступна только администраторам.') }}</p>
             <div v-if="teams.length" class="max-h-40 space-y-1.5 overflow-y-auto">
               <label v-for="team in teams" :key="team.id" class="flex min-h-7 cursor-pointer items-center gap-2 text-sm select-none">
                 <Checkbox
@@ -212,11 +210,11 @@ async function saveAccess(): Promise<void> {
                 <span>{{ team.name }}</span>
               </label>
             </div>
-            <p v-else class="text-xs text-muted-foreground">Нет доступных команд.</p>
+            <p v-else class="text-xs text-muted-foreground">{{ t('Нет доступных команд.') }}</p>
           </fieldset>
           <p v-if="saveError" role="alert" class="text-xs text-destructive">{{ saveError }}</p>
-          <p v-if="saved" role="status" class="text-xs text-muted-foreground">Доступ сохранён</p>
-          <Button type="submit" variant="default" size="sm" :disabled="saving || !changed">{{ saving ? 'Сохраняем…' : 'Сохранить доступ' }}</Button>
+          <p v-if="saved" role="status" class="text-xs text-muted-foreground">{{ t('Доступ сохранён') }}</p>
+          <Button type="submit" variant="default" size="sm" :disabled="saving || !changed">{{ saving ? t('Сохраняем…') : t('Сохранить доступ') }}</Button>
         </form>
       </details>
     </div>
@@ -233,18 +231,17 @@ async function saveAccess(): Promise<void> {
       @article-navigated="onArticleNavigated"
     />
     <div v-else class="space-y-2 rounded-lg border border-border p-4">
-      <h1 class="text-lg font-semibold">База знаний</h1>
+      <h1 class="text-lg font-semibold">{{ t('База знаний') }}</h1>
       <template v-if="accessError">
-        <Banner tone="danger">
-          Не удалось проверить доступ. {{ accessError }}
+        <Banner tone="danger"> {{ t('Не удалось проверить доступ.') }} {{ accessError }}
           <template #actions>
-            <Button type="button" variant="destructive-soft" size="xs" @click="emit('retry-access')">Повторить</Button>
+            <Button type="button" variant="destructive-soft" size="xs" @click="emit('retry-access')">{{ t('Повторить') }}</Button>
           </template>
         </Banner>
       </template>
       <template v-else-if="effectiveSpaces.length > 0 || access">
         <p class="text-sm text-muted-foreground">
-          {{ activeSpace === 'helpdesk' ? 'У вас нет доступа к пространству «Поддержка». Обратитесь к администратору.' : 'У вас нет доступа к базе знаний. Обратитесь к администратору.' }}
+          {{ activeSpace === 'helpdesk' ? t('У вас нет доступа к пространству «Поддержка». Обратитесь к администратору.') : t('У вас нет доступа к базе знаний. Обратитесь к администратору.') }}
         </p>
         <div class="flex flex-wrap gap-2">
           <Button
@@ -253,13 +250,12 @@ async function saveAccess(): Promise<void> {
             variant="default"
             size="sm"
             @click="selectSpace(readableSpaces[0]!.key)"
-          >
-            Открыть «{{ readableSpaces[0]!.label }}»
+          > {{ t('Открыть «') }}{{ readableSpaces[0]!.label }}»
           </Button>
-          <Button type="button" variant="outline" size="sm" @click="emit('retry-access')">Проверить доступ</Button>
+          <Button type="button" variant="outline" size="sm" @click="emit('retry-access')">{{ t('Проверить доступ') }}</Button>
         </div>
       </template>
-      <p v-else role="status" class="text-sm text-muted-foreground">Проверяем доступ…</p>
+      <p v-else role="status" class="text-sm text-muted-foreground">{{ t('Проверяем доступ…') }}</p>
     </div>
   </div>
 </template>

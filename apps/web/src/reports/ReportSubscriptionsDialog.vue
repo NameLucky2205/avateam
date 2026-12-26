@@ -13,6 +13,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { Loader2, AlertTriangle, Trash2, Mail, Play, Pause } from '@/components/icons';
+import { intlLocale, t } from '@/i18n';
 
 // Рассылка отчёта: список подписок этого отчёта и форма новой.
 // Считает и шлёт воркер (report-subscriptions.ts) — здесь только управление.
@@ -40,7 +41,7 @@ async function load(): Promise<void> {
   try {
     all.value = await api.reportSubscriptions();
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось загрузить рассылки';
+    error.value = e instanceof Error ? e.message : t('Не удалось загрузить рассылки');
   } finally {
     loading.value = false;
   }
@@ -58,7 +59,7 @@ async function create(): Promise<void> {
   const reportId = props.report?.id;
   if (reportId == null) return;
   if (to.length === 0) {
-    error.value = 'Укажите хотя бы один адрес.';
+    error.value = t('Укажите хотя бы один адрес.');
     return;
   }
   creating.value = true;
@@ -70,7 +71,7 @@ async function create(): Promise<void> {
     recipients.value = '';
     await load();
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось создать рассылку';
+    error.value = e instanceof Error ? e.message : t('Не удалось создать рассылку');
   } finally {
     creating.value = false;
   }
@@ -82,39 +83,38 @@ async function toggle(s: ReportSubscription): Promise<void> {
     await api.setReportSubscriptionActive(s.id, !s.isActive);
     await load();
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось изменить рассылку';
+    error.value = e instanceof Error ? e.message : t('Не удалось изменить рассылку');
   } finally {
     busyId.value = null;
   }
 }
 
 async function remove(s: ReportSubscription): Promise<void> {
-  if (!(await confirmAction(`Удалить рассылку на ${s.recipients.join(', ')}?`, {'effect': 'Автоматическая рассылка отчёта прекратится.', 'scope': 'Выбранная подписка; уже отправленные письма останутся у получателей.', 'undo': 'Подписку можно создать заново.'}))) return;
+  if (!(await confirmAction(t('Удалить рассылку на {v0}?', { v0: s.recipients.join(', ') }), {'effect': t('Автоматическая рассылка отчёта прекратится.'), 'scope': t('Выбранная подписка; уже отправленные письма останутся у получателей.'), 'undo': t('Подписку можно создать заново.')}))) return;
   busyId.value = s.id;
   try {
     await api.deleteReportSubscription(s.id);
     await load();
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось удалить рассылку';
+    error.value = e instanceof Error ? e.message : t('Не удалось удалить рассылку');
   } finally {
     busyId.value = null;
   }
 }
 
 const FREQ_LABEL: Record<SubscriptionFreq, string> = {
-  daily: 'дн.', weekly: 'нед.', monthly: 'мес.',
+  daily: t('дн.'), weekly: t('нед.'), monthly: t('мес.'),
 };
 function scheduleLabel(s: ReportSubscription): string {
-  return `раз в ${s.schedule.interval} ${FREQ_LABEL[s.schedule.freq]}`;
+  return t('раз в {v0} {v1}', { v0: s.schedule.interval, v1: FREQ_LABEL[s.schedule.freq] });
 }
 
-const DATE_TIME = new Intl.DateTimeFormat('ru-RU', {
-  day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
-});
 function when(iso: string | null): string {
   if (!iso) return '—';
   const d = new Date(iso);
-  return Number.isNaN(d.getTime()) ? '—' : DATE_TIME.format(d);
+  return Number.isNaN(d.getTime()) ? '—' : d.toLocaleString(intlLocale(), {
+    day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit',
+  });
 }
 </script>
 
@@ -122,10 +122,9 @@ function when(iso: string | null): string {
   <Dialog :open="open" @update:open="(v) => emit('update:open', v)">
     <DialogContent class="sm:max-w-lg">
       <DialogHeader>
-        <DialogTitle>Рассылка отчёта</DialogTitle>
+        <DialogTitle>{{ t('Рассылка отчёта') }}</DialogTitle>
         <DialogDescription>
-          {{ report?.name || '—' }} — письмо с таблицей уходит получателям по расписанию.
-        </DialogDescription>
+          {{ report?.name || '—' }} {{ t('— письмо с таблицей уходит получателям по расписанию.') }} </DialogDescription>
       </DialogHeader>
 
       <div
@@ -137,9 +136,7 @@ function when(iso: string | null): string {
       </div>
 
       <div v-if="loading" class="grid place-items-center py-8 text-sm text-muted-foreground">
-        <Loader2 class="mb-2 size-5 animate-spin text-primary" />
-        Загружаем…
-      </div>
+        <Loader2 class="mb-2 size-5 animate-spin text-primary" /> {{ t('Загружаем…') }} </div>
 
       <ul v-else-if="mine.length" class="min-w-0 space-y-1.5">
         <li
@@ -160,8 +157,8 @@ function when(iso: string | null): string {
               size="icon-xs"
               class="shrink-0 text-muted-foreground hover:text-foreground"
               :disabled="busyId === s.id"
-              :title="s.isActive ? 'Приостановить' : 'Возобновить'"
-              :aria-label="s.isActive ? 'Приостановить' : 'Возобновить'"
+              :title="s.isActive ? t('Приостановить') : t('Возобновить')"
+              :aria-label="s.isActive ? t('Приостановить') : t('Возобновить')"
               @click="toggle(s)"
             >
               <Pause v-if="s.isActive" class="size-3.5" />
@@ -173,30 +170,26 @@ function when(iso: string | null): string {
               size="icon-xs"
               class="shrink-0 text-muted-foreground hover:text-destructive"
               :disabled="busyId === s.id"
-              title="Удалить рассылку"
-              aria-label="Удалить рассылку"
+              :title="t('Удалить рассылку')"
+              :aria-label="t('Удалить рассылку')"
               @click="remove(s)"
             >
               <Trash2 class="size-3.5" />
             </Button>
           </div>
-          <p class="mt-1 pl-6 text-[11px] text-muted-foreground">
-            следующая {{ when(s.nextRunAt) }} · последняя {{ when(s.lastRunAt) }}
+          <p class="mt-1 pl-6 text-[11px] text-muted-foreground"> {{ t('следующая') }} {{ when(s.nextRunAt) }} {{ t('· последняя') }} {{ when(s.lastRunAt) }}
           </p>
           <!-- Ошибку показываем явно: без неё рассылка молча не работает, и
                человек узнаёт об этом только по отсутствию письма. -->
-          <p v-if="s.lastError" class="mt-0.5 pl-6 text-[11px] leading-snug text-destructive">
-            последняя отправка не удалась: {{ s.lastError }}
+          <p v-if="s.lastError" class="mt-0.5 pl-6 text-[11px] leading-snug text-destructive"> {{ t('последняя отправка не удалась:') }} {{ s.lastError }}
           </p>
         </li>
       </ul>
 
-      <p v-else class="py-2 text-sm text-muted-foreground">
-        Рассылок пока нет. Добавьте адрес и период — отчёт начнёт приходить сам.
-      </p>
+      <p v-else class="py-2 text-sm text-muted-foreground"> {{ t('Рассылок пока нет. Добавьте адрес и период — отчёт начнёт приходить сам.') }} </p>
 
       <div class="min-w-0 space-y-2 border-t border-border pt-3">
-        <Label for="sub-to" class="text-xs font-medium text-muted-foreground">Кому</Label>
+        <Label for="sub-to" class="text-xs font-medium text-muted-foreground">{{ t('Кому') }}</Label>
         <Input
           id="sub-to"
           v-model="recipients"
@@ -204,30 +197,25 @@ function when(iso: string | null): string {
         />
         <div class="flex min-w-0 flex-wrap items-end gap-2">
           <div class="w-24 space-y-1">
-            <Label for="sub-int" class="text-xs font-medium text-muted-foreground">Раз в</Label>
+            <Label for="sub-int" class="text-xs font-medium text-muted-foreground">{{ t('Раз в') }}</Label>
             <Input id="sub-int" v-model.number="interval" type="number" min="1" max="52" />
           </div>
           <div class="min-w-[8rem] flex-1 space-y-1">
-            <Label class="text-xs font-medium text-muted-foreground">Период</Label>
+            <Label class="text-xs font-medium text-muted-foreground">{{ t('Период') }}</Label>
             <Select v-model="freq">
               <SelectTrigger class="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem value="daily">дней</SelectItem>
-                <SelectItem value="weekly">недель</SelectItem>
-                <SelectItem value="monthly">месяцев</SelectItem>
+                <SelectItem value="daily">{{ t('дней') }}</SelectItem>
+                <SelectItem value="weekly">{{ t('недель') }}</SelectItem>
+                <SelectItem value="monthly">{{ t('месяцев') }}</SelectItem>
               </SelectContent>
             </Select>
           </div>
           <Button :disabled="creating" @click="create">
             <Loader2 v-if="creating" class="size-4 animate-spin" />
-            <Mail v-else class="size-4" />
-            Добавить
-          </Button>
+            <Mail v-else class="size-4" /> {{ t('Добавить') }} </Button>
         </div>
-        <p class="text-[11px] leading-snug text-muted-foreground">
-          Первое письмо уйдёт через один период. Отчёт считается правами того, кто
-          создал рассылку — получатели увидят те же записи, что и он.
-        </p>
+        <p class="text-[11px] leading-snug text-muted-foreground"> {{ t('Первое письмо уйдёт через один период. Отчёт считается правами того, кто создал рассылку — получатели увидят те же записи, что и он.') }} </p>
       </div>
     </DialogContent>
   </Dialog>

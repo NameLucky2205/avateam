@@ -1,5 +1,6 @@
 import { onUnmounted, ref, watch } from 'vue';
 import { recordPresenceApi, type RecordVisit } from './record-presence-api';
+import { t } from '@/i18n';
 
 export function useRecordVisits(recordId: () => number, open: () => boolean) {
   const items = ref<RecordVisit[]>([]);
@@ -34,7 +35,7 @@ export function useRecordVisits(recordId: () => number, open: () => boolean) {
       const cursors = new Set<string>();
       while (oldest && !result.items.some((i) => BigInt(i.id) <= BigInt(oldest)) && result.nextCursor) {
         const before = result.nextCursor;
-        if (cursors.has(before)) throw new Error('Повтор курсора истории');
+        if (cursors.has(before)) throw new Error(t('Повтор курсора истории'));
         cursors.add(before);
         const page = await recordPresenceApi.visits(id, before, controller.signal);
         if (sequence !== generation || !open() || recordId() !== id) return;
@@ -52,7 +53,7 @@ export function useRecordVisits(recordId: () => number, open: () => boolean) {
       }
       error.value = '';
     } catch {
-      if (sequence === generation && open()) error.value = 'Не удалось загрузить историю посещений. Повторите попытку.';
+      if (sequence === generation && open()) error.value = t('Не удалось загрузить историю посещений. Повторите попытку.');
     } finally {
       if (sequence === generation) { loading.value = false; pending = null; }
     }

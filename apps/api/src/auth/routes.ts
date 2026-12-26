@@ -1,6 +1,18 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
-import type { AvatarDisplaySize } from '@avateam/shared';
+import {
+  hasCapability,
+  localizePermissionRoleName,
+  normalizeLocale,
+  t,
+  type AvatarDisplaySize,
+} from '@avateam/shared';
+import {
+  CLIENT_LOCALE_HEADER,
+  defaultServerCurrency,
+  defaultServerLocale,
+  requestLocale,
+} from '../client-locale.js';
 import { bypassQuery, runWithAccount } from '../db.js';
 import { DUMMY_PASSWORD_HASH, verifyPassword, hashPassword, needsRehash } from './password.js';
 import { deleteSession } from './sessions.js';
@@ -21,7 +33,6 @@ import {
   recordAuthEvent,
 } from '../security/login-guard.js';
 import { makeLimiter } from '../security/rate-limit.js';
-import { hasCapability } from '@avateam/shared';
 import { getEditionPlugin } from '../edition/loader.js';
 import { canSeeFinance } from '../finance/config.js';
 import { log } from '../logger.js';
@@ -51,7 +62,7 @@ authRouter.post('/auth/login', wrap(async (req, res) => {
   res.set('Cache-Control', 'no-store');
   const login = typeof req.body?.login === 'string' ? req.body.login.trim() : '';
   const password = typeof req.body?.password === 'string' ? req.body.password : '';
-  if (!login || !password) return res.status(400).json({ error: 'Нужны логин и пароль' });
+  if (!login || !password) return res.status(400).json({ error: t('Нужны логин и пароль') });
 
   // Контекст для аудита/проверок (IP с учётом IPv4-mapped IPv6, user-agent).
   const ip = clientIp(req);
@@ -61,7 +72,7 @@ authRouter.post('/auth/login', wrap(async (req, res) => {
   // окно → временная блокировка (фиксируем 'locked', отдаём 429).
   if (await isLoginRateLimited(login, ip)) {
     await recordAuthEvent('locked', { login, ip, userAgent });
-    return res.status(429).json({ error: 'Слишком много попыток входа, попробуйте позже' });
+    return res.status(429).json({ error: t('Слишком много попыток входа, попробуйте позже') });
   }
 
   // Multi-tenant: логин ещё не знает аккаунт → ищем пользователя по login через ВСЕ
@@ -72,7 +83,8 @@ authRouter.post('/auth/login', wrap(async (req, res) => {
     await bypassQuery(
       `SELECT u.id, u.account_id, u.login, u.email, (u.name || ' ' || u.surname) AS name, u.password_hash, u.status, u.role,
               u.is_staff, u.avatar_hash, u.avatar_version, u.avatar_display_size,
-              u.permission_role_id, pr.key AS permission_role_key, pr.name AS permission_role_name
+              u.permission_role_id, pr.key AS permission_role_key, pr.name AS permission_role_name,
+              u.locale
          FROM users u
          LEFT JOIN permission_roles pr ON pr.id = u.permission_role_id AND pr.account_id = u.account_id
         WHERE (lower(u.login) = lower($1) OR (u.email IS NOT NULL AND lower(u.email) = lower($1)))
@@ -85,6 +97,7 @@ authRouter.post('/auth/login', wrap(async (req, res) => {
     password_hash: string | null; status: string; role: string; is_staff?: boolean;
     avatar_hash?: string | null; avatar_version?: number; avatar_display_size?: AvatarDisplaySize;
     permission_role_id?: number | null; permission_role_key?: string | null; permission_role_name?: string | null;
+    locale?: string | null;
   } | undefined;
   // Аккаунт для аудита при НЕИЗВЕСТНОМ логине — тоже через bypass: metamodel
   // accountId() на публичном роуте (без ALS-контекста) упирается в RLS и
@@ -97,7 +110,7 @@ authRouter.post('/auth/login', wrap(async (req, res) => {
   // пароля и для несуществующего логина тоже — 429 не выдаёт, есть ли учётка.
   if (await isAccountThrottled(accountKeys(login, user?.login, user?.email), ip)) {
     await recordAuthEvent('locked', { login, ip, accountId: acc, userAgent, details: { scope: 'account' } });
-    return res.status(429).json({ error: 'Слишком много попыток входа, попробуйте позже' });
+    return res.status(429).json({ error: t('Слишком много попыток входа, попробуйте позже') });
   }
 
   // Единый ответ и выровненное время проверки (scrypt) для «нет пользователя»,
@@ -110,14 +123,14 @@ authRouter.post('/auth/login', wrap(async (req, res) => {
   // Шаг 2: при неудаче — аудит 'login_failed' перед прежним 401 (текст/код те же).
   if (!user || !ok) {
     await recordAuthEvent('login_failed', { login, ip, accountId: acc, userAgent });
-    return res.status(401).json({ error: 'Неверный логин или пароль' });
+    return res.status(401).json({ error: t('Неверный логин или пароль') });
   }
 
   // Шаг 3: пароль верный, но IP не в allowlist аккаунта → 'ip_blocked' + 403.
   // При пустом allowlist isIpAllowed=true (вход с любого IP — поток не меняется).
   if (!(await isIpAllowed(acc, ip))) {
     await recordAuthEvent('ip_blocked', { login, ip, accountId: acc, userAgent });
-    return res.status(403).json({ error: 'Вход с этого IP запрещён' });
+    return res.status(403).json({ error: t('Вход с этого IP запрещён') });
   }
 
   const factor = await finishPasswordLogin({
@@ -129,7 +142,7 @@ authRouter.post('/auth/login', wrap(async (req, res) => {
   if (factor.kind !== 'success') {
     await recordAuthEvent('login_failed', { login: user.login, ip, accountId: acc, userAgent, details: { secondFactor: true } });
     return res.status(factor.kind === 'locked' ? 429 : 401).json({ error: factor.kind === 'locked'
-      ? 'Слишком много неверных кодов, попробуйте через 15 минут' : 'Неверный или уже использованный код' });
+      ? t('Слишком много неверных кодов, попробуйте через 15 минут') : t('Неверный или уже использованный код') });
   }
 
   // Ре-хеш при входе: если хеш пароля сделан по устаревшему (меньшему) cost-параметру N,
@@ -154,8 +167,13 @@ authRouter.post('/auth/login', wrap(async (req, res) => {
   await recordAuthEvent('login_success', { login: user.login, ip, accountId: acc, userAgent, details: { userId: user.id } });
   // Разделы отдаём сразу: меню обязано прятать то, что сервер всё равно
   // закроет, иначе человек упирается в 403 из пустого места.
+  const userLocale = normalizeLocale(user.locale);
+  const effectiveLocale = userLocale ?? normalizeLocale(req.get(CLIENT_LOCALE_HEADER)) ?? requestLocale();
+  const serverDefaultLocale = defaultServerLocale();
   res.json({
     token,
+    defaultLocale: serverDefaultLocale,
+    defaultCurrency: defaultServerCurrency(serverDefaultLocale),
     user: {
       id: user.id, login: user.login, name: user.name.trim(), role: user.role,
       isStaff: user.is_staff !== false,
@@ -164,7 +182,10 @@ authRouter.post('/auth/login', wrap(async (req, res) => {
       avatarDisplaySize: user.avatar_display_size ?? 'normal',
       permissionRoleId: user.permission_role_id != null ? Number(user.permission_role_id) : null,
       permissionRoleKey: user.permission_role_key ?? null,
-      permissionRoleName: user.permission_role_name ?? null,
+      permissionRoleName: user.permission_role_name
+        ? localizePermissionRoleName(user.permission_role_key, user.permission_role_name, effectiveLocale)
+        : null,
+      locale: userLocale,
       sections: await sectionsOfUserAtLogin(user.id),
       canFinance: canSeeFinance({
         accountId: user.account_id, userId: user.id, role: user.role, login: user.login, isStaff: user.is_staff === true,
@@ -262,11 +283,11 @@ authRouter.post('/auth/password', requireAuth, passwordLimiter, wrap(async (req,
       accountId: req.auth!.accountId,
       userAgent: req.headers['user-agent'] ?? null,
     });
-    res.status(400).json({ error: 'Текущий пароль неверен' });
+    res.status(400).json({ error: t('Текущий пароль неверен') });
     return;
   }
   if (current === next) {
-    res.status(400).json({ error: 'Новый пароль совпадает с текущим' });
+    res.status(400).json({ error: t('Новый пароль совпадает с текущим') });
     return;
   }
 
@@ -332,6 +353,7 @@ authRouter.get('/auth/me', requireAuth, wrap(async (req, res) => {
   const edition = getEditionPlugin().getContext();
   // Разделы отдаём вместе с пользователем: меню обязано прятать то, что
   // сервер всё равно закроет, иначе человек упирается в 403 из пустого места.
+  const locale = requestLocale();
   res.json({
     id: req.auth!.userId,
     login: req.auth!.login,
@@ -345,7 +367,12 @@ authRouter.get('/auth/me', requireAuth, wrap(async (req, res) => {
     avatarDisplaySize: req.auth!.avatarDisplaySize ?? 'normal',
     permissionRoleId: req.auth!.permissionRoleId ?? null,
     permissionRoleKey: req.auth!.permissionRoleKey ?? null,
-    permissionRoleName: req.auth!.permissionRoleName ?? null,
+    permissionRoleName: req.auth!.permissionRoleName
+      ? localizePermissionRoleName(req.auth!.permissionRoleKey, req.auth!.permissionRoleName, locale)
+      : null,
+    locale: req.auth!.locale ?? null,
+    defaultLocale: defaultServerLocale(),
+    defaultCurrency: defaultServerCurrency(),
     sections: await runWithAccount(req.auth!.accountId, () => sectionsOfUser(req.auth!.userId)),
     canFinance: hasCapability(edition, 'finance.onec') && canSeeFinance(req.auth),
     edition,

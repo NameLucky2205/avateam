@@ -7,7 +7,13 @@ import type { RequestMeta } from './auth/session-admin.js';
 import type { SessionUser } from './auth/sessions.js';
 import { recordAuthEvent } from './security/login-guard.js';
 import { log } from './logger.js';
-import { AVATAR_DISPLAY_SIZES, type AvatarDisplaySize } from '@avateam/shared';
+import {
+  AVATAR_DISPLAY_SIZES,
+  SUPPORTED_LOCALES,
+  normalizeLocale,
+  type AvatarDisplaySize,
+  type Locale,
+} from '@avateam/shared';
 
 const lg = log('auth');
 
@@ -25,6 +31,7 @@ export interface OwnProfile {
   avatarDisplaySize: AvatarDisplaySize;
   avatarUrl: string | null;
   avatarVersion: number;
+  locale: Locale | null;
 }
 
 const emailSchema = z.preprocess(value => typeof value === 'string'
@@ -40,6 +47,7 @@ export const ownProfilePatchSchema = z.strictObject({
   jobTitle: z.string().trim().max(200, 'Должность должна быть не длиннее 200 символов').optional(),
   department: z.string().trim().max(200, 'Подразделение должно быть не длиннее 200 символов').optional(),
   avatarDisplaySize: z.enum(AVATAR_DISPLAY_SIZES).optional(),
+  locale: z.enum(SUPPORTED_LOCALES).nullable().optional(),
   currentPassword: z.string().min(1).max(256).optional(),
 }, 'Профиль принимает только личные данные и размер аватаров')
   .refine(
@@ -49,7 +57,7 @@ export const ownProfilePatchSchema = z.strictObject({
 export type OwnProfilePatch = z.input<typeof ownProfilePatchSchema>;
 
 const profileColumns = `u.id,u.login,u.name,u.surname,u.email,coalesce(u.description,'') AS description,
-  u.phone,u.job_title AS "jobTitle",u.department,u.avatar_display_size AS "avatarDisplaySize",${avatarColumnsSql('u')}`;
+  u.phone,u.job_title AS "jobTitle",u.department,u.avatar_display_size AS "avatarDisplaySize",u.locale,${avatarColumnsSql('u')}`;
 const notFound = () => Object.assign(new Error('Профиль не найден'), { status: 404 });
 
 function maskEmail(email: string | null): string | null {
@@ -69,7 +77,8 @@ export async function getOwnProfile(owner: ProfileOwner, db: Db = pool): Promise
   return { id: Number(row.id), login: row.login, name: row.name, surname: row.surname,
     email: row.email, description: row.description, phone: row.phone ?? '', jobTitle: row.jobTitle ?? '', department: row.department ?? '',
     avatarDisplaySize: row.avatarDisplaySize === 'small' || row.avatarDisplaySize === 'large' ? row.avatarDisplaySize : 'normal',
-    avatarUrl: row.avatarUrl ?? null, avatarVersion: Number(row.avatarVersion ?? 0) };
+    avatarUrl: row.avatarUrl ?? null, avatarVersion: Number(row.avatarVersion ?? 0),
+    locale: normalizeLocale(row.locale) };
 }
 
 /** Только владелец сессии: привилегированные поля даже не входят в допустимый патч. */
@@ -113,14 +122,25 @@ export async function patchOwnProfile(owner: ProfileOwner, input: unknown, db?: 
         if (identity.taken) throw Object.assign(new Error('Этот e-mail уже используется для входа. Укажите другой адрес'), { status: 409 });
       }
     }
-    const values: unknown[] = [];
-    const assignments: string[] = [];
-    const columns = { name: 'name', surname: 'surname', email: 'email', description: 'description', phone: 'phone',
-      jobTitle: 'job_title', department: 'department', avatarDisplaySize: 'avatar_display_size' } as const;
-    for (const key of Object.keys(columns) as Array<keyof typeof columns>) {
-      if (patch[key] !== undefined) assignments.push(`${columns[key]}=$${values.push(patch[key])}`);
-    }
-    values.push(owner.accountId, owner.userId);
+    const columns = {
+      name: 'name',
+      surname: 'surname',
+      email: 'email',
+      description: 'description',
+      phone: 'phone',
+      jobTitle: 'job_title',
+      department: 'department',
+      avatarDisplaySize: 'avatar_display_size',
+      locale: 'locale',
+    } as const;
+    const keysToUpdate = (Object.keys(columns) as Array<keyof typeof columns>)
+      .filter((key) => patch[key] !== undefined);
+    const assignments = keysToUpdate.map((key, index) => `${columns[key]}=$${index + 1}`);
+    const values: unknown[] = [
+      ...keysToUpdate.map((key) => patch[key]),
+      owner.accountId,
+      owner.userId,
+    ];
     const updated = await connection.query(`UPDATE users SET ${assignments.join(',')}
       WHERE account_id=$${values.length - 1} AND id=$${values.length} RETURNING id`, values);
     if (!updated.rows.length) throw notFound();

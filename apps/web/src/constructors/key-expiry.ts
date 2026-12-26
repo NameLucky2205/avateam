@@ -1,3 +1,4 @@
+import { i18n, intlLocale, t } from '@/i18n';
 /*
  * Срок действия API-ключей MCP на стороне интерфейса (№60679).
  *
@@ -13,11 +14,11 @@ export type KeyExpiryState = 'active' | 'expiring' | 'expired';
 export type KeyTtlChoice = '30' | '90' | '180' | '365' | 'date';
 
 export const KEY_TTL_CHOICES: ReadonlyArray<{ value: KeyTtlChoice; label: string }> = [
-  { value: '30', label: '30 дней' },
-  { value: '90', label: '90 дней' },
-  { value: '180', label: '180 дней' },
-  { value: '365', label: '1 год' },
-  { value: 'date', label: 'До даты…' },
+  { value: '30', label: i18n('30 дней') },
+  { value: '90', label: i18n('90 дней') },
+  { value: '180', label: i18n('180 дней') },
+  { value: '365', label: i18n('1 год') },
+  { value: 'date', label: i18n('До даты…') },
 ];
 
 export const DEFAULT_KEY_TTL: KeyTtlChoice = '90';
@@ -53,14 +54,14 @@ export function formatKeyDate(iso: string | null | undefined): string {
   const d = new Date(iso);
   return Number.isNaN(d.getTime())
     ? '—'
-    : d.toLocaleDateString('ru-RU', { day: '2-digit', month: '2-digit', year: 'numeric' });
+    : d.toLocaleDateString(intlLocale(), { day: '2-digit', month: '2-digit', year: 'numeric' });
 }
 
 /** Подпись срока для строки списка. */
 export function expiryLabel(expiresAt: string | null | undefined, state: KeyExpiryState | undefined): string {
   const date = formatKeyDate(expiresAt);
-  if (state === 'expired') return `истёк ${date}`;
-  return `действует до ${date}`;
+  if (state === 'expired') return t('истёк {v0}', { v0: date });
+  return t('действует до {v0}', { v0: date });
 }
 
 /** Классы подсветки: истекающий — янтарный, истёкший — красный. */

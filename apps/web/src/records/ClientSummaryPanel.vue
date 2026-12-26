@@ -12,6 +12,7 @@ import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { api, type ClientSummary, type SummaryFact, type SummaryPoint } from '../api';
 import { factLabel, summarySections } from './client-summary';
+import { t } from '@/i18n';
 
 const props = defineProps<{ contactId: number }>();
 const emit = defineEmits<{ 'open-record': [id: number]; 'open-mail': [payload: { messageId: number; reply: boolean }] }>();
@@ -37,7 +38,7 @@ async function load(): Promise<void> {
     const result = await api.clientSummary(props.contactId);
     if (mine === seq) summary.value = result;
   } catch (e) {
-    if (mine === seq) error.value = e instanceof Error ? e.message : 'Не удалось подготовить сводку';
+    if (mine === seq) error.value = e instanceof Error ? e.message : t('Не удалось подготовить сводку');
   } finally {
     if (mine === seq) loading.value = false;
   }
@@ -68,13 +69,13 @@ const sourcesOf = (point: SummaryPoint): SummaryFact[] => point.sources.flatMap(
       aria-controls="client-summary-body"
       data-test="client-summary-toggle"
       @click="toggle"
-    >Сводка перед звонком</Button>
-    <section v-if="open" id="client-summary-body" class="mt-2 rounded-lg border border-border bg-muted/30 p-3 text-sm" aria-label="Сводка по клиенту">
-      <p v-if="loading" class="text-muted-foreground" data-test="client-summary-loading">Готовим сводку по ленте клиента…</p>
+    >{{ t('Сводка перед звонком') }}</Button>
+    <section v-if="open" id="client-summary-body" class="mt-2 rounded-lg border border-border bg-muted/30 p-3 text-sm" :aria-label="t('Сводка по клиенту')">
+      <p v-if="loading" class="text-muted-foreground" data-test="client-summary-loading">{{ t('Готовим сводку по ленте клиента…') }}</p>
       <Banner v-if="error" tone="danger" class="py-2 text-xs">
         {{ error }}
         <template #actions>
-          <Button type="button" variant="link" size="xs" class="h-auto p-0 text-current underline" @click="load">Повторить</Button>
+          <Button type="button" variant="link" size="xs" class="h-auto p-0 text-current underline" @click="load">{{ t('Повторить') }}</Button>
         </template>
       </Banner>
       <template v-if="summary && !loading">
@@ -91,15 +92,15 @@ const sourcesOf = (point: SummaryPoint): SummaryFact[] => point.sources.flatMap(
                   variant="outline"
                   size="xs"
                   class="h-auto rounded-full bg-background px-1.5 py-0.5 text-[10px] font-normal text-primary shadow-none hover:underline"
-                  :title="`Источник: ${factLabel(fact)}${fact.text ? ` — ${fact.text}` : ''}`"
-                  :aria-label="`Открыть источник: ${factLabel(fact)}`" :data-test="`client-summary-source-${fact.ref}`" @click="openFact(fact)"
+                  :title="fact.text ? t('Источник: {v0} — {v1}', { v0: factLabel(fact), v1: fact.text }) : t('Источник: {v0}', { v0: factLabel(fact) })"
+                  :aria-label="t('Открыть источник: {v0}', { v0: factLabel(fact) })" :data-test="`client-summary-source-${fact.ref}`" @click="openFact(fact)"
                 >{{ factLabel(fact) }}</Button>
               </span>
             </li>
           </ul>
         </div>
         <div v-if="!summary.ai && summary.facts.length" data-test="client-summary-facts">
-          <h4 class="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">Последние события</h4>
+          <h4 class="mb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ t('Последние события') }}</h4>
           <ul class="space-y-1">
             <li v-for="fact in summary.facts.slice(0, 12)" :key="fact.ref" class="flex gap-2">
               <Button
@@ -115,8 +116,8 @@ const sourcesOf = (point: SummaryPoint): SummaryFact[] => point.sources.flatMap(
           </ul>
         </div>
         <p class="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
-          <span v-if="summary.ai" data-test="client-summary-ai">Выводы сделал ИИ — проверьте по источникам.</span>
-          <span>Только по записям, которые видите вы. Сводка не сохраняется.</span>
+          <span v-if="summary.ai" data-test="client-summary-ai">{{ t('Выводы сделал ИИ — проверьте по источникам.') }}</span>
+          <span>{{ t('Только по записям, которые видите вы. Сводка не сохраняется.') }}</span>
           <Button
             type="button"
             variant="link"
@@ -124,7 +125,7 @@ const sourcesOf = (point: SummaryPoint): SummaryFact[] => point.sources.flatMap(
             class="h-auto p-0 text-[11px] font-normal text-muted-foreground underline hover:text-foreground"
             data-test="client-summary-refresh"
             @click="load"
-          >Обновить</Button>
+          >{{ t('Обновить') }}</Button>
         </p>
       </template>
     </section>

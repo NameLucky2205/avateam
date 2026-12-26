@@ -2,8 +2,10 @@ import type { Express, RequestHandler, Router } from 'express';
 import {
   EE_MCP_TOOL_CAPABILITY,
   canMutateCapability,
+  getLocale,
   hasCapability,
   isCapabilityReadOnly,
+  t,
   type CapabilityKey,
   type Edition,
   type EditionContext,
@@ -11,6 +13,17 @@ import {
 
 export const EDITION_CAPABILITY_ERROR_CODE = 'EDITION_CAPABILITY_REQUIRED' as const;
 export const DEFAULT_UPGRADE_URL = 'https://avateam.ru/pricing';
+
+const READ_ONLY_LICENSE_ERROR_RU =
+  'Срок действия лицензии истёк: модуль доступен только для чтения и экспорта. Обновите лицензию, чтобы продолжить редактирование.';
+const READ_ONLY_LICENSE_ERROR_EN =
+  'License expired: this module is available in read-only and export mode. Renew your license to continue editing.';
+const FEATURE_UNAVAILABLE_ERROR_RU =
+  'Функция недоступна в текущей редакции AVATEAM. Перейдите на подходящий тариф или обновите лицензию.';
+const FEATURE_UNAVAILABLE_ERROR_EN =
+  'This feature is not available in your current AVATEAM edition. Upgrade your plan or renew your license.';
+const SEAT_LIMIT_ERROR_TEMPLATE_RU =
+  'Превышен лимит лицензии: активных сотрудников {current} при лимите {limit}. Обновите лицензию.';
 
 /** EE-only MCP tools that strictly read data and remain accessible during expired read-only mode. */
 const READ_ONLY_EE_MCP_TOOLS: ReadonlySet<string> = new Set([
@@ -75,9 +88,13 @@ export function buildCapabilityRequiredPayload(
   ctx: EditionContext,
   upgradeUrl?: string,
 ): CapabilityRequiredPayload {
-  const error = isCapabilityReadOnly(ctx, cap)
-    ? 'Срок действия лицензии истёк: модуль доступен только для чтения и экспорта. Обновите лицензию, чтобы продолжить редактирование.'
-    : 'Функция недоступна в текущей редакции AVATEAM. Перейдите на подходящий тариф или обновите лицензию.';
+  const locale = getLocale();
+  const readOnly = isCapabilityReadOnly(ctx, cap);
+  const ruMsg = readOnly ? READ_ONLY_LICENSE_ERROR_RU : FEATURE_UNAVAILABLE_ERROR_RU;
+  const translated = t(ruMsg, undefined, locale);
+  const error = locale === 'en' && translated === ruMsg
+    ? (readOnly ? READ_ONLY_LICENSE_ERROR_EN : FEATURE_UNAVAILABLE_ERROR_EN)
+    : translated;
 
   return {
     error,
@@ -160,12 +177,18 @@ export function evaluateSeatLimit(
     };
   }
 
+  const locale = getLocale();
+  const hasCatalogEntry = locale !== 'ru' && t(SEAT_LIMIT_ERROR_TEMPLATE_RU, undefined, locale) !== SEAT_LIMIT_ERROR_TEMPLATE_RU;
+  const message = locale === 'en' && !hasCatalogEntry
+    ? `License seat limit exceeded: ${normalizedSeats} active staff members (limit: ${limit}). Upgrade your license.`
+    : t(SEAT_LIMIT_ERROR_TEMPLATE_RU, { current: normalizedSeats, limit }, locale);
+
   return {
     allowed: false,
     currentSeats: normalizedSeats,
     seatsLimit: limit,
     remaining: 0,
     canAddSeat: false,
-    message: `Превышен лимит лицензии: активных сотрудников ${normalizedSeats} при лимите ${limit}. Обновите лицензию.`,
+    message,
   };
 }

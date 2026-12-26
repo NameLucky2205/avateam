@@ -37,6 +37,7 @@ import {
   Send, FileText, X, Loader2, Reply, ReplyAll, Forward, Pencil,
   Bold, Italic, Underline, List, ListOrdered, Link, Paperclip, RemoveFormatting,
 } from '@/components/icons';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   mode: ComposeMode;
@@ -75,10 +76,10 @@ const activeFormats = ref<Readonly<Record<FormatCmd, boolean>>>({
 });
 
 const MODE_TITLES: Record<ComposeMode, string> = {
-  new: 'Новое письмо',
-  reply: 'Ответ',
-  replyAll: 'Ответить всем',
-  forward: 'Пересылка',
+  new: t('Новое письмо'),
+  reply: t('Ответ'),
+  replyAll: t('Ответить всем'),
+  forward: t('Пересылка'),
 };
 
 const MODE_ICONS = {
@@ -275,7 +276,7 @@ function quoteHtmlSignature(raw: string): string {
 
 // Источник цитаты для reply/forward: предпочитаем HTML, иначе текст.
 function quotedSource(base: MailMessageDetail): string {
-  const header = `${addrFull(base.from)} писал(а):`;
+  const header = t('{v0} писал(а):', { v0: addrFull(base.from) });
   const safeHeader = header
     .replace(/&/g, '&amp;')
     .replace(/</g, '&lt;')
@@ -301,7 +302,7 @@ function buildInitialBody(): string {
     // Пересылка — это и есть исходное письмо: настройка «цитировать при
     // ответе» к ней не относится. С выключенной цитатой пересылка уходила
     // пустой (аудит почты 16.10.2026).
-    const fwd = '<p class="mail-quote-header">----- Пересылаемое сообщение -----</p>';
+    const fwd = t('<p class="mail-quote-header">----- Пересылаемое сообщение -----</p>');
     return `<p><br></p>${sig}<p><br></p>${fwd}${quotedSource(base)}`;
   }
   // 'new' — возможно, продолжение черновика
@@ -337,7 +338,7 @@ const senderBoxes = computed(() => mail.mailAccounts.value.filter((b) => b.outgo
 const showFromPicker = computed<boolean>(() => senderBoxes.value.length > 1);
 const fromLabel = computed<string>(() => {
   const box = senderBoxes.value.find((b) => b.id === fromAccountId.value);
-  return box?.email ?? 'ящик по умолчанию';
+  return box?.email ?? t('ящик по умолчанию');
 });
 
 /*
@@ -453,7 +454,7 @@ onMounted(async () => {
       const saved = await saveDraftQueued();
       attachments.reset(saved.attachments.filter((a) => !a.inline));
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : 'Не удалось приложить файлы пересылаемого письма');
+      toast.error(e instanceof Error ? e.message : t('Не удалось приложить файлы пересылаемого письма'));
     }
   }
 });
@@ -511,19 +512,19 @@ async function createLink(): Promise<void> {
   const sel = window.getSelection();
   const savedRange = sel && sel.rangeCount > 0 ? sel.getRangeAt(0).cloneRange() : null;
   const url = await openPromptDialog({
-    title: 'Вставить ссылку',
-    message: 'Введите адрес ссылки (URL):',
+    title: t('Вставить ссылку'),
+    message: t('Введите адрес ссылки (URL):'),
     defaultValue: 'https://',
     placeholder: 'https://',
     required: true,
-    confirmLabel: 'Вставить',
+    confirmLabel: t('Вставить'),
   });
   if (!url) return;
   const trimmed = url.trim();
   if (!trimmed) return;
   // Допускаем только безопасные протоколы.
   if (!/^(https?:|mailto:|tel:)/i.test(trimmed)) {
-    toast.error('Ссылка должна начинаться с http(s)://, mailto: или tel:');
+    toast.error(t('Ссылка должна начинаться с http(s)://, mailto: или tel:'));
     return;
   }
   focusBody();
@@ -596,11 +597,11 @@ async function send(): Promise<void> {
   // Уже идёт отправка/сохранение — повторно не запускаем.
   if (busy.value) return;
   if (attachments.uploading.value) {
-    toast.error('Дождитесь, пока загрузятся вложения');
+    toast.error(t('Дождитесь, пока загрузятся вложения'));
     return;
   }
   if (to.value.trim().length === 0) {
-    toast.error('Укажите хотя бы одного получателя');
+    toast.error(t('Укажите хотя бы одного получателя'));
     return;
   }
   const content = snapshot();
@@ -618,7 +619,7 @@ async function send(): Promise<void> {
     });
     if (queued) finish();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось подготовить письмо к отправке');
+    toast.error(e instanceof Error ? e.message : t('Не удалось подготовить письмо к отправке'));
   } finally {
     sending.value = false;
   }
@@ -636,10 +637,10 @@ async function saveDraft(): Promise<void> {
   savingDraft.value = true;
   try {
     await saveDraftQueued();
-    toast.success('Черновик сохранён');
+    toast.success(t('Черновик сохранён'));
     finish();
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось сохранить черновик');
+    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить черновик'));
   } finally {
     savingDraft.value = false;
   }
@@ -659,8 +660,8 @@ async function saveDraft(): Promise<void> {
         variant="ghost"
         size="icon-sm"
         class="text-muted-foreground hover:text-foreground"
-        title="Отмена"
-        aria-label="Отмена"
+        :title="t('Отмена')"
+        :aria-label="t('Отмена')"
         @click="emit('cancel')"
       >
         <X class="size-4" />
@@ -673,25 +674,25 @@ async function saveDraft(): Promise<void> {
         <ReplyTemplates :current-text="() => bodyEl?.innerText ?? ''" :disabled="busy" @insert="insertReplyTemplate" />
         <!-- От кого: выбор — когда ящиков несколько, подпись — когда один или ни одного -->
         <div v-if="!showFromPicker && senderBoxes.length === 1" class="flex items-center gap-3">
-          <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground">От</span>
+          <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground">{{ t('От') }}</span>
           <span class="min-w-0 flex-1 truncate text-sm text-foreground">{{ fromLabel }}</span>
         </div>
         <div v-else-if="senderBoxes.length === 0 && internalAddress" class="flex items-center gap-3">
-          <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground">От</span>
-          <span class="min-w-0 flex-1 truncate text-sm text-foreground" title="Внутренний адрес: ящик отправки не подключён">
+          <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground">{{ t('От') }}</span>
+          <span class="min-w-0 flex-1 truncate text-sm text-foreground" :title="t('Внутренний адрес: ящик отправки не подключён')">
             {{ internalAddress }}
           </span>
         </div>
         <div v-if="showFromPicker" class="flex items-center gap-3">
-          <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground">От</span>
+          <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground">{{ t('От') }}</span>
           <Select
             :model-value="fromAccountId != null ? String(fromAccountId) : undefined"
             @update:model-value="onFromAccountSelect"
           >
             <SelectTrigger
               class="min-w-0 flex-1"
-              aria-label="От кого"
-              :title="`Письмо уйдёт с адреса ${fromLabel}`"
+              :aria-label="t('От кого')"
+              :title="t('Письмо уйдёт с адреса {v0}', { v0: fromLabel })"
             >
               <SelectValue />
             </SelectTrigger>
@@ -702,29 +703,26 @@ async function saveDraft(): Promise<void> {
         </div>
         <!-- Оформление: фирменная шапка и подвал письма -->
         <div class="flex items-center gap-3">
-          <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground">Стиль</span>
+          <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground">{{ t('Стиль') }}</span>
           <Select :model-value="brand ?? NO_BRAND" @update:model-value="onBrandSelect">
             <SelectTrigger
               class="min-w-0 flex-1"
-              aria-label="Оформление письма"
-              title="Фирменная шапка с логотипом и подвал с контактами — в тексте письма, их можно поправить или удалить"
+              :aria-label="t('Оформление письма')"
+              :title="t('Фирменная шапка с логотипом и подвал с контактами — в тексте письма, их можно поправить или удалить')"
             >
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem :value="NO_BRAND">Без оформления</SelectItem>
+              <SelectItem :value="NO_BRAND">{{ t('Без оформления') }}</SelectItem>
               <SelectItem v-for="o in brandOptions" :key="o.key" :value="o.key">{{ o.name }}</SelectItem>
             </SelectContent>
           </Select>
         </div>
-        <p v-if="receiveOnlyBox && senderBoxes.length > 0" class="pl-[4.25rem] text-xs leading-snug text-muted-foreground">
-          Ящик {{ receiveOnlyBox }} настроен только на приём — письмо уйдёт с {{ fromLabel }}.
-          Отправку с него можно включить в настройках почты.
-        </p>
+        <p v-if="receiveOnlyBox && senderBoxes.length > 0" class="pl-[4.25rem] text-xs leading-snug text-muted-foreground"> {{ t('Ящик') }} {{ receiveOnlyBox }} {{ t('настроен только на приём — письмо уйдёт с') }} {{ fromLabel }}{{ t('. Отправку с него можно включить в настройках почты.') }} </p>
 
         <!-- Кому -->
         <label class="flex items-center gap-3">
-          <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground">Кому</span>
+          <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground">{{ t('Кому') }}</span>
           <AddressAutocomplete v-model="to" placeholder="address@example.com, …" />
           <span v-if="!showCc || !showBcc" class="flex shrink-0 gap-1">
             <Button
@@ -734,9 +732,7 @@ async function saveDraft(): Promise<void> {
               size="xs"
               class="h-6 px-1.5 font-normal text-muted-foreground hover:text-foreground"
               @click="showCc = true"
-            >
-              Копия
-            </Button>
+            > {{ t('Копия') }} </Button>
             <Button
               v-if="!showBcc"
               type="button"
@@ -744,35 +740,33 @@ async function saveDraft(): Promise<void> {
               size="xs"
               class="h-6 px-1.5 font-normal text-muted-foreground hover:text-foreground"
               @click="showBcc = true"
-            >
-              СК
-            </Button>
+            > {{ t('СК') }} </Button>
           </span>
         </label>
 
         <!-- Копия -->
         <label v-if="showCc" class="flex items-center gap-3">
-          <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground">Копия</span>
+          <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground">{{ t('Копия') }}</span>
           <AddressAutocomplete v-model="cc" placeholder="address@example.com, …" />
         </label>
 
         <!-- Скрытая копия (BCC) -->
         <label v-if="showBcc" class="flex items-center gap-3">
-          <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground" title="Скрытая копия">СК</span>
+          <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground" :title="t('Скрытая копия')">{{ t('СК') }}</span>
           <AddressAutocomplete v-model="bcc" placeholder="address@example.com, …" />
         </label>
 
         <!-- Тема -->
         <label class="flex items-center gap-3">
-          <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground">Тема</span>
-          <Input v-model="subject" placeholder="Тема письма" class="h-9" />
+          <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground">{{ t('Тема') }}</span>
+          <Input v-model="subject" :placeholder="t('Тема письма')" class="h-9" />
         </label>
 
         <!-- Вложения — сразу под темой, над текстом, как в Outlook: при ответе
              с длинной цитатой список внизу окна не было видно без прокрутки. -->
         <div v-if="attachments.items.value.length" class="flex items-start gap-3" data-testid="compose-attachments">
-          <span class="w-14 shrink-0 pt-2 text-xs font-medium text-muted-foreground">Файлы</span>
-          <ul class="flex min-w-0 flex-1 flex-wrap gap-2" aria-label="Вложения письма">
+          <span class="w-14 shrink-0 pt-2 text-xs font-medium text-muted-foreground">{{ t('Файлы') }}</span>
+          <ul class="flex min-w-0 flex-1 flex-wrap gap-2" :aria-label="t('Вложения письма')">
             <li
               v-for="att in attachments.items.value"
               :key="att.key"
@@ -785,7 +779,7 @@ async function saveDraft(): Promise<void> {
               <div class="min-w-0 leading-tight">
                 <p class="max-w-[220px] truncate text-xs font-medium text-foreground" :title="att.name">{{ att.name }}</p>
                 <p class="text-xs text-muted-foreground">
-                  {{ att.uploading ? 'Загружается…' : formatBytes(att.size) }}
+                  {{ att.uploading ? t('Загружается…') : formatBytes(att.size) }}
                 </p>
               </div>
               <Button
@@ -793,8 +787,8 @@ async function saveDraft(): Promise<void> {
                 variant="ghost"
                 size="icon-xs"
                 class="size-6 shrink-0 text-muted-foreground hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                title="Убрать вложение"
-                :aria-label="`Убрать вложение ${att.name}`"
+                :title="t('Убрать вложение')"
+                :aria-label="t('Убрать вложение {v0}', { v0: att.name })"
                 :disabled="att.uploading"
                 @click="attachments.remove(att)"
               >
@@ -821,14 +815,14 @@ async function saveDraft(): Promise<void> {
                     :aria-pressed="activeFormats.bold"
                     class="size-[1.875rem]"
                     :class="activeFormats.bold ? '' : 'text-muted-foreground hover:text-foreground'"
-                    aria-label="Жирный"
+                    :aria-label="t('Жирный')"
                     @mousedown.prevent
                     @click="format('bold')"
                   >
                     <Bold class="size-4" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Жирный</TooltipContent>
+                <TooltipContent>{{ t('Жирный') }}</TooltipContent>
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger as-child>
@@ -840,14 +834,14 @@ async function saveDraft(): Promise<void> {
                     :aria-pressed="activeFormats.italic"
                     class="size-[1.875rem]"
                     :class="activeFormats.italic ? '' : 'text-muted-foreground hover:text-foreground'"
-                    aria-label="Курсив"
+                    :aria-label="t('Курсив')"
                     @mousedown.prevent
                     @click="format('italic')"
                   >
                     <Italic class="size-4" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Курсив</TooltipContent>
+                <TooltipContent>{{ t('Курсив') }}</TooltipContent>
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger as-child>
@@ -859,63 +853,63 @@ async function saveDraft(): Promise<void> {
                     :aria-pressed="activeFormats.underline"
                     class="size-[1.875rem]"
                     :class="activeFormats.underline ? '' : 'text-muted-foreground hover:text-foreground'"
-                    aria-label="Подчёркнутый"
+                    :aria-label="t('Подчёркнутый')"
                     @mousedown.prevent
                     @click="format('underline')"
                   >
                     <Underline class="size-4" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Подчёркнутый</TooltipContent>
+                <TooltipContent>{{ t('Подчёркнутый') }}</TooltipContent>
               </Tooltip>
 
               <span class="mx-1 h-5 w-px bg-border"></span>
 
               <Tooltip>
                 <TooltipTrigger as-child>
-                  <Button type="button" variant="ghost" size="icon-xs" class="size-[1.875rem] text-muted-foreground hover:text-foreground" aria-label="Маркированный список" @mousedown.prevent @click="insertUnorderedList">
+                  <Button type="button" variant="ghost" size="icon-xs" class="size-[1.875rem] text-muted-foreground hover:text-foreground" :aria-label="t('Маркированный список')" @mousedown.prevent @click="insertUnorderedList">
                     <List class="size-4" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Маркированный список</TooltipContent>
+                <TooltipContent>{{ t('Маркированный список') }}</TooltipContent>
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger as-child>
-                  <Button type="button" variant="ghost" size="icon-xs" class="size-[1.875rem] text-muted-foreground hover:text-foreground" aria-label="Нумерованный список" @mousedown.prevent @click="insertOrderedList">
+                  <Button type="button" variant="ghost" size="icon-xs" class="size-[1.875rem] text-muted-foreground hover:text-foreground" :aria-label="t('Нумерованный список')" @mousedown.prevent @click="insertOrderedList">
                     <ListOrdered class="size-4" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Нумерованный список</TooltipContent>
+                <TooltipContent>{{ t('Нумерованный список') }}</TooltipContent>
               </Tooltip>
 
               <span class="mx-1 h-5 w-px bg-border"></span>
 
               <Tooltip>
                 <TooltipTrigger as-child>
-                  <Button type="button" variant="ghost" size="icon-xs" class="size-[1.875rem] text-muted-foreground hover:text-foreground" aria-label="Вставить ссылку" @mousedown.prevent @click="createLink">
+                  <Button type="button" variant="ghost" size="icon-xs" class="size-[1.875rem] text-muted-foreground hover:text-foreground" :aria-label="t('Вставить ссылку')" @mousedown.prevent @click="createLink">
                     <Link class="size-4" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Вставить ссылку</TooltipContent>
+                <TooltipContent>{{ t('Вставить ссылку') }}</TooltipContent>
               </Tooltip>
               <Tooltip>
                 <TooltipTrigger as-child>
-                  <Button type="button" variant="ghost" size="icon-xs" class="size-[1.875rem] text-muted-foreground hover:text-foreground" aria-label="Очистить форматирование" @mousedown.prevent @click="clearFormat">
+                  <Button type="button" variant="ghost" size="icon-xs" class="size-[1.875rem] text-muted-foreground hover:text-foreground" :aria-label="t('Очистить форматирование')" @mousedown.prevent @click="clearFormat">
                     <RemoveFormatting class="size-4" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Очистить форматирование</TooltipContent>
+                <TooltipContent>{{ t('Очистить форматирование') }}</TooltipContent>
               </Tooltip>
 
               <span class="flex-1"></span>
 
               <Tooltip>
                 <TooltipTrigger as-child>
-                  <Button type="button" variant="ghost" size="icon-xs" class="size-[1.875rem] text-muted-foreground hover:text-foreground" aria-label="Прикрепить файл" @click="openFilePicker">
+                  <Button type="button" variant="ghost" size="icon-xs" class="size-[1.875rem] text-muted-foreground hover:text-foreground" :aria-label="t('Прикрепить файл')" @click="openFilePicker">
                     <Paperclip class="size-4" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>Прикрепить файл</TooltipContent>
+                <TooltipContent>{{ t('Прикрепить файл') }}</TooltipContent>
               </Tooltip>
             </div>
           </TooltipProvider>
@@ -928,7 +922,7 @@ async function saveDraft(): Promise<void> {
             role="textbox"
             tabindex="0"
             aria-multiline="true"
-            aria-label="Текст письма"
+            :aria-label="t('Текст письма')"
             @keydown="onBodyKeydown"
             @keyup="syncActiveFormats"
             @input="scheduleAutosave"
@@ -952,16 +946,12 @@ async function saveDraft(): Promise<void> {
     <footer class="flex items-center gap-2 border-t border-border px-4 py-3">
       <Button :disabled="!canSend" @click="send">
         <Loader2 v-if="sending" class="size-4 animate-spin" />
-        <Send v-else class="size-4" />
-        Отправить
-      </Button>
+        <Send v-else class="size-4" /> {{ t('Отправить') }} </Button>
       <Button variant="outline" :disabled="busy" @click="saveDraft">
         <Loader2 v-if="savingDraft" class="size-4 animate-spin" />
-        <FileText v-else class="size-4" />
-        Сохранить черновик
-      </Button>
+        <FileText v-else class="size-4" /> {{ t('Сохранить черновик') }} </Button>
       <span class="flex-1"></span>
-      <Button variant="ghost" :disabled="busy" @click="emit('cancel')">Отмена</Button>
+      <Button variant="ghost" :disabled="busy" @click="emit('cancel')">{{ t('Отмена') }}</Button>
     </footer>
   </section>
 </template>

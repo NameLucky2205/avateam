@@ -17,6 +17,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { ArrowRight, Plus, Pencil, Trash2 } from '@/components/icons';
+import { t } from '@/i18n';
 
 // --- props ---
 const props = defineProps<{ objectTypeKey: string }>();
@@ -56,13 +57,13 @@ const error = ref('');
 const OUTCOME_NONE = '__none__';
 const ANY_FROM_STATUS = '__any__';
 const ROLE_LABELS: Record<string, string> = {
-  owner: 'Владелец',
-  admin: 'Администратор',
-  member: 'Сотрудник',
+  owner: t('Владелец'),
+  admin: t('Администратор'),
+  member: t('Сотрудник'),
 };
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : t('Непредвиденная ошибка');
 }
 
 async function load(): Promise<void> {
@@ -179,11 +180,11 @@ async function patchStatus(
 }
 async function renameStatus(s: StatusRow): Promise<void> {
   const next = await openPromptDialog({
-    title: 'Переименовать статус',
-    message: 'Введите новое название статуса:',
+    title: t('Переименовать статус'),
+    message: t('Введите новое название статуса:'),
     defaultValue: s.name,
     required: true,
-    confirmLabel: 'Сохранить',
+    confirmLabel: t('Сохранить'),
   });
   if (next == null) return;
   const name = next.trim();
@@ -234,7 +235,7 @@ function setOutcome(s: StatusRow, raw: unknown): void {
 
 // --- удаление (DELETE) ---
 async function removeStatus(s: StatusRow): Promise<void> {
-  if (!(await confirmAction(`Удалить статус «${s.name}»?`, {'effect': 'Статус будет удалён из набора.', 'scope': 'Выбранный статус; проверьте переходы и записи, которые его используют.', 'undo': 'Сохраните настройки заранее; автоматической отмены нет.'}))) return;
+  if (!(await confirmAction(t('Удалить статус «{v0}»?', { v0: s.name }), {'effect': t('Статус будет удалён из набора.'), 'scope': t('Выбранный статус; проверьте переходы и записи, которые его используют.'), 'undo': t('Сохраните настройки заранее; автоматической отмены нет.')}))) return;
   try {
     await req<unknown>(`/api/statuses/${s.id}`, { method: 'DELETE' });
     await load();
@@ -263,12 +264,12 @@ const canAddTransition = computed(() => {
 });
 
 function statusLabel(key: string | null): string {
-  if (!key) return 'Любой статус';
+  if (!key) return t('Любой статус');
   return statusByKey.value.get(key)?.name ?? key;
 }
 
 function rolesLabel(roles: string[] | null): string {
-  if (!roles || roles.length === 0) return 'Все роли';
+  if (!roles || roles.length === 0) return t('Все роли');
   return roles.map((r) => ROLE_LABELS[r] ?? r).join(', ');
 }
 
@@ -288,7 +289,7 @@ async function addTransition(): Promise<void> {
       },
     );
     newTransitionRequireComment.value = false;
-    toast.success(res?.updated ? 'Переход обновлён' : 'Переход добавлен');
+    toast.success(res?.updated ? t('Переход обновлён') : t('Переход добавлен'));
     await load();
   } catch (e) {
     toast.error(message(e));
@@ -319,14 +320,14 @@ async function toggleTransitionComment(tr: ObjectTypeTransition, checked: boolea
 async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
   const fromName = statusLabel(tr.fromStatusKey);
   const toName = statusLabel(tr.toStatusKey);
-  if (!(await confirmAction(`Удалить переход «${fromName} → ${toName}»?`, {
-    effect: 'Переход будет удалён из графа процесса.',
-    scope: 'Если в графе не останется ни одного перехода, снова станут доступны любые переходы.',
-    undo: 'Переход можно добавить заново в любой момент.',
+  if (!(await confirmAction(t('Удалить переход «{v0} → {v1}»?', { v0: fromName, v1: toName }), {
+    effect: t('Переход будет удалён из графа процесса.'),
+    scope: t('Если в графе не останется ни одного перехода, снова станут доступны любые переходы.'),
+    undo: t('Переход можно добавить заново в любой момент.'),
   }))) return;
   try {
     await req<{ ok: true }>(`/api/transitions/${tr.id}`, { method: 'DELETE' });
-    toast.success('Переход удалён');
+    toast.success(t('Переход удалён'));
     await load();
   } catch (e) {
     toast.error(message(e));
@@ -336,10 +337,10 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
 
 <template>
   <div class="mb-4 flex items-center gap-3">
-    <h3 class="text-lg font-semibold text-foreground">Статусы</h3>
+    <h3 class="text-lg font-semibold text-foreground">{{ t('Статусы') }}</h3>
     <Badge variant="secondary">{{ statuses.length }}</Badge>
     <div class="flex-1"></div>
-    <Button type="button" variant="default" size="sm" :disabled="!hasStatusSet" @click="openCreate"><Plus class="size-4" /> Статус</Button>
+    <Button type="button" variant="default" size="sm" :disabled="!hasStatusSet" @click="openCreate"><Plus class="size-4" /> {{ t('Статус') }}</Button>
   </div>
 
   <Banner v-if="error" tone="danger">
@@ -348,19 +349,17 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
   <div
     v-else-if="!hasStatusSet && !loading"
     class="rounded-card border bg-card p-10 text-center text-sm text-muted-foreground shadow-card"
-  >
-    У этого типа нет набора статусов
-  </div>
+  > {{ t('У этого типа нет набора статусов') }} </div>
   <div v-else class="rounded-card border bg-card shadow-card">
     <Table>
       <TableHeader>
         <TableRow>
           <TableHead class="w-12"></TableHead>
-          <TableHead>Название</TableHead>
-          <TableHead>Ключ</TableHead>
-          <TableHead class="w-36">Состояние</TableHead>
-          <TableHead class="w-40">Исход воронки</TableHead>
-          <TableHead class="w-28">SLA (мин)</TableHead>
+          <TableHead>{{ t('Название') }}</TableHead>
+          <TableHead>{{ t('Ключ') }}</TableHead>
+          <TableHead class="w-36">{{ t('Состояние') }}</TableHead>
+          <TableHead class="w-40">{{ t('Исход воронки') }}</TableHead>
+          <TableHead class="w-28">{{ t('SLA (мин)') }}</TableHead>
           <TableHead class="w-28">WIP</TableHead>
           <TableHead class="w-28 text-right"></TableHead>
         </TableRow>
@@ -370,7 +369,7 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
           <TableCell>
             <input
               type="color"
-              :aria-label="`Цвет статуса ${s.name}`"
+              :aria-label="t('Цвет статуса {v0}', { v0: s.name })"
               class="h-6 w-8 cursor-pointer rounded border border-border p-0"
               :value="s.color"
               @change="changeColor(s, ($event.target as HTMLInputElement).value)"
@@ -381,7 +380,7 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
               class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium"
               :style="solidBadgeColors(s.color)"
             >{{ s.name }}</span>
-            <span v-if="s.is_initial" class="ml-2 text-xs text-muted-foreground">начальный</span>
+            <span v-if="s.is_initial" class="ml-2 text-xs text-muted-foreground">{{ t('начальный') }}</span>
           </TableCell>
           <TableCell>
             <code class="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-muted-foreground">{{ s.key }}</code>
@@ -400,7 +399,7 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
                   :class="s.active ? 'bg-primary' : 'bg-muted-foreground/40'"
                 ></span>
                 <span :class="s.active ? 'text-foreground' : 'text-muted-foreground'">
-                  {{ s.active ? 'Активный' : 'Неактивный' }}
+                  {{ s.active ? t('Активный') : t('Неактивный') }}
                 </span>
               </Button>
               <Button
@@ -410,10 +409,10 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
                 class="-ml-2 h-6 px-2 text-xs font-normal"
                 :class="s.archived ? 'text-status-warning-fg hover:text-status-warning-fg' : 'text-muted-foreground hover:text-foreground'"
                 :title="s.archived
-                  ? 'Архивный: у записей остаётся, но для выбора не предлагается. Нажмите, чтобы вернуть в выбор.'
-                  : 'Нажмите, чтобы убрать статус из выбора: у записей он останется, фильтр покажет его, пока он у кого-то есть.'"
+                  ? t('Архивный: у записей остаётся, но для выбора не предлагается. Нажмите, чтобы вернуть в выбор.')
+                  : t('Нажмите, чтобы убрать статус из выбора: у записей он останется, фильтр покажет его, пока он у кого-то есть.')"
                 @click="toggleArchived(s)"
-              >{{ s.archived ? 'в архиве' : 'в выборе' }}</Button>
+              >{{ s.archived ? t('в архиве') : t('в выборе') }}</Button>
             </div>
           </TableCell>
           <TableCell>
@@ -423,15 +422,15 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
             >
               <SelectTrigger
                 class="h-8 w-36 text-sm"
-                :aria-label="`Исход воронки для статуса ${s.name}`"
-                title="По этой пометке считаются конверсия, «выиграно/проиграно» и топ ответственных."
+                :aria-label="t('Исход воронки для статуса {v0}', { v0: s.name })"
+                :title="t('По этой пометке считаются конверсия, «выиграно/проиграно» и топ ответственных.')"
               >
                 <SelectValue placeholder="—" />
               </SelectTrigger>
               <SelectContent>
                 <SelectItem :value="OUTCOME_NONE">—</SelectItem>
-                <SelectItem value="won">Успех</SelectItem>
-                <SelectItem value="lost">Проигрыш</SelectItem>
+                <SelectItem value="won">{{ t('Успех') }}</SelectItem>
+                <SelectItem value="lost">{{ t('Проигрыш') }}</SelectItem>
               </SelectContent>
             </Select>
           </TableCell>
@@ -443,7 +442,7 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
               placeholder="—"
               class="h-8 w-20 rounded-md border border-border bg-background px-2 text-sm tabular-nums"
               :value="s.time_limit_minutes ?? ''"
-              :title="'Лимит пребывания в статусе (мин). Пусто — без контроля.'"
+              :title="t('Лимит пребывания в статусе (мин). Пусто — без контроля.')"
               @change="setLimit(s, ($event.target as HTMLInputElement).value)"
             />
           </TableCell>
@@ -455,13 +454,13 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
               placeholder="—"
               class="h-8 w-20 rounded-md border border-border bg-background px-2 text-sm tabular-nums"
               :value="s.wip_limit ?? ''"
-              :title="'WIP-лимит колонки Kanban (макс. записей в статусе). Пусто — без лимита.'"
+              :title="t('WIP-лимит колонки Kanban (макс. записей в статусе). Пусто — без лимита.')"
               @change="setWip(s, ($event.target as HTMLInputElement).value)"
             />
           </TableCell>
           <TableCell class="text-right whitespace-nowrap">
-            <ButtonGroup :attached="false" class="gap-0.5" :aria-label="`Действия со статусом ${s.name}`">
-              <Button type="button" variant="ghost" size="icon-sm" aria-label="Изменить" @click="renameStatus(s)">
+            <ButtonGroup :attached="false" class="gap-0.5" :aria-label="t('Действия со статусом {v0}', { v0: s.name })">
+              <Button type="button" variant="ghost" size="icon-sm" :aria-label="t('Изменить')" @click="renameStatus(s)">
                 <Pencil class="size-4" />
               </Button>
               <Button
@@ -469,7 +468,7 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
                 variant="ghost"
                 size="icon-sm"
                 class="text-destructive hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)]"
-                aria-label="Удалить"
+                :aria-label="t('Удалить')"
                 @click="removeStatus(s)"
               >
                 <Trash2 class="size-4" />
@@ -477,7 +476,7 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
             </ButtonGroup>
           </TableCell>
         </TableRow>
-        <TableEmpty v-if="!statuses.length && !loading" :colspan="8">Статусов пока нет</TableEmpty>
+        <TableEmpty v-if="!statuses.length && !loading" :colspan="8">{{ t('Статусов пока нет') }}</TableEmpty>
       </TableBody>
     </Table>
   </div>
@@ -489,24 +488,24 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
     class="mt-6 flex flex-col gap-3"
   >
     <div class="flex flex-wrap items-center gap-2">
-      <h4 class="text-base font-semibold text-foreground">Переходы статусов</h4>
+      <h4 class="text-base font-semibold text-foreground">{{ t('Переходы статусов') }}</h4>
       <Badge variant="secondary" data-test="transitions-count">{{ transitions.length }}</Badge>
       <p class="w-full text-xs text-muted-foreground sm:w-auto sm:ml-2">
         {{ transitions.length
-          ? 'Разрешены только указанные переходы; остальные блокируются сервером, карточкой и доской.'
-          : 'Граф не задан — разрешены любые переходы между статусами.' }}
+          ? t('Разрешены только указанные переходы; остальные блокируются сервером, карточкой и доской.')
+          : t('Граф не задан — разрешены любые переходы между статусами.') }}
       </p>
     </div>
 
     <div class="flex flex-wrap items-end gap-2.5 rounded-card border border-border bg-card p-3 shadow-card">
       <div class="flex min-w-[170px] flex-1 flex-col gap-1">
-        <Label class="text-xs text-muted-foreground">Из статуса</Label>
+        <Label class="text-xs text-muted-foreground">{{ t('Из статуса') }}</Label>
         <Select v-model="newTransitionFrom">
-          <SelectTrigger class="h-9" aria-label="Исходный статус перехода" data-test="transition-from-select">
-            <SelectValue placeholder="Выберите исходный статус" />
+          <SelectTrigger class="h-9" :aria-label="t('Исходный статус перехода')" data-test="transition-from-select">
+            <SelectValue :placeholder="t('Выберите исходный статус')" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem :value="ANY_FROM_STATUS">Из любого статуса</SelectItem>
+            <SelectItem :value="ANY_FROM_STATUS">{{ t('Из любого статуса') }}</SelectItem>
             <SelectItem v-for="s in statuses" :key="s.key" :value="s.key">{{ s.name }}</SelectItem>
           </SelectContent>
         </Select>
@@ -515,10 +514,10 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
       <ArrowRight class="mb-2.5 hidden size-4 shrink-0 text-muted-foreground sm:block" aria-hidden="true" />
 
       <div class="flex min-w-[170px] flex-1 flex-col gap-1">
-        <Label class="text-xs text-muted-foreground">В статус</Label>
+        <Label class="text-xs text-muted-foreground">{{ t('В статус') }}</Label>
         <Select v-model="newTransitionTo">
-          <SelectTrigger class="h-9" aria-label="Целевой статус перехода" data-test="transition-to-select">
-            <SelectValue placeholder="Выберите целевой статус" />
+          <SelectTrigger class="h-9" :aria-label="t('Целевой статус перехода')" data-test="transition-to-select">
+            <SelectValue :placeholder="t('Выберите целевой статус')" />
           </SelectTrigger>
           <SelectContent>
             <SelectItem v-for="s in statuses" :key="s.key" :value="s.key">{{ s.name }}</SelectItem>
@@ -529,11 +528,11 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
       <label class="mb-1.5 flex min-h-8 cursor-pointer items-center gap-1.5 px-1 text-xs text-foreground">
         <Checkbox
           :model-value="newTransitionRequireComment"
-          aria-label="Требуется комментарий для нового перехода"
+          :aria-label="t('Требуется комментарий для нового перехода')"
           data-test="transition-new-comment"
           @update:model-value="newTransitionRequireComment = $event === true"
         />
-        <span>Требуется комментарий</span>
+        <span>{{ t('Требуется комментарий') }}</span>
       </label>
 
       <Button
@@ -545,7 +544,7 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
         :disabled="!canAddTransition"
         @click="addTransition"
       >
-        <Plus class="size-4" /> {{ addingTransition ? 'Добавление…' : 'Добавить переход' }}
+        <Plus class="size-4" /> {{ addingTransition ? t('Добавление…') : t('Добавить переход') }}
       </Button>
     </div>
 
@@ -553,11 +552,11 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
       <Table>
         <TableHeader>
           <TableRow>
-            <TableHead>Из статуса</TableHead>
+            <TableHead>{{ t('Из статуса') }}</TableHead>
             <TableHead class="w-8"></TableHead>
-            <TableHead>В статус</TableHead>
-            <TableHead class="w-44">Комментарий</TableHead>
-            <TableHead class="w-40">Роли</TableHead>
+            <TableHead>{{ t('В статус') }}</TableHead>
+            <TableHead class="w-44">{{ t('Комментарий') }}</TableHead>
+            <TableHead class="w-40">{{ t('Роли') }}</TableHead>
             <TableHead class="w-16 text-right"></TableHead>
           </TableRow>
         </TableHeader>
@@ -569,7 +568,7 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
                 class="inline-block rounded-full px-2.5 py-0.5 text-xs font-medium"
                 :style="solidBadgeColors(statusByKey.get(tr.fromStatusKey)?.color)"
               >{{ statusLabel(tr.fromStatusKey) }}</span>
-              <Badge v-else variant="outline" class="font-normal text-muted-foreground">Любой статус</Badge>
+              <Badge v-else variant="outline" class="font-normal text-muted-foreground">{{ t('Любой статус') }}</Badge>
             </TableCell>
             <TableCell class="text-center">
               <ArrowRight class="inline-block size-3.5 text-muted-foreground" aria-hidden="true" />
@@ -585,12 +584,12 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
                 <Checkbox
                   :model-value="tr.requireComment"
                   :disabled="updatingTransitionId === tr.id"
-                  :aria-label="`Требуется комментарий для перехода ${statusLabel(tr.fromStatusKey)} → ${statusLabel(tr.toStatusKey)}`"
+                  :aria-label="t('Требуется комментарий для перехода {v0} → {v1}', { v0: statusLabel(tr.fromStatusKey), v1: statusLabel(tr.toStatusKey) })"
                   :data-test="`transition-comment-${tr.id}`"
                   @update:model-value="toggleTransitionComment(tr, $event)"
                 />
                 <span :class="tr.requireComment ? 'text-foreground' : 'text-muted-foreground'">
-                  {{ tr.requireComment ? 'Обязателен' : 'Необязателен' }}
+                  {{ tr.requireComment ? t('Обязателен') : t('Необязателен') }}
                 </span>
               </label>
             </TableCell>
@@ -603,7 +602,7 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
                 variant="ghost"
                 size="icon-sm"
                 class="text-destructive hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)]"
-                :aria-label="`Удалить переход ${statusLabel(tr.fromStatusKey)} → ${statusLabel(tr.toStatusKey)}`"
+                :aria-label="t('Удалить переход {v0} → {v1}', { v0: statusLabel(tr.fromStatusKey), v1: statusLabel(tr.toStatusKey) })"
                 :data-test="`transition-delete-${tr.id}`"
                 @click="removeTransition(tr)"
               >
@@ -611,9 +610,7 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
               </Button>
             </TableCell>
           </TableRow>
-          <TableEmpty v-if="!transitions.length && !loading" :colspan="6">
-            Переходы не ограничены — добавьте первый переход, чтобы включить правила процесса
-          </TableEmpty>
+          <TableEmpty v-if="!transitions.length && !loading" :colspan="6"> {{ t('Переходы не ограничены — добавьте первый переход, чтобы включить правила процесса') }} </TableEmpty>
         </TableBody>
       </Table>
     </div>
@@ -622,36 +619,36 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
   <!-- модалка создания статуса -->
   <Dialog v-model:open="showCreate">
     <DialogContent>
-      <DialogHeader><DialogTitle>Новый статус</DialogTitle></DialogHeader>
+      <DialogHeader><DialogTitle>{{ t('Новый статус') }}</DialogTitle></DialogHeader>
       <div class="flex flex-col gap-3">
         <div class="flex flex-col gap-1.5">
-          <Label>Название</Label>
-          <Input v-model="form.name" placeholder="Например, В работе" />
+          <Label>{{ t('Название') }}</Label>
+          <Input v-model="form.name" :placeholder="t('Например, В работе')" />
         </div>
 
         <div class="flex flex-col gap-1.5">
-          <Label>Ключ</Label>
+          <Label>{{ t('Ключ') }}</Label>
           <Input v-model="form.key" placeholder="auto" @input="form.keyTouched = true" />
         </div>
 
         <div class="flex flex-col gap-1.5">
-          <Label>Цвет</Label>
+          <Label>{{ t('Цвет') }}</Label>
           <input type="color" class="h-9 w-16 cursor-pointer rounded border border-border p-0" v-model="form.color" />
         </div>
 
         <label class="flex min-h-8 cursor-pointer items-center gap-2 text-sm">
           <Checkbox
             :model-value="form.active"
-            aria-label="Активный статус"
+            :aria-label="t('Активный статус')"
             @update:model-value="form.active = $event === true"
           />
-          <span class="text-foreground">Активный</span>
+          <span class="text-foreground">{{ t('Активный') }}</span>
         </label>
       </div>
       <DialogFooter>
-        <Button type="button" variant="outline" size="default" @click="closeCreate">Отмена</Button>
+        <Button type="button" variant="outline" size="default" @click="closeCreate">{{ t('Отмена') }}</Button>
         <Button type="button" variant="default" size="default" :disabled="!canSave || saving" @click="submitCreate">
-          {{ saving ? 'Сохранение…' : 'Сохранить' }}
+          {{ saving ? t('Сохранение…') : t('Сохранить') }}
         </Button>
       </DialogFooter>
     </DialogContent>

@@ -8,6 +8,7 @@
 import { assertCanManage, assertCanSee, listBugReports, patchBugReport } from '../bug-reports.js';
 import { addBugComment, listBugComments } from '../bugs/comments.js';
 import { asObject, optionalString, requireId, requireString, InvalidToolArgs, type McpTool } from './args.js';
+import { t } from '@avateam/shared';
 
 const MAX_TEXT = 4000;
 const MAX_RESOLUTION = 2000;
@@ -71,7 +72,7 @@ export const bugTools: McpTool[] = [
       const obj = asObject(args);
       const reportId = requireId(obj, 'reportId');
       const text = requireString(obj, 'text');
-      if (text.length > MAX_TEXT) throw new InvalidToolArgs(`Текст длиннее ${MAX_TEXT} символов`);
+      if (text.length > MAX_TEXT) throw new InvalidToolArgs(t('Текст длиннее {v0} символов', { v0: MAX_TEXT }));
       await assertCanSee(actorOf(viewer), reportId);
       const comment = await addBugComment(viewer.userId, reportId, text);
       return { comment, comments: (await listBugComments(reportId)).length };
@@ -94,7 +95,7 @@ export const bugTools: McpTool[] = [
       const obj = asObject(args);
       const reportId = requireId(obj, 'reportId');
       const comment = optionalString(obj, 'comment')?.trim();
-      if (comment && comment.length > MAX_RESOLUTION) throw new InvalidToolArgs(`Комментарий длиннее ${MAX_RESOLUTION} символов`);
+      if (comment && comment.length > MAX_RESOLUTION) throw new InvalidToolArgs(t('Комментарий длиннее {v0} символов', { v0: MAX_RESOLUTION }));
       await assertCanManage(actorOf(viewer));
       await patchBugReport(actorOf(viewer), reportId, { status: 'resolved', ...(comment ? { resolutionComment: comment } : {}) });
       return { reportId, status: 'resolved' };

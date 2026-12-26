@@ -1,9 +1,9 @@
 import type { PayrollReport } from '../api';
 import { periodLabel } from './money-view';
+import { formatNumber } from '@/i18n';
 
-const currency = new Intl.NumberFormat('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 export function sum(n: number | null | undefined, delta = false) {
-  return n == null ? '—' : (delta && n > 0 ? '+' : '') + currency.format(n) + ' ₽';
+  return n == null ? '—' : (delta && n > 0 ? '+' : '') + formatNumber(n, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₽';
 }
 
 export function currentPeriod(report: PayrollReport) {

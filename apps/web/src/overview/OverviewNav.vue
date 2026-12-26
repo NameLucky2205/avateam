@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import {
   Eye, EyeOff, GlassIcon, PanelLeftClose, PanelLeftOpen, type GlassIconName,
 } from '@/components/icons';
+import { t } from '@/i18n';
 
 const ov = useOverview();
 const { sections, visibleCount, navCompact } = ov;
@@ -47,14 +48,14 @@ function sectionGlass(key: string): GlassIconName {
         size="icon-sm"
         data-test="overview-nav-toggle"
         class="shrink-0 text-muted-foreground hover:text-foreground"
-        title="Развернуть меню «Виджеты»"
-        aria-label="Развернуть меню виджетов"
+        :title="t('Развернуть меню «Виджеты»')"
+        :aria-label="t('Развернуть меню виджетов')"
         :aria-expanded="false"
         @click="ov.toggleNavCompact()"
       >
         <PanelLeftOpen class="size-4" />
       </Button>
-      <div class="flex flex-col items-center gap-1" role="list" aria-label="Виджеты обзора">
+      <div class="flex flex-col items-center gap-1" role="list" :aria-label="t('Виджеты обзора')">
         <Button
           v-for="sec in sections"
           :key="sec.key"
@@ -62,8 +63,8 @@ function sectionGlass(key: string): GlassIconName {
           variant="ghost"
           size="icon-sm"
           :class="ov.isVisible(sec.key) ? '' : 'opacity-45'"
-          :title="`${sec.label}${ov.isVisible(sec.key) ? '' : ' (скрыт)'}`"
-          :aria-label="`${sec.label}${ov.isVisible(sec.key) ? '' : ' (скрыт)'}`"
+          :title="`${t(sec.label)}${ov.isVisible(sec.key) ? '' : t(' (скрыт)')}`"
+          :aria-label="`${t(sec.label)}${ov.isVisible(sec.key) ? '' : t(' (скрыт)')}`"
           @click="ov.isVisible(sec.key) ? ov.scrollToSection(sec.key) : ov.toggleSection(sec.key)"
         >
           <GlassIcon :name="sectionGlass(sec.key)" :size="19" />
@@ -74,9 +75,7 @@ function sectionGlass(key: string): GlassIconName {
     <!-- Полный режим: навигатор (клик по строке) + видимость (клик по глазу) -->
     <section v-else>
       <div class="flex items-center justify-between gap-1 px-2 pb-1.5">
-        <span class="text-xs font-medium text-muted-foreground">
-          Виджеты
-        </span>
+        <span class="text-xs font-medium text-muted-foreground"> {{ t('Виджеты') }} </span>
         <div class="flex items-center gap-1.5">
           <span class="text-xs tabular-nums text-muted-foreground">
             {{ visibleCount }} / {{ sections.length }}
@@ -87,8 +86,8 @@ function sectionGlass(key: string): GlassIconName {
             size="icon-xs"
             data-test="overview-nav-toggle"
             class="shrink-0 text-muted-foreground hover:text-foreground"
-            title="Свернуть меню «Виджеты» в компактный режим"
-            aria-label="Свернуть меню виджетов"
+            :title="t('Свернуть меню «Виджеты» в компактный режим')"
+            :aria-label="t('Свернуть меню виджетов')"
             :aria-expanded="true"
             @click="ov.toggleNavCompact()"
           >
@@ -110,7 +109,7 @@ function sectionGlass(key: string): GlassIconName {
             @click="ov.scrollToSection(sec.key)"
           >
             <GlassIcon :name="sectionGlass(sec.key)" :size="19" />
-            <span class="min-w-0 flex-1 truncate">{{ sec.label }}</span>
+            <span class="min-w-0 flex-1 truncate">{{ t(sec.label) }}</span>
           </Button>
           <Button
             type="button"
@@ -118,8 +117,8 @@ function sectionGlass(key: string): GlassIconName {
             size="icon-xs"
             class="shrink-0 text-muted-foreground hover:text-foreground enabled:aria-[pressed=true]:border-transparent enabled:aria-[pressed=true]:bg-transparent enabled:aria-[pressed=true]:text-muted-foreground enabled:aria-[pressed=true]:hover:bg-surface-hover enabled:aria-[pressed=true]:hover:text-foreground"
             :aria-pressed="ov.isVisible(sec.key)"
-            :aria-label="ov.isVisible(sec.key) ? `Скрыть виджет «${sec.label}»` : `Показать виджет «${sec.label}»`"
-            :title="ov.isVisible(sec.key) ? 'Скрыть виджет' : 'Показать виджет'"
+            :aria-label="ov.isVisible(sec.key) ? t('Скрыть виджет «{v0}»', { v0: t(sec.label) }) : t('Показать виджет «{v0}»', { v0: t(sec.label) })"
+            :title="ov.isVisible(sec.key) ? t('Скрыть виджет') : t('Показать виджет')"
             @click.stop="ov.toggleSection(sec.key)"
           >
             <Eye v-if="ov.isVisible(sec.key)" class="size-4" />

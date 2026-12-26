@@ -7,6 +7,7 @@ import {
   type DevIncidentSummary,
   type DevIncidentTaskKind,
   type UpdateDevIncidentInput,
+  t as tr,
 } from '@avateam/shared';
 import { pool } from '../db.js';
 import { accountId } from '../metamodel.js';
@@ -169,7 +170,7 @@ async function assertTaskVisible(acc: number, viewer: Viewer, recordId: number, 
     params,
   );
   if (!rows.length) {
-    throw Object.assign(new Error(`${label} не найдена или недоступна`), { status: 404 });
+    throw Object.assign(new Error(tr('{v0} не найдена или недоступна', { v0: label })), { status: 404 });
   }
 }
 

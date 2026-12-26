@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { WorkflowOnecStatus } from '@avateam/shared';
+import { hasCapability } from '../edition';
 import { workflowApi } from './api';
 import { errorText } from './format';
 import { onecFreshness } from './freshness';
@@ -20,6 +21,7 @@ export function useOnecStatus(onSynced: () => void) {
   const freshness = computed(() => onecFreshness(status.value, now.value));
 
   async function load(): Promise<void> {
+    if (!hasCapability('contracts.onec_sync')) return;
     try {
       status.value = await workflowApi.onecStatus();
       loadError.value = '';

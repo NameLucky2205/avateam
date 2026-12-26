@@ -1,5 +1,6 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import type { CalendarEvent, CalendarEventsSnapshot, CalendarExternalSync } from '../api';
+import { t } from '@/i18n';
 
 const MIN_POLL_MS = 1000;
 const MAX_POLL_MS = 30_000;
@@ -52,7 +53,7 @@ export function useCalendarSnapshot(read: (signal: AbortSignal) => Promise<Calen
     } catch (cause) {
       if (disposed || current !== generation.value || request.signal.aborted) return;
       // Сбой проверки не стирает уже показанные задачи и сохранённые события.
-      error.value = cause instanceof Error ? cause.message : 'Не удалось обновить календарь. Повторите проверку.';
+      error.value = cause instanceof Error ? cause.message : t('Не удалось обновить календарь. Повторите проверку.');
     } finally {
       if (current === generation.value) {
         controller = undefined;

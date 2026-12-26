@@ -7,6 +7,7 @@
 import { ref, watch } from 'vue';
 import { api } from '@/api';
 import { Button } from '@/components/ui/button';
+import { t } from '@/i18n';
 
 const props = defineProps<{ modelValue: number | null; disabled?: boolean }>();
 const emit = defineEmits<{ 'update:modelValue': [value: number | null] }>();
@@ -25,7 +26,7 @@ const optionOf = (row: { id: number; title: string | null; data?: Record<string,
 watch(() => props.modelValue, async (id) => {
   if (id == null) { chosen.value = null; return; }
   if (chosen.value?.id === id) return;
-  try { chosen.value = optionOf(await api.record(id)); } catch { chosen.value = { id, title: `#${id} — карточка недоступна`, inn: null }; }
+  try { chosen.value = optionOf(await api.record(id)); } catch { chosen.value = { id, title: t('#{v0} — карточка недоступна', { v0: id }), inn: null }; }
 }, { immediate: true });
 
 watch(query, (text) => {
@@ -56,21 +57,21 @@ function pick(option: Option | null): void {
 <template>
   <div class="grid gap-1">
     <div v-if="chosen" class="flex items-center gap-2">
-      <span class="truncate">{{ chosen.title }}<span v-if="chosen.inn" class="text-muted-foreground"> · ИНН {{ chosen.inn }}</span></span>
-      <Button v-if="!disabled" type="button" variant="link" size="xs" class="h-auto min-h-6 shrink-0 px-0 py-0 text-xs" @click="pick(null)">сменить</Button>
+      <span class="truncate">{{ chosen.title }}<span v-if="chosen.inn" class="text-muted-foreground"> {{ t('· ИНН') }} {{ chosen.inn }}</span></span>
+      <Button v-if="!disabled" type="button" variant="link" size="xs" class="h-auto min-h-6 shrink-0 px-0 py-0 text-xs" @click="pick(null)">{{ t('сменить') }}</Button>
     </div>
     <template v-else>
       <input v-model="query" type="search" class="h-9 rounded-md border bg-background px-2" :disabled="disabled"
-        placeholder="Название или ИНН" aria-label="Найти нашу организацию">
-      <p v-if="searching" class="text-xs text-muted-foreground" role="status">Ищем…</p>
+        :placeholder="t('Название или ИНН')" :aria-label="t('Найти нашу организацию')">
+      <p v-if="searching" class="text-xs text-muted-foreground" role="status">{{ t('Ищем…') }}</p>
       <ul v-else-if="options.length" class="max-h-48 overflow-y-auto rounded-md border">
         <li v-for="option in options" :key="option.id">
           <Button type="button" variant="ghost" size="sm" class="h-auto min-h-7 w-full justify-start rounded-none px-2 py-1 text-left font-normal whitespace-normal" @click="pick(option)">
-            {{ option.title }}<span v-if="option.inn" class="text-muted-foreground"> · ИНН {{ option.inn }}</span>
+            {{ option.title }}<span v-if="option.inn" class="text-muted-foreground"> {{ t('· ИНН') }} {{ option.inn }}</span>
           </Button>
         </li>
       </ul>
-      <p v-else-if="query.trim().length >= 2" class="text-xs text-muted-foreground">Не нашли — заведите карточку в справочнике контрагентов.</p>
+      <p v-else-if="query.trim().length >= 2" class="text-xs text-muted-foreground">{{ t('Не нашли — заведите карточку в справочнике контрагентов.') }}</p>
     </template>
   </div>
 </template>

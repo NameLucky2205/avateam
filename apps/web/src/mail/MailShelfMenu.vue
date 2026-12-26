@@ -12,6 +12,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Wand2 } from '@/components/icons';
 import { CATEGORY_LABELS } from './mail-filters';
+import { t } from '@/i18n';
 
 defineProps<{ align?: 'start' | 'end' }>();
 
@@ -24,20 +25,18 @@ const emit = defineEmits<{ (e: 'shelve', category: string | null): void }>();
       <slot />
     </DropdownMenuTrigger>
     <DropdownMenuContent :align="align ?? 'end'" class="w-56">
-      <DropdownMenuLabel>Положить на полку</DropdownMenuLabel>
+      <DropdownMenuLabel>{{ t('Положить на полку') }}</DropdownMenuLabel>
       <DropdownMenuSeparator />
       <DropdownMenuItem
         v-for="c in CATEGORY_LABELS"
         :key="c.value"
         @select.prevent="emit('shelve', c.value)"
       >
-        {{ c.label }}
+        {{ t(c.label) }}
       </DropdownMenuItem>
       <DropdownMenuSeparator />
       <DropdownMenuItem @select.prevent="emit('shelve', null)">
-        <Wand2 class="size-4 opacity-70" />
-        Определять автоматически
-      </DropdownMenuItem>
+        <Wand2 class="size-4 opacity-70" /> {{ t('Определять автоматически') }} </DropdownMenuItem>
     </DropdownMenuContent>
   </DropdownMenu>
 </template>

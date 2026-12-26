@@ -5,6 +5,7 @@ import { ref } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Eye, EyeOff } from '@/components/icons';
+import { t } from '@/i18n';
 
 defineProps<{
   modelValue: string;
@@ -39,8 +40,8 @@ const visible = ref(false);
       variant="ghost"
       size="icon-sm"
       class="absolute inset-y-0 right-0 h-auto w-9 rounded-l-none border-0 text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent motion-safe:active:translate-y-0 disabled:pointer-events-auto disabled:cursor-not-allowed"
-      :title="visible ? 'Скрыть пароль' : 'Показать пароль'"
-      :aria-label="visible ? 'Скрыть пароль' : 'Показать пароль'"
+      :title="visible ? t('Скрыть пароль') : t('Показать пароль')"
+      :aria-label="visible ? t('Скрыть пароль') : t('Показать пароль')"
       :disabled="disabled"
       @keydown.enter.stop
       @click="visible = !visible"

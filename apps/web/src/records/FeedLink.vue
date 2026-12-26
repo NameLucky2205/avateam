@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { api, type CommunicationLink, type ContactHistoryAction, type LinkCandidate, type LinkHistoryEntry, type LinkSourceKind } from '../api';
 import { formatDateTime } from './record-detail';
 import { linkChip, linkHistoryLine, linkTargetLabel } from './contact-feed';
+import { t } from '@/i18n';
 
 /* cardId — карточка, из которой работают с привязкой: контрагент или контакт события. */
 const props = defineProps<{ item: ContactHistoryAction; cardId: number }>();
@@ -47,7 +48,7 @@ async function toggle(): Promise<void> {
     if (key !== `${source.value.kind}:${source.value.id}`) return;
     candidates.value = list; history.value = details.history;
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось загрузить договоры и сделки';
+    error.value = e instanceof Error ? e.message : t('Не удалось загрузить договоры и сделки');
   } finally {
     loading.value = false;
   }
@@ -64,7 +65,7 @@ async function choose(recordId: number | null): Promise<void> {
     changed.value = saved;
     history.value = (await api.linkDetails(props.cardId, source.value.kind, source.value.id)).history;
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось сохранить привязку';
+    error.value = e instanceof Error ? e.message : t('Не удалось сохранить привязку');
   } finally {
     saving.value = false;
   }
@@ -79,7 +80,7 @@ async function choose(recordId: number | null): Promise<void> {
       variant="link"
       size="xs"
       class="h-auto rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary hover:underline"
-      :title="`Открыть: ${link.recordTitle}`"
+      :title="t('Открыть: {v0}', { v0: link.recordTitle })"
       data-test="feed-link-open"
       @click="emit('open-record', link.recordId!)"
     >{{ chip.label }}</Button>
@@ -96,10 +97,10 @@ async function choose(recordId: number | null): Promise<void> {
     >{{ chip.action }}</Button>
   </span>
   <div v-if="open" class="mt-1 basis-full rounded-lg border bg-muted/30 p-2 text-xs" data-test="feed-link-panel">
-    <p v-if="loading" class="text-muted-foreground">Загружаем договоры и сделки…</p>
+    <p v-if="loading" class="text-muted-foreground">{{ t('Загружаем договоры и сделки…') }}</p>
     <p v-if="error" class="text-destructive" role="alert">{{ error }}</p>
     <template v-if="!loading">
-      <p v-if="!candidates.length && !error" class="text-muted-foreground">У клиента нет действующих договоров и открытых сделок, доступных вам.</p>
+      <p v-if="!candidates.length && !error" class="text-muted-foreground">{{ t('У клиента нет действующих договоров и открытых сделок, доступных вам.') }}</p>
       <ul v-else class="flex flex-wrap gap-1.5">
         <li v-for="k in candidates" :key="k.id">
           <Button
@@ -115,7 +116,7 @@ async function choose(recordId: number | null): Promise<void> {
             :aria-pressed="link?.recordId === k.id"
             :data-test="`feed-link-candidate-${k.id}`"
             @click="choose(k.id)"
-          >{{ linkTargetLabel(k.typeKey) }}: {{ k.title || 'без названия' }}<span v-if="k.statusName" class="text-muted-foreground"> · {{ k.statusName }}</span></Button>
+          >{{ linkTargetLabel(k.typeKey) }}: {{ k.title || t('без названия') }}<span v-if="k.statusName" class="text-muted-foreground"> · {{ k.statusName }}</span></Button>
         </li>
       </ul>
       <Button
@@ -127,8 +128,8 @@ async function choose(recordId: number | null): Promise<void> {
         :disabled="saving"
         data-test="feed-link-clear"
         @click="choose(null)"
-      >Снять привязку</Button>
-      <ol v-if="history.length" class="mt-2 space-y-0.5 border-t pt-1.5 text-muted-foreground" aria-label="История привязки" data-test="feed-link-history">
+      >{{ t('Снять привязку') }}</Button>
+      <ol v-if="history.length" class="mt-2 space-y-0.5 border-t pt-1.5 text-muted-foreground" :aria-label="t('История привязки')" data-test="feed-link-history">
         <li v-for="(h, i) in history" :key="i">{{ formatDateTime(h.decidedAt) }} · {{ linkHistoryLine(h) }}</li>
       </ol>
     </template>

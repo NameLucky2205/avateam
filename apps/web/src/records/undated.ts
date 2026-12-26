@@ -14,6 +14,7 @@
 // Чистые функции без Vue — проверяются тестами (undated.test.ts).
 import type { RecordRow, StatusRow } from '../api';
 import { isOpen, type StatusCarrier } from './list-model';
+import { t } from '@/i18n';
 
 function hasDate(raw: string | null | undefined): boolean {
   if (!raw) return false;
@@ -28,11 +29,11 @@ export function undatedBadge(
   if (total === 0) return null;
   const open = undated.filter((r) => isOpen(r, statuses)).length;
   if (open === total) {
-    return { text: `${total} без даты`, title: `Записей без даты: ${total}, все активные.` };
+    return { text: t('{v0} без даты', { v0: total }), title: t('Записей без даты: {v0}, все активные.', { v0: total }) };
   }
   return {
-    text: `${total} без даты · активных ${open}`,
-    title: `Записей без даты: ${total}, из них активных ${open}. `
-      + 'Список «Активные» и его выгрузка считают только активные; календарь — все.',
+    text: t('{v0} без даты · активных {v1}', { v0: total, v1: open }),
+    title: t('Записей без даты: {v0}, из них активных {v1}. ', { v0: total, v1: open })
+      + t('Список «Активные» и его выгрузка считают только активные; календарь — все.'),
   };
 }

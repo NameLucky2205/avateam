@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/sonner';
 import { req } from '../http';
+import { t as tr } from '@/i18n';
 
 /** compact — в окне «Ответить» из списка обращений (AVA-61486); embedded — внутри вкладок единого композера карточки. */
 const props = defineProps<{ recordId: number; channel: string; clientName?: string | null; compact?: boolean; embedded?: boolean; sourceActionId?: number }>();
@@ -35,7 +36,7 @@ async function loadTemplates(): Promise<void> {
     templates.value = Array.isArray(loaded) ? loaded : [];
     templatesError.value = null;
   } catch (e) {
-    templatesError.value = e instanceof Error ? e.message : 'Не удалось загрузить шаблоны ответов';
+    templatesError.value = e instanceof Error ? e.message : tr('Не удалось загрузить шаблоны ответов');
   }
 }
 onMounted(loadTemplates);
@@ -108,8 +109,8 @@ watch(() => props.sourceActionId, () => {
 }, { flush: 'sync' });
 const isEmail = computed(() => props.channel === 'E-mail');
 const heading = computed(() => (isEmail.value
-  ? 'Ответ клиенту письмом — уйдёт с ящика поддержки, на который он писал'
-  : `Ответ клиенту в ${props.channel} — уйдёт от имени бота`));
+  ? tr('Ответ клиенту письмом — уйдёт с ящика поддержки, на который он писал')
+  : tr('Ответ клиенту в {v0} — уйдёт от имени бота', { v0: props.channel })));
 const sending = ref(false);
 
 async function send(): Promise<void> {
@@ -125,10 +126,10 @@ async function send(): Promise<void> {
     });
     if (version !== draftVersion) return;
     text.value = '';
-    toast.success(channel === 'E-mail' ? 'Письмо клиенту поставлено в отправку' : `Ответ отправлен клиенту в ${channel}`);
+    toast.success(channel === 'E-mail' ? tr('Письмо клиенту поставлено в отправку') : tr('Ответ отправлен клиенту в {v0}', { v0: channel }));
     emit('sent');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Ответ не отправлен');
+    toast.error(e instanceof Error ? e.message : tr('Ответ не отправлен'));
   } finally {
     sending.value = false;
   }
@@ -169,11 +170,11 @@ function onKey(event: KeyboardEvent): void {
       <select
         v-if="templates.length"
         class="h-7 rounded-md border border-input bg-background px-2 text-xs"
-        aria-label="Вставить шаблон ответа"
+        :aria-label="tr('Вставить шаблон ответа')"
         :disabled="sending"
         @change="insertTemplate(($event.target as HTMLSelectElement).value); ($event.target as HTMLSelectElement).value = ''"
       >
-        <option value="">Шаблон ответа…</option>
+        <option value="">{{ tr('Шаблон ответа…') }}</option>
         <option v-for="t in templates" :key="t.id" :value="t.id">{{ t.title }}</option>
       </select>
       <Button
@@ -184,33 +185,27 @@ function onKey(event: KeyboardEvent): void {
         class="h-auto p-0 text-xs font-normal text-destructive underline-offset-2"
         :title="templatesError"
         @click="loadTemplates"
-      >
-        Шаблоны не загрузились — повторить
-      </Button>
+      > {{ tr('Шаблоны не загрузились — повторить') }} </Button>
     </div>
     <Textarea
       v-model="text"
       rows="2"
-      :placeholder="`Сообщение клиенту в ${channel}…`"
-      :aria-label="`Ответ клиенту в ${channel}`"
+      :placeholder="tr('Сообщение клиенту в {v0}…', { v0: channel })"
+      :aria-label="tr('Ответ клиенту в {v0}', { v0: channel })"
       :disabled="sending"
       @keydown="onKey"
     />
-    <Banner v-if="changed && !sending" tone="warning" class="mt-2 py-2 text-xs">
-      Появилось другое входящее сообщение. Проверьте получателя и текст.
-      <template #actions>
-        <Button type="button" variant="link" size="xs" class="h-auto p-0 text-xs font-normal text-current underline" @click="reviewDraft">
-          Использовать черновик для нового сообщения
-        </Button>
+    <Banner v-if="changed && !sending" tone="warning" class="mt-2 py-2 text-xs"> {{ tr('Появилось другое входящее сообщение. Проверьте получателя и текст.') }} <template #actions>
+        <Button type="button" variant="link" size="xs" class="h-auto p-0 text-xs font-normal text-current underline" @click="reviewDraft"> {{ tr('Использовать черновик для нового сообщения') }} </Button>
       </template>
     </Banner>
     <div class="mt-2 flex items-center justify-between gap-2">
       <!-- Было «комментарии ниже видят только сотрудники» — неправда: публичный
            комментарий видит и клиент с личным кабинетом. Верно другое — в
            мессенджер комментарий не уходит. -->
-      <span class="text-xs text-muted-foreground">{{ compact || embedded ? '' : 'Комментарии ниже клиенту не уходят. ' }}Ctrl+Enter — отправить клиенту.</span>
+      <span class="text-xs text-muted-foreground">{{ compact || embedded ? '' : tr('Комментарии ниже клиенту не уходят. ') }}{{ tr('Ctrl+Enter — отправить клиенту.') }}</span>
       <Button type="button" variant="default" size="sm" :disabled="sending || changed || !text.trim()" @click="send">
-        <Send class="size-4" />{{ sending ? 'Отправляем…' : 'Отправить клиенту' }}
+        <Send class="size-4" />{{ sending ? tr('Отправляем…') : tr('Отправить клиенту') }}
       </Button>
     </div>
   </div>

@@ -7,6 +7,7 @@ import { toast } from '@/components/ui/sonner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Loader2 } from '@/components/icons';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   /** Задача-дубль; null — окно закрыто. */
@@ -48,7 +49,7 @@ watch(() => props.item?.id, async (id) => {
       mergeManualId.value = String(res.candidates[0].id);
     }
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : 'Не удалось загрузить кандидатов в дубли');
+    toast.error(e instanceof Error ? e.message : t('Не удалось загрузить кандидатов в дубли'));
   } finally {
     if (props.item?.id === id) mergeLoading.value = false;
   }
@@ -64,19 +65,16 @@ function submit(): void {
   <Dialog :open="item != null" @update:open="(v) => emit('update:open', v)">
     <DialogContent class="sm:max-w-lg">
       <DialogHeader>
-        <DialogTitle>Склеить дубль {{ item ? keyOf(item) : '' }}</DialogTitle>
+        <DialogTitle>{{ t('Склеить дубль') }} {{ item ? keyOf(item) : '' }}</DialogTitle>
       </DialogHeader>
       <div class="flex flex-col gap-3 text-sm">
-        <p class="text-xs text-muted-foreground">
-          Вложения, наблюдатели, связи и ссылка на GitLab issue будут перенесены в выбранную основную задачу, а дубль закроется.
-        </p>
+        <p class="text-xs text-muted-foreground"> {{ t('Вложения, наблюдатели, связи и ссылка на GitLab issue будут перенесены в выбранную основную задачу, а дубль закроется.') }} </p>
 
         <div v-if="mergeLoading" class="flex items-center gap-2 text-xs text-muted-foreground">
-          <Loader2 class="size-3.5 animate-spin" /> Ищем похожие задачи…
-        </div>
+          <Loader2 class="size-3.5 animate-spin" /> {{ t('Ищем похожие задачи…') }} </div>
 
         <div v-else-if="mergeCandidates.length > 0" class="flex flex-col gap-1.5">
-          <span class="text-xs font-medium text-muted-foreground">Похожие открытые задачи</span>
+          <span class="text-xs font-medium text-muted-foreground">{{ t('Похожие открытые задачи') }}</span>
           <Button
             v-for="cand in mergeCandidates"
             :key="cand.id"
@@ -99,29 +97,29 @@ function submit(): void {
         </div>
 
         <label class="flex flex-col gap-1">
-          <span class="text-xs font-medium text-muted-foreground">Номер основной задачи (ID)</span>
+          <span class="text-xs font-medium text-muted-foreground">{{ t('Номер основной задачи (ID)') }}</span>
           <input
             v-model="mergeManualId"
             data-test="merge-target-id"
             type="number"
             min="1"
-            placeholder="Например, 1234"
+            :placeholder="t('Например, 1234')"
             class="h-9 rounded-md border border-control bg-background px-2.5 text-sm outline-none focus:border-primary"
           />
         </label>
 
         <label class="flex flex-col gap-1">
-          <span class="text-xs font-medium text-muted-foreground">Комментарий (необязательно)</span>
+          <span class="text-xs font-medium text-muted-foreground">{{ t('Комментарий (необязательно)') }}</span>
           <textarea
             v-model="mergeReason"
             rows="2"
-            placeholder="Пояснение к склейке…"
+            :placeholder="t('Пояснение к склейке…')"
             class="rounded-md border border-control bg-background p-2 text-sm outline-none focus:border-primary"
           />
         </label>
       </div>
       <DialogFooter>
-        <Button type="button" variant="outline" size="default" @click="emit('update:open', false)">Отмена</Button>
+        <Button type="button" variant="outline" size="default" @click="emit('update:open', false)">{{ t('Отмена') }}</Button>
         <Button
           type="button"
           variant="default"
@@ -130,7 +128,7 @@ function submit(): void {
           :disabled="parsedMergeId == null || submitting"
           @click="submit"
         >
-          {{ submitting ? 'Склеиваем…' : 'Склеить' }}
+          {{ submitting ? t('Склеиваем…') : t('Склеить') }}
         </Button>
       </DialogFooter>
     </DialogContent>

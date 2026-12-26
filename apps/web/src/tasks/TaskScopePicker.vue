@@ -6,6 +6,7 @@ import { taskViewScope, setTaskViewScope } from './task-view-scope';
 import { UserRound, Loader2 } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { t, intlLocale } from '@/i18n';
 
 const privileged = computed(() => ['owner', 'admin'].includes(currentUser.value?.role ?? ''));
 /** «Мои / Все» — любому сотруднику; задачи конкретного коллеги — администратору (жучки №76, №78). */
@@ -22,9 +23,9 @@ async function loadPeople(): Promise<void> {
   loading.value = true; error.value = '';
   try {
     people.value = (await api.users()).filter((person) => person.kind !== 'client' && person.status !== 'deleted')
-      .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+      .sort((a, b) => a.name.localeCompare(b.name, intlLocale()));
   } catch (e) {
-    error.value = e instanceof Error ? e.message : 'Не удалось загрузить сотрудников. Повторите.';
+    error.value = e instanceof Error ? e.message : t('Не удалось загрузить сотрудников. Повторите.');
   } finally { loading.value = false; }
 }
 function chooseMode(raw: unknown): void {
@@ -48,28 +49,28 @@ watch(mode, (value) => {
     <span class="hidden shrink-0 lg:inline-flex"><UserRound class="size-4 text-muted-foreground" aria-hidden="true" /></span>
     <Select v-if="staff" :model-value="mode" @update:model-value="chooseMode">
       <SelectTrigger
-        aria-label="Показывать задачи"
+        :aria-label="t('Показывать задачи')"
         class="h-8 w-auto max-w-44 gap-2 px-2.5 py-0 text-xs"
       >
         <SelectValue />
       </SelectTrigger>
       <SelectContent align="end">
-        <SelectItem value="mine">Мои задачи</SelectItem>
-        <SelectItem value="created">Я постановщик</SelectItem>
-        <SelectItem value="watching">Наблюдаю</SelectItem>
-        <SelectItem value="all">Все задачи</SelectItem>
-        <SelectItem v-if="privileged" value="user">Задачи сотрудника</SelectItem>
+        <SelectItem value="mine">{{ t('Мои задачи') }}</SelectItem>
+        <SelectItem value="created">{{ t('Я постановщик') }}</SelectItem>
+        <SelectItem value="watching">{{ t('Наблюдаю') }}</SelectItem>
+        <SelectItem value="all">{{ t('Все задачи') }}</SelectItem>
+        <SelectItem v-if="privileged" value="user">{{ t('Задачи сотрудника') }}</SelectItem>
       </SelectContent>
     </Select>
-    <span v-else class="text-xs text-muted-foreground">Мои задачи</span>
+    <span v-else class="text-xs text-muted-foreground">{{ t('Мои задачи') }}</span>
     <template v-if="privileged && mode === 'user'">
-      <Loader2 v-if="loading" class="size-4 shrink-0 animate-spin text-muted-foreground" aria-label="Загружаем сотрудников" />
+      <Loader2 v-if="loading" class="size-4 shrink-0 animate-spin text-muted-foreground" :aria-label="t('Загружаем сотрудников')" />
       <Select v-else :model-value="employee || undefined" :disabled="!!error" @update:model-value="chooseEmployee">
         <SelectTrigger
-          aria-label="Исполнитель задач"
+          :aria-label="t('Исполнитель задач')"
           class="h-8 w-auto min-w-36 max-w-44 gap-2 px-2.5 py-0 text-xs"
         >
-          <SelectValue placeholder="Выберите сотрудника" />
+          <SelectValue :placeholder="t('Выберите сотрудника')" />
         </SelectTrigger>
         <SelectContent align="end">
           <SelectItem v-for="person in people" :key="person.id" :value="String(person.id)">
@@ -78,7 +79,7 @@ watch(mode, (value) => {
         </SelectContent>
       </Select>
       <div v-if="error" class="absolute right-0 top-10 z-50 w-64 rounded-md border border-destructive/30 bg-background p-3 text-xs shadow-md" role="alert">
-        <p>{{ error }}</p><Button type="button" variant="link" size="xs" class="mt-2 h-auto px-0 py-0 text-xs underline" @click="loadPeople">Повторить</Button>
+        <p>{{ error }}</p><Button type="button" variant="link" size="xs" class="mt-2 h-auto px-0 py-0 text-xs underline" @click="loadPeople">{{ t('Повторить') }}</Button>
       </div>
     </template>
   </div>

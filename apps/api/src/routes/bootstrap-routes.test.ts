@@ -15,6 +15,7 @@ const state = vi.hoisted(() => ({
     permissionRoleId: 5 as number | null,
     permissionRoleKey: 'dev-role' as string | null,
     permissionRoleName: 'Разработчик' as string | null,
+    locale: null as 'ru' | 'en' | null,
   },
   hasPermRole: false,
   viewableIds: [1, 8] as number[],
@@ -43,7 +44,53 @@ vi.mock('../metamodel.js', () => ({
   listObjectTypes: vi.fn(async () => ALL_TYPES),
   getObjectTypeByKey: vi.fn(async (key: string) => {
     const found = ALL_TYPES.find((t) => t.key === key);
-    return found ? { ...found, status_set_id: found.key === 'task' ? 11 : null, fields: [], statuses: [] } : null;
+    if (!found) return null;
+    if (found.key === 'ticket') {
+      return {
+        ...found,
+        status_set_id: 15,
+        statuses: [
+          { id: 1, key: 'new', name: 'Новое', color: '#3b82f6', active: true, is_initial: true, position: 0, time_limit_minutes: null, wip_limit: null },
+          { id: 2, key: 'waiting', name: 'Ждёт клиента', color: '#f59e0b', active: true, is_initial: false, position: 1, time_limit_minutes: null, wip_limit: null },
+        ],
+        fields: [
+          {
+            id: 1,
+            key: 'support_line',
+            name: 'Линия поддержки',
+            type: 'list',
+            set_name: 'Обращение',
+            position: 0,
+            options: {
+              values: ['l1', 'l2'],
+              options: [
+                { value: 'l1', label: '1-я линия' },
+                { value: 'l2', label: '2-я линия' },
+              ],
+            },
+          },
+          {
+            id: 2,
+            key: 'payment_days',
+            name: 'Срок оплаты счёта, рабочих дней',
+            type: 'number',
+            set_name: 'Общий',
+            position: 1,
+            options: { placeholder: '5 — по умолчанию' },
+          },
+          {
+            id: 3,
+            key: 'custom_field',
+            name: 'Кастомное поле',
+            type: 'string',
+            set_name: 'Общий',
+            position: 2,
+            options: {},
+          },
+        ],
+      };
+    }
+    return { ...found, status_set_id: found.key === 'task' ? 11 : null, fields: [], statuses: [] };
   }),
 }));
 
@@ -63,7 +110,7 @@ vi.mock('../permission-context.js', () => ({
 }));
 
 vi.mock('../teams.js', () => ({
-  listTeams: vi.fn(async () => [{ id: 1, name: 'Основная' }]),
+  listTeams: vi.fn(async () => [{ id: 1, name: 'Основная команда' }]),
 }));
 
 vi.mock('../views.js', () => ({
@@ -96,6 +143,7 @@ vi.mock('../db.js', async (orig) => {
   };
 });
 
+const { clientLocaleMiddleware } = await import('../client-locale.js');
 const { bootstrapRouter } = await import('./bootstrap-routes.js');
 const { authRouter } = await import('../auth/routes.js');
 
@@ -109,6 +157,7 @@ beforeAll(async () => {
     req.auth = { ...state.auth };
     next();
   });
+  app.use(clientLocaleMiddleware);
   app.use('/api', bootstrapRouter);
   app.use('/api', authRouter);
   const errors: ErrorRequestHandler = (err, _req, res, _next) => {
@@ -139,6 +188,7 @@ beforeEach(() => {
     permissionRoleId: 5,
     permissionRoleKey: 'dev-role',
     permissionRoleName: 'Разработчик',
+    locale: null,
   };
   state.hasPermRole = true;
   state.viewableIds = [1, 8];
@@ -147,8 +197,8 @@ beforeEach(() => {
   state.transitionRows = [];
 });
 
-async function getJson(path: string) {
-  const r = await fetch(`${base}${path}`);
+async function getJson(path: string, headers?: Record<string, string>) {
+  const r = await fetch(`${base}${path}`, headers ? { headers } : undefined);
   return { status: r.status, body: await r.json() };
 }
 
@@ -254,5 +304,65 @@ describe('RBAC filtering on /api/bootstrap, /api/object-types and /api/auth/me',
     const adminRes = await getJson('/api/object-types/task/transitions');
     expect(adminRes.status).toBe(200);
     expect(adminRes.body.transitions[1].allowed).toBe(true);
+  });
+
+  it('localizes bootstrap, object-types, metamodel details, teams, and /auth/me for en requests while keeping ?includeAll=1 raw', async () => {
+    state.viewableIds = [1, 8, 10];
+    state.canViewIds = new Set([1, 8, 10]);
+
+    const bootEn = await getJson('/api/bootstrap?type=task', { 'X-Locale': 'en' });
+    expect(bootEn.status).toBe(200);
+    expect(bootEn.body.objectTypes.map((t: { name: string }) => t.name)).toEqual(['Task', 'Project', 'Ticket']);
+    expect(bootEn.body.teams[0].name).toBe('Main Team');
+
+    const listEn = await getJson('/api/object-types', { 'X-Locale': 'en' });
+    expect(listEn.body.map((t: { name: string }) => t.name)).toEqual(['Task', 'Project', 'Ticket']);
+
+    const ticketEn = await getJson('/api/object-types/ticket', { 'X-Locale': 'en' });
+    expect(ticketEn.status).toBe(200);
+    expect(ticketEn.body.name).toBe('Ticket');
+    expect(ticketEn.body.statuses.map((s: { name: string }) => s.name)).toEqual(['New', 'Waiting on Customer']);
+    expect(ticketEn.body.fields[0]).toMatchObject({
+      name: 'Support Tier',
+      set_name: 'Ticket',
+      options: {
+        values: ['l1', 'l2'],
+        options: [
+          { value: 'l1', label: 'Tier 1' },
+          { value: 'l2', label: 'Tier 2' },
+        ],
+      },
+    });
+    expect(ticketEn.body.fields[1]).toMatchObject({
+      set_name: 'General',
+      options: { placeholder: '5 — default' },
+    });
+    // Customized user field names remain untouched
+    expect(ticketEn.body.fields[2].name).toBe('Кастомное поле');
+
+    // CRITICAL: admin constructor (?includeAll=1) must receive raw DB names untouched even under X-Locale: en
+    state.auth.role = 'owner';
+    state.hasPermRole = false;
+    const rawList = await getJson('/api/object-types?includeAll=1', { 'X-Locale': 'en' });
+    expect(rawList.body.map((t: { name: string }) => t.name)).toEqual(['Задача', 'Сделка', 'Договор', 'Проект', 'Обращение']);
+
+    const rawDetail = await getJson('/api/object-types/ticket?includeAll=1', { 'X-Locale': 'en' });
+    expect(rawDetail.body.name).toBe('Обращение');
+    expect(rawDetail.body.statuses.map((s: { name: string }) => s.name)).toEqual(['Новое', 'Ждёт клиента']);
+    expect(rawDetail.body.fields[0].name).toBe('Линия поддержки');
+    expect(rawDetail.body.fields[0].set_name).toBe('Обращение');
+    expect(rawDetail.body.fields[0].options.options[0].label).toBe('1-я линия');
+    expect(rawDetail.body.fields[1].options.placeholder).toBe('5 — по умолчанию');
+
+    // /api/auth/me exposes localized permissionRoleName, locale, defaultLocale, defaultCurrency
+    state.auth.locale = 'en';
+    const meEn = await getJson('/api/auth/me');
+    expect(meEn.status).toBe(200);
+    expect(meEn.body).toMatchObject({
+      permissionRoleName: 'Developer',
+      locale: 'en',
+      defaultLocale: 'ru',
+      defaultCurrency: 'RUB',
+    });
   });
 });

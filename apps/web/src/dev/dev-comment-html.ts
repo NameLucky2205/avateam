@@ -12,6 +12,7 @@
 
 import DOMPurify from 'dompurify';
 import { canonicalTeamerpGitReferences } from '../lib/teamerp-links';
+import { t } from '@/i18n';
 
 const ALLOWED_TAGS = [
   'p', 'br', 'b', 'strong', 'i', 'em', 'u', 's', 'code', 'pre',
@@ -121,7 +122,7 @@ export function renderDevCommentHtml(
       const placeholder = document.createElement('span');
       placeholder.setAttribute('data-comment-img-loading', 'true');
       placeholder.setAttribute('class', 'mt-1 inline-flex items-center rounded border border-border/60 bg-muted/60 px-2 py-1 text-xs text-muted-foreground');
-      placeholder.textContent = 'Загрузка изображения…';
+      placeholder.textContent = t('Загрузка изображения…');
       img.replaceWith(placeholder);
     }
   }

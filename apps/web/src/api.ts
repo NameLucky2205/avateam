@@ -47,6 +47,7 @@ import {
   type MailConvertResult as BaseMailConvertResult,
 } from './api/mail';
 import { reportsApi, type OverviewPeriod, type OverviewScope } from './api/reports';
+import { t } from '@/i18n';
 
 export type * from './api/ai';
 export type * from './api/boards';
@@ -1238,7 +1239,7 @@ export const api = {
     });
     if (!r.ok) {
       const j = (await r.json().catch(() => ({}))) as { error?: string };
-      throw new Error(j.error || 'Не удалось приложить файл');
+      throw new Error(j.error || t('Не удалось приложить файл'));
     }
     return r.json();
   },
@@ -1332,7 +1333,7 @@ export const api = {
       headers: { 'Content-Type': 'application/json', ...authHeader() },
       body: JSON.stringify({ type, ...taskScopeParams(), ...(limit != null ? { limit } : {}), ...(filter ? { filter } : {}), ...(ids ? { ids } : {}) }),
     });
-    if (!res.ok) throw new Error(`Не удалось выгрузить: HTTP ${res.status}`);
+    if (!res.ok) throw new Error(t('Не удалось выгрузить: HTTP {v0}', { v0: res.status }));
     return {
       csv: await res.text(),
       rows: Number(res.headers.get('X-Export-Rows') ?? 0),
@@ -1507,7 +1508,7 @@ export const api = {
   contactMail: (id: number, messageId: number) => req<ContactMailMessage>(`/api/contacts/${id}/mail/${messageId}`),
   /** Сводка по клиенту перед звонком или встречей (GitLab #294). Ничего не сохраняет. */
   clientSummary: (contactId: number) =>
-    req<ClientSummary>(`/api/crm/contacts/${contactId}/summary`, { method: 'POST' }, { timeoutMs: 60_000, timeoutMessage: 'Сводка готовится дольше обычного. Повторите позже.' }),
+    req<ClientSummary>(`/api/crm/contacts/${contactId}/summary`, { method: 'POST' }, { timeoutMs: 60_000, timeoutMessage: t('Сводка готовится дольше обычного. Повторите позже.') }),
   /** Привязка общения к договору или сделке (GitLab #292). */
   linkCandidates: (contactId: number) => req<LinkCandidate[]>(`/api/crm/contacts/${contactId}/link-candidates`),
   linkDetails: (contactId: number, kind: LinkSourceKind, sourceId: number) =>
@@ -1517,7 +1518,7 @@ export const api = {
   recordCommunications: (recordId: number) => req<{ items: ContactHistoryAction[] }>(`/api/crm/records/${recordId}/communications`),
   contactMailFile: (id: number, messageId: number, fileId: number) =>
     req<Blob>(`/api/contacts/${id}/mail/${messageId}/attachments/${fileId}/download`, undefined,
-      { timeoutMs: 30_000, timeoutMessage: 'Не удалось скачать вложение вовремя. Повторите загрузку.' }, 'blob'),
+      { timeoutMs: 30_000, timeoutMessage: t('Не удалось скачать вложение вовремя. Повторите загрузку.') }, 'blob'),
   // История изменений записи (аудит полей/статусов/перемещений), новые сверху.
   recordChanges: (id: number) => req<RecordHistoryEntry[]>(`/api/records/${id}/changes`),
   // Граф структуры контрагента: узлы (сам + родитель/дети/сделки/связанные) + рёбра.
@@ -1651,7 +1652,7 @@ export const api = {
     });
     if (!r.ok) {
       const msg = await r.json().catch(() => null) as { error?: string } | null;
-      throw new Error(msg?.error ?? 'Не удалось загрузить файл');
+      throw new Error(msg?.error ?? t('Не удалось загрузить файл'));
     }
     return await r.json() as RecordAttachment;
   },
@@ -1697,7 +1698,7 @@ export const api = {
     );
     if (!r.ok) {
       const msg = await r.json().catch(() => null) as { error?: string } | null;
-      throw new Error(msg?.error ?? 'Не удалось загрузить картинку');
+      throw new Error(msg?.error ?? t('Не удалось загрузить картинку'));
     }
     return r.json();
   },
@@ -1708,7 +1709,7 @@ export const api = {
     });
     if (!r.ok) {
       const body = await r.json().catch(() => null) as { error?: string } | null;
-      throw new Error(body?.error || 'Не удалось загрузить запись разговора');
+      throw new Error(body?.error || t('Не удалось загрузить запись разговора'));
     }
     return r.blob();
   },
@@ -1724,7 +1725,7 @@ export const api = {
     const r = await fetch(`/api/files/${key}`, {
       headers: { Authorization: `Bearer ${localStorage.getItem('avateam.token') ?? ''}` },
     });
-    if (!r.ok) throw new Error('Не удалось загрузить картинку');
+    if (!r.ok) throw new Error(t('Не удалось загрузить картинку'));
     return r.blob();
   },
   /**
@@ -1737,7 +1738,7 @@ export const api = {
   internalFileBlob: async (href: string): Promise<{ blob: Blob; filename: string }> => {
     const r = await fetch(href, { headers: authHeader() });
     if (!r.ok) {
-      throw new Error(r.status === 404 ? 'Файл не найден' : 'Не удалось скачать файл');
+      throw new Error(r.status === 404 ? t('Файл не найден') : t('Не удалось скачать файл'));
     }
     return {
       blob: await r.blob(),
@@ -1751,7 +1752,7 @@ export const api = {
     const r = await fetch(`/api/records/${id}/export?format=${format}`, { headers: authHeader() });
     if (!r.ok) {
       const j = (await r.json().catch(() => ({}))) as { error?: string };
-      throw new Error(j.error || 'Не удалось выгрузить задачу');
+      throw new Error(j.error || t('Не удалось выгрузить задачу'));
     }
     return {
       blob: await r.blob(),
@@ -1763,7 +1764,7 @@ export const api = {
       signal,
       headers: { Authorization: `Bearer ${localStorage.getItem('avateam.token') ?? ''}` },
     });
-    if (!r.ok) throw new Error('Не удалось скачать файл');
+    if (!r.ok) throw new Error(t('Не удалось скачать файл'));
     return r.blob();
   },
   // --- метки данных (Data Tags): конфиг меток + строки данных у записей + сводки ---

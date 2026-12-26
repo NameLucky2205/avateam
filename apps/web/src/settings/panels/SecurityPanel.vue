@@ -12,6 +12,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/sonner';
 import { Loader2, Plus, Trash2, ShieldCheck, ScrollText } from '@/components/icons';
+import { t, intlLocale } from '@/i18n';
 
 interface AuditRow {
   id: number;
@@ -41,31 +42,31 @@ const busy = ref(false);
 
 const EVENT_LABEL: Record<string, string> = {
   ...MAILBOX_AUDIT_LABELS,
-  two_factor_enabled: 'Двухфакторный вход включён',
-  two_factor_disabled: 'Двухфакторный вход выключен',
-  login_success: 'Вход',
-  login_failed: 'Неверный пароль',
-  locked: 'Блокировка (перебор)',
-  ip_blocked: 'IP не разрешён',
-  logout: 'Выход',
+  two_factor_enabled: t('Двухфакторный вход включён'),
+  two_factor_disabled: t('Двухфакторный вход выключен'),
+  login_success: t('Вход'),
+  login_failed: t('Неверный пароль'),
+  locked: t('Блокировка (перебор)'),
+  ip_blocked: t('IP не разрешён'),
+  logout: t('Выход'),
   // Эти три писались в журнал, но подписи не имели и показывались ключом.
-  password_changed: 'Пароль изменён',
-  password_change_failed: 'Смена пароля не прошла',
-  email_changed: 'E-mail изменён',
-  email_change_failed: 'Смена e-mail не прошла',
-  call_recording_played: 'Прослушана запись разговора',
-  role_changed: 'Изменена роль',
+  password_changed: t('Пароль изменён'),
+  password_change_failed: t('Смена пароля не прошла'),
+  email_changed: t('E-mail изменён'),
+  email_change_failed: t('Смена e-mail не прошла'),
+  call_recording_played: t('Прослушана запись разговора'),
+  role_changed: t('Изменена роль'),
   // «Активные сессии» (жучок №233).
-  session_revoked: 'Сессия завершена',
-  sessions_revoked_others: 'Выход на других устройствах',
-  sessions_revoked_by_admin: 'Сессии завершены администратором',
+  session_revoked: t('Сессия завершена'),
+  sessions_revoked_others: t('Выход на других устройствах'),
+  sessions_revoked_by_admin: t('Сессии завершены администратором'),
 };
 
 const ROLE_LABEL: Record<string, string> = {
-  owner: 'владелец',
-  admin: 'администратор',
-  manager: 'руководитель',
-  member: 'сотрудник',
+  owner: t('владелец'),
+  admin: t('администратор'),
+  manager: t('руководитель'),
+  member: t('сотрудник'),
 };
 
 /** Что именно произошло: «сотрудник → администратор, изменил admin». */
@@ -77,7 +78,7 @@ function detailsLabel(row: AuditRow): string {
   const to = typeof d.to === 'string' ? (ROLE_LABEL[d.to] ?? d.to) : '';
   const by = typeof d.by === 'string' ? d.by : '';
   if (!from && !to) return '';
-  return `${from} → ${to}${by ? `, изменил ${by}` : ''}`;
+  return `${from} → ${to}${by ? t(', изменил {v0}', { v0: by }) : ''}`;
 }
 
 const EVENT_CLASS: Record<string, string> = {
@@ -98,7 +99,7 @@ const EVENT_CLASS: Record<string, string> = {
 };
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : t('Непредвиденная ошибка');
 }
 
 async function load(): Promise<void> {
@@ -118,7 +119,7 @@ async function load(): Promise<void> {
 async function addCidr(): Promise<void> {
   const cidr = newCidr.value.trim();
   if (!cidr) {
-    toast.error('Укажите IP или подсеть (например 203.0.113.5 или 10.0.0.0/24)');
+    toast.error(t('Укажите IP или подсеть (например 203.0.113.5 или 10.0.0.0/24)'));
     return;
   }
   busy.value = true;
@@ -129,7 +130,7 @@ async function addCidr(): Promise<void> {
     });
     newCidr.value = '';
     newLabel.value = '';
-    toast.success('Запись добавлена. Проверьте, что ваш IP в списке, прежде чем выходить!');
+    toast.success(t('Запись добавлена. Проверьте, что ваш IP в списке, прежде чем выходить!'));
     await load();
   } catch (e) {
     toast.error(message(e));
@@ -139,7 +140,7 @@ async function addCidr(): Promise<void> {
 }
 
 async function removeCidr(row: AllowlistRow): Promise<void> {
-  if (!(await confirmAction(`Удалить «${row.cidr}» из списка разрешённых?`, {'effect': 'Адрес больше не будет в списке разрешённых.', 'scope': 'Доступ с этого адреса по действующим правилам ограничения входа.', 'undo': 'Добавьте адрес обратно из доступной сессии администратора.'}))) return;
+  if (!(await confirmAction(t('Удалить «{v0}» из списка разрешённых?', { v0: row.cidr }), {'effect': t('Адрес больше не будет в списке разрешённых.'), 'scope': t('Доступ с этого адреса по действующим правилам ограничения входа.'), 'undo': t('Добавьте адрес обратно из доступной сессии администратора.')}))) return;
   busy.value = true;
   try {
     await req<{ ok: boolean }>(`/api/security/ip-allowlist/${row.id}`, { method: 'DELETE' });
@@ -153,11 +154,11 @@ async function removeCidr(row: AllowlistRow): Promise<void> {
 
 function fmt(iso: string): string {
   const d = new Date(iso);
-  const time = d.toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  const time = d.toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' });
   const sameDay = (a: Date, b: Date): boolean => a.toDateString() === b.toDateString();
-  if (sameDay(d, new Date())) return `сегодня ${time}`;
-  if (sameDay(d, new Date(Date.now() - 86_400_000))) return `вчера ${time}`;
-  return `${d.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' })}, ${time}`;
+  if (sameDay(d, new Date())) return t('сегодня {v0}', { v0: time });
+  if (sameDay(d, new Date(Date.now() - 86_400_000))) return t('вчера {v0}', { v0: time });
+  return `${d.toLocaleDateString(intlLocale(), { day: 'numeric', month: 'short', year: 'numeric' })}, ${time}`;
 }
 
 onMounted(load);
@@ -166,41 +167,34 @@ onMounted(load);
 <template>
   <div class="flex flex-col gap-6">
     <div v-if="loading" class="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-      <Loader2 class="size-4 animate-spin" /> Загрузка…
-    </div>
+      <Loader2 class="size-4 animate-spin" /> {{ t('Загрузка…') }} </div>
 
     <template v-else>
       <!-- Доступ по IP -->
       <section>
         <h3 class="mb-1 flex items-center gap-2 text-sm font-semibold">
-          <ShieldCheck class="size-4 text-primary" /> Доступ по IP
-        </h3>
-        <p class="mb-3 text-xs text-muted-foreground">
-          Пустой список — вход с любого адреса. Как только добавлена первая активная
-          запись, вход разрешён только с перечисленных IP/подсетей.
-        </p>
+          <ShieldCheck class="size-4 text-primary" /> {{ t('Доступ по IP') }} </h3>
+        <p class="mb-3 text-xs text-muted-foreground"> {{ t('Пустой список — вход с любого адреса. Как только добавлена первая активная запись, вход разрешён только с перечисленных IP/подсетей.') }} </p>
 
         <div class="mb-3 flex flex-wrap items-center gap-2">
-          <Input v-model="newCidr" placeholder="203.0.113.5 или 10.0.0.0/24" class="w-52" />
-          <Input v-model="newLabel" placeholder="Метка (офис, VPN…)" class="w-44" />
-          <Button size="sm" :disabled="busy" @click="addCidr"><Plus class="size-4" /> Добавить</Button>
+          <Input v-model="newCidr" :placeholder="t('203.0.113.5 или 10.0.0.0/24')" class="w-52" />
+          <Input v-model="newLabel" :placeholder="t('Метка (офис, VPN…)')" class="w-44" />
+          <Button size="sm" :disabled="busy" @click="addCidr"><Plus class="size-4" /> {{ t('Добавить') }}</Button>
         </div>
 
-        <p v-if="allowlist.length === 0" class="text-sm text-muted-foreground">
-          Записей нет — ограничение по IP выключено.
-        </p>
+        <p v-if="allowlist.length === 0" class="text-sm text-muted-foreground"> {{ t('Записей нет — ограничение по IP выключено.') }} </p>
         <ul v-else class="divide-y divide-border rounded-lg border border-border">
           <li v-for="row in allowlist" :key="row.id" class="flex items-center gap-3 px-3 py-2 text-sm">
             <code class="font-medium">{{ row.cidr }}</code>
             <span class="min-w-0 flex-1 truncate text-muted-foreground">{{ row.label || '' }}</span>
-            <span v-if="!row.isActive" class="text-xs text-muted-foreground">выключена</span>
+            <span v-if="!row.isActive" class="text-xs text-muted-foreground">{{ t('выключена') }}</span>
             <Button
               type="button"
               variant="ghost"
               size="icon-xs"
               class="shrink-0 text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)]"
-              title="Удалить"
-              aria-label="Удалить"
+              :title="t('Удалить')"
+              :aria-label="t('Удалить')"
               @click="removeCidr(row)"
             >
               <Trash2 class="size-4" />
@@ -212,12 +206,9 @@ onMounted(load);
       <!-- Журнал входов -->
       <section>
         <h3 class="mb-1 flex items-center gap-2 text-sm font-semibold">
-          <ScrollText class="size-4 text-primary" /> Журнал безопасности
-        </h3>
-        <p class="mb-3 text-xs text-muted-foreground">
-          Последние 50 событий: входы, изменения прав и доступ администратора к чужой почте.
-        </p>
-        <p v-if="audit.length === 0" class="text-sm text-muted-foreground">Событий пока нет.</p>
+          <ScrollText class="size-4 text-primary" /> {{ t('Журнал безопасности') }} </h3>
+        <p class="mb-3 text-xs text-muted-foreground"> {{ t('Последние 50 событий: входы, изменения прав и доступ администратора к чужой почте.') }} </p>
+        <p v-if="audit.length === 0" class="text-sm text-muted-foreground">{{ t('Событий пока нет.') }}</p>
         <div v-else class="overflow-x-auto rounded-lg border border-border">
           <!-- Сетка с фиксированными колонками: время · событие · логин · IP · устройство.
                Flex-раскладка «плыла» — колонки не совпадали от строки к строке. -->
@@ -226,7 +217,7 @@ onMounted(load);
                    items-center gap-x-3 border-b border-border bg-muted/50 px-3 py-1.5
                    text-[11px] font-medium uppercase tracking-wide text-muted-foreground"
           >
-            <span>Когда</span><span>Событие</span><span>Пользователь</span><span>IP</span><span>Устройство</span>
+            <span>{{ t('Когда') }}</span><span>{{ t('Событие') }}</span><span>{{ t('Пользователь') }}</span><span>IP</span><span>{{ t('Устройство') }}</span>
           </div>
           <div class="divide-y divide-border">
             <div
@@ -240,7 +231,7 @@ onMounted(load);
                 <span
                   class="inline-block rounded-full px-2 py-0.5 text-xs font-medium"
                   :class="EVENT_CLASS[row.event] ?? 'bg-muted text-muted-foreground'"
-                >{{ EVENT_LABEL[row.event] ?? row.event }}</span>
+                >{{ EVENT_LABEL[row.event] ? t(EVENT_LABEL[row.event]!) : row.event }}</span>
               </span>
               <span class="min-w-0 break-words font-medium">
                 {{ row.login || '—' }}

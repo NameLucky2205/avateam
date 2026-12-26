@@ -7,6 +7,7 @@ import { Input } from '@/components/ui/input';
 import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
 import { Toolbar, ToolbarGroup } from '@/components/ui/toolbar';
 import { toast } from '@/components/ui/sonner';
+import { t } from '@/i18n';
 
 const VARIANT_OPTIONS: readonly SegmentedOption<GlassIconVariant>[] = [
   { value: 'glass', label: 'Glass (V5-B)' },
@@ -28,7 +29,7 @@ async function copySnippet(name: GlassIconName): Promise<void> {
     : `<GlassIcon name="${name}" :size="18" />`;
   try {
     await navigator.clipboard.writeText(snippet);
-    toast.success(`Скопировано: ${snippet}`);
+    toast.success(t('Скопировано: {v0}', { v0: snippet }));
   } catch {
     toast.info(snippet);
   }
@@ -37,14 +38,14 @@ async function copySnippet(name: GlassIconName): Promise<void> {
 
 <template>
   <div class="space-y-3" data-test="ui-kit-icons-section">
-    <Toolbar aria-label="Поиск и режим значков V5-B">
+    <Toolbar :aria-label="t('Поиск и режим значков V5-B')">
       <ToolbarGroup class="min-w-[14rem] flex-1">
         <div class="relative min-w-0 flex-1">
           <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
           <Input
             v-model="iconQuery"
-            placeholder="Поиск среди 257 значков (mail, shield, tasks…)"
-            aria-label="Поиск значков V5-B"
+            :placeholder="t('Поиск среди 257 значков (mail, shield, tasks…)')"
+            :aria-label="t('Поиск значков V5-B')"
             class="h-8 pl-8 text-xs"
           />
         </div>
@@ -54,7 +55,7 @@ async function copySnippet(name: GlassIconName): Promise<void> {
           v-model="iconVariant"
           :options="VARIANT_OPTIONS"
           size="xs"
-          aria-label="Стиль значков"
+          :aria-label="t('Стиль значков')"
         />
         <span class="text-xs tabular-nums text-muted-foreground">
           {{ filteredIcons.length }} / {{ GLASS_ICON_NAMES.length }}
@@ -70,7 +71,7 @@ async function copySnippet(name: GlassIconName): Promise<void> {
         variant="outline"
         size="sm"
         class="h-auto min-w-0 flex-col gap-1.5 px-2 py-2.5 text-center font-normal focus-visible:focus-ring-inset"
-        :title="`Скопировать <GlassIcon name=&quot;${name}&quot; />`"
+        :title="t('Скопировать <GlassIcon name=\x22{v0}\x22 />', { v0: name })"
         @click="copySnippet(name)"
       >
         <GlassIcon :name="name" :size="22" :variant="iconVariant" />

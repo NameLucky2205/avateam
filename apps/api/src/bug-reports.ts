@@ -6,7 +6,7 @@
 
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { sanitizeBugDiagnostics } from '@avateam/shared';
+import { sanitizeBugDiagnostics, t } from '@avateam/shared';
 import { pool } from './db.js';
 import { saveAccountSetting } from './account-settings-audit.js';
 import { accountId } from './metamodel.js';
@@ -388,8 +388,10 @@ bugReportsRouter.post(
   (err: unknown, _req: Request, res: Response, next: NextFunction) => {
     if ((err as { type?: string })?.type === 'entity.too.large') {
       res.status(413).json({
-        error: `Файл больше ${Math.round(BUG_FILE_MAX_BYTES / 1024 / 1024)} МБ — такой не примем. `
-          + 'Сожмите снимок или приложите ссылку на файл.',
+        error: t(
+          'Файл больше {mb} МБ — такой не примем. Сожмите снимок или приложите ссылку на файл.',
+          { mb: Math.round(BUG_FILE_MAX_BYTES / 1024 / 1024) },
+        ),
       });
       return;
     }

@@ -16,6 +16,7 @@ import {
   Tag, Plus, MoreHorizontal, Pencil, Trash2, Check, X,
 } from '@/components/icons';
 import { LABEL_COLORS, labelColor } from './mail-labels';
+import { t } from '@/i18n';
 
 const emit = defineEmits<{ select: [] }>();
 const mail = useMail();
@@ -86,7 +87,7 @@ async function submitEdit(): Promise<void> {
 
 async function removeLabel(id: number): Promise<void> {
   const label = labels.value.find((l) => l.id === id);
-  if (!(await confirmAction(`Удалить метку «${label?.name ?? ''}»?`, { effect: 'Метка будет удалена.', scope: 'Её отметки на письмах и правила для этой метки. Сами письма останутся.', undo: 'Восстановления нет; метку и правила можно создать заново.' }))) return;
+  if (!(await confirmAction(t('Удалить метку «{v0}»?', { v0: label?.name ?? '' }), { effect: t('Метка будет удалена.'), scope: t('Её отметки на письмах и правила для этой метки. Сами письма останутся.'), undo: t('Восстановления нет; метку и правила можно создать заново.') }))) return;
   await mail.deleteLabel(id);
 }
 
@@ -97,14 +98,14 @@ const hasLabels = computed<boolean>(() => labels.value.length > 0);
   <section class="border-t border-border/70 pt-1.5">
     <header class="flex items-center gap-1.5 px-2 pb-0.5">
       <Tag class="size-3.5 text-muted-foreground" />
-      <span class="flex-1 text-xs font-medium text-muted-foreground">Метки</span>
+      <span class="flex-1 text-xs font-medium text-muted-foreground">{{ t('Метки') }}</span>
       <Button
         type="button"
         variant="ghost"
         size="icon-xs"
         class="min-h-6 min-w-6 size-6 text-muted-foreground hover:text-foreground"
-        title="Создать метку"
-        aria-label="Создать метку"
+        :title="t('Создать метку')"
+        :aria-label="t('Создать метку')"
         @click="startCreate"
       >
         <Plus class="size-4" />
@@ -120,7 +121,7 @@ const hasLabels = computed<boolean>(() => labels.value.length > 0);
       <Input
         ref="nameInput"
         v-model="newName"
-        placeholder="Название метки"
+        :placeholder="t('Название метки')"
         class="h-8 text-sm"
         maxlength="40"
         @keydown.esc="cancelCreate"
@@ -133,7 +134,7 @@ const hasLabels = computed<boolean>(() => labels.value.length > 0);
           variant="ghost"
           size="icon-xs"
           class="size-6 rounded-full p-0 transition-transform hover:scale-110 hover:bg-transparent active:bg-transparent enabled:aria-[pressed=true]:border-transparent enabled:aria-[pressed=true]:bg-transparent"
-          :aria-label="`Цвет метки ${c}`"
+          :aria-label="t('Цвет метки {v0}', { v0: c })"
           :aria-pressed="newColor === c"
           :title="c"
           @click="newColor = c"
@@ -151,8 +152,8 @@ const hasLabels = computed<boolean>(() => labels.value.length > 0);
           variant="ghost"
           size="icon-xs"
           class="text-muted-foreground hover:text-foreground"
-          title="Отмена"
-          aria-label="Отмена"
+          :title="t('Отмена')"
+          :aria-label="t('Отмена')"
           @click="cancelCreate"
         >
           <X class="size-4" />
@@ -161,8 +162,8 @@ const hasLabels = computed<boolean>(() => labels.value.length > 0);
           type="submit"
           size="icon-xs"
           :disabled="!newName.trim()"
-          title="Создать"
-          aria-label="Создать"
+          :title="t('Создать')"
+          :aria-label="t('Создать')"
         >
           <Check class="size-4" />
         </Button>
@@ -193,7 +194,7 @@ const hasLabels = computed<boolean>(() => labels.value.length > 0);
               variant="ghost"
               size="icon-xs"
               class="size-6 rounded-full p-0 transition-transform hover:scale-110 hover:bg-transparent active:bg-transparent enabled:aria-[pressed=true]:border-transparent enabled:aria-[pressed=true]:bg-transparent"
-              :aria-label="`Цвет метки ${c}`"
+              :aria-label="t('Цвет метки {v0}', { v0: c })"
               :aria-pressed="editColor === c"
               @click="editColor = c"
             >
@@ -210,8 +211,8 @@ const hasLabels = computed<boolean>(() => labels.value.length > 0);
               variant="ghost"
               size="icon-xs"
               class="text-muted-foreground hover:text-foreground"
-              title="Отмена"
-              aria-label="Отмена"
+              :title="t('Отмена')"
+              :aria-label="t('Отмена')"
               @click="cancelEdit"
             >
               <X class="size-4" />
@@ -220,8 +221,8 @@ const hasLabels = computed<boolean>(() => labels.value.length > 0);
               type="submit"
               size="icon-xs"
               :disabled="!editName.trim()"
-              title="Сохранить"
-              aria-label="Сохранить"
+              :title="t('Сохранить')"
+              :aria-label="t('Сохранить')"
             >
               <Check class="size-4" />
             </Button>
@@ -253,27 +254,23 @@ const hasLabels = computed<boolean>(() => labels.value.length > 0);
                 variant="ghost"
                 size="icon-xs"
                 class="min-h-6 min-w-6 size-6 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus:opacity-100"
-                title="Действия"
-                :aria-label="`Действия с меткой ${l.name}`"
+                :title="t('Действия')"
+                :aria-label="t('Действия с меткой {v0}', { v0: l.name })"
               >
                 <MoreHorizontal class="size-4" />
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" class="w-40">
               <DropdownMenuItem @select="startEdit(l)">
-                <Pencil class="size-4" /> Переименовать
-              </DropdownMenuItem>
+                <Pencil class="size-4" /> {{ t('Переименовать') }} </DropdownMenuItem>
               <DropdownMenuItem class="text-destructive" @select="removeLabel(l.id)">
-                <Trash2 class="size-4" /> Удалить
-              </DropdownMenuItem>
+                <Trash2 class="size-4" /> {{ t('Удалить') }} </DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
         </div>
       </li>
     </ul>
 
-    <p v-else-if="!creating" class="px-2 py-2 text-xs text-muted-foreground">
-      Создайте метку, чтобы группировать письма и настраивать правила.
-    </p>
+    <p v-else-if="!creating" class="px-2 py-2 text-xs text-muted-foreground"> {{ t('Создайте метку, чтобы группировать письма и настраивать правила.') }} </p>
   </section>
 </template>

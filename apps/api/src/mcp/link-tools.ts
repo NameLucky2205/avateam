@@ -8,7 +8,7 @@ import { pool } from '../db.js';
 import { addLink, deleteLink, listLinks, type LinkKind } from '../links.js';
 import { can } from '../permissions.js';
 import { getRecord, isRecordAuditor, updateRecordWithoutResult, type Viewer } from '../records.js';
-import { normalizeTaskResultUrl, normalizeTaskResults, recordUpdateSchema, TASK_RESULTS_MAX } from '@avateam/shared';
+import { normalizeTaskResultUrl, normalizeTaskResults, recordUpdateSchema, TASK_RESULTS_MAX, t } from '@avateam/shared';
 import {
   asObject,
   FORBIDDEN,
@@ -35,7 +35,7 @@ export async function assertLinkEndpointEditable(
   const record = await getRecord(recordId, viewer);
   if (!record) throw NOT_FOUND(label);
   if (!(await can(record.objectTypeKey, viewer.role, 'edit'))) {
-    throw FORBIDDEN(`Недостаточно прав: редактирование записей типа «${record.objectTypeKey}» запрещено`);
+    throw FORBIDDEN(t('Недостаточно прав: редактирование записей типа «{v0}» запрещено', { v0: record.objectTypeKey }));
   }
   if (await isRecordAuditor(recordId, viewer.userId)) {
     throw FORBIDDEN('Роль «наблюдатель» на этой записи — доступно только чтение');
@@ -64,7 +64,7 @@ export const linkTools: McpTool[] = [
       const targetId = requireId(obj, 'targetId');
       const kind = requireString(obj, 'kind');
       if (!(MCP_LINK_KINDS as readonly string[]).includes(kind)) {
-        throw new InvalidToolArgs(`Поле "kind" — одно из: ${MCP_LINK_KINDS.join(', ')}`);
+        throw new InvalidToolArgs(t('Поле "kind" — одно из: {v0}', { v0: MCP_LINK_KINDS.join(', ') }));
       }
       if (sourceId === targetId) {
         throw new InvalidToolArgs('Нельзя связать запись саму с собой');
@@ -196,7 +196,7 @@ export const linkTools: McpTool[] = [
         return { ok: true, added: false, recordId, results: current };
       }
       if (current.length >= TASK_RESULTS_MAX) {
-        throw new InvalidToolArgs(`У задачи уже ${TASK_RESULTS_MAX} результатов — больше не добавить`);
+        throw new InvalidToolArgs(t('У задачи уже {v0} результатов — больше не добавить', { v0: TASK_RESULTS_MAX }));
       }
       const results = normalizeTaskResults([...current, { kind: 'link', url, title }]);
       await updateRecordWithoutResult(recordId, recordUpdateSchema.parse({ data: { results } }), viewer.userId);

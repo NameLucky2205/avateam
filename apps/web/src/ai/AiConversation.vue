@@ -17,6 +17,7 @@ import { renderAnswer } from './answer-format';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Loader2, Send, AlertTriangle, Check, Play, ArrowUpRight, BookOpen, GlassIcon, type GlassIconName } from '@/components/icons';
+import { t } from '@/i18n';
 
 const props = defineProps<{
   /** Разговор, который продолжаем. null — начнётся новый с первого вопроса. */
@@ -41,11 +42,11 @@ const emit = defineEmits<{
  * получится.
  */
 const SUGGESTIONS: ReadonlyArray<{ icon: GlassIconName; text: string }> = [
-  { icon: 'search', text: 'Найди мои открытые задачи на эту неделю' },
-  { icon: 'tasks', text: 'Какие мои задачи просрочены?' },
-  { icon: 'folder-kanban', text: 'Покажи активные проекты и доски разработки' },
-  { icon: 'edit', text: 'Создай задачу «Созвон с клиентом» на меня со сроком в пятницу' },
-  { icon: 'comment', text: 'Подготовь сводку по последним комментариям в моих задачах' },
+  { icon: 'search', text: t('Найди мои открытые задачи на эту неделю') },
+  { icon: 'tasks', text: t('Какие мои задачи просрочены?') },
+  { icon: 'folder-kanban', text: t('Покажи активные проекты и доски разработки') },
+  { icon: 'edit', text: t('Создай задачу «Созвон с клиентом» на меня со сроком в пятницу') },
+  { icon: 'comment', text: t('Подготовь сводку по последним комментариям в моих задачах') },
 ];
 
 const history = ref<AskExchange[]>([]);
@@ -145,7 +146,7 @@ async function ask(prompt = draft.value): Promise<void> {
     emit('changed');
   } catch (e) {
     if (stillCurrent()) {
-      history.value = failExchange(history.value, id, e instanceof Error ? e.message : 'Не удалось получить ответ');
+      history.value = failExchange(history.value, id, e instanceof Error ? e.message : t('Не удалось получить ответ'));
     }
   } finally {
     if (sendSeq === sendRequestSeq) {
@@ -164,7 +165,7 @@ async function runAction(exchange: AskExchange, action: AiAction, index: number)
     history.value = markActionDone(history.value, exchange.id, index);
     emit('changed');
   } catch (e) {
-    const message = e instanceof Error ? e.message : 'Не удалось выполнить действие';
+    const message = e instanceof Error ? e.message : t('Не удалось выполнить действие');
     history.value = markActionFailed(history.value, exchange.id, index, message);
   } finally {
     runningAction.value = null;
@@ -234,27 +235,22 @@ defineExpose({ focus: () => inputEl.value?.focus(), reset, sending });
       ref="listEl"
       role="log"
       aria-live="polite"
-      aria-label="Переписка с ассистентом"
+      :aria-label="t('Переписка с ассистентом')"
       :class="['min-h-0 flex-1 space-y-4 overflow-y-auto py-2', listClass]"
       @click="onAnswerClick"
       @keydown.enter="onAnswerKeydown"
       @keydown.space="onAnswerKeydown"
     >
       <div v-if="loadingHistory" class="flex items-center gap-2 py-6 text-sm text-muted-foreground">
-        <Loader2 class="size-4 animate-spin" /> Открываю разговор…
-      </div>
+        <Loader2 class="size-4 animate-spin" /> {{ t('Открываю разговор…') }} </div>
 
       <!-- Пустой экран объясняет ассистента примерами, а не списком умений. -->
       <div v-else-if="!history.length" class="space-y-3 py-2">
         <div class="flex items-start gap-3 rounded-xl border border-border bg-muted/30 p-3">
           <GlassIcon name="ai" :size="32" />
           <div class="min-w-0 space-y-1">
-            <p class="text-sm font-medium">Спросите про работу — отвечу по вашим данным</p>
-            <p class="text-xs leading-relaxed text-muted-foreground">
-              Ищу задачи, сделки, контакты и доски; открываю карточки; считаю и сравниваю.
-              Создать задачу, написать комментарий или сменить статус могу тоже — но сначала покажу,
-              что собираюсь сделать, и дождусь вашего нажатия.
-            </p>
+            <p class="text-sm font-medium">{{ t('Спросите про работу — отвечу по вашим данным') }}</p>
+            <p class="text-xs leading-relaxed text-muted-foreground"> {{ t('Ищу задачи, сделки, контакты и доски; открываю карточки; считаю и сравниваю. Создать задачу, написать комментарий или сменить статус могу тоже — но сначала покажу, что собираюсь сделать, и дождусь вашего нажатия.') }} </p>
           </div>
         </div>
 
@@ -284,8 +280,7 @@ defineExpose({ focus: () => inputEl.value?.focus(), reset, sending });
         </div>
 
         <div v-if="ex.loading" class="flex items-center gap-2 text-sm text-muted-foreground">
-          <Loader2 class="size-4 animate-spin" /> Думаю…
-        </div>
+          <Loader2 class="size-4 animate-spin" /> {{ t('Думаю…') }} </div>
         <Banner v-else-if="ex.error" tone="danger" class="max-w-[92%]">
           {{ ex.error }}
         </Banner>
@@ -313,7 +308,7 @@ defineExpose({ focus: () => inputEl.value?.focus(), reset, sending });
             <span v-else class="font-mono text-xs text-muted-foreground">#{{ r.id }}</span>
             <span class="min-w-0 max-w-[18rem] truncate">{{ r.title }}</span>
             <span v-if="isWikiReference(r)" class="shrink-0 rounded bg-background px-1.5 py-0.5 text-xs text-muted-foreground">
-              {{ r.space === 'helpdesk' ? 'Поддержка' : 'Компания' }}
+              {{ r.space === 'helpdesk' ? t('Поддержка') : t('Компания') }}
             </span>
             <span v-else-if="r.statusName" class="shrink-0 rounded bg-background px-1.5 py-0.5 text-xs text-muted-foreground">
               {{ r.statusName }}
@@ -337,8 +332,7 @@ defineExpose({ focus: () => inputEl.value?.focus(), reset, sending });
               v-if="ex.doneActions.includes(i)"
               class="flex shrink-0 items-center gap-1 text-xs font-medium text-status-success-fg"
             >
-              <Check class="size-3.5" /> сделано
-            </span>
+              <Check class="size-3.5" /> {{ t('сделано') }} </span>
             <Button
               v-else
               type="button"
@@ -349,9 +343,7 @@ defineExpose({ focus: () => inputEl.value?.focus(), reset, sending });
               @click="runAction(ex, action, i)"
             >
               <Loader2 v-if="runningAction === `${ex.id}:${i}`" class="size-3.5 animate-spin" />
-              <Play v-else class="size-3.5" />
-              Сделать
-            </Button>
+              <Play v-else class="size-3.5" /> {{ t('Сделать') }} </Button>
           </div>
           <p v-if="ex.actionError" class="flex items-start gap-1.5 text-xs text-destructive">
             <AlertTriangle class="mt-0.5 size-3.5 shrink-0" /> {{ ex.actionError }}
@@ -365,14 +357,14 @@ defineExpose({ focus: () => inputEl.value?.focus(), reset, sending });
         ref="inputEl"
         v-model="draft"
         rows="1"
-        placeholder="Спросите что-нибудь…"
+        :placeholder="t('Спросите что-нибудь…')"
         autocomplete="off"
         spellcheck="false"
         class="max-h-32 min-h-9 flex-1 resize-none rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
         :disabled="sending || loadingHistory"
         @keydown="onKeydown"
       ></textarea>
-      <Button type="submit" variant="default" size="icon" :disabled="sending || loadingHistory || !draft.trim()" aria-label="Отправить">
+      <Button type="submit" variant="default" size="icon" :disabled="sending || loadingHistory || !draft.trim()" :aria-label="t('Отправить')">
         <Loader2 v-if="sending" class="size-4 animate-spin" />
         <Send v-else class="size-4" />
       </Button>

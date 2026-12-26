@@ -6,6 +6,8 @@
 // человек закрывал бы по нескольку раз. Одни исправления — тихая отметка у
 // пункта меню, без окна (решение владельца 22.11.2026).
 
+import { t } from '@avateam/shared';
+import { requestLocale } from '../client-locale.js';
 import { pool, type Db } from '../db.js';
 import type { Role } from '../auth/sessions.js';
 import { LAST_PAST_VERSION, type ChangeKind } from './entries.js';
@@ -99,6 +101,30 @@ const ACCOUNT_ENTRY_COLUMNS = `slug, section, kind,
   CASE WHEN length(btrim(body)) > 0 THEN title || E'\\n' || body ELSE title END AS text,
   published_at AS "deployedAt", version`;
 
+const CYRILLIC_RE = /[А-Яа-яЁё]/;
+
+/**
+ * In non-Russian locales (e.g. EN Community Edition), translate known changelog
+ * entries via the i18n catalog and omit untranslated internal Russian notes so
+ * English users never see Cyrillic walls in What's New or F1 Help updates.
+ */
+function localizeEntriesForRequest(entries: WhatsNewEntry[]): WhatsNewEntry[] {
+  const locale = requestLocale();
+  if (locale === 'ru') return entries;
+  const result: WhatsNewEntry[] = [];
+  for (const entry of entries) {
+    const localizedText = t(entry.text, undefined, locale);
+    if (CYRILLIC_RE.test(localizedText)) continue;
+    const localizedSection = t(entry.section, undefined, locale);
+    result.push({
+      ...entry,
+      section: CYRILLIC_RE.test(localizedSection) ? entry.section : localizedSection,
+      text: localizedText,
+    });
+  }
+  return result;
+}
+
 /** Что сотрудник ещё не видел. Клиентам кабинета окно не показывается. */
 export async function whatsNew(viewer: ChangelogViewer, db: Db = pool): Promise<WhatsNewState> {
   const seen = (await db.query(
@@ -144,15 +170,17 @@ export async function whatsNew(viewer: ChangelogViewer, db: Db = pool): Promise<
         ORDER BY published_at DESC, id DESC LIMIT 50`,
       [viewer.userId],
     )).rows.map(toEntry);
-  const entries = [...appEntries, ...accountEntries]
+  const rawEntries = [...appEntries, ...accountEntries]
     .sort((a, b) => b.deployedAt.localeCompare(a.deployedAt) || a.slug.localeCompare(b.slug));
-  const newReleases = seen.firstLook
+  const entries = localizeEntriesForRequest(rawEntries);
+  const rawNewReleases = seen.firstLook
     ? (current && !currentIsPast ? [current] : [])
     : (await db.query(
       `SELECT version, released_at AS "releasedAt" FROM app_releases
         WHERE released_at > ${seenAtOf('$1')} ORDER BY released_at DESC`,
       [viewer.userId]
     )).rows.map(toRelease);
+  const newReleases = requestLocale() === 'ru' || entries.length > 0 ? rawNewReleases : [];
   const worthOpening = entries.some((e) => e.kind === 'new') || newReleases.length > 0;
   return { asOf, current, newReleases, entries, autoOpen: seen.mayOpen && worthOpening };
 }
@@ -178,11 +206,13 @@ export async function changelogHistory(viewer: ChangelogViewer, db: Db = pool): 
     [viewer.userId],
   )).rows.map(toEntry);
   const releaseVersions = new Set(releases.map((r) => r.version));
-  const entries = [...appEntries, ...accountEntries]
+  const rawEntries = [...appEntries, ...accountEntries]
     .sort((a, b) => b.deployedAt.localeCompare(a.deployedAt) || a.slug.localeCompare(b.slug));
+  const entries = localizeEntriesForRequest(rawEntries);
+  const mappedReleases = releases.map((r) => ({ ...r, entries: entries.filter((e) => e.version === r.version) }));
   return {
     current,
-    releases: releases.map((r) => ({ ...r, entries: entries.filter((e) => e.version === r.version) })),
+    releases: requestLocale() === 'ru' ? mappedReleases : mappedReleases.filter((r) => r.entries.length > 0),
     pending: entries.filter((e) => e.version === null || !releaseVersions.has(e.version)),
   };
 }

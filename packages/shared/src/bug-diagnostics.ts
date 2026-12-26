@@ -1,5 +1,7 @@
+import { t } from './i18n/core.js';
+
 // Техническая диагностика багрепорта. Произвольные поля и тела запросов не пересылаются.
-const HIDDEN = '[скрыто]';
+const hiddenMarker = (): string => t('[скрыто]');
 const PRIVATE_TEXT = /(?:password|passwd|passphrase|парол|секрет|токен|authorization|set[-_ ]?cookie|cookie|secret|token|api[-_ ]?key|private[-_ ]?key|client[-_ ]?key|session|bearer\s|basic\s|\bpwd\b|(?:^|[\s?&"'.,;])(?:auth|key|code|pin|otp|signature|sid)\s*["']?\s*[:=]|(?:glpat-|gh[pousr]_|sk-|bugcap_)[a-z\d_-]{6,}|[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}|[A-Za-z\d_-]{36,})/i;
 const ALLOWED_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
 const ALLOWED_CONSOLE_KINDS = new Set([
@@ -13,27 +15,27 @@ const ALLOWED_CONSOLE_KINDS = new Set([
 
 /** Убираем всю строку с чувствительным ключом, включая значения с пробелами и кавычками. */
 export function safeDiagnosticText(value: unknown): string {
-  if (typeof value !== 'string' || value.length > 4096) return HIDDEN;
+  if (typeof value !== 'string' || value.length > 4096) return hiddenMarker();
   let check = value;
   for (let i = 0; i < 2 && check.includes('%'); i++) {
-    try { check = decodeURIComponent(check); } catch { return HIDDEN; }
+    try { check = decodeURIComponent(check); } catch { return hiddenMarker(); }
   }
-  if (PRIVATE_TEXT.test(check) || /(?:https?:\/\/\S*@|[?#]\S+)/i.test(check)) return HIDDEN;
+  if (PRIVATE_TEXT.test(check) || /(?:https?:\/\/\S*@|[?#]\S+)/i.test(check)) return hiddenMarker();
   return value.slice(0, 500);
 }
 
 /** Не переносим query, fragment, userinfo и произвольные значения из пути. */
 export function diagnosticLocation(value: unknown): string {
-  if (typeof value !== 'string' || value.length > 8192) return HIDDEN;
+  if (typeof value !== 'string' || value.length > 8192) return hiddenMarker();
   try {
     const url = new URL(value);
-    if (!['http:', 'https:'].includes(url.protocol)) return HIDDEN;
+    if (!['http:', 'https:'].includes(url.protocol)) return hiddenMarker();
     const prefix = url.pathname.split('/')[1] ?? '';
     const area = /^(api|dev|calendar|records|tasks|mail|crm|projects|wiki|admin|reports|boards|helpdesk|login|knowledge|incidents|labs|stands|courses)$/.test(prefix)
       ? prefix : '';
     return url.origin + '/' + area;
   } catch {
-    return HIDDEN;
+    return hiddenMarker();
   }
 }
 

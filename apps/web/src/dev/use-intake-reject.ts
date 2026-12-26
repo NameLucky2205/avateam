@@ -3,7 +3,7 @@ import { computed, ref, type Ref } from 'vue';
 import { api, type IntakeItem } from '../api';
 import { toast } from '@/components/ui/sonner';
 import type { RejectSubmit } from './DevIntakeRejectDialog.vue';
-import { plural } from './intake-rows';
+import { t, tp } from '@/i18n';
 
 /** Проверка права на задачи прогона: пока её нет, окно их не обещает. */
 export type RunCheck = 'none' | 'loading' | 'ready' | 'error';
@@ -77,22 +77,22 @@ export function useIntakeReject(opts: {
           told ||= res.authorNotified;
           if (payload.closeGitlab && item.gitIssueIid != null && !res.gitlabSync.synced) gitlabFailed.push(res.gitlabSync.note);
         } catch (e) {
-          failed.push(`${opts.keyOf(item)}: ${e instanceof Error ? e.message : 'ошибка'}`);
+          failed.push(`${opts.keyOf(item)}: ${e instanceof Error ? e.message : t('ошибка')}`);
         }
       }
       if (done > 0) {
         const what = done === 1 && list.length === 1
-          ? `Задача ${opts.keyOf(list[0]!)} отклонена`
-          : `Отклонено: ${done} ${plural(done, 'задача', 'задачи', 'задач')}`;
-        toast.success(told ? `${what}, автору сообщили` : what);
+          ? t('Задача {v0} отклонена', { v0: opts.keyOf(list[0]!) })
+          : t('Отклонено: {v0} {v1}', { v0: done, v1: tp(done, ['задача', 'задачи', 'задач'], ['task', 'tasks']) });
+        toast.success(told ? t('{v0}, автору сообщили', { v0: what }) : what);
       }
       // Отклонение в ERP от GitLab не зависит, но молчать о незакрытой задаче нельзя.
       if (gitlabFailed.length > 0) {
         toast.info(gitlabFailed.length === 1
-          ? `В GitLab задача не закрыта: ${gitlabFailed[0]}`
-          : `В GitLab не закрыто: ${gitlabFailed.length}. ${gitlabFailed[0]}`);
+          ? t('В GitLab задача не закрыта: {v0}', { v0: gitlabFailed[0] })
+          : t('В GitLab не закрыто: {v0}. {v1}', { v0: gitlabFailed.length, v1: gitlabFailed[0] }));
       }
-      if (failed.length > 0) toast.error(`Не удалось отклонить ${failed.length}: ${failed.slice(0, 3).join('; ')}`);
+      if (failed.length > 0) toast.error(t('Не удалось отклонить {v0}: {v1}', { v0: failed.length, v1: failed.slice(0, 3).join('; ') }));
       if (done > 0) {
         target.value = null;
         await opts.changed();

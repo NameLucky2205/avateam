@@ -10,6 +10,7 @@
 // отсюда. Иммутабельные обновления, строгий TS, явная обработка ошибок.
 import { computed, ref, type ComputedRef, type Ref } from 'vue';
 import { api, type MailSettings, type MailSettingsInput } from '../api';
+import { t } from '@/i18n';
 
 /**
  * Дефолтные настройки до загрузки с сервера. Совпадают с серверным контрактом по
@@ -80,7 +81,7 @@ async function loadSettings(): Promise<void> {
     settings.value = await api.mail.settings();
     loaded.value = true;
   } catch (e) {
-    loadError.value = e instanceof Error ? e.message : 'Не удалось загрузить настройки';
+    loadError.value = e instanceof Error ? e.message : t('Не удалось загрузить настройки');
   } finally {
     loading.value = false;
   }

@@ -3,6 +3,7 @@ import { computed, onMounted, ref, defineAsyncComponent } from 'vue';
 import { req } from '../http';
 import { Banner } from '@/components/ui/banner';
 import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
+import { t as tr } from '@/i18n';
 
 // Конструкторы открываются по вкладкам и поодиночке: держать все четырнадцать
 // в главном куске сборки незачем — в них заходят из настроек и по одному.
@@ -32,14 +33,14 @@ const loading = ref(false);
 const error = ref('');
 
 const SUBTAB_OPTIONS: readonly SegmentedOption<Tab>[] = [
-  { value: 'fields', label: 'Поля' },
-  { value: 'statuses', label: 'Статусы' },
-  { value: 'buttons', label: 'Кнопки' },
-  { value: 'permissions', label: 'Права' },
+  { value: 'fields', label: tr('Поля') },
+  { value: 'statuses', label: tr('Статусы') },
+  { value: 'buttons', label: tr('Кнопки') },
+  { value: 'permissions', label: tr('Права') },
 ];
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'Непредвиденная ошибка';
+  return e instanceof Error ? e.message : tr('Непредвиденная ошибка');
 }
 
 async function loadTypes(): Promise<void> {
@@ -68,11 +69,10 @@ const selectedType = computed<ObjectTypeLite | null>(
 <template>
   <div class="mb-4 flex flex-wrap items-center gap-3">
     <h2 class="flex items-center gap-2.5 text-lg font-semibold">
-      <GlassIcon name="settings" :size="24" /> Настройка
-    </h2>
+      <GlassIcon name="settings" :size="24" /> {{ tr('Настройка') }} </h2>
     <div class="flex-1"></div>
     <div class="flex items-center gap-2">
-      <span class="text-xs text-muted-foreground">Тип объекта</span>
+      <span class="text-xs text-muted-foreground">{{ tr('Тип объекта') }}</span>
       <Select :model-value="selectedKey" @update:model-value="selectedKey = ($event as string) ?? ''">
         <SelectTrigger class="h-8 w-52 text-sm">
           <SelectValue placeholder="—" />
@@ -93,7 +93,7 @@ const selectedType = computed<ObjectTypeLite | null>(
         :options="SUBTAB_OPTIONS"
         mode="tab"
         size="default"
-        aria-label="Раздел настройки типа объекта"
+        :aria-label="tr('Раздел настройки типа объекта')"
       />
     </div>
 
@@ -107,8 +107,6 @@ const selectedType = computed<ObjectTypeLite | null>(
       <PermissionsConstructor v-else-if="tab === 'permissions'" :key="`p-${selectedKey}`" :object-type-key="selectedKey" />
     </template>
 
-    <div v-else-if="!loading" class="rounded-card border bg-card p-10 text-center text-sm text-muted-foreground shadow-card">
-      Типов объектов нет
-    </div>
+    <div v-else-if="!loading" class="rounded-card border bg-card p-10 text-center text-sm text-muted-foreground shadow-card"> {{ tr('Типов объектов нет') }} </div>
   </template>
 </template>

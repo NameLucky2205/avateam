@@ -4,6 +4,7 @@
 // именно по текущему разделу, поиск по всем статьям и шпаргалку клавиш.
 
 import { computed, ref, watch } from 'vue';
+import { getLocale } from '@avateam/shared';
 import { ArrowRight, GlassIcon, Maximize2, Search, X } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -12,7 +13,8 @@ import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmente
 import { Sheet, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import type { ChangelogHistory } from '../api';
 import HelpArticleBody from './HelpArticleBody.vue';
-import { ALL_HELP_ARTICLES, loadHelpChangelog } from './help-catalog';
+import { getHelpArticles, loadHelpChangelog } from './help-catalog';
+import { ht } from './help-i18n';
 import {
   filterAccessibleHelp,
   groupHelpByCategory,
@@ -23,15 +25,17 @@ import {
 
 type DrawerTab = 'context' | 'all' | 'shortcuts';
 
-const TAB_OPTIONS: readonly SegmentedOption<DrawerTab>[] = [
-  { value: 'context', label: 'По разделу' },
-  { value: 'all', label: 'Все темы' },
-  { value: 'shortcuts', label: 'Клавиши' },
-];
+const locale = computed(() => getLocale());
+
+const tabOptions = computed<readonly SegmentedOption<DrawerTab>[]>(() => [
+  { value: 'context', label: ht('По разделу', undefined, locale.value) },
+  { value: 'all', label: ht('Все темы', undefined, locale.value) },
+  { value: 'shortcuts', label: ht('Клавиши', undefined, locale.value) },
+]);
 
 const props = withDefaults(defineProps<{
   open: boolean;
-  /** Текущий экран Team ERP (например, mail, type:task, documents, dev). */
+  /** Текущий экран (например, mail, type:task, documents, dev). */
   screenKey: string;
   /** Явно запрошенная тема при открытии (например, из «Что нового»). */
   initialTopic?: string | null;
@@ -60,8 +64,10 @@ const openProxy = computed({
   set: (v: boolean) => emit('update:open', v),
 });
 
-const accessibleArticles = computed(() => filterAccessibleHelp(ALL_HELP_ARTICLES, props.isSectionOpen));
-const categories = computed(() => groupHelpByCategory(accessibleArticles.value));
+const accessibleArticles = computed(() =>
+  filterAccessibleHelp(getHelpArticles(locale.value), props.isSectionOpen),
+);
+const categories = computed(() => groupHelpByCategory(accessibleArticles.value, locale.value));
 const contextSlug = computed(() => resolveContextArticleSlug(props.screenKey, accessibleArticles.value));
 
 const activeTab = ref<DrawerTab>('context');
@@ -101,7 +107,9 @@ const activeArticle = computed(() => {
 });
 
 const activeUpdates = computed(() =>
-  activeArticle.value ? recentUpdatesForSection(changelog.value, activeArticle.value.changelog, 3) : [],
+  activeArticle.value
+    ? recentUpdatesForSection(changelog.value, activeArticle.value.changelog, 3, locale.value)
+    : [],
 );
 
 const searchHits = computed(() => searchHelpArticles(accessibleArticles.value, query.value));
@@ -123,7 +131,7 @@ function expandCurrent(): void {
     <SheetContent
       side="right"
       :show-close="false"
-      description="Контекстная справка Team ERP по текущему разделу"
+      :description="ht('Контекстная справка Team ERP по текущему разделу')"
       class="flex w-full max-w-[36rem] flex-col gap-0 p-0 sm:max-w-[36rem]"
     >
       <div class="flex min-h-0 flex-1 flex-col" data-test="help-drawer">
@@ -132,7 +140,7 @@ function expandCurrent(): void {
         <div class="flex min-w-0 items-center gap-2">
           <GlassIcon name="circle-question-mark" :size="22" class="shrink-0" />
           <SheetTitle class="truncate text-sm font-semibold text-foreground">
-            Справка Team ERP
+            {{ ht('Справка Team ERP') }}
           </SheetTitle>
           <kbd class="hidden rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground sm:inline-flex">
             F1
@@ -145,19 +153,19 @@ function expandCurrent(): void {
             variant="ghost"
             size="xs"
             class="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
-            title="Открыть Справочный центр во весь экран"
+            :title="ht('Открыть Справочный центр во весь экран')"
             data-test="help-drawer-expand"
             @click="expandCurrent"
           >
             <Maximize2 class="size-3.5" />
-            <span class="hidden sm:inline">На весь экран</span>
+            <span class="hidden sm:inline">{{ ht('На весь экран') }}</span>
           </Button>
           <Button
             type="button"
             variant="ghost"
             size="icon-xs"
-            aria-label="Закрыть справку"
-            title="Закрыть (Esc)"
+            :aria-label="ht('Закрыть справку')"
+            :title="ht('Закрыть (Esc)')"
             @click="openProxy = false"
           >
             <X class="size-4" />
@@ -172,8 +180,8 @@ function expandCurrent(): void {
           <Input
             v-model="query"
             type="search"
-            placeholder="Поиск по справке (почта, SLA, 1С, клавиши…)"
-            aria-label="Поиск по справке"
+            :placeholder="ht('Поиск по справке (почта, SLA, 1С, клавиши…)')"
+            :aria-label="ht('Поиск по справке')"
             data-test="help-drawer-search"
             class="h-8 pl-8 pr-8 text-xs [&::-webkit-search-cancel-button]:hidden"
           />
@@ -182,7 +190,7 @@ function expandCurrent(): void {
             type="button"
             variant="ghost"
             size="icon-xs"
-            aria-label="Очистить поиск"
+            :aria-label="ht('Очистить поиск')"
             class="absolute right-1 top-1/2 size-6 -translate-y-1/2 text-muted-foreground hover:text-foreground motion-safe:active:-translate-y-1/2 [&_svg:not(.v5b-glass-icon)]:size-3.5"
             @click="query = ''"
           >
@@ -193,10 +201,10 @@ function expandCurrent(): void {
         <div class="flex items-center justify-between gap-2">
           <SegmentedControl
             v-model="activeTab"
-            :options="TAB_OPTIONS"
+            :options="tabOptions"
             mode="tab"
             size="xs"
-            aria-label="Режим справки"
+            :aria-label="ht('Режим справки')"
           />
           <Button
             v-if="activeTab === 'context' && activeArticle && activeArticle.slug !== contextSlug"
@@ -206,7 +214,7 @@ function expandCurrent(): void {
             class="h-auto p-0 text-xs"
             @click="selectArticle(contextSlug)"
           >
-            К текущему разделу
+            {{ ht('К текущему разделу') }}
           </Button>
         </div>
       </div>
@@ -216,13 +224,13 @@ function expandCurrent(): void {
         <!-- Результаты поиска -->
         <div v-if="query.trim()" class="space-y-2" data-test="help-drawer-search-results">
           <p class="text-xs text-muted-foreground">
-            Найдено статей: <strong class="text-foreground">{{ searchHits.length }}</strong>
+            {{ ht('Найдено статей:') }} <strong class="text-foreground">{{ searchHits.length }}</strong>
           </p>
           <div
             v-if="searchHits.length === 0"
             class="space-y-2 rounded-lg border border-dashed border-border px-4 py-6 text-center text-xs text-muted-foreground"
           >
-            <p>По запросу «{{ query.trim() }}» ничего не найдено. Попробуйте другое слово или откройте список всех тем.</p>
+            <p>{{ ht('По запросу «{query}» ничего не найдено. Попробуйте другое слово или откройте список всех тем.', { query: query.trim() }) }}</p>
             <Button
               type="button"
               variant="link"
@@ -231,7 +239,7 @@ function expandCurrent(): void {
               data-test="help-drawer-show-all"
               @click="query = ''; activeTab = 'all'"
             >
-              Показать все темы
+              {{ ht('Показать все темы') }}
             </Button>
           </div>
           <div v-else class="space-y-1.5">
@@ -250,7 +258,7 @@ function expandCurrent(): void {
                 <Badge variant="outline" class="shrink-0 text-[10px]">{{ hit.article.category }}</Badge>
               </div>
               <span v-if="hit.matchedHeading" class="text-[11px] font-medium text-text-accent">
-                Раздел: {{ hit.matchedHeading }}
+                {{ ht('Раздел: {heading}', { heading: hit.matchedHeading }) }}
               </span>
               <span class="line-clamp-2 text-xs text-muted-foreground">
                 {{ hit.article.summary }}
@@ -280,7 +288,7 @@ function expandCurrent(): void {
                 <span class="min-w-0 flex-1">
                   <span class="flex items-center gap-1.5">
                     <span class="font-medium text-foreground">{{ art.title }}</span>
-                    <Badge v-if="art.slug === contextSlug" variant="soft-info" class="text-[10px]">Здесь</Badge>
+                    <Badge v-if="art.slug === contextSlug" variant="soft-info" class="text-[10px]">{{ ht('Здесь') }}</Badge>
                   </span>
                   <span class="mt-0.5 block line-clamp-2 text-xs text-muted-foreground">{{ art.summary }}</span>
                 </span>

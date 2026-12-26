@@ -20,6 +20,7 @@ import { setStatusInTransaction, type Viewer } from '../records.js';
 import { assertBoardAccess, assertBoardManage } from './boards.js';
 import { projectVisibilitySql } from './project-access.js';
 import { log } from '../logger.js';
+import { t as tr } from '@avateam/shared';
 
 const lg = log('board-stale-automation');
 
@@ -66,7 +67,7 @@ export function normalizeStaleDays(value: unknown, fieldLabel: string): number |
   if (value === null || value === undefined || value === '') return null;
   if (typeof value !== 'number' || !Number.isInteger(value) || value < MIN_STALE_DAYS || value > MAX_STALE_DAYS) {
     throw Object.assign(
-      new Error(`Поле «${fieldLabel}» должно быть целым числом от ${MIN_STALE_DAYS} до ${MAX_STALE_DAYS} или пустым`),
+      new Error(tr('Поле «{v0}» должно быть целым числом от {v1} до {v2} или пустым', { v0: fieldLabel, v1: MIN_STALE_DAYS, v2: MAX_STALE_DAYS })),
       { status: 400 },
     );
   }

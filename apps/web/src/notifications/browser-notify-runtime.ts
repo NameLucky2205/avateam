@@ -18,6 +18,7 @@ import {
   rememberShown, writeEnabledPref, writeShownIds,
   type BrowserMessage, type KeyValueStorage,
 } from './browser-notify';
+import { t } from '@/i18n';
 
 export type BrowserPermission = 'unsupported' | 'default' | 'granted' | 'denied';
 
@@ -116,7 +117,7 @@ function showToast(msg: BrowserMessage, h: BrowserNotifierHandlers): void {
     description: msg.body,
     duration: TOAST_MS,
     action: recordId != null
-      ? { label: 'Открыть', onClick: () => h.openRecord(recordId, msg.ids) }
+      ? { label: t('Открыть'), onClick: () => h.openRecord(recordId, msg.ids) }
       : undefined,
   });
 }

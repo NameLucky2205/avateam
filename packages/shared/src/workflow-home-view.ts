@@ -3,7 +3,9 @@
  * то, как строки показываются, а не что в них лежит. Столбцы и виды — как в
  * согласованном макете v4 («Единое окно сделки»).
  */
-import { ONEC_LEGACY_INVOICE_NOTE, ONEC_LEGACY_INVOICE_YEAR } from './document-workflows.js';
+import { ONEC_LEGACY_INVOICE_NOTE, ONEC_LEGACY_INVOICE_YEAR, onecLegacyInvoiceNote } from './document-workflows.js';
+import { getLocale, i18n, t, tp } from './i18n/core.js';
+import { defaultCurrency, formatDate, formatMoney, formatNumber, intlLocale } from './i18n/format.js';
 import { LEGACY_PAY, PAY_RANK, caseParts, caseWaiting, clientParts, currencyOf, daysBetween, plural, type CaseRow, type ClientRow, type FilterKey, type Filters, type HomeRow, type HomeTab, type InvoiceRow, type PayState } from './workflow-home-model.js';
 
 /**
@@ -12,24 +14,25 @@ import { LEGACY_PAY, PAY_RANK, caseParts, caseWaiting, clientParts, currencyOf, 
  * множеств (жучок №144).
  */
 export const TAB_LABELS: Array<[HomeTab, string]> = [
-  ['deal', 'Сделки и договоры'], ['invoices', 'Счета'], ['clients', 'Клиенты'], ['today', 'Дела на сегодня'],
+  ['deal', i18n('Сделки и договоры')], ['invoices', i18n('Счета')], ['clients', i18n('Клиенты')], ['today', i18n('Дела на сегодня')],
 ];
 
 export const FILTER_LABELS: Record<FilterKey, string> = {
-  kind: 'Запись', life: 'Этап', stage: 'Этап', pay: 'Оплата', due: 'Срок оплаты', created: 'Создана', type: 'Тип',
-  region: 'Регион', city: 'Город', mgr: 'Менеджер', min: 'Сумма от', max: 'Сумма до', inn: 'ИНН', text: 'Текст',
+  kind: i18n('Запись'), life: i18n('Этап'), stage: i18n('Этап'), pay: i18n('Оплата'), due: i18n('Срок оплаты'),
+  created: i18n('Создана'), type: i18n('Тип'), region: i18n('Регион'), city: i18n('Город'), mgr: i18n('Менеджер'),
+  min: i18n('Сумма от'), max: i18n('Сумма до'), inn: i18n('ИНН'), text: i18n('Текст'),
 };
 
 /** Подписи в таблице — строчными, как в макете: «ждём», «счёта нет». */
 export const PAY_LABELS: Record<PayState, string> = {
-  written_off: 'списано в ERP', overdue: 'просрочено', wait: 'ждём', partial: 'ждём остаток', paid: 'оплачено', none: 'счёта нет', unknown: 'нет данных',
-  closed: 'сверить с 1С',
+  written_off: i18n('списано в ERP'), overdue: i18n('просрочено'), wait: i18n('ждём'), partial: i18n('ждём остаток'),
+  paid: i18n('оплачено'), none: i18n('счёта нет'), unknown: i18n('нет данных'), closed: i18n('сверить с 1С'),
 };
 export const PAY_TONE: Record<PayState, 'bad' | 'pri' | 'ok' | 'off'> = {
   written_off: 'off', overdue: 'bad', wait: 'pri', partial: 'pri', paid: 'ok', none: 'off', unknown: 'off', closed: 'off',
 };
 /** Подсказка к состоянию «сверить с 1С» — в строке и у клиента. */
-export const CLOSED_HINT = 'Договор не в работе, срок оплаты прошёл, а 1С оплату не видит: в «Ждём» не входит. Сверьте с 1С — оплату без ссылки на счёт, взаимозачёт или списание';
+export const CLOSED_HINT = i18n('Договор не в работе, срок оплаты прошёл, а 1С оплату не видит: в «Ждём» не входит. Сверьте с 1С — оплату без ссылки на счёт, взаимозачёт или списание');
 
 /**
  * Подсказка к «сверить с 1С» у счёта до 2023 года без договора ERP (решение
@@ -39,8 +42,21 @@ export const CLOSED_HINT = 'Договор не в работе, срок опл
 export const LEGACY_HINT = `${ONEC_LEGACY_INVOICE_NOTE.charAt(0).toUpperCase()}${ONEC_LEGACY_INVOICE_NOTE.slice(1)}: в «Ждём» и просрочку не входит. Сверьте с 1С`;
 /** Короткая подпись такого счёта под сроком, в строке клиента и в фильтре. */
 export const LEGACY_LABEL = `до ${ONEC_LEGACY_INVOICE_YEAR} г., без договора ERP`;
+
+export function legacyLabel(): string {
+  return t('до {year} г., без договора ERP', { year: ONEC_LEGACY_INVOICE_YEAR });
+}
+export function legacyHint(): string {
+  const note = onecLegacyInvoiceNote();
+  return t('{note}: в «Ждём» и просрочку не входит. Сверьте с 1С', {
+    note: `${note.charAt(0).toUpperCase()}${note.slice(1)}`,
+  });
+}
+export function legacyFilterLabel(): string {
+  return t('Сверить с 1С: {label}', { label: legacyLabel() });
+}
 /** Подсказка к состоянию «сверить с 1С» строки: старый счёт без договора — своя. */
-export const reconcileHint = (legacy: boolean): string => legacy ? LEGACY_HINT : CLOSED_HINT;
+export const reconcileHint = (legacy: boolean): string => legacy ? legacyHint() : t(CLOSED_HINT);
 
 /**
  * Из чего сложилось «Ждём» клиента: его счета 1С, в том числе без договора ERP
@@ -52,34 +68,55 @@ export function clientDebtHint(row: Pick<ClientRow, 'debtOutside' | 'debtClosed'
   const lower = (text: string) => `${text.charAt(0).toLowerCase()}${text.slice(1)}`;
   const amounts = row.currencies ?? [row];
   const parts = [
-    amounts.some(part => part.debtOutside >= 0.5) ? 'Часть долга — по счетам 1С, договор которых не привязан к договору ERP: в «Сумме сделок» их нет.' : '',
-    amounts.some(part => part.debtClosed >= 0.5) ? `«По закрытым» — ${lower(CLOSED_HINT)}.` : '',
-    amounts.some(part => (part.debtLegacy ?? 0) >= 0.5) ? `«${capital(LEGACY_LABEL)}» — ${lower(LEGACY_HINT)}.` : '',
+    amounts.some(part => part.debtOutside >= 0.5)
+      ? t('Часть долга — по счетам 1С, договор которых не привязан к договору ERP: в «Сумме сделок» их нет.')
+      : '',
+    amounts.some(part => part.debtClosed >= 0.5)
+      ? t('«По закрытым» — {hint}.', { hint: lower(t(CLOSED_HINT)) })
+      : '',
+    amounts.some(part => (part.debtLegacy ?? 0) >= 0.5)
+      ? t('«{label}» — {hint}.', { label: capital(legacyLabel()), hint: lower(legacyHint()) })
+      : '',
   ].filter(Boolean);
   return parts.length ? parts.join(' ') : undefined;
 }
 
-export const KIND_OPTIONS: Array<[string, string]> = [['deal', 'Сделки'], ['contract', 'Договоры']];
-export const LIFE_OPTIONS: Array<[string, string]> = [['active', 'В работе'], ['closed', 'Закрытые']];
+export const KIND_OPTIONS: Array<[string, string]> = [['deal', i18n('Сделки')], ['contract', i18n('Договоры')]];
+export const LIFE_OPTIONS: Array<[string, string]> = [['active', i18n('В работе')], ['closed', i18n('Закрытые')]];
 export const DUE_OPTIONS: Array<[string, string]> = [
-  ['past', 'Прошёл'], ['today', 'Сегодня'], ['week', 'Эта неделя'], ['month', 'Этот месяц'], ['next', 'Следующий месяц'], ['none', 'Без срока'],
+  ['past', i18n('Прошёл')], ['today', i18n('Сегодня')], ['week', i18n('Эта неделя')], ['month', i18n('Этот месяц')],
+  ['next', i18n('Следующий месяц')], ['none', i18n('Без срока')],
 ];
 /** В панели фильтров вместо «этот/следующий месяц» — названия месяцев из данных. */
-export const DUE_FIXED: Array<[string, string]> = [['past', 'Прошёл'], ['today', 'Сегодня'], ['week', 'Эта неделя']];
-export const CREATED_OPTIONS: Array<[string, string]> = [['30', 'За 30 дней'], ['month', 'Этот месяц'], ['prev', 'Прошлый месяц'], ['year', 'Этот год']];
+export const DUE_FIXED: Array<[string, string]> = [['past', i18n('Прошёл')], ['today', i18n('Сегодня')], ['week', i18n('Эта неделя')]];
+export const CREATED_OPTIONS: Array<[string, string]> = [
+  ['30', i18n('За 30 дней')], ['month', i18n('Этот месяц')], ['prev', i18n('Прошлый месяц')], ['year', i18n('Этот год')],
+];
 
 /** Фильтр по счетам до 2023 года без договора ERP — часть «Сверить с 1С», которую сверяют отдельно. */
 export const LEGACY_FILTER_LABEL = `Сверить с 1С: ${LEGACY_LABEL}`;
 export function payOptions(tab: HomeTab): Array<[string, string]> {
   // Старый счёт без договора ERP бывает только у счетов и клиентов: у сделки и договора договор есть.
-  const legacy: Array<[string, string]> = tab === 'invoices' || tab === 'clients' ? [[LEGACY_PAY, LEGACY_FILTER_LABEL]] : [];
-  if (tab === 'invoices') return [['overdue', 'Просрочено'], ['wait', 'Ждём'], ['paid', 'Оплачено'], ['closed', 'Сверить с 1С'], ...legacy, ['unknown', 'Нет данных']];
-  return [['none', 'Счёта нет'], ['wait', 'Ждём'], ['overdue', 'Просрочено'], ['paid', 'Оплачено'], ['closed', 'Сверить с 1С'], ...legacy, ['unknown', 'Нет данных']];
+  const legacy: Array<[string, string]> = tab === 'invoices' || tab === 'clients' ? [[LEGACY_PAY, legacyFilterLabel()]] : [];
+  if (tab === 'invoices') {
+    return [
+      ['overdue', t('Просрочено')], ['wait', t('Ждём')], ['paid', t('Оплачено')],
+      ['closed', t('Сверить с 1С')], ...legacy, ['unknown', t('Нет данных')],
+    ];
+  }
+  return [
+    ['none', t('Счёта нет')], ['wait', t('Ждём')], ['overdue', t('Просрочено')],
+    ['paid', t('Оплачено')], ['closed', t('Сверить с 1С')], ...legacy, ['unknown', t('Нет данных')],
+  ];
 }
 
-export const DEAL_NOUNS: [string, string, string] = ['сделка', 'сделки', 'сделок'];
-export const CONTRACT_NOUNS: [string, string, string] = ['договор', 'договора', 'договоров'];
-export const MIXED_CASE_NOUNS: [string, string, string] = ['договор / сделка', 'договоров и сделок', 'договоров и сделок'];
+export const DEAL_NOUNS: [string, string, string] = [i18n('сделка'), i18n('сделки'), i18n('сделок')];
+export const CONTRACT_NOUNS: [string, string, string] = [i18n('договор'), i18n('договора'), i18n('договоров')];
+export const MIXED_CASE_NOUNS: [string, string, string] = [i18n('договор / сделка'), i18n('договоров и сделок'), i18n('договоров и сделок')];
+
+const EN_DEAL_NOUNS: [string, string, string] = ['deal', 'deals', 'deals'];
+const EN_CONTRACT_NOUNS: [string, string, string] = ['contract', 'contracts', 'contracts'];
+const EN_MIXED_CASE_NOUNS: [string, string, string] = ['contract / deal', 'contracts & deals', 'contracts & deals'];
 
 /** Если в списке только договоры или только сделки, вернуть этот вид; иначе null. */
 export function uniformCaseKind(rows: ReadonlyArray<{ c: { kind: string } }>): 'deal' | 'contract' | null {
@@ -98,12 +135,13 @@ export function caseNouns(
   rows: ReadonlyArray<{ c: { kind: string } }>,
   kind?: string | null,
 ): [string, string, string] {
-  if (kind === 'deal') return DEAL_NOUNS;
-  if (kind === 'contract') return CONTRACT_NOUNS;
+  const en = getLocale() === 'en';
+  if (kind === 'deal') return en ? EN_DEAL_NOUNS : DEAL_NOUNS;
+  if (kind === 'contract') return en ? EN_CONTRACT_NOUNS : CONTRACT_NOUNS;
   const single = uniformCaseKind(rows);
-  if (single === 'deal') return DEAL_NOUNS;
-  if (single === 'contract') return CONTRACT_NOUNS;
-  return MIXED_CASE_NOUNS;
+  if (single === 'deal') return en ? EN_DEAL_NOUNS : DEAL_NOUNS;
+  if (single === 'contract') return en ? EN_CONTRACT_NOUNS : CONTRACT_NOUNS;
+  return en ? EN_MIXED_CASE_NOUNS : MIXED_CASE_NOUNS;
 }
 
 /**
@@ -115,24 +153,35 @@ export function caseCountLabel(
   rows: ReadonlyArray<{ c: { kind: string } }>,
   kind?: string | null,
 ): string {
-  if (kind === 'contract') return plural(rows.length, ...CONTRACT_NOUNS);
-  if (kind === 'deal') return plural(rows.length, ...DEAL_NOUNS);
+  const fmt = (n: number, ru: [string, string, string], en: [string, string]) => `${n} ${tp(n, ru, en)}`;
+  if (kind === 'contract') return fmt(rows.length, CONTRACT_NOUNS, ['contract', 'contracts']);
+  if (kind === 'deal') return fmt(rows.length, DEAL_NOUNS, ['deal', 'deals']);
   let contracts = 0;
   let deals = 0;
   for (const row of rows) {
     if (row.c.kind === 'contract') contracts += 1;
     else if (row.c.kind === 'deal') deals += 1;
   }
-  if (contracts > 0 && deals === 0) return plural(contracts, ...CONTRACT_NOUNS);
-  if (deals > 0 && contracts === 0) return plural(deals, ...DEAL_NOUNS);
+  if (contracts > 0 && deals === 0) return fmt(contracts, CONTRACT_NOUNS, ['contract', 'contracts']);
+  if (deals > 0 && contracts === 0) return fmt(deals, DEAL_NOUNS, ['deal', 'deals']);
   if (contracts > 0 && deals > 0) {
-    return `${plural(contracts, ...CONTRACT_NOUNS)}, ${plural(deals, ...DEAL_NOUNS)}`;
+    return `${fmt(contracts, CONTRACT_NOUNS, ['contract', 'contracts'])}, ${fmt(deals, DEAL_NOUNS, ['deal', 'deals'])}`;
   }
-  if (rows.length === 0) return '0 договоров и сделок';
-  return plural(rows.length, ...MIXED_CASE_NOUNS);
+  return fmt(rows.length, MIXED_CASE_NOUNS, ['contract / deal', 'contracts & deals']);
 }
 
 const MONTH_NAMES = ['январь', 'февраль', 'март', 'апрель', 'май', 'июнь', 'июль', 'август', 'сентябрь', 'октябрь', 'ноябрь', 'декабрь'];
+const EN_MONTH_YEAR = new Intl.DateTimeFormat('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+
+function formatMonthTag(ym: string, capitalized: boolean): string {
+  const year = Number(ym.slice(0, 4));
+  const monthIdx = Number(ym.slice(5, 7)) - 1;
+  if (getLocale() === 'en') {
+    return EN_MONTH_YEAR.format(new Date(Date.UTC(year, monthIdx, 1)));
+  }
+  const name = MONTH_NAMES[monthIdx]!;
+  return `${capitalized ? capital(name) : name} ${ym.slice(0, 4)}`;
+}
 
 /**
  * Месяцы, которые есть в данных: «Октябрь 2026», «Январь 2027». Для срока — от
@@ -145,23 +194,24 @@ export function monthOptions(dates: Array<string | null | undefined>, today: str
     .filter(month => dir === 1 ? month >= now : month <= now)
     .sort((a, b) => dir === 1 ? a.localeCompare(b) : b.localeCompare(a))
     .slice(0, limit);
-  return months.map(month => {
-    const name = MONTH_NAMES[Number(month.slice(5, 7)) - 1]!;
-    const label = name[0]!.toUpperCase() + name.slice(1);
-    return [`m:${month}`, `${label} ${month.slice(0, 4)}`];
-  });
+  return months.map(month => [`m:${month}`, formatMonthTag(month, true)]);
 }
 
 export function filterValueLabel(key: FilterKey, value: string, stageName: (key: string) => string): string {
-  const find = (options: Array<[string, string]>) => options.find(([v]) => v === value)?.[1]?.toLowerCase() ?? value;
+  const find = (options: Array<[string, string]>) => {
+    const hit = options.find(([v]) => v === value)?.[1];
+    return hit ? t(hit).toLowerCase() : value;
+  };
   switch (key) {
     case 'kind': return find(KIND_OPTIONS);
     case 'life': return find(LIFE_OPTIONS);
     case 'stage': return stageName(value);
-    case 'pay': return value === LEGACY_PAY ? `${PAY_LABELS.closed}: ${LEGACY_LABEL}` : PAY_LABELS[value as PayState] ?? value;
-    case 'due': return value.startsWith('m:') ? `${MONTH_NAMES[Number(value.slice(7, 9)) - 1]} ${value.slice(2, 6)}` : find(DUE_OPTIONS);
-    case 'created': return value.startsWith('m:') ? `${MONTH_NAMES[Number(value.slice(7, 9)) - 1]} ${value.slice(2, 6)}` : find(CREATED_OPTIONS);
-    case 'mgr': return value === 'me' ? 'мои' : value;
+    case 'pay':
+      if (value === LEGACY_PAY) return `${t(PAY_LABELS.closed)}: ${legacyLabel()}`;
+      return PAY_LABELS[value as PayState] ? t(PAY_LABELS[value as PayState]) : value;
+    case 'due': return value.startsWith('m:') ? formatMonthTag(value.slice(2), false) : find(DUE_OPTIONS);
+    case 'created': return value.startsWith('m:') ? formatMonthTag(value.slice(2), false) : find(CREATED_OPTIONS);
+    case 'mgr': return value === 'me' ? t('мои') : value;
     case 'min': case 'max': return compactMoney(Number(value));
     default: return value;
   }
@@ -169,36 +219,62 @@ export function filterValueLabel(key: FilterKey, value: string, stageName: (key:
 
 /* ---------------- числа и даты ---------------- */
 
-const plain = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 0 });
-const precise = new Intl.NumberFormat('ru-RU', { maximumFractionDigits: 2 });
-export function amount(value: number | null | undefined, currency = 'RUB'): string {
+export function amount(value: number | null | undefined, currency?: string): string {
   if (value == null || !Number.isFinite(value)) return '—';
-  return `${precise.format(value)} ${currency === 'RUB' ? '₽' : currency}`;
+  const cur = currency ?? defaultCurrency();
+  if (getLocale() === 'en') {
+    if (cur === 'без валюты') return `${formatNumber(value, { maximumFractionDigits: 2 })} ${t('без валюты')}`;
+    return formatMoney(value, { currency: cur, minimumFractionDigits: 0, maximumFractionDigits: 2 });
+  }
+  return `${formatNumber(value, { maximumFractionDigits: 2, locale: 'ru' })} ${cur === 'RUB' ? '₽' : cur}`;
 }
-/** «7,78 млн ₽», «657 тыс ₽»: как в цифрах макета. */
-export function compactMoney(value: number | null | undefined, currency = 'RUB'): string {
+/** «7,78 млн ₽», «657 тыс ₽» (ru) / «$7.78M», «$657K» (en): как в цифрах макета. */
+export function compactMoney(value: number | null | undefined, currency?: string): string {
   if (value == null || !Number.isFinite(value)) return '—';
-  const sign = currency === 'RUB' ? '₽' : currency;
+  const cur = currency ?? defaultCurrency();
   const abs = Math.abs(value);
-  const two = precise;
-  if (abs >= 1_000_000_000_000) return `${two.format(value / 1_000_000_000_000)} трлн ${sign}`;
-  if (abs >= 1_000_000_000) return `${two.format(value / 1_000_000_000)} млрд ${sign}`;
-  if (abs >= 1_000_000) return `${two.format(value / 1_000_000)} млн ${sign}`;
-  if (abs >= 10_000) return `${plain.format(value / 1000)} тыс ${sign}`;
-  return `${two.format(value)} ${sign}`;
+  if (getLocale() === 'en') {
+    const isCompact = abs >= 10_000;
+    const maxDigits = isCompact ? (abs >= 1_000_000 ? 2 : 0) : 2;
+    if (cur === 'без валюты') {
+      const formatted = formatNumber(value, isCompact
+        ? { notation: 'compact', maximumFractionDigits: maxDigits }
+        : { maximumFractionDigits: maxDigits });
+      return `${formatted} ${t('без валюты')}`;
+    }
+    return formatMoney(value, {
+      currency: cur,
+      compact: isCompact,
+      minimumFractionDigits: 0,
+      maximumFractionDigits: maxDigits,
+    });
+  }
+  const sign = cur === 'RUB' ? '₽' : cur;
+  const fmt2 = (v: number) => formatNumber(v, { maximumFractionDigits: 2, locale: 'ru' });
+  const fmt0 = (v: number) => formatNumber(v, { maximumFractionDigits: 0, locale: 'ru' });
+  if (abs >= 1_000_000_000_000) return `${fmt2(value / 1_000_000_000_000)} трлн ${sign}`;
+  if (abs >= 1_000_000_000) return `${fmt2(value / 1_000_000_000)} млрд ${sign}`;
+  if (abs >= 1_000_000) return `${fmt2(value / 1_000_000)} млн ${sign}`;
+  if (abs >= 10_000) return `${fmt0(value / 1000)} тыс ${sign}`;
+  return `${fmt2(value)} ${sign}`;
 }
 /** Дата в списке — всегда с полным годом: «12.12» без года не читается через полгода. */
 export function shortDate(value: string | null | undefined, _today: string): string {
   if (!value) return '—';
-  const [y, m, d] = value.slice(0, 10).split('-');
+  const iso = value.slice(0, 10);
+  if (getLocale() === 'en') {
+    const formatted = formatDate(iso, { locale: 'en' });
+    if (formatted !== '—') return formatted;
+  }
+  const [y, m, d] = iso.split('-');
   return `${d}.${m}.${y}`;
 }
 /** Подпись под сроком: «просрочка 3 дн», «сегодня», «через 4 дн». */
 export function dueNote(date: string, today: string): { text: string; tone: '' | 'bad' | 'warn' } {
   const days = daysBetween(today, date);
-  if (days < 0) return { text: `просрочка ${-days} дн`, tone: 'bad' };
-  if (days === 0) return { text: 'сегодня', tone: 'warn' };
-  return { text: `через ${days} дн`, tone: '' };
+  if (days < 0) return { text: t('просрочка {days} дн', { days: -days }), tone: 'bad' };
+  if (days === 0) return { text: t('сегодня'), tone: 'warn' };
+  return { text: t('через {days} дн', { days }), tone: '' };
 }
 /**
  * Подпись под сроком с учётом состояния: у закрытого договора дни просрочки не
@@ -206,7 +282,7 @@ export function dueNote(date: string, today: string): { text: string; tone: '' |
  */
 export function payDueNote(date: string, today: string, pay: PayState, legacy = false): { text: string; tone: '' | 'bad' | 'warn' } {
   if (pay !== 'closed') return dueNote(date, today);
-  return { text: legacy ? LEGACY_LABEL : 'договор не в работе', tone: '' };
+  return { text: legacy ? legacyLabel() : t('договор не в работе'), tone: '' };
 }
 export function initials(name: string): string {
   const parts = name.replace(/[^А-ЯЁа-яёA-Za-z\s-]/g, ' ').split(/\s+/).filter(Boolean);
@@ -233,34 +309,34 @@ export interface Column {
 
 export const COLUMNS: Record<'case' | 'invoices' | 'clients', Column[]> = {
   case: [
-    { key: 'cl', label: 'Клиент' },
-    { key: 'type', label: 'Тип · продукт', optional: true },
-    { key: 'stage', label: 'Этап', optional: true },
-    { key: 'amount', label: 'Сумма и оплачено', numeric: true },
-    { key: 'debt', label: 'Ждём', numeric: true },
-    { key: 'due', label: 'Срок оплаты' },
-    { key: 'pay', label: 'Оплата' },
-    { key: 'mgr', label: 'Менеджер', optional: true },
+    { key: 'cl', label: i18n('Клиент') },
+    { key: 'type', label: i18n('Тип · продукт'), optional: true },
+    { key: 'stage', label: i18n('Этап'), optional: true },
+    { key: 'amount', label: i18n('Сумма и оплачено'), numeric: true },
+    { key: 'debt', label: i18n('Ждём'), numeric: true },
+    { key: 'due', label: i18n('Срок оплаты') },
+    { key: 'pay', label: i18n('Оплата') },
+    { key: 'mgr', label: i18n('Менеджер'), optional: true },
     // Дата карточки в ERP: у перенесённых договоров она позже счетов 1С, и срок
     // оплаты «раньше создания» — не ошибка срока (жучок №144).
-    { key: 'created', label: 'Создана в ERP', optional: true },
+    { key: 'created', label: i18n('Создана в ERP'), optional: true },
   ],
   invoices: [
-    { key: 'num', label: 'Счёт' },
-    { key: 'cl', label: 'Клиент · сделка' },
-    { key: 'rest', label: 'К оплате', numeric: true },
-    { key: 'due', label: 'Срок' },
-    { key: 'pay', label: 'Состояние' },
-    { key: 'mgr', label: 'Менеджер' },
+    { key: 'num', label: i18n('Счёт') },
+    { key: 'cl', label: i18n('Клиент · сделка') },
+    { key: 'rest', label: i18n('К оплате'), numeric: true },
+    { key: 'due', label: i18n('Срок') },
+    { key: 'pay', label: i18n('Состояние') },
+    { key: 'mgr', label: i18n('Менеджер') },
   ],
   clients: [
-    { key: 'cl', label: 'Клиент' },
-    { key: 'city', label: 'Город' },
-    { key: 'cases', label: 'Сделок', numeric: true },
-    { key: 'sum', label: 'Сумма сделок', numeric: true },
-    { key: 'debt', label: 'Ждём', numeric: true },
-    { key: 'pay', label: 'Состояние' },
-    { key: 'mgr', label: 'Менеджер' },
+    { key: 'cl', label: i18n('Клиент') },
+    { key: 'city', label: i18n('Город') },
+    { key: 'cases', label: i18n('Сделок'), numeric: true },
+    { key: 'sum', label: i18n('Сумма сделок'), numeric: true },
+    { key: 'debt', label: i18n('Ждём'), numeric: true },
+    { key: 'pay', label: i18n('Состояние') },
+    { key: 'mgr', label: i18n('Менеджер') },
   ],
 };
 
@@ -320,7 +396,12 @@ function clientValue(row: ClientRow, key: string, today: string): SortValue {
   }
 }
 
-const collator = new Intl.Collator('ru', { numeric: true, sensitivity: 'base' });
+const collators = {
+  'ru-RU': new Intl.Collator('ru-RU', { numeric: true, sensitivity: 'base' }),
+  'en-US': new Intl.Collator('en-US', { numeric: true, sensitivity: 'base' }),
+};
+const activeCollator = (): Intl.Collator => collators[intlLocale()];
+
 /** Суммы для числового экспорта и сравнения внутри одной валюты. */
 export function moneyCells(row: HomeRow, key: string): Array<{ currency: string; value: number }> {
   if (row.type === 'invoice') {
@@ -337,34 +418,37 @@ export function moneyCells(row: HomeRow, key: string): Array<{ currency: string;
 
 function moneySort(row: HomeRow, key: string) {
   if (row.type === 'invoice' && row.pay === 'closed') return undefined;
-  return moneyCells(row, key).sort((a, b) => collator.compare(a.currency, b.currency))[0];
+  const coll = activeCollator();
+  return moneyCells(row, key).sort((a, b) => coll.compare(a.currency, b.currency))[0];
 }
 
 /** Пустые значения всегда внизу, в какую сторону ни сортируй. */
 export function sortRows<T extends HomeRow>(rows: T[], key: string, dir: 1 | -1, today: string): T[] {
+  const coll = activeCollator();
   if (['debt', 'rest', 'sum', 'amount'].includes(key)) {
     const values = new Map(rows.map(row => [row, moneySort(row, key)]));
     return [...rows].sort((a, b) => {
       const x = values.get(a), y = values.get(b);
       if (!x || !y) return x ? -1 : y ? 1 : a.id - b.id;
-      return collator.compare(x.currency, y.currency) || (x.value - y.value || a.id - b.id) * dir;
+      return coll.compare(x.currency, y.currency) || (x.value - y.value || a.id - b.id) * dir;
     });
   }
   return [...rows].sort((a, b) => {
     const x = sortValue(a, key, today), y = sortValue(b, key, today);
     if (x == null || x === '') return y == null || y === '' ? a.id - b.id : 1;
     if (y == null || y === '') return -1;
-    const result = typeof x === 'number' && typeof y === 'number' ? x - y : collator.compare(String(x), String(y));
+    const result = typeof x === 'number' && typeof y === 'number' ? x - y : coll.compare(String(x), String(y));
     return (result || a.id - b.id) * dir;
   });
 }
 
 export const GROUPS: Array<[string, string]> = [
-  ['', 'Нет'], ['region', 'Регион'], ['city', 'Город'], ['type', 'Тип'], ['mgr', 'Менеджер'], ['stage', 'Этап'], ['pay', 'Оплата'],
-  ['erp', 'Клиент в ERP'],
+  ['', i18n('Нет')], ['region', i18n('Регион')], ['city', i18n('Город')], ['type', i18n('Тип')],
+  ['mgr', i18n('Менеджер')], ['stage', i18n('Этап')], ['pay', i18n('Оплата')],
+  ['erp', i18n('Клиент в ERP')],
 ];
 /** Группа счетов клиентов, которых нет в ERP (жучок №222). */
-export const ORPHAN_GROUP = 'Клиента нет в ERP';
+export const ORPHAN_GROUP = i18n('Клиента нет в ERP');
 /**
  * Какие группировки у таблицы: этап и тип — у сделок; «Клиент в ERP» — у
  * счетов (клиенты во вкладке «Клиенты» все из ERP).
@@ -375,14 +459,17 @@ export function groupsFor(kind: 'case' | 'invoices' | 'clients'): Array<[string,
 export function groupValue(row: HomeRow, key: string): string {
   const party = row.party;
   switch (key) {
-    case 'stage': return row.type === 'case' ? row.c.stageName ?? 'Без этапа' : '';
+    case 'stage': return row.type === 'case' ? row.c.stageName ?? t('Без этапа') : '';
     // Старые счета без договора ERP — своей группой: их сверяют с 1С отдельно.
-    case 'pay': return row.type === 'invoice' && row.legacy ? LEGACY_FILTER_LABEL : capital(PAY_LABELS[row.type === 'client' ? row.worst : row.pay]);
-    case 'mgr': return row.managers[0] ?? 'Без менеджера';
-    case 'region': return party?.region ?? 'Регион не указан';
-    case 'city': return party?.city ?? 'Город не указан';
-    case 'type': return row.type === 'case' ? row.c.contractKind ?? (row.c.kind === 'deal' ? 'Сделка' : 'Договор без типа') : '';
-    case 'erp': return row.type === 'invoice' && row.inv.onecParty ? ORPHAN_GROUP : party ? 'Клиент в ERP' : 'Клиент не указан';
+    case 'pay':
+      return row.type === 'invoice' && row.legacy
+        ? legacyFilterLabel()
+        : capital(t(PAY_LABELS[row.type === 'client' ? row.worst : row.pay]));
+    case 'mgr': return row.managers[0] ?? t('Без менеджера');
+    case 'region': return party?.region ?? t('Регион не указан');
+    case 'city': return party?.city ?? t('Город не указан');
+    case 'type': return row.type === 'case' ? row.c.contractKind ?? (row.c.kind === 'deal' ? t('Сделка') : t('Договор без типа')) : '';
+    case 'erp': return row.type === 'invoice' && row.inv.onecParty ? t(ORPHAN_GROUP) : party ? t('Клиент в ERP') : t('Клиент не указан');
     default: return '';
   }
 }
@@ -394,8 +481,10 @@ function capital(text: string): string { return text.charAt(0).toUpperCase() + t
  */
 export function footCountLabel(shown: number, found: number, total: number, nouns: [string, string, string]): string {
   const all = plural(total, ...nouns);
-  if (found >= total) return shown < found ? `показаны ${shown} из ${all}` : all;
-  return shown < found ? `показаны ${shown} из ${found} найденных · всего ${all}` : `найдено ${found} из ${all}`;
+  if (found >= total) return shown < found ? t('показаны {shown} из {all}', { shown, all }) : all;
+  return shown < found
+    ? t('показаны {shown} из {found} найденных · всего {all}', { shown, found, all })
+    : t('найдено {found} из {all}', { found, all });
 }
 
 /* ---------------- сохранённые виды ---------------- */
@@ -403,12 +492,12 @@ export function footCountLabel(shown: number, found: number, total: number, noun
 export interface SavedView { id: string; name: string; filters: Filters; builtIn?: boolean; sort?: { key: string; dir: 1 | -1 } }
 /** Готовые виды из макета, переложенные на то, что есть в ERP: «Позвонить» появится вместе с напоминаниями. */
 export const BUILT_IN_VIEWS: SavedView[] = [
-  { id: 'all', name: 'Все', filters: {}, builtIn: true },
-  { id: 'mine', name: 'Мои просрочки', filters: { mgr: 'me', pay: 'overdue' }, builtIn: true },
-  { id: 'overdue', name: 'Просрочки', filters: { pay: 'overdue' }, builtIn: true },
-  { id: 'work', name: 'В работе', filters: { life: 'active' }, builtIn: true },
-  { id: 'week', name: 'Срок на этой неделе', filters: { due: 'week' }, builtIn: true },
-  { id: 'big', name: 'Крупные, от 1 млн', filters: { min: '1000000' }, builtIn: true, sort: { key: 'amount', dir: -1 } },
+  { id: 'all', name: i18n('Все'), filters: {}, builtIn: true },
+  { id: 'mine', name: i18n('Мои просрочки'), filters: { mgr: 'me', pay: 'overdue' }, builtIn: true },
+  { id: 'overdue', name: i18n('Просрочки'), filters: { pay: 'overdue' }, builtIn: true },
+  { id: 'work', name: i18n('В работе'), filters: { life: 'active' }, builtIn: true },
+  { id: 'week', name: i18n('Срок на этой неделе'), filters: { due: 'week' }, builtIn: true },
+  { id: 'big', name: i18n('Крупные, от 1 млн'), filters: { min: '1000000' }, builtIn: true, sort: { key: 'amount', dir: -1 } },
 ];
 export function sameFilters(a: Filters, b: Filters): boolean {
   const keys = new Set([...Object.keys(a), ...Object.keys(b)] as FilterKey[]);
@@ -418,32 +507,32 @@ export function sameFilters(a: Filters, b: Filters): boolean {
 /* ---------------- выгрузка в Excel ---------------- */
 
 /**
- * CSV для Excel: точка с запятой (русский Excel делит по ней), BOM — чтобы
- * кириллица открылась без вопросов о кодировке, числа без пробелов-разрядов.
+ * CSV для Excel: точка с запятой и запятая в числах для RU, запятая и точка для EN;
+ * BOM — чтобы кириллица открылась без вопросов о кодировке.
  */
 /** Значение ячейки для выгрузки: числа остаются числами, чтобы Excel их складывал. */
 export function exportCell(row: HomeRow, key: string): string | number | null {
   if (row.type === 'case') {
     switch (key) {
-      case 'cl': return `${row.party?.title ?? 'Клиент не указан'}`;
+      case 'cl': return `${row.party?.title ?? t('Клиент не указан')}`;
       case 'type': return [row.c.contractKind, row.c.title].filter(Boolean).join(' · ');
       case 'stage': return row.c.stageName ?? '';
       case 'amount': return row.c.amount;
       case 'debt': return (caseWaiting(row) ?? 0) >= 0.5 ? caseWaiting(row) : null;
       case 'due': return row.nextDue ? shortDate(row.nextDue, '') : '';
-      case 'pay': return PAY_LABELS[row.pay];
+      case 'pay': return t(PAY_LABELS[row.pay]);
       case 'mgr': return row.managers.join(', ');
       case 'created': return shortDate(row.c.createdAt, '');
     }
   } else if (row.type === 'invoice') {
     switch (key) {
-      case 'num': return `№ ${row.inv.number || '—'} от ${shortDate(row.inv.issuedAt, '')}`;
+      case 'num': return t('№ {number} от {date}', { number: row.inv.number || '—', date: shortDate(row.inv.issuedAt, '') });
       case 'cl': return row.inv.onecParty
-        ? [row.inv.onecParty.name ?? 'Клиент из 1С без названия', row.inv.onecParty.inn ? `ИНН ${row.inv.onecParty.inn}` : null, 'клиента нет в ERP'].filter(Boolean).join(' · ')
+        ? [row.inv.onecParty.name ?? t('Клиент из 1С без названия'), row.inv.onecParty.inn ? t('ИНН {inn}', { inn: row.inv.onecParty.inn }) : null, t('клиента нет в ERP')].filter(Boolean).join(' · ')
         : [row.party?.title, row.c ? `#${row.c.id}` : null].filter(Boolean).join(' · ');
       case 'rest': return row.rest != null && row.rest >= 0.5 ? row.rest : null;
       case 'due': return row.inv.dueAt ? shortDate(row.inv.dueAt, '') : '';
-      case 'pay': return PAY_LABELS[row.pay];
+      case 'pay': return t(PAY_LABELS[row.pay]);
       case 'mgr': return row.managers.join(', ');
     }
   } else {
@@ -453,17 +542,21 @@ export function exportCell(row: HomeRow, key: string): string | number | null {
       case 'cases': return row.deals + row.contracts;
       case 'sum': return row.sum || null;
       case 'debt': return row.debt >= 0.5 ? row.debt : null;
-      case 'pay': return PAY_LABELS[row.worst];
+      case 'pay': return t(PAY_LABELS[row.worst]);
       case 'mgr': return row.managers.join(', ');
     }
   }
   return null;
 }
 export function toCsv(header: string[], lines: Array<Array<string | number | null>>): string {
+  const isEn = getLocale() === 'en';
+  const sep = isEn ? ',' : ';';
+  const dec = isEn ? '.' : ',';
+  const needsQuote = isEn ? /[",\n\r]/ : /[";\n\r]/;
   const cell = (value: string | number | null) => {
     if (value == null) return '';
-    const text = typeof value === 'number' ? String(Math.round(value * 100) / 100).replace('.', ',') : value;
-    return /[";\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+    const text = typeof value === 'number' ? String(Math.round(value * 100) / 100).replace('.', dec) : value;
+    return needsQuote.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   };
-  return `﻿${[header, ...lines].map(line => line.map(cell).join(';')).join('\r\n')}\r\n`;
+  return `\uFEFF${[header, ...lines].map(line => line.map(cell).join(sep)).join('\r\n')}\r\n`;
 }

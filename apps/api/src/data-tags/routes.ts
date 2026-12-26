@@ -11,6 +11,7 @@ import {
   listEntriesForRecord, getSummariesForRecord, addEntry, updateEntry, deleteEntry,
   type CreateDataTagInput, type UpdateDataTagPatch, type DataTagField, type SummaryConfig,
 } from './model.js';
+import { t } from '@avateam/shared';
 
 export const dataTagsRouter: express.Router = express.Router();
 
@@ -27,7 +28,7 @@ const onlyAdmins = requireRole('owner', 'admin');
 function readId(raw: string | undefined, res: Response): number | null {
   const id = Number(raw);
   if (!Number.isInteger(id) || id <= 0) {
-    res.status(400).json({ error: 'Некорректный идентификатор' });
+    res.status(400).json({ error: t('Некорректный идентификатор') });
     return null;
   }
   return id;
@@ -76,7 +77,7 @@ function actorIdOf(req: Request): number | null {
  */
 async function ensureRecordVisible(req: Request, res: Response, recordId: number): Promise<boolean> {
   const rec = await getRecord(recordId, viewerOf(req));
-  if (!rec) { res.status(404).json({ error: 'Запись не найдена' }); return false; }
+  if (!rec) { res.status(404).json({ error: t('Запись не найдена') }); return false; }
   return true;
 }
 
@@ -93,7 +94,7 @@ dataTagsRouter.get('/data-tags', wrap(async (_req, res) => {
 dataTagsRouter.post('/data-tags', onlyAdmins, wrap(async (req, res) => {
   const body = asObject(req.body);
   const name = readString(body, 'name')?.trim() ?? '';
-  if (!name) return res.status(400).json({ error: 'Нужно название метки' });
+  if (!name) return res.status(400).json({ error: t('Нужно название метки') });
   const input: CreateDataTagInput = {
     name,
     color: readString(body, 'color'),
@@ -153,7 +154,7 @@ dataTagsRouter.post('/records/:id/data-tags', wrap(async (req, res) => {
   const body = asObject(req.body);
   const dataTagId = Number(body.dataTagId);
   if (!Number.isInteger(dataTagId) || dataTagId <= 0) {
-    return res.status(400).json({ error: 'Некорректный dataTagId' });
+    return res.status(400).json({ error: t('Некорректный dataTagId') });
   }
   const entry = await addEntry(recordId, dataTagId, readValues(body), actorIdOf(req));
   res.status(201).json(entry);

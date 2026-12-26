@@ -26,6 +26,7 @@ import { currentUser } from '../auth';
 import { canBeAssigned } from '../lib/people';
 import { useMail } from './use-mail';
 import { useMailSettings } from './use-mail-settings';
+import { t } from '@/i18n';
 
 type ConvertTarget = 'task' | 'dev_task' | 'lead' | 'deal' | 'contract' | 'ticket';
 const NO_ASSIGNEE = '__none__';
@@ -43,12 +44,12 @@ function onAssigneeSelect(v: unknown): void {
 const TARGET_LABELS: Readonly<
   Record<ConvertTarget, { accusative: string; genitive: string; nominative: string }>
 > = {
-  task: { accusative: 'задачу', genitive: 'задачи', nominative: 'Задача' },
-  dev_task: { accusative: 'задачу разработки', genitive: 'задачи разработки', nominative: 'Задача разработки' },
-  lead: { accusative: 'лид', genitive: 'лида', nominative: 'Лид' },
-  deal: { accusative: 'сделку', genitive: 'сделки', nominative: 'Сделка' },
-  contract: { accusative: 'договор', genitive: 'договора', nominative: 'Договор' },
-  ticket: { accusative: 'обращение', genitive: 'обращения', nominative: 'Обращение' },
+  task: { accusative: t('задачу'), genitive: t('задачи'), nominative: t('Задача') },
+  dev_task: { accusative: t('задачу разработки'), genitive: t('задачи разработки'), nominative: t('Задача разработки') },
+  lead: { accusative: t('лид'), genitive: t('лида'), nominative: t('Лид') },
+  deal: { accusative: t('сделку'), genitive: t('сделки'), nominative: t('Сделка') },
+  contract: { accusative: t('договор'), genitive: t('договора'), nominative: t('Договор') },
+  ticket: { accusative: t('обращение'), genitive: t('обращения'), nominative: t('Обращение') },
 };
 
 const props = defineProps<{
@@ -132,16 +133,16 @@ const activeTarget = ref<ConvertTarget>(resolveTarget(props.target));
 
 const availableTargets = computed<Array<{ value: ConvertTarget; label: string }>>(() => {
   const list: Array<{ value: ConvertTarget; label: string }> = [
-    { value: 'task', label: 'Задача' },
+    { value: 'task', label: t('Задача') },
   ];
   if (hasDevAccess.value) {
-    list.push({ value: 'dev_task', label: 'Задача разработки' });
+    list.push({ value: 'dev_task', label: t('Задача разработки') });
   }
   list.push(
-    { value: 'ticket', label: 'Обращение' },
-    { value: 'lead', label: 'Лид' },
-    { value: 'deal', label: 'Сделка' },
-    { value: 'contract', label: 'Договор' },
+    { value: 'ticket', label: t('Обращение') },
+    { value: 'lead', label: t('Лид') },
+    { value: 'deal', label: t('Сделка') },
+    { value: 'contract', label: t('Договор') },
   );
   return list;
 });
@@ -172,9 +173,9 @@ const showAmount = computed<boolean>(() => activeTarget.value === 'deal' || acti
 const targetAccusative = computed<string>(() => TARGET_LABELS[activeTarget.value].accusative);
 const targetGenitive = computed<string>(() => TARGET_LABELS[activeTarget.value].genitive);
 
-const dialogTitle = computed<string>(() => `Создать ${targetAccusative.value} из письма`);
+const dialogTitle = computed<string>(() => t('Создать {v0} из письма', { v0: targetAccusative.value }));
 
-const submitLabel = computed<string>(() => `Создать ${targetAccusative.value}`);
+const submitLabel = computed<string>(() => t('Создать {v0}', { v0: targetAccusative.value }));
 
 // Контакт у обращения обязателен: переписка держится на адресе клиента.
 const contactRequired = computed<boolean>(() => isTicket.value);
@@ -258,18 +259,18 @@ function close(): void {
 
 function successMessage(result: MailConvertResult): string {
   if (result.objectTypeKey === 'dev_task' || activeTarget.value === 'dev_task') {
-    const parts = [`Задача #${result.recordId} создана в Разработке → Разбор`];
-    if (result.attachmentsCopied > 0) parts.push(`вложений перенесено: ${result.attachmentsCopied}`);
+    const parts = [t('Задача #{v0} создана в Разработке → Разбор', { v0: result.recordId })];
+    if (result.attachmentsCopied > 0) parts.push(t('вложений перенесено: {v0}', { v0: result.attachmentsCopied }));
     return parts.join(' · ');
   }
   const kind = (TARGET_LABELS[result.objectTypeKey] ?? TARGET_LABELS.task).nominative;
   // Договор — «создан», обращение — «создано», задача и сделка — «создана».
-  const verb = result.objectTypeKey === 'contract' ? 'создан' : result.objectTypeKey === 'ticket' ? 'создано' : 'создана';
+  const verb = result.objectTypeKey === 'contract' ? t('создан') : result.objectTypeKey === 'ticket' ? t('создано') : t('создана');
   const parts = [result.objectTypeKey === 'ticket'
-    ? (result.created === false ? `Письмо добавлено в обращение №${result.recordId}` : `Создано обращение №${result.recordId}`)
+    ? (result.created === false ? t('Письмо добавлено в обращение №{v0}', { v0: result.recordId }) : t('Создано обращение №{v0}', { v0: result.recordId }))
     : `${kind} «${result.title}» ${verb}`];
-  if (result.companyId != null) parts.push('юрлицо привязано');
-  if (result.attachmentsCopied > 0) parts.push(`вложений перенесено: ${result.attachmentsCopied}`);
+  if (result.companyId != null) parts.push(t('юрлицо привязано'));
+  if (result.attachmentsCopied > 0) parts.push(t('вложений перенесено: {v0}', { v0: result.attachmentsCopied }));
   return parts.join(' · ');
 }
 
@@ -279,7 +280,7 @@ async function submit(): Promise<void> {
 
   // Неразборчивая сумма не должна молча стать «без суммы»: называем ошибку
   // тем же текстом, что сервер. Поле amount сделки и договора — деньги.
-  const amountError = numberFieldError({ key: 'amount', name: 'Сумма', type: 'money' }, form.amount);
+  const amountError = numberFieldError({ key: 'amount', name: t('Сумма'), type: 'money' }, form.amount);
   if (amountError) { toast.error(amountError); return; }
   const companyName = willCreateCompany.value ? form.companyName.trim() : '';
   const body: MailConvertInput = {
@@ -312,7 +313,7 @@ async function submit(): Promise<void> {
     close();
   } catch (e) {
     if (version !== formVersion) return;
-    toast.error(e instanceof Error ? e.message : 'Не удалось создать запись из письма');
+    toast.error(e instanceof Error ? e.message : t('Не удалось создать запись из письма'));
   } finally {
     if (version === formVersion) busy.value = false;
   }
@@ -338,23 +339,18 @@ function onOpenChange(v: boolean): void {
           {{ dialogTitle }}
         </DialogTitle>
         <DialogDescription>
-          <template v-if="isTicket">Письмо попадёт в открытое обращение этого контакта по почте. Если такого обращения нет, создадим новое.</template>
-          <template v-else-if="isDevTask">Письмо станет задачей в разделе «Разработка → Разбор» — без создания обращения в техподдержке.</template>
-          <template v-else>
-          Проверьте данные — будет создана запись{{ linkContact ? ', привязан контакт' : '' }}{{ willCreateCompany ? ' и юрлицо' : '' }}.
-          Контакт и юрлицо, которые уже есть в справочнике, найдутся по адресу и названию — новых не заведём.
-          </template>
+          <template v-if="isTicket">{{ t('Письмо попадёт в открытое обращение этого контакта по почте. Если такого обращения нет, создадим новое.') }}</template>
+          <template v-else-if="isDevTask">{{ t('Письмо станет задачей в разделе «Разработка → Разбор» — без создания обращения в техподдержке.') }}</template>
+          <template v-else> {{ t('Проверьте данные — будет создана запись') }}{{ linkContact ? t(', привязан контакт') : '' }}{{ willCreateCompany ? t(' и юрлицо') : '' }}{{ t('. Контакт и юрлицо, которые уже есть в справочнике, найдутся по адресу и названию — новых не заведём.') }} </template>
         </DialogDescription>
       </DialogHeader>
 
       <div class="grid gap-4 py-1">
         <!-- Тип создаваемой записи -->
         <div class="space-y-1.5">
-          <Label for="cm-target" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Тип записи
-          </Label>
+          <Label for="cm-target" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Тип записи') }} </Label>
           <Select :model-value="activeTarget" :disabled="busy" @update:model-value="onTargetSelect">
-            <SelectTrigger id="cm-target" class="h-9 w-full min-w-0" aria-label="Тип записи" data-test="convert-target-select">
+            <SelectTrigger id="cm-target" class="h-9 w-full min-w-0" :aria-label="t('Тип записи')" data-test="convert-target-select">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -370,26 +366,21 @@ function onOpenChange(v: boolean): void {
               v-if="!contactRequired"
               :disabled="busy"
               :model-value="form.withContact"
-              aria-label="Привязать контактное лицо"
+              :aria-label="t('Привязать контактное лицо')"
               @update:model-value="form.withContact = $event === true"
             />
-            <User class="size-3.5" /> Контактное лицо
-          </label>
-          <p v-if="noCounterpart" class="text-xs text-muted-foreground">
-            В письме нет внешнего адресата — укажите контакт вручную
-            <template v-if="!contactRequired">или создайте запись без него</template>.
+            <User class="size-3.5" /> {{ t('Контактное лицо') }} </label>
+          <p v-if="noCounterpart" class="text-xs text-muted-foreground"> {{ t('В письме нет внешнего адресата — укажите контакт вручную') }} <template v-if="!contactRequired">{{ t('или создайте запись без него') }}</template>.
           </p>
           <div v-if="linkContact" class="grid gap-3 sm:grid-cols-2">
             <div class="space-y-1.5">
-              <Label for="cm-name" class="text-xs text-muted-foreground">Имя</Label>
-              <Input id="cm-name" v-model="form.contactName" :disabled="busy" placeholder="Имя контакта" />
+              <Label for="cm-name" class="text-xs text-muted-foreground">{{ t('Имя') }}</Label>
+              <Input id="cm-name" v-model="form.contactName" :disabled="busy" :placeholder="t('Имя контакта')" />
             </div>
             <div class="space-y-1.5">
               <Label for="cm-email" class="text-xs text-muted-foreground">Email</Label>
               <Input id="cm-email" v-model="form.contactEmail" :disabled="busy" type="email" placeholder="name@example.com" />
-              <p v-if="form.contactEmail.trim() && !emailValid" class="text-xs text-destructive">
-                Укажите корректный email.
-              </p>
+              <p v-if="form.contactEmail.trim() && !emailValid" class="text-xs text-destructive"> {{ t('Укажите корректный email.') }} </p>
             </div>
           </div>
         </div>
@@ -400,61 +391,53 @@ function onOpenChange(v: boolean): void {
             <Checkbox
               :disabled="busy"
               :model-value="form.withCompany"
-              aria-label="Привязать юрлицо"
+              :aria-label="t('Привязать юрлицо')"
               @update:model-value="form.withCompany = $event === true"
             />
-            <Building2 class="size-3.5" /> Юрлицо (организация)
-          </label>
+            <Building2 class="size-3.5" /> {{ t('Юрлицо (организация)') }} </label>
           <template v-if="form.withCompany">
-            <Input id="cm-company" v-model="form.companyName" :disabled="busy" aria-label="Название юрлица" placeholder="Название организации" />
+            <Input id="cm-company" v-model="form.companyName" :disabled="busy" :aria-label="t('Название юрлица')" :placeholder="t('Название организации')" />
             <p v-if="willCreateCompany" class="flex items-center gap-1 text-xs text-primary">
-              <Building2 class="size-3" /> Привяжем юрлицо «{{ form.companyName.trim() }}»
+              <Building2 class="size-3" /> {{ t('Привяжем юрлицо «') }}{{ form.companyName.trim() }}»
             </p>
           </template>
         </div>
 
         <!-- Название -->
         <div v-if="!isTicket" class="space-y-1.5">
-          <Label for="cm-title" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Название {{ targetGenitive }}
+          <Label for="cm-title" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Название') }} {{ targetGenitive }}
           </Label>
-          <Input id="cm-title" v-model="form.title" :disabled="busy" placeholder="Название записи" />
-          <p v-if="!titleValid" class="text-xs text-destructive">Название обязательно.</p>
+          <Input id="cm-title" v-model="form.title" :disabled="busy" :placeholder="t('Название записи')" />
+          <p v-if="!titleValid" class="text-xs text-destructive">{{ t('Название обязательно.') }}</p>
         </div>
 
         <div v-if="isDeal" class="space-y-1.5">
-          <Label for="cm-next-action" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-            Следующее действие
-          </Label>
-          <Input id="cm-next-action" v-model="form.nextAction" :disabled="busy" maxlength="2000" placeholder="Например: позвонить клиенту завтра" />
-          <p v-if="!dealFieldsValid" class="text-xs text-destructive">Укажите следующее действие по сделке.</p>
+          <Label for="cm-next-action" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Следующее действие') }} </Label>
+          <Input id="cm-next-action" v-model="form.nextAction" :disabled="busy" maxlength="2000" :placeholder="t('Например: позвонить клиенту завтра')" />
+          <p v-if="!dealFieldsValid" class="text-xs text-destructive">{{ t('Укажите следующее действие по сделке.') }}</p>
         </div>
 
         <!-- Исполнитель и срок: у задачи обязательны -->
         <div v-if="isTask" class="grid gap-3 sm:grid-cols-2">
           <div class="space-y-1.5">
-            <Label for="cm-assignee" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Исполнитель
-            </Label>
+            <Label for="cm-assignee" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Исполнитель') }} </Label>
             <Select
               :model-value="form.assigneeId != null ? String(form.assigneeId) : NO_ASSIGNEE"
               :disabled="busy"
               @update:model-value="onAssigneeSelect"
             >
-              <SelectTrigger id="cm-assignee" class="w-full min-w-0" aria-label="Исполнитель">
-                <SelectValue placeholder="выберите исполнителя" />
+              <SelectTrigger id="cm-assignee" class="w-full min-w-0" :aria-label="t('Исполнитель')">
+                <SelectValue :placeholder="t('выберите исполнителя')" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem :value="NO_ASSIGNEE">выберите исполнителя</SelectItem>
+                <SelectItem :value="NO_ASSIGNEE">{{ t('выберите исполнителя') }}</SelectItem>
                 <SelectItem v-for="u in users" :key="u.id" :value="String(u.id)">{{ u.name }}</SelectItem>
               </SelectContent>
             </Select>
           </div>
 
           <div class="space-y-1.5">
-            <Label for="cm-due" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Срок
-            </Label>
+            <Label for="cm-due" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Срок') }} </Label>
             <input
               id="cm-due"
               :disabled="busy"
@@ -464,26 +447,20 @@ function onOpenChange(v: boolean): void {
             />
           </div>
         </div>
-        <p v-if="isTask && !taskFieldsValid" class="text-xs text-destructive">
-          У задачи обязательны исполнитель и срок.
-        </p>
+        <p v-if="isTask && !taskFieldsValid" class="text-xs text-destructive"> {{ t('У задачи обязательны исполнитель и срок.') }} </p>
 
         <!-- Сумма (deal/contract) и № договора (только contract) -->
         <div v-if="showAmount" class="grid gap-3 sm:grid-cols-2">
           <!-- Сумма -->
           <div class="space-y-1.5">
-            <Label for="cm-amount" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              Сумма, ₽
-            </Label>
+            <Label for="cm-amount" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Сумма, ₽') }} </Label>
             <Input id="cm-amount" v-model="form.amount" :disabled="busy" type="text" inputmode="decimal" placeholder="1 234,50" />
           </div>
 
           <!-- № договора (только contract) -->
           <div v-if="isContract" class="space-y-1.5">
-            <Label for="cm-number" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-              № договора
-            </Label>
-            <Input id="cm-number" v-model="form.number" :disabled="busy" placeholder="Например: 2026-014" />
+            <Label for="cm-number" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('№ договора') }} </Label>
+            <Input id="cm-number" v-model="form.number" :disabled="busy" :placeholder="t('Например: 2026-014')" />
           </div>
         </div>
 
@@ -498,14 +475,13 @@ function onOpenChange(v: boolean): void {
             @update:model-value="form.copyAttachments = $event === true"
           />
           <span class="flex items-center gap-1.5 text-sm">
-            <Paperclip class="size-4 text-muted-foreground" />
-            Перенести вложения ({{ attachmentCount }})
+            <Paperclip class="size-4 text-muted-foreground" /> {{ t('Перенести вложения (') }}{{ attachmentCount }})
           </span>
         </label>
       </div>
 
       <DialogFooter>
-        <Button variant="outline" :disabled="busy" @click="close">Отмена</Button>
+        <Button variant="outline" :disabled="busy" @click="close">{{ t('Отмена') }}</Button>
         <Button :disabled="!canSubmit" @click="submit">
           <Loader2 v-if="busy" class="size-4 animate-spin" />
           <Code2 v-else-if="isDevTask" class="size-4" />

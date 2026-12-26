@@ -21,6 +21,7 @@ import { Plus, Trash2, Tags } from '@/components/icons';
 import DataTagFieldsEditor from './data-tags/DataTagFieldsEditor.vue';
 import DataTagSummaryEditor from './data-tags/DataTagSummaryEditor.vue';
 import { message } from './data-tags/data-tag-helpers';
+import { t as tr } from '@/i18n';
 
 const DEFAULT_COLOR = '#7f7f7f';
 
@@ -72,7 +73,7 @@ async function createTag(): Promise<void> {
     newTagName.value = '';
     tags.value = [...tags.value, created];
     selectedId.value = created.id;
-    toast.success(`Метка «${created.name}» создана`);
+    toast.success(tr('Метка «{v0}» создана', { v0: created.name }));
   } catch (e) { fail(e); }
 }
 
@@ -92,7 +93,7 @@ async function saveName(): Promise<void> {
   const name = nameDraft.value.trim();
   if (!name || name === current.name) { nameDraft.value = current.name; return; }
   await patchSelected({ name });
-  toast.success('Метка переименована');
+  toast.success(tr('Метка переименована'));
 }
 
 async function saveColor(color: string): Promise<void> {
@@ -131,12 +132,12 @@ async function saveSummary(summaryConfig: DataTagSummaryConfig): Promise<void> {
 async function deleteTag(): Promise<void> {
   const current = selected.value;
   if (!current) return;
-  if (!(await confirmAction(`Удалить метку «${current.name}» со всем конфигом?`, {'effect': 'Метка и её настройки будут удалены.', 'scope': 'Выбранная метка данных.', 'undo': 'Автоматической отмены нет; сохраните нужные настройки и данные заранее.'}))) return;
+  if (!(await confirmAction(tr('Удалить метку «{v0}» со всем конфигом?', { v0: current.name }), {'effect': tr('Метка и её настройки будут удалены.'), 'scope': tr('Выбранная метка данных.'), 'undo': tr('Автоматической отмены нет; сохраните нужные настройки и данные заранее.')}))) return;
   try {
     await api.dataTags.remove(current.id);
     tags.value = tags.value.filter((t) => t.id !== current.id);
     selectedId.value = tags.value[0]?.id ?? null;
-    toast.success('Метка удалена');
+    toast.success(tr('Метка удалена'));
   } catch (e) { fail(e); }
 }
 
@@ -159,8 +160,8 @@ function rowClass(isActive: boolean): string {
 }
 
 function appliesToSummary(tag: DataTag): string {
-  if (!tag.appliesTo.length) return 'все типы';
-  return `${tag.appliesTo.length} тип(ов)`;
+  if (!tag.appliesTo.length) return tr('все типы');
+  return tr('{v0} тип(ов)', { v0: tag.appliesTo.length });
 }
 </script>
 
@@ -172,8 +173,7 @@ function appliesToSummary(tag: DataTag): string {
     <Card>
       <CardHeader class="flex flex-row items-center justify-between gap-2 space-y-0">
         <CardTitle class="flex items-center gap-2 text-base">
-          <Tags class="size-4 text-primary" /> Метки данных
-        </CardTitle>
+          <Tags class="size-4 text-primary" /> {{ tr('Метки данных') }} </CardTitle>
         <Badge variant="secondary">{{ tags.length }}</Badge>
       </CardHeader>
       <CardContent class="flex flex-col gap-3">
@@ -197,16 +197,13 @@ function appliesToSummary(tag: DataTag): string {
             </span>
             <span class="min-w-5 text-right text-xs text-muted-foreground">{{ t.fields.length }}</span>
           </li>
-          <li v-if="!tags.length && !loading" class="px-3 py-6 text-center text-sm text-muted-foreground">
-            Меток пока нет
-          </li>
+          <li v-if="!tags.length && !loading" class="px-3 py-6 text-center text-sm text-muted-foreground"> {{ tr('Меток пока нет') }} </li>
         </ul>
 
         <div class="flex gap-2 border-t pt-3">
-          <Input v-model="newTagName" placeholder="Новая метка" class="h-9" @keyup.enter="createTag" />
+          <Input v-model="newTagName" :placeholder="tr('Новая метка')" class="h-9" @keyup.enter="createTag" />
           <Button size="sm" class="shrink-0" :disabled="!newTagName.trim()" @click="createTag">
-            <Plus class="size-4" /> Метка
-          </Button>
+            <Plus class="size-4" /> {{ tr('Метка') }} </Button>
         </div>
       </CardContent>
     </Card>
@@ -215,20 +212,19 @@ function appliesToSummary(tag: DataTag): string {
     <Card>
       <template v-if="selected">
         <CardHeader class="flex flex-row items-center justify-between gap-2 space-y-0">
-          <CardTitle class="truncate text-base">Настройка метки</CardTitle>
+          <CardTitle class="truncate text-base">{{ tr('Настройка метки') }}</CardTitle>
           <Button variant="destructive" size="sm" class="shrink-0" @click="deleteTag">
-            <Trash2 class="size-4" /> Удалить
-          </Button>
+            <Trash2 class="size-4" /> {{ tr('Удалить') }} </Button>
         </CardHeader>
         <CardContent class="flex flex-col gap-6">
           <!-- основные свойства -->
           <div class="grid gap-4 sm:grid-cols-[1fr_auto_auto_auto] sm:items-end">
             <div class="flex flex-col gap-1.5">
-              <Label>Название</Label>
+              <Label>{{ tr('Название') }}</Label>
               <Input v-model="nameDraft" class="h-9" @blur="saveName" @keyup.enter="saveName" />
             </div>
             <div class="flex flex-col gap-1.5">
-              <Label>Цвет</Label>
+              <Label>{{ tr('Цвет') }}</Label>
               <input
                 type="color"
                 :value="selected.color || DEFAULT_COLOR"
@@ -237,22 +233,22 @@ function appliesToSummary(tag: DataTag): string {
               />
             </div>
             <div class="flex flex-col gap-1.5">
-              <Label>Иконка</Label>
-              <Input v-model="iconDraft" placeholder="напр. tag" class="h-9 w-28" @blur="saveIcon" @keyup.enter="saveIcon" />
+              <Label>{{ tr('Иконка') }}</Label>
+              <Input v-model="iconDraft" :placeholder="tr('напр. tag')" class="h-9 w-28" @blur="saveIcon" @keyup.enter="saveIcon" />
             </div>
             <label class="flex h-9 items-center gap-2 text-sm">
               <Checkbox :model-value="selected.isActive" @update:model-value="toggleActive(Boolean($event))" />
-              <span class="text-foreground">Активна</span>
+              <span class="text-foreground">{{ tr('Активна') }}</span>
             </label>
           </div>
 
           <!-- применимость к типам -->
           <div class="flex flex-col gap-2">
             <div class="flex items-center gap-2">
-              <Label>Применимо к типам</Label>
+              <Label>{{ tr('Применимо к типам') }}</Label>
               <Badge variant="outline">{{ appliesToSummary(selected) }}</Badge>
             </div>
-            <p class="text-xs text-muted-foreground">Если ничего не выбрано — метка доступна для всех типов объектов.</p>
+            <p class="text-xs text-muted-foreground">{{ tr('Если ничего не выбрано — метка доступна для всех типов объектов.') }}</p>
             <div class="flex flex-wrap gap-x-4 gap-y-2">
               <label v-for="ot in objectTypes" :key="ot.key" class="flex items-center gap-2 text-sm">
                 <Checkbox
@@ -261,7 +257,7 @@ function appliesToSummary(tag: DataTag): string {
                 />
                 <span class="text-foreground">{{ ot.name }}</span>
               </label>
-              <span v-if="!objectTypes.length" class="text-sm text-muted-foreground">Типов объектов нет</span>
+              <span v-if="!objectTypes.length" class="text-sm text-muted-foreground">{{ tr('Типов объектов нет') }}</span>
             </div>
           </div>
 
@@ -280,9 +276,7 @@ function appliesToSummary(tag: DataTag): string {
           </div>
         </CardContent>
       </template>
-      <CardContent v-else class="py-16 text-center text-sm text-muted-foreground">
-        Выберите метку слева или создайте новую
-      </CardContent>
+      <CardContent v-else class="py-16 text-center text-sm text-muted-foreground"> {{ tr('Выберите метку слева или создайте новую') }} </CardContent>
     </Card>
   </div>
 </template>

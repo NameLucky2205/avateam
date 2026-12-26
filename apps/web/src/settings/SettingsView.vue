@@ -37,6 +37,7 @@ import ChannelsPanel from './panels/ChannelsPanel.vue';
 import SessionsPanel from './panels/SessionsPanel.vue';
 import { readHash, writeHash, writeHashKeys } from '../records/view-hash';
 import { settingsScreenOf } from './template-parts';
+import { t } from '@/i18n';
 
 // Тяжёлые конструкторы — лениво: раздел настроек не должен тянуть их в бандл
 // того, кто зашёл сменить тему.
@@ -87,177 +88,177 @@ const scr = (s: Screen): Screen => s;
 // ── Экраны ────────────────────────────────────────────────────────────────────
 
 const ORGANIZATION = scr({
-  key: 'organization', label: 'Организация',
-  hint: 'Часовой пояс: в нём считаются «сегодня», расписания и время встреч.',
+  key: 'organization', label: t('Организация'),
+  hint: t('Часовой пояс: в нём считаются «сегодня», расписания и время встреч.'),
   icon: Globe2, component: OrganizationPanel,
 });
 const TIMEZONE = scr({
-  key: 'timezone', label: 'Часовой пояс',
-  hint: 'Основной часовой пояс для вашего календаря и приглашений.',
+  key: 'timezone', label: t('Часовой пояс'),
+  hint: t('Основной часовой пояс для вашего календаря и приглашений.'),
   icon: Globe2, component: TimezonePanel,
 });
 const APPEARANCE = scr({
-  key: 'appearance', label: 'Тема и цвета',
-  hint: 'Тема (светлая, тёмная, системная, высокий контраст), плотность интерфейса и фирменный цвет.',
+  key: 'appearance', label: t('Тема и цвета'),
+  hint: t('Тема (светлая, тёмная, системная, высокий контраст), плотность интерфейса и фирменный цвет.'),
   icon: Palette, component: AppearancePanel,
 });
 const HOLIDAYS = scr({
-  key: 'holidays', label: 'Праздники',
-  hint: 'Оформление к праздникам и событиям компании.',
+  key: 'holidays', label: t('Праздники'),
+  hint: t('Оформление к праздникам и событиям компании.'),
   icon: Sparkles, component: defineAsyncComponent(() => import('../holidays/HolidayPanel.vue')),
 });
 const TOPBAR = scr({
-  key: 'topbar', label: 'Верхняя панель',
-  hint: 'Порядок и видимость вкладок разделов в верхней строке.',
+  key: 'topbar', label: t('Верхняя панель'),
+  hint: t('Порядок и видимость вкладок разделов в верхней строке.'),
   icon: PanelTop, component: TopBarPanel,
 });
 const NOTIFICATIONS = scr({
-  key: 'notifications', label: 'Уведомления',
-  hint: 'Какие события присылать и куда.',
+  key: 'notifications', label: t('Уведомления'),
+  hint: t('Какие события присылать и куда.'),
   icon: Bell, component: NotificationSettings,
 });
 const MAC_WIDGETS = scr({
-  key: 'mac-widgets', label: 'Виджеты для Mac',
-  hint: 'Задачи и почта на рабочем столе Mac: установка, вход, уведомления о новых задачах.',
+  key: 'mac-widgets', label: t('Виджеты для Mac'),
+  hint: t('Задачи и почта на рабочем столе Mac: установка, вход, уведомления о новых задачах.'),
   icon: Monitor, component: MacWidgetsPanel,
 });
 const MAILBOXES = scr({
-  key: 'mail-boxes', label: 'Ящики',
-  hint: 'Подключение почтовых ящиков: приём (IMAP) и отправка (SMTP) — как в почтовом клиенте.',
+  key: 'mail-boxes', label: t('Ящики'),
+  hint: t('Подключение почтовых ящиков: приём (IMAP) и отправка (SMTP) — как в почтовом клиенте.'),
   icon: Mail, component: MailboxesPanel,
 });
 const MAIL_PREFS = scr({
-  key: 'mail-prefs', label: 'Параметры',
-  hint: 'Чтение и вид списка, отправка, подпись, автоответ, уведомления почты.',
+  key: 'mail-prefs', label: t('Параметры'),
+  hint: t('Чтение и вид списка, отправка, подпись, автоответ, уведомления почты.'),
   icon: SlidersHorizontal, component: MailPreferencesPanel,
 });
 const MAIL_BINDINGS = scr({
-  key: 'mail-bindings', label: 'Привязки адресов',
-  hint: 'Входящий адрес → запись: переписка по адресу собирается в её ленте.',
+  key: 'mail-bindings', label: t('Привязки адресов'),
+  hint: t('Входящий адрес → запись: переписка по адресу собирается в её ленте.'),
   icon: AtSign, component: EmailBindingsPanel,
 });
 const CALENDARS = scr({
-  key: 'calendars', label: 'Календари',
-  hint: 'Google, Outlook / Microsoft 365, Яндекс, CalDAV и ICS — события видны рядом с задачами.',
+  key: 'calendars', label: t('Календари'),
+  hint: t('Google, Outlook / Microsoft 365, Яндекс, CalDAV и ICS — события видны рядом с задачами.'),
   icon: CalendarDays, component: CalendarsPanel,
 });
 const WEBHOOKS = scr({
   key: 'webhooks', label: 'Webhooks',
-  hint: 'Исходящие уведомления во внешние системы при событиях (HMAC-подпись, ретраи).',
+  hint: t('Исходящие уведомления во внешние системы при событиях (HMAC-подпись, ретраи).'),
   icon: Webhook, component: WebhooksConstructor, full: true,
 });
 const GIT_REPOS = scr({
-  key: 'git-repos', label: 'Репозитории Git',
-  hint: 'Связка с GitLab: адрес репозитория для ссылок в задачах, секреты вебхука, журнал событий.',
+  key: 'git-repos', label: t('Репозитории Git'),
+  hint: t('Связка с GitLab: адрес репозитория для ссылок в задачах, секреты вебхука, журнал событий.'),
   icon: GitBranch, component: GitReposPanel,
 });
 const MY_MCP = scr({
-  key: 'my-mcp', label: 'Мои ИИ-агенты и MCP',
-  hint: 'Личные API-ключи, подключение внешних ИИ-агентов и история их действий.',
+  key: 'my-mcp', label: t('Мои ИИ-агенты и MCP'),
+  hint: t('Личные API-ключи, подключение внешних ИИ-агентов и история их действий.'),
   icon: KeyRound, component: McpAccessConstructor, full: true,
 });
 const MCP = scr({
-  key: 'mcp', label: 'Доступ к API (MCP)',
-  hint: 'Доступ сотрудников и отделов, инструменты, ключи и журнал действий агентов организации.',
+  key: 'mcp', label: t('Доступ к API (MCP)'),
+  hint: t('Доступ сотрудников и отделов, инструменты, ключи и журнал действий агентов организации.'),
   // Подсказка упоминала «/api/docs» простым текстом: адрес видно, а открыть
   // нельзя — приходилось выделять и копировать руками.
-  hintLink: { href: '/api/docs', label: 'Открыть документацию API' },
+  hintLink: { href: '/api/docs', label: t('Открыть документацию API') },
   icon: KeyRound, component: McpAdminPanel, full: true,
 });
 const AI_AGENTS = scr({
-  key: 'ai-agents', label: 'ИИ-агенты',
-  hint: 'Агенты с промптами, базой знаний (RAG) и инструментами.',
+  key: 'ai-agents', label: t('ИИ-агенты'),
+  hint: t('Агенты с промптами, базой знаний (RAG) и инструментами.'),
   icon: Sparkles, component: AiAgentConstructor, full: true, ownHeader: true,
 });
 const WORKFLOWS = scr({
-  key: 'workflows', label: 'Сценарии',
-  hint: 'Единые сценарии автоматизации: триггер → шаги (статус, поле, комментарий, HTTP, ИИ, каналы).',
+  key: 'workflows', label: t('Сценарии'),
+  hint: t('Единые сценарии автоматизации: триггер → шаги (статус, поле, комментарий, HTTP, ИИ, каналы).'),
   icon: Workflow, component: WorkflowsConstructor, full: true, ownHeader: true,
 });
 const PLANNERS = scr({
-  key: 'planners', label: 'Планировщики',
-  hint: 'Автосоздание записей по расписанию.',
+  key: 'planners', label: t('Планировщики'),
+  hint: t('Автосоздание записей по расписанию.'),
   icon: AlarmClock, component: PlannersConstructor, full: true, ownHeader: true,
 });
 const CONSTRUCTOR = scr({
-  key: 'constructor', label: 'Типы объектов',
-  hint: 'Поля, статусы, кнопки и права типов (метамодель).',
+  key: 'constructor', label: t('Типы объектов'),
+  hint: t('Поля, статусы, кнопки и права типов (метамодель).'),
   icon: Boxes, component: ConstructorsView, full: true, ownHeader: true,
 });
 const TEAMS = scr({
-  key: 'teams', label: 'Команды (отделы)',
-  hint: 'Настройте состав команд и видимость записей для их участников.',
+  key: 'teams', label: t('Команды (отделы)'),
+  hint: t('Настройте состав команд и видимость записей для их участников.'),
   icon: Users2, component: TeamConstructor, full: true,
 });
 const DIRECTORIES = scr({
-  key: 'directories', label: 'Справочники',
-  hint: 'Общие списки значений для полей.',
+  key: 'directories', label: t('Справочники'),
+  hint: t('Общие списки значений для полей.'),
   icon: BookOpen, component: DirectoryConstructor, full: true,
 });
 const DATA_TAGS = scr({
-  key: 'data-tags', label: 'Метки данных',
-  hint: 'Дополнительный учёт ресурсов и параметров на записях.',
+  key: 'data-tags', label: t('Метки данных'),
+  hint: t('Дополнительный учёт ресурсов и параметров на записях.'),
   icon: Tags, component: DataTagConstructor, full: true,
 });
 // Один вход для обеих систем шаблонов: договоры Word и печатные формы — части
 // одного раздела (жучок №202). Было два пункта рядом, и непонятно, какой нужен.
 const DOCUMENTS = scr({
-  key: 'documents', label: 'Шаблоны документов',
-  hint: 'Договоры Word с номером, редакциями и сверкой экземпляра клиента — для договоров и сделок; печатные формы с полями записи — КП, акт, письмо.',
+  key: 'documents', label: t('Шаблоны документов'),
+  hint: t('Договоры Word с номером, редакциями и сверкой экземпляра клиента — для договоров и сделок; печатные формы с полями записи — КП, акт, письмо.'),
   icon: FileText, component: DocumentTemplatesPanel, full: true,
 });
 const HELPDESK = scr({
-  key: 'helpdesk', label: 'Обращения',
-  hint: 'Как распределять обращения клиентов: общая очередь или автоматически по нагрузке операторов.',
+  key: 'helpdesk', label: t('Обращения'),
+  hint: t('Как распределять обращения клиентов: общая очередь или автоматически по нагрузке операторов.'),
   icon: LifeBuoy, component: HelpdeskPanel,
 });
 // Подключения каналов — настройка организации, а не рабочая операция: раньше
 // блок прятался под журналом раздела «Каналы» (GitLab #295).
 const CHANNELS = scr({
-  key: 'channels', label: 'Каналы',
-  hint: 'Боты Telegram, MAX и WhatsApp для обращений, состояние почты и телефонии. Клиент пишет боту — сообщение становится обращением.',
+  key: 'channels', label: t('Каналы'),
+  hint: t('Боты Telegram, MAX и WhatsApp для обращений, состояние почты и телефонии. Клиент пишет боту — сообщение становится обращением.'),
   icon: Inbox, component: ChannelsPanel, full: true,
 });
 const EXPORT = scr({
-  key: 'export', label: 'Экспорт данных',
-  hint: 'Выгрузка записей любого типа в CSV.',
+  key: 'export', label: t('Экспорт данных'),
+  hint: t('Выгрузка записей любого типа в CSV.'),
   icon: Download, component: ExportPanel,
 });
 const DATA_QUALITY = scr({
-  key: 'data-quality', label: 'Центр качества данных',
-  hint: 'Проверки после переноса: счётчики, записи и массовые исправления с предпросмотром.',
+  key: 'data-quality', label: t('Центр качества данных'),
+  hint: t('Проверки после переноса: счётчики, записи и массовые исправления с предпросмотром.'),
   icon: Database, component: DataQualityPanel, capability: 'crm.data_quality', full: true, ownHeader: true,
 });
 const TAGS = scr({
-  key: 'tags', label: 'Теги',
-  hint: 'Общие теги задач и сделок: название и цвет; переименование меняет тег во всех записях.',
+  key: 'tags', label: t('Теги'),
+  hint: t('Общие теги задач и сделок: название и цвет; переименование меняет тег во всех записях.'),
   icon: TagIcon, component: TagsPanel,
 });
 // Свои сессии — у каждого, не только у администратора (жучок №233).
 const SESSIONS = scr({
-  key: 'sessions', label: 'Активные сессии',
-  hint: 'Где вы сейчас вошли: устройство, IP, время входа и активности. Лишнюю сессию можно завершить.',
+  key: 'sessions', label: t('Активные сессии'),
+  hint: t('Где вы сейчас вошли: устройство, IP, время входа и активности. Лишнюю сессию можно завершить.'),
   icon: MonitorSmartphone, component: SessionsPanel,
 });
 const SECURITY = scr({
-  key: 'security', label: 'Безопасность аккаунта',
-  hint: 'Журнал входов и ограничение доступа по IP.',
+  key: 'security', label: t('Безопасность аккаунта'),
+  hint: t('Журнал входов и ограничение доступа по IP.'),
   icon: ShieldCheck, component: SecurityPanel,
 });
 const TWO_FACTOR = scr({
-  key: 'two-factor', label: 'Двухфакторный вход',
-  hint: 'Код приложения после пароля и резервные коды на случай потери телефона.',
+  key: 'two-factor', label: t('Двухфакторный вход'),
+  hint: t('Код приложения после пароля и резервные коды на случай потери телефона.'),
   icon: ShieldCheck, component: TwoFactorPanel,
 });
 
 const APP_LOGS = scr({
-  key: 'app-logs', label: 'Журнал приложения',
-  hint: 'Записи сервера: ошибки, предупреждения, запросы. Хранятся в отдельной базе и переживают выкладку.',
+  key: 'app-logs', label: t('Журнал приложения'),
+  hint: t('Записи сервера: ошибки, предупреждения, запросы. Хранятся в отдельной базе и переживают выкладку.'),
   icon: ScrollText, component: AppLogsPanel, capability: 'security.app_logs_ui', full: true,
 });
 const EDITION = scr({
-  key: 'edition', label: 'Редакция и лицензия',
-  hint: 'Текущая редакция AVATEAM (Community / Pro / Enterprise), лимиты и статус офлайн-лицензии.',
+  key: 'edition', label: t('Редакция и лицензия'),
+  hint: t('Текущая редакция AVATEAM (Community / Pro / Enterprise), лимиты и статус офлайн-лицензии.'),
   icon: Sparkles, component: EditionPanel,
 });
 
@@ -276,30 +277,30 @@ const EDITION = scr({
  * закрыто не только здесь: маршруты конструкторов требуют роль на сервере.
  */
 const PERSONAL_NAV: NavItem[] = [
-  { key: 'my-two-factor', label: 'Двухфакторный вход', icon: ShieldCheck, screen: TWO_FACTOR },
-  { key: 'my-timezone', label: 'Часовой пояс', icon: Globe2, screen: TIMEZONE },
-  { key: 'appearance-group', label: 'Внешний вид', icon: Palette, children: [APPEARANCE, TOPBAR, HOLIDAYS] },
-  { key: 'my-notifications', label: 'Уведомления', icon: Bell, screen: NOTIFICATIONS },
-  { key: 'my-mail', label: 'Моя почта', icon: Mail, children: [MAILBOXES, MAIL_PREFS, MAIL_BINDINGS] },
-  { key: 'my-calendars', label: 'Мои календари', icon: CalendarDays, screen: CALENDARS },
-  { key: 'my-widgets', label: 'Виджеты для Mac', icon: Monitor, screen: MAC_WIDGETS },
+  { key: 'my-two-factor', label: t('Двухфакторный вход'), icon: ShieldCheck, screen: TWO_FACTOR },
+  { key: 'my-timezone', label: t('Часовой пояс'), icon: Globe2, screen: TIMEZONE },
+  { key: 'appearance-group', label: t('Внешний вид'), icon: Palette, children: [APPEARANCE, TOPBAR, HOLIDAYS] },
+  { key: 'my-notifications', label: t('Уведомления'), icon: Bell, screen: NOTIFICATIONS },
+  { key: 'my-mail', label: t('Моя почта'), icon: Mail, children: [MAILBOXES, MAIL_PREFS, MAIL_BINDINGS] },
+  { key: 'my-calendars', label: t('Мои календари'), icon: CalendarDays, screen: CALENDARS },
+  { key: 'my-widgets', label: t('Виджеты для Mac'), icon: Monitor, screen: MAC_WIDGETS },
   { key: MY_MCP.key, label: MY_MCP.label, icon: MY_MCP.icon, screen: MY_MCP },
-  { key: 'my-sessions', label: 'Активные сессии', icon: MonitorSmartphone, screen: SESSIONS },
+  { key: 'my-sessions', label: t('Активные сессии'), icon: MonitorSmartphone, screen: SESSIONS },
 ];
 
 const PLATFORM_NAV: NavItem[] = [
-  { key: 'organization', label: 'Организация', icon: Globe2, screen: ORGANIZATION },
-  { key: 'types', label: 'Типы объектов', icon: Boxes, screen: CONSTRUCTOR },
+  { key: 'organization', label: t('Организация'), icon: Globe2, screen: ORGANIZATION },
+  { key: 'types', label: t('Типы объектов'), icon: Boxes, screen: CONSTRUCTOR },
   { key: 'workspaces', label: TEAMS.label, icon: Users2, screen: TEAMS },
-  { key: 'helpdesk', label: 'Обращения', icon: LifeBuoy, screen: HELPDESK },
-  { key: 'channels', label: 'Каналы', icon: Inbox, screen: CHANNELS },
-  { key: 'automation', label: 'Автоматизация', icon: Zap, children: [WORKFLOWS, PLANNERS] },
-  { key: 'integrations', label: 'Интеграции', icon: Plug, children: [WEBHOOKS, GIT_REPOS, MCP] },
+  { key: 'helpdesk', label: t('Обращения'), icon: LifeBuoy, screen: HELPDESK },
+  { key: 'channels', label: t('Каналы'), icon: Inbox, screen: CHANNELS },
+  { key: 'automation', label: t('Автоматизация'), icon: Zap, children: [WORKFLOWS, PLANNERS] },
+  { key: 'integrations', label: t('Интеграции'), icon: Plug, children: [WEBHOOKS, GIT_REPOS, MCP] },
   { key: 'ai', label: 'Team ERP AI', icon: Sparkles, screen: AI_AGENTS },
-  { key: 'data', label: 'Данные', icon: Database, children: [DATA_QUALITY, DIRECTORIES, TAGS, DATA_TAGS, DOCUMENTS, EXPORT] },
-  { key: 'security', label: 'Безопасность аккаунта', icon: ShieldCheck, screen: SECURITY },
-  { key: 'app-logs', label: 'Журнал приложения', icon: ScrollText, screen: APP_LOGS },
-  { key: 'edition', label: 'Редакция и лицензия', icon: Sparkles, screen: EDITION },
+  { key: 'data', label: t('Данные'), icon: Database, children: [DATA_QUALITY, DIRECTORIES, TAGS, DATA_TAGS, DOCUMENTS, EXPORT] },
+  { key: 'security', label: t('Безопасность аккаунта'), icon: ShieldCheck, screen: SECURITY },
+  { key: 'app-logs', label: t('Журнал приложения'), icon: ScrollText, screen: APP_LOGS },
+  { key: 'edition', label: t('Редакция и лицензия'), icon: Sparkles, screen: EDITION },
 ];
 
 defineProps<{ adminAvailable?: boolean }>();
@@ -318,8 +319,8 @@ const canManageMcp = computed(() => canConfigure.value && staff.value
 const platformItems = computed(() => canManageMcp.value ? PLATFORM_NAV : PLATFORM_NAV.map(item =>
   item.key === 'integrations' ? { ...item, children: item.children?.filter(child => child !== MCP) } : item));
 const NAV_GROUPS = computed<Array<{ title: string; items: NavItem[] }>>(() => [
-  { title: 'Мои настройки', items: staff.value ? PERSONAL_NAV : PERSONAL_NAV.filter(item => item.screen !== MY_MCP) },
-  ...(canConfigure.value ? [{ title: 'Настройки платформы', items: platformItems.value }] : []),
+  { title: t('Мои настройки'), items: staff.value ? PERSONAL_NAV : PERSONAL_NAV.filter(item => item.screen !== MY_MCP) },
+  ...(canConfigure.value ? [{ title: t('Настройки платформы'), items: platformItems.value }] : []),
 ]);
 
 const NAV = computed<NavItem[]>(() => NAV_GROUPS.value.flatMap((g) => g.items));
@@ -515,8 +516,8 @@ const navBtn = 'h-auto w-full justify-start gap-2.5 px-3 py-2 text-left text-sm'
           ref="searchInput"
           v-model="searchQuery"
           type="search"
-          placeholder="Поиск настроек…"
-          aria-label="Поиск по разделам настроек"
+          :placeholder="t('Поиск настроек…')"
+          :aria-label="t('Поиск по разделам настроек')"
           class="h-8 w-full rounded-lg border border-control bg-surface-card pl-8 pr-12 text-xs text-foreground placeholder:text-muted-foreground outline-none focus-visible:focus-ring-field focus-visible:border-focus [&::-webkit-search-cancel-button]:hidden [&::-webkit-search-cancel-button]:appearance-none [&::-webkit-search-decoration]:hidden"
           @keydown.enter.prevent="openFirstSearchMatch"
           @keydown.esc.prevent="searchQuery = ''"
@@ -526,7 +527,7 @@ const navBtn = 'h-auto w-full justify-start gap-2.5 px-3 py-2 text-left text-sm'
           type="button"
           variant="ghost"
           size="icon-xs"
-          aria-label="Очистить поиск"
+          :aria-label="t('Очистить поиск')"
           class="absolute right-1.5 top-1/2 size-6 -translate-y-1/2 rounded text-muted-foreground hover:text-foreground motion-safe:active:-translate-y-1/2 [&_svg:not(.v5b-glass-icon)]:size-3.5"
           @click="searchQuery = ''"
         >
@@ -538,10 +539,8 @@ const navBtn = 'h-auto w-full justify-start gap-2.5 px-3 py-2 text-left text-sm'
           class="pointer-events-none absolute right-2 top-1/2 hidden -translate-y-1/2 rounded border border-border bg-muted/60 px-1 py-0.5 text-xs font-medium leading-none text-muted-foreground sm:inline-flex"
         >{{ shortcutHint }}</kbd>
       </div>
-      <nav ref="nav" aria-label="Разделы настроек" class="space-y-0.5">
-        <p v-if="filteredNavGroups.length === 0" class="px-2 py-4 text-center text-xs text-muted-foreground">
-          Ничего не найдено
-        </p>
+      <nav ref="nav" :aria-label="t('Разделы настроек')" class="space-y-0.5">
+        <p v-if="filteredNavGroups.length === 0" class="px-2 py-4 text-center text-xs text-muted-foreground"> {{ t('Ничего не найдено') }} </p>
         <template v-for="(group, gi) in filteredNavGroups" :key="group.title">
           <div
             class="px-2 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground"
@@ -612,9 +611,7 @@ const navBtn = 'h-auto w-full justify-start gap-2.5 px-3 py-2 text-left text-sm'
         :class="[navBtn, 'mt-3 border-x-0 border-b-0 border-t border-border font-medium text-primary hover:text-primary']"
         @click="emit('open-admin')"
       >
-        <Users2 class="size-4 shrink-0" />
-        Сотрудники и доступы
-        <ChevronRight class="ml-auto size-4 shrink-0" />
+        <Users2 class="size-4 shrink-0" /> {{ t('Сотрудники и доступы') }} <ChevronRight class="ml-auto size-4 shrink-0" />
       </Button>
     </aside>
 
@@ -629,9 +626,7 @@ const navBtn = 'h-auto w-full justify-start gap-2.5 px-3 py-2 text-left text-sm'
         class="mb-2 min-h-10 gap-1 px-2 text-sm text-primary hover:text-primary"
         @click="openMenu"
       >
-        <ChevronRight class="size-4 rotate-180" />
-        Назад к разделам настроек
-      </Button>
+        <ChevronRight class="size-4 rotate-180" /> {{ t('Назад к разделам настроек') }} </Button>
       <template v-if="active.full">
         <header v-if="!active.ownHeader" class="mb-3">
           <h2 class="flex items-center gap-2.5 text-base font-semibold text-foreground">

@@ -1,9 +1,12 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, defineComponent, h, nextTick, ref, type App, type Component } from 'vue';
+import { setDefaultLocale, setLocaleProvider, type Locale } from '@avateam/shared';
 import { SECTION_ORDER } from '../whats-new/whats-new-view';
 import type { ChangelogHistory, WhatsNewEntry } from '../api';
 import {
+  HELP_CATEGORY_ORDER_EN,
+  HELP_DEMO_IDS,
   filterAccessibleHelp,
   groupHelpByCategory,
   parseHelpArticle,
@@ -11,11 +14,20 @@ import {
   recentUpdatesForSection,
   resolveContextArticleSlug,
   searchHelpArticles,
+  toCanonicalChangelogSection,
+  type HelpDemoId,
   type HelpInline,
 } from './help-parser';
-import { ALL_HELP_ARTICLES, loadHelpChangelog, resetHelpChangelogCache } from './help-catalog';
+import {
+  ALL_HELP_ARTICLES,
+  ALL_HELP_ARTICLES_EN,
+  getHelpArticles,
+  loadHelpChangelog,
+  resetHelpChangelogCache,
+} from './help-catalog';
 import HelpCenterView from './HelpCenterView.vue';
 import HelpDrawer from './HelpDrawer.vue';
+import HelpInteractiveDemo from './demos/HelpInteractiveDemo.vue';
 
 const { mockHistory, mockUser, mockToken, sheetContentProps } = vi.hoisted(() => ({
   mockHistory: vi.fn(),
@@ -85,6 +97,8 @@ afterEach(() => {
   mountedApp?.unmount();
   mountedApp = null;
   document.body.innerHTML = '';
+  setLocaleProvider(null);
+  setDefaultLocale('ru');
 });
 
 async function mountComp(comp: Component, props: Record<string, unknown>): Promise<HTMLElement> {
@@ -401,5 +415,208 @@ describe('HelpDrawer и HelpCenterView', () => {
     await flush();
     expect(host.textContent).toContain('Включён вид «Доска (Канбан)»');
     expect(host.textContent).toContain('В работе');
+  });
+});
+
+describe('help/en/*.md English catalog and locale-aware Help Center', () => {
+  const CYRILLIC_RE = /[А-Яа-яЁё]/;
+  const LEGACY_PRODUCT_RE = /\bPlanfix\b/i;
+
+  beforeEach(() => {
+    resetHelpChangelogCache();
+    mockUser.value = { id: 1, role: 'owner', isStaff: true };
+    mockToken.value = 'tok-user-1';
+    sheetContentProps.last = null;
+    mockHistory.mockReset();
+    mockHistory.mockResolvedValue({
+      current: { version: '0.0.5', releasedAt: '2026-12-01T00:00:00Z' },
+      pending: [mkEntry('mail-hold', 'Почта', 'new', 'Delayed send waits 30 seconds.', null)],
+      releases: [],
+    } satisfies ChangelogHistory);
+  });
+
+  it('loads all 14 help/en/*.md articles matching help/*.md slugs with zero Cyrillic or denied internal terms', () => {
+    expect(ALL_HELP_ARTICLES_EN).toHaveLength(14);
+    const ruSlugs = ALL_HELP_ARTICLES.map((a) => a.slug).sort();
+    const enSlugs = ALL_HELP_ARTICLES_EN.map((a) => a.slug).sort();
+    expect(enSlugs).toEqual(ruSlugs);
+
+    const ruBySlug = new Map(ALL_HELP_ARTICLES.map((a) => [a.slug, a]));
+    const enSlugsSet = new Set(enSlugs);
+
+    const checkTextClean = (slug: string, label: string, text: string) => {
+      expect(CYRILLIC_RE.test(text), `${slug} (${label}): unexpected Cyrillic in "${text}"`).toBe(false);
+      expect(LEGACY_PRODUCT_RE.test(text), `${slug} (${label}): legacy product ref in "${text}"`).toBe(false);
+    };
+
+    const checkInlines = (slug: string, inlines: readonly HelpInline[]) => {
+      for (const tok of inlines) {
+        if (tok.type !== 'code') {
+          expect(tok.value, `${slug}: raw backtick in "${tok.value}"`).not.toContain('`');
+        }
+        checkTextClean(slug, 'inline', tok.value);
+      }
+    };
+
+    for (const art of ALL_HELP_ARTICLES_EN) {
+      const ruArt = ruBySlug.get(art.slug)!;
+      expect(art.order).toBe(ruArt.order);
+      expect(art.icon).toBe(ruArt.icon);
+      expect(art.section).toBe(ruArt.section);
+      expect(art.screens).toEqual(ruArt.screens);
+      expect(art.related).toEqual(ruArt.related);
+      expect(HELP_CATEGORY_ORDER_EN).toContain(art.category);
+
+      const enDemos = art.blocks.filter((b) => b.type === 'demo').map((b) => b.demoId);
+      const ruDemos = ruArt.blocks.filter((b) => b.type === 'demo').map((b) => b.demoId);
+      expect(enDemos).toEqual(ruDemos);
+
+      if (art.changelog) {
+        const canonical = toCanonicalChangelogSection(art.changelog);
+        expect(SECTION_ORDER, `${art.slug}: unknown changelog "${art.changelog}"`).toContain(canonical);
+        expect(canonical).toBe(ruArt.changelog);
+      }
+
+      checkTextClean(art.slug, 'title', art.title);
+      checkTextClean(art.slug, 'summary', art.summary);
+      checkTextClean(art.slug, 'category', art.category);
+      if (art.changelog) checkTextClean(art.slug, 'changelog', art.changelog);
+      checkTextClean(art.slug, 'searchText', art.searchText);
+      for (const kw of art.keywords) checkTextClean(art.slug, 'keyword', kw);
+      for (const rel of art.related) expect(enSlugsSet.has(rel)).toBe(true);
+
+      for (const hItem of art.headings) {
+        expect(hItem.text, `${art.slug}: raw backtick in heading "${hItem.text}"`).not.toContain('`');
+        checkTextClean(art.slug, 'heading', hItem.text);
+      }
+      for (const block of art.blocks) {
+        if (block.type === 'paragraph') checkInlines(art.slug, block.inlines);
+        if (block.type === 'callout') {
+          checkTextClean(art.slug, 'callout.title', block.title);
+          checkInlines(art.slug, block.inlines);
+        }
+        if (block.type === 'list') block.items.forEach((item) => checkInlines(art.slug, item));
+        if (block.type === 'table') {
+          block.headers.forEach((cell) => checkInlines(art.slug, cell));
+          block.rows.forEach((r) => r.forEach((cell) => checkInlines(art.slug, cell)));
+        }
+      }
+    }
+  });
+
+  it('switches catalogs via getHelpArticles() and sorts English categories in canonical order', () => {
+    expect(getHelpArticles('ru')).toBe(ALL_HELP_ARTICLES);
+    expect(getHelpArticles('en')).toBe(ALL_HELP_ARTICLES_EN);
+
+    setDefaultLocale('en');
+    expect(getHelpArticles()).toBe(ALL_HELP_ARTICLES_EN);
+    setDefaultLocale('ru');
+    expect(getHelpArticles()).toBe(ALL_HELP_ARTICLES);
+
+    const groups = groupHelpByCategory(ALL_HELP_ARTICLES_EN, 'en');
+    expect(groups.map((g) => g.category)).toEqual([...HELP_CATEGORY_ORDER_EN]);
+
+    const hitsSla = searchHelpArticles(ALL_HELP_ARTICLES_EN, 'sla');
+    expect(hitsSla[0]?.article.slug).toBe('tickets');
+
+    const hitsShortcuts = searchHelpArticles(ALL_HELP_ARTICLES_EN, 'keyboard shortcuts');
+    expect(hitsShortcuts[0]?.article.slug).toBe('shortcuts');
+  });
+
+  it('matches Russian backend changelog sections when queried with English article changelog labels', () => {
+    const history: ChangelogHistory = {
+      current: { version: '0.0.5', releasedAt: '2026-12-01T00:00:00Z' },
+      pending: [mkEntry('p1', 'Почта', 'new', 'New shelf feature', null)],
+      releases: [
+        {
+          version: '0.0.5',
+          releasedAt: '2026-12-01T00:00:00Z',
+          entries: [mkEntry('r1', 'Почта', 'fix', 'Fixed spam filter', '0.0.5')],
+        },
+      ],
+    };
+    const updates = recentUpdatesForSection(history, 'Mail', 4, 'en');
+    expect(updates).toHaveLength(2);
+    expect(updates[0]).toMatchObject({ versionLabel: 'Update', entry: { slug: 'p1' } });
+    expect(updates[1]).toMatchObject({ versionLabel: 'v0.0.5', entry: { slug: 'r1' } });
+  });
+
+  it('renders HelpDrawer and HelpCenterView reactively in English with interactive English playgrounds and zero Cyrillic', async () => {
+    const activeLocale = ref<Locale>('en');
+    setLocaleProvider(() => activeLocale.value);
+
+    const drawerHost = await mountComp(HelpDrawer, {
+      open: true,
+      screenKey: 'mail',
+      isSectionOpen: () => true,
+      canOpenKnowledge: true,
+      canOpenAi: true,
+    });
+
+    expect(drawerHost.textContent).toContain('AVATEAM Help');
+    expect(drawerHost.textContent).toContain('Mail, Shelves & Rules');
+    expect(drawerHost.textContent).toContain('Delayed send waits 30 seconds.');
+    expect(CYRILLIC_RE.test(drawerHost.textContent ?? '')).toBe(false);
+
+    // Live reactive switch from EN -> RU
+    activeLocale.value = 'ru';
+    await flush();
+    expect(drawerHost.textContent).toContain('Почта, полки и правила');
+
+    mountedApp?.unmount();
+    mountedApp = null;
+    document.body.innerHTML = '';
+
+    // English HelpCenterView + interactive Mail & Tasks playgrounds
+    activeLocale.value = 'en';
+    const centerHost = await mountComp(HelpCenterView, {
+      initialTopic: 'mail',
+      isSectionOpen: () => true,
+      canOpenScreen: () => true,
+      canOpenKnowledge: true,
+      canOpenAi: true,
+    });
+
+    expect(centerHost.textContent).toContain('AVATEAM Help Center');
+    expect(CYRILLIC_RE.test(centerHost.textContent ?? '')).toBe(false);
+
+    const sendBtn = [...centerHost.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes('Send Email'),
+    );
+    expect(sendBtn).toBeDefined();
+    sendBtn!.click();
+    await flush();
+    expect(centerHost.querySelector('[data-test="help-demo-events"]')?.textContent).toContain(
+      'Message queued for delayed send',
+    );
+    expect(CYRILLIC_RE.test(centerHost.textContent ?? '')).toBe(false);
+
+    const tasksNav = centerHost.querySelector<HTMLButtonElement>('[data-test="help-nav-tasks"]');
+    expect(tasksNav).not.toBeNull();
+    tasksNav!.click();
+    await flush();
+
+    const boardTab = [...centerHost.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) =>
+      b.textContent?.includes('Board'),
+    );
+    expect(boardTab).toBeDefined();
+    boardTab!.click();
+    await flush();
+    expect(centerHost.textContent).toContain('Switched to "Board (Kanban)" view');
+    expect(centerHost.textContent).toContain('In Progress');
+    expect(CYRILLIC_RE.test(centerHost.textContent ?? '')).toBe(false);
+  });
+
+  it('renders all 14 interactive playgrounds in English with zero Cyrillic text', async () => {
+    setDefaultLocale('en');
+    for (const demoId of HELP_DEMO_IDS) {
+      const host = await mountComp(HelpInteractiveDemo, { demoId: demoId as HelpDemoId });
+      const text = host.textContent ?? '';
+      expect(text.length, `${demoId}: empty playground`).toBeGreaterThan(20);
+      expect(CYRILLIC_RE.test(text), `${demoId}: Cyrillic leaked in EN playground: "${text}"`).toBe(false);
+      mountedApp?.unmount();
+      mountedApp = null;
+      document.body.innerHTML = '';
+    }
   });
 });

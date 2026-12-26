@@ -9,6 +9,7 @@ import { Paperclip } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import type { MailMessageDetail } from '../api';
 import { addrLabel, cleanMailPlainText, formatMailDateFull, formatMailMoment } from './mail-types';
+import { t } from '@/i18n';
 
 const props = defineProps<{ message: MailMessageDetail }>();
 const emit = defineEmits<{ original: [] }>();
@@ -25,9 +26,9 @@ const cleanHidden = computed(() => cleanMailPlainText(props.message.chat?.hidden
       :class="message.direction === 'out' ? 'rounded-br-sm border-primary/20 bg-primary/10' : 'rounded-bl-sm border-border bg-card'"
     >
       <header class="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs text-muted-foreground">
-        <span class="font-medium text-foreground">{{ message.direction === 'out' ? 'Вы' : addrLabel(message.from) }}</span>
+        <span class="font-medium text-foreground">{{ message.direction === 'out' ? t('Вы') : addrLabel(message.from) }}</span>
         <time :datetime="message.date" :title="formatMailDateFull(message.date)">{{ formatMailMoment(message.date) }}</time>
-        <span v-if="message.unread" class="rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground">новое</span>
+        <span v-if="message.unread" class="rounded-full bg-primary px-1.5 text-xs font-medium text-primary-foreground">{{ t('новое') }}</span>
       </header>
       <p class="whitespace-pre-wrap break-words text-foreground" data-test="chat-own">{{ cleanOwn }}</p>
       <pre
@@ -38,11 +39,10 @@ const cleanHidden = computed(() => cleanMailPlainText(props.message.chat?.hidden
         <Button
           v-if="cleanHidden" type="button" variant="link" size="xs" class="h-auto min-h-6 px-0 py-0 text-xs font-normal text-muted-foreground underline-offset-2 hover:text-foreground"
           :aria-expanded="quoteOpen" :aria-controls="quoteId" data-test="chat-quote-toggle" @click="quoteOpen = !quoteOpen"
-        >{{ quoteOpen ? 'скрыть цитату' : '…показать цитату' }}</Button>
-        <Button type="button" variant="link" size="xs" class="h-auto min-h-6 px-0 py-0 text-xs font-normal underline-offset-2" data-test="chat-original" @click="emit('original')">Оригинал</Button>
-        <span v-if="message.hasAttachments" class="inline-flex items-center gap-0.5 text-muted-foreground" title="Вложения — в оригинале письма">
-          <Paperclip class="size-3" /> вложения
-        </span>
+        >{{ quoteOpen ? t('скрыть цитату') : t('…показать цитату') }}</Button>
+        <Button type="button" variant="link" size="xs" class="h-auto min-h-6 px-0 py-0 text-xs font-normal underline-offset-2" data-test="chat-original" @click="emit('original')">{{ t('Оригинал') }}</Button>
+        <span v-if="message.hasAttachments" class="inline-flex items-center gap-0.5 text-muted-foreground" :title="t('Вложения — в оригинале письма')">
+          <Paperclip class="size-3" /> {{ t('вложения') }} </span>
       </footer>
     </div>
   </article>
