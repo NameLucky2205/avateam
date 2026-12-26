@@ -42,7 +42,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "dompurify": "^3.5.1",
-    "html-to-image": "^1.11.13",
+    "html-to-image": "^2.3.3",
     "prosemirror-search": "1.1.1",
     "reka-ui": "^2.10.4",
     "tailwind-merge": "^3.6.0",
