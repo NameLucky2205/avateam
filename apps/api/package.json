@@ -25,7 +25,7 @@
     "docxtemplater": "3.71.0",
     "express": "^4.22.3",
     "express-rate-limit": "^8.5.2",
-    "helmet": "^8.2.0",
+    "helmet": "^9.0.0",
     "imapflow": "^1.6.5",
     "mailparser": "^3.9.46",
     "nodemailer": "^10.3.1",
