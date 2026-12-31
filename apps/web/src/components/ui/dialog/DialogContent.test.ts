@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref, type App } from 'vue';
 import { DialogRoot, DialogTitle } from 'reka-ui';
 import DialogContent from './DialogContent.vue';
+import DialogDescription from './DialogDescription.vue';
 
 let app: App | undefined;
 afterEach(() => app?.unmount());
@@ -69,5 +70,64 @@ describe('Ширина диалога', () => {
     const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]');
     expect(dialog).not.toBeNull();
     expect(dialog?.hasAttribute('data-bug-ignore')).toBe(true);
+  });
+});
+
+describe('Описание диалога (aria-describedby без дублей id)', () => {
+  it('рендерит одно скрытое описание по умолчанию или из prop description без предупреждений Reka', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    try {
+      app = createApp({
+        render: () => h(DialogRoot, { open: true }, () =>
+          h(DialogContent, { description: 'Настройка параметров' }, () => h(DialogTitle, {}, () => 'Параметры'))),
+      });
+      app.mount(document.createElement('div'));
+      await nextTick();
+
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      const descId = dialog.getAttribute('aria-describedby');
+      expect(descId).toBeTruthy();
+      const matches = document.querySelectorAll(`[id="${descId}"]`);
+      expect(matches).toHaveLength(1);
+      expect(matches[0]?.textContent).toBe('Настройка параметров');
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
+  it('не дублирует скрытое DialogDescription, если вызывающий экран передал явный <DialogDescription>', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const showExplicit = ref(true);
+    try {
+      app = createApp({
+        render: () => h(DialogRoot, { open: true }, () =>
+          h(DialogContent, { description: 'Запасное описание' }, () => [
+            h(DialogTitle, {}, () => 'Заголовок'),
+            showExplicit.value ? h(DialogDescription, {}, () => 'Явное описание') : null,
+          ])),
+      });
+      app.mount(document.createElement('div'));
+      await nextTick();
+      await nextTick();
+
+      const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+      const descId = dialog.getAttribute('aria-describedby');
+      expect(descId).toBeTruthy();
+      let matches = document.querySelectorAll(`[id="${descId}"]`);
+      expect(matches).toHaveLength(1);
+      expect(matches[0]?.textContent).toBe('Явное описание');
+      expect(dialog.querySelector('.sr-only[id]')).toBeNull();
+
+      // При скрытии явного DialogDescription возвращается запасное описание без потери aria-describedby
+      showExplicit.value = false;
+      await nextTick();
+      matches = document.querySelectorAll(`[id="${descId}"]`);
+      expect(matches).toHaveLength(1);
+      expect(matches[0]?.textContent).toBe('Запасное описание');
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      warn.mockRestore();
+    }
   });
 });

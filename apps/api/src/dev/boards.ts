@@ -71,7 +71,6 @@ export type BoardKind = 'standard' | 'sprint' | 'milestones';
 export type ColumnStage = 'backlog' | 'active' | 'waiting' | 'review' | 'done' | 'cancelled';
 /** Шкала оценки карточек на доске: свободное число, Фибоначчи или футболки XS–XL (GitLab #156). */
 export type EstimateScale = 'number' | 'fibonacci' | 'tshirt';
-export const ESTIMATE_SCALES: readonly EstimateScale[] = ['number', 'fibonacci', 'tshirt'];
 
 export interface BoardColumn {
   id: number;

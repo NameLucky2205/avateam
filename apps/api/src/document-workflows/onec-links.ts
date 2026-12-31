@@ -124,6 +124,88 @@ async function setManualLink(doc: OnecContractRow, recordId: number | null, user
   });
 }
 
+const LINK_CONFLICT = 'Привязка договора 1С успела измениться. Обновите страницу и повторите действие.';
+
+function sameInstant(a: unknown, b: unknown): boolean {
+  if (a == null && b == null) return true;
+  if (a == null || b == null) return false;
+  const ta = a instanceof Date ? a.getTime() : Date.parse(String(a));
+  const tb = b instanceof Date ? b.getTime() : Date.parse(String(b));
+  return Number.isFinite(ta) && Number.isFinite(tb) ? ta === tb : String(a) === String(b);
+}
+
+/**
+ * Атомарная смена ручной привязки с проверкой, что текущее состояние договора 1С
+ * и целевой карточки не изменились между проверкой прав и обновлением (защита от
+ * гонки TOCTOU, #717): строка договора блокируется FOR UPDATE OF d, сверяются
+ * record_id, существование неудалённой привязанной карточки, counterparty_id, ИНН
+ * и manual_linked_at; при привязке дополнительно проверяется, что целевая карточка
+ * не удалена и её контрагент не сменился.
+ */
+async function setManualLinkChecked(
+  doc: OnecContractRow,
+  recordId: number | null,
+  userId: number,
+  expectedTargetCounterpartyId?: number | null,
+): Promise<'ok' | 'not_found' | 'conflict'> {
+  const expectedLive = doc.live_record_id != null;
+  return tx(async db => {
+    const locked = (await db.query<{
+      account_id: string | number;
+      record_id: string | number | null;
+      has_live_record: boolean;
+      counterparty_id: string | number | null;
+      inn: string | null;
+      manual_linked_at: string | Date | null;
+    }>(
+      `SELECT d.account_id, d.record_id, d.counterparty_id,
+              d.payload->>'counterpartyInn' AS inn, d.manual_linked_at,
+              EXISTS (
+                SELECT 1 FROM records r
+                 WHERE r.id=d.record_id
+                   AND r.account_id=d.account_id
+                   AND r.deleted_at IS NULL
+              ) AS has_live_record
+         FROM document_workflow_external_documents d
+        WHERE d.id=$1 AND d.provider='onec' AND d.kind='contract'
+          FOR UPDATE OF d`,
+      [doc.id],
+    )).rows[0];
+    if (!locked) return 'not_found';
+    const actualRecordId = locked.record_id == null ? null : Number(locked.record_id);
+    const actualCounterpartyId = locked.counterparty_id == null ? null : Number(locked.counterparty_id);
+    if (
+      actualRecordId !== doc.record_id
+      || locked.has_live_record !== expectedLive
+      || actualCounterpartyId !== doc.counterparty_id
+      || (locked.inn ?? null) !== doc.inn
+      || !sameInstant(locked.manual_linked_at, doc.manual_linked_at)
+    ) {
+      return 'conflict';
+    }
+    const acc = Number(locked.account_id);
+    if (recordId != null) {
+      const targetRow = (await db.query<{ counterparty_id: string | number | null }>(
+        `SELECT counterparty_id FROM records WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL`,
+        [recordId, acc],
+      )).rows[0];
+      if (!targetRow) return 'conflict';
+      const actualTargetParty = targetRow.counterparty_id == null ? null : Number(targetRow.counterparty_id);
+      if (expectedTargetCounterpartyId !== undefined && actualTargetParty !== expectedTargetCounterpartyId) {
+        return 'conflict';
+      }
+    }
+    await db.query(
+      `UPDATE document_workflow_external_documents
+          SET manual_record_id=$2,manual_linked_by=$3,manual_linked_at=now(),record_id=$2
+        WHERE id=$1 AND account_id=$4 AND provider='onec' AND kind='contract'`,
+      [doc.id, recordId, userId, acc],
+    );
+    await propagateContractLinks(db, acc, doc.source_key, [doc.external_id]);
+    return 'ok';
+  });
+}
+
 export async function linkOnecContract(docId: number, recordId: number, viewer: Viewer): Promise<{ recordId: number }> {
   const target = await requireCase(recordId, viewer, true);
   const doc = await contractDoc(docId);
@@ -136,7 +218,9 @@ export async function linkOnecContract(docId: number, recordId: number, viewer: 
       ? 'У карточки не выбран клиент. Укажите контрагента, затем привяжите договор 1С.'
       : 'Договор 1С другого клиента: привязать можно только к сделке или договору того же контрагента.');
   }
-  if (!(await setManualLink(doc, recordId, viewer.userId))) workflowError('Договор 1С не найден', 404);
+  const outcome = await setManualLinkChecked(doc, recordId, viewer.userId, counterpartyId);
+  if (outcome === 'not_found') workflowError('Договор 1С не найден', 404);
+  if (outcome === 'conflict') workflowError(LINK_CONFLICT, 409);
   return { recordId };
 }
 
@@ -147,7 +231,9 @@ export async function unlinkOnecContract(docId: number, viewer: Viewer): Promise
   // Отвязывать нечего: ставить «отвязано вручную» значило бы молча выключить автосопоставление.
   if (doc.record_id == null && doc.manual_linked_at == null) workflowError('Договор 1С и так не привязан ни к одной карточке', 409);
   await requireCurrentEdit(doc, viewer);
-  if (!(await setManualLink(doc, null, viewer.userId))) workflowError('Договор 1С не найден', 404);
+  const outcome = await setManualLinkChecked(doc, null, viewer.userId);
+  if (outcome === 'not_found') workflowError('Договор 1С не найден', 404);
+  if (outcome === 'conflict') workflowError(LINK_CONFLICT, 409);
 }
 
 /**

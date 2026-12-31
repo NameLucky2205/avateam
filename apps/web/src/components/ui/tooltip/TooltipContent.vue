@@ -27,7 +27,7 @@ const forwarded = useForwardPropsEmits(delegated, emits);
     <TooltipContent
       v-bind="forwarded"
       :class="cn(
-        'z-[var(--z-tooltip,90)] w-fit rounded-md bg-foreground px-3 py-1.5 text-xs text-background shadow-md animate-in fade-in-0 zoom-in-95 data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
+        'z-[var(--z-tooltip,90)] w-fit rounded-md bg-foreground px-3 py-1.5 text-xs text-background shadow-md motion-safe:animate-in fade-in-0 zoom-in-95 motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95',
         props.class,
       )"
     >

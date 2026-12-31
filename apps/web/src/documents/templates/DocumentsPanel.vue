@@ -47,7 +47,7 @@ const comparison = ref<Comparison | null>(null);
 const fileInput = ref<HTMLInputElement | null>(null);
 
 const TONES: Record<Tone, string> = {
-  ok: 'bg-status-success-bg', warn: 'bg-status-warning-bg', bad: 'bg-destructive/15', muted: 'bg-muted',
+  ok: 'bg-status-success-bg', warn: 'bg-status-warning-bg', bad: 'bg-status-danger-bg', muted: 'bg-muted',
 };
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : tr('Не получилось. Повторите попытку.'));
 

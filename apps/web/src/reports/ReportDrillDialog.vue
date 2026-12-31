@@ -6,8 +6,9 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
 import { Badge } from '@/components/ui/badge';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { Loader2, AlertTriangle, Inbox } from '@/components/icons';
+import { Loader2, Inbox } from '@/components/icons';
 import { formatDate } from '@/lib/format';
 import { t } from '@/i18n';
 
@@ -89,14 +90,12 @@ function pick(id: number): void {
       <div v-if="loading" class="grid place-items-center py-12 text-sm text-muted-foreground">
         <Loader2 class="mb-2 size-6 animate-spin text-primary" /> {{ t('Загружаем записи…') }} </div>
 
-      <div
-        v-else-if="error"
-        class="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
-      >
-        <AlertTriangle class="mt-0.5 size-4 shrink-0" />
-        <span>{{ error }}</span>
-        <Button v-if="request" type="button" variant="link" size="xs" class="ml-auto h-auto px-0 py-0 text-destructive underline" @click="load(request, page)">{{ t('Повторить') }}</Button>
-      </div>
+      <Banner v-else-if="error" tone="danger">
+        {{ error }}
+        <template v-if="request" #actions>
+          <Button type="button" variant="link" size="xs" class="h-auto px-0 py-0 text-current underline" @click="load(request, page)">{{ t('Повторить') }}</Button>
+        </template>
+      </Banner>
 
       <div v-else-if="rows.length === 0" class="grid place-items-center py-12 text-center">
         <span class="mb-3 grid size-12 place-items-center rounded-full bg-muted text-muted-foreground">

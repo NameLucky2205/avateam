@@ -81,10 +81,17 @@ describe('обезличенная выгрузка (#791)', () => {
       expect(blob).not.toContain('ул. Ленина 12');
       if (fio.length >= 3) expect(blob).not.toContain(fio);
       expect(blob).not.toContain('#1042');
-      // Устойчивый псевдоним для #1042 в вопросе и ответе совпадает
+      // Устойчивый псевдоним для #1042 в вопросе и ответе совпадает, а повторная выгрузка использует новую соль
       const matches = blob.match(/#rec_[0-9a-f]{10}/g) ?? [];
       expect(matches.length).toBe(2);
       expect(matches[0]).toBe(matches[1]);
+
+      const second = await buildAnonymizedExport();
+      const secondLine = second.jsonl.trim().split('\n').map((l) => JSON.parse(l) as Record<string, unknown>)
+        .find((x) => JSON.stringify(x).includes('QA-TEST export'));
+      const secondMatches = JSON.stringify(secondLine).match(/#rec_[0-9a-f]{10}/g) ?? [];
+      expect(secondMatches.length).toBe(2);
+      expect(secondMatches[0]).not.toBe(matches[0]);
     });
   });
 });

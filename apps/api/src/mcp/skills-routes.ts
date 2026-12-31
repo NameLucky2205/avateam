@@ -6,6 +6,7 @@ import { runWithAccount } from '../db.js';
 import { getEditionPlugin } from '../edition/loader.js';
 import { runWithPermissionRole } from '../permission-context.js';
 import type { Viewer } from '../records.js';
+import { makeLimiter } from '../security/rate-limit.js';
 import { availableMcpTools } from './access-gate.js';
 import { mcpRole } from './access-role.js';
 import { extractActionRecordId, recordMcpAction, sanitizeActionSummary } from './action-log.js';
@@ -88,7 +89,9 @@ mcpSkillsRouter.get('/mcp/skills/:id', requireAuth, wrap(async (req, res) => {
   res.json(skill);
 }));
 
-mcpSkillsRouter.post('/mcp/skills', requireAuth, wrap(async (req, res) => {
+const skillWriteLimiter = makeLimiter(60_000, 30);
+
+mcpSkillsRouter.post('/mcp/skills', requireAuth, skillWriteLimiter, wrap(async (req, res) => {
   assertStaffReq(req);
   const acc = req.auth!.accountId;
   const viewer = personalViewer(req);
@@ -100,7 +103,7 @@ mcpSkillsRouter.post('/mcp/skills', requireAuth, wrap(async (req, res) => {
   res.status(201).json(created);
 }));
 
-mcpSkillsRouter.patch('/mcp/skills/:id', requireAuth, wrap(async (req, res) => {
+mcpSkillsRouter.patch('/mcp/skills/:id', requireAuth, skillWriteLimiter, wrap(async (req, res) => {
   assertStaffReq(req);
   const acc = req.auth!.accountId;
   const viewer = personalViewer(req);
@@ -125,7 +128,9 @@ mcpSkillsRouter.delete('/mcp/skills/:id', requireAuth, wrap(async (req, res) => 
   res.json({ ok: true });
 }));
 
-mcpSkillsRouter.post('/mcp/skills/:id/run', requireAuth, wrap(async (req, res) => {
+const skillRunLimiter = makeLimiter(60_000, 20);
+
+mcpSkillsRouter.post('/mcp/skills/:id/run', requireAuth, skillRunLimiter, wrap(async (req, res) => {
   assertStaffReq(req);
   const acc = req.auth!.accountId;
   const viewer = personalViewer(req);

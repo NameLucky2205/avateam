@@ -8,7 +8,8 @@
 // changes/*.md с версией и датой.
 import { computed, onMounted, ref } from 'vue';
 import { api, type ChangelogHistory } from '../api';
-import { AlertTriangle, Loader2, RefreshCw, GlassIcon } from '@/components/icons';
+import { Loader2, RefreshCw, GlassIcon } from '@/components/icons';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import AppLogo from '@/components/brand/AppLogo.vue';
 import WhatsNewSections from './WhatsNewSections.vue';
@@ -67,13 +68,9 @@ const pending = computed(() => history.value?.pending ?? []);
       </div>
     </section>
 
-    <div
-      v-if="error"
-      class="mb-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
-    >
-      <AlertTriangle class="mt-0.5 size-4 shrink-0" />
-      <span>{{ error }}{{ t('. Нажмите «Обновить», чтобы повторить.') }}</span>
-    </div>
+    <Banner v-if="error" tone="danger" class="mb-4">
+      {{ error }}{{ t('. Нажмите «Обновить», чтобы повторить.') }}
+    </Banner>
 
     <div v-if="loading && !history" class="flex items-center gap-2 text-sm text-muted-foreground">
       <Loader2 class="size-4 animate-spin" /> {{ t('Загружаем версии…') }} </div>
@@ -87,7 +84,7 @@ const pending = computed(() => history.value?.pending ?? []);
 
       <section v-for="r in releases" :key="r.version" class="rounded-lg border px-4 py-4">
         <h3 class="flex flex-wrap items-baseline gap-x-2 text-sm font-semibold text-foreground"> {{ t('Версия') }} {{ r.version }}
-          <span v-if="r.current" class="rounded bg-primary/10 px-1.5 py-px text-[11px] font-medium text-primary">{{ t('текущая') }}</span>
+          <span v-if="r.current" class="rounded bg-primary/10 px-1.5 py-px text-xs font-medium text-primary">{{ t('текущая') }}</span>
         </h3>
         <p class="mb-3 text-xs text-muted-foreground">{{ fullDayOf(r.releasedAt) }} · {{ countLine(r.entries) }}</p>
         <WhatsNewSections :entries="r.entries" />

@@ -17,23 +17,23 @@ export const PROJECT_HEALTH_OPTIONS: readonly HealthOption[] = [
   {
     value: 'on_track',
     label: i18n('В графике'),
-    pillClass: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-700 dark:text-emerald-400',
-    dotClass: 'bg-emerald-500',
-    activeButtonClass: 'border-emerald-500 bg-emerald-500/15 text-emerald-800 dark:text-emerald-300 font-medium',
+    pillClass: 'border-[var(--tone-success-border)] bg-[var(--tone-success-bg)] text-[var(--tone-success-fg)]',
+    dotClass: 'bg-status-success-icon',
+    activeButtonClass: 'border-[var(--tone-success-border)] bg-[var(--tone-success-bg)] text-[var(--tone-success-fg)] font-medium',
   },
   {
     value: 'at_risk',
     label: i18n('Под риском'),
-    pillClass: 'border-amber-500/40 bg-amber-500/10 text-amber-700 dark:text-amber-400',
-    dotClass: 'bg-amber-500',
-    activeButtonClass: 'border-amber-500 bg-amber-500/15 text-amber-800 dark:text-amber-300 font-medium',
+    pillClass: 'border-[var(--tone-warning-border)] bg-[var(--tone-warning-bg)] text-[var(--tone-warning-fg)]',
+    dotClass: 'bg-status-warning-icon',
+    activeButtonClass: 'border-[var(--tone-warning-border)] bg-[var(--tone-warning-bg)] text-[var(--tone-warning-fg)] font-medium',
   },
   {
     value: 'off_track',
     label: i18n('Отстаёт'),
-    pillClass: 'border-destructive/40 bg-destructive/10 text-destructive',
+    pillClass: 'border-[var(--tone-danger-border)] bg-[var(--tone-danger-bg)] text-[var(--tone-danger-fg)]',
     dotClass: 'bg-destructive',
-    activeButtonClass: 'border-destructive bg-destructive/15 text-destructive font-medium',
+    activeButtonClass: 'border-[var(--tone-danger-border)] bg-[var(--tone-danger-bg)] text-[var(--tone-danger-fg)] font-medium',
   },
 ];
 
@@ -59,8 +59,8 @@ export function formatDeltaDays(delta: number | null | undefined): string {
 
 export function deltaBadgeClass(delta: number | null | undefined): string {
   if (delta == null || delta === 0) return 'bg-muted text-muted-foreground';
-  if (delta > 0) return 'bg-destructive/10 text-destructive border border-destructive/30';
-  return 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30';
+  if (delta > 0) return 'bg-[var(--tone-danger-bg)] text-[var(--tone-danger-fg)] border border-[var(--tone-danger-border)]';
+  return 'bg-[var(--tone-success-bg)] text-[var(--tone-success-fg)] border border-[var(--tone-success-border)]';
 }
 
 export const HISTORY_KIND_LABELS: Record<ProjectHistoryKind, string> = {

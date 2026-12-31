@@ -12,12 +12,6 @@ export interface TeamRow {
   memberCount: number;
 }
 
-/** Id команд пользователя. */
-export async function teamIdsOf(userId: number): Promise<number[]> {
-  const rows = (await pool.query('SELECT team_id FROM team_members WHERE user_id=$1', [userId])).rows;
-  return rows.map((r) => Number(r.team_id));
-}
-
 /** Команда по умолчанию аккаунта (или null). */
 export async function defaultTeamId(): Promise<number | null> {
   const acc = await accountId();

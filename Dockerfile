@@ -79,6 +79,7 @@ WORKDIR /app
 
 ARG AVATEAM_EDITION=community
 ENV NODE_ENV=production \
+    API_HOST=0.0.0.0 \
     API_PORT=4000 \
     FILES_DIR=/data/files \
     AVATEAM_EDITION=${AVATEAM_EDITION}

@@ -8,9 +8,10 @@ import { sectionOpen } from '../auth';
 import ReportChart from '../reports/ReportChart.vue';
 import ReportDrillDialog from '../reports/ReportDrillDialog.vue';
 import type { ChartDrillRequest } from '../reports/chart-drill';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
-import { Loader2, AlertTriangle, GlassIcon, type GlassIconName } from '@/components/icons';
+import { Loader2, GlassIcon, type GlassIconName } from '@/components/icons';
 import { t } from '@/i18n';
 
 const props = defineProps<{
@@ -187,14 +188,12 @@ defineExpose({ reload: load });
     </div>
 
     <!-- Ошибка -->
-    <div
-      v-if="error"
-      class="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
-    >
-      <AlertTriangle class="mt-0.5 size-4 shrink-0" />
-      <span>{{ error }}</span>
-      <Button v-if="sectionOpen('reports')" type="button" variant="link" size="xs" class="ml-auto h-auto min-h-6 px-1.5 py-0 text-sm text-[var(--tone-danger-fg)] underline" @click="load">{{ t('Повторить') }}</Button>
-    </div>
+    <Banner v-if="error" tone="danger">
+      {{ error }}
+      <template v-if="sectionOpen('reports')" #actions>
+        <Button type="button" variant="link" size="xs" class="h-auto min-h-6 px-1.5 py-0 text-sm text-current underline" @click="load">{{ t('Повторить') }}</Button>
+      </template>
+    </Banner>
 
     <!-- Первичная загрузка -->
     <div

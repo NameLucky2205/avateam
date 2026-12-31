@@ -51,10 +51,6 @@ export const FIELD_TYPE_BY_KEY: Record<string, FieldTypeDef> = Object.fromEntrie
   FIELD_TYPES.map((t) => [t.key, t])
 );
 
-export function isFieldType(key: string): boolean {
-  return key in FIELD_TYPE_BY_KEY;
-}
-
 export function fieldTypeLabel(key: string, locale: Locale = getLocale()): string {
   const def = FIELD_TYPE_BY_KEY[key];
   const fallback = def?.name ?? key;

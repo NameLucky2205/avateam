@@ -14,10 +14,6 @@ import { Node, mergeAttributes } from '@tiptap/core';
 import { embedOf } from './embed-url';
 import { t } from '@/i18n';
 
-export interface EmbedAttrs {
-  href: string;
-}
-
 export const EmbedNode = Node.create({
   name: 'externalEmbed',
   group: 'block',

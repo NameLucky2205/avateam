@@ -42,7 +42,7 @@ const MailFilterDialog = defineAsyncComponent(() => import('./MailFilterDialog.v
 
 const mail = useMail();
 const {
-  folders, activeFolder, activeLabel, activeLabelName, mailAccounts, activeAccountId,
+  folders, activeFolder, activeLabel, mailAccounts, activeAccountId,
   accountStats, savedFilters, activeFilterId, filtersError,
 } = mail;
 

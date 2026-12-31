@@ -855,11 +855,14 @@ app.use((err: any, req: Request, res: Response, _next: NextFunction) => {
 installProcessGuards(logger);
 
 const PORT = Number(process.env.API_PORT || 4000);
+const HOST = process.env.API_HOST?.trim() || undefined;
 startForRole(processRole, (onListening) => {
-  server.listen(PORT, () => {
-    if (!lifecycle.isDraining) console.log(`AVATEAM API on http://localhost:${PORT}`);
+  const onListen = () => {
+    if (!lifecycle.isDraining) logger.info({ host: HOST ?? 'localhost', port: PORT }, `AVATEAM API on http://${HOST ?? 'localhost'}:${PORT}`);
     onListening();
     // Старт после выкладки: записи changes/*.md → «Что нового», выпуск версии по порогу.
     void syncChangelogOnStart();
-  });
+  };
+  if (HOST) server.listen(PORT, HOST, onListen);
+  else server.listen(PORT, onListen);
 }, () => { background = startBackground(); }, () => lifecycle.isDraining);

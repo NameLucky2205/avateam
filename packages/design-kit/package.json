@@ -1,6 +1,6 @@
 {
   "name": "@avateam/design-kit",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "description": "Team ERP / AVATEAM V5-B optical design assets: 257 layered SVG icons, V5-B Peak+Orbit logos, CSS tokens, Vue 3 components, and framework-agnostic Custom Elements.",
   "license": "Apache-2.0",
   "type": "module",

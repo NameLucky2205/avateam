@@ -54,10 +54,8 @@ export const TASK_COMPONENTS = [
 export type KnownTaskComponent = (typeof TASK_COMPONENTS)[number];
 
 export const TASK_ENVIRONMENTS = ['prod', 'staging', 'dev', 'local'] as const;
-export type KnownTaskEnvironment = (typeof TASK_ENVIRONMENTS)[number];
 
 const SEVERITY_SET: ReadonlySet<string> = new Set(TASK_SEVERITIES);
-const COMPONENT_SET: ReadonlySet<string> = new Set(TASK_COMPONENTS);
 
 const SEVERITY_ALIASES: Readonly<Record<string, TaskSeverity>> = {
   p0: 'P0',
@@ -168,10 +166,6 @@ export function normalizeTaskEnvironment(value: unknown): string | null {
   const trimmed = value.trim().toLowerCase();
   if (!trimmed) return null;
   return (ENVIRONMENT_ALIASES[trimmed] ?? trimmed).slice(0, MAX_ENVIRONMENT_LENGTH);
-}
-
-export function isKnownTaskComponent(value: unknown): value is KnownTaskComponent {
-  return typeof value === 'string' && COMPONENT_SET.has(value);
 }
 
 export interface ExtractedTaskTitlePrefixes {

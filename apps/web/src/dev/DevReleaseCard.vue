@@ -11,6 +11,7 @@ import type { ReleaseDocsRemindersResult } from '../api/dev-docs-reminder';
 import type { ReleaseAgentContribution } from '../api/dev-agent-analytics';
 import { hashUrl } from '../records/record-link';
 import { AlertTriangle, BookOpen, Bot, Lock, ShieldAlert } from '@/components/icons';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/sonner';
 import { localDateInput } from './dev-dates';
@@ -565,10 +566,12 @@ async function start(): Promise<void> {
       />
       <DevReleaseTasks v-if="data" :release="release" :data="data" :epics="epics" @open-record="emit('open-record', $event)" />
       <p v-else-if="!tasksError" role="status" class="rounded-lg border border-border px-4 py-6 text-center text-muted-foreground">{{ t('Загружаем задачи релиза…') }}</p>
-      <p v-if="tasksError" role="alert" class="flex items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-destructive">
-        <span class="min-w-0 flex-1">{{ tasksError }}</span>
-        <Button type="button" size="sm" variant="outline" @click="loadTasks">{{ t('Повторить') }}</Button>
-      </p>
+      <Banner v-if="tasksError" tone="danger">
+        {{ tasksError }}
+        <template #actions>
+          <Button type="button" size="sm" variant="outline" @click="loadTasks">{{ t('Повторить') }}</Button>
+        </template>
+      </Banner>
       <p v-if="release.state === 'active'" class="text-xs text-muted-foreground" data-test="release-close-note">
         <template v-if="left">{{ t('Открытых задач:') }} {{ left }}{{ t('. При закрытии можно решить судьбу каждой: перенести в следующий релиз, вернуть в бэклог или отменить.') }} </template> {{ t('Закрыть релиз может его ответственный или тот, кто управляет доской.') }} </p>
       <DevReleaseCloseDialog v-if="closing" v-model:open="closing" :board="board" :boards="boards" @closed="emit('closed')" />

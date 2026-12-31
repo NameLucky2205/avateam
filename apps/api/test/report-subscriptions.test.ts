@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, it, expect } from 'vitest';
 import { pool } from '../src/db.js';
-import { accountId } from '../src/metamodel.js';
 import { createReport, type ReportConfig } from '../src/reports.js';
 import {
   createSubscription, listSubscriptions, setSubscriptionActive, deleteSubscription,
@@ -17,7 +16,6 @@ import { createTestTask, testActorId } from './task-fixture.js';
  * молча не работает, а человек узнаёт об этом по отсутствию письма.
  */
 const MARK = `SUB-${Date.now()}`;
-let acc: number;
 let actorId: number;
 let reportId: number;
 
@@ -53,7 +51,6 @@ async function outboxCount(): Promise<number> {
 }
 
 beforeAll(async () => {
-  acc = await accountId();
   actorId = await testActorId();
   await createTestTask(`${MARK}-1`);
   await createTestTask(`${MARK}-2`);

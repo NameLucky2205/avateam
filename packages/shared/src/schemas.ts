@@ -126,7 +126,6 @@ export const recordCountsSchema = z.object({
   filter: z.unknown().optional(),
   buckets: z.record(z.string(), z.unknown()),
 });
-export type RecordCounts = z.infer<typeof recordCountsSchema>;
 
 // Импорт записей из CSV.
 export const recordImportSchema = z.object({
@@ -156,14 +155,12 @@ export const recordLinkSchema = z.object({
   toId: z.number().int().positive(),
   kind: z.enum(['rel', 'depends', 'blocks', 'duplicate']),
 });
-export type RecordLinkInput = z.infer<typeof recordLinkSchema>;
 
 // Move-It = Change-It: перемещение записи в другой тип объекта (смена классификации).
 export const recordMoveSchema = z.object({
   targetTypeKey: z.string().min(1),
   statusKey: z.string().min(1).optional(),
 });
-export type RecordMove = z.infer<typeof recordMoveSchema>;
 
 /*
  * Пакетные операции над записями (частичный успех — результат по каждому).

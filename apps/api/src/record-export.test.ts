@@ -14,7 +14,7 @@ vi.mock('./record-page/model.js', () => ({ getRecordPage: mocks.getRecordPage })
 vi.mock('./files/storage.js', () => ({ readStored: mocks.readStored }));
 vi.mock('./logger.js', () => ({ log: () => ({ warn: vi.fn() }) }));
 
-import { exportRecord, exportRecordZip } from './record-export.js';
+import { exportFilename, exportRecord, exportRecordZip } from './record-export.js';
 
 const external: Viewer = { userId: 7, role: 'member', isStaff: false };
 const record = { id: 42, seq: 15, title: 'Проверка', assignees: [{ id: 7, name: 'Иван' }] };
@@ -138,5 +138,23 @@ describe('экспорт карточки (#60231)', () => {
     } else {
       expect(contents['files/3-отчёт.txt']).toBe('Отчёт');
     }
+  });
+
+  it('#540 · exportFilename не рвёт суррогатную пару эмодзи на 80-м символе и всегда валиден для encodeURIComponent', () => {
+    // 79 ASCII-символов + эмодзи (2 кодовые единицы UTF-16) — раньше .slice(0, 80) оставлял одинокий high surrogate.
+    const titleWithEmojiAtBoundary = `${'a'.repeat(79)}🔥 хвост`;
+    const filename = exportFilename({ id: 42, seq: 15, title: titleWithEmojiAtBoundary }, 'zip');
+    expect(filename).toBe(`15 ${'a'.repeat(79)}🔥.zip`);
+    expect(() => encodeURIComponent(filename)).not.toThrow();
+
+    // Даже если исходная строка уже содержит битый одинокий суррогат, выгрузка не падает с URIError.
+    const brokenTitle = `${'b'.repeat(10)}\uD83Dбитый`;
+    const safeFilename = exportFilename({ id: 42, seq: 15, title: brokenTitle }, 'json');
+    expect(() => encodeURIComponent(safeFilename)).not.toThrow();
+    expect(safeFilename).toContain('\uFFFD');
+
+    // Непечатные управляющие символы и BiDi-переопределения вырезаются, а переводы строк сводятся к пробелу.
+    const spoofed = exportFilename({ id: 42, seq: 15, title: 'Отчёт\u202Egpj\u0000\nфинал' }, 'zip');
+    expect(spoofed).toBe('15 Отчётgpj финал.zip');
   });
 });

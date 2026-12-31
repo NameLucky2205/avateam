@@ -241,12 +241,6 @@ export function addrFull(a: MailAddress | null | undefined): string {
   return name ? `${name} <${a.email}>` : a.email;
 }
 
-/** Список адресов через запятую (имя || e-mail). */
-export function addrListLabel(list: readonly MailAddress[] | null | undefined): string {
-  if (!list || list.length === 0) return '';
-  return list.map(addrLabel).join(', ');
-}
-
 /** Список адресов как строка e-mail через запятую (для префилла полей композера). */
 export function addrListEmails(list: readonly MailAddress[] | null | undefined): string {
   if (!list || list.length === 0) return '';

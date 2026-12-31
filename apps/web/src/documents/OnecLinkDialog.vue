@@ -8,6 +8,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import type { WorkflowHomeInvoice } from '@avateam/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import ActionHelp from '@/components/ActionHelp.vue';
 import { confirmAction } from '../lib/action-help';
 import { workflowApi, type WorkflowLinkTarget } from './api';
@@ -119,10 +120,21 @@ function create(): void {
         <template v-else>
           <label v-if="invoice?.partyId != null">{{ t('Найти сделку или договор клиента') }}<input v-model="search" class="dw-input" :disabled="busy" maxlength="200" :placeholder="t('Название или номер карточки')"></label>
           <p v-if="loading" class="dw-muted" role="status">{{ t('Загружаем карточки клиента…') }}</p>
-          <label v-if="targets.length">{{ t('Привязать к сделке или договору этого клиента') }} <select v-model="targetId" class="dw-select">
-              <option v-for="item in targets" :key="item.id" :value="item.id">{{ item.label }}</option>
-            </select>
-          </label>
+          <div v-if="targets.length" class="flex min-w-0 flex-col gap-1 text-xs font-medium">
+            <span>{{ t('Привязать к сделке или договору этого клиента') }}</span>
+            <Select
+              :model-value="targetId != null ? String(targetId) : undefined"
+              :disabled="busy"
+              @update:model-value="(v) => { if (v != null) targetId = Number(v); }"
+            >
+              <SelectTrigger :aria-label="t('Привязать к сделке или договору этого клиента')">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="item in targets" :key="item.id" :value="String(item.id)">{{ item.label }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <Button v-if="nextOffset != null" type="button" variant="outline" size="sm" :disabled="busy || loading" @click="loadTargets(true)">{{ t('Показать ещё · загружено') }} {{ choices.length }} {{ t('из') }} {{ total }}</Button>
           <p v-if="!targets.length && !loading && !error" class="dw-muted">{{ invoice?.partyId == null ? t('Клиента нет в ERP или у его ИНН несколько карточек. Заведите клиента («Завести клиентов из 1С») или уберите дубль — тогда договор можно будет привязать.') : search ? t('По запросу ничего не найдено. Измените поиск.') : t('У клиента нет сделок и договоров в ERP — заведите договор из 1С.') }}</p>
           <Button v-if="error && !targets.length && invoice?.partyId != null" type="button" variant="outline" size="sm" :disabled="loading || busy" @click="loadTargets(false)">{{ t('Повторить загрузку') }}</Button>

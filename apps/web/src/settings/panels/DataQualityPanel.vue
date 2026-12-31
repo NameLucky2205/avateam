@@ -4,6 +4,7 @@ import { api, type Person } from '../../api';
 import { req } from '../../http';
 import { token } from '../../auth';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/components/ui/sonner';
 import { confirmAction } from '@/lib/action-help';
 import { t } from '@/i18n';
@@ -17,6 +18,7 @@ const summary = ref<Summary | null>(null);
 const checkKey = ref('missing_assignee');
 const records = ref<QualityRecord[]>([]);
 const selected = ref<number[]>([]);
+const EMPTY_ASSIGNEE = '__none__';
 const users = ref<Person[]>([]);
 const assigneeId = ref('');
 const dueAt = ref('');
@@ -155,7 +157,22 @@ onMounted(load);
           </li></ul>
           <Button v-if="records.length < (check?.count ?? 0)" variant="outline" size="sm" class="mt-2" :disabled="busy" @click="more">{{ t('Показать ещё') }}</Button>
           <div v-if="check?.fix" class="mt-4 space-y-3 border-t pt-3">
-            <label v-if="check.fix === 'assignee'" class="block space-y-1 text-sm"><span>{{ t('Исполнитель') }}</span><select v-model="assigneeId" :disabled="busy" class="block h-9 w-full rounded border bg-background px-2"><option value="">{{ t('Выберите сотрудника') }}</option><option v-for="user in users" :key="user.id" :value="user.id">{{ user.name }}</option></select></label>
+            <div v-if="check.fix === 'assignee'" class="space-y-1 text-sm">
+              <span>{{ t('Исполнитель') }}</span>
+              <Select
+                :model-value="assigneeId || EMPTY_ASSIGNEE"
+                :disabled="busy"
+                @update:model-value="(v) => { assigneeId = v === EMPTY_ASSIGNEE || v == null ? '' : String(v); }"
+              >
+                <SelectTrigger :aria-label="t('Исполнитель')">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem :value="EMPTY_ASSIGNEE">{{ t('Выберите сотрудника') }}</SelectItem>
+                  <SelectItem v-for="user in users" :key="user.id" :value="String(user.id)">{{ user.name }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <label v-if="check.fix === 'due'" class="block space-y-1 text-sm"><span>{{ t('Срок по времени этого устройства') }}</span><input v-model="dueAt" type="datetime-local" :disabled="busy" class="block h-9 rounded border bg-background px-2" /></label>
             <p v-if="check.fix === 'unlink'" class="text-sm text-muted-foreground">{{ t('У выбранных записей будет снята связь с контрагентом, находящимся в корзине.') }}</p>
             <Button variant="outline" :disabled="busy || !selected.length" @click="previewFix">{{ t('Проверить изменения') }}</Button>

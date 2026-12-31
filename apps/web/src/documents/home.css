@@ -86,7 +86,7 @@
 .wh-chip{display:inline-flex;align-items:center;gap:3px;padding:2px 3px 2px 8px;border:1px solid transparent;border-radius:7px;background:color-mix(in srgb,var(--primary) 12%,var(--card));font-size:12px;font-weight:500;white-space:nowrap}
 .wh-chip .k{color:var(--muted-foreground);font-weight:400}
 .wh-chip.pend{padding-right:8px;background:transparent;border:1px dashed color-mix(in srgb,var(--primary) 60%,var(--border))}
-.wh-suggest{position:absolute;left:0;top:calc(100% + 6px);z-index:40;display:grid;gap:2px;width:min(600px,100%);padding:6px;border:1px solid var(--border);border-radius:12px;background:var(--popover);color:var(--popover-foreground);box-shadow:0 12px 32px #0000002a;cursor:default}
+.wh-suggest{position:absolute;left:0;top:calc(100% + 6px);z-index:40;display:grid;gap:2px;width:min(600px,100%);padding:6px;border:1px solid var(--border);border-radius:12px;background:var(--popover);color:var(--popover-foreground);box-shadow:var(--shadow-lg,var(--shadow-surface-modal));cursor:default}
 .wh-suggest-h{display:flex;justify-content:space-between;gap:8px;padding:6px 8px 2px;font-size:12px;font-weight:500;color:var(--muted-foreground)}
 .wh-suggest-h span:last-child{text-transform:none;letter-spacing:0}
 .wh-suggest-chips{display:flex;flex-wrap:wrap;gap:5px;padding:4px 8px 6px}
@@ -182,16 +182,16 @@
 .wh-map{display:grid;grid-template-columns:minmax(0,1fr) 300px}
 .wh-map svg{display:block;width:100%;height:auto;max-height:calc(100vh - 250px);min-height:320px;background:color-mix(in srgb,var(--primary) 4%,var(--card))}
 .wh-map .grat{stroke:var(--border);stroke-width:1;fill:none}
-.wh-map .gl{fill:var(--muted-foreground);font-size:10px}
+.wh-map .gl{fill:var(--muted-foreground);font-size:12px}
 .wh-map .river{stroke:color-mix(in srgb,var(--primary) 45%,var(--card));stroke-width:2.5;fill:none;stroke-linecap:round;stroke-linejoin:round}
-.wh-map .rl{fill:color-mix(in srgb,var(--primary) 70%,var(--card));font-size:11px;font-style:italic}
+.wh-map .rl{fill:color-mix(in srgb,var(--primary) 70%,var(--card));font-size:12px;font-style:italic}
 .wh-map .rg{fill:var(--muted-foreground);font-size:13px;font-weight:600;letter-spacing:.2em;opacity:.5}
 .wh-map .mb{cursor:pointer}
 .wh-map .mb circle{stroke:var(--card);stroke-width:2;fill-opacity:.85;fill:var(--wh-off)}
 .wh-map .mb circle.bad{fill:var(--wh-bad)}.wh-map .mb circle.pri{fill:var(--primary)}.wh-map .mb circle.ok{fill:var(--wh-ok)}
 .wh-map .mb:hover circle,.wh-map .mb:focus circle{fill-opacity:1;stroke:var(--foreground)}
 .wh-map .mb:focus{outline:0}
-.wh-map .mb text{font-size:11px;font-weight:600;fill:var(--foreground)}
+.wh-map .mb text{font-size:12px;font-weight:600;fill:var(--foreground)}
 .wh-map .mb text.n{fill:var(--primary-foreground);text-anchor:middle;dominant-baseline:central}
 .wh-map .side{display:grid;gap:8px;align-content:start;padding:12px;border-left:1px solid var(--border);font-size:12px;max-height:620px;overflow:auto}
 .wh-map .side .num{font-variant-numeric:tabular-nums;max-width:120px;overflow-wrap:anywhere;text-align:right}
@@ -204,7 +204,7 @@
 .wh-tcol{display:grid;gap:6px;align-content:start;padding:10px;border:1px solid var(--border);border-radius:12px;background:var(--card);min-width:0}
 .wh-tcol h4{display:flex;justify-content:space-between;gap:8px;margin:0 0 2px;font-size:12px;font-weight:500;color:var(--muted-foreground);text-transform:uppercase;letter-spacing:.04em;font-variant-numeric:tabular-nums}
 
-.wh-toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);max-width:80%;padding:8px 14px;border-radius:8px;background:var(--foreground);color:var(--background);font-size:12px;box-shadow:0 8px 24px #00000030;z-index:50}
+.wh-toast{position:absolute;left:50%;bottom:18px;transform:translateX(-50%);max-width:80%;padding:8px 14px;border-radius:8px;background:var(--foreground);color:var(--background);font-size:12px;box-shadow:var(--shadow-md,var(--shadow-surface-popover));z-index:50}
 .wh input:focus-visible,.wh-kpi:focus-visible{outline:2px solid var(--ring);outline-offset:2px}
 .wh .wh-search input:focus-visible{outline:none}
 

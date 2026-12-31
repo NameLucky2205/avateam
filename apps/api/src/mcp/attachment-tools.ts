@@ -15,6 +15,7 @@ import { pool } from '../db.js';
 import { can } from '../permissions.js';
 import { getRecord, isRecordAuditor, type Viewer } from '../records.js';
 import { attachmentReadSql } from '../files/attachment-visibility.js';
+import { sniffImageMime } from '../files/image-type.js';
 import { addUploadedAttachment, cleanFilename } from '../files/record-attachments.js';
 import { putFile } from '../files/storage.js';
 import {
@@ -139,6 +140,15 @@ export function validateAttachmentInput(input: {
   if (buffer.length > MCP_ATTACHMENT_MAX_BYTES) {
     const sizeMb = (buffer.length / (1024 * 1024)).toFixed(2);
     throw new InvalidToolArgs(t('Файл слишком большой ({v0} МБ): максимальный размер вложения через MCP — 5 МБ', { v0: sizeMb }));
+  }
+
+  if (mimeType.startsWith('image/')) {
+    const sniffed = sniffImageMime(buffer);
+    if (!sniffed || sniffed !== mimeType) {
+      throw new InvalidToolArgs(
+        t('Содержимое файла не соответствует заявленному типу изображения «{v0}»', { v0: mimeType }),
+      );
+    }
   }
 
   return { filename, mimeType, buffer };

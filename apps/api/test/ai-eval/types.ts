@@ -1,6 +1,6 @@
 // Типы харнесса оценки моделей (eval, #792).
 
-import type { ChatMessage, ToolDef } from '../provider.js';
+import type { ChatMessage, ToolDef } from '../../src/ai/provider.js';
 
 export type EvalCategory =
   | 'tool_selection'

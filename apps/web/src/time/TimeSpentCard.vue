@@ -23,6 +23,9 @@ import {
 } from './record-timers';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
+import {
+  Select, SelectContent, SelectGroup, SelectItem, SelectLabel, SelectTrigger, SelectValue,
+} from '@/components/ui/select';
 import { Toolbar } from '@/components/ui/toolbar';
 import { toast } from '@/components/ui/sonner';
 import { Timer, Play, Square, Trash2, Pencil, ChevronDown, Bot } from '@/components/icons';
@@ -67,6 +70,7 @@ const input = ref('');
 const note = ref('');
 const spentOn = ref('');
 const userId = ref('');
+const SELF_USER = '__self__';
 const saving = ref(false);
 const editSaving = ref(false);
 const showDetails = ref(false);
@@ -599,19 +603,24 @@ defineExpose({ reload: () => load() });
         :title="t('За какой день засчитать')"
         class="h-8 rounded-md border border-border bg-background px-2 text-sm"
       />
-      <select
+      <Select
         v-if="groups.length"
-        v-model="userId"
-        :title="t('Чьё это время')"
-        class="h-8 rounded-md border border-border bg-background px-2 text-sm"
+        :model-value="userId || SELF_USER"
+        @update:model-value="(v) => { userId = v === SELF_USER || v == null ? '' : String(v); }"
       >
-        <option value="">{{ t('моё время') }}</option>
-        <optgroup v-for="g in groups" :key="g.key" :label="g.label">
-          <option v-for="p in g.people" :key="p.id" :value="String(p.id)">
-            {{ personLabel(p) }}
-          </option>
-        </optgroup>
-      </select>
+        <SelectTrigger class="h-8 w-auto min-w-36" :title="t('Чьё это время')" :aria-label="t('Чьё это время')">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem :value="SELF_USER">{{ t('моё время') }}</SelectItem>
+          <SelectGroup v-for="g in groups" :key="g.key">
+            <SelectLabel>{{ g.label }}</SelectLabel>
+            <SelectItem v-for="p in g.people" :key="p.id" :value="String(p.id)">
+              {{ personLabel(p) }}
+            </SelectItem>
+          </SelectGroup>
+        </SelectContent>
+      </Select>
       <input
         v-model="note"
         type="text"
@@ -672,12 +681,12 @@ defineExpose({ reload: () => load() });
           <template v-else>
             <span v-if="e.note" class="min-w-0 flex-1 truncate">{{ e.note }}</span>
             <span v-else class="flex-1"></span>
-            <ButtonGroup v-if="e.canEdit" :attached="false" :aria-label="t('Действия с записью времени')" class="shrink-0 items-center gap-0.5 self-center">
+            <ButtonGroup v-if="e.canEdit" :attached="false" :aria-label="t('Действия с записью времени')" class="shrink-0 items-center gap-1 self-center">
               <Button
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                class="size-5 shrink-0 text-muted-foreground opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                class="size-6 shrink-0 text-muted-foreground opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
                 :title="t('Исправить запись времени')"
                 :aria-label="t('Исправить запись времени')"
                 @click="startEdit(e)"
@@ -688,7 +697,7 @@ defineExpose({ reload: () => load() });
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                class="size-5 shrink-0 text-muted-foreground opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                class="size-6 shrink-0 text-muted-foreground opacity-0 transition group-hover:opacity-100 focus-visible:opacity-100 hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] [&_svg:not(.v5b-glass-icon)]:size-3.5"
                 :title="t('Удалить запись времени')"
                 :aria-label="t('Удалить запись времени')"
                 @click="remove(e.id)"

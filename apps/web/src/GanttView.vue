@@ -12,6 +12,7 @@ import { toast } from '@/components/ui/sonner';
 import { partialLoad } from '@/lib/partial-load';
 import { taskScopeKey } from './tasks/task-view-scope';
 import RecordDetailSheet from './records/RecordDetailSheet.vue';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { RefreshCw, CalendarOff, GanttChartSquare } from '@/components/icons';
@@ -174,7 +175,7 @@ const timeline = computed<Timeline>(() => {
 
   // запас по краям
   let start = addDays(min, -PAD_DAYS);
-  let end = addDays(max, PAD_DAYS);
+  const end = addDays(max, PAD_DAYS);
   let span = daysBetween(start, end) + 1;
 
   // окно слишком широкое — кламп вокруг сегодня
@@ -474,7 +475,7 @@ watch(calendarTimeZone, () => { timezoneFailed.value = false; });
       </Badge>
 
       <!-- легенда видов зависимостей -->
-      <div v-if="hasDependencyLinks" class="flex items-center gap-3 text-[11px] text-muted-foreground">
+      <div v-if="hasDependencyLinks" class="flex items-center gap-3 text-xs text-muted-foreground">
         <span class="flex items-center gap-1.5">
           <span class="h-0.5 w-4 rounded-full" :style="{ background: LINK_COLORS.depends }"></span> {{ t('зависит от') }} </span>
         <span class="flex items-center gap-1.5">
@@ -486,12 +487,7 @@ watch(calendarTimeZone, () => { timezoneFailed.value = false; });
         <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" /> {{ t('Обновить') }} </Button>
     </header>
 
-    <div
-      v-if="error"
-      class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-    >
-      {{ error }}
-    </div>
+    <Banner v-if="error" tone="danger">{{ error }}</Banner>
 
     <!-- пусто -->
     <div
@@ -517,7 +513,7 @@ watch(calendarTimeZone, () => { timezoneFailed.value = false; });
               class="sticky left-0 z-30 shrink-0 border-r border-border bg-sidebar px-3 py-2"
               :style="{ width: NAME_COL_WIDTH + 'px' }"
             >
-              <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('Запись') }} </div>
+              <div class="text-xs font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('Запись') }} </div>
             </div>
 
             <!-- даты -->
@@ -527,7 +523,7 @@ watch(calendarTimeZone, () => { timezoneFailed.value = false; });
                 <div
                   v-for="m in monthSpans"
                   :key="m.key"
-                  class="shrink-0 border-r border-border/60 px-2 py-1 text-[11px] font-semibold capitalize text-foreground/80"
+                  class="shrink-0 border-r border-border/60 px-2 py-1 text-xs font-semibold capitalize text-foreground/80"
                   :style="{ width: m.span * DAY_WIDTH + 'px' }"
                 >
                   {{ m.label }}
@@ -546,7 +542,7 @@ watch(calendarTimeZone, () => { timezoneFailed.value = false; });
                   :style="{ width: DAY_WIDTH + 'px' }"
                 >
                   <span
-                    class="grid size-5 place-items-center rounded-full text-[11px] tabular-nums"
+                    class="grid size-5 place-items-center rounded-full text-xs tabular-nums"
                     :class="
                       col.isToday
                         ? 'bg-primary font-semibold text-primary-foreground shadow-sm'
@@ -620,7 +616,7 @@ watch(calendarTimeZone, () => { timezoneFailed.value = false; });
                 @click="openRecord(bar.record)"
               >
                 <span class="flex items-center gap-1.5">
-                  <span v-if="bar.depth" class="shrink-0 text-[11px] text-muted-foreground" :aria-label="t('Подзадача')">↳</span>
+                  <span v-if="bar.depth" class="shrink-0 text-xs text-muted-foreground" :aria-label="t('Подзадача')">↳</span>
                   <span
                     class="size-2 shrink-0 rounded-full shadow-[inset_0_0_0_1px_rgba(0,0,0,0.12)]"
                     :style="{ background: bar.color }"
@@ -629,7 +625,7 @@ watch(calendarTimeZone, () => { timezoneFailed.value = false; });
                     {{ bar.record.title || t('(без названия)') }}
                   </span>
                 </span>
-                <span class="truncate pl-3.5 text-[11px] leading-tight text-muted-foreground">
+                <span class="truncate pl-3.5 text-xs leading-tight text-muted-foreground">
                   {{ subtitle(bar.record) }}
                 </span>
               </Button>
@@ -655,13 +651,13 @@ watch(calendarTimeZone, () => { timezoneFailed.value = false; });
                 <!-- срок за краем шкалы: стрелка с датой вместо пустой строки -->
                 <div
                   v-if="bar.hasDates && placementOf(bar).kind === 'before'"
-                  class="absolute top-1/2 left-1 z-[1] -translate-y-1/2 select-none rounded bg-card/90 px-1 text-[11px] font-medium"
+                  class="absolute top-1/2 left-1 z-[1] -translate-y-1/2 select-none rounded bg-card/90 px-1 text-xs font-medium"
                   :class="bar.overdue ? 'text-destructive' : 'text-muted-foreground'"
                   :title="t('{v0} — раньше начала шкалы', { v0: barTitle(bar) })"
                 >{{ t('← срок') }} {{ shortDay(bar.end) }}</div>
                 <div
                   v-else-if="bar.hasDates && placementOf(bar).kind === 'after'"
-                  class="absolute top-1/2 right-1 z-[1] -translate-y-1/2 select-none rounded bg-card/90 px-1 text-[11px] font-medium text-muted-foreground"
+                  class="absolute top-1/2 right-1 z-[1] -translate-y-1/2 select-none rounded bg-card/90 px-1 text-xs font-medium text-muted-foreground"
                   :title="t('{v0} — позже конца шкалы', { v0: barTitle(bar) })"
                 >{{ shortDay(bar.start) }} →</div>
 
@@ -677,7 +673,7 @@ watch(calendarTimeZone, () => { timezoneFailed.value = false; });
                   :style="barSurfaceStyle(bar)"
                   :title="barTitle(bar)"
                 >
-                  <span class="truncate text-[11px] font-medium leading-none text-foreground">
+                  <span class="truncate text-xs font-medium leading-none text-foreground">
                     {{ bar.record.title || t('(без названия)') }}
                   </span>
                 </div>
@@ -685,7 +681,7 @@ watch(calendarTimeZone, () => { timezoneFailed.value = false; });
                 <!-- метка «без срока» (нет ни старта, ни дедлайна) -->
                 <div
                   v-else
-                  class="absolute top-1/2 left-2 -translate-y-1/2 select-none text-[11px] italic text-muted-foreground"
+                  class="absolute top-1/2 left-2 -translate-y-1/2 select-none text-xs italic text-muted-foreground"
                   :title="barTitle(bar)"
                 > {{ t('без срока') }} </div>
               </div>

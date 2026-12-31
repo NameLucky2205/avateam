@@ -1,4 +1,4 @@
-import { i18n, intlLocale, t } from '@/i18n';
+import { intlLocale, t } from '@/i18n';
 /** Null denotes unavailable accounting evidence, never a zero receipt. */
 export function money(value: number | null | undefined, currency = 'RUB'): string {
   if (value == null || !Number.isFinite(value)) return t('Нет данных');
@@ -33,15 +33,6 @@ export function invoiceMoney(value: number | null, currency: string | null): str
   if (value == null) return t('Нет данных');
   if (!currency) return t('{v0} · валюта не указана', { v0: new Intl.NumberFormat(intlLocale()).format(value) });
   return money(value, currency);
-}
-
-const INVOICE_STATES: Record<string, string> = {
-  posted: i18n('Проведён'), draft: i18n('Не проведён'), not_in_latest_sync: i18n('Удалён в 1С'), unknown: i18n('Неизвестно'),
-};
-
-export function invoiceStateLabel(state: string): string {
-  const raw = INVOICE_STATES[state];
-  return raw ? t(raw) : state;
 }
 
 /** Сумма счёта 1С: валюта в УНФ — ссылка на справочник, код мы не угадываем. */

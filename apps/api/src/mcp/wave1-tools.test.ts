@@ -411,6 +411,19 @@ describe('#320 MCP attachment tools', () => {
       .toThrow(/base64/i);
   });
 
+  it('validateAttachmentInput: сверяет magic bytes для image/* и отклоняет подмены', () => {
+    const pngBase64 = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00]).toString('base64');
+    const htmlBase64 = Buffer.from('<html><script>alert(1)</script></html>', 'utf8').toString('base64');
+
+    const okPng = validateAttachmentInput({ filename: 'screen.png', mimeType: 'image/png', contentBase64: pngBase64 });
+    expect(okPng.mimeType).toBe('image/png');
+
+    expect(() => validateAttachmentInput({ filename: 'fake.png', mimeType: 'image/png', contentBase64: htmlBase64 }))
+      .toThrow(/не соответствует заявленному типу изображения/);
+    expect(() => validateAttachmentInput({ filename: 'mismatch.jpg', mimeType: 'image/jpeg', contentBase64: pngBase64 }))
+      .toThrow(/не соответствует заявленному типу изображения/);
+  });
+
   it('attach_file: проверяет права на редактирование и сохраняет через putFile + addUploadedAttachment', async () => {
     mocks.getRecord.mockResolvedValueOnce({ id: 15, objectTypeKey: 'task', rights: { edit: false } });
     await expect(tool('attach_file').handler(

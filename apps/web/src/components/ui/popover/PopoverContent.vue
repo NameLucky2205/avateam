@@ -27,7 +27,7 @@ const forwarded = useForwardPropsEmits(delegated, emits);
     <PopoverContent
       v-bind="forwarded"
       :class="cn(
-        'z-[var(--z-popover,70)] w-72 rounded-popover border border-border-popover bg-surface-popover p-4 text-popover-foreground shadow-popover outline-none data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
+        'z-[var(--z-popover,70)] w-72 rounded-popover border border-border-popover bg-surface-popover p-4 text-popover-foreground shadow-popover outline-none motion-safe:data-[state=open]:animate-in motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
         props.class,
       )"
     >

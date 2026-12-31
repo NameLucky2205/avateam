@@ -4,14 +4,35 @@ All notable changes to **AVATEAM (Team ERP) Community Edition** will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.2] - 2026-12-31
+
+Release featuring **UI-Kit v2.4.0** (full WCAG 2.2 AA/AAA contrast compliance and zero screen drift), transactional concurrency and export reliability fixes, self-hosted polish, and defense-in-depth security hardening across mail, AI/MCP, attachments, and bind controls.
+
+### Added
+
+- **UI-Kit v2.4.0 (`@avateam/design-kit`):** New `<Switch>` primitive (`44×24px` on `reka-ui`), updated Light/Dark/High-Contrast tokens and focus rings, 25/25 primitives covered in the live showcase, and zeroed UI-Kit CI guardrails across all web screens.
+- **Explicit HTTP Bind Host (`API_HOST`):** Added `API_HOST` support in the API server (`127.0.0.1` recommended for bare-metal deployments behind a local reverse proxy; Docker image defaults to `0.0.0.0`).
+- **Pre-Release SemVer Support:** `tools/release-notes.mjs` and `.github/workflows/release.yml` now support prerelease tags (`vX.Y.Z-rc.N`) and automatically mark prerelease GitHub Releases.
+
+### Fixed
+
+- Hardened 1C contract manual link/unlink against TOCTOU races (`FOR UPDATE`), switched own-profile saves to diff-only `PATCH` payloads, fixed Unicode surrogate-pair truncation in JSON/ZIP export filenames, wrapped Git repository primary switching in an atomic transaction, aligned `/api/ai/export/anonymized` response headers with JSON output, defaulted new AI Provider forms to `openai`, and probed `/widgets/AvateamWidgets.zip` in Mac Widgets settings so self-hosted instances without the optional macOS bundle display an informational banner instead of a broken download link.
+
+### Security
+
+- **IMAP APPEND SSRF & Timeouts:** Enforced `assertPublicHost` and explicit IMAP connection/greeting/socket timeouts before `ImapFlow` connects in `appendToServerSent`.
+- **AI & QuickJS Sandbox Limits:** Added rate limiters on `/api/ai/chat`, `/api/ai/agents/:id/run`, and `/api/mcp/skills/:id/run`, plus a process-wide QuickJS-WASM concurrency semaphore (`MAX_CONCURRENT_SANDBOXES = 6`, HTTP `429`).
+- **Per-Export HMAC Trace Pseudonymization:** Replaced unsalted SHA-256 with per-export random-key HMAC-SHA256 in anonymized AI trace exports.
+- **Comment HTML, OSV Bounds, MIME Sniffing & Inline CSP:** Hardened client comment `<input>` normalization and stripped arbitrary `class` attributes, bounded nested OSV ingest arrays, enforced magic-byte image sniffing for MCP attachments and channel file MIME sanitization, and added `Content-Security-Policy: default-src 'none'; sandbox` on inline uploaded file responses.
+
 ## [1.1.1] - 2026-12-31
 
 Comprehensive quality, security, and usability patch release resolving **255+ QA issues across all 16 modules**, introducing the account-scoped **AI Providers Registry**, and tightening RBAC, SSRF, CSV, and multi-tenant isolation.
 
 ### Added
 
-- **Account-Scoped AI Providers Registry & Traces (`0001_baseline.sql`):** Configure multiple AI providers (`openai`, `anthropic`, `openai-compatible`, `pantheon`, `yar`) per account in Administration with AES-256-GCM encrypted API keys, SSRF outbound URL allowlist (`AI_PROVIDER_ALLOWLIST`), per-agent provider overrides, atomic `ai_action_proposals` confirmation, and structured AI execution traces.
-- **Plain-Text Full-Text Search for Record Pages (`record_pages`):** Indexed `plain_text` column for fast, accurate full-text search across long-form record documents alongside sanitized HTML rendering.
+- **Account-Scoped AI Providers Registry & Traces (`0001_baseline.sql`):** Configure multiple AI providers (`openai`, `anthropic`, `openai-compatible`) per account in Administration with AES-256-GCM encrypted API keys, SSRF outbound URL allowlist (`AI_PROVIDER_ALLOWLIST`), per-agent provider overrides, atomic `ai_action_proposals` confirmation, and structured AI execution traces.
+- **Plain-Text Full-Text Search for Record Pages (`record_pages`):** Indexed `plain` column for fast, accurate full-text search across long-form record documents alongside sanitized HTML rendering.
 - **Full EN i18n Parity:** Completed English translations across the AI Providers admin panel, notifications, mail composer, Gantt/Calendar views, and newly added QA dialogs.
 
 ### Fixed

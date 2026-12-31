@@ -102,6 +102,8 @@ jobs:
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
+          name: AVATEAM Community Edition ${{ github.ref_name }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
           body_path: release-notes.md
           files: |
             IMAGE_DIGESTS.txt

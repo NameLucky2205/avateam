@@ -15,10 +15,11 @@ import {
 import {
   Tabs, TabsList, TabsTrigger, TabsContent,
 } from '@/components/ui/tabs';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/sonner';
 import {
-  Settings, Loader2, Save, AlertCircle,
+  Settings, Loader2, Save,
 } from '@/components/icons';
 import MailSettingsGeneral from './settings/MailSettingsGeneral.vue';
 import MailSettingsView from './settings/MailSettingsView.vue';
@@ -99,23 +100,17 @@ async function save(): Promise<void> {
       </div>
 
       <!-- ошибка загрузки -->
-      <div
-        v-else-if="loadError"
-        class="flex items-start gap-2.5 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-3 text-sm text-destructive"
-      >
-        <AlertCircle class="mt-0.5 size-4 shrink-0" />
-        <div class="min-w-0 flex-1">
-          <p class="font-medium">{{ t('Не удалось загрузить настройки') }}</p>
-          <p class="mt-0.5 text-xs text-destructive/80">{{ loadError }}</p>
+      <Banner v-else-if="loadError" tone="danger" :title="t('Не удалось загрузить настройки')">
+        {{ loadError }}
+        <template #actions>
           <Button
             type="button"
-            variant="outline"
+            variant="destructive-soft"
             size="xs"
-            class="mt-2 border-destructive/40 bg-transparent text-[var(--tone-danger-fg)] hover:bg-destructive/10"
             @click="openAndLoad"
           > {{ t('Повторить') }} </Button>
-        </div>
-      </div>
+        </template>
+      </Banner>
 
       <!-- вкладки -->
       <Tabs v-else v-model="activeTab" class="flex min-h-0 w-full flex-1 flex-col px-6">

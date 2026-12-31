@@ -70,24 +70,24 @@ describe('mailingFingerprint и isRepeatedText — рассылка одного
 });
 
 /**
- * Новая волна рекламы (23.11.2026): «ВебПроверка» сменила домен на wp-link1.ru,
+ * Новая волна рекламы (23.11.2026): рекламная рассылка сменила домен на promo.example,
  * пишет с нового поддомена и с новым текстом каждый раз. Тексты — по письмам из
  * очереди обращений, сайт обезличен. На 444 письмах ящика поддержки за 180 дней
  * эти признаки не задели ни одного письма клиента.
  */
-const WP_LINK = {
+const PROMO_AD = {
   seo: 'Здравствуйте!Я отправлял вам недавно коммерческое предложение по продвижению вашего сайта clinic-example.ru. '
     + 'Вы просили напомнить, чтобы вернуться к рассмотрению.',
   package: 'Здравствуйте!Для SEO-продвижения clinic-example.ru есть готовое решение — пакет «ВСЁ ВКЛЮЧЕНО!».',
   reputation: 'Здравствуйте!Дайте, пожалуйста, обратную связь. Репутация сайта в поиске — это то, что либо помогает продавать.',
-  footer: 'Менеджер по работе с партнерами Онлайн-справочник https://wp-link.ru/addsite[Отписаться от коммерческого предложения]',
+  footer: 'Менеджер по работе с партнерами Онлайн-справочник https://promo.example/addsite[Отписаться от коммерческого предложения]',
 };
 
 describe('isAdvertisingText — новые обороты рекламы', () => {
   it('продвижение и репутация сайта — реклама', () => {
-    expect(isAdvertisingText(WP_LINK.seo)).toBe(true);
-    expect(isAdvertisingText(WP_LINK.package)).toBe(true);
-    expect(isAdvertisingText(WP_LINK.reputation)).toBe(true);
+    expect(isAdvertisingText(PROMO_AD.seo)).toBe(true);
+    expect(isAdvertisingText(PROMO_AD.package)).toBe(true);
+    expect(isAdvertisingText(PROMO_AD.reputation)).toBe(true);
   });
 
   it('разработка приложений «на заказ» и обнал — реклама', () => {
@@ -105,7 +105,7 @@ describe('isAdvertisingText — новые обороты рекламы', () =>
 
 describe('hasMassMailFooter — подвал массовой рассылки со ссылкой отписки', () => {
   it('отписка в тексте — как пишут рассыльщики', () => {
-    expect(hasMassMailFooter(WP_LINK.footer, null)).toBe(true);
+    expect(hasMassMailFooter(PROMO_AD.footer, null)).toBe(true);
     expect(hasMassMailFooter('Чтобы отписаться от этой рассылки, перейдите по ссылке', null)).toBe(true);
     expect(hasMassMailFooter('Если Вы хотите отписаться от всех наших писем, перейдите на страницу настроек', null)).toBe(true);
     expect(hasMassMailFooter('Если вы больше не хотите получать рассылку: Отписаться [https://srm.example/api/unsubscribe]', null)).toBe(true);
@@ -207,7 +207,7 @@ describe('hasMassMailFooter — подвал массовой рассылки �
 
 describe('advertisingReason — почему письмо не обращение', () => {
   it('реклама по тексту и рассылка по подвалу — с понятной причиной', () => {
-    expect(advertisingReason('product.example.com без SEO? Пора заняться', WP_LINK.seo, null)).toBe('реклама по тексту');
+    expect(advertisingReason('product.example.com без SEO? Пора заняться', PROMO_AD.seo, null)).toBe('реклама по тексту');
     expect(advertisingReason('Вебинар', 'Приглашаем на встречу. Чтобы отписаться от этой рассылки, нажмите', null))
       .toBe('рассылка: подвал со ссылкой отписки');
     expect(advertisingReason('Не открывается отчёт', 'Добрый день! Отчёт по койкам пустой.', null)).toBeNull();
@@ -218,7 +218,7 @@ describe('advertisingReason — почему письмо не обращени�
     expect(isForwardSubject('Fwd: счёт')).toBe(true);
     expect(isForwardSubject('Пересл: заявка')).toBe(true);
     expect(isForwardSubject('Re: настройка')).toBe(false);
-    expect(advertisingReason('Fwd: это от вас?', WP_LINK.seo, null)).toBeNull();
+    expect(advertisingReason('Fwd: это от вас?', PROMO_AD.seo, null)).toBeNull();
   });
 
   it('поддельное «Re:» рекламу не прячет', () => {

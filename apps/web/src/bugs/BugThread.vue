@@ -66,7 +66,7 @@ onMounted(load);
 
 <template>
   <section class="flex min-h-0 flex-col gap-2">
-    <h3 class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Переписка') }}<template v-if="comments.length"> · {{ comments.length }}</template>
+    <h3 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Переписка') }}<template v-if="comments.length"> · {{ comments.length }}</template>
     </h3>
 
     <p v-if="loading" class="text-xs text-muted-foreground">{{ t('Загрузка…') }}</p>
@@ -79,7 +79,7 @@ onMounted(load);
           ? 'self-end bg-primary/10'
           : 'self-start bg-muted'"
       >
-        <div class="mb-0.5 flex items-baseline gap-2 text-[11px] text-muted-foreground">
+        <div class="mb-0.5 flex items-baseline gap-2 text-xs text-muted-foreground">
           <span class="font-medium text-foreground">{{ c.authorName }}</span>
           <span>{{ fmtTime(c.createdAt) }}</span>
         </div>

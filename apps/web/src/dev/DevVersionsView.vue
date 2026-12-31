@@ -9,6 +9,7 @@ import type {
   VersionKey,
   VersionStandSlot,
 } from '../api/dev-product-versions';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/sonner';
 import { avatarColor } from './board-avatars';
@@ -216,10 +217,12 @@ const filterPill = 'h-7 max-w-full rounded-full px-2.5 text-[13px] font-normal s
       </div>
     </header>
 
-    <p v-if="error" role="alert" class="flex items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-      <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
-    </p>
+    <Banner v-if="error" tone="danger">
+      {{ error }}
+      <template #actions>
+        <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
+      </template>
+    </Banner>
 
     <p v-if="loading && !data" role="status" class="py-8 text-center text-sm text-muted-foreground">{{ t('Загружаем версии продуктов…') }}</p>
 

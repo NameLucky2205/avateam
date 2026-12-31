@@ -17,6 +17,7 @@ import { confirmAction } from '@/lib/action-help';
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue';
 import { api, type MailRule } from '../../api';
 import { toast } from '@/components/ui/sonner';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
@@ -186,9 +187,7 @@ watch(() => mail.labels.value.map((l) => l.id).join(','), () => { void load(); }
     <div v-if="loading" class="flex items-center gap-2 py-6 text-sm text-muted-foreground">
       <Loader2 class="size-4 animate-spin" /> {{ t('Загрузка…') }} </div>
 
-    <p v-else-if="error" class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-      {{ error }}
-    </p>
+    <Banner v-else-if="error" tone="danger">{{ error }}</Banner>
 
     <template v-else>
       <div class="flex justify-end">
@@ -358,7 +357,7 @@ watch(() => mail.labels.value.map((l) => l.id).join(','), () => { void load(); }
               type="button"
               variant="ghost"
               size="icon-sm"
-              class="shrink-0 text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+              class="shrink-0 text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)]"
               :disabled="busyId === r.id"
               :title="t('Удалить правило для {v0}', { v0: r.pattern })"
               :aria-label="t('Удалить правило для {v0}', { v0: r.pattern })"

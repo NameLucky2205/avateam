@@ -573,4 +573,27 @@ describe('P0/P1 аудит безопасности — целевые регр�
     expect(recordSearchSchema.safeParse({ page: 10000 }).success).toBe(true);
     expect(recordSearchSchema.safeParse({ page: 10001 }).success).toBe(false);
   });
+
+  it('RC security hardening: CSP sandbox на inline-файлах, API_HOST, rate-limiters, JSON export header и dist certs', () => {
+    const extrasSrc = readFileSync(new URL('../routes/record-extras-routes.ts', import.meta.url), 'utf8');
+    expect(extrasSrc).toContain(`res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox")`);
+
+    const bugReportsSrc = readFileSync(new URL('../bug-reports.ts', import.meta.url), 'utf8');
+    expect(bugReportsSrc).toContain(`res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox")`);
+
+    const serverSrc = readFileSync(new URL('../server.ts', import.meta.url), 'utf8');
+    expect(serverSrc).toContain('process.env.API_HOST?.trim()');
+    expect(serverSrc).toContain('server.listen(PORT, HOST, onListen)');
+
+    const skillsSrc = readFileSync(new URL('../mcp/skills-routes.ts', import.meta.url), 'utf8');
+    expect(skillsSrc).toContain('makeLimiter(60_000, 20)');
+
+    const agentsSrc = readFileSync(new URL('../ai/agents.ts', import.meta.url), 'utf8');
+    expect(agentsSrc).toContain('makeLimiter(60_000, 30)');
+    expect(agentsSrc).not.toContain("res.setHeader('content-type', 'application/x-ndjson; charset=utf-8')");
+
+    const buildSrc = readFileSync(new URL('../../scripts/build.mjs', import.meta.url), 'utf8');
+    expect(buildSrc).toContain("copyFileSync(\n  join(certsSrc, 'russian-trusted-root-ca.pem')");
+    expect(buildSrc).not.toContain('cpSync(certsSrc, certsDst');
+  });
 });

@@ -1,4 +1,4 @@
-import { i18n, t } from './i18n/core.js';
+import { i18n } from './i18n/core.js';
 
 /** Типы адресных уведомлений раздела «Разработка» (GitLab #431). */
 export const DEV_NOTIFICATION_TYPES = [
@@ -10,9 +10,3 @@ export const DEV_NOTIFICATION_TYPES = [
 ] as const;
 
 export type DevNotificationType = (typeof DEV_NOTIFICATION_TYPES)[number]['type'];
-
-export const DEV_NOTIFICATION_TYPE_KEYS: readonly DevNotificationType[] = DEV_NOTIFICATION_TYPES.map((item) => item.type);
-
-export function devNotificationLabel(type: DevNotificationType): string {
-  return t(DEV_NOTIFICATION_TYPES.find((item) => item.type === type)!.label);
-}

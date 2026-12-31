@@ -7,10 +7,12 @@ import { computed, ref, watch } from 'vue';
 import { api } from '../api';
 import type { CreateIdeaPayload, DevIdeaItem, DevIdeasListResult } from '../api/dev-ideas';
 import { toast } from '@/components/ui/sonner';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { AlertTriangle, Loader2, Pencil, Plus, Send, Sparkles } from '@/components/icons';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { Loader2, Pencil, Plus, Send, Sparkles } from '@/components/icons';
 import DevTag from './DevTag.vue';
 import PersonAvatar from './PersonAvatar.vue';
 import DevIdeaNewDialog from './DevIdeaNewDialog.vue';
@@ -56,6 +58,7 @@ const showAllComments = ref(false);
 const busyComment = ref(false);
 const votingOptionId = ref<number | null>(null);
 
+const NONE_VALUE = '__none__';
 const decideMode = ref<'accepted' | 'postponed' | 'rejected' | null>(null);
 const decideReason = ref('');
 const decideReleaseBoardId = ref<number | null>(null);
@@ -285,11 +288,12 @@ async function submitDecision(): Promise<void> {
         >{{ chip.label }}</Button>
       </div>
 
-      <p v-if="error" role="alert" class="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-        <AlertTriangle class="size-4 shrink-0" />
-        <span class="min-w-0 flex-1">{{ error }}</span>
-        <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
-      </p>
+      <Banner v-if="error" tone="danger">
+        {{ error }}
+        <template #actions>
+          <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
+        </template>
+      </Banner>
 
       <div v-else-if="loading && !data" class="flex items-center gap-2 py-8 text-sm text-muted-foreground">
         <Loader2 class="size-4 animate-spin" /> {{ t('Загружаем замыслы…') }} </div>
@@ -622,29 +626,37 @@ async function submitDecision(): Promise<void> {
           <template v-if="decideMode === 'accepted'">
             <div v-if="selected?.options.length" class="flex flex-col gap-1">
               <label for="decide-option" class="text-xs font-medium text-muted-foreground">{{ t('Выбранный вариант') }}</label>
-              <select
-                id="decide-option"
-                v-model="decideOptionId"
-                class="h-9 rounded-md border border-control bg-background px-2.5 text-sm text-foreground"
+              <Select
+                :model-value="decideOptionId != null ? String(decideOptionId) : NONE_VALUE"
+                @update:model-value="(v) => { decideOptionId = v === NONE_VALUE || v == null ? null : Number(v); }"
               >
-                <option :value="null">{{ t('Без привязки к варианту') }}</option>
-                <option v-for="o in selected.options" :key="o.id" :value="o.id">
-                  {{ o.label }} · {{ o.title }} {{ t('(за') }} {{ o.votes }})
-                </option>
-              </select>
+                <SelectTrigger id="decide-option" :aria-label="t('Выбранный вариант')">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem :value="NONE_VALUE">{{ t('Без привязки к варианту') }}</SelectItem>
+                  <SelectItem v-for="o in selected.options" :key="o.id" :value="String(o.id)">
+                    {{ o.label }} · {{ o.title }} {{ t('(за') }} {{ o.votes }})
+                  </SelectItem>
+                </SelectContent>
+              </Select>
             </div>
             <div v-if="data?.releases.length" class="flex flex-col gap-1">
               <label for="decide-release" class="text-xs font-medium text-muted-foreground">{{ t('Положить в релиз / веху') }}</label>
-              <select
-                id="decide-release"
-                v-model="decideReleaseBoardId"
-                class="h-9 rounded-md border border-control bg-background px-2.5 text-sm text-foreground"
+              <Select
+                :model-value="decideReleaseBoardId != null ? String(decideReleaseBoardId) : NONE_VALUE"
+                @update:model-value="(v) => { decideReleaseBoardId = v === NONE_VALUE || v == null ? null : Number(v); }"
               >
-                <option :value="null">{{ t('Пока без релиза') }}</option>
-                <option v-for="r in data.releases" :key="r.boardId" :value="r.boardId">
-                  {{ [r.version, r.name].filter(Boolean).join(' · ') }}
-                </option>
-              </select>
+                <SelectTrigger id="decide-release" :aria-label="t('Положить в релиз / веху')">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem :value="NONE_VALUE">{{ t('Пока без релиза') }}</SelectItem>
+                  <SelectItem v-for="r in data.releases" :key="r.boardId" :value="String(r.boardId)">
+                    {{ [r.version, r.name].filter(Boolean).join(' · ') }}
+                  </SelectItem>
+                </SelectContent>
+              </Select>
             </div>
           </template>
           <div class="flex flex-col gap-1">

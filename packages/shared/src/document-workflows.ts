@@ -217,12 +217,6 @@ export const WORKFLOW_TEMPLATE_FIELDS: ReadonlyArray<{ key: string; label: strin
   { key: 'data.payment_terms', label: i18n('условия оплаты из окна сделки') },
 ];
 
-export function getLocalizedWorkflowTemplateFields(locale?: Locale): Array<{ key: string; label: string }> {
-  return WORKFLOW_TEMPLATE_FIELDS.map((item) => ({
-    key: item.key,
-    label: t(item.label, undefined, locale),
-  }));
-}
 export interface WorkflowPatch {
   revision: number;
   stage?: string;

@@ -19,7 +19,6 @@ export interface StatusStep {
   active: boolean;
 }
 
-export const GIT_MR_RULE_EVENTS: readonly GitMrRuleEvent[] = ['draft', 'opened', 'merged'];
 export const MAX_GIT_MR_RULES = 50;
 
 /**

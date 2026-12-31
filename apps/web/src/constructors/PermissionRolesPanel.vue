@@ -3,11 +3,13 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { api, type ObjectTypeLite } from '../api';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { confirmAction } from '@/lib/action-help';
 import { toast } from '@/components/ui/sonner';
 import { permissionRolesApi, type NamedPermissionRole, type NamedPermissionRule, type PermissionAuditItem, type PermissionRoleUser } from './permission-roles-api';
 import { t, intlLocale } from '@/i18n';
 
+const BASE_ROLE = '__base__';
 const roles = ref<NamedPermissionRole[]>([]);
 const users = ref<PermissionRoleUser[]>([]);
 const types = ref<ObjectTypeLite[]>([]);
@@ -70,17 +72,17 @@ async function save(): Promise<void> {
   catch (cause) { toast.error(cause instanceof Error ? cause.message : t('Не удалось сохранить роль')); }
   finally { busy.value = false; }
 }
-async function assign(user: PermissionRoleUser, event: Event): Promise<void> {
-  const select = event.target as HTMLSelectElement;
-  const roleId = select.value ? Number(select.value) : null;
+async function assign(user: PermissionRoleUser, value: unknown): Promise<void> {
+  const roleId = value == null || value === BASE_ROLE || value === '' ? null : Number(value);
+  if (roleId === (user.permissionRoleId ?? null)) return;
   if (!(await confirmAction(t('Изменить роль пользователя «') + user.name + '»?', {
     effect: roleId === null ? t('Дополнительное ограничение снимается; действуют базовые права пользователя.') : t('Доступ ограничится выбранной матрицей в пределах базовых прав пользователя.'),
     scope: t('Только эта учётная запись. Открытые запросы завершатся с прежними правами, следующие используют новые.'),
     undo: t('Выберите прежнюю роль в этом списке.'),
-  }))) { select.value = String(user.permissionRoleId ?? ''); return; }
+  }))) return;
   busy.value = true;
   try { await permissionRolesApi.assign(user.id, roleId); await load(); toast.success(t('Роль назначена')); }
-  catch (cause) { select.value = String(user.permissionRoleId ?? ''); toast.error(cause instanceof Error ? cause.message : t('Не удалось назначить роль')); }
+  catch (cause) { toast.error(cause instanceof Error ? cause.message : t('Не удалось назначить роль')); }
   finally { busy.value = false; }
 }
 onMounted(load);
@@ -99,12 +101,33 @@ onMounted(load);
     <template v-else>
       <div class="flex flex-wrap gap-2">
         <input v-model="newName" :aria-label="t('Название новой роли')" :placeholder="t('Название новой роли')" maxlength="100" class="h-9 min-w-40 flex-1 rounded border bg-background px-2 text-sm" :disabled="busy" />
-        <select v-model="newKind" :aria-label="t('Вид новой роли')" class="h-9 rounded border bg-background px-2 text-sm" :disabled="busy"><option value="custom">{{ t('Сотрудники') }}</option><option value="agent">{{ t('ИИ-агенты') }}</option></select>
+        <Select
+          :model-value="newKind"
+          :disabled="busy"
+          @update:model-value="(v) => { if (v === 'custom' || v === 'agent') newKind = v; }"
+        >
+          <SelectTrigger class="h-9 w-auto min-w-36" :aria-label="t('Вид новой роли')">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="custom">{{ t('Сотрудники') }}</SelectItem>
+            <SelectItem value="agent">{{ t('ИИ-агенты') }}</SelectItem>
+          </SelectContent>
+        </Select>
         <Button type="button" variant="outline" size="sm" :disabled="busy || !newName.trim()" @click="create">{{ t('Создать роль') }}</Button>
       </div>
-      <select v-model="selectedId" :aria-label="t('Настраиваемая роль')" class="h-9 w-full rounded border bg-background px-2 text-sm" :disabled="busy">
-        <option v-for="role in roles" :key="role.id" :value="role.id">{{ role.name }}{{ role.active ? '' : t(' (выключена)') }}</option>
-      </select>
+      <Select
+        :model-value="selectedId != null ? String(selectedId) : undefined"
+        :disabled="busy"
+        @update:model-value="(v) => { if (v != null) selectedId = Number(v); }"
+      >
+        <SelectTrigger class="h-9 w-full" :aria-label="t('Настраиваемая роль')">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem v-for="role in roles" :key="role.id" :value="String(role.id)">{{ role.name }}{{ role.active ? '' : t(' (выключена)') }}</SelectItem>
+        </SelectContent>
+      </Select>
       <template v-if="draft">
         <div class="flex flex-wrap items-center gap-3">
           <input v-model="draft.name" :aria-label="t('Название роли')" maxlength="100" class="h-9 flex-1 rounded border bg-background px-2 text-sm" :disabled="busy" />
@@ -115,18 +138,47 @@ onMounted(load);
           <tbody><tr v-for="rule in draft.rules" :key="rule.objectTypeId" class="border-t">
             <td class="p-2">{{ types.find((type) => type.id === rule.objectTypeId)?.name }}</td>
             <td v-for="action in actions" :key="action.key" class="p-2 text-center"><input v-model="rule[action.key]" type="checkbox" :aria-label="types.find((type) => type.id === rule.objectTypeId)?.name + ' — ' + action.name" :disabled="busy || (action.key !== 'canView' && !rule.canView)" /></td>
-            <td class="p-2"><select v-model="rule.rowScope" :disabled="busy" :aria-label="t('Видимость записей типа ') + rule.objectTypeId" class="rounded border bg-background px-2 py-1"><option value="own">{{ t('Свои') }}</option><option value="team">{{ t('Команды') }}</option><option value="all">{{ t('Все доступные') }}</option></select></td>
+            <td class="p-2">
+              <Select
+                :model-value="rule.rowScope"
+                :disabled="busy"
+                @update:model-value="(v) => { if (v === 'own' || v === 'team' || v === 'all') rule.rowScope = v; }"
+              >
+                <SelectTrigger class="h-8 w-auto min-w-36" :aria-label="t('Видимость записей типа ') + rule.objectTypeId">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="own">{{ t('Свои') }}</SelectItem>
+                  <SelectItem value="team">{{ t('Команды') }}</SelectItem>
+                  <SelectItem value="all">{{ t('Все доступные') }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </td>
           </tr></tbody>
         </table></div>
         <Button type="button" variant="default" size="default" :disabled="busy || !dirty || !draft.name.trim()" @click="save">{{ t('Сохранить роль') }}</Button>
       </template>
       <details class="border-t pt-3"><summary class="cursor-pointer font-medium">{{ t('Назначение ролей пользователям') }}</summary>
-        <div class="mt-3 space-y-2"><label v-for="user in users" :key="user.id" class="flex flex-wrap items-center justify-between gap-2 text-sm">
+        <div class="mt-3 space-y-2"><div v-for="user in users" :key="user.id" class="flex flex-wrap items-center justify-between gap-2 text-sm">
           <span>{{ user.name }} <span class="text-muted-foreground">{{ user.kind === 'agent' ? t('· агент') : '' }} · {{ user.role }}</span></span>
-          <select :value="user.permissionRoleId ?? ''" :disabled="busy || user.role === 'owner'" :aria-label="t('Роль пользователя ') + user.name" class="max-w-full rounded border bg-background px-2 py-1" @change="assign(user, $event)">
-            <option value="">{{ t('Базовые права') }}</option><option v-for="role in roles.filter((role) => (role.active || role.id === user.permissionRoleId) && (role.kind !== 'agent' || user.kind === 'agent'))" :key="role.id" :value="role.id">{{ role.name }}</option>
-          </select>
-        </label></div>
+          <Select
+            :model-value="user.permissionRoleId != null ? String(user.permissionRoleId) : BASE_ROLE"
+            :disabled="busy || user.role === 'owner'"
+            @update:model-value="(v) => assign(user, v)"
+          >
+            <SelectTrigger class="h-8 w-auto min-w-44 max-w-full" :aria-label="t('Роль пользователя ') + user.name">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem :value="BASE_ROLE">{{ t('Базовые права') }}</SelectItem>
+              <SelectItem
+                v-for="role in roles.filter((role) => (role.active || role.id === user.permissionRoleId) && (role.kind !== 'agent' || user.kind === 'agent'))"
+                :key="role.id"
+                :value="String(role.id)"
+              >{{ role.name }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div></div>
       </details>
       <details class="border-t pt-3"><summary class="cursor-pointer font-medium">{{ t('Журнал изменений настроек и прав') }}</summary>
         <p v-if="!audit.length" class="mt-2 text-sm text-muted-foreground">{{ t('Изменений пока нет.') }}</p>

@@ -10,6 +10,7 @@ import { ref, watch } from 'vue';
 import { api } from '../api';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/components/ui/sonner';
 import { recordUrl } from './record-link';
 import { dateTimeInputToIso, toDateTimeInput } from './record-detail';
@@ -77,10 +78,21 @@ async function submit(): Promise<void> {
             class="h-9 rounded-md border border-input bg-transparent px-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-ring"
           />
         </label>
-        <label class="flex flex-col gap-1 text-xs font-medium"> {{ t('Сколько') }} <select v-model.number="minutes" class="h-9 rounded-md border border-input bg-background px-2 text-sm">
-            <option v-for="m in DURATIONS" :key="m" :value="m">{{ m < 60 ? t('{v0} минут', { v0: m }) : t('{v0} ч', { v0: m / 60 }) }}</option>
-          </select>
-        </label>
+        <div class="flex flex-col gap-1 text-xs font-medium">
+          <span>{{ t('Сколько') }}</span>
+          <Select
+            :model-value="String(minutes)"
+            :disabled="saving"
+            @update:model-value="(v) => { if (v != null) minutes = Number(v); }"
+          >
+            <SelectTrigger :aria-label="t('Сколько')">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="m in DURATIONS" :key="m" :value="String(m)">{{ m < 60 ? t('{v0} минут', { v0: m }) : t('{v0} ч', { v0: m / 60 }) }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
         <div class="flex justify-end gap-2 border-t border-border pt-3">
           <Button type="button" variant="outline" :disabled="saving" @click="emit('update:open', false)">{{ t('Отмена') }}</Button>
           <Button type="submit" :disabled="saving || !startInput">{{ saving ? t('Добавляем…') : t('Добавить') }}</Button>

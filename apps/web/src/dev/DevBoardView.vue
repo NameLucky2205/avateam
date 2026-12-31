@@ -25,7 +25,7 @@ import { allowedColumnsForCard, evaluateColumnDrop, FORBIDDEN_TRANSITION_HINT, t
 import { estimatePickerOptions, estimateScaleOf, estimateTooltip, formatEstimate, parseEstimate, type EstimateScale } from './estimate-scale';
 import { taskScopeKey, taskScopeParams } from '../tasks/task-view-scope';
 import { toast } from '@/components/ui/sonner';
-import { AlertTriangle, BookOpen, CalendarRange, ChevronDown, ChevronRight, Loader2, Plus, CalendarClock, RefreshCw, X, Lock, CheckCircle2, Circle, MoreHorizontal, PanelLeft, Search, Pencil, Target } from '@/components/icons';
+import { AlertTriangle, BookOpen, CalendarRange, ChevronDown, ChevronRight, Loader2, Plus, CalendarClock, RefreshCw, X, Lock, CheckCircle2, Circle, MoreHorizontal, PanelLeft, Search, Target } from '@/components/icons';
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent,
   DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuItem,
@@ -56,7 +56,6 @@ import {
 } from '@avateam/shared';
 import DevAddCard from './DevAddCard.vue';
 import DevSprintPanel from './DevSprintPanel.vue';
-import DevVelocity from './DevVelocity.vue';
 import DevSprintClose from './DevSprintClose.vue';
 import { missedHint, missedText } from './sprint-close-plan';
 import DevReleaseCloseDialog from './DevReleaseCloseDialog.vue';
@@ -94,7 +93,7 @@ import {
   crossProjectBlockersOf, formatBlockedBadgeLabel, formatBlockedBadgeTitle,
   formatCrossProjectBlockerLabel, formatCrossProjectBlockerTitle,
   matchesBlockerFilter, matchesCardMetaFilters,
-  boardCardKey, isDoneTarget, openCardCount, severityBadgeClass, DISCIPLINE_BADGE_CLASS, NO_DISCIPLINE,
+  boardCardKey, isDoneTarget, severityBadgeClass, DISCIPLINE_BADGE_CLASS, NO_DISCIPLINE,
   type BlockerFilter,
 } from './board-cards';
 import { closedInOpenColumn, closedStatusBadge, isClosedCard } from './board-closed';
@@ -128,7 +127,7 @@ import {
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
-import { Phone, Users2, Settings, SlidersHorizontal, LayoutGrid, List, ListFilter, Flag, Star, Archive, Check, Bot, Zap, SearchX, GlassIcon } from '@/components/icons';
+import { Phone, Users2, Settings, SlidersHorizontal, LayoutGrid, List, ListFilter, Flag, Zap, SearchX, GlassIcon } from '@/components/icons';
 import { readHash, writeHash, writeHashKeys } from '../records/view-hash';
 import TaskScopePicker from '../tasks/TaskScopePicker.vue';
 import { t, intlLocale, tp } from '@/i18n';

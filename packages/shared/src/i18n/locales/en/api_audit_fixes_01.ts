@@ -228,6 +228,8 @@ export const EN_API_AUDIT_FIXES_01: Record<string, string> = {
     'Result size ({v0} bytes) exceeds the {v1}-byte limit. Filter or aggregate data inside the script before returning.',
   'Превышен лимит ресурсов песочницы: {v0}':
     'Sandbox resource limit exceeded: {v0}',
+  'Слишком много одновременных запусков песочницы (лимит {v0}). Попробуйте позже.':
+    'Too many concurrent sandbox executions (limit {v0}). Please try again later.',
 
   // MCP Code Skills (apps/api/src/mcp/code-skills.ts)
   'Описание не должно превышать {v0} символов':

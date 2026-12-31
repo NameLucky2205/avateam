@@ -439,8 +439,10 @@
   --ds-raw-high-contrast-bg-raised: #ffffff;
   --ds-raw-high-contrast-text-primary: #090b0f;
   --ds-raw-high-contrast-text-secondary: #45484d;
+  --ds-raw-high-contrast-border-subtle: #595d66;
   --ds-raw-high-contrast-border-default: #707379;
   --ds-raw-high-contrast-border-strong: #5f636a;
+  --ds-raw-high-contrast-depth-border-card: #3f434a;
   --ds-raw-high-contrast-accent-solid: #005798;
   --ds-raw-high-contrast-accent-solid-hover: #004982;
   --ds-raw-high-contrast-accent-on-solid: #fcfcfc;
@@ -824,30 +826,11 @@
   --input: var(--border-default);
   --ring: var(--color-focus-ring);
   --sidebar: var(--surface-app);
-  --sidebar-foreground: var(--text-primary);
-  --sidebar-primary: var(--color-accent-solid);
-  --sidebar-primary-foreground: var(--color-accent-on-solid);
-  --sidebar-accent: var(--color-accent-subtle);
-  --sidebar-accent-foreground: var(--color-accent-text);
-  --sidebar-border: var(--border-subtle);
-  --sidebar-ring: var(--color-focus-ring);
   /* --radius-sm/md/lg/xl остаются в @theme и считаются от --radius. */
   --radius: var(--ds-radius-md);
   /* ds-v2:semantic:end */
 
-  /* Единая шкала z-index (синхронна с @avateam/design-kit/tokens.css). */
-  --z-sticky-cell: 10;
-  --z-sticky-head: 20;
-  --z-sticky-corner: 30;
-  --z-header: 40;
-  --z-ambient: 45;
-  --z-drawer: 50;
-  --z-modal: 60;
-  --z-popover: 70;
-  --z-confirm: 80;
-  --z-tooltip: 90;
-  --z-toast: 100;
-  /* Семантические тона --tone-* задаются в @avateam/design-kit/tokens.css (Light, Dark, HC). */
+  /* Единая шкала z-index (--z-*) и семантические тона (--tone-*) задаются в @avateam/design-kit/tokens.css (Light, Dark, HC). */
 }
 
 .dark {
@@ -963,6 +946,7 @@
   :root,
   .dark {
     color-scheme: light;
+    --ds-hc-bg-canvas: var(--ds-raw-high-contrast-bg-canvas);
     --color-bg-canvas: var(--ds-raw-high-contrast-bg-canvas);
     --color-bg-surface: var(--ds-raw-high-contrast-bg-surface);
     --color-bg-raised: var(--ds-raw-high-contrast-bg-raised);
@@ -972,7 +956,7 @@
     --color-text-primary: var(--ds-raw-high-contrast-text-primary);
     --color-text-secondary: var(--ds-raw-high-contrast-text-secondary);
     --color-text-disabled: var(--ds-color-neutral-light-8);
-    --color-border-subtle: var(--ds-color-neutral-light-6);
+    --color-border-subtle: var(--ds-raw-high-contrast-border-subtle);
     --color-border-default: var(--ds-raw-high-contrast-border-default);
     --color-border-strong: var(--ds-raw-high-contrast-border-strong);
     --color-accent-solid: var(--ds-raw-high-contrast-accent-solid);
@@ -1040,7 +1024,7 @@
     --color-depth-raised: var(--ds-color-neutral-light-1);
     --color-depth-overlay: var(--ds-color-neutral-light-1);
     --color-depth-border-work: var(--ds-color-neutral-light-8);
-    --color-depth-border-card: var(--ds-color-neutral-light-8);
+    --color-depth-border-card: var(--ds-raw-high-contrast-depth-border-card);
     --color-depth-border-raised: var(--ds-color-neutral-light-9);
     --color-tint-accent: var(--ds-color-blue-light-2);
     --color-tint-accent-strong: var(--ds-color-blue-light-3);
@@ -1062,12 +1046,17 @@
     --shadow-surface-card: none;
     --shadow-surface-popover: none;
     --shadow-surface-modal: none;
+    /* Сброс наложений hover/pressed к тёмному-на-светлом (перекрывает .dark на <html>). */
+    --state-hover-overlay: oklch(0% 0 0 / 0.06);
+    --state-pressed-overlay: oklch(0% 0 0 / 0.12);
   }
 }
 
 /* Автономный режим высокого контраста (:root.hc), активный без prefers-contrast ОС. */
 :root.hc,
 :root.hc.dark,
+:root[data-contrast="more"],
+:root[data-contrast="more"].dark,
 .hc {
   color-scheme: light;
   --ds-hc-bg-canvas: var(--ds-raw-high-contrast-bg-canvas);
@@ -1080,7 +1069,7 @@
   --color-text-primary: var(--ds-raw-high-contrast-text-primary);
   --color-text-secondary: var(--ds-raw-high-contrast-text-secondary);
   --color-text-disabled: var(--ds-color-neutral-light-8);
-  --color-border-subtle: var(--ds-color-neutral-light-6);
+  --color-border-subtle: var(--ds-raw-high-contrast-border-subtle);
   --color-border-default: var(--ds-raw-high-contrast-border-default);
   --color-border-strong: var(--ds-raw-high-contrast-border-strong);
   --color-accent-solid: var(--ds-raw-high-contrast-accent-solid);
@@ -1148,7 +1137,7 @@
   --color-depth-raised: var(--ds-color-neutral-light-1);
   --color-depth-overlay: var(--ds-color-neutral-light-1);
   --color-depth-border-work: var(--ds-color-neutral-light-8);
-  --color-depth-border-card: var(--ds-color-neutral-light-8);
+  --color-depth-border-card: var(--ds-raw-high-contrast-depth-border-card);
   --color-depth-border-raised: var(--ds-color-neutral-light-9);
   --color-tint-accent: var(--ds-color-blue-light-2);
   --color-tint-accent-strong: var(--ds-color-blue-light-3);
@@ -1169,6 +1158,8 @@
   --shadow-surface-card: none;
   --shadow-surface-popover: none;
   --shadow-surface-modal: none;
+  --state-hover-overlay: oklch(0% 0 0 / 0.06);
+  --state-pressed-overlay: oklch(0% 0 0 / 0.12);
 }
 
 
@@ -1207,6 +1198,8 @@
 }
 :root.hc,
 :root.hc.dark,
+:root[data-contrast="more"],
+:root[data-contrast="more"].dark,
 .hc {
   --color-icon-accent: currentColor;
   --icon-grad-0: currentColor;
@@ -1333,13 +1326,6 @@
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
 
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
@@ -1366,6 +1352,7 @@
 
   /* ДС v3 · шаг 5: цвета состояний контролов. */
   --color-control: var(--control-border);
+  --color-control-border: var(--control-border);
   --color-control-hover: var(--control-border-hover);
   --color-focus: var(--control-focus-ring);
   --color-invalid: var(--control-invalid);

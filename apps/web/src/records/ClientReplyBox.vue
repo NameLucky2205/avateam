@@ -12,6 +12,7 @@ import { currentUser } from '../auth';
 import { Send } from '@/components/icons';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/sonner';
 import { req } from '../http';
@@ -44,7 +45,8 @@ onMounted(loadTemplates);
 watch(() => props.recordId, loadTemplates);
 
 /** Вставить шаблон: в пустое поле — целиком, к набранному — с новой строки. */
-function insertTemplate(id: string): void {
+function insertTemplate(id: unknown): void {
+  if (typeof id !== 'string' || !id) return;
   const tpl = templates.value.find((t) => t.id === id);
   if (!tpl) return;
   const filled = fillReplyTemplate(tpl.text, {
@@ -167,16 +169,19 @@ function onKey(event: KeyboardEvent): void {
   >
     <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
       <div class="text-xs font-medium text-primary">{{ heading }}</div>
-      <select
+      <Select
         v-if="templates.length"
-        class="h-7 rounded-md border border-input bg-background px-2 text-xs"
-        :aria-label="tr('Вставить шаблон ответа')"
+        model-value=""
         :disabled="sending"
-        @change="insertTemplate(($event.target as HTMLSelectElement).value); ($event.target as HTMLSelectElement).value = ''"
+        @update:model-value="insertTemplate"
       >
-        <option value="">{{ tr('Шаблон ответа…') }}</option>
-        <option v-for="t in templates" :key="t.id" :value="t.id">{{ t.title }}</option>
-      </select>
+        <SelectTrigger class="h-7 w-auto min-w-36 text-xs" :aria-label="tr('Вставить шаблон ответа')">
+          <SelectValue :placeholder="tr('Шаблон ответа…')" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem v-for="t in templates" :key="t.id" :value="t.id">{{ t.title }}</SelectItem>
+        </SelectContent>
+      </Select>
       <Button
         v-else-if="templatesError"
         type="button"

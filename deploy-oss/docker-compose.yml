@@ -9,6 +9,7 @@ x-api-build: &api-build
 
 x-api-env: &api-env
   NODE_ENV: production
+  API_HOST: "0.0.0.0"
   API_PORT: "4000"
   FILES_DIR: /data/files
   TRUST_PROXY: ${TRUST_PROXY:-1}

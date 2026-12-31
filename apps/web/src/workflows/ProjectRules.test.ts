@@ -6,15 +6,61 @@ import ProjectRules from './ProjectRules.vue';
 const mocks = vi.hoisted(() => ({ req: vi.fn(), confirm: vi.fn() }));
 vi.mock('../http', () => ({ req: mocks.req }));
 vi.mock('@/lib/action-help', () => ({ confirmAction: mocks.confirm }));
+vi.mock('@/components/ui/select', async () => {
+  const { defineComponent, h: render, inject, provide, computed } = await import('vue');
+  const KEY = Symbol('select');
+  return {
+    Select: defineComponent({
+      props: { modelValue: String, disabled: Boolean },
+      emits: ['update:modelValue'],
+      setup(props, { emit, slots }) {
+        provide(KEY, {
+          value: computed(() => props.modelValue ?? ''),
+          select: (v: string) => emit('update:modelValue', v),
+        });
+        return () => render('div', { 'data-ui-select': '' }, slots.default?.());
+      },
+    }),
+    SelectTrigger: defineComponent({
+      setup(_props, { attrs, slots }) {
+        return () => render('button', { type: 'button', ...attrs }, slots.default?.());
+      },
+    }),
+    SelectValue: defineComponent({
+      props: { placeholder: String },
+      setup(props) {
+        const ctx = inject<{ value: { value: string } }>(KEY);
+        return () => render('span', ctx?.value.value || props.placeholder || '');
+      },
+    }),
+    SelectContent: defineComponent({
+      setup(_props, { slots }) {
+        return () => render('div', { 'data-ui-select-content': '' }, slots.default?.());
+      },
+    }),
+    SelectItem: defineComponent({
+      props: { value: { type: String, required: true }, disabled: Boolean },
+      setup(props, { slots }) {
+        const ctx = inject<{ select: (v: string) => void }>(KEY);
+        return () => render('button', {
+          type: 'button',
+          'data-select-option': props.value,
+          disabled: props.disabled,
+          onClick: () => ctx?.select(props.value),
+        }, slots.default?.());
+      },
+    }),
+  };
+});
 
 let host: HTMLDivElement;
 let app: App;
 const flush = async () => { await nextTick(); await new Promise(resolve => setTimeout(resolve, 0)); await nextTick(); };
 const button = (text: string) => [...host.querySelectorAll('button')].find(item => item.textContent?.trim() === text)!;
 const select = async (control: string, value: string) => {
-  const input = host.querySelector<HTMLSelectElement>(`[data-test="project-rule-${control}"]`)!;
-  input.value = value;
-  input.dispatchEvent(new Event('change'));
+  expect(host.querySelectorAll('select')).toHaveLength(0);
+  const trigger = host.querySelector<HTMLElement>(`[data-test="project-rule-${control}"]`)!;
+  trigger.closest<HTMLElement>('[data-ui-select]')!.querySelector<HTMLButtonElement>(`[data-select-option="${value}"]`)!.click();
   await flush();
 };
 const fill = (selector: string, value: string) => {

@@ -15,9 +15,7 @@ const LEGACY = [
   '--background', '--foreground', '--card', '--card-foreground', '--popover', '--popover-foreground',
   '--primary', '--primary-foreground', '--secondary', '--secondary-foreground', '--muted', '--muted-foreground',
   '--accent', '--accent-foreground', '--destructive', '--destructive-foreground', '--success', '--warning',
-  '--border', '--input', '--ring', '--sidebar', '--sidebar-foreground', '--sidebar-primary',
-  '--sidebar-primary-foreground', '--sidebar-accent', '--sidebar-accent-foreground', '--sidebar-border',
-  '--sidebar-ring', '--radius',
+  '--border', '--input', '--ring', '--sidebar', '--radius',
 ];
 
 function block(src: string, start: string, end: string): string {
@@ -104,12 +102,35 @@ describe('CSS-токены DS v2', () => {
     expect(resolve('--card', [dark, root])).toBe(tokenValue('dark', 'depth-card'));
   });
 
-  it('высокий контраст объявлен один раз и не подменяет шрифты Tailwind', () => {
+  it('высокий контраст объявлен один раз, синхронизирован между prefers-contrast и .hc и не подменяет шрифты Tailwind', () => {
     const canvas = css.match(/--color-bg-canvas:\s*var\(--ds-raw-high-contrast-bg-canvas\)/g);
     expect(canvas).toHaveLength(1);
     expect(css).not.toMatch(/--font-sans:\s*var\(--ds-font-sans\)/);
     expect(css).not.toMatch(/--font-mono:\s*var\(--ds-font-mono\)/);
     expect(initJs).toContain('dark && !hc');
+
+    const mediaHcBlock = block(css, '@media (prefers-contrast: more)', '/* Автономный режим высокого контраста');
+    const classHcBlock = block(css, ':root.hc,', '/* ds-v3:logo:start');
+    for (const [label, b] of [['@media (prefers-contrast: more)', mediaHcBlock], [':root.hc', classHcBlock]] as const) {
+      expect(b, `${label} --ds-hc-bg-canvas`).toContain('--ds-hc-bg-canvas: var(--ds-raw-high-contrast-bg-canvas);');
+      expect(b, `${label} --color-border-subtle`).toContain('--color-border-subtle: var(--ds-raw-high-contrast-border-subtle);');
+      expect(b, `${label} --color-depth-border-card`).toContain('--color-depth-border-card: var(--ds-raw-high-contrast-depth-border-card);');
+      expect(b, `${label} --state-hover-overlay`).toContain('--state-hover-overlay: oklch(0% 0 0 / 0.06);');
+      expect(b, `${label} --state-pressed-overlay`).toContain('--state-pressed-overlay: oklch(0% 0 0 / 0.12);');
+    }
+    expect(resolve('--color-border-subtle', [hc, root])).toBe('#595d66');
+    expect(resolve('--color-depth-border-card', [hc, root])).toBe('#3f434a');
+
+    // Мёртвые --sidebar-* переменные (кроме используемого --sidebar) удалены
+    for (const dead of [
+      '--sidebar-foreground', '--sidebar-primary', '--sidebar-primary-foreground',
+      '--sidebar-accent', '--sidebar-accent-foreground', '--sidebar-border', '--sidebar-ring',
+    ]) {
+      expect(css, dead).not.toContain(`${dead}:`);
+    }
+    expect(css).toContain('--sidebar: var(--surface-app);');
+    expect(css).toContain('--color-sidebar: var(--sidebar);');
+    expect(css).toContain('--color-control-border: var(--control-border);');
   });
 
   it('связывает длительности и кривые движения с переменными CSS', () => {

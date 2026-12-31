@@ -7,7 +7,6 @@ import { accountId, accountTimezone } from '../metamodel.js';
 import { runWithActorPermissions } from '../permission-context.js';
 import { can } from '../permissions.js';
 import { TASK_PROJECT_SQL } from '../project-progress.js';
-import { RECORD_OPEN_SQL } from '../record-open.js';
 import { settleOpenChildren } from '../records-open-children.js';
 import { recordReadScopeSql, setStatusInTransaction, type Viewer } from '../records.js';
 import { BACKLOG_ARCHIVE_KIND } from './backlog.js';
@@ -15,7 +14,7 @@ import { boardColumnsCte, RELEASE_OPEN_SQL } from './backlog-sql.js';
 import { applyBoardPatch, canChangeCardSql } from './boards.js';
 import { assertCanTriageRecord, httpError } from './intake-common.js';
 import {
-  compositionOf, membershipsOf, openMembershipOf, releaseHeads, type ReleaseHead,
+  membershipsOf, openMembershipOf, releaseHeads, type ReleaseHead,
 } from './product-releases.js';
 import { holdProductsOfBoards, productGaps, productsOfProjects } from './products.js';
 import { readScopeForRecords, type ReadScope } from './project-access.js';
@@ -373,58 +372,6 @@ export async function markCarried(db: Db, fromReleaseId: number, toReleaseId: nu
   if (fromReleaseId !== toReleaseId) {
     await incrementReleaseTransferCount(db, acc, recordIds);
   }
-}
-
-/**
- * Веху закрыли, а её подзадача открыта: веха остаётся на закрытой доске, и подзадача осталась бы
- * в выпущенном релизе. Ставим её в следующий отдельной связью. Зовут после переноса карточек.
- */
-export async function carryOrphanSubtasks(db: Db, fromReleaseId: number, toReleaseId: number, actorId: number): Promise<void> {
-  const acc = await accountId();
-  const rest = await compositionOf([{ id: fromReleaseId, closedAt: null }], acc, db);
-  const { rows } = await db.query<{ record_id: string }>(
-    `INSERT INTO dev_release_tasks (account_id, release_id, record_id, added_by)
-     SELECT $1, $2, r.id, $3
-       FROM records r JOIN object_types ot ON ot.id = r.object_type_id AND ot.key = 'task'
-       JOIN records up ON up.id = r.parent_id
-       JOIN record_locations l ON l.record_id = up.id
-       JOIN dev_releases rel ON rel.id = $4 AND rel.board_id = l.board_id
-       LEFT JOIN statuses s ON s.id = r.status_id
-      WHERE r.account_id = $1 AND r.id = ANY($5::bigint[]) AND r.deleted_at IS NULL AND ${RECORD_OPEN_SQL}
-        AND NOT EXISTS (SELECT 1 FROM record_locations own WHERE own.record_id = r.id AND own.board_id = rel.board_id)
-     ON CONFLICT (release_id, record_id) WHERE removed_at IS NULL DO NOTHING
-     RETURNING record_id`, [acc, toReleaseId, actorId, fromReleaseId, rest.map((p) => p.recordId)]);
-  const ids = rows.map((r) => Number(r.record_id));
-  await markCarried(db, fromReleaseId, toReleaseId, ids, actorId);
-  await logReleaseChange(db, ids.map((recordId) => ({ recordId, from: fromReleaseId, to: toReleaseId })), actorId);
-}
-
-/**
- * При закрытии релиза незакрытые задачи других проектов уходят в другой релиз или в
- * бэклог (null). Среди них могут быть невидимые закрывающему: их связи переносим
- * вместе с остальными, а сколько их — наружу не отдаём, поэтому и ответа здесь нет.
- * Сами задачи не меняются. Записи задач уже держит lockReleaseTasks.
- */
-export async function carryLinkedTasks(db: Db, fromReleaseId: number, toReleaseId: number | null, actorId: number): Promise<void> {
-  const acc = await accountId();
-  const { rows } = await db.query<{ record_id: string }>(
-    `UPDATE dev_release_tasks t SET removed_at = now(), removed_by = $3
-      WHERE t.account_id = $1 AND t.release_id = $2 AND t.removed_at IS NULL
-        AND t.record_id IN (
-          SELECT r.id FROM records r LEFT JOIN statuses s ON s.id = r.status_id
-           WHERE r.id IN (SELECT x.record_id FROM dev_release_tasks x WHERE x.release_id = $2 AND x.removed_at IS NULL)
-             AND r.deleted_at IS NULL AND ${RECORD_OPEN_SQL})
-      RETURNING t.record_id`, [acc, fromReleaseId, actorId]);
-  if (!rows.length) return;
-  const ids = rows.map((r) => Number(r.record_id));
-  if (toReleaseId !== null) {
-    await db.query(
-      `INSERT INTO dev_release_tasks (account_id, release_id, record_id, added_by)
-       SELECT $1, $2, x, $3 FROM unnest($4::bigint[]) x
-       ON CONFLICT (release_id, record_id) WHERE removed_at IS NULL DO NOTHING`, [acc, toReleaseId, actorId, ids]);
-    await markCarried(db, fromReleaseId, toReleaseId, ids, actorId);
-  }
-  await logReleaseChange(db, ids.map((recordId) => ({ recordId, from: fromReleaseId, to: toReleaseId })), actorId);
 }
 
 /**

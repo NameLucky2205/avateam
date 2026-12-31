@@ -15,7 +15,6 @@ import {
   type MailConvertResult,
   type MailFolder,
   type MailFolderKey,
-  type MailLabel,
   type MailMessageDetail,
   type MailThread,
   type MailMailbox,

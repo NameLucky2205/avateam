@@ -119,8 +119,3 @@ export async function detachCommit(recordId: number, sha: string): Promise<Commi
   await unlinkCommit(recordId, sha);
   return (await recordGitLinks(recordId)).commits;
 }
-
-/** Как подписать приложенную ссылку: имя пользователя, иначе логин. */
-export async function userLabel(userId: number): Promise<string | null> {
-  return (await actorOf(userId)).label;
-}

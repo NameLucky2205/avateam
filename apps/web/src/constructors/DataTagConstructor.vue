@@ -10,6 +10,7 @@ import {
   type ObjectTypeLite,
 } from '../api';
 import { cn } from '@/lib/utils';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -166,7 +167,7 @@ function appliesToSummary(tag: DataTag): string {
 </script>
 
 <template>
-  <div v-if="error" class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{{ error }}</div>
+  <Banner v-if="error" tone="danger">{{ error }}</Banner>
 
   <div v-else class="grid items-start gap-4 md:grid-cols-[300px_1fr]">
     <!-- список меток -->

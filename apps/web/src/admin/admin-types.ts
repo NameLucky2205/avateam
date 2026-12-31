@@ -125,6 +125,3 @@ export interface UpdateUserBody {
   department?: string;
   agent?: { ownerId?: number | null; host?: string; model?: string };
 }
-
-/** Роль, назначаемая через форму (owner не выдаём из UI). */
-export type AssignableRole = Extract<Role, 'admin' | 'member'>;

@@ -214,9 +214,6 @@ export async function findPartyRaw(inn: string, kpp?: string): Promise<PartyRaw[
   const normalizedKpp = kpp?.trim();
   return suggestionsOf(await ask('findById/party', {query:inn,count:20,...(normalizedKpp ? {kpp:normalizedKpp} : {branch_type:'MAIN'})}));
 }
-export async function suggestPartyRaw(query: string, locationKladr?: string): Promise<PartyRaw[]> {
-  return suggestionsOf(await ask('suggest/party', {query:query.slice(0,300),count:20,branch_type:'MAIN',...(locationKladr ? {locations:[{kladr_id:locationKladr}]} : {})}));
-}
 
 export interface BankDetails {
   /** Наименование для платёжных документов: «ПАО СБЕРБАНК». */

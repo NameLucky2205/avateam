@@ -336,6 +336,7 @@ recordExtrasRouter.get('/files/:key', wrap(async (req, res) => {
   // браузер не передумал и не решил, что перед ним HTML.
   res.setHeader('Content-Type', found.mimeType);
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
   res.setHeader('Content-Disposition',
     `inline; filename*=UTF-8''${encodeURIComponent(found.filename)}`);
   // Доступ к статье может исчезнуть после смены команды или закрытия ветки.

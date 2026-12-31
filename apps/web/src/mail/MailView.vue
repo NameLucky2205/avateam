@@ -16,8 +16,9 @@ import MailComposer from './MailComposer.vue';
 import MailFullDialog from './MailFullDialog.vue';
 import MailRuleApplyDialog from './MailRuleApplyDialog.vue';
 import ConvertMailDialog from './ConvertMailDialog.vue';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { AlertTriangle, Filter } from '@/components/icons';
+import { Filter } from '@/components/icons';
 import MailboxMirrorView from './MailboxMirrorView.vue';
 import { useMailboxMirrors } from './mailbox-mirrors';
 import { useNextSteps } from './use-next-steps';
@@ -345,22 +346,19 @@ onBeforeUnmount(() => {
       >{{ tr('прочитать все') }}</Button>
     </p>
 
-    <div
-      v-if="listError"
-      role="alert"
-      class="mb-3 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
-    >
-      <AlertTriangle class="mt-0.5 size-4 shrink-0" />
-      <span class="flex-1">{{ listError }}</span>
-      <Button
-        type="button"
-        variant="link"
-        size="xs"
-        class="h-auto shrink-0 px-1 py-0 text-sm font-medium text-[var(--tone-danger-fg)] underline underline-offset-2"
-        :disabled="listLoading"
-        @click="mail.loadThreads()"
-      >{{ tr('Повторить загрузку') }}</Button>
-    </div>
+    <Banner v-if="listError" tone="danger" class="mb-3">
+      {{ listError }}
+      <template #actions>
+        <Button
+          type="button"
+          variant="link"
+          size="xs"
+          class="h-auto shrink-0 px-1 py-0 text-sm font-medium text-current underline underline-offset-2"
+          :disabled="listLoading"
+          @click="mail.loadThreads()"
+        >{{ tr('Повторить загрузку') }}</Button>
+      </template>
+    </Banner>
 
     <!-- Две панели делят доступную ширину без горизонтального скролла на 1024–1280px. -->
     <div class="min-h-0 flex-1 overflow-x-hidden">

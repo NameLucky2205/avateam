@@ -6,7 +6,7 @@
 //
 // Прежние адреса того же кода — git_repo_aliases: ссылка, вставленная со
 // старым адресом, узнаётся как ссылка на основной репозиторий.
-import { pool } from '../db.js';
+import { pool, tx } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { decryptSecret, encryptSecret } from '../security/crypto.js';
 import { log } from '../logger.js';
@@ -202,12 +202,6 @@ const PATH_RE = /^[\w.-]+(?:\/[\w.-]+)+$/;
 
 /** Правка настройки репозитория (владелец и администратор — проверка в маршруте). */
 export async function updateRepo(id: number, patch: RepoPatch): Promise<GitRepo> {
-  const cur = await getRepo(id);
-  if (!cur) throw Object.assign(new Error('Репозиторий не найден'), { status: 404 });
-  const baseUrl = patch.baseUrl === undefined ? cur.baseUrl : normalizeBaseUrl(patch.baseUrl);
-  if (!baseUrl) throw badRequest('Адрес сервера — вида https://git.example.ru, без пути');
-  const projectPath = patch.projectPath === undefined ? cur.projectPath : patch.projectPath.trim().replace(/^\/+|\/+$/g, '');
-  if (!PATH_RE.test(projectPath)) throw badRequest('Путь проекта — вида группа/проект');
   if (patch.signingSecret && !/^(whsec_)?[A-Za-z0-9+/=]{16,}$/.test(patch.signingSecret.trim())) {
     throw badRequest('Signing token GitLab начинается с whsec_ — скопируйте его целиком');
   }
@@ -216,24 +210,54 @@ export async function updateRepo(id: number, patch: RepoPatch): Promise<GitRepo>
   const enc = (v: string | null | undefined): string | null =>
     v === undefined ? null : (v ? encryptSecret(v.trim()) : '');
   try {
-    if (patch.isPrimary) {
-      await pool.query('UPDATE git_repos SET is_primary = false WHERE account_id = $1 AND id <> $2 AND is_primary', [acc, id]);
-    }
-    await pool.query(
-      `UPDATE git_repos
-          SET base_url = $3, project_path = $4,
-              default_branch = $5, title = $6, is_primary = $7,
-              signing_secret_enc = COALESCE($8::text, signing_secret_enc),
-              token_secret_enc = COALESCE($9::text, token_secret_enc),
-              updated_at = now()
-        WHERE id = $1 AND account_id = $2`,
-      [id, acc, baseUrl, projectPath,
-        patch.defaultBranch === undefined ? cur.defaultBranch : (patch.defaultBranch?.trim() || null),
-        patch.title === undefined ? cur.title : patch.title.trim().slice(0, 200),
-        patch.isPrimary ?? cur.isPrimary, enc(patch.signingSecret), enc(patch.token)]);
+    return await tx(async (db) => {
+      if (patch.isPrimary) {
+        // Сериализуем смену основного репозитория в рамках аккаунта (#647), чтобы
+        // два параллельных isPrimary: true не сталкивались на uq_git_repos_primary.
+        await db.query(
+          "SELECT pg_advisory_xact_lock(hashtextextended('git_repos_primary:' || $1::text, 0))",
+          [acc],
+        );
+      }
+      const curRow = (await db.query<RepoRow>(
+        `SELECT ${COLS} FROM git_repos WHERE id = $1 AND account_id = $2 FOR UPDATE`,
+        [id, acc],
+      )).rows[0];
+      if (!curRow) throw Object.assign(new Error('Репозиторий не найден'), { status: 404 });
+      const cur = toRepo(curRow);
+      const baseUrl = patch.baseUrl === undefined ? cur.baseUrl : normalizeBaseUrl(patch.baseUrl);
+      if (!baseUrl) throw badRequest('Адрес сервера — вида https://git.example.ru, без пути');
+      const projectPath = patch.projectPath === undefined ? cur.projectPath : patch.projectPath.trim().replace(/^\/+|\/+$/g, '');
+      if (!PATH_RE.test(projectPath)) throw badRequest('Путь проекта — вида группа/проект');
+
+      if (patch.isPrimary) {
+        await db.query('UPDATE git_repos SET is_primary = false WHERE account_id = $1 AND id <> $2 AND is_primary', [acc, id]);
+      }
+      const updated = await db.query<RepoRow>(
+        `UPDATE git_repos
+            SET base_url = $3, project_path = $4,
+                default_branch = $5, title = $6,
+                is_primary = COALESCE($7::boolean, is_primary),
+                signing_secret_enc = COALESCE($8::text, signing_secret_enc),
+                token_secret_enc = COALESCE($9::text, token_secret_enc),
+                updated_at = now()
+          WHERE id = $1 AND account_id = $2
+          RETURNING ${COLS}`,
+        [id, acc, baseUrl, projectPath,
+          patch.defaultBranch === undefined ? cur.defaultBranch : (patch.defaultBranch?.trim() || null),
+          patch.title === undefined ? cur.title : patch.title.trim().slice(0, 200),
+          patch.isPrimary ?? null, enc(patch.signingSecret), enc(patch.token)]);
+      if (!updated.rows[0]) throw Object.assign(new Error('Репозиторий не найден'), { status: 404 });
+      return toRepo(updated.rows[0]);
+    });
   } catch (e) {
-    if ((e as { code?: string }).code === '23505') throw Object.assign(new Error('Такой репозиторий уже есть'), { status: 409 });
+    const pgErr = e as { code?: string; constraint?: string };
+    if (pgErr.code === '23505') {
+      const msg = pgErr.constraint === 'uq_git_repos_primary'
+        ? 'Не удалось сменить основной репозиторий — повторите попытку'
+        : 'Такой репозиторий уже есть';
+      throw Object.assign(new Error(msg), { status: 409 });
+    }
     throw e;
   }
-  return (await getRepo(id))!;
 }

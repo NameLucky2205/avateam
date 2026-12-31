@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { ref } from 'vue';
 import { submitSignupRequest } from './auth';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -96,9 +97,7 @@ async function submit(): Promise<void> {
       <Textarea id="reg-comment" v-model="comment" :rows="2" :placeholder="t('Отдел, должность или задача')" />
     </div>
 
-    <p v-if="error" class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-      {{ error }}
-    </p>
+    <Banner v-if="error" tone="danger">{{ error }}</Banner>
 
     <Button type="submit" class="w-full" :disabled="busy">
       {{ busy ? t('Отправляем…') : t('Отправить заявку') }}

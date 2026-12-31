@@ -144,7 +144,6 @@ describe('цепочка по схеме выкладки проекта', () =>
     environment: 'e', stage: 'test', stageId, repo: 'g/api', sha: 'abc', url: 'u', deployedAt: '2026-12-10T00:00:00Z',
     failedSha: null, failedAt: null, failedLast: false, ...over,
   });
-  const merged = { iid: 1, url: 'm', title: 't', state: 'merged' as const, targetBranch: 'main', repo: 'g/api', at: '2026-12-09T00:00:00Z' };
   const env = (g: RecordGit) => prodPath(g, when).slice(3).map((s) => [s.label, s.value]);
 
   it('проект с тестом: оба этапа видны сразу, непройденные — прочерком', () => {

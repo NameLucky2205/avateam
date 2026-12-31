@@ -41,5 +41,3 @@ export const ruleSchema = z.object({
     ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['labelId'], message: 'Выберите одну полку для правила' });
   }
 });
-
-export type RuleRequest = z.infer<typeof ruleSchema>;

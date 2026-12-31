@@ -15,6 +15,7 @@ import { computed, defineAsyncComponent, ref, watch } from 'vue';
 import { currentUser } from '../auth';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Switch } from '@/components/ui/switch';
 import { toast } from '@/components/ui/sonner';
 import { api, type Board } from '../api';
 import { taskSettingsRequest } from '../tasks/task-settings-api';
@@ -104,18 +105,18 @@ function reset(): void {
 }
 watch([() => props.open, () => props.board?.id], reset, { immediate: true });
 
-function toggleAutoArchive(): void {
+function setAutoArchive(enabled: boolean): void {
   if (loadingRules.value || !staleRulesLoaded.value) return;
-  autoArchiveEnabled.value = !autoArchiveEnabled.value;
-  if (autoArchiveEnabled.value && !validDays(autoArchiveDays.value)) {
+  autoArchiveEnabled.value = enabled;
+  if (enabled && !validDays(autoArchiveDays.value)) {
     autoArchiveDays.value = DEFAULT_ARCHIVE_DAYS;
   }
 }
 
-function toggleAutoCancel(): void {
+function setAutoCancel(enabled: boolean): void {
   if (loadingRules.value || !staleRulesLoaded.value) return;
-  autoCancelEnabled.value = !autoCancelEnabled.value;
-  if (autoCancelEnabled.value && !validDays(autoCancelDays.value)) {
+  autoCancelEnabled.value = enabled;
+  if (enabled && !validDays(autoCancelDays.value)) {
     autoCancelDays.value = DEFAULT_CANCEL_DAYS;
   }
 }
@@ -201,61 +202,41 @@ async function rollback(): Promise<void> {
       </Button>
       <ProjectRules v-if="open && showProject && projectId" :key="projectId" :project-id="projectId" />
       <div v-else class="space-y-3">
-        <Button
-          id="ba-move"
-          type="button"
-          variant="outline"
-          size="default"
-          role="switch"
-          :aria-checked="moveOnStatus"
-          class="flex h-auto w-full items-start justify-start gap-3 whitespace-normal rounded-md border-border bg-transparent px-3 py-2.5 text-left font-normal shadow-none hover:bg-muted motion-safe:active:translate-y-0"
-          @click="moveOnStatus = !moveOnStatus"
-        >
-          <span class="min-w-0 flex-1">
+        <div class="flex items-start justify-between gap-3 rounded-md border border-border px-3 py-2.5 transition-colors hover:bg-muted/50">
+          <label for="ba-move" class="min-w-0 flex-1 cursor-pointer">
             <span class="block text-sm font-medium leading-snug"> {{ t('Переносить карточку в колонку статуса при смене статуса задачи') }} </span>
             <span class="mt-1 block text-xs leading-snug text-muted-foreground"> {{ t('Включено: задачу закрыли или сменили ей статус — карточка сама уедет в колонку с этим статусом, например из «В работе» в «Готово». Выключено: карточка остаётся там, где её положили, даже у закрытой задачи. Перенос карточки руками по-прежнему меняет статус задачи.') }} </span>
-          </span>
-          <span
-            class="relative mt-0.5 h-4 w-7 shrink-0 rounded-full transition-colors"
-            :class="moveOnStatus ? 'bg-primary' : 'bg-muted-foreground/25'"
-            aria-hidden="true"
-          >
-            <span
-              class="absolute top-0.5 size-3 rounded-full bg-white shadow transition-[left,transform] duration-150"
-              :class="moveOnStatus ? 'left-3.5' : 'left-0.5'"
-            ></span>
-          </span>
-        </Button>
+          </label>
+          <Switch
+            id="ba-move"
+            :model-value="moveOnStatus"
+            :aria-label="t('Переносить карточку в колонку статуса при смене статуса задачи')"
+            class="mt-0.5"
+            @update:model-value="(v) => { moveOnStatus = v; }"
+          />
+        </div>
 
         <!-- Авто-архив выполненных карточек (GitLab #159) -->
         <div class="rounded-md border px-3 py-2.5">
-          <Button
-            id="ba-auto-archive"
-            type="button"
-            variant="ghost"
-            size="default"
-            role="switch"
-            :aria-checked="autoArchiveEnabled"
-            :disabled="loadingRules || !staleRulesLoaded"
-            class="flex h-auto w-full items-start justify-start gap-3 whitespace-normal border-0 p-0 text-left font-normal hover:bg-transparent active:bg-transparent motion-safe:active:translate-y-0"
-            data-test="ba-auto-archive-toggle"
-            @click="toggleAutoArchive"
-          >
-            <span class="min-w-0 flex-1">
+          <div class="flex items-start justify-between gap-3">
+            <label
+              for="ba-auto-archive"
+              class="min-w-0 flex-1"
+              :class="loadingRules || !staleRulesLoaded ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'"
+            >
               <span class="block text-sm font-medium leading-snug"> {{ t('Авто-архив выполненных через N дней') }} </span>
               <span class="mt-1 block text-xs leading-snug text-muted-foreground"> {{ t('Выполненные карточки без изменений дольше указанного срока убираются с доски. Сами задачи не удаляются и остаются доступны в списке и поиске.') }} </span>
-            </span>
-            <span
-              class="relative mt-0.5 h-4 w-7 shrink-0 rounded-full transition-colors"
-              :class="autoArchiveEnabled ? 'bg-primary' : 'bg-muted-foreground/25'"
-              aria-hidden="true"
-            >
-              <span
-                class="absolute top-0.5 size-3 rounded-full bg-white shadow transition-all"
-                :class="autoArchiveEnabled ? 'left-3.5' : 'left-0.5'"
-              ></span>
-            </span>
-          </Button>
+            </label>
+            <Switch
+              id="ba-auto-archive"
+              :model-value="autoArchiveEnabled"
+              :aria-label="t('Авто-архив выполненных через N дней')"
+              :disabled="loadingRules || !staleRulesLoaded"
+              class="mt-0.5"
+              data-test="ba-auto-archive-toggle"
+              @update:model-value="setAutoArchive"
+            />
+          </div>
           <div v-if="autoArchiveEnabled" class="mt-2.5 flex items-center gap-2 border-t pt-2.5 text-xs">
             <label for="ba-auto-archive-days" class="text-muted-foreground">{{ t('Убирать через') }}</label>
             <Input
@@ -273,33 +254,25 @@ async function rollback(): Promise<void> {
 
         <!-- Авто-отмена залежавшихся задач (GitLab #159) -->
         <div class="rounded-md border px-3 py-2.5">
-          <Button
-            id="ba-auto-cancel"
-            type="button"
-            variant="ghost"
-            size="default"
-            role="switch"
-            :aria-checked="autoCancelEnabled"
-            :disabled="loadingRules || !staleRulesLoaded"
-            class="flex h-auto w-full items-start justify-start gap-3 whitespace-normal border-0 p-0 text-left font-normal hover:bg-transparent active:bg-transparent motion-safe:active:translate-y-0"
-            data-test="ba-auto-cancel-toggle"
-            @click="toggleAutoCancel"
-          >
-            <span class="min-w-0 flex-1">
+          <div class="flex items-start justify-between gap-3">
+            <label
+              for="ba-auto-cancel"
+              class="min-w-0 flex-1"
+              :class="loadingRules || !staleRulesLoaded ? 'cursor-not-allowed opacity-70' : 'cursor-pointer'"
+            >
               <span class="block text-sm font-medium leading-snug"> {{ t('Авто-отмена без движения через N дней') }} </span>
               <span class="mt-1 block text-xs leading-snug text-muted-foreground"> {{ t('Открытые задачи без обновлений дольше указанного срока автоматически переводятся в статус «Отменена» с системным комментарием.') }} </span>
-            </span>
-            <span
-              class="relative mt-0.5 h-4 w-7 shrink-0 rounded-full transition-colors"
-              :class="autoCancelEnabled ? 'bg-primary' : 'bg-muted-foreground/25'"
-              aria-hidden="true"
-            >
-              <span
-                class="absolute top-0.5 size-3 rounded-full bg-white shadow transition-all"
-                :class="autoCancelEnabled ? 'left-3.5' : 'left-0.5'"
-              ></span>
-            </span>
-          </Button>
+            </label>
+            <Switch
+              id="ba-auto-cancel"
+              :model-value="autoCancelEnabled"
+              :aria-label="t('Авто-отмена без движения через N дней')"
+              :disabled="loadingRules || !staleRulesLoaded"
+              class="mt-0.5"
+              data-test="ba-auto-cancel-toggle"
+              @update:model-value="setAutoCancel"
+            />
+          </div>
           <div v-if="autoCancelEnabled" class="mt-2.5 flex items-center gap-2 border-t pt-2.5 text-xs">
             <label for="ba-auto-cancel-days" class="text-muted-foreground">{{ t('Отменять через') }}</label>
             <Input

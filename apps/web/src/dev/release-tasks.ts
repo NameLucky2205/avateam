@@ -4,7 +4,7 @@ import type { ReleaseCard, ReleaseGoneTask, ReleaseTask, ReleaseTasks } from '..
 import { ddmm, ofPoints, points, pointsText, tasksText } from './backlog-rows';
 import type { DevTone } from './dev-tones';
 import { intakeType } from './intake-rows';
-import { daysText, forecastBest, forecastDay, forecastGap, shortDay } from './release-list';
+import { daysText, forecastBest, forecastDay, forecastGap } from './release-list';
 import { i18n, intlLocale, t as tr, tp } from '@/i18n';
 
 const DAY_MS = 86_400_000;

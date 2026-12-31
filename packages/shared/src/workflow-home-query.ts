@@ -19,8 +19,6 @@ import { citiesOf, type MapCity } from './workflow-home-map.js';
 
 export type { WorkflowHomeData } from './workflow-home-model.js';
 export type WorkflowHomeRow = HomeRow | TodayItem;
-export type WorkflowHomeFilters = Filters;
-export type WorkflowHomeTab = HomeTab;
 
 const text = z.string().max(300);
 const amount = z.string().max(32).refine(value => Number.isFinite(Number(value)) && Number(value) >= 0 && Number(value) <= 1e15);
@@ -80,7 +78,6 @@ export interface WorkflowHomeLinkTargetsPage {
   nextOffset: number | null;
 }
 export type WorkflowHomeQuery = z.infer<typeof workflowHomeQuerySchema>;
-export type WorkflowHomeQueryInput = z.input<typeof workflowHomeQuerySchema>;
 
 export interface WorkflowHomeFacetOption { key: FilterKey; value: string; label: string; count: number; sub?: string }
 export interface WorkflowHomeFacetGroup { id: string; title: string; options: WorkflowHomeFacetOption[] }

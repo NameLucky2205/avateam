@@ -8,6 +8,52 @@ vi.mock('../../http', () => ({ req }));
 vi.mock('../../api', () => ({ api: { users: people } }));
 vi.mock('../../tasks/TaskRecordPicker.vue', () => ({ default: { render: () => null } }));
 vi.mock('@/components/ui/sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('@/components/ui/select', async () => {
+  const { defineComponent, h: render, inject, provide, computed } = await import('vue');
+  const KEY = Symbol('select');
+  return {
+    Select: defineComponent({
+      props: { modelValue: String, disabled: Boolean },
+      emits: ['update:modelValue'],
+      setup(props, { emit, slots }) {
+        provide(KEY, {
+          value: computed(() => props.modelValue ?? ''),
+          select: (v: string) => emit('update:modelValue', v),
+        });
+        return () => render('div', { 'data-ui-select': '' }, slots.default?.());
+      },
+    }),
+    SelectTrigger: defineComponent({
+      setup(_props, { attrs, slots }) {
+        return () => render('button', { type: 'button', ...attrs }, slots.default?.());
+      },
+    }),
+    SelectValue: defineComponent({
+      props: { placeholder: String },
+      setup(props) {
+        const ctx = inject<{ value: { value: string } }>(KEY);
+        return () => render('span', ctx?.value.value || props.placeholder || '');
+      },
+    }),
+    SelectContent: defineComponent({
+      setup(_props, { slots }) {
+        return () => render('div', { 'data-ui-select-content': '' }, slots.default?.());
+      },
+    }),
+    SelectItem: defineComponent({
+      props: { value: { type: String, required: true }, disabled: Boolean },
+      setup(props, { slots }) {
+        const ctx = inject<{ select: (v: string) => void }>(KEY);
+        return () => render('button', {
+          type: 'button',
+          'data-select-option': props.value,
+          disabled: props.disabled,
+          onClick: () => ctx?.select(props.value),
+        }, slots.default?.());
+      },
+    }),
+  };
+});
 
 const baseRule = { id: 'a', name: 'Поддержка', channel: 'email', enabled: true, clientIds: [], topic: '',
   skill: '', operatorIds: [], keywords: [], responsibleId: null };
@@ -30,13 +76,13 @@ async function mount() {
   await flush();
 }
 
-function select(label: string): HTMLSelectElement {
-  return [...host.querySelectorAll('label')].find((item) => item.textContent?.trim().startsWith(label))!.querySelector('select')!;
+function select(label: string): HTMLElement {
+  expect(host.querySelectorAll('select')).toHaveLength(0);
+  const trigger = host.querySelector<HTMLElement>(`button[aria-label="${label}"]`)!;
+  return trigger.closest<HTMLElement>('[data-ui-select]')!;
 }
 async function choose(label: string, value: string) {
-  const field = select(label);
-  field.value = value;
-  field.dispatchEvent(new Event('change', { bubbles: true }));
+  select(label).querySelector<HTMLButtonElement>(`[data-select-option="${value}"]`)!.click();
   await nextTick();
 }
 async function save() {

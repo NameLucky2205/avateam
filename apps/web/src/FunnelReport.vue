@@ -2,6 +2,7 @@
 import { computed, ref, watch } from 'vue';
 import { api, type Funnel, type FunnelStage, type FunnelSource, type FunnelOwner } from './api';
 import { openStages, outcomeTotals, stageConversions, stageSumLabel } from './reports/funnel-stages';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
@@ -116,7 +117,7 @@ const KPI_VALUE_CLASS: Record<Kpi['tone'], string> = {
 const KPI_ICON_WRAP_CLASS: Record<Kpi['tone'], string> = {
   primary: 'bg-primary/10 text-primary',
   success: 'bg-[var(--success)]/12 text-[var(--success)]',
-  destructive: 'bg-destructive/10 text-destructive',
+  destructive: 'bg-[var(--tone-danger-bg)] text-[var(--tone-danger-fg)]',
   neutral: 'bg-muted text-muted-foreground',
 };
 
@@ -238,9 +239,7 @@ const isEmpty = computed<boolean>(() => {
         <GlassIcon name="refresh" :size="17" :class="{ 'animate-spin': loading }" /> {{ t('Обновить') }} </Button>
     </header>
 
-    <div v-if="error" class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-      {{ error }}
-    </div>
+    <Banner v-if="error" tone="danger">{{ error }}</Banner>
 
     <!-- Пустое состояние -->
     <Card
@@ -261,7 +260,7 @@ const isEmpty = computed<boolean>(() => {
           class="flex flex-col gap-2 p-4 transition-shadow hover:shadow-md"
         >
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{{ k.label }}</span>
+            <span class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ k.label }}</span>
             <span :class="['grid size-7 shrink-0 place-items-center rounded-md', KPI_ICON_WRAP_CLASS[k.tone]]">
               <component :is="k.icon" class="size-4" />
             </span>
@@ -306,7 +305,7 @@ const isEmpty = computed<boolean>(() => {
                 class="flex items-center justify-center"
               >
                 <span
-                  class="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2 py-0.5 text-[11px] font-medium tabular-nums text-muted-foreground"
+                  class="inline-flex items-center gap-1 rounded-full border border-border bg-muted/60 px-2 py-0.5 text-xs font-medium tabular-nums text-muted-foreground"
                   :title="stepTitle(i)"
                 >
                   <TrendingUp class="size-3" :class="(stepConversion(i) ?? 0) >= 50 ? 'text-[var(--success)]' : 'text-muted-foreground'" />
@@ -325,7 +324,7 @@ const isEmpty = computed<boolean>(() => {
                 <Trophy class="size-4.5" />
               </span>
               <div class="min-w-0">
-                <div class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Выиграно') }}</div>
+                <div class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Выиграно') }}</div>
                 <div class="text-base font-bold tabular-nums text-[var(--success)]">{{ stageSumLabel(outcomes.won, money) }}</div>
                 <div v-if="outcomes.won.configured" class="text-xs text-muted-foreground">
                   {{ dealsWord(outcomes.won.count) }}
@@ -333,13 +332,13 @@ const isEmpty = computed<boolean>(() => {
                 </div>
               </div>
             </div>
-            <div class="flex items-center gap-3 rounded-lg bg-destructive/8 px-3 py-2.5">
-              <span class="grid size-9 shrink-0 place-items-center rounded-md bg-destructive/15 text-destructive">
+            <div class="flex items-center gap-3 rounded-lg bg-[var(--tone-danger-bg)] px-3 py-2.5">
+              <span class="grid size-9 shrink-0 place-items-center rounded-md border border-[var(--v5b-destructive-soft-border)] bg-[var(--v5b-destructive-soft-bg)] text-[var(--v5b-destructive-soft-fg)]">
                 <XCircle class="size-4.5" />
               </span>
               <div class="min-w-0">
-                <div class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Проиграно') }}</div>
-                <div class="text-base font-bold tabular-nums text-destructive">{{ stageSumLabel(outcomes.lost, money) }}</div>
+                <div class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Проиграно') }}</div>
+                <div class="text-base font-bold tabular-nums text-[var(--tone-danger-fg)]">{{ stageSumLabel(outcomes.lost, money) }}</div>
                 <div v-if="outcomes.lost.configured" class="text-xs text-muted-foreground">
                   {{ dealsWord(outcomes.lost.count) }}
                   <span v-if="outcomes.lost.percent != null">· {{ pct(outcomes.lost.percent) }} {{ t('закрытых') }}</span>
@@ -389,7 +388,7 @@ const isEmpty = computed<boolean>(() => {
 
             <ul v-if="owners.length" class="space-y-3">
               <li v-for="(o, i) in owners" :key="o.userId ?? ('owner-' + i)" class="flex items-center gap-3">
-                <span class="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-[11px] font-semibold text-primary">
+                <span class="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
                   {{ ownerInitials(o) }}
                 </span>
                 <div class="min-w-0 flex-1">

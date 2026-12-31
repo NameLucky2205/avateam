@@ -517,7 +517,7 @@ function toggleStar(t: MailThread): void {
             <span
               v-if="waitingStep(t)"
               class="max-w-40 shrink-0 truncate rounded-full px-1.5 py-0.5 text-xs font-medium"
-              :class="nextStepOverdue(waitingStep(t)!) ? 'bg-destructive/10 text-destructive' : 'bg-status-warning-bg text-status-warning-fg'"
+              :class="nextStepOverdue(waitingStep(t)!) ? 'bg-status-danger-bg text-status-danger-fg' : 'bg-status-warning-bg text-status-warning-fg'"
               :title="nextStepLabel(waitingStep(t)!)"
               data-test="thread-next-step"
             >{{ tr('ждёт') }}</span>

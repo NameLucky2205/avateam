@@ -16,7 +16,7 @@
 
 import {
   CONTRACT_KINDS, HISTORICAL_STATUS, NO_CARD_STATUS, contractKindOf,
-  type ContractKindDef, type ContractKindKey, type ContractRegisterPage, type ContractRegisterRow, type ContractRegisterStatus,
+  type ContractKindKey, type ContractRegisterPage, type ContractRegisterRow, type ContractRegisterStatus,
   type ContractTemplateRevision,
 } from '@avateam/shared';
 import { pool, tx } from '../db.js';
@@ -156,12 +156,6 @@ export async function writeNumberToCard(recordId: number, number: string, userId
   const current = (await pool.query(`SELECT data->>'number' AS number FROM records WHERE id = $1`, [recordId])).rows[0]?.number;
   if (current === number) return;
   await updateRecord(recordId, { data: { number } }, userId);
-}
-
-/** Вид типового договора у карточки: по записи реестра, иначе null. */
-export async function registeredKindOf(recordId: number): Promise<ContractKindDef | null> {
-  const row = (await pool.query('SELECT kind FROM contract_register WHERE record_id = $1', [recordId])).rows[0];
-  return contractKindOf(row?.kind);
 }
 
 export interface RegisterQuery {

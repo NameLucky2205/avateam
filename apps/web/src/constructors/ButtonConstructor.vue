@@ -354,7 +354,7 @@ async function removeButton(b: ButtonRow): Promise<void> {
       <div class="flex flex-col gap-4">
         <!-- живой предпросмотр -->
         <div class="flex items-center gap-3 rounded-lg border border-border bg-muted/40 px-3 py-2.5">
-          <span class="text-[11px] uppercase tracking-wide text-muted-foreground">{{ t('Предпросмотр') }}</span>
+          <span class="text-xs uppercase tracking-wide text-muted-foreground">{{ t('Предпросмотр') }}</span>
           <span
             class="inline-block whitespace-nowrap rounded-full px-3 py-1 text-xs font-semibold text-white shadow-[inset_0_-1px_0_rgba(0,0,0,0.12)]"
             :style="{ background: form.color }"
@@ -429,7 +429,7 @@ async function removeButton(b: ButtonRow): Promise<void> {
               {{ s.name }}
             </Button>
           </ButtonGroup>
-          <small class="text-[11px] text-muted-foreground">
+          <small class="text-xs text-muted-foreground">
             {{ form.showStatusKeys.length ? t('Кнопка видна только на выбранных статусах') : t('Пусто — кнопка видна на всех статусах') }}
           </small>
         </div>

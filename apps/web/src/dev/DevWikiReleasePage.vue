@@ -6,8 +6,9 @@
 import { computed, ref, watch } from 'vue';
 import { kbApi, type KbSpace, type WikiReleasePageData } from '../api/kb';
 import { toast } from '@/components/ui/sonner';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { AlertTriangle, History, Link2, Loader2, Lock, Pencil } from '@/components/icons';
+import { History, Link2, Loader2, Lock, Pencil } from '@/components/icons';
 import WikiComments from './WikiComments.vue';
 import DevWikiRightRail from './DevWikiRightRail.vue';
 import { shortWikiDate, type WikiHeadingItem } from './wiki-toc';
@@ -117,11 +118,12 @@ function jumpToHeading(h: WikiHeadingItem): void {
       <div v-if="loading && !data" class="flex items-center gap-2 py-8 text-sm text-muted-foreground">
         <Loader2 class="size-4 animate-spin" /> {{ t('Собираем страницу релиза…') }} </div>
 
-      <p v-else-if="error" role="alert" class="flex items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-        <AlertTriangle class="size-4 shrink-0" />
-        <span class="min-w-0 flex-1">{{ error }}</span>
-        <Button size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
-      </p>
+      <Banner v-else-if="error" tone="danger">
+        {{ error }}
+        <template #actions>
+          <Button size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
+        </template>
+      </Banner>
 
       <template v-else-if="data">
         <!-- Хлебные крошки -->

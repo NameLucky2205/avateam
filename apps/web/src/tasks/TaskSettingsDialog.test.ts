@@ -18,6 +18,52 @@ vi.mock('@/components/ui/dialog', async () => {
   const Box = defineComponent({ setup: (_props, { slots }) => () => h('div', slots.default?.()) });
   return { Dialog: Box, DialogContent: Box, DialogHeader: Box, DialogTitle: Box };
 });
+vi.mock('@/components/ui/select', async () => {
+  const { defineComponent, h: render, inject, provide, computed } = await import('vue');
+  const KEY = Symbol('select');
+  return {
+    Select: defineComponent({
+      props: { modelValue: String, disabled: Boolean },
+      emits: ['update:modelValue'],
+      setup(props, { emit, slots }) {
+        provide(KEY, {
+          value: computed(() => props.modelValue ?? ''),
+          select: (v: string) => emit('update:modelValue', v),
+        });
+        return () => render('div', { 'data-ui-select': '', 'data-value': props.modelValue ?? '' }, slots.default?.());
+      },
+    }),
+    SelectTrigger: defineComponent({
+      setup(_props, { attrs, slots }) {
+        return () => render('button', { type: 'button', ...attrs }, slots.default?.());
+      },
+    }),
+    SelectValue: defineComponent({
+      props: { placeholder: String },
+      setup(props) {
+        const ctx = inject<{ value: { value: string } }>(KEY);
+        return () => render('span', ctx?.value.value || props.placeholder || '');
+      },
+    }),
+    SelectContent: defineComponent({
+      setup(_props, { slots }) {
+        return () => render('div', { 'data-ui-select-content': '' }, slots.default?.());
+      },
+    }),
+    SelectItem: defineComponent({
+      props: { value: { type: String, required: true }, disabled: Boolean },
+      setup(props, { slots }) {
+        const ctx = inject<{ select: (v: string) => void }>(KEY);
+        return () => render('button', {
+          type: 'button',
+          'data-select-option': props.value,
+          disabled: props.disabled,
+          onClick: () => ctx?.select(props.value),
+        }, slots.default?.());
+      },
+    }),
+  };
+});
 let app: App | undefined;
 let host: HTMLDivElement | undefined;
 afterEach(() => { app?.unmount(); host?.remove(); });
@@ -68,7 +114,8 @@ describe('редактирование сохранённого шаблона �
     expect(button('Удалить')).toBeUndefined();
     host.querySelector<HTMLButtonElement>('[data-test="project"]')!.click(); await flush();
     button('Настроить копию').click(); await flush();
-    expect(host.querySelector<HTMLSelectElement>('#template-scope')?.selectedIndex).toBe(1);
+    expect(host.querySelectorAll('select')).toHaveLength(0);
+    expect(host.querySelector('#template-scope')?.closest<HTMLElement>('[data-ui-select]')?.dataset.value).toBe('project');
     button('Сохранить шаблон').click(); await flush();
     expect(mocks.request).toHaveBeenCalledWith('templates', 'POST', { name: 'Баг', body, projectId: 40 });
   });

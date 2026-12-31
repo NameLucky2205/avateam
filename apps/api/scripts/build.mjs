@@ -11,7 +11,7 @@
 //    существующие TS-экспорты packages/shared для Vite/Vitest/tsx.
 // 3. Копирует не-TS рантайм-ресурсы (CA-сертификаты .pem).
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -101,7 +101,11 @@ runTsc(
 
 const certsSrc = join(apiDir, 'src', 'channels', 'bots', 'certs');
 const certsDst = join(distDir, 'channels', 'bots', 'certs');
-cpSync(certsSrc, certsDst, { recursive: true });
+mkdirSync(certsDst, { recursive: true });
+copyFileSync(
+  join(certsSrc, 'russian-trusted-root-ca.pem'),
+  join(certsDst, 'russian-trusted-root-ca.pem'),
+);
 
 let rewritten = 0;
 for (const file of walkJsFiles(distDir, sharedOutDir)) {

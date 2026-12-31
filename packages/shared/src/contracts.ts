@@ -76,11 +76,6 @@ export function contractKindLabel(key: ContractKindKey, locale?: Locale): string
   return t(CONTRACT_KINDS[key].label, undefined, locale);
 }
 
-/** Локализованное название шаблона типового договора. */
-export function contractTemplateName(key: ContractKindKey, locale?: Locale): string {
-  return t(CONTRACT_KINDS[key].templateName, undefined, locale);
-}
-
 /** Предупреждение о шаблоне-заглушке — одно для формы, ответа сервера и MCP. */
 export const CONTRACT_STUB_WARNING = i18n(
   'Шаблон этого договора — заглушка: утверждённого текста пока нет. Не отправляйте документ контрагенту, пока шаблон не заменят настоящим.',
@@ -366,10 +361,6 @@ export const NO_CARD_STATUS: ContractRegisterStatus = Object.freeze({
   key: 'no_card',
   name: i18n('Карточка удалена'),
 });
-
-export function contractRegisterStatusName(status: ContractRegisterStatus, locale?: Locale): string {
-  return t(status.name, undefined, locale);
-}
 
 /** Что форма показывает до ввода ИНН. */
 export interface ContractKindInfo {

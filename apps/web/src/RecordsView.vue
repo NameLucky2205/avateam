@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { useVisiblePolling } from './composables/useVisiblePolling';
-import { contactDisplayName } from './records/contact-name';
 import { closeDebtWarning, dateRangeProblem, decimalOrNull, formatReaction, reactionSeconds, requisiteError, type TaskReturnReason } from '@avateam/shared';
 import CounterpartyPicker from './records/CounterpartyPicker.vue';
 import { CLOSE_WITH_DEBT_HELP, confirmAction, RECORD_DELETE_HELP } from '@/lib/action-help';
@@ -30,7 +29,7 @@ function preloadDetail(): void {
   detailPreloaded = true;
   void import('./records/RecordDetailPanel.vue');
 }
-import { api, type BatchOpResult, type BatchResult, type DirectoryValue, type FilterGroup, type ObjectType, type ObjectTypeTransition, type RecordFull, type StatusRow, type TeamRow, type SortItem } from './api';
+import { api, type BatchOpResult, type BatchResult, type DirectoryValue, type FilterGroup, type ObjectType, type ObjectTypeTransition, type RecordFull, type TeamRow, type SortItem } from './api';
 import { currentUser } from './auth';
 import { systemFiltersFor, type FilterConditions } from './filters';
 import { dslContextOf, fetchAllRecords, fetchMoreRecords, recordQuery, SERVER_PAGE_LIMIT, FETCH_ALL_CAP } from './records/server-query';
@@ -76,12 +75,12 @@ import {
 } from './records/composite-fields';
 import PersonPickMenu from './records/PersonPickMenu.vue';
 import RecordRefPicker from './records/RecordRefPicker.vue';
-import { isFieldHidden, shownInCreateForm } from './records/field-visibility';
+import { shownInCreateForm } from './records/field-visibility';
 import { listedStatuses, pickableStatuses } from './records/status-pick';
 import { coerceFieldValue, fieldOptions, numberBoundsError, numberInputAttrs } from './records/record-detail';
 import { innFillHint } from './records/inn-fill-hint';
 import {
-  statusName, statusColor, statusKeyOf, isListedActive, contractTermIssue, contractEndDate, assigneeNames, contractNo,
+  statusName, statusColor, statusKeyOf, isListedActive, contractTermIssue, contractEndDate, assigneeNames,
   bestIdentifier, dueBucket, shortDate, fillRate, DUE_LABELS, dueOrder, COLUMN_MIN_FILL, saleTitle,
   type GroupAxis, type LifePreset, type DueBucket,
 } from './records/list-model';
@@ -843,12 +842,6 @@ async function ensureToolbarRows(): Promise<void> {
   }
 }
 
-function startOfToday(): number {
-  const d = new Date();
-  d.setHours(0, 0, 0, 0);
-  return d.getTime();
-}
-
 // Панель-фильтр слева (системные и сохранённые планировщики) и пресет
 // «жизненности» применяет СЕРВЕР — см. load() и listExtra(): пресет, посчитанный
 // здесь по загруженным 2000 строкам, врал о числе активных (жучок №133). Здесь
@@ -1179,21 +1172,6 @@ function onListScroll(e: Event): void {
   listViewportH.value = el.clientHeight;
   measureRows(el);
 }
-
-// первые 3 поля показываем колонками в списке
-// Колонки полей: показываем только те, где данные реально есть. Колонка из
-// 699 прочерков ничего не сообщает, а место занимает — у импорта из Planfix
-// пустыми оказались номер, вид и сумма договора.
-const listFields = computed(() => {
-  const candidates = (meta.value?.fields ?? []).filter((f) => !isFieldHidden(f)).slice(0, 6);
-  const visible = filteredRows.value;
-  return candidates
-    .filter((f) => fillRate(visible, (r) => (r.data as Record<string, unknown>)[f.key]) >= COLUMN_MIN_FILL)
-    .slice(0, 3);
-});
-
-/** Колонка исполнителей — только если исполнители где-то проставлены. */
-const showAssigneeCol = computed(() => fillRate(filteredRows.value, (r) => assigneeNames(r)) >= COLUMN_MIN_FILL);
 
 // общее число колонок таблицы (для colspan заголовка группы)
 // +1 колонка под чекбокс мульти-выбора, когда доступны bulk-действия.
@@ -1942,12 +1920,6 @@ function itemKey(item: DisplayItem): string {
   if (item.kind === 'fold') return `f:${item.groupKey}`;
   return item.rowKey;
 }
-
-/** Подпись рядом с названием в широком списке: контрагент → проект → исполнитель. */
-function rowSubtitle(row: RecordFull): string | null {
-  return bestIdentifier(row, groupBy.value, numberFieldKey.value);
-}
-const openCount = computed(() => openRows.value.length);
 
 function fmt(row: RecordFull, key: string) {
   const f = meta.value?.fields.find((x) => x.key === key);
@@ -2897,7 +2869,7 @@ function setFormTeam(v: unknown) {
 
   <div
     v-if="error"
-    class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+    class="flex flex-wrap items-center justify-between gap-3 rounded-md border border-[var(--tone-danger-border)] bg-[var(--tone-danger-bg)] px-3 py-2 text-sm text-[var(--tone-danger-fg)]"
     role="alert"
     :title="errorDetail || undefined"
   >
@@ -3000,7 +2972,7 @@ function setFormTeam(v: unknown) {
             class="h-[45px]"
             data-kind="row"
             :data-state="canSelect && isSelected(item.row.id) ? 'selected' : undefined"
-            :class="selectedId === item.row.id ? 'bg-primary/10 hover:bg-primary/10' : contractTermIssue(item.row) === 'expired' ? 'bg-destructive/5' : ''"
+            :class="selectedId === item.row.id ? 'bg-primary/10 hover:bg-primary/10' : contractTermIssue(item.row) === 'expired' ? 'bg-[var(--v5b-destructive-soft-bg)]' : ''"
             @mouseenter="preloadDetail"
           >
             <TableCell v-if="canSelect" class="w-10 border-r border-border/40">

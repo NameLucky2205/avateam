@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { i18n, t, type Locale } from './i18n/core.js';
+import { i18n } from './i18n/core.js';
 
 /**
  * Причины отклонения задачи в «Разборе» (GitLab #381) — один перечень для сервера
@@ -27,19 +27,6 @@ export const rejectReasonKeySchema = z.enum(
 
 export function rejectReasonByKey(key: string | null | undefined): RejectReason | null {
   return REJECT_REASONS.find((r) => r.key === key) ?? null;
-}
-
-/** Локализованная подпись причины отклонения для интерфейса. */
-export function rejectReasonLabel(reasonOrKey: RejectReason | RejectReasonKey, locale?: Locale): string {
-  const reason = typeof reasonOrKey === 'string' ? rejectReasonByKey(reasonOrKey) : reasonOrKey;
-  return reason ? t(reason.label, undefined, locale) : String(reasonOrKey);
-}
-
-/** Локализованная строка причины отклонения с пояснением для показа в UI. */
-export function formatRejectReason(reason: RejectReason, note?: string | null, locale?: Locale): string {
-  const label = t(reason.label, undefined, locale);
-  const trimmed = (note ?? '').trim();
-  return trimmed ? `${label}: ${trimmed}` : label;
 }
 
 /** Причина одной строкой: «Уже сделано: см. выпуск». Так она лежит в базе и в истории задачи. */

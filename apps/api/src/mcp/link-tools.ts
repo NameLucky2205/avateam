@@ -25,7 +25,6 @@ import {
 
 /** Допустимые виды связи в MCP (включая duplicate из смежной ветки). */
 export const MCP_LINK_KINDS = ['rel', 'depends', 'blocks', 'duplicate'] as const;
-export type McpLinkKind = (typeof MCP_LINK_KINDS)[number];
 
 /**
  * Проверить видимость ВСЕХ указанных концов связи (до любых 403, чтобы не создавать

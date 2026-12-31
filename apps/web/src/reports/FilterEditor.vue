@@ -7,6 +7,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
 import { Filter, Plus, X } from '@/components/icons';
 import { t } from '@/i18n';
 
@@ -122,6 +123,10 @@ function isIncomplete(item: ReportFilterItem): boolean {
   return false;
 }
 const logic = computed<ReportFilterLogic>(() => props.modelValue?.logic ?? 'AND');
+const logicOptions = computed<SegmentedOption<ReportFilterLogic>[]>(() => [
+  { value: 'AND', label: t('И') },
+  { value: 'OR', label: t('ИЛИ') },
+]);
 
 // ---- иммутабельная эмиссия: пустой список → undefined ----
 function emitFilter(nextLogic: ReportFilterLogic, nextItems: ReportFilterItem[]): void {
@@ -232,26 +237,19 @@ function arityOf(it: ReportFilterItem): OpOption['arity'] {
     <div class="flex items-center gap-2">
       <Label class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
         <Filter class="mr-1 inline size-3.5 align-[-2px]" />{{ t('Фильтр') }} </Label>
-      <span v-if="items.length" class="rounded bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">
+      <span v-if="items.length" class="rounded bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">
         {{ items.length }}
       </span>
       <div class="flex-1"></div>
       <!-- переключатель логики AND/OR (segmented) -->
-      <div v-if="items.length > 1" class="inline-flex gap-0.5 rounded-lg border border-border bg-surface-subtle p-0.5">
-        <Button
-          v-for="l in (['AND', 'OR'] as const)"
-          :key="l"
-          type="button"
-          variant="ghost"
-          size="xs"
-          :selected="logic === l"
-          :aria-pressed="logic === l"
-          class="h-6 px-2 text-[11px] font-semibold"
-          @click="setLogic(l)"
-        >
-          {{ l === 'AND' ? t('И') : t('ИЛИ') }}
-        </Button>
-      </div>
+      <SegmentedControl
+        v-if="items.length > 1"
+        :model-value="logic"
+        :options="logicOptions"
+        size="xs"
+        :aria-label="t('Фильтр')"
+        @update:model-value="setLogic"
+      />
     </div>
 
     <!-- список условий -->
@@ -263,7 +261,7 @@ function arityOf(it: ReportFilterItem): OpOption['arity'] {
     >
       <!-- Незаполненное условие отчётом не применяется — говорим об этом,
            иначе цифра «не меняется» без объяснений. -->
-      <p v-if="isIncomplete(it)" class="text-[10px] text-status-warning-fg"> {{ t('Условие не заполнено — в отчёте не учитывается') }} </p>
+      <p v-if="isIncomplete(it)" class="text-xs text-status-warning-fg"> {{ t('Условие не заполнено — в отчёте не учитывается') }} </p>
       <div class="flex items-start gap-1.5">
         <div class="min-w-0 flex-1 space-y-1.5">
           <!-- поле -->
@@ -326,7 +324,7 @@ function arityOf(it: ReportFilterItem): OpOption['arity'] {
               />
             </template>
             <!-- none: без значения -->
-            <span v-else class="flex-1 text-[11px] italic text-muted-foreground">{{ t('без значения') }}</span>
+            <span v-else class="flex-1 text-xs italic text-muted-foreground">{{ t('без значения') }}</span>
           </div>
         </div>
 

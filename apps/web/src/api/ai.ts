@@ -3,7 +3,6 @@ import { req } from '../http';
 // ИИ-агенты: настраиваемые ассистенты с базой знаний (RAG) и тест-площадкой.
 export interface AiAgent { id: number; name: string; model: string | null; sourceCount: number; }
 export interface AiSource { id: number; title: string; content: string; }
-export type AiProviderKind = 'mock' | 'openai' | 'anthropic' | 'openai-compatible';
 export interface AiAgentDetail {
   id: number;
   name: string;

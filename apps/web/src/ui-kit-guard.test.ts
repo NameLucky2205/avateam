@@ -44,7 +44,7 @@ function checkModuleRatchet(
   for (const file of files) {
     const parts = relative(srcDir, file).split('/');
     const bucket = parts.length > 1 ? parts[0]! : '_root';
-    const content = readFileSync(file, 'utf8');
+    const content = stripComments(readFileSync(file, 'utf8'));
     const count = (content.match(pattern) ?? []).length;
     if (count > 0) actual[bucket] = (actual[bucket] ?? 0) + count;
   }
@@ -74,59 +74,87 @@ function sliceBetween(src: string, startMarker: string, endMarker: string): stri
 const RAW_BUTTON_CEILING: Readonly<Record<string, number>> = {};
 
 /**
- * Храповик legacy `bg-destructive/(5|10|15|20)` (UI-Kit v2.3 запрещает бледную
- * заливку bg-destructive/5..20 — новые ошибки оформляются через <Banner tone="danger">,
- * <Badge variant="soft-danger">, variant="destructive-soft" или токены --tone-danger-*).
+ * Храповик legacy `bg-destructive/(1..49)` — все экраны переведены на
+ * `<Banner tone="danger">`, `<Badge variant="soft-danger">`, `variant="destructive-soft"`
+ * и токены `--tone-danger-*` / `--v5b-destructive-soft-*`. Потолок = 0.
  */
-const BG_DESTRUCTIVE_SOFT_CEILING: Readonly<Record<string, number>> = {
-  _root: 11,
-  constructors: 4,
-  dev: 29,
-  documents: 3,
+const BG_DESTRUCTIVE_SOFT_CEILING: Readonly<Record<string, number>> = {};
+
+/**
+ * Храповик нативных `<select>` — все экраны переведены на DS `@/components/ui/select`
+ * (или Popover+Checkbox для множественного выбора). Потолок = 0.
+ */
+const RAW_SELECT_CEILING: Readonly<Record<string, number>> = {};
+
+/**
+ * Храповик мелкого текста `< 12px` (`text-[1px]`..`text-[11px]`) — минимальный размер
+ * текста UI-Kit v2.4 — `text-xs` (12px). Потолок = 0.
+ */
+const TINY_TEXT_CEILING: Readonly<Record<string, number>> = {};
+
+/**
+ * Храповик сырой палитры Tailwind (`bg-amber-500`, `text-slate-600` и т. д.) в `.vue` и `.ts`
+ * вне `components/ui/`, `components/icons/`, `ui-kit/`, `holidays/`. Потолок = 0.
+ */
+const RAW_TAILWIND_PALETTE_CEILING: Readonly<Record<string, number>> = {};
+
+/**
+ * Храповик самодельных `role="switch"` вне `components/ui/switch/` — все переключатели
+ * переведены на DS `<Switch>` (`@/components/ui/switch`). Потолок = 0.
+ */
+const RAW_SWITCH_CEILING: Readonly<Record<string, number>> = {};
+
+/**
+ * Разрешённые файлы с неиконочной `<svg>`-графикой (диаграммы, графики, карта, логотип,
+ * сезонное оформление). Любой новый `<svg>` вне этого списка запрещён — используйте `<GlassIcon>`.
+ */
+const RAW_SVG_ALLOWLIST = new Set<string>([
+  'GanttView.vue',
+  'LoginView.vue',
+  'components/brand/AppLogo.vue',
+  'dev/DevCumulativeFlow.vue',
+  'dev/DevSprintPanel.vue',
+  'documents/WorkflowHome.vue',
+  'holidays/HolidayBadge.vue',
+  'holidays/HolidayEffects.vue',
+  'holidays/HolidayLandscape.vue',
+  'holidays/HolidayLoader.vue',
+  'holidays/WinterLights.vue',
+  'records/CompanyGraph.vue',
+  'reports/ReportBuilder.vue',
+  'reports/ReportChart.vue',
+]);
+
+/** Храповик сырых `<textarea>` вне `components/ui/` — новые поля только через `<Textarea>`. */
+const RAW_TEXTAREA_CEILING: Readonly<Record<string, number>> = {
+  admin: 1,
+  calendar: 3,
+  crm: 1,
+  dev: 15,
+  documents: 4,
   finance: 2,
-  mail: 8,
-  overview: 1,
-  records: 5,
-  reports: 2,
-  tasks: 1,
-  'whats-new': 1,
-  workflows: 1,
-};
-
-/**
- * Храповик нативных `<select>` по модулям apps/web/src/.
- * Новые выпадающие списки — только через DS `@/components/ui/select` (или `DevSelect`).
- */
-const RAW_SELECT_CEILING: Readonly<Record<string, number>> = {
-  admin: 3,
-  calendar: 4,
-  constructors: 4,
-  dev: 5,
-  documents: 5,
-  holidays: 1,
+  mail: 2,
+  profile: 1,
   records: 3,
-  settings: 8,
-  tasks: 5,
-  time: 1,
-  workflows: 6,
+  settings: 2,
+  tasks: 1,
 };
 
-/**
- * Храповик мелкого текста `< 12px` (`text-[1px]`..`text-[11px]`) по модулям apps/web/src/.
- * Минимальный размер текста UI-Kit v2.3 — `text-xs` (12px).
- */
-const TINY_TEXT_CEILING: Readonly<Record<string, number>> = {
-  _root: 15,
-  bugs: 2,
-  constructors: 4,
-  dev: 47,
-  finance: 16,
-  help: 60,
-  records: 22,
-  reports: 4,
-  settings: 3,
-  'ui-kit': 3,
-  'whats-new': 3,
+/** Храповик сырых текстовых `<input>` вне `components/ui/` — новые поля только через `<Input>`. */
+const RAW_TEXT_INPUT_CEILING: Readonly<Record<string, number>> = {
+  _root: 4,
+  calendar: 2,
+  constructors: 2,
+  contracts: 3,
+  dev: 56,
+  documents: 23,
+  finance: 12,
+  mail: 22,
+  records: 17,
+  reports: 1,
+  settings: 14,
+  tasks: 2,
+  time: 5,
 };
 
 describe('UI-Kit-First guardrails (docs/agent/ui-kit.md)', () => {
@@ -282,35 +310,35 @@ describe('UI-Kit-First guardrails (docs/agent/ui-kit.md)', () => {
     ).toEqual([]);
   });
 
-  it('не добавляет новые `bg-destructive/(5|10|15|20)` сверх храповика', () => {
+  it('не добавляет новые `bg-destructive/(1..49)` сверх храповика (потолок = 0)', () => {
     const violations = checkModuleRatchet(
-      walkProdCodeFiles(srcDir),
-      /bg-destructive\/(?:5|10|15|20)\b/g,
+      walkProdCodeFiles(srcDir).filter((f) => !relative(srcDir, f).startsWith('components/ui/')),
+      /bg-destructive\/(?:[1-9]|[1-4][0-9])\b/g,
       BG_DESTRUCTIVE_SOFT_CEILING,
-      'bg-destructive/5..20',
+      'bg-destructive/1..49',
     );
     expect(
       violations,
-      'Запрещено добавлять bg-destructive/5..20. Используйте <Banner tone="danger">, <Badge variant="soft-danger">, variant="destructive-soft" или токены --tone-danger-*.',
+      'Запрещено добавлять bg-destructive/1..49. Используйте <Banner tone="danger">, <Badge variant="soft-danger">, variant="destructive-soft" или токены --tone-danger-*.',
     ).toEqual([]);
   });
 
-  it('не добавляет новые нативные `<select>` сверх храповика', () => {
+  it('не добавляет новые нативные `<select>` сверх храповика (потолок = 0)', () => {
     const violations = checkModuleRatchet(
-      walkVueFiles(srcDir),
+      walkVueFiles(srcDir).filter((f) => !relative(srcDir, f).startsWith('components/ui/')),
       /<select\b/g,
       RAW_SELECT_CEILING,
       'нативных <select>',
     );
     expect(
       violations,
-      'Запрещено добавлять нативные <select>. Используйте <Select> из @/components/ui/select (или DevSelect).',
+      'Запрещено добавлять нативные <select>. Используйте <Select> из @/components/ui/select.',
     ).toEqual([]);
   });
 
-  it('не добавляет новый мелкий текст `< 12px` (`text-[1..11px]`) сверх храповика', () => {
+  it('не добавляет новый мелкий текст `< 12px` (`text-[1..11px]`) сверх храповика (потолок = 0)', () => {
     const violations = checkModuleRatchet(
-      walkProdCodeFiles(srcDir),
+      walkProdCodeFiles(srcDir).filter((f) => !relative(srcDir, f).startsWith('components/ui/')),
       /text-\[(?:[1-9]|1[01])px\]/g,
       TINY_TEXT_CEILING,
       'text-[<12px]',
@@ -319,5 +347,96 @@ describe('UI-Kit-First guardrails (docs/agent/ui-kit.md)', () => {
       violations,
       'Запрещено добавлять текст мельче 12px. Используйте минимум text-xs (12px).',
     ).toEqual([]);
+  });
+
+  it('не использует сырую палитру Tailwind вне UI-Kit/сезонного оформления (потолок = 0)', () => {
+    const files = walkProdCodeFiles(srcDir).filter((f) => {
+      const rel = relative(srcDir, f);
+      return !rel.startsWith('components/ui/')
+        && !rel.startsWith('components/icons/')
+        && !rel.startsWith('ui-kit/')
+        && !rel.startsWith('holidays/');
+    });
+    const violations = checkModuleRatchet(
+      files,
+      /\b(?:bg|text|border|ring|from|to|via|divide|fill|stroke)-(?:slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b/g,
+      RAW_TAILWIND_PALETTE_CEILING,
+      'сырых классов палитры Tailwind',
+    );
+    expect(
+      violations,
+      'Запрещены сырые цвета палитры Tailwind (amber-500, slate-600 и т. п.). Используйте семантические токены --tone-* / --status-* / bg-muted / text-muted-foreground.',
+    ).toEqual([]);
+  });
+
+  it('не использует самодельные `role="switch"` вне components/ui/switch/ (потолок = 0)', () => {
+    const files = walkVueFiles(srcDir).filter((f) => !relative(srcDir, f).startsWith('components/ui/switch/'));
+    const violations = checkModuleRatchet(
+      files,
+      /role=["']switch["']/g,
+      RAW_SWITCH_CEILING,
+      'самодельных role="switch"',
+    );
+    expect(
+      violations,
+      'Запрещены самодельные переключатели role="switch". Используйте <Switch> из @/components/ui/switch.',
+    ).toEqual([]);
+  });
+
+  it('не добавляет новые встроенные `<svg>` вне разрешённого списка графиков/логотипа/праздников (иконки — только <GlassIcon>)', () => {
+    const violations: string[] = [];
+    for (const file of walkVueFiles(srcDir)) {
+      const rel = relative(srcDir, file);
+      if (rel.startsWith('components/ui/') || rel.startsWith('components/icons/') || RAW_SVG_ALLOWLIST.has(rel)) {
+        continue;
+      }
+      const cleaned = stripComments(readFileSync(file, 'utf8'));
+      const count = (cleaned.match(/<svg\b/g) ?? []).length;
+      if (count > 0) violations.push(`${rel}: ${count} встроенных <svg>`);
+    }
+    expect(
+      violations,
+      'Запрещены встроенные <svg>-иконки. Используйте <GlassIcon> из @/components/icons (@avateam/design-kit).',
+    ).toEqual([]);
+  });
+
+  it('не содержит правил `font-size: < 12px` в CSS-файлах apps/web/src/', () => {
+    const violations: string[] = [];
+    for (const file of walkFiles(srcDir, ['.css'])) {
+      const rel = relative(srcDir, file);
+      const cleaned = stripComments(readFileSync(file, 'utf8'));
+      const matches = cleaned.match(/font-size\s*:\s*(?:[1-9]|1[01])px\b/g);
+      if (matches?.length) violations.push(`${rel}: ${matches.join(', ')}`);
+    }
+    expect(
+      violations,
+      'Минимальный размер текста UI-Kit v2.4 — 12px (нельзя задавать font-size: 1px..11px в CSS).',
+    ).toEqual([]);
+  });
+
+  it('не добавляет новые сырые `<textarea>` и текстовые `<input>` сверх храповика', () => {
+    const nonUiVue = walkVueFiles(srcDir).filter((f) => !relative(srcDir, f).startsWith('components/ui/'));
+    const textareaViolations = checkModuleRatchet(nonUiVue, /<textarea\b/g, RAW_TEXTAREA_CEILING, 'сырых <textarea>');
+    const inputViolations = checkModuleRatchet(
+      nonUiVue,
+      /<input\b(?![^>]*type=["'](?:checkbox|radio|file|hidden|color|range)["'])/g,
+      RAW_TEXT_INPUT_CEILING,
+      'сырых текстовых <input>',
+    );
+    expect(textareaViolations, 'Новые многострочные поля — только через <Textarea> из @/components/ui/textarea.').toEqual([]);
+    expect(inputViolations, 'Новые текстовые поля — только через <Input> из @/components/ui/input.').toEqual([]);
+  });
+
+  it('поддерживает паритет High Contrast (границы >=3:1, V5-B glass press/selected) и синхронизацию пользовательских акцентов', () => {
+    const indexCss = readFileSync(join(srcDir, 'index.css'), 'utf8');
+    const tokensCss = readFileSync(join(repoRoot, 'packages/design-kit/styles/tokens.css'), 'utf8');
+    const colorSchemeTs = readFileSync(join(srcDir, 'color-scheme.ts'), 'utf8');
+
+    expect(indexCss).toContain('--ds-raw-high-contrast-border-subtle: #595d66;');
+    expect(indexCss).toContain('--ds-raw-high-contrast-depth-border-card: #3f434a;');
+    expect(tokensCss).toContain('--v5b-gi-glass-press: 0.14;');
+    expect(tokensCss).toContain('--v5b-gi-glass-selected: 0.12;');
+    expect(colorSchemeTs).toContain("'--v5b-selected-bg'");
+    expect(colorSchemeTs).toContain("'--v5b-selected-border'");
   });
 });

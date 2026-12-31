@@ -4,7 +4,7 @@ import { i18n } from '@/i18n';
 
 // Цветовая схема: пользователь выбирает фирменный (акцентный) цвет — он применяется
 // к токенам --primary / --primary-foreground / --ring / --color-focus-ring /
-// --sidebar-primary / --sidebar-primary-foreground / --sidebar-ring.
+// --color-accent-* и --v5b-selected-bg / --v5b-selected-border.
 // У каждого пресета отдельные токены для светлой и тёмной темы (UX-21, #220):
 // контраст текста на кнопке ≥ 4.5:1 и кольца фокуса к фону/карточке ≥ 3.0:1 в
 // обеих темах. При смене темы syncDocumentChrome обновляет переменные на <html>.
@@ -19,9 +19,8 @@ const ACCENT_VARS = [
   '--color-accent-solid-hover',
   '--color-accent-on-solid',
   '--color-accent-text',
-  '--sidebar-primary',
-  '--sidebar-primary-foreground',
-  '--sidebar-ring',
+  '--v5b-selected-bg',
+  '--v5b-selected-border',
 ] as const;
 
 // Пресет «Синий» = акцент DS v2 по умолчанию: semantic.color.light.accent-solid
@@ -383,9 +382,18 @@ function applyAccentForTheme(color: string, dark: boolean, highContrast = false)
   el.style.setProperty('--color-accent-solid-hover', tokens.primaryHover);
   el.style.setProperty('--color-accent-on-solid', tokens.primaryForeground);
   el.style.setProperty('--color-accent-text', tokens.accentText);
-  el.style.setProperty('--sidebar-primary', tokens.primary);
-  el.style.setProperty('--sidebar-primary-foreground', tokens.primaryForeground);
-  el.style.setProperty('--sidebar-ring', tokens.ring);
+  el.style.setProperty(
+    '--v5b-selected-bg',
+    dark
+      ? `color-mix(in oklab, ${tokens.primary} 16%, transparent)`
+      : `color-mix(in oklab, ${tokens.primary} 10%, transparent)`,
+  );
+  el.style.setProperty(
+    '--v5b-selected-border',
+    dark
+      ? `color-mix(in oklab, ${tokens.primary} 42%, transparent)`
+      : `color-mix(in oklab, ${tokens.primary} 34%, transparent)`,
+  );
 }
 
 /** color-scheme, meta theme-color и акцентные токены для текущей темы. */

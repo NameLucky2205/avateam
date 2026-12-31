@@ -116,7 +116,7 @@ describe('#554: перепривязка договора 1С обновляет
         return {
           rows: [{
             id: 10, source_key: SOURCE_KEY, external_id: CONTRACT_EXT_ID, number: 'Д-1',
-            issued_at: '2026-01-01', amount: '5000', record_id: 100, counterparty_id: 50,
+            issued_at: '2026-01-01', amount: '5000', record_id: 100, live_record_id: 100, counterparty_id: 50,
             inn: '7700000016', manual_linked_at: null,
           }],
           rowCount: 1,
@@ -127,17 +127,30 @@ describe('#554: перепривязка договора 1С обновляет
       return { rows: [], rowCount: 0 };
     });
     mocks.txQuery.mockImplementation(async (sql: string) => {
-      if (sql.includes('RETURNING account_id')) return { rows: [{ account_id: 1 }], rowCount: 1 };
+      if (sql.includes('FOR UPDATE OF d')) {
+        return {
+          rows: [{
+            account_id: 1, record_id: 100, has_live_record: true,
+            counterparty_id: 50, inn: '7700000016', manual_linked_at: null,
+          }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('SELECT counterparty_id FROM records')) {
+        return { rows: [{ counterparty_id: 50 }], rowCount: 1 };
+      }
       return { rows: [], rowCount: 1 };
     });
 
     await expect(linkOnecContract(10, 200, viewer)).resolves.toEqual({ recordId: 200 });
 
     const txSqls = mocks.txQuery.mock.calls.map(([sql]) => String(sql));
-    expect(txSqls).toHaveLength(3);
-    expect(txSqls[0]).toContain('SET manual_record_id=$2');
-    expect(txSqls[1]).toContain('UPDATE document_workflow_external_documents i SET record_id=');
-    expect(txSqls[2]).toContain('UPDATE crm_collections c SET record_id=i.record_id');
+    expect(txSqls).toHaveLength(5);
+    expect(txSqls[0]).toContain('FOR UPDATE OF d');
+    expect(txSqls[1]).toContain('SELECT counterparty_id FROM records');
+    expect(txSqls[2]).toContain('SET manual_record_id=$2');
+    expect(txSqls[3]).toContain('UPDATE document_workflow_external_documents i SET record_id=');
+    expect(txSqls[4]).toContain('UPDATE crm_collections c SET record_id=i.record_id');
   });
 
   it('advanceCollection(restore) на карточке Б восстанавливает ранее разошедшийся crm_collections.record_id с карточки А на Б', async () => {

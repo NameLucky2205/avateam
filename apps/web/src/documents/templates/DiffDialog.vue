@@ -72,7 +72,7 @@ const impossibleSummary = computed(() => {
           <p v-else-if="current.words" class="leading-relaxed">
             <template v-for="(w, i) in current.words" :key="i">
               <span v-if="w.op === 'same'">{{ w.text }}</span>
-              <del v-else-if="w.op === 'removed'" class="bg-destructive/15 px-0.5" :title="t('удалено')">
+              <del v-else-if="w.op === 'removed'" class="bg-[var(--v5b-destructive-soft-bg)] text-[var(--v5b-destructive-soft-fg)] px-0.5" :title="t('удалено')">
                 <span class="sr-only">{{ t('удалено:') }} </span>{{ w.text }}</del>
               <ins v-else class="bg-status-success-bg px-0.5 no-underline" :title="t('добавлено')">
                 <span class="sr-only">{{ t('добавлено:') }} </span>{{ w.text }}</ins>

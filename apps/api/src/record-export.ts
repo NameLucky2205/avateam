@@ -121,15 +121,29 @@ export async function exportRecord(id: number, viewer: Viewer): Promise<Exported
   };
 }
 
-/** Имя файла выгрузки: номер задачи и её название, без путей и кавычек. */
+/** Имя файла выгрузки: номер задачи и её название, без путей, кавычек и управляющих символов. */
 export function exportFilename(
   record: { seq?: number | null; id: number; title?: string }, ext: string
 ): string {
-  const title = (record.title ?? '')
+  const cleaned = (record.title ?? '')
+    // Заменяем одинокие суррогаты на U+FFFD (ES2022-совместимый аналог toWellFormed),
+    // чтобы encodeURIComponent в Content-Disposition никогда не падал с URIError (#540).
+    .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD')
+    // Убираем непечатные управляющие символы и BiDi-переопределения (кроме пробельных \t\n\r).
+    .replace(/[\u0000-\u0008\u000E-\u001F\u007F-\u009F\u200E\u200F\u202A-\u202E\u2066-\u2069\u061C]+/g, '')
     .replace(/[\\/:*?"<>|]+/g, ' ')
     .replace(/\s+/g, ' ')
-    .trim()
-    .slice(0, 80);
+    .trim();
+  // Режем по Unicode code points в O(1) по памяти, а не по UTF-16 .slice(0, 80),
+  // чтобы не разорвать суррогатную пару эмодзи на границе 80-го символа (#540).
+  let title = '';
+  let count = 0;
+  for (const ch of cleaned) {
+    if (count >= 80) break;
+    title += ch;
+    count += 1;
+  }
+  title = title.trim();
   return `${record.seq ?? record.id}${title ? ` ${title}` : ''}.${ext}`;
 }
 

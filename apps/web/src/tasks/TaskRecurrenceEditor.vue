@@ -3,6 +3,7 @@ import { ref, watch } from 'vue';
 import { api, type RecordFull } from '../api';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/components/ui/sonner';
 import { t } from '@/i18n';
 const props = defineProps<{ recordId: number; value: unknown; disabled?: boolean }>();
@@ -58,7 +59,25 @@ async function save(): Promise<void> {
 <template>
   <fieldset class="space-y-2" :disabled="disabled || busy">
     <legend class="mb-1 text-sm font-medium">{{ t('Повтор задачи') }}</legend>
-    <label class="block text-xs text-muted-foreground">{{ t('Период') }}<select v-model="freq" class="mt-1 h-9 w-full rounded-md border bg-background px-2 text-sm"><option value="none">{{ t('Не повторять') }}</option><option value="daily">{{ t('Каждый день') }}</option><option value="weekly">{{ t('Каждую неделю') }}</option><option value="monthly">{{ t('Каждый месяц') }}</option><option value="yearly">{{ t('Каждый год') }}</option></select></label>
+    <div class="space-y-1 text-xs text-muted-foreground">
+      <span>{{ t('Период') }}</span>
+      <Select
+        :model-value="freq"
+        :disabled="disabled || busy"
+        @update:model-value="(v) => { if (v != null) freq = String(v); }"
+      >
+        <SelectTrigger class="text-foreground" :aria-label="t('Период')">
+          <SelectValue />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="none">{{ t('Не повторять') }}</SelectItem>
+          <SelectItem value="daily">{{ t('Каждый день') }}</SelectItem>
+          <SelectItem value="weekly">{{ t('Каждую неделю') }}</SelectItem>
+          <SelectItem value="monthly">{{ t('Каждый месяц') }}</SelectItem>
+          <SelectItem value="yearly">{{ t('Каждый год') }}</SelectItem>
+        </SelectContent>
+      </Select>
+    </div>
     <template v-if="freq !== 'none'">
       <label class="block text-xs text-muted-foreground">{{ t('Каждый N-й период') }}<Input v-model.number="interval" type="number" min="1" max="1000" /></label>
       <div v-if="freq === 'weekly'" class="flex flex-wrap gap-1" :aria-label="t('Дни недели')"><Button v-for="day in DAYS" :key="day.id" type="button" variant="outline" size="xs" :selected="weekdays.includes(day.id)" :aria-pressed="weekdays.includes(day.id)" class="h-auto px-2 py-1 text-xs" @click="toggleDay(day.id)">{{ day.name }}</Button></div>

@@ -35,7 +35,7 @@ function statusLabel(status: WorkflowRunStatus): string {
 
 function badgeClass(status: WorkflowRunStatus): string {
   if (status === 'success') return 'bg-status-success-bg text-status-success-fg';
-  if (status === 'failed') return 'bg-destructive/15 text-destructive';
+  if (status === 'failed') return 'bg-status-danger-bg text-status-danger-fg';
   return 'bg-status-warning-bg text-status-warning-fg';
 }
 

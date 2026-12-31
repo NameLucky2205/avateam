@@ -16,6 +16,7 @@ import { isIP } from 'node:net';
 import { Agent, request as httpsRequest } from 'node:https';
 import { request as httpRequest, type IncomingMessage } from 'node:http';
 import { bypassQuery, pool, runWithAccount } from '../../db.js';
+import { sanitizeUploadedAttachmentMime } from '../../files/attachment-mime.js';
 import { putFile } from '../../files/storage.js';
 import { log } from '../../logger.js';
 import { isPublicAddress, parsePublicHttpUrl } from '../../security/outbound-http.js';
@@ -153,14 +154,15 @@ interface QueueRow {
 async function saveOne(row: QueueRow): Promise<void> {
   const got = await downloadFile(await sourceUrl(row.channel, row.botId, row.file), { trustMax: row.channel === 'max' });
   const stored = await putFile(got.data);
-  const name = fileName(row.file, got.mime, row.actionId, row.fileIndex);
+  const safeMime = sanitizeUploadedAttachmentMime(row.file.mime ?? got.mime, got.data);
+  const name = fileName({ ...row.file, mime: safeMime ?? undefined }, safeMime, row.actionId, row.fileIndex);
   const externalId = `${row.actionId}:${row.fileIndex}`;
   const inserted = (await pool.query(
     `INSERT INTO record_attachments (account_id, record_id, filename, mime_type, size_bytes, storage_key, sha256, source, external_id)
      VALUES ($1, $2, $3, $4, $5, $6, $7, 'channel', $8)
      ON CONFLICT (record_id, source, external_id) WHERE external_id IS NOT NULL DO UPDATE SET filename = EXCLUDED.filename
      RETURNING id`,
-    [row.accountId, row.recordId, name, row.file.mime ?? got.mime, stored.size, stored.storageKey, stored.sha256, externalId]
+    [row.accountId, row.recordId, name, safeMime, stored.size, stored.storageKey, stored.sha256, externalId]
   )).rows[0] as { id: number };
   await pool.query(
     `UPDATE channel_file_queue SET status = 'saved', attachment_id = $2, last_error = NULL WHERE id = $1`, [row.id, inserted.id]);

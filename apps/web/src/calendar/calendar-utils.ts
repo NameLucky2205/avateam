@@ -36,11 +36,6 @@ export function weekEnd(date: Date): Date {
   return endOfDay(sunday);
 }
 
-/** Диапазон одних суток (начало/конец) для переданной даты. */
-export function dayRange(date: Date): { from: Date; to: Date } {
-  return { from: startOfDay(date), to: endOfDay(date) };
-}
-
 /** Сдвиг даты на целое число суток (иммутабельно, через timestamp). */
 export function addDays(date: Date, days: number): Date {
   return new Date(date.getTime() + days * MS_PER_DAY);
@@ -96,49 +91,6 @@ export interface DayGroup {
   readonly label: string;
   readonly isToday: boolean;
   readonly events: readonly CalendarEvent[];
-}
-
-/** Безопасный парс ISO-времени начала в timestamp; невалидное → +∞ (в конец). */
-function startTimestamp(event: CalendarEvent): number {
-  const t = new Date(event.startAt).getTime();
-  return Number.isNaN(t) ? Number.POSITIVE_INFINITY : t;
-}
-
-/**
- * Группировка событий по дню начала. Дни и события внутри дня отсортированы по
- * времени начала (allDay-события идут первыми внутри дня). Иммутабельно: на вход
- * массив не мутируется.
- */
-export function groupEventsByDay(events: readonly CalendarEvent[]): DayGroup[] {
-  const buckets = new Map<string, CalendarEvent[]>();
-  for (const event of events) {
-    const start = new Date(event.startAt);
-    if (Number.isNaN(start.getTime())) continue;
-    const key = dayKey(start);
-    const bucket = buckets.get(key);
-    if (bucket) bucket.push(event);
-    else buckets.set(key, [event]);
-  }
-
-  const groups: DayGroup[] = [];
-  for (const [key, bucket] of buckets) {
-    const sorted = [...bucket].sort((a, b) => {
-      if (a.allDay !== b.allDay) return a.allDay ? -1 : 1;
-      return startTimestamp(a) - startTimestamp(b);
-    });
-    const first = sorted[0];
-    if (!first) continue;
-    const date = startOfDay(new Date(first.startAt));
-    groups.push({
-      key,
-      date,
-      label: formatDay(date),
-      isToday: isToday(date),
-      events: sorted,
-    });
-  }
-
-  return groups.sort((a, b) => a.date.getTime() - b.date.getTime());
 }
 
 /** Метаданные провайдера внешнего календаря (подпись, значок ДС, цвет). */

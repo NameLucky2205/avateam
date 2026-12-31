@@ -5,7 +5,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { Loader2, MonitorSmartphone } from '@/components/icons';
 import { Banner } from '@/components/ui/banner';
-import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
 import {
   browserNotifyEnabled, browserNotifyPermission, disableBrowserNotify, enableBrowserNotify,
   refreshBrowserPermission,
@@ -57,23 +57,13 @@ onBeforeUnmount(() => window.removeEventListener('focus', onFocus));
           <span class="mt-0.5 block text-xs leading-snug text-muted-foreground"> {{ t('Разрешите показ выбранных выше событий на этом устройстве. Вкладка Team ERP должна оставаться открытой, в том числе в фоне.') }} </span>
         </span>
       </span>
-      <Button
-        type="button"
-        variant="ghost"
-        size="xs"
-        role="switch"
-        :aria-checked="isOn"
+      <Switch
+        :model-value="isOn"
         :aria-label="t('Уведомления в браузере')"
         :disabled="busy || isUnsupported"
-        class="relative mt-0.5 h-6 w-11 shrink-0 justify-start gap-0 rounded-full border-0 p-0 motion-safe:active:translate-y-0 disabled:pointer-events-auto disabled:cursor-not-allowed disabled:opacity-50"
-        :class="isOn ? 'bg-primary hover:bg-primary-hover active:bg-primary-hover' : 'bg-muted-foreground/30 hover:bg-muted-foreground/40 active:bg-muted-foreground/45'"
-        @click="toggle"
-      >
-        <span
-          class="inline-block size-5 transform rounded-full bg-background shadow-sm transition-transform"
-          :class="isOn ? 'translate-x-[22px]' : 'translate-x-0.5'"
-        ></span>
-      </Button>
+        class="mt-0.5"
+        @update:model-value="toggle"
+      />
     </div>
 
     <p v-if="busy" class="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">

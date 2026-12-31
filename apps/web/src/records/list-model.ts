@@ -27,12 +27,6 @@ export type GroupAxis = 'none' | 'project' | 'status' | 'due' | 'assignee' | 'te
 /** Пресет «жизненности»: что показывать по умолчанию. */
 export type LifePreset = 'open' | 'all' | 'archive';
 
-/** Высоты элементов списка (виртуализация считает смещения по ним). */
-export const LIST_METRICS = {
-  wide: { header: 30, row: 45, fold: 28 },
-  rail: { header: 26, row: 56, fold: 26 },
-} as const;
-
 /** Колонку не показываем, если поле заполнено меньше чем у 10% видимых строк. */
 export const COLUMN_MIN_FILL = 0.1;
 

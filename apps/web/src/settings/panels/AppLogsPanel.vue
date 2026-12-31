@@ -6,6 +6,7 @@ import { onMounted, ref, watch } from 'vue';
 import { req } from '../../http';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Loader2, RotateCcw, ChevronRight, ChevronDown } from '@/components/icons';
 import {
   EMPTY_FILTERS, LEVEL_OPTIONS, buildLogsQuery, formatLogTime, hasDetails, levelView,
@@ -15,6 +16,7 @@ import { t } from '@/i18n';
 
 const PAGE = 100;
 const SEARCH_DEBOUNCE_MS = 400;
+const ALL_VALUE = '__all__';
 
 const status = ref<AppLogsStatus | null>(null);
 const modules = ref<string[]>([]);
@@ -129,15 +131,35 @@ const field = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
 
       <!-- Фильтры -->
       <div class="flex flex-wrap items-end gap-2">
-        <label class="flex flex-col gap-1 text-xs text-muted-foreground"> {{ t('Уровень') }} <select v-model="filters.level" :class="field">
-            <option v-for="o in LEVEL_OPTIONS" :key="o.value" :value="o.value">{{ t(o.label) }}</option>
-          </select>
-        </label>
-        <label class="flex flex-col gap-1 text-xs text-muted-foreground"> {{ t('Модуль') }} <select v-model="filters.module" :class="[field, 'max-w-48']">
-            <option value="">{{ t('Все модули') }}</option>
-            <option v-for="m in modules" :key="m" :value="m">{{ m }}</option>
-          </select>
-        </label>
+        <div class="flex flex-col gap-1 text-xs text-muted-foreground">
+          <span>{{ t('Уровень') }}</span>
+          <Select
+            :model-value="filters.level || ALL_VALUE"
+            @update:model-value="(v) => { filters.level = v === ALL_VALUE || v == null ? '' : String(v); }"
+          >
+            <SelectTrigger class="w-auto min-w-44 text-foreground" :aria-label="t('Уровень')">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="o in LEVEL_OPTIONS" :key="o.value || ALL_VALUE" :value="o.value || ALL_VALUE">{{ t(o.label) }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div class="flex flex-col gap-1 text-xs text-muted-foreground">
+          <span>{{ t('Модуль') }}</span>
+          <Select
+            :model-value="filters.module || ALL_VALUE"
+            @update:model-value="(v) => { filters.module = v === ALL_VALUE || v == null ? '' : String(v); }"
+          >
+            <SelectTrigger class="w-auto min-w-36 max-w-48 text-foreground" :aria-label="t('Модуль')">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem :value="ALL_VALUE">{{ t('Все модули') }}</SelectItem>
+              <SelectItem v-for="m in modules" :key="m" :value="m">{{ m }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
         <label class="flex min-w-48 flex-1 flex-col gap-1 text-xs text-muted-foreground"> {{ t('Текст') }} <Input v-model="filters.q" :placeholder="t('Сообщение или текст ошибки')" maxlength="200" />
         </label>
         <label class="flex flex-col gap-1 text-xs text-muted-foreground"> {{ t('С') }} <input v-model="filters.from" type="datetime-local" :class="field">
@@ -161,7 +183,7 @@ const field = 'h-9 rounded-md border border-input bg-background px-2 text-sm';
       <div v-else-if="items.length > 0" class="overflow-x-auto rounded-lg border border-border">
         <div
           class="grid grid-cols-[1rem_10.5rem_6rem_8rem_minmax(16rem,1fr)] items-center gap-x-3 border-b border-border
-                 bg-muted/50 px-3 py-1.5 text-[11px] font-medium uppercase tracking-wide text-muted-foreground"
+                 bg-muted/50 px-3 py-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground"
         >
           <span /><span>{{ t('Когда') }}</span><span>{{ t('Уровень') }}</span><span>{{ t('Модуль') }}</span><span>{{ t('Сообщение') }}</span>
         </div>

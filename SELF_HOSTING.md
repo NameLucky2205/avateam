@@ -35,6 +35,8 @@ Create `.env` from `.env.example` and restrict permissions (`chmod 600 .env`):
 
 ```ini
 NODE_ENV=production
+# For bare-metal installs behind a local reverse proxy, uncomment to bind loopback only (Docker Compose pins 0.0.0.0)
+# API_HOST=127.0.0.1
 API_PORT=4000
 WEB_URL=https://erp.example.com
 
@@ -116,7 +118,7 @@ docker compose -f deploy-oss/docker-compose.yml exec postgres \
 
 ## 5. TLS Reverse Proxy Setup
 
-Bind the AVATEAM HTTP port to `127.0.0.1:4000` (never expose PostgreSQL `5432` or raw HTTP directly to the internet) and terminate TLS with Caddy or Nginx.
+Bind the AVATEAM HTTP port to `127.0.0.1:4000` (set `API_HOST=127.0.0.1` for bare-metal installs behind a local proxy; the Docker image sets `API_HOST=0.0.0.0` inside the container network and exposes only the reverse proxy) — never expose PostgreSQL `5432` or raw HTTP directly to the internet — and terminate TLS with Caddy or Nginx.
 
 ### Option A: Caddy (Automatic HTTPS)
 

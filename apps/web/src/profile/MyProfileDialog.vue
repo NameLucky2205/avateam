@@ -48,20 +48,31 @@ const valid = computed(() => form.name.trim().length > 0 && form.name.trim().len
   && form.phone.trim().length <= 50 && form.jobTitle.trim().length <= 200 && form.department.trim().length <= 200
   && (!emailChanged.value || currentPassword.value.length > 0));
 function payload(): OwnProfilePatch {
-  const next: OwnProfilePatch = {
-    name: form.name.trim(), surname: form.surname.trim(), email: form.email.trim() || null, description: form.description.trim(),
-    phone: form.phone.trim(), jobTitle: form.jobTitle.trim(), department: form.department.trim(),
-  };
-  if (emailChanged.value && currentPassword.value) next.currentPassword = currentPassword.value;
+  const cur = profile.value;
+  const next: OwnProfilePatch = {};
+  if (!cur) return next;
+  const name = form.name.trim();
+  const surname = form.surname.trim();
+  const description = form.description.trim();
+  const phone = form.phone.trim();
+  const jobTitle = form.jobTitle.trim();
+  const department = form.department.trim();
+  if (name !== (cur.name ?? '')) next.name = name;
+  if (surname !== (cur.surname ?? '')) next.surname = surname;
+  if (emailChanged.value) {
+    next.email = form.email.trim() || null;
+    if (currentPassword.value) next.currentPassword = currentPassword.value;
+  }
+  if (description !== (cur.description ?? '')) next.description = description;
+  if (phone !== (cur.phone ?? '')) next.phone = phone;
+  if (jobTitle !== (cur.jobTitle ?? '')) next.jobTitle = jobTitle;
+  if (department !== (cur.department ?? '')) next.department = department;
   if (localeChanged.value) next.locale = normalizedFormLocale.value;
   return next;
 }
 const dirty = computed(() => {
   if (!profile.value) return false;
-  const next = payload();
-  return next.name !== profile.value.name || next.surname !== profile.value.surname || emailChanged.value
-    || next.description !== profile.value.description || next.phone !== profile.value.phone || next.jobTitle !== profile.value.jobTitle
-    || next.department !== profile.value.department || localeChanged.value;
+  return Object.keys(payload()).some((key) => key !== 'currentPassword');
 });
 const canSave = computed(() => !!profile.value && valid.value && dirty.value && !loading.value && !loadError.value && !busy.value && !avatarPending.value);
 watch(form, () => { if (dirty.value) { notice.value = ''; saveError.value = ''; } });

@@ -132,27 +132,6 @@ export async function appendAssistantMessage(
   return appendMessage(chatId, userId, 'assistant', content, actions, references, piiRedactedCount);
 }
 
-/** Найти id сообщения ассистента в разговоре по порядковому индексу ответа (0-based). */
-export async function assistantMessageIdByIndex(
-  chatId: number,
-  userId: number,
-  exchangeIndex: number,
-): Promise<number | undefined> {
-  if (!Number.isSafeInteger(exchangeIndex) || exchangeIndex < 0) return undefined;
-  const acc = await accountId();
-  const { rows } = await pool.query<{ id: number | string }>(
-    `SELECT m.id
-       FROM ai_chat_messages m
-       JOIN ai_chats c ON c.id = m.chat_id AND c.account_id = m.account_id
-      WHERE m.chat_id = $1 AND m.account_id = $2 AND c.user_id = $3 AND m.role = 'assistant'
-      ORDER BY m.id ASC
-      OFFSET $4 LIMIT 1`,
-    [chatId, acc, userId, exchangeIndex],
-  );
-  const raw = rows[0]?.id;
-  return raw != null ? Number(raw) : undefined;
-}
-
 /** Проверить, было ли предложенное действие уже выполнено (внутри разговора владельца). */
 export async function isActionExecuted(
   chatId: number,
@@ -178,8 +157,6 @@ export async function isActionExecuted(
   );
   return rows[0]?.executed === true;
 }
-
-export type ActionClaimStatus = 'claimed' | 'already_executed' | 'in_progress' | 'not_found';
 
 export type ActionClaimResult =
   | { status: 'claimed'; claimId: string; action: ProposedAction }

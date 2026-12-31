@@ -13,48 +13,48 @@ const rule = (p: Partial<MailRule>): MailRule => ({
 
 describe('совпадение правила', () => {
   it('точный адрес', () => {
-    const r = rule({ matchType: 'from_email', pattern: 'portalmarket@mos.ru' });
-    expect(ruleMatches(r, 'portalmarket@mos.ru', 'Уважаемые пользователи!')).toBe(true);
-    expect(ruleMatches(r, 'other@mos.ru', 'тема')).toBe(false);
+    const r = rule({ matchType: 'from_email', pattern: 'portal@mail.example' });
+    expect(ruleMatches(r, 'portal@mail.example', 'Уважаемые пользователи!')).toBe(true);
+    expect(ruleMatches(r, 'other@mail.example', 'тема')).toBe(false);
   });
 
   it('домен ловит и поддомены', () => {
-    const r = rule({ matchType: 'from_domain', pattern: 'mos.ru' });
-    expect(ruleMatches(r, 'portalmarket@mos.ru', 'т')).toBe(true);
-    expect(ruleMatches(r, 'robot@zakupki.mos.ru', 'т')).toBe(true);
-    expect(ruleMatches(r, 'a@nemos.ru', 'т')).toBe(false);
+    const r = rule({ matchType: 'from_domain', pattern: 'mail.example' });
+    expect(ruleMatches(r, 'portal@mail.example', 'т')).toBe(true);
+    expect(ruleMatches(r, 'robot@procurement.mail.example', 'т')).toBe(true);
+    expect(ruleMatches(r, 'a@notmail.example', 'т')).toBe(false);
   });
 
   it('слово в теме', () => {
     const r = rule({ matchType: 'subject', pattern: 'конференц' });
-    expect(ruleMatches(r, 'a@b.ru', 'Приглашение на конференцию')).toBe(true);
-    expect(ruleMatches(r, 'a@b.ru', 'Договор')).toBe(false);
+    expect(ruleMatches(r, 'a@b.example', 'Приглашение на конференцию')).toBe(true);
+    expect(ruleMatches(r, 'a@b.example', 'Договор')).toBe(false);
   });
 
   it('регистр не важен', () => {
-    const r = rule({ matchType: 'from_email', pattern: 'Portal@MOS.ru' });
-    expect(ruleMatches(r, 'portal@mos.ru', 'т')).toBe(true);
+    const r = rule({ matchType: 'from_email', pattern: 'Portal@MAIL.example' });
+    expect(ruleMatches(r, 'portal@mail.example', 'т')).toBe(true);
   });
 
   it('пустой образец ничего не ловит — иначе правило заберёт всю почту', () => {
-    expect(ruleMatches(rule({ pattern: '   ' }), 'a@b.ru', 'т')).toBe(false);
+    expect(ruleMatches(rule({ pattern: '   ' }), 'a@b.example', 'т')).toBe(false);
   });
 });
 
 describe('выбор полки по правилам', () => {
   const rules: MailRule[] = [
     rule({ id: 1, matchType: 'subject', pattern: 'конференц', category: 'newsletter' }),
-    rule({ id: 2, matchType: 'from_domain', pattern: 'mos.ru', category: 'service' }),
-    rule({ id: 3, matchType: 'from_email', pattern: 'panov@mos.ru', category: 'personal' }),
+    rule({ id: 2, matchType: 'from_domain', pattern: 'mail.example', category: 'service' }),
+    rule({ id: 3, matchType: 'from_email', pattern: 'panov@mail.example', category: 'personal' }),
   ];
 
   it('точный адрес важнее домена и темы', () => {
     // Исключение ради одного человека не должно перебиваться общим правилом.
-    expect(categoryByRules(rules, 'panov@mos.ru', 'Приглашение на конференцию')).toBe('personal');
+    expect(categoryByRules(rules, 'panov@mail.example', 'Приглашение на конференцию')).toBe('personal');
   });
 
   it('домен важнее слова в теме', () => {
-    expect(categoryByRules(rules, 'robot@mos.ru', 'Приглашение на конференцию')).toBe('service');
+    expect(categoryByRules(rules, 'robot@mail.example', 'Приглашение на конференцию')).toBe('service');
   });
 
   it('слово в теме срабатывает, когда адресных правил нет', () => {

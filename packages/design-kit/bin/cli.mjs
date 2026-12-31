@@ -13,7 +13,7 @@ const [cmd, targetArg] = process.argv.slice(2);
 function printUsage() {
   console.warn(
     [
-      '@avateam/design-kit CLI (V5-B v2.3)',
+      '@avateam/design-kit CLI (V5-B v2.4)',
       '',
       'Usage:',
       '  npx avateam-design-kit copy-assets <publicDir>',

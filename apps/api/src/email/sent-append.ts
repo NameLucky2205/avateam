@@ -12,12 +12,14 @@
 import { ImapFlow } from 'imapflow';
 import MailComposer from 'nodemailer/lib/mail-composer/index.js';
 import { log } from '../logger.js';
+import { assertPublicHost } from '../security/outbound-http.js';
 import { syncRowById, type ImapSyncRow } from './imap-accounts.js';
 import { detectSentFolder } from './imap-sent.js';
 import { accessTokenFor } from './mail-oauth.js';
 import { toNodemailerMessage, type MailSendOpts } from './provider.js';
 
 const lg = log('mail-sent');
+const IMAP_APPEND_TIMEOUTS = { connectionTimeout: 15_000, greetingTimeout: 15_000, socketTimeout: 60_000 } as const;
 
 /** Письмо целиком (RFC 822) — каким оно ушло, с Bcc: это наша копия. */
 export async function composeSentCopy(opts: MailSendOpts & { messageId: string }): Promise<Buffer> {
@@ -46,7 +48,15 @@ export async function appendToServerSent(
   const auth = row.authType === 'oauth'
     ? { user: row.imapUser, accessToken: await accessTokenFor(row.id) }
     : { user: row.imapUser, pass: row.imapPass };
-  const client = new ImapFlow({ host: row.imapHost, port: row.imapPort, secure: row.useSsl, auth, logger: false });
+  await assertPublicHost(row.imapHost, { allowSyntheticTestDomain: true });
+  const client = new ImapFlow({
+    host: row.imapHost,
+    port: row.imapPort,
+    secure: row.useSsl,
+    auth,
+    ...IMAP_APPEND_TIMEOUTS,
+    logger: false,
+  });
   client.on('error', () => { /* ошибки операций ловит await-цепочка ниже */ });
   await client.connect();
   try {

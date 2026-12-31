@@ -168,7 +168,6 @@ export interface SavedReport {
 // Ключ поля JSONB: только буквы/цифры/подчёркивание — даже несмотря на то, что
 // он уходит в запрос параметром, это защита от мусора/опечаток на входе.
 const FIELD_KEY_RE = /^[a-zA-Z0-9_]+$/;
-const fieldKeySchema = z.string().regex(FIELD_KEY_RE, 'Недопустимый ключ поля');
 
 const dimensionSchema = z.object({
   kind: z.enum(['status', 'assignee', 'object_type', 'field', 'date']),

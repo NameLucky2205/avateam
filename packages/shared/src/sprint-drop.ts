@@ -1,4 +1,4 @@
-import { i18n, t, type Locale } from './i18n/core.js';
+import { i18n } from './i18n/core.js';
 
 /**
  * «Не делаем» при закрытии спринта (GitLab #405) — один перечень для сервера и окна.
@@ -19,9 +19,4 @@ export const CARRY_WARN_FROM = 2;
 
 export function sprintDropReasonByKey(key: unknown): SprintDropReason | null {
   return SPRINT_DROP_REASONS.find((r) => r.key === key) ?? null;
-}
-
-export function sprintDropReasonLabel(reasonOrKey: SprintDropReason | SprintDropReasonKey, locale?: Locale): string {
-  const reason = typeof reasonOrKey === 'string' ? sprintDropReasonByKey(reasonOrKey) : reasonOrKey;
-  return reason ? t(reason.label, undefined, locale) : String(reasonOrKey);
 }

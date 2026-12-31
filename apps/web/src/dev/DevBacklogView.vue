@@ -5,6 +5,7 @@
 import { computed, nextTick, onBeforeUnmount, ref, toRef, watch } from 'vue';
 import type { BacklogItem, BacklogSprint, Board, DevSavedView, DevSavedViewFilters } from '../api';
 import { Badge } from '@/components/ui/badge';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Inbox, Loader2, Plus, RefreshCw, Zap } from '@/components/icons';
@@ -449,10 +450,12 @@ const groupTitle = 'min-w-0 text-xs font-semibold uppercase tracking-wide text-m
         />
       </div>
 
-      <div v-if="error" role="alert" class="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-        <span class="min-w-0 flex-1">{{ error }}</span>
-        <Button type="button" size="sm" variant="outline" @click="b.load()">{{ t('Повторить') }}</Button>
-      </div>
+      <Banner v-if="error" tone="danger">
+        {{ error }}
+        <template #actions>
+          <Button type="button" size="sm" variant="outline" @click="b.load()">{{ t('Повторить') }}</Button>
+        </template>
+      </Banner>
       <p v-if="data && data.total > items.length" class="text-sm text-status-warning-fg" data-test="backlog-cut"> {{ t('Показаны первые') }} {{ items.length }} {{ t('из') }} {{ data.total }} {{ t('по порядку. Счётчики отборов — по показанным.') }} </p>
 
       <DevBacklogQuickEstimateBar

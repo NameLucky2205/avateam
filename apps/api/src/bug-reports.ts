@@ -435,6 +435,7 @@ bugReportsRouter.get('/bug-reports/:id/files/:fileId', wrap(async (req, res) => 
   const inlineable = file.isImage || file.isVideo;
   res.setHeader('Content-Type', inlineable ? file.mimeType : 'application/octet-stream');
   res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
   res.setHeader(
     'Content-Disposition',
     `${inlineable ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(file.filename)}`

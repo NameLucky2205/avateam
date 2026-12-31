@@ -6,6 +6,7 @@ import { api, type Board } from '../api';
 import type { ReleaseList } from '../api/dev-product-releases';
 import type { VersionKey } from '../api/dev-product-versions';
 import { readHash, writeHashKeys } from '../records/view-hash';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from '@/components/icons';
 import type { SettingsSection } from './project-settings';
@@ -194,10 +195,12 @@ const VIEWS = [
       @open-record="emit('open-record', $event)" @open-board="emit('open-board', board.id)"
     />
     <div v-else class="grid min-h-0 flex-1 content-start items-start gap-4 overflow-y-auto pb-5 lg:grid-cols-[20rem_minmax(0,1fr)] xl:grid-cols-[23rem_minmax(0,1fr)]">
-      <p v-if="error" role="alert" class="col-span-full flex items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-        <span class="min-w-0 flex-1">{{ error }}</span>
-        <Button size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
-      </p>
+      <Banner v-if="error" tone="danger" class="col-span-full">
+        {{ error }}
+        <template #actions>
+          <Button size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
+        </template>
+      </Banner>
       <p v-if="!data && !error" role="status" class="col-span-full py-8 text-center text-sm text-muted-foreground">{{ t('Загружаем релизы…') }}</p>
       <template v-if="data">
         <DevReleaseList

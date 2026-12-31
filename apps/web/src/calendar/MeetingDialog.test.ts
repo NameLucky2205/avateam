@@ -37,6 +37,52 @@ vi.mock('@/components/ui/dialog', async () => {
     DialogTitle: wrapper, DialogDescription: wrapper,
   };
 });
+vi.mock('@/components/ui/select', async () => {
+  const { defineComponent, h: render, inject, provide, computed } = await import('vue');
+  const KEY = Symbol('select');
+  return {
+    Select: defineComponent({
+      props: { modelValue: String, disabled: Boolean },
+      emits: ['update:modelValue'],
+      setup(props, { emit, slots }) {
+        provide(KEY, {
+          value: computed(() => props.modelValue ?? ''),
+          select: (v: string) => emit('update:modelValue', v),
+        });
+        return () => render('div', { 'data-ui-select': '', 'data-value': props.modelValue ?? '' }, slots.default?.());
+      },
+    }),
+    SelectTrigger: defineComponent({
+      setup(_props, { attrs, slots }) {
+        return () => render('button', { type: 'button', ...attrs }, slots.default?.());
+      },
+    }),
+    SelectValue: defineComponent({
+      props: { placeholder: String },
+      setup(props) {
+        const ctx = inject<{ value: { value: string } }>(KEY);
+        return () => render('span', ctx?.value.value || props.placeholder || '');
+      },
+    }),
+    SelectContent: defineComponent({
+      setup(_props, { slots }) {
+        return () => render('div', { 'data-ui-select-content': '' }, slots.default?.());
+      },
+    }),
+    SelectItem: defineComponent({
+      props: { value: { type: String, required: true }, disabled: Boolean },
+      setup(props, { slots }) {
+        const ctx = inject<{ select: (v: string) => void }>(KEY);
+        return () => render('button', {
+          type: 'button',
+          'data-select-option': props.value,
+          disabled: props.disabled,
+          onClick: () => ctx?.select(props.value),
+        }, slots.default?.());
+      },
+    }),
+  };
+});
 
 const draft: CalendarInvitationDraft = {
   title: '', startAt: null, endAt: null, allDay: false, location: null,
@@ -55,6 +101,13 @@ function button(text: string): HTMLButtonElement {
 function fill(selector: string, value: string): void {
   const input = host.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector)!;
   input.value = value; input.dispatchEvent(new Event('input', { bubbles: true }));
+}
+function selectContainer(triggerSelector: string): HTMLElement {
+  expect(host.querySelectorAll('select')).toHaveLength(0);
+  return host.querySelector<HTMLElement>(triggerSelector)!.closest<HTMLElement>('[data-ui-select]')!;
+}
+function pickOption(triggerSelector: string, value: string): void {
+  selectContainer(triggerSelector).querySelector<HTMLButtonElement>(`[data-select-option="${value}"]`)!.click();
 }
 
 beforeEach(() => {
@@ -106,12 +159,10 @@ describe('импорт приглашения сначала показывае�
     button('Участники, ответы').click(); await flush();
     fill('#md-agenda', '  Оценить сроки  ');
     fill('#md-reminder', '35');
-    const select = host.querySelector<HTMLSelectElement>('#md-link-type')!;
-    select.value = 'project'; select.dispatchEvent(new Event('change', { bubbles: true }));
+    pickOption('#md-link-type', 'project');
     await nextTick(); button('Выбрать project').click(); await nextTick();
     button('Выбрать contact').click(); await flush();
-    const response = host.querySelector<HTMLSelectElement>('[aria-label="Ответ контакта Клиент"]')!;
-    response.value = 'accepted'; response.dispatchEvent(new Event('change', { bubbles: true })); await nextTick();
+    pickOption('[aria-label="Ответ контакта Клиент"]', 'accepted'); await nextTick();
     button('Создать встречу').click(); await flush();
     expect(createMeeting).toHaveBeenCalledWith(expect.objectContaining({
       recordId: 70, agenda: 'Оценить сроки', reminderMinutes: 35, contacts: [{ id: 21, response: 'accepted' }],
@@ -228,16 +279,15 @@ describe('импорт приглашения сначала показывае�
     fill('[aria-label="Время начала"]', '09:00');
     fill('[aria-label="Дата окончания"]', '2026-10-20');
     fill('[aria-label="Время окончания"]', '09:30');
-    const frequency = host.querySelector<HTMLSelectElement>('#md-repeat')!;
-    expect(frequency.value).toBe('');
-    expect([...frequency.options].map((o) => o.value)).toEqual(['', 'daily', 'weekly', 'monthly']);
-    frequency.value = 'weekly';
-    frequency.dispatchEvent(new Event('change'));
+    const frequency = selectContainer('#md-repeat');
+    expect(frequency.dataset.value).toBe('__none__');
+    expect([...frequency.querySelectorAll<HTMLElement>('[data-select-option]')].map((o) => o.dataset.selectOption)).toEqual(['__none__', 'daily', 'weekly', 'monthly']);
+    pickOption('#md-repeat', 'weekly');
     await nextTick();
-    const count = host.querySelector<HTMLSelectElement>('#md-repeat-count')!;
-    expect([count.options[0]?.value, count.options[10]?.value]).toEqual(['2', '12']);
-    count.value = '5';
-    count.dispatchEvent(new Event('change'));
+    const count = selectContainer('#md-repeat-count');
+    const countOpts = [...count.querySelectorAll<HTMLElement>('[data-select-option]')].map((o) => o.dataset.selectOption);
+    expect([countOpts[0], countOpts[10]]).toEqual(['2', '12']);
+    pickOption('#md-repeat-count', '5');
     await nextTick();
     expect(host.textContent).toContain('Каждую можно изменить или удалить отдельно');
     button('Создать серию').click(); await flush();

@@ -38,22 +38,7 @@ const gradId = useId();
 </template>
 
 <style>
-.v5b-logo {
-  --v5b-c0: #5865f2;
-  --v5b-c1: #0095c7;
-  --v5b-c2: #0ea366;
-}
-html.dark .v5b-logo {
-  --v5b-c0: #8f98ff;
-  --v5b-c1: #6be4ff;
-  --v5b-c2: #6dffb0;
-}
-html.hc .v5b-logo {
-  --v5b-c0: var(--foreground);
-  --v5b-c1: var(--foreground);
-  --v5b-c2: var(--foreground);
-}
-.v5b-stop-0 { stop-color: var(--v5b-c0); }
-.v5b-stop-1 { stop-color: var(--v5b-c1); }
-.v5b-stop-2 { stop-color: var(--v5b-c2); }
+.v5b-stop-0 { stop-color: var(--v5b-gi-c0, var(--v5b-c0, #5865f2)); }
+.v5b-stop-1 { stop-color: var(--v5b-gi-c1, var(--v5b-c1, #0095c7)); }
+.v5b-stop-2 { stop-color: var(--v5b-gi-c2, var(--v5b-c2, #0ea366)); }
 </style>

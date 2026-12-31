@@ -727,7 +727,7 @@ function isMe(ids: number[]): boolean { return me.value != null && ids.includes(
           <text v-if="mapLayout.regionLabel" class="rg" :x="mapLayout.regionLabel.x" :y="mapLayout.regionLabel.y">{{ t('Регион') }}</text>
           <g v-for="city in mapLayout.bubbles" :key="city.city" class="mb" tabindex="0" role="button"
             :aria-label="t('{v0}: {v1}, ждём {v2}', { v0: city.city, v1: plural(city.n, ...mapNoun), v2: totalLabel(city, 'debt') })"
-            @click="cityClick(city)" @keydown.enter.prevent="cityClick(city)">
+            @click="cityClick(city)" @keydown.enter.prevent="cityClick(city)" @keydown.space.prevent="cityClick(city)">
             <title>{{ city.city }} · {{ plural(city.n, ...mapNoun) }} {{ t('· сумма') }} {{ totalLabel(city, 'sum') }}{{ debtLabel(city) }}</title>
             <circle :cx="city.x" :cy="city.y" :r="city.r" :class="PAY_COLOR[city.worst]" />
             <text class="n" :x="city.x" :y="city.y">{{ city.n }}</text>

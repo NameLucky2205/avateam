@@ -160,7 +160,7 @@ describe('@avateam/design-kit/elements', () => {
   });
 });
 
-describe('@avateam/design-kit tokens.css v2.2', () => {
+describe('@avateam/design-kit tokens.css v2.4', () => {
   const tokensCss = readFileSync(path.join(pkgRoot, 'styles', 'tokens.css'), 'utf8');
 
   function lum(hex: string): number {
@@ -193,6 +193,25 @@ describe('@avateam/design-kit tokens.css v2.2', () => {
     }
     expect(tokensCss).toContain('.v5b-glass-icon[data-icon-variant="mono"]');
     expect(tokensCss).toContain('[data-density="compact"]');
+    expect(tokensCss).toContain('html[data-contrast="more"]');
+    expect(tokensCss).toContain('var(--control-focus-ring, #0077cd)');
+    expect(tokensCss).toContain('var(--control-focus-ring, #4784c0)');
+    expect(tokensCss).toContain('var(--control-focus-ring, #0065b0)');
+  });
+
+  it('defines crisp High Contrast glass icon press/selected opacities in both html.hc and prefers-contrast: more', () => {
+    const hcClassBlock = tokensCss.slice(tokensCss.indexOf('html.hc,'), tokensCss.indexOf('@media (prefers-contrast: more)'));
+    const hcMediaBlock = tokensCss.slice(tokensCss.indexOf('@media (prefers-contrast: more)'), tokensCss.indexOf('[data-density="compact"]'));
+
+    for (const [label, block] of [
+      ['html.hc', hcClassBlock],
+      ['@media (prefers-contrast: more)', hcMediaBlock],
+    ] as const) {
+      expect(block, `${label} --v5b-gi-glass-rest`).toContain('--v5b-gi-glass-rest: 0;');
+      expect(block, `${label} --v5b-gi-glass-hover`).toContain('--v5b-gi-glass-hover: 0.14;');
+      expect(block, `${label} --v5b-gi-glass-press`).toContain('--v5b-gi-glass-press: 0.14;');
+      expect(block, `${label} --v5b-gi-glass-selected`).toContain('--v5b-gi-glass-selected: 0.12;');
+    }
   });
 
   it('guarantees WCAG AA >= 5.5:1 contrast for semantic --tone-* tokens in light, dark, and hc', () => {
@@ -231,15 +250,27 @@ describe('@avateam/design-kit tokens.css v2.2', () => {
   });
 });
 
-describe('@avateam/design-kit UI-Kit v2.3 manifest', () => {
-  it('exposes complete machine-readable UI-Kit v2.3 manifest including new enterprise primitives', () => {
-    expect(UI_KIT_VERSION).toBe('2.3.0');
-    expect(UI_KIT_MANIFEST.version).toBe('2.3.0');
+describe('@avateam/design-kit UI-Kit v2.4 manifest', () => {
+  it('exposes complete machine-readable UI-Kit v2.4 manifest including Switch and enterprise primitives', () => {
+    expect(UI_KIT_VERSION).toBe('2.4.0');
+    expect(UI_KIT_MANIFEST.version).toBe('2.4.0');
     expect(UI_KIT_MANIFEST.iconCount).toBe(GLASS_ICON_NAMES.length);
-    for (const id of ['button', 'button-group', 'segmented-control', 'toolbar', 'banner', 'badge', 'glass-icon']) {
+    for (const id of ['button', 'button-group', 'segmented-control', 'toolbar', 'banner', 'badge', 'switch', 'glass-icon']) {
       expect(findUiKitComponent(id), `missing manifest entry: ${id}`).toBeDefined();
     }
     const button = findUiKitComponent('button');
     expect(button?.variants).toContain('destructive-soft');
+
+    const switchSpec = findUiKitComponent('switch');
+    expect(switchSpec).toMatchObject({
+      id: 'switch',
+      name: 'Switch',
+      category: 'form',
+      uiDir: 'switch',
+      importPath: '@/components/ui/switch',
+      exports: ['Switch'],
+      sizes: ['sm', 'default'],
+      since: '2.4.0',
+    });
   });
 });

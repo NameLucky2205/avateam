@@ -12,7 +12,7 @@ import { z } from 'zod';
 import { AiUnavailableError, type ChatMessage } from './provider.js';
 import { resolveAiProvider, resolveProviderDetailed } from './providers-registry.js';
 import { profileForKind } from './model-profiles.js';
-import { isYarTool, yarToolOutput, runYarTool, YAR_WRITE } from './yar-tools.js';
+import { isYarTool, yarToolOutput, YAR_WRITE } from './yar-tools.js';
 import { boundedHistory, boundedYarHistory, type PriorMessage } from './chat-context.js';
 import { yarContextTokens } from './yar-adapter.js';
 import { parseCreateRecordProposal } from './create-record-proposal.js';
@@ -34,6 +34,7 @@ import { DATA_NOT_INSTRUCTIONS, isDraftOrClientSummary, looksLikeInjectedCommand
 import { deleteOwnTraces, getOwnTrace, noteTraceCall, purgeExpiredTraces, rateTrace, runWithTrace, saveTrace, setTracesEnabled, tracesEnabled, type TraceCall } from './traces.js';
 import { buildAnonymizedExport, exportOptIn, setExportOptIn } from './anonymized-export.js';
 import { InvalidToolArgs } from '../mcp/args.js';
+import { makeLimiter } from '../security/rate-limit.js';
 
 /** Дочерний логгер модуля ИИ-агентов. */
 const lg = log('ai');
@@ -858,6 +859,8 @@ const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) =>
   (req: Request, res: Response, next: NextFunction) => { fn(req, res).catch(next); };
 
 const onlyAdmins = requireRole('owner', 'admin');
+const aiAgentRunLimiter = makeLimiter(60_000, 30);
+const aiChatLimiter = makeLimiter(60_000, 30);
 
 /** Положительный целый id из адреса; иначе — 404, а не PG 500 22P02. */
 function positiveId(raw: string | undefined): number | null {
@@ -950,7 +953,7 @@ aiRouter.get('/ai/agents/:id', wrap(async (req, res) => {
 }));
 
 // Запуск агента: { prompt, recordId? } → { text, usedSources }. Все роли.
-aiRouter.post('/ai/agents/:id/run', wrap(async (req, res) => {
+aiRouter.post('/ai/agents/:id/run', aiAgentRunLimiter, wrap(async (req, res) => {
   const id = positiveId(req.params.id);
   if (id == null) return res.status(404).json({ error: t('Агент не найден') });
   const prompt = readString(req.body, 'prompt');
@@ -980,7 +983,7 @@ aiRouter.post('/ai/agents/:id/run', wrap(async (req, res) => {
  * как 503 с текстом для человека; подробности (адрес шлюза, его ответ) уходят
  * в журнал, а не в браузер.
  */
-aiRouter.post('/ai/chat', wrap(async (req, res) => {
+aiRouter.post('/ai/chat', aiChatLimiter, wrap(async (req, res) => {
   const prompt = readString(req.body, 'prompt');
   if (!prompt) return res.status(400).json({ error: t('Нужен текст запроса (prompt)') });
   const agentId = readPositiveInt(req.body, 'agentId');
@@ -1118,7 +1121,6 @@ aiRouter.put('/ai/export/settings', onlyAdmins, wrap(async (req, res) => {
 
 aiRouter.get('/ai/export/anonymized', onlyAdmins, wrap(async (_req, res) => {
   const out = await buildAnonymizedExport();
-  res.setHeader('content-type', 'application/x-ndjson; charset=utf-8');
   res.json(out);
 }));
 

@@ -115,7 +115,7 @@ async function edit(): Promise<void> {
           :variant="selectedId === comment.id ? 'destructive' : 'default'"
           size="icon-xs"
           class="absolute size-6 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-white text-xs text-white shadow motion-safe:active:-translate-y-1/2"
-          :class="selectedId === comment.id ? 'bg-destructive hover:bg-destructive' : 'bg-blue-700 hover:bg-blue-700'"
+          :class="selectedId === comment.id ? 'bg-destructive hover:bg-destructive' : 'bg-primary hover:bg-primary/90'"
           :style="style(comment.point)"
           :aria-label="t('Комментарий {v0} — {v1}', { v0: index + 1, v1: comment.text })"
           :title="comment.text"

@@ -17,8 +17,6 @@ import { z } from 'zod';
 
 const DAY_MS = 86_400_000;
 
-/** Сроки, которые предлагает форма выдачи. Любой другой — через дату. */
-export const KEY_TTL_OPTIONS_DAYS = [30, 90, 180, 365] as const;
 export const DEFAULT_KEY_TTL_DAYS = 90;
 /** Дальше года ключ не выдаём: срок нужен, чтобы ключ всё-таки кончался. */
 export const MAX_KEY_TTL_DAYS = 365;

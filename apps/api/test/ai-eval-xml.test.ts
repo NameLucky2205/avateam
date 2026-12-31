@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildXmlEvalScenarios } from '../src/ai/eval/scenarios.js';
-import { normalizeTextToolCalls, runEvalSuite, scoreXmlEvalScenarios } from '../src/ai/eval/runner.js';
+import { buildXmlEvalScenarios } from './ai-eval/scenarios.js';
+import { normalizeTextToolCalls, runEvalSuite, scoreXmlEvalScenarios } from './ai-eval/runner.js';
 import { YAR_ERP_TOOLS } from '../src/ai/model-profiles.js';
 import type { AiProvider } from '../src/ai/provider.js';
 

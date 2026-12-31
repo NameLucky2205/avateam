@@ -12,21 +12,21 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export const SEMVER_TAG_RE = /^v\d+\.\d+\.\d+$/;
+export const SEMVER_TAG_RE = /^v\d+\.\d+\.\d+(?:-(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*)(?:\.(?:0|[1-9]\d*|\d*[A-Za-z-][0-9A-Za-z-]*))*)?$/;
 
 function escapeRegExp(text) {
   return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 /**
- * Проверить формат релизного тега `vX.Y.Z` и сверить с версией из `package.json`.
+ * Проверить формат релизного тега `vX.Y.Z` (или prerelease `vX.Y.Z-rc.N`) и сверить с версией из `package.json`.
  * Несовпадение с `package.json` возвращает предупреждение (`warning`), но не блокирует сборку.
  */
 export function validateReleaseTag(tag, pkgVersion) {
   if (typeof tag !== 'string' || !SEMVER_TAG_RE.test(tag.trim())) {
     return {
       ok: false,
-      error: `Неверный формат тега «${String(tag ?? '')}»: ожидается vX.Y.Z (например, v0.13.0).`,
+      error: `Неверный формат тега «${String(tag ?? '')}»: ожидается vX.Y.Z или vX.Y.Z-rc.N (например, v0.13.0).`,
     };
   }
   const normalizedTag = tag.trim();
@@ -110,7 +110,7 @@ function runGit(args) {
 function collectFallbackGitInfo(tag) {
   let prevTag = '';
   try {
-    const tags = runGit(['tag', '--list', 'v*.*.*', '--sort=-v:refname'])
+    const tags = runGit(['-c', 'versionsort.suffix=-', 'tag', '--list', 'v*.*.*', '--sort=-v:refname'])
       .split('\n')
       .map((t) => t.trim())
       .filter((t) => SEMVER_TAG_RE.test(t) && t !== tag);

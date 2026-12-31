@@ -4,10 +4,6 @@
 export type IdeaStatus = 'draft' | 'discussing' | 'ready' | 'accepted' | 'postponed' | 'rejected';
 export type IdeaGroupKind = 'discussing' | 'accepted' | 'closed';
 
-export const IDEA_STATUSES: readonly IdeaStatus[] = [
-  'draft', 'discussing', 'ready', 'accepted', 'postponed', 'rejected',
-] as const;
-
 const OPTION_LETTERS = ['А', 'Б', 'В', 'Г', 'Д', 'Е', 'Ж', 'З', 'И', 'К'] as const;
 
 /** В какой раздел экрана попадает замысел (3 таблицы по макету 461:5596). */

@@ -4,6 +4,7 @@ import { toast } from '@/components/ui/sonner';
 import { computed, reactive, ref, watch } from 'vue';
 import { req } from '../http';
 import { api, type Directory, type FieldStats } from '../api';
+import { Banner } from '@/components/ui/banner';
 import { Progress } from '@/components/ui/progress';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
@@ -407,12 +408,7 @@ watch(() => props.objectTypeKey, () => {
       <Badge v-if="stats" variant="secondary" class="tabular-nums">{{ stats.total }} {{ tr('записей') }}</Badge>
       <span v-if="statsLoading" class="text-xs text-muted-foreground">{{ tr('загрузка…') }}</span>
     </div>
-    <div
-      v-if="statsError"
-      class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-    >
-      {{ statsError }}
-    </div>
+    <Banner v-if="statsError" tone="danger">{{ statsError }}</Banner>
     <p v-else-if="stats && !stats.fields.length && !statsLoading" class="text-sm text-muted-foreground"> {{ tr('Нет полей для анализа.') }} </p>
     <p v-else-if="stats && stats.total === 0 && !statsLoading" class="text-sm text-muted-foreground"> {{ tr('У этого типа пока нет записей.') }} </p>
     <div v-else-if="stats" class="flex flex-col gap-2.5">
@@ -428,12 +424,7 @@ watch(() => props.objectTypeKey, () => {
     </div>
   </div>
 
-  <div
-    v-if="error"
-    class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-  >
-    {{ error }}
-  </div>
+  <Banner v-if="error" tone="danger">{{ error }}</Banner>
 
   <div v-else class="rounded-card border bg-card shadow-card">
     <Table>

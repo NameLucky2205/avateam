@@ -71,24 +71,24 @@ const ingestBodySchema = z.union([
         }).optional(),
         vulnerabilities: z.array(z.object({
           id: z.string().optional(),
-          aliases: z.array(z.string()).optional(),
+          aliases: z.array(z.string()).max(50).optional(),
           summary: z.string().optional(),
           details: z.string().optional(),
-          severity: z.array(z.object({ type: z.string().optional(), score: z.string().optional() })).optional(),
+          severity: z.array(z.object({ type: z.string().optional(), score: z.string().optional() })).max(20).optional(),
           database_specific: z.object({ severity: z.string().optional(), cvss_score: z.number().optional() }).passthrough().optional(),
           affected: z.array(z.object({
             ranges: z.array(z.object({
-              events: z.array(z.object({ introduced: z.string().optional(), fixed: z.string().optional() })).optional(),
-            })).optional(),
-          }).passthrough()).optional(),
-          references: z.array(z.object({ type: z.string().optional(), url: z.string().optional() })).optional(),
-        }).passthrough()).optional(),
+              events: z.array(z.object({ introduced: z.string().optional(), fixed: z.string().optional() })).max(100).optional(),
+            })).max(20).optional(),
+          }).passthrough()).max(50).optional(),
+          references: z.array(z.object({ type: z.string().optional(), url: z.string().optional() })).max(50).optional(),
+        }).passthrough()).max(200).optional(),
         groups: z.array(z.object({
-          ids: z.array(z.string()).optional(),
+          ids: z.array(z.string()).max(200).optional(),
           max_severity: z.string().optional(),
-        }).passthrough()).optional(),
-      }).passthrough()).optional(),
-    }).passthrough()),
+        }).passthrough()).max(200).optional(),
+      }).passthrough()).max(500).optional(),
+    }).passthrough()).max(50),
   }),
 ]);
 

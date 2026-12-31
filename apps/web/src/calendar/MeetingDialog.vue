@@ -22,6 +22,7 @@ import { ButtonGroup } from '@/components/ui/button-group';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/components/ui/sonner';
 import {
   CalendarPlus, CalendarClock, MapPin, Loader2, Save, Trash2, Download, Send, ClipboardPaste, Check,
@@ -94,6 +95,7 @@ const editId = computed<number | null>(() => {
 });
 
 const isEdit = computed<boolean>(() => editId.value !== null);
+const NO_REPEAT = '__none__';
 const frequency = ref<MeetingRepeat['frequency'] | ''>('');
 const repeatCount = ref(4);
 const repeat = computed<MeetingRepeat | undefined>(() => !isEdit.value && !props.suggestion && frequency.value
@@ -620,17 +622,39 @@ async function remove(): Promise<void> {
 
         <div v-if="!isEdit && !suggestion" class="space-y-1.5">
           <div class="grid gap-3 sm:grid-cols-2">
-            <label class="text-xs font-medium"> {{ t('Повтор') }} <select id="md-repeat" v-model="frequency" class="mt-1 h-9 w-full rounded-md border border-input bg-background px-2" :disabled="busy">
-                <option value="">{{ t('Не повторять') }}</option>
-                <option value="daily">{{ t('Ежедневно') }}</option>
-                <option value="weekly">{{ t('Еженедельно') }}</option>
-                <option value="monthly">{{ t('Ежемесячно') }}</option>
-              </select>
-            </label>
-            <label v-if="frequency" class="text-xs font-medium"> {{ t('Всего встреч') }} <select id="md-repeat-count" v-model.number="repeatCount" class="mt-1 h-9 w-full rounded-md border border-input bg-background px-2" :disabled="busy">
-                <option v-for="n in 11" :key="n" :value="n + 1">{{ n + 1 }}</option>
-              </select>
-            </label>
+            <div class="space-y-1 text-xs font-medium">
+              <span>{{ t('Повтор') }}</span>
+              <Select
+                :model-value="frequency || NO_REPEAT"
+                :disabled="busy"
+                @update:model-value="(v) => { frequency = v === NO_REPEAT || v == null ? '' : (String(v) as MeetingRepeat['frequency']); }"
+              >
+                <SelectTrigger id="md-repeat" :aria-label="t('Повтор')">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem :value="NO_REPEAT">{{ t('Не повторять') }}</SelectItem>
+                  <SelectItem value="daily">{{ t('Ежедневно') }}</SelectItem>
+                  <SelectItem value="weekly">{{ t('Еженедельно') }}</SelectItem>
+                  <SelectItem value="monthly">{{ t('Ежемесячно') }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div v-if="frequency" class="space-y-1 text-xs font-medium">
+              <span>{{ t('Всего встреч') }}</span>
+              <Select
+                :model-value="String(repeatCount)"
+                :disabled="busy"
+                @update:model-value="(v) => { if (v != null) repeatCount = Number(v); }"
+              >
+                <SelectTrigger id="md-repeat-count" :aria-label="t('Всего встреч')">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="n in 11" :key="n" :value="String(n + 1)">{{ n + 1 }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
           <p v-if="frequency" class="text-xs text-muted-foreground"> {{ t('В число встреч входит первая. Каждую можно изменить или удалить отдельно.') }} <template v-if="frequency === 'monthly'">{{ t('Если такой даты в месяце нет, встреча пройдёт в последний день месяца.') }}</template>
             <template v-if="staffMeeting && participantIds.length">{{ t('Участники получат отдельное уведомление о каждой встрече.') }}</template>
@@ -664,10 +688,26 @@ async function remove(): Promise<void> {
             <p v-if="!reminderValid" class="text-xs text-destructive" role="alert">{{ t('Укажите от 1 до 10 080 минут или очистите поле.') }}</p>
             <p v-else-if="form.allDay" class="text-xs text-muted-foreground">{{ t('Для напоминания задайте время начала.') }}</p>
             <p v-else-if="reminder" class="text-xs text-muted-foreground">{{ t('Напоминание получат организатор и сотрудники, которые не отказались от встречи.') }}</p>
-            <label class="block text-xs">{{ t('Связать с записью') }} <select id="md-link-type" v-model="linkedType" class="mt-1 h-8 w-full rounded border border-input bg-background px-2" @change="selectLink(null)">
-                <option value="deal">{{ t('Сделка') }}</option><option value="counterparty">{{ t('Контрагент') }}</option><option value="contact">{{ t('Контакт') }}</option><option value="task">{{ t('Задача') }}</option><option value="contract">{{ t('Договор') }}</option><option value="project">{{ t('Проект') }}</option>
-              </select>
-            </label>
+            <div class="space-y-1 text-xs">
+              <span>{{ t('Связать с записью') }}</span>
+              <Select
+                :model-value="linkedType"
+                :disabled="busy || participantsLoading"
+                @update:model-value="(v) => { if (v != null) { linkedType = String(v); selectLink(null); } }"
+              >
+                <SelectTrigger id="md-link-type" class="h-8" :aria-label="t('Связать с записью')">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="deal">{{ t('Сделка') }}</SelectItem>
+                  <SelectItem value="counterparty">{{ t('Контрагент') }}</SelectItem>
+                  <SelectItem value="contact">{{ t('Контакт') }}</SelectItem>
+                  <SelectItem value="task">{{ t('Задача') }}</SelectItem>
+                  <SelectItem value="contract">{{ t('Договор') }}</SelectItem>
+                  <SelectItem value="project">{{ t('Проект') }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <RecordRefPicker :key="linkedType" :object-type-key="linkedType" :value="linkedId" @pick="selectLink" @open="emit('open-record', $event)" />
             <div v-if="canPublish" class="space-y-2 rounded-md bg-muted/40 p-2">
               <label class="block text-xs">{{ t('Добавить итог встречи в ленту сделки №') }}{{ linkedId }}
@@ -683,10 +723,18 @@ async function remove(): Promise<void> {
             <p class="text-xs text-muted-foreground">{{ t('Ответ отмечает организатор. Контактам не отправляются письма и уведомления.') }}</p>
             <div v-for="guest in contacts" :key="guest.id" class="flex flex-wrap items-center gap-2 text-xs">
               <span class="min-w-0 flex-1 break-words">{{ guest.title }}</span>
-              <select v-model="guest.response" :aria-label="t('Ответ контакта ') + guest.title"
-                class="h-8 rounded border border-input bg-background px-2" @change="contactsDirty = true">
-                <option v-for="(label, code) in responseLabels" :key="code" :value="code">{{ label }}</option>
-              </select>
+              <Select
+                :model-value="guest.response"
+                :disabled="busy || participantsLoading"
+                @update:model-value="(v) => { if (v != null) { guest.response = String(v) as ContactInput['response']; contactsDirty = true; } }"
+              >
+                <SelectTrigger class="h-8 w-auto min-w-36" :aria-label="t('Ответ контакта ') + guest.title">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="(label, code) in responseLabels" :key="code" :value="code">{{ label }}</SelectItem>
+                </SelectContent>
+              </Select>
               <Button
                 type="button"
                 variant="destructive-soft"

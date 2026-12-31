@@ -21,11 +21,6 @@ export interface MapCity extends WorkflowHomeMoney {
 
 export const NO_CITY = i18n('Город не указан');
 
-/** Локализованная подпись города (sentinel NO_CITY сохраняется в данных для сравнения в UI). */
-export function cityDisplayLabel(city: string): string {
-  return city === NO_CITY ? t(NO_CITY) : city;
-}
-
 const median = (values: number[]) => {
   const sorted = [...values].sort((a, b) => a - b);
   const mid = Math.floor(sorted.length / 2);

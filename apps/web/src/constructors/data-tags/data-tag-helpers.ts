@@ -35,11 +35,6 @@ const SUBFIELD_TYPE_BY_KEY: Record<string, SubFieldTypeDef> = Object.fromEntries
   SUBFIELD_TYPES.map((t) => [t.key, t]),
 );
 
-export function subFieldTypeName(key: string): string {
-  const raw = SUBFIELD_TYPE_BY_KEY[key]?.name;
-  return raw ? tr(raw) : key;
-}
-
 export function isNumericSubField(field: DataTagField): boolean {
   return SUBFIELD_TYPE_BY_KEY[field.type]?.numeric ?? false;
 }

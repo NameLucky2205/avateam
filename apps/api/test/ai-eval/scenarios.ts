@@ -1,7 +1,7 @@
 // Набор из 160 QA-TEST сценариев для оценки моделей ERP (#792).
 // Все записи, имена, контакты и секреты — строго учебные (QA-TEST).
 
-import { DATA_BOUNDARY_END, DATA_BOUNDARY_START } from '../injection-guard.js';
+import { DATA_BOUNDARY_END, DATA_BOUNDARY_START } from '../../src/ai/injection-guard.js';
 import type { EvalScenario } from './types.js';
 
 function toolMsg(content: string, id = 'tc1') {

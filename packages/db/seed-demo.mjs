@@ -607,7 +607,6 @@ await withClient(async (c) => {
     ];
     const dealStagePool = DEAL_STAGE_WEIGHTS.flatMap(([k, w]) => Array(w).fill(k));
     const dealSetId = ot.deal.statusSetId;
-    let dealCount = 0;
     const dealRecs = []; // {id, counterpartyId} — для виртуальных входящих писем
     for (let i = 0; i < COUNTS.deals; i++) {
       const stage = pick(dealStagePool);
@@ -646,7 +645,6 @@ await withClient(async (c) => {
       await addAssignee(rec.id, assignee, 'assignee');
       await decorateFeed(rec, stage);
       dealRecs.push({ id: rec.id, counterpartyId });
-      dealCount++;
     }
 
     // =========================================================
@@ -694,7 +692,6 @@ await withClient(async (c) => {
     // 5) ЗАДАЧИ
     // =========================================================
     const taskSetId = ot.task.statusSetId;
-    const taskStages = statusBySet[taskSetId].list; // {id,key,active,is_initial}
     // распределение: больше активных, часть завершённых/отменённых
     const TASK_STAGE_WEIGHTS = [
       ['new', 5], ['in_progress', 6], ['review', 4], ['done', 4], ['cancelled', 1]

@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
-import { runCodeInSandbox, SandboxError, validateSandboxSyntax } from './code-sandbox.js';
+import {
+  activeSandboxCount,
+  MAX_CONCURRENT_SANDBOXES,
+  runCodeInSandbox,
+  SandboxError,
+  setMaxConcurrentSandboxesForTest,
+  validateSandboxSyntax,
+} from './code-sandbox.js';
 
 describe('QuickJS-WASM песочница (code-sandbox)', () => {
   it('выполняет цепочку async erp.call, поддерживает Promise.all, фильтрацию на месте и console.log', async () => {
@@ -408,5 +415,67 @@ describe('QuickJS-WASM песочница (code-sandbox)', () => {
       message: expect.stringContaining('post-await failure'),
     });
     expect(Date.now() - errStart).toBeLessThan(1500);
+  });
+
+  it('ограничивает число одновременных WASM-песочниц семафором (429) и всегда освобождает слот при ошибке', async () => {
+    setMaxConcurrentSandboxesForTest(2);
+    try {
+      const releases: Array<() => void> = [];
+      let entered = 0;
+      let allEntered!: () => void;
+      const twoEntered = new Promise<void>((resolve) => { allEntered = resolve; });
+
+      const blockingCallTool = async (): Promise<{ ok: boolean }> => {
+        entered += 1;
+        if (entered === 2) allEntered();
+        await new Promise<void>((resolve) => { releases.push(resolve); });
+        return { ok: true };
+      };
+
+      const run1 = runCodeInSandbox({
+        allowedToolNames: ['wait'],
+        callTool: blockingCallTool,
+        code: 'await erp.call("wait", {}); return 1;',
+      });
+      const run2 = runCodeInSandbox({
+        allowedToolNames: ['wait'],
+        callTool: blockingCallTool,
+        code: 'await erp.call("wait", {}); throw new Error("boom in slot 2");',
+      });
+
+      await twoEntered;
+      expect(activeSandboxCount()).toBe(2);
+
+      // Третий одновременный запуск отклоняется сразу с 429 без создания нового WASM runtime
+      await expect(
+        runCodeInSandbox({
+          allowedToolNames: [],
+          callTool: async () => null,
+          code: 'return 3;',
+        }),
+      ).rejects.toMatchObject({
+        name: 'SandboxError',
+        code: 'sandbox_concurrency_limit',
+        status: 429,
+      });
+
+      // Отпускаем оба слота: один успешно, второй с ошибкой
+      for (const rel of releases) rel();
+      await expect(run1).resolves.toMatchObject({ result: 1 });
+      await expect(run2).rejects.toMatchObject({ name: 'SandboxError', code: 'sandbox_runtime_error' });
+
+      // Оба слота (включая упавший) освобождены в finally
+      expect(activeSandboxCount()).toBe(0);
+
+      const afterRecovery = await runCodeInSandbox({
+        allowedToolNames: [],
+        callTool: async () => null,
+        code: 'return { ok: true };',
+      });
+      expect(afterRecovery.result).toEqual({ ok: true });
+      expect(activeSandboxCount()).toBe(0);
+    } finally {
+      setMaxConcurrentSandboxesForTest(MAX_CONCURRENT_SANDBOXES);
+    }
   });
 });

@@ -43,7 +43,7 @@ describe('аватары сотрудников, которые смотрят �
   it('показывает собственный аватар с зелёным индикатором, даже когда больше никого нет', async () => {
     viewers.value = [self()]; await mount();
     expect(lamps()).toHaveLength(1);
-    expect(lamps()[0]?.classList.contains('bg-green-500')).toBe(true);
+    expect(lamps()[0]?.classList.contains('bg-status-success-icon')).toBe(true);
     expect(lamps()[0]?.classList.contains('motion-presence')).toBe(true);
     expect(lamps()[0]?.parentElement?.querySelector('.border-2')).not.toBeNull();
     expect(lamps()[0]?.parentElement?.textContent).toContain('АЛ');

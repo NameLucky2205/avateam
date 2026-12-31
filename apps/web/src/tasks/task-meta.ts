@@ -1,3 +1,4 @@
+import { SOFT_TONES } from '@/components/ui/soft-tones';
 import { i18n, t } from '@/i18n';
 
 // Приоритет и теги задачи хранятся в свободном records.data (JSONB):
@@ -43,9 +44,9 @@ export interface PriorityDef {
 }
 
 export const PRIORITIES: readonly PriorityDef[] = [
-  { level: 1, label: i18n('Высокий'), dot: 'bg-status-danger-icon', text: 'text-status-danger-fg', ring: 'ring-red-500/40 bg-status-danger-bg text-status-danger-fg' },
-  { level: 2, label: i18n('Средний'), dot: 'bg-status-warning-icon', text: 'text-status-warning-fg', ring: 'ring-amber-500/40 bg-status-warning-bg text-status-warning-fg' },
-  { level: 3, label: i18n('Низкий'), dot: 'bg-slate-400', text: 'text-slate-500', ring: 'ring-slate-400/40 bg-slate-400/10 text-slate-600' },
+  { level: 1, label: i18n('Высокий'), dot: 'bg-status-danger-icon', text: 'text-status-danger-fg', ring: 'ring-status-danger-border bg-status-danger-bg text-status-danger-fg' },
+  { level: 2, label: i18n('Средний'), dot: 'bg-status-warning-icon', text: 'text-status-warning-fg', ring: 'ring-status-warning-border bg-status-warning-bg text-status-warning-fg' },
+  { level: 3, label: i18n('Низкий'), dot: 'bg-muted-foreground', text: 'text-muted-foreground', ring: 'ring-border bg-muted text-muted-foreground' },
 ];
 
 export function priorityDef(level: number | null | undefined): PriorityDef | null {
@@ -92,14 +93,14 @@ export function checklistProgress(task: HasData): ChecklistProgress | null {
 
 // Детерминированный цвет плашки тега по строке (стабильная палитра, без хранения).
 const TAG_COLORS = [
-  'bg-status-info-bg text-status-info-fg',
-  'bg-violet-100 text-violet-700 dark:bg-violet-950/60 dark:text-violet-300',
-  'bg-status-success-bg text-status-success-fg',
-  'bg-status-warning-bg text-status-warning-fg',
-  'bg-status-danger-bg text-status-danger-fg',
-  'bg-teal-100 text-teal-700 dark:bg-teal-950/60 dark:text-teal-300',
-  'bg-indigo-100 text-indigo-700 dark:bg-indigo-950/60 dark:text-indigo-300',
-];
+  SOFT_TONES.info,
+  SOFT_TONES.data6,
+  SOFT_TONES.success,
+  SOFT_TONES.warning,
+  SOFT_TONES.danger,
+  SOFT_TONES.data3,
+  SOFT_TONES.data1,
+] as const;
 
 export function tagColor(tag: string): string {
   let h = 0;

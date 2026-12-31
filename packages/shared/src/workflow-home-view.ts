@@ -3,7 +3,7 @@
  * то, как строки показываются, а не что в них лежит. Столбцы и виды — как в
  * согласованном макете v4 («Единое окно сделки»).
  */
-import { ONEC_LEGACY_INVOICE_NOTE, ONEC_LEGACY_INVOICE_YEAR, onecLegacyInvoiceNote } from './document-workflows.js';
+import { ONEC_LEGACY_INVOICE_YEAR, onecLegacyInvoiceNote } from './document-workflows.js';
 import { getLocale, i18n, t, tp } from './i18n/core.js';
 import { defaultCurrency, formatDate, formatMoney, formatNumber, intlLocale } from './i18n/format.js';
 import { LEGACY_PAY, PAY_RANK, caseParts, caseWaiting, clientParts, currencyOf, daysBetween, localDate, plural, type CaseRow, type ClientRow, type FilterKey, type Filters, type HomeRow, type HomeTab, type InvoiceRow, type PayState } from './workflow-home-model.js';
@@ -34,12 +34,6 @@ export const PAY_TONE: Record<PayState, 'bad' | 'pri' | 'ok' | 'off'> = {
 /** Подсказка к состоянию «сверить с 1С» — в строке и у клиента. */
 export const CLOSED_HINT = i18n('Договор не в работе, срок оплаты прошёл, а 1С оплату не видит: в «Ждём» не входит. Сверьте с 1С — оплату без ссылки на счёт, взаимозачёт или списание');
 
-/**
- * Подсказка к «сверить с 1С» у счёта до 2023 года без договора ERP (решение
- * владельца 21.10.2026): по нему не звонят — его оплатили без ссылки на счёт,
- * зачли или списали, и это знает 1С.
- */
-export const LEGACY_HINT = `${ONEC_LEGACY_INVOICE_NOTE.charAt(0).toUpperCase()}${ONEC_LEGACY_INVOICE_NOTE.slice(1)}: в «Ждём» и просрочку не входит. Сверьте с 1С`;
 /** Короткая подпись такого счёта под сроком, в строке клиента и в фильтре. */
 export const LEGACY_LABEL = `до ${ONEC_LEGACY_INVOICE_YEAR} г., без договора ERP`;
 

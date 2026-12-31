@@ -97,7 +97,7 @@ async function save(): Promise<void> {
       <div v-if="loading" class="flex items-center gap-2 py-4 text-sm text-muted-foreground">
         <Loader2 class="size-4 animate-spin" /> {{ t('Загружаем…') }} </div>
       <div v-else class="flex flex-col gap-3 text-sm">
-        <p class="text-xs text-muted-foreground"> {{ t('Новые задачи из GitLab автоматически назначаются выбранным сотрудникам по очереди.') }} <span v-if="!canManage" class="block pt-1 text-amber-700 dark:text-amber-300"> {{ t('Редактировать список может администратор, владелец или редактор доски.') }} </span>
+        <p class="text-xs text-muted-foreground"> {{ t('Новые задачи из GitLab автоматически назначаются выбранным сотрудникам по очереди.') }} <span v-if="!canManage" class="block pt-1 text-[var(--tone-warning-fg)]"> {{ t('Редактировать список может администратор, владелец или редактор доски.') }} </span>
         </p>
 
         <div class="flex max-h-64 flex-col gap-1 overflow-y-auto rounded-md border border-border p-2">

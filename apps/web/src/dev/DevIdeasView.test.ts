@@ -32,6 +32,52 @@ vi.mock('../api', () => ({
 vi.mock('@/components/ui/sonner', () => ({
   toast: { success: mocks.toastSuccess, error: mocks.toastError, info: vi.fn() },
 }));
+vi.mock('@/components/ui/select', async () => {
+  const { defineComponent, h: render, inject, provide, computed } = await import('vue');
+  const KEY = Symbol('select');
+  return {
+    Select: defineComponent({
+      props: { modelValue: String, disabled: Boolean },
+      emits: ['update:modelValue'],
+      setup(props, { emit, slots }) {
+        provide(KEY, {
+          value: computed(() => props.modelValue ?? ''),
+          select: (v: string) => emit('update:modelValue', v),
+        });
+        return () => render('div', { 'data-ui-select': '', 'data-value': props.modelValue ?? '' }, slots.default?.());
+      },
+    }),
+    SelectTrigger: defineComponent({
+      setup(_props, { attrs, slots }) {
+        return () => render('button', { type: 'button', ...attrs }, slots.default?.());
+      },
+    }),
+    SelectValue: defineComponent({
+      props: { placeholder: String },
+      setup(props) {
+        const ctx = inject<{ value: { value: string } }>(KEY);
+        return () => render('span', ctx?.value.value || props.placeholder || '');
+      },
+    }),
+    SelectContent: defineComponent({
+      setup(_props, { slots }) {
+        return () => render('div', { 'data-ui-select-content': '' }, slots.default?.());
+      },
+    }),
+    SelectItem: defineComponent({
+      props: { value: { type: String, required: true }, disabled: Boolean },
+      setup(props, { slots }) {
+        const ctx = inject<{ select: (v: string) => void }>(KEY);
+        return () => render('button', {
+          type: 'button',
+          'data-select-option': props.value,
+          disabled: props.disabled,
+          onClick: () => ctx?.select(props.value),
+        }, slots.default?.());
+      },
+    }),
+  };
+});
 
 import DevIdeasView from './DevIdeasView.vue';
 
@@ -99,6 +145,11 @@ function clickEditButton(): void {
   expect(btn).toBeTruthy();
   btn!.click();
 }
+function pickStatus(value: string): void {
+  expect(document.querySelectorAll('select')).toHaveLength(0);
+  const root = document.querySelector<HTMLElement>('#idea-status')!.closest<HTMLElement>('[data-ui-select]')!;
+  root.querySelector<HTMLButtonElement>(`[data-select-option="${value}"]`)!.click();
+}
 
 beforeEach(() => {
   vi.resetAllMocks();
@@ -149,12 +200,10 @@ describe('DevIdeasView / DevIdeaNewDialog (#738)', () => {
     clickEditButton();
     await flush();
 
-    const statusSelect = document.querySelector<HTMLSelectElement>('#idea-status')!;
     // Сначала меняем на ready и возвращаем обратно в discussing — status не должен уйти.
-    statusSelect.value = 'ready';
-    statusSelect.dispatchEvent(new Event('change', { bubbles: true }));
-    statusSelect.value = 'discussing';
-    statusSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    pickStatus('ready');
+    await nextTick();
+    pickStatus('discussing');
     await flush();
 
     document.querySelector<HTMLButtonElement>('[data-test="idea-save-btn"]')!.click();
@@ -166,9 +215,7 @@ describe('DevIdeasView / DevIdeaNewDialog (#738)', () => {
     // Теперь открываем снова и действительно переводим в ready — status отправляется.
     clickEditButton();
     await flush();
-    const statusSelect2 = document.querySelector<HTMLSelectElement>('#idea-status')!;
-    statusSelect2.value = 'ready';
-    statusSelect2.dispatchEvent(new Event('change', { bubbles: true }));
+    pickStatus('ready');
     await flush();
 
     document.querySelector<HTMLButtonElement>('[data-test="idea-save-btn"]')!.click();
@@ -203,9 +250,7 @@ describe('DevIdeasView / DevIdeaNewDialog (#738)', () => {
     const newTitle = document.querySelector<HTMLInputElement>('#idea-title')!;
     newTitle.value = 'Новый замысел';
     newTitle.dispatchEvent(new Event('input', { bubbles: true }));
-    const newStatus = document.querySelector<HTMLSelectElement>('#idea-status')!;
-    newStatus.value = 'draft';
-    newStatus.dispatchEvent(new Event('change', { bubbles: true }));
+    pickStatus('draft');
     await flush();
     document.querySelector<HTMLButtonElement>('[data-test="idea-save-btn"]')!.click();
     await flush();

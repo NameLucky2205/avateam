@@ -504,7 +504,7 @@ function addArticle(a: BdrArticle): void {
           <tbody>
             <template v-for="block in ([['income', cfg.income, incomeRows, report.income], ['expense', cfg.expense, expenseRows, report.expense]] as const)" :key="block[0]">
               <tr class="bg-muted/40">
-                <td :colspan="14" class="sticky left-0 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide" :class="block[0] === 'income' ? 'text-[var(--tone-success-fg)]' : 'text-[var(--tone-danger-fg)]'">{{ block[1] }}</td>
+                <td :colspan="14" class="sticky left-0 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide" :class="block[0] === 'income' ? 'text-[var(--tone-success-fg)]' : 'text-[var(--tone-danger-fg)]'">{{ block[1] }}</td>
               </tr>
               <tr v-for="row in block[2]" :key="row.ref || `none:${row.title}`" class="border-b border-border/60 hover:bg-muted/30">
                 <td class="sticky left-0 z-10 max-w-[260px] truncate bg-card px-3 py-1 text-sm" :title="`${row.code} ${row.title}`">
@@ -542,8 +542,8 @@ function addArticle(a: BdrArticle): void {
           </tbody>
         </table>
       </div>
-      <p v-if="kind === 'money'" class="mt-2 text-[11px] text-muted-foreground"> {{ tr('Факт — движение денег из 1С:УНФ по статьям ДДС (как во вкладке «Деньги · УНФ»), без переводов между своими счетами и без плановых сценариев 1С. План вводится здесь и хранится в Team ERP; «Календарь» берёт его вместо оценки по прошлым месяцам. Строку «Без статьи» спланировать нельзя: у неё нет статьи в 1С.') }} </p>
-      <p v-else class="mt-2 text-[11px] text-muted-foreground"> {{ tr('Факт — проводки управленческого учёта 1С:УНФ по начислению, статьи — управленческий план счетов. Затрата видна, как только документ проведён и она легла на 20, 25, 26 или расходный субсчёт 90 и 91; закрытие месяца переносит её между счетами, а итог не меняет. План вводится здесь и хранится в Team ERP.') }} </p>
+      <p v-if="kind === 'money'" class="mt-2 text-xs text-muted-foreground"> {{ tr('Факт — движение денег из 1С:УНФ по статьям ДДС (как во вкладке «Деньги · УНФ»), без переводов между своими счетами и без плановых сценариев 1С. План вводится здесь и хранится в Team ERP; «Календарь» берёт его вместо оценки по прошлым месяцам. Строку «Без статьи» спланировать нельзя: у неё нет статьи в 1С.') }} </p>
+      <p v-else class="mt-2 text-xs text-muted-foreground"> {{ tr('Факт — проводки управленческого учёта 1С:УНФ по начислению, статьи — управленческий план счетов. Затрата видна, как только документ проведён и она легла на 20, 25, 26 или расходный субсчёт 90 и 91; закрытие месяца переносит её между счетами, а итог не меняет. План вводится здесь и хранится в Team ERP.') }} </p>
     </template>
   </div>
 </template>

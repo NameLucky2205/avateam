@@ -124,7 +124,7 @@ describe('редактирование собственного профиля',
     button('Сохранить данные').click(); await flush();
     expect(userProfileApi.update).toHaveBeenCalledWith({
       name: 'Мария', surname: 'Иванова', email: 'maria@example.com', description: 'Поддержка',
-      phone: '', jobTitle: '', department: '', currentPassword: 'my-secret-pass',
+      currentPassword: 'my-secret-pass',
     }, expect.any(AbortSignal));
     expect(applyOwnProfileChange).toHaveBeenCalledWith({ ...original, name: 'Мария', surname: 'Иванова', email: 'maria@example.com', description: 'Поддержка' }, 'session-one');
     expect(host.textContent).toContain('Данные профиля сохранены');
@@ -142,8 +142,7 @@ describe('редактирование собственного профиля',
     await input('mp-current-password', 'my-secret-pass');
     button('Сохранить данные').click(); await flush();
     expect(userProfileApi.update).toHaveBeenCalledWith({
-      name: 'Анна', surname: 'Петрова', email: null, description: 'Продажи',
-      phone: '', jobTitle: '', department: '', currentPassword: 'my-secret-pass',
+      email: null, currentPassword: 'my-secret-pass',
     }, expect.any(AbortSignal));
   });
 
@@ -156,13 +155,33 @@ describe('редактирование собственного профиля',
     expect(host.querySelector('#mp-current-password')).toBeNull();
     button('Сохранить данные').click(); await flush();
     expect(userProfileApi.update).toHaveBeenCalledWith({
-      name: 'Анна', surname: 'Петрова', email: 'anna@example.com', description: 'Продажи',
       phone: '+7 999 123-45-67', jobTitle: 'Инженер', department: 'Поддержка',
     }, expect.any(AbortSignal));
     expect(userProfileApi.update).toHaveBeenCalledTimes(1);
+    expect(vi.mocked(userProfileApi.update).mock.calls[0]![0]).not.toHaveProperty('name');
+    expect(vi.mocked(userProfileApi.update).mock.calls[0]![0]).not.toHaveProperty('email');
     expect(vi.mocked(userProfileApi.update).mock.calls[0]![0]).not.toHaveProperty('avatarDisplaySize');
     expect(vi.mocked(userProfileApi.update).mock.calls[0]![0]).not.toHaveProperty('currentPassword');
     expect(applyOwnProfileChange).toHaveBeenCalledWith(expect.objectContaining({ jobTitle: 'Инженер' }), 'session-one');
+  });
+
+  it('#767 · изменение одного поля отправляет только изменённое поле и не затирает параллельные правки администратора', async () => {
+    vi.mocked(userProfileApi.update).mockResolvedValueOnce({
+      ...original,
+      phone: '+7 900 555-44-33',
+      jobTitle: 'Руководитель отдела (обновлено админом)',
+      email: 'anna.new@example.com',
+    });
+    mount(); await flush();
+    await input('mp-phone', ' +7 900 555-44-33 ');
+    button('Сохранить данные').click(); await flush();
+
+    expect(userProfileApi.update).toHaveBeenCalledWith(
+      { phone: '+7 900 555-44-33' },
+      expect.any(AbortSignal),
+    );
+    expect(field('mp-job-title').value).toBe('Руководитель отдела (обновлено админом)');
+    expect(field('mp-email').value).toBe('anna.new@example.com');
   });
 
   it('ошибка сохранения оставляет введённые значения для повтора, закрытие не сохраняет их', async () => {

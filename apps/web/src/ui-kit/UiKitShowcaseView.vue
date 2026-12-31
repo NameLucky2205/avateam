@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { computed, onUnmounted, ref } from 'vue';
-import { UI_KIT_MANIFEST, UI_KIT_VERSION, type UiKitCategory } from '@avateam/design-kit';
+import { UI_KIT_MANIFEST, type UiKitCategory } from '@avateam/design-kit';
 import {
-  Archive, Check, ChevronDown, Copy, GlassIcon, Layers, Plus, Search, Sparkles, Tag, Trash2,
+  Archive, Bell, Check, ChevronDown, Copy, GlassIcon, Layers, Minus, Plus, Search, Sparkles, Tag, Trash2,
 } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Banner, type BannerTone } from '@/components/ui/banner';
@@ -13,23 +13,29 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { Progress } from '@/components/ui/progress';
 import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
+import { Separator } from '@/components/ui/separator';
 import { Toolbar, ToolbarGroup, ToolbarSeparator } from '@/components/ui/toolbar';
 import { toast } from '@/components/ui/sonner';
 import { isDark, isHighContrast, previewTheme } from '@/theme';
 import { density, previewDensity, type UiDensity } from '@/settings/density';
 import UiKitErpDemo from './UiKitErpDemo.vue';
+import UiKitFormsDemo from './UiKitFormsDemo.vue';
 import UiKitIconsSection from './UiKitIconsSection.vue';
+import UiKitOverlaysDemo from './UiKitOverlaysDemo.vue';
 import { t } from '@/i18n';
 
-type ShowcaseSection = 'all' | 'buttons' | 'controls' | 'feedback' | 'erp' | 'icons' | 'manifest';
+type ShowcaseSection = 'all' | 'buttons' | 'controls' | 'forms' | 'feedback' | 'overlays' | 'erp' | 'icons' | 'manifest';
 type ThemeChoice = 'light' | 'dark' | 'hc';
 
 const SECTION_NAV: readonly { readonly id: ShowcaseSection; readonly label: string }[] = [
   { id: 'all', label: t('Вся витрина') },
   { id: 'buttons', label: t('Кнопки и группы') },
   { id: 'controls', label: t('Переключатели и тулбары') },
-  { id: 'feedback', label: t('Баннеры и бейджи') },
+  { id: 'forms', label: t('Формы и переключатели') },
+  { id: 'feedback', label: t('Обратная связь и прогресс') },
+  { id: 'overlays', label: t('Навигация и оверлеи') },
   { id: 'erp', label: t('ERP-экран в сборе') },
   { id: 'icons', label: t('Значки V5-B ({v0})', { v0: UI_KIT_MANIFEST.iconCount }) },
   { id: 'manifest', label: t('Реестр ({v0})', { v0: UI_KIT_MANIFEST.components.length }) },
@@ -88,7 +94,22 @@ const demoStateBusy = ref(false);
 const demoStateDisabled = ref(false);
 const demoPeriod = ref<'day' | 'week' | 'month'>('week');
 const demoViewMode = ref<'cards' | 'chat'>('cards');
+const demoProgress = ref(65);
+const demoDismissibleBanner = ref(true);
 const manifestQuery = ref('');
+
+function stepProgress(delta: number): void {
+  demoProgress.value = Math.max(0, Math.min(100, demoProgress.value + delta));
+}
+
+function showActionToast(): void {
+  toast.info(t('Запись перемещена в архив'), {
+    action: {
+      label: t('Отменить'),
+      onClick: () => toast.success(t('Действие отменено')),
+    },
+  });
+}
 
 const activeTheme = computed<ThemeChoice>({
   get: () => (isHighContrast.value ? 'hc' : isDark.value ? 'dark' : 'light'),
@@ -138,7 +159,7 @@ async function copyImport(importPath: string, exportsList: readonly string[]): P
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
               <h1 class="text-base font-semibold text-foreground">Team ERP UI-Kit</h1>
-              <Badge variant="default">v{{ UI_KIT_VERSION }} · V5-B</Badge>
+              <Badge variant="default">v{{ UI_KIT_MANIFEST.version }} · V5-B</Badge>
             </div>
             <p class="text-xs text-muted-foreground"> {{ t('Живая витрина компонентов, 6 состояний, 3 тем и 2 плотностей — единый источник правды для разработки и ИИ-агентов.') }} </p>
           </div>
@@ -341,10 +362,13 @@ async function copyImport(importPath: string, exportsList: readonly string[]): P
           </CardContent>
         </Card>
 
-        <!-- 3. Баннеры и бейджи -->
+        <!-- 3. Формы и переключатели -->
+        <UiKitFormsDemo v-if="showSection('forms')" />
+
+        <!-- 4. Обратная связь, прогресс и тосты -->
         <Card v-if="showSection('feedback')">
           <CardHeader>
-            <CardTitle class="text-base">{{ t('Баннеры и бейджи (Banner & Badge)') }}</CardTitle>
+            <CardTitle class="text-base">{{ t('Обратная связь, прогресс и тосты (Banner, Badge, Progress, Toaster)') }}</CardTitle>
             <CardDescription> {{ t('5 семантических тонов на контрастных токенах --tone-* (WCAG AA ≥ 5.5:1 в светлой/тёмной теме и AAA ≥ 9:1 в контрастной).') }} </CardDescription>
           </CardHeader>
           <CardContent class="space-y-4">
@@ -352,7 +376,29 @@ async function copyImport(importPath: string, exportsList: readonly string[]): P
               <Banner v-for="b in BANNER_TONES" :key="b.tone" :tone="b.tone" :title="b.title">
                 {{ b.text }}
               </Banner>
+              <Banner
+                v-if="demoDismissibleBanner"
+                tone="info"
+                :title="t('Закрываемый баннер')"
+                dismissible
+                data-test="uikit-dismissible-banner"
+                @dismiss="demoDismissibleBanner = false"
+              >
+                {{ t('Пользователь может скрыть это уведомление кнопкой закрытия справа.') }}
+              </Banner>
+              <div v-else class="flex items-center gap-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="xs"
+                  data-test="uikit-restore-banner"
+                  @click="demoDismissibleBanner = true"
+                >
+                  {{ t('Показать баннер снова') }}
+                </Button>
+              </div>
             </div>
+
             <div class="space-y-2 pt-2">
               <p class="text-xs font-medium text-muted-foreground">{{ t('Метки статуса (Badge)') }}</p>
               <div class="flex flex-wrap items-center gap-1.5">
@@ -368,8 +414,68 @@ async function copyImport(importPath: string, exportsList: readonly string[]): P
                 <Badge variant="soft-neutral">{{ t('Архив') }}</Badge>
               </div>
             </div>
+
+            <Separator />
+
+            <div class="grid gap-4 md:grid-cols-2">
+              <div class="space-y-2" data-test="uikit-demo-progress">
+                <div class="flex items-center justify-between gap-2">
+                  <p class="text-xs font-medium text-muted-foreground">{{ t('Индикатор прогресса (Progress)') }}</p>
+                  <span class="text-xs font-semibold tabular-nums text-foreground" data-test="uikit-progress-value">{{ demoProgress }}%</span>
+                </div>
+                <Progress :model-value="demoProgress" :aria-label="t('Прогресс выполнения задачи')" />
+                <div class="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    :disabled="demoProgress <= 0"
+                    :aria-label="t('Уменьшить прогресс')"
+                    data-test="uikit-progress-dec"
+                    @click="stepProgress(-10)"
+                  >
+                    <Minus class="size-3.5" /> -10%
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="xs"
+                    :disabled="demoProgress >= 100"
+                    :aria-label="t('Увеличить прогресс')"
+                    data-test="uikit-progress-inc"
+                    @click="stepProgress(10)"
+                  >
+                    <Plus class="size-3.5" /> +10%
+                  </Button>
+                </div>
+              </div>
+
+              <div class="space-y-2" data-test="uikit-demo-toaster">
+                <p class="text-xs font-medium text-muted-foreground">{{ t('Всплывающие уведомления (Toaster / toast)') }}</p>
+                <div class="flex flex-wrap items-center gap-1.5">
+                  <Button type="button" variant="outline" size="xs" data-test="uikit-toast-info" @click="toast.info(t('Синхронизация запущена'))">
+                    Info
+                  </Button>
+                  <Button type="button" variant="outline" size="xs" data-test="uikit-toast-success" @click="toast.success(t('Изменения сохранены'))">
+                    Success
+                  </Button>
+                  <Button type="button" variant="outline" size="xs" data-test="uikit-toast-warning" @click="toast.warning(t('Проверьте заполнение обязательных полей'))">
+                    Warning
+                  </Button>
+                  <Button type="button" variant="destructive-soft" size="xs" data-test="uikit-toast-error" @click="toast.error(t('Не удалось сохранить изменения'))">
+                    Error
+                  </Button>
+                  <Button type="button" variant="secondary" size="xs" data-test="uikit-toast-action" @click="showActionToast">
+                    <Bell class="size-3.5" /> {{ t('С кнопкой действия') }}
+                  </Button>
+                </div>
+              </div>
+            </div>
           </CardContent>
         </Card>
+
+        <!-- 5. Навигация, оверлеи и раскладка -->
+        <UiKitOverlaysDemo v-if="showSection('overlays')" />
 
         <!-- 4. ERP-экран в сборе -->
         <Card v-if="showSection('erp')">
@@ -394,10 +500,10 @@ async function copyImport(importPath: string, exportsList: readonly string[]): P
           </CardContent>
         </Card>
 
-        <!-- 6. Реестр для разработчиков и ИИ-агентов -->
+        <!-- 8. Реестр для разработчиков и ИИ-агентов -->
         <Card v-if="showSection('manifest')">
           <CardHeader>
-            <CardTitle class="text-base">{{ t('Реестр компонентов UI-Kit v') }}{{ UI_KIT_VERSION }} {{ t('(контракт для ИИ-агентов)') }}</CardTitle>
+            <CardTitle class="text-base">{{ t('Реестр компонентов UI-Kit v') }}{{ UI_KIT_MANIFEST.version }} {{ t('(контракт для ИИ-агентов)') }}</CardTitle>
             <CardDescription> {{ t('Синхронизирован с CLI') }} <code>npx avateam-design-kit components</code> / <code>manifest</code> {{ t('и проверяется в CI (') }}<code>ui-kit-guard.test.ts</code>).
             </CardDescription>
           </CardHeader>
@@ -416,7 +522,8 @@ async function copyImport(importPath: string, exportsList: readonly string[]): P
                   <div class="flex flex-wrap items-center gap-2">
                     <span class="font-semibold text-foreground">{{ spec.name }}</span>
                     <Badge variant="soft-neutral">{{ CATEGORY_LABELS[spec.category] }}</Badge>
-                    <Badge v-if="spec.since === '2.3.0'" variant="soft-info">v2.3</Badge>
+                    <Badge v-if="spec.since === '2.4.0'" variant="soft-success">v2.4</Badge>
+                    <Badge v-else-if="spec.since === '2.3.0'" variant="soft-info">v2.3</Badge>
                   </div>
                   <p class="text-xs text-muted-foreground">{{ spec.summary }}</p>
                   <p class="text-xs text-muted-foreground/90">

@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import express from 'express';
+import { z } from 'zod';
 import type { Server } from 'node:http';
 
 const mocks = vi.hoisted(() => ({
@@ -50,8 +51,13 @@ describe('POST /api/dev/security/vulnerabilities/ingest (#519): политика
   const app = express();
   app.use(express.json());
   app.use('/api', devSecurityIngestRouter);
-  app.use((err: { status?: number; message?: string }, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
-    res.status(err.status ?? 500).json({ error: err.message });
+  app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+    if (err instanceof z.ZodError) {
+      res.status(400).json({ error: 'validation_error' });
+      return;
+    }
+    const e = err as { status?: number; message?: string };
+    res.status(e.status ?? 500).json({ error: e.message });
   });
 
   let server: Server;
@@ -179,5 +185,36 @@ describe('POST /api/dev/security/vulnerabilities/ingest (#519): политика
     expect(() => assertCanIngestVulnerabilities(owner, 'mcp', [])).toThrow();
     expect(() => assertCanIngestVulnerabilities(owner, 'mcp', ['list_records'])).toThrow();
     expect(() => assertCanIngestVulnerabilities(owner, 'mcp', ['create_record'])).not.toThrow();
+  });
+
+  it('отклоняет OSV payload с чрезмерно большими вложенными массивами (400)', async () => {
+    mocks.authenticateApiKey.mockResolvedValue({
+      ok: true,
+      auth: {
+        apiKeyId: 15,
+        accountId: 1,
+        viewer: { userId: 2, role: 'admin', isStaff: true },
+        allowedTools: ['create_record'],
+      },
+    });
+
+    const oversizedResults = Array.from({ length: 51 }, () => ({ packages: [] }));
+    const res1 = await fetch(`${base}/api/dev/security/vulnerabilities/ingest`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer admin-ok' },
+      body: JSON.stringify({ results: oversizedResults }),
+    });
+    expect(res1.status).toBe(400);
+
+    const oversizedAliases = Array.from({ length: 51 }, (_, i) => `CVE-2026-${i}`);
+    const res2 = await fetch(`${base}/api/dev/security/vulnerabilities/ingest`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: 'Bearer admin-ok' },
+      body: JSON.stringify({
+        results: [{ packages: [{ vulnerabilities: [{ id: 'GHSA-1', aliases: oversizedAliases }] }] }],
+      }),
+    });
+    expect(res2.status).toBe(400);
+    expect(mocks.ingestSecurityVulnerabilities).not.toHaveBeenCalled();
   });
 });

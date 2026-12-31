@@ -1,7 +1,7 @@
 // Обезличенная выгрузка трасс (#791). Только при opt-in администратора.
 // Передача наружу этим кодом не выполняется.
 
-import { createHash } from 'node:crypto';
+import { createHmac, randomBytes, type BinaryLike } from 'node:crypto';
 import { pool } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { createPiiSession } from './pii-redactor.js';
@@ -29,8 +29,8 @@ export async function setExportOptIn(enabled: boolean): Promise<void> {
   );
 }
 
-function pseudonym(kind: string, id: unknown): string {
-  const hash = createHash('sha256').update(kind + ':' + String(id)).digest('hex').slice(0, 10);
+function pseudonym(kind: string, id: unknown, exportKey: BinaryLike): string {
+  const hash = createHmac('sha256', exportKey).update(kind + ':' + String(id)).digest('hex').slice(0, 10);
   return kind + '_' + hash;
 }
 
@@ -57,7 +57,12 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^$()|[\]\\]/g, '\\$&');
 }
 
-export function anonymizeText(text: string, dict: readonly string[], ids: Map<string, string>): string {
+export function anonymizeText(
+  text: string,
+  dict: readonly string[],
+  ids: Map<string, string>,
+  exportKey: BinaryLike = randomBytes(32),
+): string {
   const pii = createPiiSession();
   let out = scrubSecrets(pii.redactText(text));
   out = out.replace(ADDRESS_RE, '$1[ADDRESS]');
@@ -65,24 +70,29 @@ export function anonymizeText(text: string, dict: readonly string[], ids: Map<st
     out = out.replace(new RegExp(escapeRe(word), 'gi'), '[NAME]');
   }
   out = out.replace(/#(\d{1,12})\b/g, (_m, id: string) => {
-    if (!ids.has(id)) ids.set(id, pseudonym('rec', id));
+    if (!ids.has(id)) ids.set(id, pseudonym('rec', id, exportKey));
     return '#' + ids.get(id);
   });
   return out;
 }
 
-function anonymizeValue(value: unknown, dict: readonly string[], ids: Map<string, string>): unknown {
-  if (typeof value === 'string') return anonymizeText(value, dict, ids);
-  if (Array.isArray(value)) return value.map((v) => anonymizeValue(v, dict, ids));
+function anonymizeValue(
+  value: unknown,
+  dict: readonly string[],
+  ids: Map<string, string>,
+  exportKey: BinaryLike,
+): unknown {
+  if (typeof value === 'string') return anonymizeText(value, dict, ids, exportKey);
+  if (Array.isArray(value)) return value.map((v) => anonymizeValue(v, dict, ids, exportKey));
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
     for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
       if (/^(id|recordId|record_id|userId|user_id)$/.test(k) && (typeof v === 'number' || typeof v === 'string')) {
         const key = String(v);
-        if (!ids.has(key)) ids.set(key, pseudonym('id', key));
+        if (!ids.has(key)) ids.set(key, pseudonym('id', key, exportKey));
         out[k] = ids.get(key);
       } else {
-        out[k] = anonymizeValue(v, dict, ids);
+        out[k] = anonymizeValue(v, dict, ids, exportKey);
       }
     }
     return out;
@@ -100,8 +110,11 @@ function traceContentText(row: Record<string, unknown>): string {
   ].join('\n');
 }
 
-export async function buildAnonymizedExport(): Promise<{ enabled: boolean; jsonl: string; lines: number }> {
+export async function buildAnonymizedExport(
+  options?: { salt?: BinaryLike },
+): Promise<{ enabled: boolean; jsonl: string; lines: number }> {
   if (!(await exportOptIn())) return { enabled: false, jsonl: '', lines: 0 };
+  const exportKey = options?.salt ?? randomBytes(32);
   const acc = await accountId();
   const dict = await dictionaries();
   const traces = await pool.query(
@@ -115,25 +128,25 @@ export async function buildAnonymizedExport(): Promise<{ enabled: boolean; jsonl
     const messages = [
       ...((row.history as Array<{ role?: string; content?: string }>) ?? []).map((m) => ({
         role: m.role ?? 'user',
-        content: anonymizeText(String(m.content ?? ''), dict, ids),
+        content: anonymizeText(String(m.content ?? ''), dict, ids, exportKey),
       })),
-      { role: 'user', content: anonymizeText(String(row.prompt ?? ''), dict, ids) },
-      { role: 'assistant', content: anonymizeText(String(row.answer ?? ''), dict, ids) },
+      { role: 'user', content: anonymizeText(String(row.prompt ?? ''), dict, ids, exportKey) },
+      { role: 'assistant', content: anonymizeText(String(row.answer ?? ''), dict, ids, exportKey) },
     ];
     const item = {
-      id: pseudonym('trace', row.id),
+      id: pseudonym('trace', row.id, exportKey),
       split: 'train',
       category: 'assistant',
       origin: 'erp',
       sources: [],
       messages,
-      tools: anonymizeValue(row.tools ?? [], dict, ids),
+      tools: anonymizeValue(row.tools ?? [], dict, ids, exportKey),
       provider: row.provider,
       model: row.model,
-      tool_trace: anonymizeValue(row.tool_trace ?? [], dict, ids),
-      proposal: anonymizeValue(row.proposals ?? [], dict, ids),
+      tool_trace: anonymizeValue(row.tool_trace ?? [], dict, ids, exportKey),
+      proposal: anonymizeValue(row.proposals ?? [], dict, ids, exportKey),
       feedback: row.feedback_rating
-        ? { rating: row.feedback_rating, reason: anonymizeText(String(row.feedback_reason ?? ''), dict, ids) }
+        ? { rating: row.feedback_rating, reason: anonymizeText(String(row.feedback_reason ?? ''), dict, ids, exportKey) }
         : null,
       latency_ms: row.latency_ms,
       usage: { prompt_tokens: row.prompt_tokens, completion_tokens: row.completion_tokens },

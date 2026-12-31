@@ -32,7 +32,7 @@ try{
  await c.query("SET LOCAL ROLE avateam_app");await c.query("SET LOCAL app.current_account='1'");
  await runWithAccount(1,async()=>{
   const owner={userId:u,role:'owner' as const,isStaff:true};
-  let h=await getContactHistory(org,owner);let ids=h.actions.filter(x=>x.messageId).map(x=>x.messageId);
+  let h=await getContactHistory(org,owner);const ids=h.actions.filter(x=>x.messageId).map(x=>x.messageId);
   for(const id of [inbound,outbound,linked,direct,hiddenPersonMail])assert(ids.includes(id),'missing '+id);
   for(const id of [secret,draft,trash,oldDeleted])assert(!ids.includes(id),'leaked '+id);
   assert.equal(ids.filter(x=>x===linked).length,1);
@@ -53,7 +53,6 @@ try{
   assert.equal(await findContactByEmail(1,tag+'extra@test.invalid'),null);
   const ambiguous=await getContactHistory(org,owner);
   assert(!ambiguous.actions.some(x=>x.messageId===outbound));
-  console.log('PASS: company/employee history, old unlinked incoming and outgoing, additional addresses, direct company mail, no duplicates, mailbox ownership, member/hidden/deleted isolation, contact lookup and inbound idempotence, graph scope');
  });
 }finally{await c.query('ROLLBACK');pool.query=original;c.release();}
 },60000);

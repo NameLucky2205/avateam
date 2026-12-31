@@ -1,5 +1,6 @@
 <script setup lang="ts">
-import { AlertTriangle, Lock } from '@/components/icons';
+import { Banner } from '@/components/ui/banner';
+import { Lock } from '@/components/icons';
 import { t } from '@/i18n';
 
 defineProps<{ error: string | Error }>();
@@ -15,7 +16,7 @@ defineProps<{ error: string | Error }>();
     <p class="max-w-md text-sm text-muted-foreground"> {{ t('Раздел «Финансы» доступен только владельцу аккаунта с подключённой интеграцией 1С.') }} </p>
     <p class="text-sm">{{ t('Если вам нужны финансовые данные, обратитесь к владельцу аккаунта.') }}</p>
   </section>
-  <div v-else class="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive" role="alert">
-    <AlertTriangle class="mt-0.5 size-4 shrink-0" /> {{ typeof error === 'string' ? error : error.message }}
-  </div>
+  <Banner v-else tone="danger">
+    {{ typeof error === 'string' ? error : error.message }}
+  </Banner>
 </template>

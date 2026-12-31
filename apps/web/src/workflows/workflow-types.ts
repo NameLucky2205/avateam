@@ -343,7 +343,6 @@ export const IF_OPERATORS: readonly IfOperatorMeta[] = [
 export const IF_VALUELESS_OPERATORS: ReadonlySet<string> = new Set(['empty', 'notEmpty']);
 
 export const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'] as const;
-export type HttpMethod = (typeof HTTP_METHODS)[number];
 
 // --- утилиты меток ---
 

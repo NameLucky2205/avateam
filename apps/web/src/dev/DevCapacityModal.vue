@@ -3,6 +3,7 @@
 
 import { reactive, ref, watch } from 'vue';
 import { api, type AssigneeWorkloadForecast, type CapacityMode } from '../api';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -206,13 +207,7 @@ async function handleSubmit(): Promise<void> {
           </div>
         </div>
 
-        <div
-          v-if="error"
-          role="alert"
-          class="rounded-md border border-destructive/40 bg-destructive/10 px-2.5 py-1.5 text-xs text-destructive"
-        >
-          {{ error }}
-        </div>
+        <Banner v-if="error" tone="danger">{{ error }}</Banner>
 
         <DialogFooter class="pt-2">
           <Button type="button" variant="ghost" size="sm" :disabled="saving" @click="handleClose"> {{ t('Отмена') }} </Button>

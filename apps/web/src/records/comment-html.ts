@@ -20,7 +20,7 @@ const ALLOWED_TAGS = [
 const ALLOWED_ATTR = [
   'href', 'target', 'rel', 'data-mention', 'data-id',
   'data-type', 'data-checked', 'type', 'checked', 'disabled',
-  'src', 'alt', 'class',
+  'src', 'alt',
 ];
 
 const SAFE_IMG_SRC_RE = /^(?:\/api\/(?:files|records|attachments)\/|blob:)/;
@@ -48,6 +48,11 @@ export function sanitizeCommentHtml(raw: string): string {
     RETURN_DOM_FRAGMENT: true,
   });
   if (!fragment) return '';
+  // Защита второго слоя для <input>: только отключённый чекбокс.
+  for (const input of fragment.querySelectorAll('input')) {
+    input.setAttribute('type', 'checkbox');
+    input.setAttribute('disabled', 'disabled');
+  }
   for (const el of [...fragment.querySelectorAll('img, [src]')]) {
     if (el.tagName !== 'IMG') {
       el.removeAttribute('src');

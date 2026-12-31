@@ -13,6 +13,7 @@ import { confirmAction } from './lib/action-help';
 import { api, type RecordFull } from './api';
 import { formatDateTime } from './records/record-detail';
 import { restoreToast } from './records/trash-restore';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -215,13 +216,7 @@ onMounted(() => load());
         <GlassIcon name="refresh" :size="17" :class="{ 'animate-spin': loading }" /> {{ tr('Обновить') }} </Button>
     </header>
 
-    <div
-      v-if="error"
-      class="mb-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
-    >
-      <GlassIcon name="alert" :size="18" class="mt-0.5 shrink-0" />
-      <span>{{ error }}</span>
-    </div>
+    <Banner v-if="error" tone="danger" class="mb-4">{{ error }}</Banner>
 
     <div v-if="items.length || remote || query || type" class="mb-4 flex flex-wrap items-center gap-2">
       <input v-model="query" type="search" :aria-label="tr('Поиск по названию или номеру')" :placeholder="tr('Название или номер')" maxlength="200"

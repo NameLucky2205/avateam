@@ -28,10 +28,10 @@ const emit = defineEmits<{
 // ── метаданные видов связи (подпись + цвет бейджа) ──
 interface KindMeta { label: string; cls: string }
 const KIND_META: Record<RecordLinkKind, KindMeta> = {
-  rel: { label: tr('Связана'), cls: 'border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300' },
+  rel: { label: tr('Связана'), cls: 'border-[var(--tone-neutral-border)] bg-[var(--tone-neutral-bg)] text-[var(--tone-neutral-fg)]' },
   depends: { label: tr('Зависит от'), cls: 'border-status-info-border bg-status-info-bg text-status-info-fg' },
   blocks: { label: tr('Блокирует'), cls: 'border-status-danger-border bg-status-danger-bg text-status-danger-fg' },
-  duplicate: { label: tr('Дубль'), cls: 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200' },
+  duplicate: { label: tr('Дубль'), cls: 'border-[var(--tone-warning-border)] bg-[var(--tone-warning-bg)] text-[var(--tone-warning-fg)]' },
 };
 /** Вид, которого форма ещё не знает, не должен ронять список: показываем его как «Связана». */
 function kindMeta(kind: string): KindMeta {

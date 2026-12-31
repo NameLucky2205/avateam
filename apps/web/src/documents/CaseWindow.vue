@@ -8,6 +8,7 @@ import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, ref, watch }
 import type { WorkflowCaseDetail } from '@avateam/shared';
 import { ArrowLeft, ArrowUpRight, ChevronLeft, ChevronRight } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { api, type ContactHistory } from '../api';
 import { req } from '../http';
 import { errorText, fieldText } from './format';
@@ -262,9 +263,17 @@ const SIDE_TABS = computed(() => [['money', t('Деньги'), null], ['docs', t
           <div v-if="composerTab === 'client'" class="cw-to">
             <template v-if="recipients.length">
               <span class="cw-badge">@</span>
-              <select v-model="recipientId" :aria-label="t('Получатель')">
-                <option v-for="person in recipients" :key="person.id" :value="person.id">{{ person.name }} · {{ person.email }}</option>
-              </select>
+              <Select
+                :model-value="recipientId != null ? String(recipientId) : undefined"
+                @update:model-value="(v) => { if (v != null) recipientId = Number(v); }"
+              >
+                <SelectTrigger class="h-8 w-auto min-w-48" :aria-label="t('Получатель')">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="person in recipients" :key="person.id" :value="String(person.id)">{{ person.name }} · {{ person.email }}</SelectItem>
+                </SelectContent>
+              </Select>
               <input v-model="subject" type="text" :placeholder="t('Тема: {v0}', { v0: detail.record.title })" :aria-label="t('Тема письма')">
               <input v-model="cc" type="text" :placeholder="t('Копия: адреса через запятую')" :aria-label="t('Копия')">
               <span v-if="attachable.length" class="cw-attach">

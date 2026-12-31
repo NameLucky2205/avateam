@@ -56,13 +56,6 @@ export const SECTIONS: readonly SectionDef[] = [
   { key: 'admin', label: 'Администрирование', prefixes: [] },
 ] as const;
 
-const KEYS: ReadonlySet<string> = new Set(SECTIONS.map((s) => s.key));
-
-/** Известен ли ключ раздела (чужие ключи в наборе — мусор, а не «всё разрешено»). */
-export function isSectionKey(key: string): boolean {
-  return KEYS.has(key);
-}
-
 /** Отфильтровать набор до известных ключей, сохранив порядок каталога. */
 export function normalizeSections(keys: readonly string[]): string[] {
   const wanted = new Set(keys);

@@ -25,7 +25,7 @@ describe('показ ссылок и очистка HTML в ленте ERP', () 
     );
     expect(html).toContain('src="/api/files/abc123"');
     expect(html).toContain('alt="Скрин"');
-    expect(html).toContain('class="rounded"');
+    expect(html).not.toContain('class="rounded"');
     expect(html).toContain('src="/api/records/10/attachments/5"');
     expect(html).toContain('src="/api/attachments/7/content"');
     expect(html).toContain('src="blob:https://erp.local/1111-2222"');
@@ -50,5 +50,26 @@ describe('показ ссылок и очистка HTML в ленте ERP', () 
     expect(html).not.toContain('onerror');
     expect(html).not.toContain('href="blob:');
     expect(html).toContain('src="/api/files/ok.png"');
+  });
+
+  it('принудительно переводит <input> в disabled checkbox и вырезает произвольные class-оверлеи', () => {
+    const html = sanitizeCommentHtml(
+      '<div class="fixed inset-0 z-50 bg-black">'
+      + '<input type="text" value="phish" />'
+      + '<input type="password" />'
+      + '<input type="checkbox" checked />'
+      + '</div>',
+    );
+    expect(html).not.toContain('fixed inset-0');
+    expect(html).not.toContain('class=');
+    expect(html).not.toContain('type="text"');
+    expect(html).not.toContain('type="password"');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const inputs = [...doc.querySelectorAll('input')];
+    expect(inputs).toHaveLength(3);
+    for (const inp of inputs) {
+      expect(inp.getAttribute('type')).toBe('checkbox');
+      expect(inp.getAttribute('disabled')).toBe('disabled');
+    }
   });
 });

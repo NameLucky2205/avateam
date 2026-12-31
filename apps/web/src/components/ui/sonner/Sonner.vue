@@ -26,10 +26,10 @@ const resolvedTheme = computed<NonNullable<ToasterProps['theme']>>(
         toast:
           'group toast group-[.toaster]:bg-surface-popover group-[.toaster]:text-popover-foreground group-[.toaster]:border group-[.toaster]:border-border-popover group-[.toaster]:shadow-popover group-[.toaster]:rounded-toast',
         description: 'group-[.toast]:text-muted-foreground',
-        success: 'group-[.toaster]:[&_[data-icon]]:text-status-success-icon',
-        error: 'group-[.toaster]:[&_[data-icon]]:text-status-danger-icon',
-        warning: 'group-[.toaster]:[&_[data-icon]]:text-status-warning-icon',
-        info: 'group-[.toaster]:[&_[data-icon]]:text-status-info-icon',
+        success: 'group-[.toaster]:[&_[data-icon]]:text-[var(--tone-success-fg)]',
+        error: 'group-[.toaster]:[&_[data-icon]]:text-[var(--tone-danger-fg)]',
+        warning: 'group-[.toaster]:[&_[data-icon]]:text-[var(--tone-warning-fg)]',
+        info: 'group-[.toaster]:[&_[data-icon]]:text-[var(--tone-info-fg)]',
         actionButton:
           'group-[.toast]:bg-primary group-[.toast]:text-primary-foreground group-[.toast]:rounded-md',
         cancelButton:

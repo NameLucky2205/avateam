@@ -222,15 +222,15 @@ describe('Ящик поддержки (живая база)', () => {
   }
   const reopen = (id: number) => setStatusKey(id, 'new');
 
-  it('«ВебПроверка» с нового поддомена и с новым текстом — не обращение (23.11.2026)', SLOW, async () => {
-    const domain = `wp-link-${RUN}.test`;
+  it('рекламная рассылка с нового поддомена и с новым текстом — не обращение (23.11.2026)', SLOW, async () => {
+    const domain = `promo-${RUN}.test`;
     expect(await receive(`kp@s17.${domain}`, 'Сайт упал в поиске?',
       'Здравствуйте! Предлагаем поработать над улучшением репутации вашего сайта в поисковых системах.')).toBeNull();
     expect(await receive(`kp@smtp-04.${domain}`, 'Клиенты не находят сайт',
       'Проверил выдачу по основным запросам. Менеджер по работе с партнерами [Отписаться от коммерческого предложения]'))
       .toBeNull();
     expect(await receive(`kp@s3.${domain}`, 'Новинка', 'Обзоры и статьи о компании.',
-      { html: '<a href="https://wp-link.test/unsubscribe/clinic">Отписаться</a>' })).toBeNull();
+      { html: '<a href="https://promo.example/unsubscribe/clinic">Отписаться</a>' })).toBeNull();
   });
 
   it('подвал со ссылкой отписки у того, кому мы писали, — обращение; у незнакомого — нет (GitLab #301)', SLOW, async () => {

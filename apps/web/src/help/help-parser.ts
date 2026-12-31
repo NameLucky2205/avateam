@@ -105,10 +105,6 @@ export const HELP_CATEGORY_ORDER_EN: readonly string[] = [
   'Settings',
 ];
 
-export function getHelpCategoryOrder(locale: Locale = getLocale()): readonly string[] {
-  return locale === 'en' ? HELP_CATEGORY_ORDER_EN : HELP_CATEGORY_ORDER;
-}
-
 export function localizeHelpCategory(category: string, locale: Locale = getLocale()): string {
   const ruIdx = HELP_CATEGORY_ORDER.indexOf(category);
   if (ruIdx !== -1) return (locale === 'en' ? HELP_CATEGORY_ORDER_EN : HELP_CATEGORY_ORDER)[ruIdx]!;
@@ -180,10 +176,6 @@ const CALLOUT_META_BY_LOCALE: Readonly<
     WARNING: { tone: 'danger', title: 'Warning' },
   },
 };
-
-export function getCalloutMeta(locale: Locale = getLocale()) {
-  return CALLOUT_META_BY_LOCALE[locale];
-}
 
 const SLUG_RE = /^[a-z0-9][a-z0-9-]{1,64}$/;
 

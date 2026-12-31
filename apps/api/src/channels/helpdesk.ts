@@ -92,13 +92,3 @@ export async function resolveSla(client: pg.PoolClient, acc: number, contactId: 
   if (companyId == null) return { level: contract ? 'Приоритетный' : 'Базовый', needsCompany: true };
   return { level: contract ? 'Приоритетный' : 'Стандартный', needsCompany: false };
 }
-
-/**
- * Уровень SLA обращения по организации, без человека: обращения из Planfix,
- * привязанные к клиенту по коду (helpdesk/legacy-links.ts), контакта часто не
- * имеют. Организация есть — юрлицо не требуется.
- */
-export async function resolveSlaForCompany(client: pg.PoolClient, acc: number, companyId: number): Promise<SlaResolution> {
-  const contract = await hasContract(client, acc, null, companyId);
-  return { level: contract ? 'Приоритетный' : 'Стандартный', needsCompany: false };
-}

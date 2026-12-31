@@ -394,12 +394,6 @@ async function getRow(acc: number, id: number): Promise<ProviderRow | undefined>
   )).rows[0];
 }
 
-export async function getProvider(id: number): Promise<ProviderDto | null> {
-  const acc = await accountId();
-  const row = await getRow(acc, id);
-  return row ? toDto(row) : null;
-}
-
 /** Строка с ключом — только для внутренних проверок связи. */
 export async function getProviderRowInternal(id: number): Promise<ProviderRow | null> {
   const acc = await accountId();

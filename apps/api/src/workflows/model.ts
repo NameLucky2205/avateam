@@ -53,31 +53,6 @@ export type WorkflowStepType =
   | 'channel_reply'
   | 'if';
 
-/** Типизированные конфигурации новых/расширенных шагов автоматизации. */
-export interface SetFieldStepConfig {
-  fieldKey: string;
-  value: unknown;
-}
-
-export interface ChannelReplyStepConfig {
-  text?: string;
-  useLastAiDraft?: boolean;
-}
-
-export interface AiDraftCommentStepConfig {
-  prompt?: string;
-}
-
-export interface CreateRecordStepConfig {
-  objectTypeKey: string;
-  title?: string;
-  data?: Record<string, unknown>;
-  assigneeIds?: number[] | string;
-  dueAt?: string;
-  parentFromTrigger?: boolean;
-  parentId?: number;
-}
-
 /** Один шаг workflow. config зависит от type; then[] исполняется для 'if' при истине. */
 export interface WorkflowStep {
   id: string;

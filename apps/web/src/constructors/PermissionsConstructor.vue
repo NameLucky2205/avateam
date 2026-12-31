@@ -7,6 +7,7 @@ import {
   type FieldRow,
   type RowScope,
 } from '../api';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
@@ -171,12 +172,7 @@ async function save(): Promise<void> {
 
   <p class="mb-4 text-xs text-muted-foreground"> {{ t('Владелец (owner) имеет полный доступ всегда. Здесь настраиваются права для ролей Администратор и Участник.') }} </p>
 
-  <div
-    v-if="error"
-    class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-  >
-    {{ error }}
-  </div>
+  <Banner v-if="error" tone="danger">{{ error }}</Banner>
 
   <template v-else>
     <!-- Объектные права: матрица роль × действие -->

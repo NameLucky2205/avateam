@@ -83,6 +83,7 @@ export const EN_MCP_02: Readonly<Record<string, string>> = {
   "Условие: from_email — точный адрес отправителя, from_domain — домен с поддоменами, subject — слово в теме, to_email — адрес получателя (To/Cc), list_id — часть заголовка List-Id рассылки": "Condition: from_email (exact sender address), from_domain (domain with subdomains), subject (keyword in subject), to_email (recipient address in To/Cc), list_id (substring of mailing list List-Id header)",
   "ФИО": "Full name",
   "Файл пустой: передайте непустое содержимое в base64": "File is empty: provide non-empty base64 content",
+  "Содержимое файла не соответствует заявленному типу изображения «{v0}»": "File contents do not match the declared image type \"{v0}\"",
   "Файл слишком большой ({v0} МБ): максимальный размер вложения через MCP — 5 МБ": "File is too large ({v0} MB): maximum attachment size via MCP is 5 MB",
   "Файл слишком большой: максимальный размер вложения через MCP — 5 МБ": "File is too large: maximum attachment size via MCP is 5 MB",
   "Фильтр по id API-ключа": "Filter by API key ID",

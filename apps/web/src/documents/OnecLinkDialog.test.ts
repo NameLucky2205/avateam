@@ -9,6 +9,52 @@ vi.mock('@/components/ui/dialog', async () => {
   const pass = { setup: (_props: unknown, { slots }: { slots: Slots }) => () => h('div', {}, slots.default?.()) };
   return { Dialog: pass, DialogContent: pass, DialogDescription: pass, DialogHeader: pass, DialogTitle: pass };
 });
+vi.mock('@/components/ui/select', async () => {
+  const { defineComponent, h: render, inject, provide, computed } = await import('vue');
+  const KEY = Symbol('select');
+  return {
+    Select: defineComponent({
+      props: { modelValue: String, disabled: Boolean },
+      emits: ['update:modelValue'],
+      setup(props, { emit, slots }) {
+        provide(KEY, {
+          value: computed(() => props.modelValue ?? ''),
+          select: (v: string) => emit('update:modelValue', v),
+        });
+        return () => render('div', { 'data-ui-select': '' }, slots.default?.());
+      },
+    }),
+    SelectTrigger: defineComponent({
+      setup(_props, { attrs, slots }) {
+        return () => render('button', { type: 'button', ...attrs }, slots.default?.());
+      },
+    }),
+    SelectValue: defineComponent({
+      props: { placeholder: String },
+      setup(props) {
+        const ctx = inject<{ value: { value: string } }>(KEY);
+        return () => render('span', ctx?.value.value || props.placeholder || '');
+      },
+    }),
+    SelectContent: defineComponent({
+      setup(_props, { slots }) {
+        return () => render('div', { 'data-ui-select-content': '' }, slots.default?.());
+      },
+    }),
+    SelectItem: defineComponent({
+      props: { value: { type: String, required: true }, disabled: Boolean },
+      setup(props, { slots }) {
+        const ctx = inject<{ select: (v: string) => void }>(KEY);
+        return () => render('button', {
+          type: 'button',
+          'data-select-option': props.value,
+          disabled: props.disabled,
+          onClick: () => ctx?.select(props.value),
+        }, slots.default?.());
+      },
+    }),
+  };
+});
 vi.mock('@/components/ActionHelp.vue', () => ({ default: { render: () => null } }));
 import OnecLinkDialog from './OnecLinkDialog.vue';
 
@@ -37,7 +83,8 @@ describe('on-demand workflow link targets', () => {
     expect(host.textContent).toContain('Вне первой страницы');
     [...host.querySelectorAll('button')].find(item => item.textContent?.includes('Показать ещё'))!.click(); await flush();
     expect(mocks.linkTargets.mock.calls[1]![0]).toMatchObject({ offset: 1, limit: 50 });
-    expect(host.querySelectorAll('option')).toHaveLength(2);
+    expect(host.querySelectorAll('select')).toHaveLength(0);
+    expect(host.querySelectorAll('[data-select-option]')).toHaveLength(2);
   });
 
   it('ignores an old customer response after the invoice changes', async () => {
@@ -70,7 +117,7 @@ describe('on-demand workflow link targets', () => {
       .mockResolvedValueOnce({ rows: [{ id: 1000, title: 'Договор', kind: 'contract' }], total: 1, nextOffset: null });
     await mount();
     [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Повторить загрузку')!.click(); await flush();
-    expect(host.querySelectorAll('option')).toHaveLength(1);
+    expect(host.querySelectorAll('[data-select-option]')).toHaveLength(1);
     expect(mocks.onecLink).not.toHaveBeenCalled();
   });
 

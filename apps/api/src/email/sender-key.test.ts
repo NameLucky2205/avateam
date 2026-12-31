@@ -5,8 +5,8 @@ import { registrableDomain, senderKey, senderMatches } from './sender-key.js';
 
 describe('registrableDomain — основной домен адреса', () => {
   it('поддомены рассыльщика сводятся к одному домену', () => {
-    expect(registrableDomain('s3.wp-link1.ru')).toBe('wp-link1.ru');
-    expect(registrableDomain('smtp-01.wp-link1.ru')).toBe('wp-link1.ru');
+    expect(registrableDomain('s3.promo.example')).toBe('promo.example');
+    expect(registrableDomain('smtp-01.promo.example')).toBe('promo.example');
     expect(registrableDomain('inbox0002.partners.exchangepartner.com')).toBe('exchangepartner.com');
     expect(registrableDomain('clinic.ru')).toBe('clinic.ru');
   });
@@ -34,7 +34,7 @@ describe('registrableDomain — основной домен адреса', () =>
 
 describe('senderKey — по чему узнавать отправителя', () => {
   it('корпоративная почта — основной домен', () => {
-    expect(senderKey('kp@smtp-01.wp-link1.ru')).toEqual({ kind: 'domain', value: 'wp-link1.ru' });
+    expect(senderKey('kp@smtp-01.promo.example')).toEqual({ kind: 'domain', value: 'promo.example' });
     expect(senderKey(' Ivan@Clinic.RU ')).toEqual({ kind: 'domain', value: 'clinic.ru' });
   });
 
@@ -62,11 +62,11 @@ describe('senderKey — по чему узнавать отправителя', 
 
 describe('senderMatches — то же ли это отправитель', () => {
   it('домен ловит все поддомены, но не похожие домены', () => {
-    const key = { kind: 'domain', value: 'wp-link1.ru' } as const;
-    expect(senderMatches(key, 'kp@s17.wp-link1.ru')).toBe(true);
-    expect(senderMatches(key, 'kp@wp-link1.ru')).toBe(true);
-    expect(senderMatches(key, 'kp@notwp-link1.ru')).toBe(false);
-    expect(senderMatches(key, 'kp@wp-link1.ru.evil.com')).toBe(false);
+    const key = { kind: 'domain', value: 'promo.example' } as const;
+    expect(senderMatches(key, 'kp@s17.promo.example')).toBe(true);
+    expect(senderMatches(key, 'kp@promo.example')).toBe(true);
+    expect(senderMatches(key, 'kp@notpromo.example')).toBe(false);
+    expect(senderMatches(key, 'kp@promo.example.evil.com')).toBe(false);
   });
 
   it('адрес — только он сам', () => {

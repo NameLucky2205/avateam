@@ -7,7 +7,7 @@ export { default as SheetTitle } from './SheetTitle.vue';
 export { DialogClose as SheetClose } from 'reka-ui';
 
 export const sheetVariants = cva(
-  'fixed z-[var(--z-drawer,50)] flex flex-col gap-4 bg-surface-modal p-6 shadow-modal transition ease-in-out data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:duration-300',
+  'fixed z-[var(--z-drawer,50)] flex flex-col gap-4 bg-surface-modal p-6 shadow-modal transition ease-in-out motion-safe:data-[state=open]:animate-in motion-safe:data-[state=closed]:animate-out data-[state=closed]:duration-300 data-[state=open]:duration-300',
   {
     variants: {
       side: {

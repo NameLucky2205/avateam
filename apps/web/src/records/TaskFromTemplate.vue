@@ -3,6 +3,7 @@ import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/sonner';
 import { currentUser, token } from '../auth';
@@ -66,6 +67,11 @@ async function setOpen(value: boolean) {
   } finally { if (request === generation) loading.value = false; }
 }
 
+function pickTemplate(value: unknown): void {
+  const match = templates.value.find((item) => String(item.id) === String(value));
+  selectedId.value = match ? match.id : null;
+}
+
 watch(selected, template => {
   title.value = template?.body.title ?? '';
   bug.value = { steps: '', expected: '', actual: '', evidence: '' };
@@ -104,11 +110,21 @@ async function create() {
       <p v-else-if="!error && !templates.length" class="text-sm">{{ tr('Нет доступных шаблонов') }}</p>
       <form v-if="templates.length" class="grid min-w-0 gap-3 text-sm" @submit.prevent.stop="create">
         <fieldset :disabled="saving" class="grid min-w-0 gap-3">
-          <label class="grid min-w-0 gap-1"> {{ tr('Шаблон') }} <select v-model="selectedId" required class="h-9 w-full min-w-0 rounded-md border bg-background px-2">
-              <option :value="null" disabled>{{ tr('Выберите шаблон') }}</option>
-              <option v-for="t in templates" :key="t.id" :value="t.id">{{ t.name }}{{ t.projectId ? tr(' · проект') : '' }}</option>
-            </select>
-          </label>
+          <div class="grid min-w-0 gap-1">
+            <span>{{ tr('Шаблон') }}</span>
+            <Select
+              :model-value="selectedId != null ? String(selectedId) : ''"
+              :disabled="saving"
+              @update:model-value="pickTemplate"
+            >
+              <SelectTrigger :aria-label="tr('Шаблон')">
+                <SelectValue :placeholder="tr('Выберите шаблон')" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="t in templates" :key="t.id" :value="String(t.id)">{{ t.name }}{{ t.projectId ? tr(' · проект') : '' }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <template v-if="selected">
             <label class="grid gap-1">{{ tr('Название задачи') }}<Input v-model="title" required maxlength="300" /></label>
             <label class="grid gap-1">{{ tr('Срок') }}<Input v-model="dueAt" type="date" required /></label>

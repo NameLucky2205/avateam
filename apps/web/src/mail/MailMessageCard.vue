@@ -320,7 +320,7 @@ function openContact(): void {
         v-if="props.message.folder === 'outbox'"
         class="mx-4 mt-3 rounded-md px-3 py-2 text-xs"
         :class="props.message.sendError
-          ? 'bg-destructive/10 text-destructive'
+          ? 'bg-status-danger-bg text-status-danger-fg'
           : 'bg-status-warning-bg text-status-warning-fg'"
       >
         <div class="flex flex-wrap items-center gap-2">

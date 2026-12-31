@@ -209,7 +209,7 @@ onBeforeUnmount(() => {
         class="inline-flex max-w-full items-center gap-1 rounded-full border px-2 py-0.5 text-xs"
         :class="isEmailLike(addr)
           ? 'border-border bg-muted/60 text-foreground'
-          : 'border-destructive/50 bg-destructive/10 text-destructive'"
+          : 'border-[var(--tone-danger-border)] bg-[var(--tone-danger-bg)] text-[var(--tone-danger-fg)]'"
         :title="isEmailLike(addr) ? addr : t('Адрес выглядит неверным: {v0}', { v0: addr })"
         data-address-chip
       >

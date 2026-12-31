@@ -964,11 +964,6 @@ export async function getMessage(viewer: MailViewer, id: number): Promise<MailMe
 
 // ─── Треды (цепочки переписки) ─────────────────────────────────────────────────
 
-// Идентификатор группировки треда: настоящий thread_id, иначе синтетический по id.
-function threadKeyOf(threadId: string | null, messageId: number): string {
-  return threadId ?? `${SINGLE_THREAD_PREFIX}${messageId}`;
-}
-
 /**
  * Треды папки (как в Gmail/Outlook): письма группируются по thread_id; письма без
  * thread_id образуют тред из одного письма (threadId='single:'+id). По треду:

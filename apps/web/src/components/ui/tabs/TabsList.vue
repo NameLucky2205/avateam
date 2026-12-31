@@ -16,7 +16,7 @@ const forwarded = useForwardProps(delegated);
   <TabsList
     v-bind="forwarded"
     :class="cn(
-      'inline-flex h-9 items-center justify-center rounded-lg border border-border/55 bg-muted/75 p-1 text-muted-foreground',
+      'inline-flex h-9 items-center justify-center rounded-lg border border-border bg-muted p-1 text-muted-foreground',
       props.class,
     )"
   >

@@ -13,7 +13,7 @@
 import { pool, tx } from './db.js';
 import { accountId } from './metamodel.js';
 import type { Role } from './auth/sessions.js';
-import { auditPermissionChange, hasPermissionRole, permissionRoleAllows, permissionRoleScope } from './permission-context.js';
+import { auditPermissionChange, hasPermissionRole, permissionRoleAllows } from './permission-context.js';
 import { t as tr } from '@avateam/shared';
 
 export type ManagedRole = 'admin' | 'member';
@@ -21,7 +21,6 @@ export type PermissionAction = 'view' | 'create' | 'edit' | 'delete';
 
 /** Видимость записей (row-level) для роли: все / только свои / своей команды. */
 export type RowScope = 'all' | 'own' | 'team' | 'own_and_team' | 'none';
-const ROW_SCOPES: readonly RowScope[] = ['all', 'own', 'team'] as const;
 
 function isRowScope(v: unknown): v is RowScope {
   return v === 'all' || v === 'own' || v === 'team';
@@ -219,27 +218,6 @@ export async function viewableObjectTypeIds(role: Role): Promise<number[]> {
 // ─────────────────────────────────────────────────────────────────────────
 // ROW-LEVEL: видимость записей по row_scope роли.
 // ─────────────────────────────────────────────────────────────────────────
-
-/**
- * row_scope роли для типа объекта. owner/admin → всегда 'all' (не ограничиваются).
- * member → по своей строке прав; при отсутствии строки — 'all' (обратная
- * совместимость; для member 'all' означает текущее поведение memberScopeSql:
- * команда + автор + исполнитель — см. records.ts).
- */
-export async function getRowScope(objectType: string | number, role: Role): Promise<RowScope> {
-  const otId = typeof objectType === 'number' ? objectType : await objectTypeIdByKey(objectType);
-  if (otId == null) return hasPermissionRole() ? 'none' : 'all';
-  const customScope = permissionRoleScope(otId);
-  if (customScope === 'none' || role !== 'member') return customScope;
-  const row = (await pool.query(
-    `SELECT row_scope AS "rowScope" FROM object_permissions WHERE object_type_id=$1 AND role=$2`,
-    [otId, role]
-  )).rows[0] as { rowScope: string } | undefined;
-  const baseScope = row && isRowScope(row.rowScope) ? row.rowScope : 'all';
-  if (baseScope === 'all') return customScope;
-  if (customScope === 'all' || customScope === baseScope) return baseScope;
-  return 'own_and_team';
-}
 
 /** Контекст пользователя для построения row-scope SQL-условия. */
 export interface ScopeViewer {

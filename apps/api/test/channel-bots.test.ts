@@ -72,8 +72,9 @@ async function readBody(req: IncomingMessage): Promise<Record<string, unknown>> 
 beforeAll(async () => {
   server = createServer(async (req, res) => {
     // Сам файл Telegram: /file/bot<токен>/<путь из getFile>.
+    // Настоящий JPEG-заголовок (SOI + APP0, 7 байт), чтобы пройти проверку magic bytes (sniffImageMime).
     if ((req.url ?? '').startsWith('/file/bot')) {
-      return res.writeHead(200, { 'content-type': 'image/jpeg' }).end(Buffer.from('JPEG-QA'));
+      return res.writeHead(200, { 'content-type': 'image/jpeg' }).end(Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a]));
     }
     const body = await readBody(req);
     if ((req.url ?? '').startsWith('/v3/')) {

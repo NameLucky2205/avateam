@@ -168,7 +168,7 @@ async function generate(): Promise<void> {
             <tr><th class="p-2">{{ tr('Поле') }}</th><th class="p-2">{{ tr('Значение') }}</th><th class="p-2">{{ tr('Откуда') }}</th></tr>
           </thead>
           <tbody>
-            <tr v-for="f in preview.fields" :key="f.key" :class="f.state !== 'filled' && !f.optional ? 'bg-destructive/10' : ''">
+            <tr v-for="f in preview.fields" :key="f.key" :class="f.state !== 'filled' && !f.optional ? 'bg-[var(--v5b-destructive-soft-bg)]' : ''">
               <td class="p-2">{{ f.label }}<span v-if="f.optional" class="text-muted-foreground"> {{ tr('(необязательное)') }}</span></td>
               <td class="p-2">{{ f.value ?? (FIELD_STATE_TEXT[f.state] ? tr(FIELD_STATE_TEXT[f.state]) : '') }}</td>
               <td class="p-2 text-muted-foreground">

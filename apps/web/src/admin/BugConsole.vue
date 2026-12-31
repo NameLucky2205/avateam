@@ -11,6 +11,7 @@ import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
 import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Toolbar } from '@/components/ui/toolbar';
 import {
@@ -87,8 +88,8 @@ async function setFilter(next: StatusFilter): Promise<void> {
   await load();
 }
 
-async function changeDefaultAssignee(ev: Event): Promise<void> {
-  const userId = Number((ev.target as HTMLSelectElement).value);
+async function changeDefaultAssignee(value: unknown): Promise<void> {
+  const userId = Number(value);
   if (!userId) return;
   try {
     await api.setBugAssignee(userId);
@@ -99,8 +100,8 @@ async function changeDefaultAssignee(ev: Event): Promise<void> {
   }
 }
 
-async function reassign(r: BugReport, ev: Event): Promise<void> {
-  const userId = Number((ev.target as HTMLSelectElement).value);
+async function reassign(r: BugReport, value: unknown): Promise<void> {
+  const userId = Number(value);
   if (!userId || userId === r.assigneeId) return;
   pendingId.value = r.id;
   try {
@@ -207,10 +208,10 @@ function openScreenshotFull(): void {
 }
 
 /** Переназначить из карточки, не возвращаясь к списку. */
-async function reassignOpened(ev: Event): Promise<void> {
+async function reassignOpened(value: unknown): Promise<void> {
   const r = openedReport.value;
   if (!r) return;
-  await reassign(r, ev);
+  await reassign(r, value);
   const fresh = reports.value.find((x) => x.id === r.id);
   if (fresh) openedReport.value = fresh;
 }
@@ -240,18 +241,23 @@ onMounted(() => { void load(); void loadMeta(); });
         @update:model-value="setFilter"
       />
 
-      <label class="flex items-center gap-2 text-sm text-muted-foreground">
-        <UserCog class="size-4" /> {{ t('Ответственный за баги') }} <select
-          class="h-8 rounded-md border border-input bg-background px-2 text-sm text-foreground"
-          :value="defaultAssignee ?? ''"
-          @change="changeDefaultAssignee"
+      <div class="flex items-center gap-2 text-sm text-muted-foreground">
+        <UserCog class="size-4" />
+        <span>{{ t('Ответственный за баги') }}</span>
+        <Select
+          :model-value="defaultAssignee != null ? String(defaultAssignee) : ''"
+          @update:model-value="changeDefaultAssignee"
         >
-          <option value="" disabled>—</option>
-          <option v-for="u in activeStaff" :key="u.id" :value="u.id">
-            {{ [u.name, u.surname].filter(Boolean).join(' ') || u.login }}
-          </option>
-        </select>
-      </label>
+          <SelectTrigger class="h-8 w-auto min-w-44 text-foreground" :aria-label="t('Ответственный за баги')">
+            <SelectValue placeholder="—" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem v-for="u in activeStaff" :key="u.id" :value="String(u.id)">
+              {{ [u.name, u.surname].filter(Boolean).join(' ') || u.login }}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
     </Toolbar>
 
     <Card>
@@ -302,18 +308,20 @@ onMounted(() => { void load(); void loadMeta(); });
                 </span>
               </TableCell>
               <TableCell @click.stop>
-                <select
-                  class="h-8 max-w-40 rounded-md border border-input bg-background px-2 text-sm"
-                  :value="r.assigneeId ?? ''"
+                <Select
+                  :model-value="r.assigneeId != null ? String(r.assigneeId) : ''"
                   :disabled="pendingId === r.id"
-                  :aria-label="t('Назначенный по репорту')"
-                  @change="reassign(r, $event)"
+                  @update:model-value="(v) => reassign(r, v)"
                 >
-                  <option value="" disabled>—</option>
-                  <option v-for="u in activeStaff" :key="u.id" :value="u.id">
-                    {{ [u.name, u.surname].filter(Boolean).join(' ') || u.login }}
-                  </option>
-                </select>
+                  <SelectTrigger class="h-8 max-w-44" :aria-label="t('Назначенный по репорту')">
+                    <SelectValue placeholder="—" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem v-for="u in activeStaff" :key="u.id" :value="String(u.id)">
+                      {{ [u.name, u.surname].filter(Boolean).join(' ') || u.login }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
               </TableCell>
               <TableCell>
                 <span
@@ -362,18 +370,21 @@ onMounted(() => { void load(); void loadMeta(); });
           <!-- левая колонка: скриншот и техника -->
           <div class="order-2 flex min-h-0 flex-col gap-3 overflow-y-auto lg:order-1">
             <div class="overflow-hidden rounded-lg border border-border bg-muted/30">
-              <img
+              <Button
                 v-if="screenshotUrl"
-                :src="screenshotUrl"
-                :alt="t('Скриншот из репорта')"
-                class="w-full cursor-zoom-in object-contain"
+                type="button"
+                variant="ghost"
+                class="block h-auto w-full cursor-zoom-in rounded-none border-0 p-0 hover:bg-transparent active:bg-transparent motion-safe:active:translate-y-0"
                 :title="t('Открыть в полный размер')"
-                role="button"
-                tabindex="0"
-                @keydown.enter.self.prevent="openScreenshotFull()"
-                @keydown.space.self.prevent="openScreenshotFull()"
+                :aria-label="t('Открыть в полный размер')"
                 @click="openScreenshotFull"
-              />
+              >
+                <img
+                  :src="screenshotUrl"
+                  :alt="t('Скриншот из репорта')"
+                  class="w-full object-contain"
+                />
+              </Button>
               <div v-else class="flex items-center gap-2 px-3 py-4 text-sm text-muted-foreground">
                 <ImageOff class="size-4" />
                 {{ openedReport.hasScreenshot ? t('Скриншот загружается…') : t('Скриншота нет') }}
@@ -430,18 +441,20 @@ onMounted(() => { void load(); void loadMeta(); });
               <dd>{{ whereHappened(openedReport.diagnostics).build ?? '—' }}</dd>
               <dt>{{ t('Назначен') }}</dt>
               <dd>
-                <select
-                  class="h-7 w-full rounded-md border border-input bg-background px-1.5 text-xs text-foreground"
-                  :value="openedReport.assigneeId ?? ''"
+                <Select
+                  :model-value="openedReport.assigneeId != null ? String(openedReport.assigneeId) : ''"
                   :disabled="pendingId === openedReport.id"
-                  :aria-label="t('Назначенный по репорту')"
-                  @change="reassignOpened"
+                  @update:model-value="reassignOpened"
                 >
-                  <option value="" disabled>—</option>
-                  <option v-for="u in activeStaff" :key="u.id" :value="u.id">
-                    {{ [u.name, u.surname].filter(Boolean).join(' ') || u.login }}
-                  </option>
-                </select>
+                  <SelectTrigger class="h-7 w-full text-xs text-foreground" :aria-label="t('Назначенный по репорту')">
+                    <SelectValue placeholder="—" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem v-for="u in activeStaff" :key="u.id" :value="String(u.id)">
+                      {{ [u.name, u.surname].filter(Boolean).join(' ') || u.login }}
+                    </SelectItem>
+                  </SelectContent>
+                </Select>
               </dd>
             </dl>
 

@@ -145,7 +145,7 @@ function remove(index: number): void {
           variant="ghost"
           size="icon-xs"
           data-test="result-remove"
-          class="size-6 shrink-0 rounded text-muted-foreground opacity-60 hover:bg-destructive/10 hover:text-destructive hover:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3.5"
+          class="size-6 shrink-0 rounded text-muted-foreground opacity-60 hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] hover:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3.5"
           :title="r.kind === 'link' ? t('Убрать ссылку из результата') : t('Убрать файл из результата (в задаче файл останется)')"
           :aria-label="t('Убрать из результата: {v0}', { v0: r.kind === 'link' ? r.title : fileTitle(r) })"
           @click="remove(i)"

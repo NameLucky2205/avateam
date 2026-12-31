@@ -92,16 +92,6 @@ const PART_OF_DAY_WORDS: readonly string[] = [
   'ночью', // i18n-ignore: Russian NLP parser token
 ];
 
-const WEEKDAY_NAMES: readonly string[] = [
-  'воскресенье', // i18n-ignore: Russian NLP parser token
-  'понедельник', // i18n-ignore: Russian NLP parser token
-  'вторник', // i18n-ignore: Russian NLP parser token
-  'среда', // i18n-ignore: Russian NLP parser token
-  'четверг', // i18n-ignore: Russian NLP parser token
-  'пятница', // i18n-ignore: Russian NLP parser token
-  'суббота', // i18n-ignore: Russian NLP parser token
-];
-
 // Accusative forms used after "в" / "в следующий".
 const WEEKDAY_ACCUSATIVE: Readonly<Record<string, number>> = {
   понедельник: 1,

@@ -54,14 +54,6 @@ export function chronicleGroupLabel(key: string, locale?: Locale): string {
   return group ? t(group.label, undefined, locale) : key;
 }
 
-/** Группы событий хроники с локализованными подписями. */
-export function getLocalizedChronicleGroups(locale?: Locale): ChronicleEventGroup[] {
-  return CHRONICLE_EVENT_GROUPS.map((g) => ({
-    ...g,
-    label: t(g.label, undefined, locale),
-  }));
-}
-
 /**
  * Развернуть ключи групп в значения record_actions.type для SQL-фильтра.
  * Неизвестные ключи отбрасываются: запрос с опечаткой не должен превращаться

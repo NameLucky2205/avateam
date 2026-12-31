@@ -10,7 +10,8 @@
 // кольце, радиус которого растёт с числом узлов — так капсулы не накладываются.
 import { computed, ref, watch } from 'vue';
 import { api, type ContactGraph, type GraphNode, type GraphNodeKind } from '../api';
-import { Loader2, Network, AlertTriangle } from '@/components/icons';
+import { Banner } from '@/components/ui/banner';
+import { Loader2, Network } from '@/components/icons';
 import {
   GRAPH_NODE_H, GRAPH_NODE_W, GRAPH_SELF_H, GRAPH_SELF_W, layoutCompanyGraph,
 } from './company-graph-layout';
@@ -223,13 +224,7 @@ function onNodeClick(node: GraphNode): void {
     </div>
 
     <!-- error -->
-    <div
-      v-else-if="error"
-      class="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm text-destructive"
-    >
-      <AlertTriangle class="mt-0.5 size-4 shrink-0" />
-      <span>{{ error }}</span>
-    </div>
+    <Banner v-else-if="error" tone="danger">{{ error }}</Banner>
 
     <template v-else-if="selfNode">
       <!-- легенда -->

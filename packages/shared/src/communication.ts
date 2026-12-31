@@ -85,7 +85,6 @@ export interface CommunicationQueueDetail {
   entry: CommunicationQueueEntry; timeline: CommunicationTimelineEvent[];
   timelineTotal: number; hasMoreTimeline: boolean;
 }
-export type CommunicationTimelineEntry = CommunicationTimelineEvent;
 export type CommunicationProcessingStatus = CommunicationProcessingState;
 
 /** Подключён ли канал: для точек у фильтра журнала и раздела «Настройки → Каналы». */

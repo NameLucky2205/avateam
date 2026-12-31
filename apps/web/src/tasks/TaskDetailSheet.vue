@@ -447,7 +447,7 @@ async function toggleDone() {
             type="button"
             variant="ghost"
             size="icon-xs"
-            class="mt-0.5 size-5 shrink-0 rounded-full border-2 p-0 [&_svg:not(.v5b-glass-icon)]:size-3"
+            class="mt-0.5 size-6 shrink-0 rounded-full border-2 p-0 [&_svg:not(.v5b-glass-icon)]:size-3"
             :class="isDone
               ? 'border-primary bg-primary enabled:aria-[pressed=true]:border-primary enabled:aria-[pressed=true]:bg-primary enabled:aria-[pressed=true]:text-primary-foreground enabled:aria-[pressed=true]:hover:bg-primary-hover'
               : 'border-muted-foreground/40 hover:border-primary hover:bg-transparent'"
@@ -548,7 +548,7 @@ async function toggleDone() {
               size="xs"
               class="h-auto rounded-md px-2.5 py-1 text-xs ring-1"
               :class="prio === p.level
-                ? [p.ring, p.level === 1 ? 'hover:bg-status-danger-bg active:bg-status-danger-bg' : p.level === 2 ? 'hover:bg-status-warning-bg active:bg-status-warning-bg' : 'hover:bg-slate-400/10 active:bg-slate-400/10']
+                ? [p.ring, p.level === 1 ? 'hover:bg-status-danger-bg active:bg-status-danger-bg' : p.level === 2 ? 'hover:bg-status-warning-bg active:bg-status-warning-bg' : 'hover:bg-surface-hover active:bg-surface-hover']
                 : 'ring-border text-muted-foreground hover:bg-surface-hover'"
               :disabled="rights?.edit === false"
               @click="setPriority(p.level)"

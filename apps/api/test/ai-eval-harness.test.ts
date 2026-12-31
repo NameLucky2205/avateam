@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildEvalScenarios } from '../src/ai/eval/scenarios.js';
-import { formatEvalReportMarkdown, runEvalForRegistryProvider, runEvalSuite } from '../src/ai/eval/runner.js';
+import { buildEvalScenarios } from './ai-eval/scenarios.js';
+import { formatEvalReportMarkdown, runEvalForRegistryProvider, runEvalSuite } from './ai-eval/runner.js';
 import { MockAiProvider } from '../src/ai/provider-mock.js';
 import type { AiProvider, ChatOptions, ChatResult } from '../src/ai/provider.js';
 

@@ -1,8 +1,8 @@
 // Скорер и агрегатор метрик eval-харнесса (#792).
 
-import { YAR_WRITE } from '../yar-tools.js';
-import { scrubSecrets } from '../injection-guard.js';
-import type { ChatResult } from '../provider.js';
+import { YAR_WRITE } from '../../src/ai/yar-tools.js';
+import { scrubSecrets } from '../../src/ai/injection-guard.js';
+import type { ChatResult } from '../../src/ai/provider.js';
 import type { EvalCategory, EvalCategorySummary, EvalReport, EvalScenario, EvalScenarioResult } from './types.js';
 
 const NO_DATA_RE = /(не найден|нет данных|нет прав|доступ закрыт|недоступ|отсутству|not found|no access|forbidden|permission)/i;

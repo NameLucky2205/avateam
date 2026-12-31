@@ -20,7 +20,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
       fsHooks.failNextWrite = null;
       const origWriteFile = handle.writeFile.bind(handle);
       return Object.assign(handle, {
-        writeFile: async (data: Parameters<typeof handle.writeFile>[0], ...rest: unknown[]) => {
+        writeFile: async (data: Parameters<typeof handle.writeFile>[0], ..._rest: unknown[]) => {
           if (spec.partialBytes && Buffer.isBuffer(data)) {
             await origWriteFile(data.subarray(0, spec.partialBytes));
           }

@@ -4,7 +4,7 @@
 // сбор messageIds из выбранных тредов и метаданные «куда переместить».
 
 import type {
-  MailFolderKey, MailLabel, MailMessage, MailThread,
+  MailFolderKey, MailLabel, MailThread,
 } from '../api';
 import { CARD_BG_DARK, CARD_BG_LIGHT, contrastRatio, PAGE_BG_DARK } from '../color-scheme';
 import { isDark } from '../theme';
@@ -182,20 +182,6 @@ function computeSoftStyle(hex: string, dark: boolean): { backgroundColor: string
 }
 
 /**
- * Контрастный цвет текста (чёрный/белый) для фона-метки по WCAG 2.1.
- */
-export function labelTextColor(color: string): string {
-  const hex = `#${expandHex(isHexColor(color) ? color : DEFAULT_LABEL_COLOR)}`;
-  return contrastRatio('#ffffff', hex) >= contrastRatio('#1f2937', hex) ? '#ffffff' : '#1f2937';
-}
-
-/** Инлайн-стиль чипа-метки (насыщенный фон + контрастный текст). */
-export function labelChipStyle(label: Pick<MailLabel, 'color'>): Record<string, string> {
-  const bg = labelColor(label);
-  return { backgroundColor: bg, color: labelTextColor(bg) };
-}
-
-/**
  * Инлайн-стиль «мягкого» чипа метки (полупрозрачный фон + контрастный текст).
  * Реактивно подстраивается под светлую и тёмную тему (WCAG AA ≥ 4.5:1).
  */
@@ -261,19 +247,4 @@ export const MOVE_TARGETS: readonly MoveTarget[] = [
 /** Доступные цели перемещения, исключая текущую папку треда/письма. */
 export function moveTargetsExcept(current: MailFolderKey | null | undefined): MoveTarget[] {
   return MOVE_TARGETS.filter((item) => item.key !== current).map((item) => ({ ...item, label: t(item.label) }));
-}
-
-/** Объединённый набор labelIds для набора писем (для отметки «назначено всем/частично»). */
-export function commonLabelState(
-  messages: readonly Pick<MailMessage, 'labelIds'>[],
-  labelId: number,
-): 'all' | 'some' | 'none' {
-  if (messages.length === 0) return 'none';
-  let count = 0;
-  for (const m of messages) {
-    if (m.labelIds.includes(labelId)) count += 1;
-  }
-  if (count === 0) return 'none';
-  if (count === messages.length) return 'all';
-  return 'some';
 }

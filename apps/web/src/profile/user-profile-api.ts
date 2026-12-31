@@ -18,13 +18,13 @@ export interface OwnProfile {
 }
 
 export interface OwnProfilePatch {
-  name: string;
-  surname: string;
-  email: string | null;
-  description: string;
-  phone: string;
-  jobTitle: string;
-  department: string;
+  name?: string;
+  surname?: string;
+  email?: string | null;
+  description?: string;
+  phone?: string;
+  jobTitle?: string;
+  department?: string;
   locale?: Locale | null;
   currentPassword?: string;
 }

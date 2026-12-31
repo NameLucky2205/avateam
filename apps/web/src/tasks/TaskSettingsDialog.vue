@@ -4,6 +4,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/sonner';
 import { openConfirmDialog } from '@/lib/confirm-dialog';
@@ -205,10 +206,19 @@ async function savePolicy(inherit = false): Promise<void> {
           <h3 class="font-medium">{{ editingId ? t('Изменить шаблон') : t('Новый шаблон') }}</h3>
           <p v-if="draftBody.preset === 'bug'" class="text-xs text-muted-foreground">{{ t('При создании задачи потребуется заполнить шаги и ожидаемый результат.') }}</p>
           <Label for="template-scope">{{ t('Кому доступен шаблон') }}</Label>
-          <select id="template-scope" v-model="projectOnly" :disabled="editingId != null || busy" class="h-9 w-full rounded-md border bg-background px-2 text-sm">
-            <option :value="false">{{ t('Всем сотрудникам аккаунта') }}</option>
-            <option v-if="projectId" :value="true">{{ t('Только в выбранном проекте') }}</option>
-          </select>
+          <Select
+            :model-value="projectOnly ? 'project' : 'account'"
+            :disabled="editingId != null || busy"
+            @update:model-value="(v) => { projectOnly = v === 'project'; }"
+          >
+            <SelectTrigger id="template-scope" :aria-label="t('Кому доступен шаблон')">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="account">{{ t('Всем сотрудникам аккаунта') }}</SelectItem>
+              <SelectItem v-if="projectId" value="project">{{ t('Только в выбранном проекте') }}</SelectItem>
+            </SelectContent>
+          </Select>
           <Label for="template-name">{{ t('Название шаблона') }}</Label><Input id="template-name" v-model="name" maxlength="120" />
           <TaskTemplateNodeEditor v-model="draftBody" />
           <div class="flex gap-2"><Button :disabled="busy || !name.trim() || !draftBody.title.trim()" @click="save">{{ t('Сохранить шаблон') }}</Button><Button v-if="editingId || draftBody.preset" variant="ghost" @click="reset">{{ t('Отмена') }}</Button></div>
@@ -216,10 +226,47 @@ async function savePolicy(inherit = false): Promise<void> {
       </div>
       <div v-else class="space-y-3">
         <p class="text-xs text-muted-foreground">{{ t('Правило проекта имеет приоритет над правилом типа. Без настройки сохраняется подтверждение закрытия подзадач.') }}</p>
-        <Label for="completion-scope">{{ t('Где действует правило') }}</Label><select id="completion-scope" v-model="policyScope" class="h-9 w-full rounded-md border bg-background px-2 text-sm"><option value="types">{{ t('Все задачи') }}</option><option value="projects">{{ t('Выбранный проект') }}</option></select>
+        <Label for="completion-scope">{{ t('Где действует правило') }}</Label>
+        <Select
+          :model-value="policyScope"
+          @update:model-value="(v) => { if (v === 'types' || v === 'projects') policyScope = v; }"
+        >
+          <SelectTrigger id="completion-scope" :aria-label="t('Где действует правило')">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="types">{{ t('Все задачи') }}</SelectItem>
+            <SelectItem value="projects">{{ t('Выбранный проект') }}</SelectItem>
+          </SelectContent>
+        </Select>
         <TaskRecordPicker v-if="policyScope === 'projects'" v-model="policyProjectIds" :types="['project']" :label="t('Проект')" />
-        <Label for="completion-children">{{ t('Открытые подзадачи') }}</Label><select id="completion-children" v-model="policy.children" class="h-9 w-full rounded-md border bg-background px-2 text-sm"><option value="confirm">{{ t('Предлагать завершить вместе') }}</option><option value="block">{{ t('Запрещать закрытие родителя') }}</option><option value="allow">{{ t('Разрешать закрыть только родителя') }}</option></select>
-        <Label for="completion-checklist">{{ t('Незавершённый чек-лист') }}</Label><select id="completion-checklist" v-model="policy.checklist" class="h-9 w-full rounded-md border bg-background px-2 text-sm"><option value="allow">{{ t('Разрешать закрытие') }}</option><option value="block">{{ t('Запрещать закрытие до выполнения всех пунктов') }}</option></select>
+        <Label for="completion-children">{{ t('Открытые подзадачи') }}</Label>
+        <Select
+          :model-value="policy.children"
+          @update:model-value="(v) => { if (v === 'confirm' || v === 'block' || v === 'allow') policy.children = v; }"
+        >
+          <SelectTrigger id="completion-children" :aria-label="t('Открытые подзадачи')">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="confirm">{{ t('Предлагать завершить вместе') }}</SelectItem>
+            <SelectItem value="block">{{ t('Запрещать закрытие родителя') }}</SelectItem>
+            <SelectItem value="allow">{{ t('Разрешать закрыть только родителя') }}</SelectItem>
+          </SelectContent>
+        </Select>
+        <Label for="completion-checklist">{{ t('Незавершённый чек-лист') }}</Label>
+        <Select
+          :model-value="policy.checklist"
+          @update:model-value="(v) => { if (v === 'allow' || v === 'block') policy.checklist = v; }"
+        >
+          <SelectTrigger id="completion-checklist" :aria-label="t('Незавершённый чек-лист')">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="allow">{{ t('Разрешать закрытие') }}</SelectItem>
+            <SelectItem value="block">{{ t('Запрещать закрытие до выполнения всех пунктов') }}</SelectItem>
+          </SelectContent>
+        </Select>
         <div class="flex gap-2"><Button :disabled="busy" @click="savePolicy()">{{ t('Сохранить правило') }}</Button><Button :disabled="busy" variant="outline" @click="savePolicy(true)">{{ t('Сбросить к наследуемому') }}</Button></div>
       </div>
     </DialogContent>

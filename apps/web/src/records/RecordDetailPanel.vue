@@ -42,7 +42,7 @@ import {
 import { toast } from '@/components/ui/sonner';
 import { partialLoad } from '@/lib/partial-load';
 import {
-  AlertTriangle, ArrowDownLeft, ArrowRightLeft, ArrowUpRight, Code2, Loader2, Package, Plus, X, Clock, Play, Square, Trash2, ListChecks, AtSign, Copy, CopyPlus, Mail, Pin, Link2, MessageSquare, SlidersHorizontal, Network, FileText, History, Database, Paperclip, BarChart3, Activity, Building2, UserRound, Lock, Send, ChevronDown, ChevronUp, Pencil, ExternalLink, Printer, SmilePlus, ListPlus, CheckCircle2, MoreHorizontal, CalendarClock, Reply, NotebookPen, Download, BookOpen, Wallet,
+  AlertTriangle, ArrowDownLeft, ArrowRightLeft, ArrowUpRight, Code2, Loader2, Package, Plus, X, Clock, Trash2, ListChecks, AtSign, Copy, CopyPlus, Mail, Pin, Link2, MessageSquare, SlidersHorizontal, Network, FileText, History, Database, Paperclip, Activity, Building2, UserRound, Lock, Send, ChevronDown, ChevronUp, Pencil, ExternalLink, Printer, SmilePlus, ListPlus, CheckCircle2, MoreHorizontal, CalendarClock, Reply, NotebookPen, Download, BookOpen, Wallet,
 } from '@/components/icons';
 import { recordUrl } from './record-link';
 import { switchCardTo } from './related-record';
@@ -4344,7 +4344,7 @@ watch(() => props.recordId, () => {
                       <a
                         v-for="c in commits" :key="c.sha"
                         :href="c.url ?? undefined" target="_blank" rel="noopener"
-                        class="rounded bg-muted px-1.5 py-0.5 font-mono text-[11px] text-primary hover:underline"
+                        class="rounded bg-muted px-1.5 py-0.5 font-mono text-xs text-primary hover:underline"
                         :title="[c.title, c.agent ? tr('работал {v0}', { v0: c.agent }) : ''].filter(Boolean).join(' · ')"
                       >{{ c.sha }}</a>
                     </div>
@@ -4440,28 +4440,28 @@ watch(() => props.recordId, () => {
                       </template>
                       <template v-else>
                         <Avatar :holiday-icon="authorBadge(a)" class="size-8 shrink-0">
-                          <AvatarFallback class="text-[11px]">{{ initials(actionAuthor(a)) }}</AvatarFallback>
+                          <AvatarFallback class="text-xs">{{ initials(actionAuthor(a)) }}</AvatarFallback>
                         </Avatar>
                         <div class="min-w-0 flex-1">
                           <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
                             <span class="text-sm font-medium">{{ actionAuthor(a) }}</span>
                             <Badge
                               v-if="a.channel"
-                              class="gap-1 text-white border-transparent text-[10px]"
+                              class="gap-1 text-white border-transparent text-xs"
                               :style="{ background: channelMeta(a.channel).color }"
                             >
                               <ArrowDownLeft v-if="a.direction === 'in'" class="size-3" />
                               <ArrowUpRight v-else-if="a.direction === 'out'" class="size-3" />
                               {{ channelMeta(a.channel).label }}
                             </Badge>
-                            <Badge v-if="actionMark(a)" :class="actionMark(a)!.cls" class="text-[10px]">
+                            <Badge v-if="actionMark(a)" :class="actionMark(a)!.cls" class="text-xs">
                               {{ actionMark(a)!.label }}
                             </Badge>
                             <Badge
-                              v-if="mergedFromId(a)" variant="outline" class="text-[10px]"
+                              v-if="mergedFromId(a)" variant="outline" class="text-xs"
                               :title="tr('Перенесено при объединении из записи #{v0}', { v0: mergedFromId(a) })"
                             >{{ tr('из #') }}{{ mergedFromId(a) }}</Badge>
-                            <Badge v-if="deliveryBadge(a)" variant="outline" :class="deliveryBadge(a)!.cls" class="text-[10px]" :title="deliveryBadge(a)!.title">
+                            <Badge v-if="deliveryBadge(a)" variant="outline" :class="deliveryBadge(a)!.cls" class="text-xs" :title="deliveryBadge(a)!.title">
                               {{ deliveryBadge(a)!.label }}
                             </Badge>
                             <span class="text-xs text-muted-foreground">{{ formatDateTime(a.createdAt) }}</span>
@@ -4480,7 +4480,7 @@ watch(() => props.recordId, () => {
                                     {{ emailActionMeta(a).subject || tr('(без темы)') }}
                                   </span>
                                   <span
-                                    class="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-[10px] font-medium"
+                                    class="inline-flex items-center gap-0.5 rounded-full px-1.5 py-0.5 text-xs font-medium"
                                     :class="a.direction === 'out'
                                       ? 'bg-primary/10 text-primary'
                                       : 'bg-status-success-bg text-status-success-fg'"
@@ -5266,7 +5266,7 @@ watch(() => props.recordId, () => {
                       class="h-auto w-full justify-start gap-2 rounded-none px-3 py-2 text-left text-sm font-normal"
                       @click="openFromGraph(c.id)"
                     >
-                      <span class="shrink-0 rounded border border-border bg-muted/50 px-1.5 py-0.5 font-mono text-[11px] tabular-nums">#{{ c.id }}</span>
+                      <span class="shrink-0 rounded border border-border bg-muted/50 px-1.5 py-0.5 font-mono text-xs tabular-nums">#{{ c.id }}</span>
                       <span class="min-w-0 flex-1 truncate">{{ c.title }}</span>
                       <span v-if="c.statusName" class="shrink-0 text-xs text-muted-foreground">{{ c.statusName }}</span>
                     </Button>
@@ -5521,7 +5521,7 @@ watch(() => props.recordId, () => {
                 v-for="a in assigneesMain" :key="a.id"
                 class="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 pl-0.5 pr-2"
               >
-                <Avatar class="size-6"><AvatarFallback class="text-[10px]">{{ initials(a.name) }}</AvatarFallback></Avatar>
+                <Avatar class="size-6"><AvatarFallback class="text-xs">{{ initials(a.name) }}</AvatarFallback></Avatar>
                 <span class="text-xs">{{ a.name }}</span>
                 <!-- Крестик стоял вплотную к «плюсу» и оба были без подписи:
                      снять исполнителя и добавить нового различались только
@@ -5531,7 +5531,7 @@ watch(() => props.recordId, () => {
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  class="size-4 rounded-full p-0 opacity-60 hover:bg-transparent hover:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3"
+                  class="size-6 rounded-full p-0 opacity-60 hover:bg-transparent hover:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3"
                   :title="tr('Убрать исполнителя: {v0}', { v0: a.name })"
                   :aria-label="tr('Убрать исполнителя: {v0}', { v0: a.name })"
                   @click="removeAssignee(a.id)"
@@ -5560,14 +5560,14 @@ watch(() => props.recordId, () => {
                 v-for="a in observers" :key="a.id"
                 class="inline-flex items-center gap-1 rounded-full bg-muted py-0.5 pl-0.5 pr-2"
               >
-                <Avatar class="size-6"><AvatarFallback class="text-[10px]">{{ initials(a.name) }}</AvatarFallback></Avatar>
+                <Avatar class="size-6"><AvatarFallback class="text-xs">{{ initials(a.name) }}</AvatarFallback></Avatar>
                 <span class="text-xs">{{ a.name }}</span>
                 <Button
                   v-if="mayChange && mayRemoveMember(a.id)"
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  class="size-4 rounded-full p-0 opacity-60 hover:bg-transparent hover:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3"
+                  class="size-6 rounded-full p-0 opacity-60 hover:bg-transparent hover:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3"
                   :title="tr('Убрать наблюдателя: {v0}', { v0: a.name })"
                   :aria-label="tr('Убрать наблюдателя: {v0}', { v0: a.name })"
                   @click="removeObserver(a.id)"

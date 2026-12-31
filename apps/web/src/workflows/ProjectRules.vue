@@ -3,6 +3,8 @@ import { onMounted, ref } from 'vue';
 import { req } from '../http';
 import { confirmAction } from '@/lib/action-help';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import RunsList from './RunsList.vue';
 import type { WorkflowRun } from './workflow-types';
 import { t } from '@/i18n';
@@ -78,12 +80,12 @@ function save(): void {
     : { projectId: props.projectId, type: 'record_event', event: form.event, objectTypeKey: 'task',
         ...(form.event === 'field_changed' ? { fieldKey: form.fieldKey } : {}) };
   const config = {
-    set_field: { fieldKey: form.field, value: form.value },
-    create_record: { title: form.title, dueInDays: form.dueInDays },
-    notify: { text: form.text }, http_request: { url: form.url },
+    set_field: { fieldKey: form.field, value: form.value.trim() },
+    create_record: { title: form.title.trim(), dueInDays: form.dueInDays },
+    notify: { text: form.text.trim() }, http_request: { url: form.url.trim() },
   }[form.action];
   const steps = [{ id: 'action', type: form.action, config }];
-  const body = JSON.stringify({ name: form.name, active: form.active, trigger, steps });
+  const body = JSON.stringify({ name: form.name.trim(), active: form.active, trigger, steps });
   void request(async () => {
     const saved = await req<Rule>(endpoint(form.id ? `/${form.id}` : ''), { method: form.id ? 'PATCH' : 'POST', body });
     list.value = [saved, ...list.value.filter(item => item.id !== saved.id)];
@@ -118,48 +120,139 @@ async function remove(rule: Rule): Promise<void> {
     </template>
     <form v-else-if="draft" class="space-y-3" @submit.prevent="save">
       <fieldset :disabled="busy" class="space-y-3">
-        <label>{{ t('Название правила') }}<input v-model.trim="draft.name" maxlength="200" required /></label>
-        <label>{{ t('Когда') }} <select v-model="draft.event" data-test="project-rule-event">
-            <option v-for="(label, key) in events" :key="key" :value="key">{{ label }}</option>
-          </select>
-        </label>
-        <label v-if="draft.event === 'field_changed'">{{ t('Поле задачи') }} <select v-model="draft.fieldKey">
-            <option v-for="(label, key) in fields" :key="key" :value="key">{{ label }}</option>
-          </select>
-        </label>
-        <label v-if="draft.event === 'schedule'">{{ t('Расписание в часовом поясе компании') }} <select v-model="draft.cron">
-            <option v-if="!schedules[draft.cron]" :value="draft.cron">{{ draft.cron }}</option>
-            <option v-for="(label, key) in schedules" :key="key" :value="key">{{ label }}</option>
-          </select>
-        </label>
-        <label>{{ t('Что сделать') }} <select v-model="draft.action" data-test="project-rule-action">
-            <option v-for="(label, key) in actions" :key="key" :value="key">{{ label }}</option>
-          </select>
-        </label>
+        <label>{{ t('Название правила') }}<Input v-model="draft.name" maxlength="200" required /></label>
+        <div class="flex flex-col gap-1">
+          <span>{{ t('Когда') }}</span>
+          <Select
+            :model-value="draft.event"
+            :disabled="busy"
+            @update:model-value="(v) => { if (v != null && draft) draft.event = String(v) as keyof typeof events; }"
+          >
+            <SelectTrigger :aria-label="t('Когда')" data-test="project-rule-event">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="(label, key) in events" :key="key" :value="key">{{ label }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div v-if="draft.event === 'field_changed'" class="flex flex-col gap-1">
+          <span>{{ t('Поле задачи') }}</span>
+          <Select
+            :model-value="draft.fieldKey"
+            :disabled="busy"
+            @update:model-value="(v) => { if (v != null && draft) draft.fieldKey = String(v) as Field; }"
+          >
+            <SelectTrigger :aria-label="t('Поле задачи')">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="(label, key) in fields" :key="key" :value="key">{{ label }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div v-if="draft.event === 'schedule'" class="flex flex-col gap-1">
+          <span>{{ t('Расписание в часовом поясе компании') }}</span>
+          <Select
+            :model-value="draft.cron"
+            :disabled="busy"
+            @update:model-value="(v) => { if (v != null && draft) draft.cron = String(v); }"
+          >
+            <SelectTrigger :aria-label="t('Расписание в часовом поясе компании')">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-if="draft.cron && !schedules[draft.cron]" :value="draft.cron">{{ draft.cron }}</SelectItem>
+              <SelectItem v-for="(label, key) in schedules" :key="key" :value="key">{{ label }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div class="flex flex-col gap-1">
+          <span>{{ t('Что сделать') }}</span>
+          <Select
+            :model-value="draft.action"
+            :disabled="busy"
+            @update:model-value="(v) => { if (v != null && draft) draft.action = String(v) as keyof typeof actions; }"
+          >
+            <SelectTrigger :aria-label="t('Что сделать')" data-test="project-rule-action">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="(label, key) in actions" :key="key" :value="key">{{ label }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
         <template v-if="draft.action === 'set_field'">
-          <label v-if="draft.event === 'schedule'">{{ t('Номер задачи проекта') }}<input v-model.number="draft.targetTaskId" type="number" min="1" required /></label>
-          <label>{{ t('Какое поле изменить') }} <select v-model="draft.field" @change="draft.value = draft.field === 'priority' ? '2' : draft.field === 'severity' ? 'P2' : ''">
-              <option v-for="(label, key) in fields" :key="key" :value="key">{{ label }}</option>
-            </select>
+          <label v-if="draft.event === 'schedule'">
+            {{ t('Номер задачи проекта') }}
+            <Input
+              :model-value="draft.targetTaskId ?? ''"
+              type="number"
+              min="1"
+              required
+              @update:model-value="(v) => { if (draft) draft.targetTaskId = v === '' || v == null ? undefined : Number(v); }"
+            />
           </label>
-          <label>{{ t('Новое значение') }} <select v-if="draft.field === 'priority' || draft.field === 'severity'" v-model="draft.value">
-              <option v-for="choice in draft.field === 'priority' ? ['1', '2', '3'] : ['P0', 'P1', 'P2', 'P3']" :key="choice">{{ choice }}</option>
-            </select>
-            <input v-else v-model.trim="draft.value" maxlength="100" required />
-          </label>
+          <div class="flex flex-col gap-1">
+            <span>{{ t('Какое поле изменить') }}</span>
+            <Select
+              :model-value="draft.field"
+              :disabled="busy"
+              @update:model-value="(v) => {
+                if (v != null && draft) {
+                  const next = String(v) as Field;
+                  draft.field = next;
+                  draft.value = next === 'priority' ? '2' : next === 'severity' ? 'P2' : '';
+                }
+              }"
+            >
+              <SelectTrigger :aria-label="t('Какое поле изменить')">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="(label, key) in fields" :key="key" :value="key">{{ label }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div v-if="draft.field === 'priority' || draft.field === 'severity'" class="flex flex-col gap-1">
+            <span>{{ t('Новое значение') }}</span>
+            <Select
+              :model-value="draft.value"
+              :disabled="busy"
+              @update:model-value="(v) => { if (v != null && draft) draft.value = String(v); }"
+            >
+              <SelectTrigger :aria-label="t('Новое значение')">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="choice in draft.field === 'priority' ? ['1', '2', '3'] : ['P0', 'P1', 'P2', 'P3']" :key="choice" :value="choice">{{ choice }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <label v-else>{{ t('Новое значение') }}<Input v-model="draft.value" maxlength="100" required /></label>
         </template>
         <template v-else-if="draft.action === 'create_record'">
-          <label>{{ t('Название новой задачи для меня') }}<input v-model.trim="draft.title" maxlength="300" required /></label>
-          <label>{{ t('Срок в днях с момента запуска') }}<input v-model.number="draft.dueInDays" type="number" min="1" max="365" required /></label>
+          <label>{{ t('Название новой задачи для меня') }}<Input v-model="draft.title" maxlength="300" required /></label>
+          <label>
+            {{ t('Срок в днях с момента запуска') }}
+            <Input
+              :model-value="draft.dueInDays"
+              type="number"
+              min="1"
+              max="365"
+              required
+              @update:model-value="(v) => { if (draft) draft.dueInDays = Number(v); }"
+            />
+          </label>
         </template>
-        <label v-else-if="draft.action === 'notify'">{{ t('Текст уведомления') }}<input v-model.trim="draft.text" maxlength="500" required /></label>
+        <label v-else-if="draft.action === 'notify'">{{ t('Текст уведомления') }}<Input v-model="draft.text" maxlength="500" required /></label>
         <template v-else>
-          <label>{{ t('HTTPS-адрес вебхука') }}<input v-model.trim="draft.url" type="url" required maxlength="2000" /></label>
+          <label>{{ t('HTTPS-адрес вебхука') }}<Input v-model="draft.url" type="url" required maxlength="2000" /></label>
           <p class="text-xs text-muted-foreground">{{ t('POST отправит тип события, номер проекта и номер задачи, если он есть.') }}</p>
         </template>
         <label class="inline-flex items-center gap-2"><input v-model="draft.active" type="checkbox" />{{ t('Правило включено') }}</label>
         <div class="flex flex-wrap gap-2">
-          <Button type="submit" :disabled="busy || !draft.name">{{ t('Сохранить правило') }}</Button>
+          <Button type="submit" :disabled="busy || !draft.name.trim()">{{ t('Сохранить правило') }}</Button>
           <Button type="button" variant="ghost" :disabled="busy" @click="back">{{ t('Отмена') }}</Button>
         </div>
       </fieldset>
@@ -185,8 +278,4 @@ async function remove(rule: Rule): Promise<void> {
 <style scoped>
 fieldset label { display: flex; flex-direction: column; gap: .25rem; }
 fieldset label:has(input[type="checkbox"]) { flex-direction: row; }
-select, input:not([type="checkbox"]) {
-  width: 100%; min-height: 2.25rem; border: 1px solid var(--border); border-radius: .375rem;
-  padding-inline: .5rem; background: var(--background); color: var(--foreground);
-}
 </style>

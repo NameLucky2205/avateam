@@ -51,8 +51,6 @@ const LABOR_CODE_HOLIDAYS = ['01-01', '01-02', '01-03', '01-04', '01-05', '01-06
 /** Январские праздники в выходной не переносятся на следующий будний день сами. */
 const JANUARY_BLOCK_END = '01-08';
 
-export const WORK_CALENDAR_YEARS = Object.keys(HOLIDAYS_BY_YEAR).map(Number);
-
 const DAY_MS = 86_400_000;
 const ISO_DATE = /^(\d{4})-(\d{2})-(\d{2})$/;
 /** Предохранитель: столько рабочих дней подряд не бывает в сроке оплаты. */

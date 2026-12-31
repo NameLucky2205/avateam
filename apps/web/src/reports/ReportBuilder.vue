@@ -35,6 +35,7 @@ import FilterEditor from './FilterEditor.vue';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
@@ -1695,13 +1696,7 @@ const flatTruncation = computed<string>(() => {
         </div>
         <p v-if="previousError" role="alert" class="text-sm text-destructive">{{ tr('Сравнение недоступно:') }} {{ previousError }}</p>
         <!-- ошибка -->
-        <div
-          v-if="error"
-          class="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
-        >
-          <AlertTriangle class="mt-0.5 size-4 shrink-0" />
-          <span>{{ error }}</span>
-        </div>
+        <Banner v-if="error" tone="danger">{{ error }}</Banner>
 
         <!-- обрезка строк плоского отчёта (у сводной — своя подпись в ReportGrid) -->
         <p

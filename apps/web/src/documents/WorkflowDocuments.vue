@@ -3,6 +3,7 @@ import { computed, defineAsyncComponent, onMounted, ref } from 'vue';
 import type { WorkflowCaseDetail } from '@avateam/shared';
 import { api, type DocumentTemplate } from '../api';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { FileText, Download, RefreshCw } from '@/components/icons';
 import RecordFilesTab from '../records/RecordFilesTab.vue';
 import { currentUser } from '../auth';
@@ -19,6 +20,7 @@ const ContractCreateDialog = defineAsyncComponent(() => import('../contracts/Con
 
 const props = defineProps<{ detail: WorkflowCaseDetail; timeZone: string }>();
 const emit = defineEmits<{ saved: [detail: WorkflowCaseDetail]; refresh: []; 'open-record': [id: number]; 'open-templates': [] }>();
+const EMPTY_VALUE = '__none__';
 const templates = ref<DocumentTemplate[]>([]);
 const templateId = ref('');
 const contactId = ref(props.detail.workflow.contactId == null ? '' : String(props.detail.workflow.contactId));
@@ -87,8 +89,38 @@ async function download(id: number, filename: string): Promise<void> {
   <section v-if="templates.length || textDocuments.length" class="dw-section">
     <div class="dw-section-top"><div><h2>{{ t('Документы по текстовым шаблонам') }}</h2><p class="dw-muted">{{ t('Версии с реквизитами и условиями на момент формирования') }}</p></div></div>
     <form v-if="detail.capabilities.canGenerate && templates.length" class="dw-form" @submit.prevent="generate">
-      <label>{{ t('Шаблон') }}<select v-model="templateId" class="dw-select" :disabled="loading || busy"><option value="">{{ loading ? t('Загрузка шаблонов…') : t('Выберите шаблон') }}</option><option v-for="item in templates" :key="item.id" :value="String(item.id)">{{ item.name }}</option></select></label>
-      <label>{{ t('Контакт в документе') }}<select v-model="contactId" class="dw-select" :disabled="busy"><option value="">{{ t('Не выбран') }}</option><option v-for="person in detail.contacts" :key="person.id" :value="String(person.id)">{{ person.title }}</option></select></label>
+      <div class="flex flex-col gap-1 text-xs font-medium">
+        <span>{{ t('Шаблон') }}</span>
+        <Select
+          :model-value="templateId || EMPTY_VALUE"
+          :disabled="loading || busy"
+          @update:model-value="(v) => { templateId = v === EMPTY_VALUE || v == null ? '' : String(v); }"
+        >
+          <SelectTrigger :aria-label="t('Шаблон')">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem :value="EMPTY_VALUE">{{ loading ? t('Загрузка шаблонов…') : t('Выберите шаблон') }}</SelectItem>
+            <SelectItem v-for="item in templates" :key="item.id" :value="String(item.id)">{{ item.name }}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
+      <div class="flex flex-col gap-1 text-xs font-medium">
+        <span>{{ t('Контакт в документе') }}</span>
+        <Select
+          :model-value="contactId || EMPTY_VALUE"
+          :disabled="busy"
+          @update:model-value="(v) => { contactId = v === EMPTY_VALUE || v == null ? '' : String(v); }"
+        >
+          <SelectTrigger :aria-label="t('Контакт в документе')">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem :value="EMPTY_VALUE">{{ t('Не выбран') }}</SelectItem>
+            <SelectItem v-for="person in detail.contacts" :key="person.id" :value="String(person.id)">{{ person.title }}</SelectItem>
+          </SelectContent>
+        </Select>
+      </div>
       <div><Button type="submit" :disabled="busy || !templateId"><FileText class="size-4" />{{ busy ? t('Формируем Word…') : t('Сформировать Word') }}</Button></div>
     </form>
     <div v-if="error" class="dw-error" role="alert">{{ error }} <Button variant="ghost" size="sm" @click="loadTemplates"><RefreshCw class="size-3" />{{ t('Обновить шаблоны') }}</Button></div>

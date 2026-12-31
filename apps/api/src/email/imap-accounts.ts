@@ -3,7 +3,7 @@
 // через WHERE (как 0044/email_external_accounts). imap_pass наружу не отдаётся:
 // шифруется тем же crypto, что и smtp_pass; для sync-строк расшифровывается.
 
-import { pool, tx, bypassQuery } from '../db.js';
+import { pool, bypassQuery } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { encryptSecret, decryptSecret } from '../security/crypto.js';
 import { assertPublicHost } from '../security/outbound-http.js';

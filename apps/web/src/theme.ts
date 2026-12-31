@@ -159,11 +159,6 @@ export function toggleTheme(): void {
   setThemeMode(dark.value ? 'light' : 'dark');
 }
 
-/** Явно задаёт тёмную/светлую тему (обратная совместимость). */
-export function setTheme(isDark: boolean): void {
-  setThemeMode(isDark ? 'dark' : 'light');
-}
-
 /** Временный предпросмотр темы (для витрины UI-Kit) без записи в localStorage и на сервер. */
 export function previewTheme(choice: 'light' | 'dark' | 'hc' | null): void {
   previewOverride = choice;

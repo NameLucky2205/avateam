@@ -49,12 +49,36 @@ test('validateReleaseTag: предупреждает при расхождени
   assert.match(res.warning ?? '', /0\.0\.4/);
 });
 
+test('validateReleaseTag: принимает корректные prerelease-теги (vX.Y.Z-rc.N)', () => {
+  for (const tag of ['v1.1.2-rc.1', 'v1.1.2-rc', 'v0.13.0-beta.2']) {
+    const res = validateReleaseTag(tag, tag.slice(1));
+    assert.equal(res.ok, true, `expected valid for ${tag}`);
+    assert.equal(res.tag, tag);
+    assert.equal(res.version, tag.slice(1));
+    assert.equal(res.matchesPackageVersion, true);
+  }
+});
+
 test('validateReleaseTag: отклоняет неверные форматы тега', () => {
-  for (const bad of ['', '0.13.0', 'v0.13', 'v0.13.0-rc1', 'v1.2.3.4', 'release-1', null, undefined]) {
+  for (const bad of ['', '0.13.0', 'v0.13', 'v0.13.0-', 'v0.13.0-rc..1', 'v0.13.0-rc.', 'v0.13.0-.rc', 'v1.1.2-rc.01', 'v0.13.0+build.1', 'v1.2.3.4', 'release-1', null, undefined]) {
     const res = validateReleaseTag(bad, '0.13.0');
     assert.equal(res.ok, false, `expected invalid for ${String(bad)}`);
     assert.ok(res.error);
   }
+});
+
+test('extractReleaseNotes: извлекает раздел prerelease-версии (v1.1.2-rc.1) без коллизий с префиксом', () => {
+  const rcChangelog = `# Changelog\n\n## [1.1.2-rc.1] - 2026-12-31\n\n- RC 1 fixes\n\n## [1.1.2-rc] - 2026-12-31\n\n- RC base\n\n## [1.1.1] - 2026-12-31\n\n- Stable\n`;
+  const notes = extractReleaseNotes(rcChangelog, 'v1.1.2-rc.1');
+  assert.match(notes, /^## \[1\.1\.2-rc\.1\] - 2026-12-31/);
+  assert.match(notes, /- RC 1 fixes/);
+  assert.doesNotMatch(notes, /- RC base/);
+  assert.doesNotMatch(notes, /- Stable/);
+
+  const baseRc = extractReleaseNotes(rcChangelog, 'v1.1.2-rc');
+  assert.match(baseRc, /^## \[1\.1\.2-rc\] - 2026-12-31/);
+  assert.match(baseRc, /- RC base/);
+  assert.doesNotMatch(baseRc, /- RC 1 fixes/);
 });
 
 test('extractReleaseNotes: извлекает раздел версии с подзаголовками и не захватывает следующий раздел', () => {

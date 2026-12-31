@@ -130,6 +130,9 @@ describe('UX-21 (#220): WCAG 2.1 contrast for every accent preset in light and d
       expect(document.documentElement.style.getPropertyValue('--primary-foreground')).toBe(preset.light.primaryForeground);
       expect(document.documentElement.style.getPropertyValue('--ring')).toBe(preset.light.ring);
       expect(document.documentElement.style.getPropertyValue('--color-focus-ring')).toBe(preset.light.ring);
+      expect(document.documentElement.style.getPropertyValue('--v5b-selected-bg')).toContain(preset.light.primary);
+      expect(document.documentElement.style.getPropertyValue('--v5b-selected-border')).toContain(preset.light.primary);
+      expect(document.documentElement.style.getPropertyValue('--sidebar-primary')).toBe('');
 
       // Dark mode
       document.documentElement.classList.add('dark');
@@ -138,6 +141,9 @@ describe('UX-21 (#220): WCAG 2.1 contrast for every accent preset in light and d
       expect(document.documentElement.style.getPropertyValue('--primary-foreground')).toBe(preset.dark.primaryForeground);
       expect(document.documentElement.style.getPropertyValue('--ring')).toBe(preset.dark.ring);
       expect(document.documentElement.style.getPropertyValue('--color-focus-ring')).toBe(preset.dark.ring);
+      expect(document.documentElement.style.getPropertyValue('--v5b-selected-bg')).toContain(preset.dark.primary);
+      expect(document.documentElement.style.getPropertyValue('--v5b-selected-border')).toContain(preset.dark.primary);
+      expect(document.documentElement.style.getPropertyValue('--sidebar-primary')).toBe('');
     }
   });
 
@@ -149,10 +155,14 @@ describe('UX-21 (#220): WCAG 2.1 contrast for every accent preset in light and d
     document.documentElement.classList.add('hc');
     syncDocumentChrome(true);
     expect(document.documentElement.style.getPropertyValue('--primary')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--v5b-selected-bg')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--v5b-selected-border')).toBe('');
 
     document.documentElement.classList.remove('hc');
     setAccent(DEFAULT_ACCENT_COLOR, false);
     expect(document.documentElement.style.getPropertyValue('--primary')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--v5b-selected-bg')).toBe('');
+    expect(document.documentElement.style.getPropertyValue('--v5b-selected-border')).toBe('');
   });
 
   it('migrates legacy pre-UX-21 preset hexes from localStorage to WCAG-compliant presets', () => {
@@ -233,6 +243,7 @@ describe('UX-06/07/09/24 structural checks: header labels and unified focus-ring
       'components/ui/textarea/Textarea.vue',
       'components/ui/select/SelectTrigger.vue',
       'components/ui/checkbox/Checkbox.vue',
+      'components/ui/switch/Switch.vue',
       'components/ui/tabs/TabsTrigger.vue',
       'components/ui/tabs/TabsContent.vue',
       'components/ui/dialog/DialogContent.vue',
@@ -246,7 +257,7 @@ describe('UX-06/07/09/24 structural checks: header labels and unified focus-ring
       expect(content, `${rel} must not use semi-transparent ring-ring/`).not.toContain('ring-ring/');
     }
 
-    // Обёртки на базе единых примитивов UI-Kit наследуют focus-visible:focus-ring от DS Button / SegmentedControl.
+    // Обёртки на базе единых примитивов UI-Kit наследуют focus-visible:focus-ring от DS Button / SegmentedControl / Switch.
     for (const rel of [
       'components/ui/segmented-control/SegmentedControl.vue',
       'components/ui/banner/Banner.vue',
@@ -254,7 +265,7 @@ describe('UX-06/07/09/24 structural checks: header labels and unified focus-ring
       'overview/SegmentControl.vue',
     ]) {
       const content = readFileSync(join(here, rel), 'utf8');
-      expect(content, `${rel} must delegate focus-ring to UI-Kit Button/SegmentedControl`).toMatch(/@\/components\/ui\/(button|segmented-control)/);
+      expect(content, `${rel} must delegate focus-ring to UI-Kit Button/SegmentedControl/Switch`).toMatch(/@\/components\/ui\/(button|segmented-control|switch)/);
       expect(content, `${rel} must not use legacy focus:ring`).not.toContain('focus:ring');
       expect(content, `${rel} must not use semi-transparent ring-ring/`).not.toContain('ring-ring/');
     }

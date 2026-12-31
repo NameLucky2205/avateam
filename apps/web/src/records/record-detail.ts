@@ -426,13 +426,6 @@ export function isReply(a: RecordAction): boolean {
   return a.parentActionId != null;
 }
 
-/** Id упомянутых пользователей из payload.mentions (защитно). */
-export function mentionsOf(a: RecordAction): number[] {
-  const raw = a.payload?.mentions;
-  if (!Array.isArray(raw)) return [];
-  return raw.filter((x): x is number => typeof x === 'number');
-}
-
 /**
  * Роли владельца/администратора аккаунта. Им разрешены правка/удаление/закрепление
  * любого комментария; автору — только своих.

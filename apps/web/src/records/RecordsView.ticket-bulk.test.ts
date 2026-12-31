@@ -109,7 +109,7 @@ describe('массовое «Взять» в списке обращений', (
 
 describe('«Спам N» в списке обращений (23.11.2026)', () => {
   it('сотрудник закрывает как спам ничьи и свои; чужое обращение Бориса не трогаем', async () => {
-    api.markTicketSpam.mockResolvedValue({ recordId: 0, alreadySpam: false, sender: 'wp-link1.ru' });
+    api.markTicketSpam.mockResolvedValue({ recordId: 0, alreadySpam: false, sender: 'promo.example' });
     const confirm = vi.spyOn(confirmDialog, 'openConfirmDialog').mockResolvedValue(true);
     mount(); await flush();
     await check('Альфа — запрос пароля'); await check('Пропущенный звонок'); await check('Счёт на продление');

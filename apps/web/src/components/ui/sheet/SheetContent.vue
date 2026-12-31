@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, type HTMLAttributes } from 'vue';
+import { computed, provide, ref, type HTMLAttributes } from 'vue';
 import {
   DialogClose,
   DialogContent,
@@ -14,10 +14,11 @@ import { X } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { type SheetVariants, sheetVariants } from '.';
 import { t } from '@/i18n';
+import { DIALOG_DESCRIPTION_REGISTER_KEY } from '../dialog/description-context';
 
 // side — сторона, с которой выезжает панель (по умолчанию 'right').
 // description — скрытое описание для скринридеров (убирает a11y-warning reka).
-// Можно переопределить осмысленным текстом.
+// Если в слоте есть <DialogDescription>, запасное скрытое описание не дублируется.
 defineOptions({ inheritAttrs: false });
 
 const props = withDefaults(
@@ -38,6 +39,15 @@ const props = withDefaults(
 );
 const emits = defineEmits<DialogContentEmits>();
 
+const customDescriptionCount = ref(0);
+provide(DIALOG_DESCRIPTION_REGISTER_KEY, () => {
+  customDescriptionCount.value += 1;
+  return () => {
+    customDescriptionCount.value = Math.max(0, customDescriptionCount.value - 1);
+  };
+});
+const showFallbackDescription = computed(() => customDescriptionCount.value === 0);
+
 const delegated = computed(() => {
   const { class: _ignored, side: _side, description: _d, overlayClass: _ov, showClose: _close, ...rest } = props;
   return rest;
@@ -55,7 +65,7 @@ const forwarded = useForwardPropsEmits(delegated, emits);
       )"
     />
     <DialogContent v-bind="{ ...forwarded, ...$attrs }" :class="cn(sheetVariants({ side: props.side }), props.class)">
-      <DialogDescription class="sr-only">{{ props.description ?? t('Боковая панель') }}</DialogDescription>
+      <DialogDescription v-if="showFallbackDescription" class="sr-only">{{ props.description ?? t('Боковая панель') }}</DialogDescription>
       <slot />
       <DialogClose
         v-if="props.showClose"

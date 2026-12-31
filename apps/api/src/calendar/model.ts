@@ -185,28 +185,6 @@ export async function connectAccount(viewer: Viewer, input: CalendarAccountInput
 }
 
 /**
- * Создать подключение с произвольным config (используется OAuth-callback'ом для
- * сохранения Google-токенов). config может содержать секреты — наружу через
- * listAccounts/getAccount он не отдаётся.
- */
-export async function createAccountWithConfig(
-  viewer: Viewer,
-  params: { provider: CalendarProviderKind; name: string; color?: string; config: Record<string, unknown> }
-): Promise<CalendarAccount> {
-  const acc = await accountId();
-  const row = (await pool.query(
-    `INSERT INTO calendar_accounts (account_id, user_id, provider, name, color, config)
-     VALUES ($1, $2, $3, $4, $5, $6::jsonb)
-     RETURNING id, provider, name, color, active,
-               last_sync_at AS "lastSyncAt", last_error AS "lastError"`,
-    [acc, viewer.userId, params.provider, params.name,
-     params.color && params.color.trim().length > 0 ? params.color.trim() : DEFAULT_ACCOUNT_COLOR,
-     JSON.stringify(encryptConfigSecrets(params.config))]
-  )).rows[0] as AccountRow;
-  return toAccount(row);
-}
-
-/**
  * Создать или переподключить внешний календарь с произвольным config (OAuth-callback).
  * При наличии реального matchEmail в транзакции обновляет существующее подключение того же
  * пользователя и провайдера (токены, active=true, last_error=NULL, sync_revision+1),

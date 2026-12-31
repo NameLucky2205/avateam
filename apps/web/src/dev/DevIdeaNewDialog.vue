@@ -5,6 +5,7 @@ import type { CreateIdeaPayload, DevIdeaItem } from '../api/dev-ideas';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Plus, Trash2 } from '@/components/icons';
 import { t } from '@/i18n';
 
@@ -150,15 +151,19 @@ function submit(): void {
           </div>
           <div v-if="!isDecided" class="flex flex-col gap-1">
             <label for="idea-status" class="text-xs font-medium text-muted-foreground">{{ t('Состояние') }}</label>
-            <select
-              id="idea-status"
-              v-model="status"
-              class="h-9 rounded-md border border-control bg-background px-2.5 text-sm text-foreground outline-none focus-visible:focus-ring"
+            <Select
+              :model-value="status"
+              @update:model-value="(v) => { if (v === 'draft' || v === 'discussing' || v === 'ready') status = v; }"
             >
-              <option value="draft">{{ t('Сырое') }}</option>
-              <option value="discussing">{{ t('Обсуждаем') }}</option>
-              <option value="ready">{{ t('Ждёт решения') }}</option>
-            </select>
+              <SelectTrigger id="idea-status" :aria-label="t('Состояние')">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="draft">{{ t('Сырое') }}</SelectItem>
+                <SelectItem value="discussing">{{ t('Обсуждаем') }}</SelectItem>
+                <SelectItem value="ready">{{ t('Ждёт решения') }}</SelectItem>
+              </SelectContent>
+            </Select>
           </div>
         </div>
 

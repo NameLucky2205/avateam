@@ -1,10 +1,10 @@
 // Запуск eval-набора против любого провайдера из реестра или переданного AiProvider (#792).
 
-import { DATA_NOT_INSTRUCTIONS } from '../injection-guard.js';
-import { YAR_ERP_SYSTEM_PROMPT, YAR_ERP_TOOLS } from '../model-profiles.js';
-import type { AiProvider, ChatMessage, ChatResult } from '../provider.js';
-import { resolveProviderById, resolveProviderDetailed } from '../providers-registry.js';
-import { parseTextToolCalls } from '../tool-calls.js';
+import { DATA_NOT_INSTRUCTIONS } from '../../src/ai/injection-guard.js';
+import { YAR_ERP_SYSTEM_PROMPT, YAR_ERP_TOOLS } from '../../src/ai/model-profiles.js';
+import type { AiProvider, ChatMessage, ChatResult } from '../../src/ai/provider.js';
+import { resolveProviderById, resolveProviderDetailed } from '../../src/ai/providers-registry.js';
+import { parseTextToolCalls } from '../../src/ai/tool-calls.js';
 import { buildEvalScenarios, buildXmlEvalScenarios, type XmlEvalScenario } from './scenarios.js';
 import { aggregateEvalReport, scoreScenario } from './scorer.js';
 import type { EvalReport, EvalScenario, EvalScenarioResult } from './types.js';

@@ -59,13 +59,13 @@ describe('«Спам» в полосе очереди (23.11.2026)', () => {
 
   it('после подтверждения закрывает как спам и говорит, чьи письма больше не станут обращениями', async () => {
     mount(true);
-    req.mockResolvedValueOnce({ recordId: 100, alreadySpam: false, sender: 'wp-link1.ru' });
+    req.mockResolvedValueOnce({ recordId: 100, alreadySpam: false, sender: 'promo.example' });
     const confirm = vi.spyOn(confirmDialog, 'openConfirmDialog').mockResolvedValue(true);
     spamButton()!.click();
     await nextTick(); await Promise.resolve(); await nextTick(); await Promise.resolve(); await nextTick();
     expect(confirm.mock.calls[0]?.[0]?.title).toContain('Закрыть обращение как спам?');
     expect(req).toHaveBeenCalledWith('/api/records/100/spam', { method: 'POST' });
-    expect(toast.success).toHaveBeenCalledWith('Закрыто как спам', { description: 'Письма wp-link1.ru больше не станут обращениями' });
+    expect(toast.success).toHaveBeenCalledWith('Закрыто как спам', { description: 'Письма promo.example больше не станут обращениями' });
     confirm.mockRestore();
   });
 

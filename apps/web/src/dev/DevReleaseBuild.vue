@@ -5,6 +5,7 @@ import { computed, nextTick, ref, watch } from 'vue';
 import { api, type Board } from '../api';
 import type { ReleaseBuild, ReleaseCard, ReleaseInput, ReleaseSuggestions, ReleaseTasks } from '../api/dev-product-releases';
 import { escapeHtml } from '../records/document-utils';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
@@ -188,11 +189,13 @@ const heading = 'text-xs font-semibold uppercase tracking-wide text-muted-foregr
 
 <template>
   <div ref="root" class="min-h-0 flex-1 overflow-y-auto pb-5 text-sm" data-test="release-builder">
-    <div v-if="error" role="alert" class="flex flex-wrap items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-destructive">
-      <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button type="button" size="sm" variant="ghost" @click="emit('back')">{{ tr('К списку релизов') }}</Button>
-      <Button type="button" size="sm" variant="outline" @click="load">{{ tr('Повторить') }}</Button>
-    </div>
+    <Banner v-if="error" tone="danger">
+      {{ error }}
+      <template #actions>
+        <Button type="button" size="sm" variant="ghost" @click="emit('back')">{{ tr('К списку релизов') }}</Button>
+        <Button type="button" size="sm" variant="outline" @click="load">{{ tr('Повторить') }}</Button>
+      </template>
+    </Banner>
     <p v-else-if="!release || !build || !volume" role="status" class="py-8 text-center text-muted-foreground">{{ tr('Открываем сборку релиза…') }}</p>
     <div v-else class="grid items-start gap-4 lg:grid-cols-[minmax(0,1fr)_20rem] xl:grid-cols-[minmax(0,1fr)_26rem]">
       <div class="flex min-w-0 flex-col gap-3 sm:gap-4">

@@ -10,6 +10,52 @@ vi.mock('../../http', () => ({ req: mocks.req }));
 vi.mock('../../api', () => ({ api: { users: async () => [{ id: 8, name: 'Исполнитель', kind: 'staff', status: 'active', type: 'user' }] } }));
 vi.mock('@/lib/action-help', () => ({ confirmAction: mocks.confirm }));
 vi.mock('@/components/ui/sonner', () => ({ toast: { success: mocks.success } }));
+vi.mock('@/components/ui/select', async () => {
+  const { defineComponent, h: render, inject, provide, computed } = await import('vue');
+  const KEY = Symbol('select');
+  return {
+    Select: defineComponent({
+      props: { modelValue: String, disabled: Boolean },
+      emits: ['update:modelValue'],
+      setup(props, { emit, slots }) {
+        provide(KEY, {
+          value: computed(() => props.modelValue ?? ''),
+          select: (v: string) => emit('update:modelValue', v),
+        });
+        return () => render('div', { 'data-ui-select': '' }, slots.default?.());
+      },
+    }),
+    SelectTrigger: defineComponent({
+      setup(_props, { attrs, slots }) {
+        return () => render('button', { type: 'button', ...attrs }, slots.default?.());
+      },
+    }),
+    SelectValue: defineComponent({
+      props: { placeholder: String },
+      setup(props) {
+        const ctx = inject<{ value: { value: string } }>(KEY);
+        return () => render('span', ctx?.value.value || props.placeholder || '');
+      },
+    }),
+    SelectContent: defineComponent({
+      setup(_props, { slots }) {
+        return () => render('div', { 'data-ui-select-content': '' }, slots.default?.());
+      },
+    }),
+    SelectItem: defineComponent({
+      props: { value: { type: String, required: true }, disabled: Boolean },
+      setup(props, { slots }) {
+        const ctx = inject<{ select: (v: string) => void }>(KEY);
+        return () => render('button', {
+          type: 'button',
+          'data-select-option': props.value,
+          disabled: props.disabled,
+          onClick: () => ctx?.select(props.value),
+        }, slots.default?.());
+      },
+    }),
+  };
+});
 vi.mock('../../crm/PossibleDuplicates.vue', () => ({ __esModule: true, default: {
   emits: ['changed'],
   setup: (_: unknown, { emit }: { emit: (name: string) => void }) =>
@@ -49,9 +95,8 @@ async function mount() {
 }
 async function preview() {
   button('Выбрать первые').click(); await nextTick();
-  const assignee = host.querySelector('select')!;
-  assignee.value = '8';
-  assignee.dispatchEvent(new Event('change', { bubbles: true }));
+  expect(host.querySelectorAll('select')).toHaveLength(0);
+  host.querySelector<HTMLButtonElement>('[data-select-option="8"]')!.click();
   await nextTick();
   button('Проверить изменения').click(); await flush();
   expect(button('Применить исправление')).toBeDefined();

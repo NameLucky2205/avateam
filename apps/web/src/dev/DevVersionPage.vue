@@ -5,7 +5,9 @@
 import { computed, ref, watch } from 'vue';
 import { api } from '../api';
 import type { VersionKey, VersionPageData, VersionRatingValue } from '../api/dev-product-versions';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/components/ui/sonner';
 import DevTag from './DevTag.vue';
 import {
@@ -167,11 +169,11 @@ async function toggleSubscription(): Promise<void> {
 }
 
 function dotColorClass(envKind: VersionPageData['envKind'], rollback: boolean): string {
-  if (rollback) return 'bg-status-danger-icon hover:bg-status-danger-icon active:bg-status-danger-icon';
-  if (envKind === 'prod') return 'bg-status-success-icon hover:bg-status-success-icon active:bg-status-success-icon';
-  if (envKind === 'preprod') return 'bg-status-info-icon hover:bg-status-info-icon active:bg-status-info-icon';
-  if (envKind === 'test') return 'bg-status-warning-icon hover:bg-status-warning-icon active:bg-status-warning-icon';
-  return 'bg-muted-foreground hover:bg-muted-foreground active:bg-muted-foreground';
+  if (rollback) return 'bg-status-danger-icon';
+  if (envKind === 'prod') return 'bg-status-success-icon';
+  if (envKind === 'preprod') return 'bg-status-info-icon';
+  if (envKind === 'test') return 'bg-status-warning-icon';
+  return 'bg-muted-foreground';
 }
 
 const sectionCard = 'overflow-hidden rounded-xl border border-border bg-card';
@@ -180,11 +182,13 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
 
 <template>
   <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pb-8" data-test="version-page">
-    <p v-if="error" role="alert" class="flex items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-      <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
-      <Button type="button" size="sm" variant="ghost" @click="emit('back')">{{ t('К версиям') }}</Button>
-    </p>
+    <Banner v-if="error" tone="danger">
+      {{ error }}
+      <template #actions>
+        <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
+        <Button type="button" size="sm" variant="ghost" @click="emit('back')">{{ t('К версиям') }}</Button>
+      </template>
+    </Banner>
 
     <p v-if="loading && !page" role="status" class="py-10 text-center text-sm text-muted-foreground">{{ t('Загружаем страницу версии…') }}</p>
 
@@ -302,11 +306,8 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                class="group absolute top-11 -translate-x-1/2 -translate-y-1/2 rounded-full border-0 p-0 transition-transform hover:scale-125 motion-safe:active:-translate-y-1/2"
-                :class="[
-                  dotColorClass(pt.envKind, pt.rollback),
-                  pt.versionKey === page.versionKey ? 'z-10 size-4 ring-4 ring-primary/25' : 'size-3',
-                ]"
+                class="group absolute top-11 inline-flex size-6 min-h-6 min-w-6 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-0 bg-transparent p-0 hover:bg-transparent active:bg-transparent motion-safe:active:-translate-y-1/2"
+                :class="pt.versionKey === page.versionKey ? 'z-10' : ''"
                 :style="{ left: `calc(1.5rem + (100% - 3rem) * ${pt.percent / 100})` }"
                 :aria-label="`${pt.label} · ${pt.envLabel} · ${shortDay(pt.at, now)}`"
                 :aria-current="pt.versionKey === page.versionKey || undefined"
@@ -314,8 +315,16 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
                 @click="emit('open-version', page.productId, pt.versionKey)"
               >
                 <span
+                  aria-hidden="true"
+                  class="rounded-full transition-transform group-hover:scale-125"
+                  :class="[
+                    dotColorClass(pt.envKind, pt.rollback),
+                    pt.versionKey === page.versionKey ? 'size-4 ring-4 ring-primary/25' : 'size-3',
+                  ]"
+                />
+                <span
                   v-if="pt.versionKey === page.versionKey || pt.rollback"
-                  class="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-xs font-semibold uppercase tracking-wide text-muted-foreground"
+                  class="pointer-events-none absolute -top-5 left-1/2 -translate-x-1/2 whitespace-nowrap text-xs font-semibold uppercase tracking-wide text-muted-foreground"
                 >
                   {{ pt.rollback ? t('{v0} · откат', { v0: pt.label }) : pt.label }}
                 </span>
@@ -445,16 +454,20 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
                     data-test="rate-comment-input"
                   />
                 </label>
-                <label v-if="needsComment && page.projects.length > 1" class="flex items-center gap-2 text-xs text-muted-foreground">
+                <div v-if="needsComment && page.projects.length > 1" class="flex items-center gap-2 text-xs text-muted-foreground">
                   <span>{{ t('Проект для «Разбора»:') }}</span>
-                  <select
-                    v-model.number="ratingProjectId"
-                    class="h-7 rounded-md border border-control bg-background px-2 text-xs text-foreground"
-                    data-test="rate-project-select"
+                  <Select
+                    :model-value="ratingProjectId != null ? String(ratingProjectId) : undefined"
+                    @update:model-value="(v) => { if (v != null) ratingProjectId = Number(v); }"
                   >
-                    <option v-for="p in page.projects" :key="p.id" :value="p.id">{{ p.title }}</option>
-                  </select>
-                </label>
+                    <SelectTrigger class="h-7 w-auto min-w-40 text-xs text-foreground" :aria-label="t('Проект для «Разбора»:')" data-test="rate-project-select">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem v-for="p in page.projects" :key="p.id" :value="String(p.id)">{{ p.title }}</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
                 <div class="flex flex-wrap items-center gap-2">
                   <Button type="submit" variant="default" size="sm" :disabled="savingRating" data-test="rate-submit">
                     {{ needsComment ? t('Отправить и завести задачу') : t('Сохранить оценку') }}

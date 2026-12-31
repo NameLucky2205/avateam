@@ -2,8 +2,8 @@
 import { computed, defineAsyncComponent, onMounted, onUnmounted, ref, watch } from 'vue';
 import { api, type RecordFull, type StatusRow } from '../api';
 import { isOpen } from '../records/list-model';
-import { Input } from '@/components/ui/input';
 import { Badge } from '@/components/ui/badge';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/sonner';
 import { currentUser } from '../auth';
@@ -627,7 +627,7 @@ onUnmounted(() => window.removeEventListener('keydown', onKey));
         </div>
       </div>
 
-      <div v-if="error" class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{{ error }}</div>
+      <Banner v-if="error" tone="danger">{{ error }}</Banner>
 
       <!-- лента: секции по срокам (Просрочено / Сегодня / Завтра / …) -->
       <div v-else class="-mx-3">

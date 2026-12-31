@@ -35,6 +35,8 @@ openssl rand -hex 24   # CALENDAR_OAUTH_SECRET (если подключаетс�
 
 ```ini
 NODE_ENV=production
+# При установке напрямую на хост за локальным прокси раскомментируйте, чтобы слушать только loopback (Docker Compose фиксирует 0.0.0.0)
+# API_HOST=127.0.0.1
 API_PORT=4000
 WEB_URL=https://erp.example.com
 
@@ -115,7 +117,7 @@ docker compose -f deploy-oss/docker-compose.yml exec postgres \
 
 ## 5. Настройка TLS (обратный прокси)
 
-Публикуйте порт API только на `127.0.0.1:4000` (не открывайте PostgreSQL `5432` и голый HTTP в интернет), а HTTPS терминируйте на Caddy или Nginx.
+Публикуйте порт API только на `127.0.0.1:4000` (при установке без Docker задайте `API_HOST=127.0.0.1`; внутри Docker-образа по умолчанию используется `API_HOST=0.0.0.0` во внутренней сети контейнеров) — не открывайте PostgreSQL `5432` и голый HTTP в интернет — а HTTPS терминируйте на Caddy или Nginx.
 
 ### Вариант А: Caddy (автоматический HTTPS)
 

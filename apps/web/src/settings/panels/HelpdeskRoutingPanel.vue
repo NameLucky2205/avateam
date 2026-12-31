@@ -4,8 +4,12 @@ import { req } from '../../http';
 import { api, type Person } from '../../api';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/components/ui/sonner';
+import { ChevronDown } from '@/components/icons';
 import TaskRecordPicker from '../../tasks/TaskRecordPicker.vue';
 import { t, intlLocale } from '@/i18n';
 
@@ -32,8 +36,25 @@ const words = ref<Record<string, string>>({});
 const loading = ref(true);
 const busy = ref(false);
 const error = ref('');
+const ANY_VALUE = '__any__';
 const split = (text: string): string[] => text.split(',').map((value) => value.trim()).filter(Boolean);
 const activeStaffIds = computed(() => new Set(staff.value.map((person) => person.id)));
+
+function toggleOperator(rule: Rule, userId: number, checked: boolean): void {
+  const exists = rule.operatorIds.includes(userId);
+  if (checked && !exists) rule.operatorIds = [...rule.operatorIds, userId];
+  else if (!checked && exists) rule.operatorIds = rule.operatorIds.filter((id) => id !== userId);
+}
+
+function operatorsLabel(rule: Rule): string {
+  if (!rule.operatorIds.length) return t('Все сотрудники');
+  const names = rule.operatorIds.map((id) => {
+    const active = staff.value.find((person) => person.id === id);
+    return active ? (active.name || active.login) : unavailableLabel(id);
+  });
+  if (names.length <= 2) return names.join(', ');
+  return t('Выбрано: {v0}', { v0: names.length });
+}
 
 function unavailableLabel(userId: number): string {
   const person = peopleById.value.get(userId);
@@ -151,54 +172,142 @@ async function save(): Promise<void> {
       <div v-for="(rule, index) in data.rules" :key="rule.id" class="space-y-2 rounded-md border p-3">
         <div class="flex flex-wrap items-center gap-2"><label class="flex items-center gap-1 text-xs"><input v-model="rule.enabled" type="checkbox" />{{ t('Включено') }}</label><span class="text-xs text-muted-foreground">{{ t('Приоритет') }} {{ index + 1 }}</span><Button size="sm" variant="ghost" :disabled="index === 0" @click="move(index, -1)">{{ t('Выше') }}</Button><Button size="sm" variant="ghost" :disabled="index === data.rules.length - 1" @click="move(index, 1)">{{ t('Ниже') }}</Button><Button size="sm" variant="ghost" @click="data.rules = data.rules.filter((item) => item.id !== rule.id)">{{ t('Удалить правило') }}</Button></div>
         <label class="block text-xs text-muted-foreground">{{ t('Название правила') }}<Input v-model="rule.name" maxlength="120" /></label>
-        <div class="grid gap-2 sm:grid-cols-2"><label class="block text-xs text-muted-foreground">{{ t('Канал') }}<select v-model="rule.channel" @change="clearSource(rule)" class="h-9 w-full rounded-md border bg-background px-2 text-sm"><option :value="null">{{ t('Любой') }}</option><option value="email">{{ t('Почта') }}</option><option value="telegram">Telegram</option><option value="max">MAX</option><option value="whatsapp">WhatsApp</option></select></label><label class="block text-xs text-muted-foreground">{{ t('Тема содержит') }}<Input v-model="rule.topic" maxlength="300" /></label></div>
-        <label v-if="rule.channel === 'email'" class="block text-xs text-muted-foreground"> {{ t('Ящик поддержки') }} <select v-model="rule.mailboxId" class="h-9 w-full rounded-md border bg-background px-2 text-sm">
-            <option :value="null">{{ t('Любой ящик') }}</option>
-            <option v-if="rule.mailboxId != null && !boxes.some(box => box.id === rule.mailboxId)" :value="rule.mailboxId" disabled> {{ t('Ящик №') }}{{ rule.mailboxId }} {{ t('недоступен') }} </option>
-            <option v-for="box in boxes" :key="box.id" :value="box.id">{{ box.address }} · №{{ box.id }}</option>
-          </select>
-        </label>
-        <label v-else-if="rule.channel" class="block text-xs text-muted-foreground"> {{ t('Линия') }} <select v-model="rule.botId" class="h-9 w-full rounded-md border bg-background px-2 text-sm">
-            <option :value="null">{{ t('Любая линия') }}</option>
-            <option v-if="rule.botId != null && !bots(rule.channel).some(line => line.botId === rule.botId)" :value="rule.botId" disabled> {{ t('Линия №') }}{{ rule.botId }} {{ t('недоступна') }} </option>
-            <option v-for="line in bots(rule.channel)" :key="line.botId ?? 0" :value="line.botId">{{ line.title }} · №{{ line.botId }}</option>
-          </select>
-        </label>
+        <div class="grid gap-2 sm:grid-cols-2">
+          <div class="space-y-1 text-xs text-muted-foreground">
+            <span>{{ t('Канал') }}</span>
+            <Select
+              :model-value="rule.channel ?? ANY_VALUE"
+              @update:model-value="(v) => { rule.channel = v === ANY_VALUE || v == null ? null : String(v); clearSource(rule); }"
+            >
+              <SelectTrigger class="text-foreground" :aria-label="t('Канал')">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem :value="ANY_VALUE">{{ t('Любой') }}</SelectItem>
+                <SelectItem value="email">{{ t('Почта') }}</SelectItem>
+                <SelectItem value="telegram">Telegram</SelectItem>
+                <SelectItem value="max">MAX</SelectItem>
+                <SelectItem value="whatsapp">WhatsApp</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <label class="block text-xs text-muted-foreground">{{ t('Тема содержит') }}<Input v-model="rule.topic" maxlength="300" /></label>
+        </div>
+        <div v-if="rule.channel === 'email'" class="space-y-1 text-xs text-muted-foreground">
+          <span>{{ t('Ящик поддержки') }}</span>
+          <Select
+            :model-value="rule.mailboxId != null ? String(rule.mailboxId) : ANY_VALUE"
+            @update:model-value="(v) => { rule.mailboxId = v === ANY_VALUE || v == null ? null : Number(v); }"
+          >
+            <SelectTrigger class="text-foreground" :aria-label="t('Ящик поддержки')">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem :value="ANY_VALUE">{{ t('Любой ящик') }}</SelectItem>
+              <SelectItem v-if="rule.mailboxId != null && !boxes.some(box => box.id === rule.mailboxId)" :value="String(rule.mailboxId)" disabled> {{ t('Ящик №') }}{{ rule.mailboxId }} {{ t('недоступен') }} </SelectItem>
+              <SelectItem v-for="box in boxes" :key="box.id" :value="String(box.id)">{{ box.address }} · №{{ box.id }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
+        <div v-else-if="rule.channel" class="space-y-1 text-xs text-muted-foreground">
+          <span>{{ t('Линия') }}</span>
+          <Select
+            :model-value="rule.botId != null ? String(rule.botId) : ANY_VALUE"
+            @update:model-value="(v) => { rule.botId = v === ANY_VALUE || v == null ? null : Number(v); }"
+          >
+            <SelectTrigger class="text-foreground" :aria-label="t('Линия')">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem :value="ANY_VALUE">{{ t('Любая линия') }}</SelectItem>
+              <SelectItem v-if="rule.botId != null && !bots(rule.channel).some(line => line.botId === rule.botId)" :value="String(rule.botId)" disabled> {{ t('Линия №') }}{{ rule.botId }} {{ t('недоступна') }} </SelectItem>
+              <SelectItem v-for="line in bots(rule.channel)" :key="line.botId ?? 0" :value="String(line.botId)">{{ line.title }} · №{{ line.botId }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
         <TaskRecordPicker v-model="rule.clientIds" :types="['contact', 'counterparty']" :label="t('Клиенты (пусто — любые)')" multiple />
         <div class="grid gap-2 sm:grid-cols-2"><label class="block text-xs text-muted-foreground">{{ t('Ключевые слова через запятую') }}<Input v-model="words[rule.id]" /></label><label class="block text-xs text-muted-foreground">{{ t('Нужный навык') }}<Input v-model="rule.skill" maxlength="80" :placeholder="t('Любой навык')" /></label></div>
         <div class="grid gap-2 sm:grid-cols-2">
           <div class="space-y-1">
-            <label class="block text-xs text-muted-foreground">{{ t('Операторы (пусто — вся линия)') }}
-              <select v-model="rule.operatorIds" multiple class="h-24 w-full rounded-md border bg-background px-2 text-sm">
-                <option v-for="uid in unavailableOperators(rule)" :key="'inactive-' + uid" :value="uid" disabled>{{ unavailableLabel(uid) }}</option>
-                <option v-for="person in staff" :key="person.id" :value="person.id">{{ person.name || person.login }}</option>
-              </select>
-            </label>
-            <div v-if="unavailableOperators(rule).length" class="flex flex-wrap gap-1.5 pt-0.5">
-              <span
+            <span class="block text-xs text-muted-foreground">{{ t('Операторы (пусто — вся линия)') }}</span>
+            <Popover>
+              <PopoverTrigger as-child>
+                <Button
+                  type="button"
+                  variant="outline"
+                  class="h-9 w-full justify-between px-3 text-sm font-normal"
+                  :aria-label="t('Операторы (пусто — вся линия)')"
+                >
+                  <span class="truncate">{{ operatorsLabel(rule) }}</span>
+                  <ChevronDown class="size-4 shrink-0 opacity-50" />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" class="max-h-64 w-64 overflow-y-auto p-2">
+                <p v-if="!staff.length && !unavailableOperators(rule).length" class="px-2 py-1 text-xs text-muted-foreground">
+                  {{ t('Нет доступных сотрудников для выбора') }}
+                </p>
+                <div v-else class="space-y-1">
+                  <div
+                    v-for="uid in unavailableOperators(rule)"
+                    :key="'inactive-' + uid"
+                    class="flex items-center gap-2 rounded px-1.5 py-1 text-xs text-muted-foreground opacity-70"
+                  >
+                    <Checkbox :model-value="true" disabled />
+                    <span class="truncate">{{ unavailableLabel(uid) }}</span>
+                  </div>
+                  <label
+                    v-for="person in staff"
+                    :key="person.id"
+                    class="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-sm hover:bg-surface-hover"
+                  >
+                    <Checkbox
+                      :model-value="rule.operatorIds.includes(person.id)"
+                      @update:model-value="(v) => toggleOperator(rule, person.id, v === true)"
+                    />
+                    <span class="truncate">{{ person.name || person.login }}</span>
+                  </label>
+                </div>
+              </PopoverContent>
+            </Popover>
+            <div v-if="unavailableOperators(rule).length" class="space-y-1.5 pt-0.5">
+              <Banner
                 v-for="uid in unavailableOperators(rule)"
                 :key="'badge-' + uid"
-                class="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-800 dark:text-amber-300"
+                tone="warning"
+                class="px-2.5 py-1.5"
               >
-                <span>{{ unavailableLabel(uid) }}</span>
-                <Button type="button" size="xs" variant="ghost" @click="removeOperator(rule, uid)">{{ t('Убрать') }}</Button>
-              </span>
+                {{ unavailableLabel(uid) }}
+                <template #actions>
+                  <Button type="button" size="xs" variant="ghost" @click="removeOperator(rule, uid)">{{ t('Убрать') }}</Button>
+                </template>
+              </Banner>
             </div>
           </div>
           <div class="space-y-1">
-            <label class="block text-xs text-muted-foreground">{{ t('Ответственный за эскалацию') }}
-              <select v-model="rule.responsibleId" class="h-9 w-full rounded-md border bg-background px-2 text-sm">
-                <option :value="null">{{ t('Руководители поддержки') }}</option>
-                <option v-if="rule.responsibleId != null && !activeStaffIds.has(rule.responsibleId)" :value="rule.responsibleId" disabled>{{ unavailableLabel(rule.responsibleId) }}</option>
-                <option v-for="person in staff" :key="person.id" :value="person.id">{{ person.name || person.login }}</option>
-              </select>
-            </label>
-            <div v-if="rule.responsibleId != null && !activeStaffIds.has(rule.responsibleId)" class="flex flex-wrap gap-1.5 pt-0.5">
-              <span class="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-800 dark:text-amber-300">
-                <span>{{ unavailableLabel(rule.responsibleId) }}</span>
+            <span class="block text-xs text-muted-foreground">{{ t('Ответственный за эскалацию') }}</span>
+            <Select
+              :model-value="rule.responsibleId != null ? String(rule.responsibleId) : ANY_VALUE"
+              @update:model-value="(v) => { rule.responsibleId = v === ANY_VALUE || v == null ? null : Number(v); }"
+            >
+              <SelectTrigger :aria-label="t('Ответственный за эскалацию')">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem :value="ANY_VALUE">{{ t('Руководители поддержки') }}</SelectItem>
+                <SelectItem v-if="rule.responsibleId != null && !activeStaffIds.has(rule.responsibleId)" :value="String(rule.responsibleId)" disabled>{{ unavailableLabel(rule.responsibleId) }}</SelectItem>
+                <SelectItem v-for="person in staff" :key="person.id" :value="String(person.id)">{{ person.name || person.login }}</SelectItem>
+              </SelectContent>
+            </Select>
+            <Banner
+              v-if="rule.responsibleId != null && !activeStaffIds.has(rule.responsibleId)"
+              tone="warning"
+              class="px-2.5 py-1.5"
+            >
+              {{ unavailableLabel(rule.responsibleId) }}
+              <template #actions>
                 <Button type="button" size="xs" variant="ghost" @click="rule.responsibleId = null">{{ t('Сбросить') }}</Button>
-              </span>
-            </div>
+              </template>
+            </Banner>
           </div>
         </div>
       </div>

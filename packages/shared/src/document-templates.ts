@@ -7,7 +7,7 @@
 // называлось bank_corr в карточке и bank_corr_account в шаблоне — шаблон
 // молча получал пустоту.
 
-import { i18n, t, type Locale } from './i18n/core.js';
+import { i18n, t } from './i18n/core.js';
 
 export type TemplateFieldGroup = 'doc' | 'contract' | 'party' | 'contact' | 'manager' | 'our';
 
@@ -196,30 +196,6 @@ const FIELD_SOURCES: ReadonlyMap<string, string> = new Map([
   // подсказка «Карточка договора» отправляла искать поле, которого там нет (GitLab #123).
   ['contract.payment_terms', CASE_TERMS_SOURCE],
 ]);
-
-/** Локализованная подпись группы полей шаблона. */
-export function templateFieldGroupLabel(group: TemplateFieldGroup, locale?: Locale): string {
-  return t(TEMPLATE_FIELD_GROUPS[group].label, undefined, locale);
-}
-
-/** Локализованная полная подпись поля шаблона. */
-export function templateFieldLabel(fieldOrKey: TemplateFieldDef | string, locale?: Locale): string {
-  const field = typeof fieldOrKey === 'string' ? templateFieldByKey(fieldOrKey) : fieldOrKey;
-  if (!field) return typeof fieldOrKey === 'string' ? fieldOrKey : '';
-  const short = t(field.short, undefined, locale);
-  switch (field.group) {
-    case 'party': return t('{field} контрагента', { field: short }, locale);
-    case 'contact': return t('{field} контактного лица', { field: short }, locale);
-    case 'manager': return t('{field} ответственного', { field: short }, locale);
-    case 'our': return t('{field} нашей организации', { field: short }, locale);
-    default: return t(field.label, undefined, locale);
-  }
-}
-
-/** Локализованная короткая подпись поля шаблона. */
-export function templateFieldShortLabel(field: TemplateFieldDef, locale?: Locale): string {
-  return t(field.short, undefined, locale);
-}
 
 /** Откуда берётся значение поля — колонка «откуда» и подсказка у пустого поля. */
 export function templateFieldSource(key: string): string {

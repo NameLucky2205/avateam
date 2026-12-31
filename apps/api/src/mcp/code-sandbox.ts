@@ -96,6 +96,21 @@ export class SandboxError extends Error {
   }
 }
 
+export const MAX_CONCURRENT_SANDBOXES = 6;
+
+let activeSandboxes = 0;
+let maxConcurrentSandboxes = MAX_CONCURRENT_SANDBOXES;
+
+/** Текущее число одновременно работающих QuickJS-WASM песочниц в процессе. */
+export function activeSandboxCount(): number {
+  return activeSandboxes;
+}
+
+/** Только для тестов: переопределить потолок одновременных песочниц. */
+export function setMaxConcurrentSandboxesForTest(limit: number): void {
+  maxConcurrentSandboxes = Math.max(1, Math.trunc(limit));
+}
+
 let wasmModulePromise: Promise<QuickJSWASMModule> | null = null;
 
 /** Загрузить и закешировать WASM-модуль QuickJS один раз на процесс (с автосбросом при WASM abort). */
@@ -246,6 +261,41 @@ export async function runCodeInSandbox(opts: RunCodeSandboxOptions): Promise<Run
     SANDBOX_DEFAULTS.maxResultBytes * 4,
   );
 
+  if (activeSandboxes >= maxConcurrentSandboxes) {
+    throw new SandboxError(
+      tr('Слишком много одновременных запусков песочницы (лимит {v0}). Попробуйте позже.', { v0: maxConcurrentSandboxes }),
+      'sandbox_concurrency_limit',
+      429,
+    );
+  }
+  activeSandboxes += 1;
+
+  try {
+    return await executeCodeInSandbox(opts, {
+      startedAt,
+      tr,
+      memoryLimitBytes,
+      timeoutMs,
+      maxToolCalls,
+      maxResultBytes,
+    });
+  } finally {
+    activeSandboxes -= 1;
+  }
+}
+
+async function executeCodeInSandbox(
+  opts: RunCodeSandboxOptions,
+  cfg: {
+    startedAt: number;
+    tr: (source: string, params?: Record<string, string | number>) => string;
+    memoryLimitBytes: number;
+    timeoutMs: number;
+    maxToolCalls: number;
+    maxResultBytes: number;
+  },
+): Promise<RunCodeSandboxResult> {
+  const { startedAt, tr, memoryLimitBytes, timeoutMs, maxToolCalls, maxResultBytes } = cfg;
   const mod = await getQuickJsModule();
   const rt = mod.newRuntime();
   rt.setMemoryLimit(memoryLimitBytes);

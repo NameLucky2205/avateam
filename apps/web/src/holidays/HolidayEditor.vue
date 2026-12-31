@@ -6,6 +6,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/components/ui/sonner';
 import { ChevronLeft } from '@/components/icons';
 import { t } from '@/i18n';
@@ -105,12 +106,21 @@ async function submit(reset = false) {
             <label class="grid min-w-0 gap-1">{{ t('Конец включительно') }}
               <Input v-model="draft.endDate" type="date" required class="min-w-0 px-2" />
             </label>
-            <label class="col-span-2 grid min-w-0 gap-1 sm:col-span-1">
-              {{ t('Эффект') }}
-              <select v-model="draft.effect" class="h-9 min-w-0 rounded-md border border-control bg-background px-2">
-                <option v-for="[key, label] in effects" :key="key" :value="key">{{ label }}</option>
-              </select>
-            </label>
+            <div class="col-span-2 grid min-w-0 gap-1 sm:col-span-1">
+              <span>{{ t('Эффект') }}</span>
+              <Select
+                :model-value="draft.effect"
+                :disabled="holidaySaving"
+                @update:model-value="(v) => { if (v != null) draft.effect = String(v) as HolidayTheme['effect']; }"
+              >
+                <SelectTrigger :aria-label="t('Эффект')">
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="[key, label] in effects" :key="key" :value="key">{{ label }}</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
             <div class="col-span-2 sm:col-span-1">
               {{ t('Цвет украшений') }}
               <div class="mt-1 flex h-9 items-center gap-2">

@@ -70,22 +70,22 @@ onBeforeUnmount(() => clearTimeout(copiedTimer));
         </h2>
         <div class="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <div>
-            <div class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{{ t('Денег хватит на') }}</div>
+            <div class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ t('Денег хватит на') }}</div>
             <div class="text-2xl font-bold tabular-nums" :class="TONE[tone(report.ratios.absolute, NORMS.absolute)]">{{ percent(report.ratios.absolute) }}</div>
             <div class="text-xs text-muted-foreground"><span v-if="tone(report.ratios.absolute, NORMS.absolute) === 'low'" class="text-[var(--tone-warning-fg)]">{{ t('ниже обычного ·') }} </span>{{ t('обязательств · обычно от 20% · абсолютная ликвидность') }}</div>
           </div>
           <div>
-            <div class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{{ t('С долгами покупателей') }}</div>
+            <div class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ t('С долгами покупателей') }}</div>
             <div class="text-2xl font-bold tabular-nums" :class="TONE[tone(report.ratios.quick, NORMS.quick)]">{{ percent(report.ratios.quick) }}</div>
             <div class="text-xs text-muted-foreground"><span v-if="tone(report.ratios.quick, NORMS.quick) === 'low'" class="text-[var(--tone-warning-fg)]">{{ t('ниже обычного ·') }} </span>{{ t('обычно от 100% · быстрая ликвидность') }}</div>
           </div>
           <div>
-            <div class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{{ t('С авансами поставщикам') }}</div>
+            <div class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ t('С авансами поставщикам') }}</div>
             <div class="text-2xl font-bold tabular-nums" :class="TONE[tone(report.ratios.current, NORMS.current)]">{{ percent(report.ratios.current) }}</div>
             <div class="text-xs text-muted-foreground"><span v-if="tone(report.ratios.current, NORMS.current) === 'low'" class="text-[var(--tone-warning-fg)]">{{ t('ниже обычного ·') }} </span>{{ t('обычно от 150% · текущая ликвидность') }}</div>
           </div>
           <div>
-            <div class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">{{ t('Запас прочности') }}</div>
+            <div class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ t('Запас прочности') }}</div>
             <div class="text-2xl font-bold tabular-nums" :class="report.totals.workingCapital < 0 ? 'text-[var(--tone-danger-fg)]' : ''">{{ money(report.totals.workingCapital) }} ₽</div>
             <div class="text-xs text-muted-foreground">{{ t('всё, что у нас есть, минус обязательства · оборотный капитал') }}</div>
           </div>
@@ -156,7 +156,7 @@ onBeforeUnmount(() => clearTimeout(copiedTimer));
 
       <p v-if="report.dividends" class="mt-3 text-sm"> {{ t('Выплачено собственникам (статьи ДДС «дивиденды»):') }} <template v-for="(d, n) in report.dividends" :key="d.year">{{ n ? ', ' : '' }}{{ d.year }} — <b class="tabular-nums">{{ money(d.amount) }} ₽</b></template>.
       </p>
-      <p class="mt-2 text-[11px] text-muted-foreground"> {{ t('Деньги — регистр «Денежные средства» на сегодня. В активах учтены расчёты до года, в обязательствах — все открытые остатки. Возраст начисления не определяет срок оплаты или просрочку. Кредиты — основной долг и проценты по регистру кредитов и займов.') }} <template v-if="report.noAccruals">{{ t('Зарплаты и налогов к уплате в 1С нет — их там не начисляют, поэтому в обязательствах их нет; обычные выплаты по ним видны в «Календаре».') }}</template> {{ t('Запасы в расчёт не взяты: в деньги они превращаются не сразу, а суммы по ним в 1С требуют сверки.') }} </p>
+      <p class="mt-2 text-xs text-muted-foreground"> {{ t('Деньги — регистр «Денежные средства» на сегодня. В активах учтены расчёты до года, в обязательствах — все открытые остатки. Возраст начисления не определяет срок оплаты или просрочку. Кредиты — основной долг и проценты по регистру кредитов и займов.') }} <template v-if="report.noAccruals">{{ t('Зарплаты и налогов к уплате в 1С нет — их там не начисляют, поэтому в обязательствах их нет; обычные выплаты по ним видны в «Календаре».') }}</template> {{ t('Запасы в расчёт не взяты: в деньги они превращаются не сразу, а суммы по ним в 1С требуют сверки.') }} </p>
     </template>
   </div>
 </template>

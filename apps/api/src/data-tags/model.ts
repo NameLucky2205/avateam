@@ -166,14 +166,6 @@ export async function listDataTags(): Promise<DataTag[]> {
   return rows.map(mapTag);
 }
 
-export async function getDataTag(id: number): Promise<DataTag | null> {
-  const acc = await accountId();
-  const row = (await pool.query(
-    `SELECT ${TAG_COLUMNS} FROM data_tags WHERE id=$1 AND account_id=$2`, [id, acc]
-  )).rows[0] as DataTagRow | undefined;
-  return row ? mapTag(row) : null;
-}
-
 const SUMMARY_FNS = new Set(['sum', 'avg', 'min', 'max', 'count']);
 
 /** Валидация summary_config: только разрешённые fn и ограниченный where (защита от мусора/DoS). */

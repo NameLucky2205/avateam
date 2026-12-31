@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, type HTMLAttributes } from 'vue';
+import { computed, provide, ref, type HTMLAttributes } from 'vue';
 import {
   DialogClose,
   DialogContent,
@@ -14,9 +14,11 @@ import { BrandEdge } from '@avateam/design-kit/vue';
 import { X } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { t } from '@/i18n';
+import { DIALOG_DESCRIPTION_REGISTER_KEY } from './description-context';
 
 // description — скрытое описание для скринридеров (убирает a11y-warning reka,
-// когда явного DialogDescription нет). Можно переопределить осмысленным текстом.
+// когда явного DialogDescription нет). Если в слоте есть <DialogDescription>,
+// запасное скрытое описание не рендерится и не дублирует id.
 defineOptions({ inheritAttrs: false });
 
 const props = defineProps<
@@ -27,6 +29,15 @@ const props = defineProps<
   }
 >();
 const emits = defineEmits<DialogContentEmits>();
+
+const customDescriptionCount = ref(0);
+provide(DIALOG_DESCRIPTION_REGISTER_KEY, () => {
+  customDescriptionCount.value += 1;
+  return () => {
+    customDescriptionCount.value = Math.max(0, customDescriptionCount.value - 1);
+  };
+});
+const showFallbackDescription = computed(() => customDescriptionCount.value === 0);
 
 const delegated = computed(() => {
   const { class: _ignored, overlayClass: _ov, description: _d, ...rest } = props;
@@ -56,7 +67,7 @@ const forwarded = useForwardPropsEmits(delegated, emits);
       )"
     >
       <BrandEdge class="pointer-events-none absolute inset-x-0 top-0" />
-      <DialogDescription class="sr-only">{{ props.description ?? t('Диалоговое окно') }}</DialogDescription>
+      <DialogDescription v-if="showFallbackDescription" class="sr-only">{{ props.description ?? t('Диалоговое окно') }}</DialogDescription>
       <slot />
       <DialogClose
         class="absolute right-3.5 top-3.5 rounded-lg p-1.5 text-muted-foreground transition-colors motion-hover hover:bg-muted hover:text-foreground outline-none focus-visible:focus-ring disabled:pointer-events-none cursor-pointer"

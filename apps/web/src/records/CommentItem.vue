@@ -162,19 +162,19 @@ watch(
 <template>
   <div class="flex gap-3" :class="reply ? 'pl-6' : ''">
     <Avatar :holiday-icon="authorBadge(action)" :class="reply ? 'size-7 shrink-0' : 'size-8 shrink-0'">
-      <AvatarFallback class="text-[11px]">{{ initials(authorName) }}</AvatarFallback>
+      <AvatarFallback class="text-xs">{{ initials(authorName) }}</AvatarFallback>
     </Avatar>
     <div class="min-w-0 flex-1">
       <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
         <span class="text-sm font-medium">{{ authorName }}</span>
         <Badge
           v-if="hidden"
-          class="gap-1 border-status-warning-border bg-status-warning-bg text-status-warning-fg text-[10px]"
+          class="gap-1 border-status-warning-border bg-status-warning-bg text-status-warning-fg text-xs"
         >
           <Lock class="size-3" /> {{ t('Внутренний') }} </Badge>
-        <Badge v-if="mark" :class="mark.cls" class="text-[10px]">{{ mark.label }}</Badge>
+        <Badge v-if="mark" :class="mark.cls" class="text-xs">{{ mark.label }}</Badge>
         <Badge
-          v-if="mergedFrom" variant="outline" class="text-[10px]"
+          v-if="mergedFrom" variant="outline" class="text-xs"
           :title="t('Перенесено при объединении из записи #{v0}', { v0: mergedFrom })"
         >{{ t('из #') }}{{ mergedFrom }}</Badge>
         <span class="text-xs text-muted-foreground">{{ formatDateTime(action.createdAt) }}</span>

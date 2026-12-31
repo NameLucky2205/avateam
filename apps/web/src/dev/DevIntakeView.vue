@@ -52,6 +52,7 @@ import {
   type Person,
 } from '../api';
 import { toast } from '@/components/ui/sonner';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Bot, Check, Inbox, ListFilter, Loader2, RefreshCw, Undo2 } from '@/components/icons';
 import { canBeAssigned } from '../lib/people';
@@ -712,7 +713,7 @@ onBeforeUnmount(() => {
         data-test="intake-agent-runs-strip"
       >
         <span class="inline-flex items-center gap-1 font-medium text-muted-foreground">
-          <Bot class="size-3.5 text-purple-600 dark:text-purple-400" aria-hidden="true" /> {{ t('Прогоны агентов:') }} </span>
+          <Bot class="size-3.5 text-[var(--color-ai-text)]" aria-hidden="true" /> {{ t('Прогоны агентов:') }} </span>
         <Button
           v-for="r in agentRuns.slice(0, 6)"
           :key="r.id"
@@ -730,14 +731,12 @@ onBeforeUnmount(() => {
         </Button>
       </div>
 
-      <div
-        v-if="error"
-        role="alert"
-        class="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-      >
-        <span class="min-w-0 flex-1">{{ error }}</span>
-        <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
-      </div>
+      <Banner v-if="error" tone="danger">
+        {{ error }}
+        <template #actions>
+          <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
+        </template>
+      </Banner>
 
       <div v-if="loading && items.length === 0" class="flex flex-1 items-center justify-center gap-2 text-sm text-muted-foreground">
         <Loader2 class="size-4 animate-spin" /> {{ tab === 'rejected' ? t('Загружаем отклонённые задачи…') : t('Загружаем задачи на разбор…') }}

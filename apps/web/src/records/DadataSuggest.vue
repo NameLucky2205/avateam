@@ -137,7 +137,7 @@ function alarming(item: Record<string, unknown>): boolean {
         <span class="block truncate text-sm" :class="alarming(item) ? 'text-destructive' : ''">
           {{ item.value }}
         </span>
-        <span v-if="hint(item)" class="block truncate text-[11px] text-muted-foreground">{{ hint(item) }}</span>
+        <span v-if="hint(item)" class="block truncate text-xs text-muted-foreground">{{ hint(item) }}</span>
       </Button>
     </div>
   </div>

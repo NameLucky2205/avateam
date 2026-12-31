@@ -63,11 +63,6 @@ export function shortCommunicationTime(value: string): string {
   return Number.isNaN(date.getTime()) ? '—' : date.toLocaleTimeString(intlLocale(), { hour: '2-digit', minute: '2-digit' });
 }
 
-export function shortCommunicationDate(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? t('Дата неизвестна') : date.toLocaleDateString(intlLocale(), { day: '2-digit', month: '2-digit' });
-}
-
 export function communicationDuration(seconds: number | null | undefined): string {
   if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return t('Нет данных');
   const whole = Math.floor(seconds);

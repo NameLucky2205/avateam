@@ -366,10 +366,10 @@ const PANEL_LINK_LABELS: Record<'rel' | 'depends' | 'blocks' | 'duplicate', stri
   duplicate: tr('Дубль'),
 };
 const PANEL_LINK_CLASSES: Record<'rel' | 'depends' | 'blocks' | 'duplicate', string> = {
-  rel: 'border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-300',
+  rel: 'border-[var(--tone-neutral-border)] bg-[var(--tone-neutral-bg)] text-[var(--tone-neutral-fg)]',
   depends: 'border-status-info-border bg-status-info-bg text-status-info-fg',
   blocks: 'border-status-danger-border bg-status-danger-bg text-status-danger-fg',
-  duplicate: 'border-amber-300 bg-amber-50 text-amber-800 dark:border-amber-800 dark:bg-amber-950/50 dark:text-amber-200',
+  duplicate: 'border-[var(--tone-warning-border)] bg-[var(--tone-warning-bg)] text-[var(--tone-warning-fg)]',
 };
 function panelLinkShownAbove(link: PanelLink): boolean {
   if (link.derivedAs === 'подзадача' || link.derivedAs === 'родитель') return true;
@@ -853,35 +853,6 @@ function toggleFeedItem(f: FeedItem): void {
   expandedFeed.value = expanded;
   collapsedFeed.value = collapsed;
 }
-
-/** Подпись автора: имя, а если его нет — логин; «неизвестно» вместо пустоты. */
-function authorOf(c: Record<string, unknown>): string {
-  const name = String(c['authorName'] ?? '').trim();
-  if (name) return name;
-  const login = String(c['authorLogin'] ?? '').trim();
-  return login || tr('неизвестно');
-}
-
-const isAgentAuthor = (c: Record<string, unknown>): boolean => c['authorKind'] === 'agent';
-
-/**
- * Агент, который прямо сейчас разбирается с задачей. Признак ставит сам агент,
- * когда берёт поручение, и снимает своим первым ответом.
- */
-/** Дольше этого разбор не живёт: значит, машина агента умолкла. */
-const WORKING_STALE_MS = 20 * 60 * 1000;
-
-const agentWorking = computed<{ name: string } | null>(() => {
-  const w = rec.value?.data?.['_agentWorking'] as { userId?: number; since?: string } | undefined;
-  if (!w?.userId) return null;
-  // Признак снимает сам агент своим ответом. Если он молчит очень долго —
-  // процесс убит или машину выключили: вечно крутящийся индикатор врёт.
-  const since = w.since ? Date.parse(w.since) : NaN;
-  if (Number.isFinite(since) && Date.now() - since > WORKING_STALE_MS) return null;
-  // Имя берём из ленты: там уже есть подпись этого агента под «Взял в работу».
-  const said = (rec.value?.actions ?? []).find((a) => a['authorId'] === w.userId);
-  return { name: said ? authorOf(said) : tr('Агент') };
-});
 
 /**
  * Тихое обновление: те же данные, но без «загрузка…» и без гашения панели.
@@ -2066,7 +2037,7 @@ onBeforeUnmount(() => {
       <span
         v-if="rec?.deleteRequestedAt"
         data-test="delete-mark"
-        class="shrink-0 rounded border border-destructive/30 bg-destructive/10 px-1.5 py-px text-xs text-destructive"
+        class="shrink-0 rounded border border-[var(--v5b-destructive-soft-border)] bg-[var(--v5b-destructive-soft-bg)] px-1.5 py-px text-xs text-[var(--v5b-destructive-soft-fg)]"
         :title="tr('Задача помечена на удаление. Снять пометку или удалить — в меню «…»')"
       >{{ tr('На удалении') }}</span>
       <Button
@@ -2151,7 +2122,7 @@ onBeforeUnmount(() => {
               <DropdownMenuSeparator />
               <DropdownMenuItem
                 data-test="menu-delete"
-                class="text-destructive data-[highlighted]:bg-destructive/10 data-[highlighted]:text-destructive"
+                class="text-[var(--v5b-destructive-soft-fg)] data-[highlighted]:bg-[var(--v5b-destructive-soft-bg)] data-[highlighted]:text-[var(--v5b-destructive-soft-fg)]"
                 :disabled="deleting"
                 @click="removeRecord"
               >
@@ -2435,7 +2406,7 @@ onBeforeUnmount(() => {
                 type="button"
                 variant="ghost"
                 size="xs"
-                class="h-auto min-h-6 px-1.5 py-0 font-normal text-muted-foreground hover:bg-destructive/10 hover:text-destructive"
+                class="h-auto min-h-6 px-1.5 py-0 font-normal text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)]"
                 @click="setParent(null)"
               >{{ tr('отвязать') }}</Button>
             </template>
@@ -2496,7 +2467,7 @@ onBeforeUnmount(() => {
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                class="size-6 shrink-0 rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive motion-safe:active:translate-y-0"
+                class="size-6 shrink-0 rounded-full text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] motion-safe:active:translate-y-0"
                 :title="tr('Снять с задачи')"
                 :aria-label="tr('Снять исполнителя {v0}', { v0: a.name.trim() })"
                 @click="removeAssignee(a.id)"
@@ -2780,7 +2751,7 @@ onBeforeUnmount(() => {
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  class="size-6 shrink-0 rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
+                  class="size-6 shrink-0 rounded-full text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
                   :aria-label="tr('Снять отметку статьи «{v0}»', { v0: kb.title })"
                   :disabled="kbSaving"
                   @click="removeKbImpact(kb.wikiPageId)"
@@ -2908,7 +2879,7 @@ onBeforeUnmount(() => {
               type="button"
               variant="ghost"
               size="icon-xs"
-              class="size-6 shrink-0 rounded text-muted-foreground opacity-70 hover:bg-destructive/10 hover:text-destructive hover:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3.5"
+              class="size-6 shrink-0 rounded text-muted-foreground opacity-70 hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] hover:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3.5"
               :title="tr('Удалить связь')"
               :aria-label="tr('Удалить связь')"
               @click="removeTaskLink(link)"
@@ -3264,7 +3235,7 @@ onBeforeUnmount(() => {
               variant="ghost"
               size="icon-xs"
               data-test="task-file-delete"
-              class="shrink-0 rounded-md text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:pointer-events-auto"
+              class="shrink-0 rounded-md text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] disabled:pointer-events-auto"
               :disabled="deletingFileId === f.id"
               :title="tr('Удалить файл')"
               :aria-label="tr('Удалить файл {v0}', { v0: f.filename })"

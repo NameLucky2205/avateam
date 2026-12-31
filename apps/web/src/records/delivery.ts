@@ -24,7 +24,7 @@ const BADGES: Record<string, DeliveryBadge> = {
   failed: {
     label: i18n('не отправлено'),
     title: i18n('Клиент этот ответ не получил. Причина и «Отправить сейчас» — в «Исходящих» ящика поддержки; обращение снова в «Ждут нашего ответа»'),
-    cls: 'border-destructive/40 bg-destructive/10 text-destructive',
+    cls: 'border-[var(--tone-danger-border)] bg-[var(--tone-danger-bg)] text-[var(--tone-danger-fg)]',
   },
 };
 

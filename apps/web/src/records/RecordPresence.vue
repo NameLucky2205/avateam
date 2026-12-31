@@ -48,8 +48,8 @@ function person(name: string, userId: number) { return `${name}${userId === curr
     <div v-if="people.length" class="flex min-w-0 items-center gap-2" :title="names" :aria-label="t('Сейчас смотрят запись')">
       <div class="flex shrink-0 items-center -space-x-1.5">
         <span v-for="viewer in shown" :key="viewer.userId" class="relative inline-flex shrink-0" :title="t('{v0} — сейчас смотрит запись', { v0: person(viewer.name, viewer.userId) })">
-          <UserAvatar class="border-2 border-card text-[10px]" :class="compact ? 'size-6' : 'size-7'" :user-id="viewer.userId" :name="viewer.name" :avatar-url="viewer.avatarUrl" :avatar-version="viewer.avatarVersion" />
-          <span class="presence-lamp motion-presence absolute bottom-0 right-0 size-2 rounded-full border border-card bg-green-500" aria-hidden="true" />
+          <UserAvatar class="border-2 border-card text-xs" :class="compact ? 'size-6' : 'size-7'" :user-id="viewer.userId" :name="viewer.name" :avatar-url="viewer.avatarUrl" :avatar-version="viewer.avatarVersion" />
+          <span class="presence-lamp motion-presence absolute bottom-0 right-0 size-2 rounded-full border border-card bg-status-success-icon" aria-hidden="true" />
           <span class="sr-only">{{ person(viewer.name, viewer.userId) }} {{ t('сейчас смотрит запись') }}</span>
         </span>
       </div>
@@ -107,12 +107,12 @@ function person(name: string, userId: number) { return `${name}${userId === curr
             <li v-for="visit in items" :key="visit.id" class="flex gap-3 py-3">
               <span class="relative mt-0.5 h-fit shrink-0">
                 <UserAvatar class="size-8" :user-id="visit.userId" :name="visit.name" :avatar-url="visit.avatarUrl" :avatar-version="visit.avatarVersion" />
-                <span v-if="active(visit)" class="presence-lamp motion-presence absolute bottom-0 right-0 size-2 rounded-full border border-background bg-green-500" aria-hidden="true" />
+                <span v-if="active(visit)" class="presence-lamp motion-presence absolute bottom-0 right-0 size-2 rounded-full border border-background bg-status-success-icon" aria-hidden="true" />
               </span>
               <div class="min-w-0 flex-1 space-y-1">
                 <p class="break-words text-sm font-medium">{{ person(visit.name, visit.userId) }}</p>
                 <p class="text-xs text-muted-foreground">{{ t('Вход:') }} <time :datetime="visit.enteredAt">{{ formatDateTime(visit.enteredAt) }}</time></p>
-                <p v-if="active(visit)" class="text-xs text-green-700 dark:text-green-400">{{ t('Сейчас смотрит запись') }}</p>
+                <p v-if="active(visit)" class="text-xs text-[var(--tone-success-fg)]">{{ t('Сейчас смотрит запись') }}</p>
                 <p v-else-if="visit.leftAt" class="text-xs text-muted-foreground">{{ t('Выход:') }} <time :datetime="visit.leftAt">{{ formatDateTime(visit.leftAt) }}</time></p>
                 <p v-else class="text-xs text-muted-foreground">{{ t('Последний сигнал:') }} <time :datetime="visit.lastSeenAt">{{ formatDateTime(visit.lastSeenAt) }}</time></p>
               </div>

@@ -25,6 +25,7 @@ import { bucketsByStatus, cardAmount, dealStage, isDeleteRequested, orderedKanba
 import RecordDetailSheet from './records/RecordDetailSheet.vue';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Textarea } from '@/components/ui/textarea';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -785,9 +786,7 @@ function dotColor(status: KanbanStatus): string {
     </div>
   </section>
 
-  <div v-if="error" class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-    {{ error }}
-  </div>
+  <Banner v-if="error" tone="danger">{{ error }}</Banner>
 
   <TooltipProvider v-else :delay-duration="200">
   <div class="flex items-start gap-4 overflow-x-auto pb-2" :class="objectTypeKey === 'task' && 'max-md:snap-x max-md:snap-mandatory'">
@@ -900,7 +899,7 @@ function dotColor(status: KanbanStatus): string {
             <!-- Как в списке: помеченная карточка видна, но в Σ колонки не входит. -->
             <span
               v-if="isDeleteRequested(card)"
-              class="shrink-0 rounded bg-destructive/15 px-1.5 text-xs font-medium text-destructive"
+              class="shrink-0 rounded bg-[var(--v5b-destructive-soft-bg)] px-1.5 text-xs font-medium text-[var(--v5b-destructive-soft-fg)]"
               :title="t('Поставлена на удаление — в сумму колонки не входит')"
             >{{ t('на удаление') }}</span>
           </div>

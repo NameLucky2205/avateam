@@ -9,6 +9,7 @@ import { computed, ref, watch } from 'vue';
 import type { OnecPartiesPreview, OnecPartyCandidate } from '@avateam/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import ActionHelp from '@/components/ActionHelp.vue';
 import { workflowApi } from './api';
 import { errorText } from './format';
@@ -79,10 +80,21 @@ watch(() => props.open, open => { if (open) void load(); });
         <DialogDescription>{{ t('Клиенты договоров и счетов 1С, которых нет в справочнике контрагентов ERP: без карточки их счета не видны ни в одной сделке.') }}</DialogDescription>
       </DialogHeader>
       <div class="dw-form">
-        <label>{{ t('За какой период брать договоры и счета') }} <select v-model.number="months" class="dw-select" :disabled="loading || applying" @change="load">
-            <option v-for="[value, label] in MONTHS" :key="value" :value="value">{{ label }}</option>
-          </select>
-        </label>
+        <div class="flex flex-col gap-1 text-xs font-medium">
+          <span>{{ t('За какой период брать договоры и счета') }}</span>
+          <Select
+            :model-value="String(months)"
+            :disabled="loading || applying"
+            @update:model-value="(v) => { if (v != null) { months = Number(v); load(); } }"
+          >
+            <SelectTrigger :aria-label="t('За какой период брать договоры и счета')">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="[value, label] in MONTHS" :key="value" :value="String(value)">{{ label }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
         <p v-if="loading" class="dw-muted" role="status">{{ t('Собираем список…') }}</p>
         <template v-else-if="preview">
           <p class="dw-muted"> {{ t('К заведению:') }} <b>{{ count }}</b> {{ t('· уже есть в ERP:') }} {{ preview.existing }}<template v-if="preview.duplicates.length"> {{ t('· дубли ИНН:') }} {{ preview.duplicates.length }}</template><template v-if="preview.unnamed.length"> {{ t('· без названия в 1С:') }} {{ preview.unnamed.length }} {{ t('— обновите данные из 1С') }}</template>

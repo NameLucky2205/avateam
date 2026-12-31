@@ -275,7 +275,7 @@ async function remove(b: EmailBinding): Promise<void> {
           </p>
           <!-- Что именно настроено, видно списком: иначе о поведении приёма
                приходится догадываться по самому факту существования привязки. -->
-          <div class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-muted-foreground">
+          <div class="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-xs text-muted-foreground">
             <span v-if="b.config.allowedSenders?.length" class="inline-flex items-center gap-1">
               <ShieldCheck class="size-3" /> {{ t('только от:') }} {{ b.config.allowedSenders.join(', ') }}
             </span>
@@ -381,7 +381,7 @@ async function remove(b: EmailBinding): Promise<void> {
                     @click="pickTarget(h)"
                   >
                     <span class="min-w-0 flex-1 truncate text-sm text-foreground">{{ h.title }}</span>
-                    <span class="shrink-0 text-[11px] text-muted-foreground">{{ h.objectTypeName }}</span>
+                    <span class="shrink-0 text-xs text-muted-foreground">{{ h.objectTypeName }}</span>
                   </Button>
                 </li>
               </ul>

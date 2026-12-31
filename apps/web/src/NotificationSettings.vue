@@ -21,6 +21,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
+import { Switch } from '@/components/ui/switch';
 import { confirmAction } from '@/lib/action-help';
 import BrowserNotifySection from './notifications/BrowserNotifySection.vue';
 import { BROWSER_NOTIFY_TYPES } from './notifications/browser-notify';
@@ -505,23 +506,13 @@ defineExpose({ reload: load });
             <span class="block text-sm font-medium text-foreground">{{ tr('Сводка (дайджест)') }}</span>
             <span class="mt-0.5 block text-xs leading-snug text-muted-foreground">{{ tr('Обзор новых непрочитанных в Telegram по вашему часовому поясу') }}</span>
           </span>
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            role="switch"
-            :aria-checked="digestEnabled"
+          <Switch
+            :model-value="digestEnabled"
             :aria-label="tr('Сводка (дайджест)')"
             :disabled="saving"
-            class="relative mt-0.5 h-6 w-11 shrink-0 justify-start gap-0 rounded-full border-0 p-0 motion-safe:active:translate-y-0 disabled:cursor-not-allowed disabled:opacity-50"
-            :class="digestEnabled ? 'bg-primary hover:bg-primary-hover active:bg-primary-hover' : 'bg-muted-foreground/30 hover:bg-muted-foreground/40 active:bg-muted-foreground/45'"
-            @click="toggleDigest(!digestEnabled)"
-          >
-            <span
-              class="inline-block size-5 transform rounded-full bg-background shadow-sm transition-transform"
-              :class="digestEnabled ? 'translate-x-[22px]' : 'translate-x-0.5'"
-            ></span>
-          </Button>
+            class="mt-0.5"
+            @update:model-value="(v) => toggleDigest(v)"
+          />
         </div>
         <div v-if="digestEnabled" class="mt-3 space-y-2 rounded-md bg-muted/50 p-3">
           <p v-if="!telegramLinked" class="text-xs text-muted-foreground">{{ tr('Для доставки сводки привяжите Telegram ниже.') }}</p>

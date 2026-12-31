@@ -328,7 +328,7 @@ function insertPlaceholder(token: string): void {
                 <code class="font-mono">{{ p.value }}</code>
               </Button>
             </div>
-            <p class="mt-1.5 text-[11px] leading-snug text-muted-foreground"> {{ tr('Для полей записи используйте') }} <code class="font-mono">{{ DATA_PLACEHOLDER }}</code> {{ tr('(например') }} <code class="font-mono">{{ DATA_PLACEHOLDER_EXAMPLE }}</code>).
+            <p class="mt-1.5 text-xs leading-snug text-muted-foreground"> {{ tr('Для полей записи используйте') }} <code class="font-mono">{{ DATA_PLACEHOLDER }}</code> {{ tr('(например') }} <code class="font-mono">{{ DATA_PLACEHOLDER_EXAMPLE }}</code>).
             </p>
             <p class="mb-1.5 mt-2.5 text-xs font-medium text-muted-foreground"> {{ tr('Договор в «Документообороте» подставляет ещё:') }} </p>
             <div class="flex flex-wrap gap-1.5">
@@ -346,7 +346,7 @@ function insertPlaceholder(token: string): void {
                 <code class="font-mono">{{ p.value }}</code>
               </Button>
             </div>
-            <p class="mt-1.5 text-[11px] leading-snug text-muted-foreground">{{ tr(EMPTY_PLACEHOLDER_HINT) }}</p>
+            <p class="mt-1.5 text-xs leading-snug text-muted-foreground">{{ tr(EMPTY_PLACEHOLDER_HINT) }}</p>
           </div>
         </div>
       </div>

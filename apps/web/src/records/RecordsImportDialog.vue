@@ -221,7 +221,7 @@ async function runImport(): Promise<void> {
           <span class="text-xs text-muted-foreground">{{ t('или вставьте CSV в поле выше') }}</span>
         </div>
 
-        <p v-if="fileError" role="alert" class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-xs text-destructive" data-test="import-file-error">
+        <p v-if="fileError" role="alert" class="rounded-md border border-[var(--tone-danger-border)] bg-[var(--tone-danger-bg)] px-3 py-2 text-xs text-[var(--tone-danger-fg)]" data-test="import-file-error">
           {{ fileError }}
         </p>
 
@@ -260,9 +260,9 @@ async function runImport(): Promise<void> {
             <li
               v-for="er in errorRows"
               :key="er.row"
-              class="flex items-start gap-2 rounded border border-destructive/30 bg-destructive/5 px-2 py-1 text-xs"
+              class="flex items-start gap-2 rounded border border-[var(--tone-danger-border)] bg-[var(--tone-danger-bg)] px-2 py-1 text-xs"
             >
-              <span class="font-medium text-destructive">{{ t('Строка') }} {{ er.row }}</span>
+              <span class="font-medium text-[var(--tone-danger-fg)]">{{ t('Строка') }} {{ er.row }}</span>
               <span class="text-muted-foreground">{{ er.error || t('Ошибка') }}</span>
             </li>
           </ul>

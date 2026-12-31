@@ -11,6 +11,52 @@ vi.mock('../auth', async () => {
   return { token: ref('session'), currentUser: ref({ id: 8, isStaff: true }) };
 });
 vi.mock('@/components/ui/sonner', () => ({ toast: { success: mocks.toast } }));
+vi.mock('@/components/ui/select', async () => {
+  const { defineComponent, h: render, inject, provide, computed } = await import('vue');
+  const KEY = Symbol('select');
+  return {
+    Select: defineComponent({
+      props: { modelValue: String, disabled: Boolean },
+      emits: ['update:modelValue'],
+      setup(props, { emit, slots }) {
+        provide(KEY, {
+          value: computed(() => props.modelValue ?? ''),
+          select: (v: string) => emit('update:modelValue', v),
+        });
+        return () => render('div', { 'data-ui-select': '' }, slots.default?.());
+      },
+    }),
+    SelectTrigger: defineComponent({
+      setup(_props, { attrs, slots }) {
+        return () => render('button', { type: 'button', ...attrs }, slots.default?.());
+      },
+    }),
+    SelectValue: defineComponent({
+      props: { placeholder: String },
+      setup(props) {
+        const ctx = inject<{ value: { value: string } }>(KEY);
+        return () => render('span', ctx?.value.value || props.placeholder || '');
+      },
+    }),
+    SelectContent: defineComponent({
+      setup(_props, { slots }) {
+        return () => render('div', { 'data-ui-select-content': '' }, slots.default?.());
+      },
+    }),
+    SelectItem: defineComponent({
+      props: { value: { type: String, required: true }, disabled: Boolean },
+      setup(props, { slots }) {
+        const ctx = inject<{ select: (v: string) => void }>(KEY);
+        return () => render('button', {
+          type: 'button',
+          'data-select-option': props.value,
+          disabled: props.disabled,
+          onClick: () => ctx?.select(props.value),
+        }, slots.default?.());
+      },
+    }),
+  };
+});
 
 vi.mock('./PersonPickMenu.vue', () => ({
   default: {
@@ -48,6 +94,10 @@ function setField(selector: string, value: string) {
   field.value = value;
   field.dispatchEvent(new Event('input'));
 }
+function pickTemplate(value: string) {
+  expect(document.querySelectorAll('select')).toHaveLength(0);
+  document.querySelector<HTMLButtonElement>(`[data-select-option="${value}"]`)!.click();
+}
 beforeEach(() => {
   vi.resetAllMocks();
   token.value = 'first';
@@ -62,9 +112,7 @@ describe('задача из шаблона в карточке сделки ил
     mocks.request.mockResolvedValueOnce([preset, saved]).mockResolvedValueOnce({ id: 88, created: 2 });
     await mount();
     expect(mocks.request).toHaveBeenCalledWith('templates?parentId=61&projectId=40');
-    const select = document.querySelector('select')!;
-    select.value = '53';
-    select.dispatchEvent(new Event('change'));
+    pickTemplate('53');
     await flush();
     setField('input[type=date]', '2027-01-03');
     await nextTick();
@@ -82,9 +130,7 @@ describe('задача из шаблона в карточке сделки ил
   it('сохраняет первого исполнителя при добавлении соисполнителя выше по алфавиту', async () => {
     mocks.request.mockResolvedValueOnce([saved]).mockResolvedValueOnce({ id: 93, created: 2 });
     await mount();
-    const select = document.querySelector('select')!;
-    select.value = '53';
-    select.dispatchEvent(new Event('change'));
+    pickTemplate('53');
     await flush();
     setField('input[type=date]', '2027-01-03');
     document.querySelector<HTMLButtonElement>('[data-person="9"]')!.click();
@@ -98,9 +144,7 @@ describe('задача из шаблона в карточке сделки ил
   it('требует шаги и ожидаемый результат для шаблона ошибки', async () => {
     mocks.request.mockResolvedValueOnce([{ ...preset, id: 'bug', body: { ...preset.body, preset: 'bug' } }]);
     await mount(null);
-    const select = document.querySelector('select')!;
-    select.value = 'bug';
-    select.dispatchEvent(new Event('change'));
+    pickTemplate('bug');
     await flush();
     setField('input[type=date]', '2027-01-03');
     document.querySelector('form')!.dispatchEvent(new Event('submit'));

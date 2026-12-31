@@ -8,7 +8,8 @@ import { ref, watch } from 'vue';
 import { api, type RecordHistoryEntry, type RecordHistoryChange } from '../api';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { Badge } from '@/components/ui/badge';
-import { History, Pencil, ArrowRightLeft, Replace, AlertTriangle } from '@/components/icons';
+import { Banner } from '@/components/ui/banner';
+import { History, Pencil, ArrowRightLeft, Replace } from '@/components/icons';
 import { initials, formatDateTime } from './record-detail';
 import { describeChecklistChange } from './checklist-diff';
 import { historyDayText, systemDayText } from './history-date';
@@ -205,13 +206,7 @@ function checklistLines(change: RecordHistoryChange): string[] {
     </div>
 
     <!-- ошибка -->
-    <div
-      v-else-if="error"
-      class="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
-    >
-      <AlertTriangle class="mt-0.5 size-4 shrink-0" />
-      <span>{{ error }}</span>
-    </div>
+    <Banner v-else-if="error" tone="danger">{{ error }}</Banner>
 
     <!-- пусто -->
     <div v-else-if="!entries.length" class="grid place-items-center px-6 py-14 text-center">
@@ -229,7 +224,7 @@ function checklistLines(change: RecordHistoryChange): string[] {
       <li v-for="entry in entries" :key="entry.id" class="flex gap-3">
         <!-- аватар автора (или «С» для системы) -->
         <Avatar class="size-8 shrink-0">
-          <AvatarFallback class="text-[11px]">
+          <AvatarFallback class="text-xs">
             {{ entry.authorName ? initials(entry.authorName) : tr('С') }}
           </AvatarFallback>
         </Avatar>

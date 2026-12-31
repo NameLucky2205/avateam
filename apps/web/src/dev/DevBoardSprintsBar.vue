@@ -632,7 +632,7 @@ defineExpose({
         <span v-if="closedCarriedCount(sp) > 0" class="rounded bg-muted px-1.5 py-px text-muted-foreground"> {{ t('Перенесено') }} {{ closedCarriedCount(sp) }}
         </span>
         <span v-if="sp.goalAchieved === true" class="rounded bg-status-success-bg px-1.5 py-px font-medium text-status-success-fg"> {{ t('Цель достигнута') }} </span>
-        <span v-else-if="sp.goalAchieved === false" class="rounded bg-destructive/10 px-1.5 py-px font-medium text-destructive"> {{ t('Цель не достигнута') }} </span>
+        <span v-else-if="sp.goalAchieved === false" class="rounded bg-status-danger-bg px-1.5 py-px font-medium text-status-danger-fg"> {{ t('Цель не достигнута') }} </span>
         <span v-if="sp.retrospective" class="min-w-0 flex-1 truncate text-muted-foreground" :title="sp.retrospective">
           — {{ sp.retrospective }}
         </span>

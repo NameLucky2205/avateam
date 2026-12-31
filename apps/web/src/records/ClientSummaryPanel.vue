@@ -94,7 +94,7 @@ onMounted(() => { void loadCalendarTimeZone().catch(() => {}); });
                   type="button"
                   variant="outline"
                   size="xs"
-                  class="h-auto rounded-full bg-background px-1.5 py-0.5 text-[10px] font-normal text-primary shadow-none hover:underline"
+                  class="h-auto rounded-full bg-background px-1.5 py-0.5 text-xs font-normal text-primary shadow-none hover:underline"
                   :title="fact.text ? t('Источник: {v0} — {v1}', { v0: labelOf(fact), v1: fact.text }) : t('Источник: {v0}', { v0: labelOf(fact) })"
                   :aria-label="t('Открыть источник: {v0}', { v0: labelOf(fact) })" :data-test="`client-summary-source-${fact.ref}`" @click="openFact(fact)"
                 >{{ labelOf(fact) }}</Button>
@@ -118,14 +118,14 @@ onMounted(() => { void loadCalendarTimeZone().catch(() => {}); });
             </li>
           </ul>
         </div>
-        <p class="mt-2 flex flex-wrap items-center gap-2 text-[11px] text-muted-foreground">
+        <p class="mt-2 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           <span v-if="summary.ai" data-test="client-summary-ai">{{ t('Выводы сделал ИИ — проверьте по источникам.') }}</span>
           <span>{{ t('Только по записям, которые видите вы. Сводка не сохраняется.') }}</span>
           <Button
             type="button"
             variant="link"
             size="xs"
-            class="h-auto p-0 text-[11px] font-normal text-muted-foreground underline hover:text-foreground"
+            class="h-auto p-0 text-xs font-normal text-muted-foreground underline hover:text-foreground"
             data-test="client-summary-refresh"
             @click="load"
           >{{ t('Обновить') }}</Button>

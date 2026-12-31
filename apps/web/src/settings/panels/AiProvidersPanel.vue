@@ -93,8 +93,8 @@ const providerName = (id: number | null): string => providers.value.find((p) => 
 
 function emptyDraft(): Draft {
   return {
-    name: '', kind: 'yar', baseUrl: '', model: '', apiKey: '', temperature: '', maxTokens: '', timeout: '',
-    enableThinking: false, toolMode: 'native', isExternal: false, enabled: true,
+    name: '', kind: 'openai', baseUrl: 'https://api.openai.com/v1', model: '', apiKey: '', temperature: '', maxTokens: '', timeout: '',
+    enableThinking: false, toolMode: 'native', isExternal: true, enabled: true,
   };
 }
 
@@ -140,14 +140,17 @@ function startEdit(p: Provider): void {
 function setKind(value: unknown): void {
   const next = KINDS.find((x) => x.value === value);
   if (!next) return;
+  const prev = KINDS.find((x) => x.value === draft.value.kind);
   draft.value.kind = next.value;
-  onKindChange();
+  onKindChange(prev?.baseUrl ?? '');
 }
 
-function onKindChange(): void {
+function onKindChange(prevDefaultBaseUrl = ''): void {
   const k = KINDS.find((x) => x.value === draft.value.kind);
   if (!k) return;
-  if (!draft.value.baseUrl && k.baseUrl) draft.value.baseUrl = k.baseUrl;
+  if (!draft.value.baseUrl || draft.value.baseUrl === prevDefaultBaseUrl) {
+    draft.value.baseUrl = k.baseUrl;
+  }
   draft.value.isExternal = k.external;
   if (draft.value.kind === 'pantheon') draft.value.toolMode = 'text';
 }
@@ -304,7 +307,7 @@ const hasDefault = computed(() => providers.value.some((p) => p.isDefault && p.e
             </SelectContent>
           </Select></label>
         <label class="space-y-1"><span class="text-xs text-muted-foreground">{{ t('Адрес (base URL)') }}</span>
-          <Input v-model="draft.baseUrl" placeholder="http://127.0.0.1:18090/v1" /></label>
+          <Input v-model="draft.baseUrl" placeholder="https://api.openai.com/v1" /></label>
         <label class="space-y-1"><span class="text-xs text-muted-foreground">{{ t('Модель') }}</span>
           <Input v-model="draft.model" /></label>
         <label class="space-y-1"><span class="text-xs text-muted-foreground">{{ t('Ключ API') }}</span>

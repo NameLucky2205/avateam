@@ -13,6 +13,7 @@ import { partialLoad } from '@/lib/partial-load';
 import { taskScopeKey } from './tasks/task-view-scope';
 import RecordDetailSheet from './records/RecordDetailSheet.vue';
 import { Button } from '@/components/ui/button';
+import { Banner } from '@/components/ui/banner';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Toolbar } from '@/components/ui/toolbar';
 import { Badge } from '@/components/ui/badge';
@@ -334,9 +335,7 @@ watch(calendarTimeZone, () => {
       </Toolbar>
     </header>
 
-    <div v-if="error" class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-      {{ error }}
-    </div>
+    <Banner v-if="error" tone="danger">{{ error }}</Banner>
 
     <!-- календарная сетка -->
     <div v-else class="overflow-hidden rounded-card border border-border bg-card shadow-card">

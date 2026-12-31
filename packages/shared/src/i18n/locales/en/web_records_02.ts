@@ -8,7 +8,7 @@ export const EN_WEB_RECORDS_02: Readonly<Record<string, string>> = {
   "Отменить ответ": "Cancel reply",
   "Отменить пометку": "Undo markup",
   "Отменить: «": "Cancel: \"",
-  "Отправитель — домен письма (wp-link1.ru), у бесплатной почты — только сам адрес.": "Sender is the email domain (wp-link1.ru), or just the address for free webmail.",
+  "Отправитель — домен письма (promo.example), у бесплатной почты — только сам адрес.": "Sender is the email domain (promo.example), or just the address for free webmail.",
   "Отправить клиенту": "Send to client",
   "Отстаёт на": "Behind by",
   "Оценка трудоёмкости в очках (story points), а не в часах. Складывается в сводку спринта и в burndown. Пусто — задача не оценена.": "Effort estimate in story points, not hours. Rolled up into the sprint summary and burndown. Leave blank if unestimated.",

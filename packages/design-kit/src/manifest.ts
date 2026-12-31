@@ -1,5 +1,5 @@
 /**
- * Machine-readable component registry for Team ERP UI-Kit v2.3.0 (V5-B).
+ * Machine-readable component registry for Team ERP UI-Kit v2.4.0 (V5-B).
  *
  * Used by AI agents, the CLI (`npx avateam-design-kit components|manifest`),
  * the `#view=ui-kit` showcase, and CI guard `apps/web/src/ui-kit-guard.test.ts`
@@ -30,12 +30,12 @@ export interface UiKitComponentSpec {
   readonly tones?: readonly string[];
   readonly modes?: readonly string[];
   readonly a11y: string;
-  readonly since: '2.0.0' | '2.2.0' | '2.3.0';
+  readonly since: '2.0.0' | '2.2.0' | '2.3.0' | '2.4.0';
   readonly avoid?: string;
 }
 
 export interface UiKitManifest {
-  readonly version: '2.3.0';
+  readonly version: '2.4.0';
   readonly spectrum: 'V5-B';
   readonly themes: readonly ['light', 'dark', 'hc'];
   readonly densities: readonly ['comfortable', 'compact'];
@@ -45,7 +45,7 @@ export interface UiKitManifest {
   readonly components: readonly UiKitComponentSpec[];
 }
 
-export const UI_KIT_VERSION = '2.3.0' as const;
+export const UI_KIT_VERSION = '2.4.0' as const;
 
 export const UI_KIT_MANIFEST: UiKitManifest = {
   version: UI_KIT_VERSION,
@@ -208,6 +208,19 @@ export const UI_KIT_MANIFEST: UiKitManifest = {
       summary: 'Selection checkbox supporting checked, unchecked, and indeterminate states.',
       a11y: 'Reka UI Checkbox with aria-label and focus-visible:focus-ring.',
       since: '2.0.0',
+    },
+    {
+      id: 'switch',
+      name: 'Switch',
+      category: 'form',
+      uiDir: 'switch',
+      importPath: '@/components/ui/switch',
+      exports: ['Switch'],
+      summary: 'Accessible binary on/off toggle switch with >= 24px touch target and >= 3:1 WCAG 1.4.11 contrast across Light, Dark, and High Contrast.',
+      sizes: ['sm', 'default'],
+      a11y: 'Reka UI Switch with role="switch", aria-checked, Space/Enter toggle, and focus-visible:focus-ring; paired with <Label> or aria-label.',
+      since: '2.4.0',
+      avoid: 'Ad-hoc <Button role="switch"> or custom MailToggle implementations.',
     },
     {
       id: 'select',
