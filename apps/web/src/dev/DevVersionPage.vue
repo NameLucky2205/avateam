@@ -175,7 +175,7 @@ function dotColorClass(envKind: VersionPageData['envKind'], rollback: boolean): 
 }
 
 const sectionCard = 'overflow-hidden rounded-xl border border-border bg-card';
-const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground';
+const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground';
 </script>
 
 <template>
@@ -315,7 +315,7 @@ const sectionHead = 'flex items-center justify-between gap-2 bg-muted/50 px-4 py
               >
                 <span
                   v-if="pt.versionKey === page.versionKey || pt.rollback"
-                  class="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-[10px] font-semibold uppercase tracking-wide text-muted-foreground"
+                  class="pointer-events-none absolute -top-6 left-1/2 -translate-x-1/2 whitespace-nowrap text-xs font-semibold uppercase tracking-wide text-muted-foreground"
                 >
                   {{ pt.rollback ? t('{v0} · откат', { v0: pt.label }) : pt.label }}
                 </span>

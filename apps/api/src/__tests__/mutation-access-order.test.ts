@@ -217,4 +217,24 @@ describe('добавление подзадачи меняет родителя'
     await expect(send(3)).rejects.toMatchObject({ status: 400, message: 'У задачи должен быть срок' });
     expect(transaction).not.toHaveBeenCalled();
   });
+
+  it('POST /records/batch (#774): проверяет права на parentId до раскрытия ошибок схемы и при частичном успехе', async () => {
+    // Ошибки схемы не раскрываются, если у пользователя нет прав на родительскую запись.
+    expect((await request('POST', '/records/batch', { create: [{ ...child, parentId: 1, title: '' }] })).status).toBe(404);
+    expect((await request('POST', '/records/batch', { create: [{ ...child, parentId: 4, title: '' }] })).status).toBe(404);
+    expect((await request('POST', '/records/batch', { create: [{ ...child, parentId: 2, title: '' }] })).status).toBe(403);
+    expect((await request('POST', '/records/batch', { create: [{ ...child, parentId: 3, title: '' }] })).status).toBe(400);
+
+    // Валидная схема с запрещённым parentId: элемент пакета отклоняется с ok: false, транзакция не открывается.
+    const res = await fetch(`${base}/records/batch`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ create: [{ ...child, parentId: 2, dueAt: '2099-12-31' }] }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as { total: number; ok: number; failed: number; results: Array<{ op: string; ok: boolean; error?: string }> };
+    expect(body).toMatchObject({ total: 1, ok: 0, failed: 1 });
+    expect(body.results[0]).toMatchObject({ op: 'create', ok: false, error: expect.stringContaining('наблюдатель') });
+    expect(transaction).not.toHaveBeenCalled();
+  });
 });

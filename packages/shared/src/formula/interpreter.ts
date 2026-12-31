@@ -9,7 +9,7 @@
 //   • Только рекурсия по дереву, без циклов исполнения.
 
 import type { Node } from './ast.js';
-import type { FormulaValue, FormulaScope } from './types.js';
+import { MAX_FORMULA_STRING_LEN, type FormulaEvalOptions, type FormulaValue, type FormulaScope } from './types.js';
 import {
   FUNCTIONS,
   isFunction,
@@ -50,7 +50,11 @@ function normalizeLeaf(value: unknown): FormulaValue {
 }
 
 /** Вычисляет AST в значение. На этапе вычисления исключения НЕ бросаются. */
-export function evaluateNode(node: Node, scope: FormulaScope): FormulaValue {
+export function evaluateNode(
+  node: Node,
+  scope: FormulaScope,
+  options?: FormulaEvalOptions
+): FormulaValue {
   switch (node.kind) {
     case 'number':
       return node.value;
@@ -63,13 +67,17 @@ export function evaluateNode(node: Node, scope: FormulaScope): FormulaValue {
     case 'ident':
       return resolvePath(node.path, scope);
     case 'unary':
-      return evalUnary(node.op, evaluateNode(node.arg, scope));
+      return evalUnary(node.op, evaluateNode(node.arg, scope, options));
     case 'logical':
-      return evalLogical(node, scope);
+      return evalLogical(node, scope, options);
     case 'binary':
-      return evalBinary(node.op, evaluateNode(node.left, scope), evaluateNode(node.right, scope));
+      return evalBinary(
+        node.op,
+        evaluateNode(node.left, scope, options),
+        evaluateNode(node.right, scope, options)
+      );
     case 'call':
-      return evalCall(node, scope);
+      return evalCall(node, scope, options);
     default:
       return null;
   }
@@ -83,16 +91,17 @@ function evalUnary(op: '-' | '!', value: FormulaValue): FormulaValue {
 
 function evalLogical(
   node: Extract<Node, { kind: 'logical' }>,
-  scope: FormulaScope
+  scope: FormulaScope,
+  options?: FormulaEvalOptions
 ): FormulaValue {
   // Короткое замыкание: && и || возвращают булев результат.
-  const left = evaluateNode(node.left, scope);
+  const left = evaluateNode(node.left, scope, options);
   if (node.op === '&&') {
     if (!truthy(left)) return false;
-    return truthy(evaluateNode(node.right, scope));
+    return truthy(evaluateNode(node.right, scope, options));
   }
   if (truthy(left)) return true;
-  return truthy(evaluateNode(node.right, scope));
+  return truthy(evaluateNode(node.right, scope, options));
 }
 
 const COMPARISON_OPS = new Set(['>', '>=', '<', '<=', '==', '!=']);
@@ -106,7 +115,10 @@ function evalBinary(op: string, left: FormulaValue, right: FormulaValue): Formul
 /** «+»: конкатенация, если хотя бы один операнд строка; иначе сложение. */
 function evalPlus(left: FormulaValue, right: FormulaValue): FormulaValue {
   if (typeof left === 'string' || typeof right === 'string') {
-    return toStringValue(left) + toStringValue(right);
+    const ls = toStringValue(left);
+    const rs = toStringValue(right);
+    if (ls.length + rs.length > MAX_FORMULA_STRING_LEN) return null;
+    return ls + rs;
   }
   const a = toNumberOrNull(left);
   const b = toNumberOrNull(right);
@@ -186,10 +198,14 @@ function looseEqual(left: FormulaValue, right: FormulaValue): boolean {
   return toStringValue(left) === toStringValue(right);
 }
 
-function evalCall(node: Extract<Node, { kind: 'call' }>, scope: FormulaScope): FormulaValue {
+function evalCall(
+  node: Extract<Node, { kind: 'call' }>,
+  scope: FormulaScope,
+  options?: FormulaEvalOptions
+): FormulaValue {
   if (!isFunction(node.name)) return null; // неизвестная функция → null
   const fn = FUNCTIONS[node.name];
   if (!fn) return null;
-  const args = node.args.map((arg) => evaluateNode(arg, scope));
-  return fn(args);
+  const args = node.args.map((arg) => evaluateNode(arg, scope, options));
+  return fn(args, options);
 }

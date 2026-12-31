@@ -35,6 +35,7 @@ const chips = ref<string[]>([]);
 const draft = ref('');
 const inputEl = ref<HTMLInputElement | null>(null);
 const suggestions = ref<readonly MailContactSuggestion[]>([]);
+const suggestionsQuery = ref('');
 const open = ref(false);
 const activeIndex = ref(-1);
 const listId = `address-suggest-${Math.random().toString(36).slice(2)}`;
@@ -53,6 +54,7 @@ watch(
     if (v === composed.value) return;
     chips.value = chipsFromValue(v);
     draft.value = '';
+    close();
   },
   { immediate: true },
 );
@@ -87,13 +89,11 @@ function removeChip(index: number): void {
 }
 
 function scheduleSuggest(): void {
-  if (debounceTimer) clearTimeout(debounceTimer);
-  debounceTimer = null;
+  // Сразу скрываем прежние подсказки и инвалидируем ушедший запрос, чтобы
+  // нажатие Enter не подставило устаревшего получателя во время дебаунса/запроса (#765).
+  close();
   const q = draft.value.trim();
-  if (q.length < MIN_QUERY_LEN) {
-    close();
-    return;
-  }
+  if (q.length < MIN_QUERY_LEN) return;
   debounceTimer = setTimeout(() => {
     debounceTimer = null;
     void fetchSuggest(q);
@@ -105,8 +105,9 @@ async function fetchSuggest(q: string): Promise<void> {
   try {
     const result = await api.mail.suggestContacts(q);
     // Ответ устарел: после него набрали другое или список уже закрыли.
-    if (seq !== requestSeq) return;
+    if (seq !== requestSeq || q !== draft.value.trim()) return;
     suggestions.value = result;
+    suggestionsQuery.value = q;
     open.value = result.length > 0;
     activeIndex.value = result.length > 0 ? 0 : -1;
   } catch {
@@ -128,11 +129,13 @@ function close(): void {
   requestSeq += 1;   // ответ уже ушедшего запроса список не откроет
   open.value = false;
   suggestions.value = [];
+  suggestionsQuery.value = '';
   activeIndex.value = -1;
 }
 
 function onKeydown(e: KeyboardEvent): void {
-  const listShown = open.value && suggestions.value.length > 0;
+  const currentDraft = draft.value.trim();
+  const listShown = open.value && suggestions.value.length > 0 && suggestionsQuery.value === currentDraft;
   if (listShown && e.key === 'ArrowDown') {
     e.preventDefault();
     activeIndex.value = (activeIndex.value + 1) % suggestions.value.length;
@@ -152,7 +155,7 @@ function onKeydown(e: KeyboardEvent): void {
     if (s) {
       e.preventDefault();
       choose(s);
-    } else if (draft.value.trim()) {
+    } else if (currentDraft) {
       e.preventDefault();
       commitDraft();
       close();
@@ -165,6 +168,7 @@ function onKeydown(e: KeyboardEvent): void {
     const last = chips.value[chips.value.length - 1] ?? '';
     chips.value = chips.value.slice(0, -1);
     draft.value = last;
+    close();
     publish();
   }
 }
@@ -195,7 +199,7 @@ onBeforeUnmount(() => {
     <!-- Обёртка выглядит как поле ввода: чипы и набираемый адрес в одной строке.
          Щелчок по свободному месту фокусирует поле через <label> «Кому» вокруг. -->
     <div
-      class="flex min-h-9 flex-wrap items-center gap-1 rounded-md border border-input bg-background px-2 py-1 text-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/40"
+      class="flex min-h-9 min-w-0 flex-wrap items-center gap-1 overflow-hidden rounded-md border border-input bg-background px-2 py-1 text-sm focus-within:border-ring focus-within:ring-2 focus-within:ring-ring/40"
     >
       <!-- Крестик — не нативный тег кнопки: поле лежит внутри <label> «Кому», и щелчок по
            подписи достался бы первой кнопке, то есть убрал бы первый адрес. -->
@@ -225,7 +229,7 @@ onBeforeUnmount(() => {
         ref="inputEl"
         :value="draft"
         :placeholder="chips.length ? '' : placeholder"
-        class="h-7 min-w-[8rem] flex-1 bg-transparent text-sm outline-none placeholder:text-muted-foreground"
+        class="h-7 min-w-0 max-w-full grow basis-16 bg-transparent text-sm outline-none placeholder:text-muted-foreground sm:basis-32"
         autocomplete="off"
         role="combobox"
         aria-autocomplete="list"

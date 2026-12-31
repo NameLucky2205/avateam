@@ -23,13 +23,12 @@
 // Email 100» означало размер выборки, а не число входящих.
 
 import { pool } from '../db.js';
+import { accountId } from '../metamodel.js';
+import { readScopeOf, type ReadScope } from '../dev/project-access.js';
+import { recordReadScopeSql, type Viewer } from '../records.js';
 import { canonicalCommunicationKeySql } from './communication-response.js';
 
-export interface InboundLogViewer {
-  userId: number;
-  role: string;
-  isStaff: boolean;
-}
+export type InboundLogViewer = Viewer;
 
 export interface InboundLogQuery {
   channel: string | null;
@@ -74,34 +73,43 @@ export const INBOUND_LOG_TEXT_MAX = 500;
 const MESSAGE_KEY_SQL = canonicalCommunicationKeySql();
 
 /** FROM и WHERE журнала: видимость, канал и команда — общие для строк и счётчиков. */
-function logSource(params: unknown[], viewer: InboundLogViewer, q: InboundLogQuery): string {
-  let scope = '';
+function logSource(
+  params: unknown[],
+  viewer: InboundLogViewer,
+  q: InboundLogQuery,
+  acc: number,
+  readScope: ReadScope,
+): { sql: string; accountParam: string } {
+  const accountParam = `$${params.push(acc)}`;
+  const read = recordReadScopeSql(viewer, params, readScope);
+  let scope = read ? ` ${read}` : '';
   if (viewer.role === 'member') {
     // Сотруднику — его переписка, а не вся почта аккаунта: он автор записи или
     // её исполнитель (команда на аккаунте одна, командная видимость открывала всё).
-    params.push(viewer.userId);
-    const idx = params.length;
+    const idx = params.push(viewer.userId);
     scope += ` AND (r.author_id = $${idx}
                     OR EXISTS (SELECT 1 FROM record_assignees ra
                                 WHERE ra.record_id = r.id AND ra.user_id = $${idx}))`;
   }
   // Внутренние сообщения не отдаём внешнему пользователю — как в хронике.
-  if (!viewer.isStaff) scope += ' AND a.is_hidden = false';
+  if (!viewer.isStaff) scope += ' AND NOT a.is_hidden';
   if (q.channel) {
-    params.push(q.channel);
-    scope += ` AND a.channel = $${params.length}`;
+    scope += ` AND a.channel = $${params.push(q.channel)}`;
   }
   if (q.teamId != null) {
-    params.push(q.teamId);
-    scope += ` AND r.team_id = $${params.length}`;
+    scope += ` AND r.team_id = $${params.push(q.teamId)}`;
   }
-  return `FROM record_actions a
-     JOIN records r ON r.id = a.record_id
+  const sql = `FROM record_actions a
+     JOIN records r ON r.id = a.record_id AND r.account_id = ${accountParam}
      JOIN object_types ot ON ot.id = r.object_type_id
      LEFT JOIN email_messages m
             ON a.channel='email' AND a.payload->>'messageId' ~ '^[0-9]{1,18}$'
            AND m.id = (a.payload->>'messageId')::bigint
-     WHERE a.direction = 'in'${scope}`;
+           AND m.account_id = r.account_id
+     WHERE r.deleted_at IS NULL
+       AND NOT a.is_deleted
+       AND a.direction = 'in'${scope}`;
+  return { sql, accountParam };
 }
 
 interface LogRow extends Omit<InboundLogEntry, 'createdAt' | 'actionId' | 'recordId' | 'contactId'> {
@@ -115,8 +123,11 @@ interface LogRow extends Omit<InboundLogEntry, 'createdAt' | 'actionId' | 'recor
 export async function listInboundLog(
   viewer: InboundLogViewer, q: InboundLogQuery, limit: number,
 ): Promise<InboundLogEntry[]> {
+  const [acc, readScope] = await Promise.all([accountId(), readScopeOf(viewer)]);
   const params: unknown[] = [Math.min(INBOUND_LOG_MAX_LIMIT, Math.max(1, Math.trunc(limit)))];
-  const source = logSource(params, viewer, q);
+  const { sql: source, accountParam } = logSource(params, viewer, q, acc, readScope);
+  const contactRead = recordReadScopeSql(viewer, params, readScope).replace(/\br\./g, 'p.');
+  const companyRead = recordReadScopeSql(viewer, params, readScope).replace(/\br\./g, 'o.');
   const rows = (await pool.query(
     /*
      * Время — когда письмо ОТПРАВЛЕНО, а не когда мы его забрали: у перенесённых
@@ -142,8 +153,8 @@ export async function listInboundLog(
                    (COALESCE(r.contact_id, m.contact_id, r.counterparty_id) IS NULL) ASC,
                    a.id ASC
        ) d
-       LEFT JOIN records p ON p.id = d.person_id AND p.deleted_at IS NULL
-       LEFT JOIN records o ON o.id = COALESCE(d.org_id, p.counterparty_id) AND o.deleted_at IS NULL
+       LEFT JOIN records p ON p.id = d.person_id AND p.account_id = ${accountParam} AND p.deleted_at IS NULL ${contactRead}
+       LEFT JOIN records o ON o.id = COALESCE(d.org_id, p.counterparty_id) AND o.account_id = ${accountParam} AND o.deleted_at IS NULL ${companyRead}
       ORDER BY d."createdAt" DESC, d."actionId" DESC
       LIMIT $1`,
     params,
@@ -166,8 +177,9 @@ export async function listInboundLog(
 export async function countInboundLog(
   viewer: InboundLogViewer, q: InboundLogQuery,
 ): Promise<InboundLogCounts> {
+  const [acc, readScope] = await Promise.all([accountId(), readScopeOf(viewer)]);
   const params: unknown[] = [];
-  const source = logSource(params, viewer, q);
+  const { sql: source } = logSource(params, viewer, q, acc, readScope);
   const rows = (await pool.query(
     `SELECT a.channel, count(DISTINCT ${MESSAGE_KEY_SQL})::int AS n
      ${source}

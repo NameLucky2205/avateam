@@ -9,6 +9,7 @@ import { defaultServerCurrency } from '../client-locale.js';
 import { pool, tx, type Db } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { getRecord, isRecordAuditor, recordReadScopeSql, setStatusInTransaction, type Viewer } from '../records.js';
+import { withRecordActor } from '../records/scope.js';
 import { can, fieldRuleCache, type FieldRuleMap } from '../permissions.js';
 import { allocatePayments, planAmount, receivedMoney, type AllocInvoice, type ContractPayments } from './home-calc.js';
 import { onecContractsOf } from './onec-contracts.js';
@@ -221,16 +222,35 @@ export async function invoicesOf(ids: number[], counterpartyId: number | null, v
   return (await invoiceProjection(ids, counterpartyId, viewer)).invoices;
 }
 
-/** Строки поступлений 1С по договорам карточек ids, новые сверху; номер счёта — из расшифровки платежа. */
-export async function paymentLinesOf(ids: number[]): Promise<WorkflowPayment[]> {
-  const rows = (await pool.query(`SELECT p.id,p.number,to_char(p.issued_at,'YYYY-MM-DD') AS paid_at,p.amount,p.currency,i.number AS invoice_number,i.id AS invoice_id
-    FROM document_workflow_external_documents p
-    LEFT JOIN document_workflow_external_documents i ON i.account_id=p.account_id AND i.provider=p.provider AND i.source_key=p.source_key
-      AND i.kind='invoice' AND lower(i.external_id)=lower(p.payload->>'invoiceRef')
-    WHERE p.record_id=ANY($1::bigint[]) AND p.kind='payment' AND p.state<>'not_in_latest_sync'
-    ORDER BY p.issued_at DESC NULLS LAST,p.id DESC LIMIT 200`, [ids])).rows;
-  return rows.map(r => ({ id: Number(r.id), number: r.number ?? '', paidAt: r.paid_at ?? null, amount: money(r.amount),
-    currency: r.currency ?? null, invoiceNumber: r.invoice_number || null, invoiceId: r.invoice_id == null ? null : Number(r.invoice_id) }));
+/**
+ * Строки поступлений 1С по договорам карточек ids, новые сверху; номер счёта —
+ * из расшифровки платежа, только если счёт относится к доступной зрителю
+ * карточке (договору/сделке, а без неё — к видимому контрагенту).
+ */
+export async function paymentLinesOf(ids: number[], viewer: Viewer): Promise<WorkflowPayment[]> {
+  return withRecordActor(viewer.userId, async () => {
+    const params: unknown[] = [ids];
+    const caseScope = recordReadScopeSql(viewer, params);
+    const rows = (await pool.query(`WITH lines AS (
+        SELECT p.id,p.account_id,p.number,p.issued_at AS sort_at,to_char(p.issued_at,'YYYY-MM-DD') AS paid_at,p.amount,p.currency,
+          i.number AS invoice_number,i.id AS invoice_id,COALESCE(i.record_id,i.counterparty_id) AS invoice_owner_id
+        FROM document_workflow_external_documents p
+        LEFT JOIN document_workflow_external_documents i ON i.account_id=p.account_id AND i.provider=p.provider AND i.source_key=p.source_key
+          AND i.kind='invoice' AND lower(i.external_id)=lower(p.payload->>'invoiceRef')
+        WHERE p.record_id=ANY($1::bigint[]) AND p.kind='payment' AND p.state<>'not_in_latest_sync'
+        ORDER BY p.issued_at DESC NULLS LAST,p.id DESC LIMIT 200),
+      seen AS (SELECT r.id FROM records r
+        JOIN (SELECT DISTINCT invoice_owner_id,account_id FROM lines WHERE invoice_owner_id IS NOT NULL) l
+          ON l.invoice_owner_id=r.id AND r.account_id=l.account_id
+        WHERE r.deleted_at IS NULL ${caseScope})
+      SELECT l.id,l.number,l.paid_at,l.amount,l.currency,
+        CASE WHEN l.invoice_owner_id IN (SELECT id FROM seen) THEN l.invoice_number END AS invoice_number,
+        CASE WHEN l.invoice_owner_id IN (SELECT id FROM seen) THEN l.invoice_id END AS invoice_id
+      FROM lines l
+      ORDER BY l.sort_at DESC NULLS LAST,l.id DESC`, params)).rows;
+    return rows.map(r => ({ id: Number(r.id), number: r.number ?? '', paidAt: r.paid_at ?? null, amount: money(r.amount),
+      currency: r.currency ?? null, invoiceNumber: r.invoice_number || null, invoiceId: r.invoice_id == null ? null : Number(r.invoice_id) }));
+  });
 }
 
 interface CaseRelated { contacts: WorkflowContact[]; contracts: WorkflowRef[] }
@@ -345,33 +365,35 @@ export function moneyCaseIds(id: number, kind: string, related: WorkflowRef[]): 
 }
 
 export async function caseDetail(id: number, viewer: Viewer): Promise<WorkflowCaseDetail> {
-  const record = await requireCase(id, viewer);
-  // Контрагент, которого зритель не видит, не проступает ни названием, ни счетами
-  // по другим договорам, ни контактами — как во входном экране. Раньше счета
-  // клиента отдавались по одному counterparty_id карточки.
-  const partyRecord = record.counterpartyId ? await getRecord(record.counterpartyId, viewer) : null;
-  const partyId: number | null = partyRecord ? Number(partyRecord.id) : null;
-  const related = await relatedOf(id, partyId, viewer);
-  const ids = moneyCaseIds(id, record.objectTypeKey, related.contracts);
-  const [workflow, { invoices, paidInArchive }, documents, editable, templates, onecContracts] = await Promise.all([
-    getTerms(id), invoiceProjection(ids, partyId, viewer),
-    pool.query('SELECT id,name,format,created_at,attachment_id,sha256,workflow_revision,snapshot FROM documents WHERE record_id=$1 ORDER BY id DESC', [id]),
-    canEditCase(id, record.objectTypeKey, viewer), templateCount(record.objectTypeKey), onecContractsOf(ids, partyId),
-  ]);
-  const [paymentsOf, paymentLines, stageActive, stages] = await Promise.all([paymentsForCases(ids), paymentLinesOf(ids),
-    stageIsActive(record.statusId), stagesOf(record.objectTypeKey)]);
-  const sums = caseMoney(workflow.currency, invoices, paymentsOf(ids), paidInArchive(ids, workflow.currency));
-  const item = summary({ id, kind: record.objectTypeKey, title: record.title, stage: record.statusKey, stage_name: record.statusName,
-    stage_color: record.statusColor, party_id: partyRecord?.id, party_title: partyRecord?.title, assignees: record.assignees,
-    amount: planAmount(workflow.amount, record.data?.amount).amount, currency: workflow.currency, invoiced: sums.invoiced, paid: sums.paid, unallocated: sums.unallocated,
-    due_at: record.dueAt, updated_at: record.updatedAt });
-  return { record: item, workflow, party: partyRecord ? { id: partyRecord.id, title: partyRecord.title, fields: partyRecord.data ?? {} } : null,
-    contacts: related.contacts, contracts: [...new Map(related.contracts.map(item => [item.id, item])).values()], invoices, payments: paymentLines, onecContracts,
-    documents: documentsOf(documents.rows, workflow.revision, record.updatedAt, partyRecord?.updatedAt),
-    events: eventsOf(record.actions), stages, stageActive,
-    capabilities: { canEdit: editable, canGenerate: editable, canSendEdo: false, edoReason: 'Оператор ЭДО ещё не подключён',
-      paymentDataComplete: sums.known, templates, canEditTemplates: viewer.role === 'owner' || viewer.role === 'admin' },
-  };
+  return withRecordActor(viewer.userId, async () => {
+    const record = await requireCase(id, viewer);
+    // Контрагент, которого зритель не видит, не проступает ни названием, ни счетами
+    // по другим договорам, ни контактами — как во входном экране. Раньше счета
+    // клиента отдавались по одному counterparty_id карточки.
+    const partyRecord = record.counterpartyId ? await getRecord(record.counterpartyId, viewer) : null;
+    const partyId: number | null = partyRecord ? Number(partyRecord.id) : null;
+    const related = await relatedOf(id, partyId, viewer);
+    const ids = moneyCaseIds(id, record.objectTypeKey, related.contracts);
+    const [workflow, { invoices, paidInArchive }, documents, editable, templates, onecContracts] = await Promise.all([
+      getTerms(id), invoiceProjection(ids, partyId, viewer),
+      pool.query('SELECT id,name,format,created_at,attachment_id,sha256,workflow_revision,snapshot FROM documents WHERE record_id=$1 ORDER BY id DESC', [id]),
+      canEditCase(id, record.objectTypeKey, viewer), templateCount(record.objectTypeKey), onecContractsOf(ids, partyId),
+    ]);
+    const [paymentsOf, paymentLines, stageActive, stages] = await Promise.all([paymentsForCases(ids), paymentLinesOf(ids, viewer),
+      stageIsActive(record.statusId), stagesOf(record.objectTypeKey)]);
+    const sums = caseMoney(workflow.currency, invoices, paymentsOf(ids), paidInArchive(ids, workflow.currency));
+    const item = summary({ id, kind: record.objectTypeKey, title: record.title, stage: record.statusKey, stage_name: record.statusName,
+      stage_color: record.statusColor, party_id: partyRecord?.id, party_title: partyRecord?.title, assignees: record.assignees,
+      amount: planAmount(workflow.amount, record.data?.amount).amount, currency: workflow.currency, invoiced: sums.invoiced, paid: sums.paid, unallocated: sums.unallocated,
+      due_at: record.dueAt, updated_at: record.updatedAt });
+    return { record: item, workflow, party: partyRecord ? { id: partyRecord.id, title: partyRecord.title, fields: partyRecord.data ?? {} } : null,
+      contacts: related.contacts, contracts: [...new Map(related.contracts.map(item => [item.id, item])).values()], invoices, payments: paymentLines, onecContracts,
+      documents: documentsOf(documents.rows, workflow.revision, record.updatedAt, partyRecord?.updatedAt),
+      events: eventsOf(record.actions), stages, stageActive,
+      capabilities: { canEdit: editable, canGenerate: editable, canSendEdo: false, edoReason: 'Оператор ЭДО ещё не подключён',
+        paymentDataComplete: sums.known, templates, canEditTemplates: viewer.role === 'owner' || viewer.role === 'admin' },
+    };
+  });
 }
 
 export async function patchCase(id: number, viewer: Viewer, patch: WorkflowPatch): Promise<WorkflowCaseDetail> {

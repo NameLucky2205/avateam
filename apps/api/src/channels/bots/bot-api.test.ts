@@ -147,6 +147,28 @@ describe('Wazzup (WhatsApp)', () => {
     await expect(botApi.whatsapp.me('k'.repeat(32))).rejects.toThrow('В интеграции Wazzup нет номеров WhatsApp');
   });
 
+  it('пустые и пробельные channelId отфильтровываются и не попадают в externalId', async () => {
+    reply = () => ({
+      status: 200,
+      body: [
+        { channelId: '', transport: 'whatsapp', plainId: '79990000001' },
+        { channelId: '   ', transport: 'whatsapp', plainId: '79990000002' },
+        { channelId: ' ch-valid ', transport: 'whatsapp', plainId: '79990000003' },
+      ] as unknown as Record<string, unknown>,
+    });
+    await expect(botApi.whatsapp.me('k'.repeat(32))).resolves.toEqual({
+      externalId: 'ch-valid',
+      username: '79990000003',
+      title: 'WhatsApp 79990000003',
+    });
+
+    reply = () => ({
+      status: 200,
+      body: [{ channelId: '  ', transport: 'whatsapp', plainId: '79990000001' }] as unknown as Record<string, unknown>,
+    });
+    await expect(botApi.whatsapp.me('k'.repeat(32))).rejects.toThrow('В интеграции Wazzup нет номеров WhatsApp');
+  });
+
   it('подключение: секрет — в адресе (заголовков Wazzup не шлёт), подписка только на сообщения', async () => {
     reply = () => ({ status: 200, body: {} });
     await botApi.whatsapp.connect('KEY', 'https://erp.example/api/inbound/bot/9', 'sekret_789');

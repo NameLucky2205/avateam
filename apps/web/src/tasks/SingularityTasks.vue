@@ -24,6 +24,10 @@ import TaskItem from './TaskItem.vue';
 import TaskDetailSheet from './TaskDetailSheet.vue';
 import TaskScopeNote from './TaskScopeNote.vue';
 import TaskFilterPanel from './TaskFilterPanel.vue';
+import { isValidTimezone, zonedParts, zonedTimeToInstant } from '@avateam/shared';
+import { browserTimeZone } from '../browser-timezone';
+import { calendarCivilDate, calendarDaysDiff, recordCivilDate } from '../calendar/calendar-layout';
+import { calendarTimeZone, loadCalendarTimeZone } from '../calendar/calendar-timezone';
 import { t as tr, intlLocale } from '@/i18n';
 const TaskSettingsDialog = defineAsyncComponent(() => import('./TaskSettingsDialog.vue'));
 const settingsOpen = ref(false);
@@ -65,14 +69,21 @@ const FOLDERS: readonly Folder[] = [
 ];
 const activeFolder = ref<FolderKey>('today');
 
-/* ── даты ── */
-const MS_PER_DAY = 86_400_000;
-const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-const todayStart = () => startOfDay(new Date());
+/* ── даты (в часовом поясе профиля/организации, без зависимости от пояса браузера — #578) ── */
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const fallbackTimeZone = browserTimeZone() ?? 'UTC';
+const timezoneFailed = ref(false);
+const activeTimeZone = computed<string>(() => {
+  const zone = timezoneFailed.value ? fallbackTimeZone : calendarTimeZone.value;
+  return isValidTimezone(zone) ? zone : fallbackTimeZone;
+});
+const todayStart = () => calendarCivilDate(new Date(), activeTimeZone.value);
 function dueDayStart(t: TaskRow): Date | null {
-  if (!t.dueAt) return null;
-  const d = new Date(t.dueAt);
-  return Number.isNaN(d.getTime()) ? null : startOfDay(d);
+  return recordCivilDate(t.dueAt, activeTimeZone.value);
+}
+function formatCivilDate(d: Date): string {
+  return new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), 12))
+    .toLocaleDateString(intlLocale(), { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' });
 }
 
 /* ── статусы ── */
@@ -120,7 +131,7 @@ const groups = computed<TaskGroup[]>(() => {
   const list = visibleTasks.value;
   if (GROUPLESS.includes(activeFolder.value)) return [{ key: 'all', title: '', tasks: list }];
 
-  const today = todayStart().getTime();
+  const today = todayStart();
   const buckets: Record<string, TaskGroup> = {
     overdue: { key: 'overdue', title: tr('Просрочено'), tasks: [], overdue: true },
     today: { key: 'today', title: tr('Сегодня'), tasks: [] },
@@ -132,7 +143,7 @@ const groups = computed<TaskGroup[]>(() => {
   for (const t of list) {
     const d = dueDayStart(t);
     if (!d) { buckets['nodate']!.tasks.push(t); continue; }
-    const diff = Math.round((d.getTime() - today) / MS_PER_DAY);
+    const diff = calendarDaysDiff(today, d);
     if (diff < 0) buckets['overdue']!.tasks.push(t);
     else if (diff === 0) buckets['today']!.tasks.push(t);
     else if (diff === 1) buckets['tomorrow']!.tasks.push(t);
@@ -202,20 +213,25 @@ const END_OF_DAY_MINUTES = 23 * 60 + 59;
 
 function dueChip(t: TaskRow): { label: string; overdue: boolean } | null {
   const d = dueDayStart(t);
-  if (!d) return null;
-  const diff = Math.round((d.getTime() - todayStart().getTime()) / MS_PER_DAY);
+  if (!d || !t.dueAt) return null;
+  const diff = calendarDaysDiff(todayStart(), d);
   const overdue = diff < 0 && !isDone(t);
   let label: string;
   if (diff === 0) label = tr('сегодня');
   else if (diff === 1) label = tr('завтра');
   else if (diff === -1) label = tr('вчера');
-  else label = new Date(t.dueAt!).toLocaleDateString(intlLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
-  // добавим время, если оно выбрано, а не «весь день» (полночь, полдень по
-  // умолчанию или 23:59 — так сервер хранит срок, заданный датой без времени)
-  const dt = new Date(t.dueAt!);
-  const hm = dt.getHours() * 60 + dt.getMinutes();
-  if (hm !== 0 && hm !== END_OF_DAY_MINUTES && !(dt.getUTCHours() === 12 && dt.getUTCMinutes() === 0)) {
-    label += ` ${String(dt.getHours()).padStart(2, '0')}:${String(dt.getMinutes()).padStart(2, '0')}`;
+  else label = formatCivilDate(d);
+  // добавим время, если оно выбрано, а не «весь день» (голая дата, полночь,
+  // полдень по умолчанию или 23:59 в часовом поясе профиля — так сервер хранит
+  // срок, заданный датой без времени; #578)
+  const raw = t.dueAt.trim();
+  if (!DATE_ONLY_RE.test(raw)) {
+    const dt = new Date(raw);
+    const parts = zonedParts(dt, activeTimeZone.value);
+    const hm = parts.hour * 60 + parts.minute;
+    if (hm !== 0 && hm !== END_OF_DAY_MINUTES && !(dt.getUTCHours() === 12 && dt.getUTCMinutes() === 0)) {
+      label += ` ${String(parts.hour).padStart(2, '0')}:${String(parts.minute).padStart(2, '0')}`;
+    }
   }
   return { label, overdue };
 }
@@ -237,9 +253,10 @@ function previewDate(): string | null {
   if (!iso) return null;
   // Голая дата YYYY-MM-DD (GitLab #328): new Date('2026-12-12') — полночь UTC,
   // в Якутске показала бы «09:00». Разбираем как местный календарный день без времени.
-  if (/^\d{4}-\d{2}-\d{2}$/.test(iso)) {
+  if (DATE_ONLY_RE.test(iso)) {
     const [y, m, day] = iso.split('-').map(Number);
-    return new Date(y!, (m ?? 1) - 1, day ?? 1).toLocaleDateString(intlLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
+    return new Date(Date.UTC(y!, (m ?? 1) - 1, day ?? 1, 12))
+      .toLocaleDateString(intlLocale(), { timeZone: 'UTC', day: '2-digit', month: 'short', year: 'numeric' });
   }
   const d = new Date(iso);
   const day = d.toLocaleDateString(intlLocale(), { day: '2-digit', month: 'short', year: 'numeric' });
@@ -292,6 +309,10 @@ async function load() {
     shownKey = key;
   }
   try {
+    await loadCalendarTimeZone()
+      .then(() => { timezoneFailed.value = false; })
+      .catch(() => { timezoneFailed.value = true; });
+    if (generation !== requestGeneration) return;
     // Статусы нужны и папкам, и транслятору фильтра, поэтому грузим их первыми.
     const meta = await api.objectType('task');
     if (generation !== requestGeneration) return;
@@ -326,6 +347,7 @@ async function load() {
 onMounted(load);
 // Папка теперь часть запроса, а не браузерной раскладки, — её смена перезагружает список.
 watch(() => [props.teamId, props.filter, activeFolder.value], load, { deep: true });
+watch(calendarTimeZone, () => { timezoneFailed.value = false; });
 watch(taskScopeKey, () => {
   tasks.value = [];
   total.value = 0;
@@ -366,11 +388,11 @@ async function submitQuickAdd() {
   finally { submitting.value = false; }
 }
 
-/** Сегодняшняя дата в виде YYYY-MM-DD — срок по умолчанию при быстром вводе. */
+/** Сегодняшняя дата в виде YYYY-MM-DD в часовом поясе профиля — срок по умолчанию при быстром вводе. */
 function todayIso(): string {
-  const d = new Date();
+  const p = zonedParts(new Date(), activeTimeZone.value);
   const pad = (n: number): string => String(n).padStart(2, '0');
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  return `${p.year}-${pad(p.month)}-${pad(p.day)}`;
 }
 
 const blockerDialog = ref<InstanceType<typeof DevBlockedMoveDialog> | null>(null);
@@ -425,18 +447,30 @@ async function toggleSomeday(t: TaskRow): Promise<void> {
   toast.success(next ? tr('Отложено в «Когда-нибудь»') : tr('Возвращено в работу'));
 }
 
-/** Перенести срок на завтра, сохранив время (если было). */
+/** Перенести срок на завтра в часовом поясе профиля, сохранив время (если было). */
 async function snooze(t: TaskRow): Promise<void> {
+  const tz = activeTimeZone.value;
+  const today = zonedParts(new Date(), tz);
+  const tomorrow = new Date(Date.UTC(today.year, today.month - 1, today.day + 1));
+  const ty = tomorrow.getUTCFullYear();
+  const tm = tomorrow.getUTCMonth() + 1;
+  const td = tomorrow.getUTCDate();
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  const dateOnly = `${ty}-${pad(tm)}-${pad(td)}`;
   let dueAt: string;
-  if (!t.dueAt) {
-    const next = new Date();
-    next.setDate(next.getDate() + 1);
-    const pad = (n: number): string => String(n).padStart(2, '0');
-    dueAt = `${next.getFullYear()}-${pad(next.getMonth() + 1)}-${pad(next.getDate())}`;
+  if (!t.dueAt || DATE_ONLY_RE.test(t.dueAt.trim())) {
+    dueAt = dateOnly;
   } else {
-    const next = new Date(t.dueAt);
-    next.setDate(next.getDate() + 1);
-    dueAt = next.toISOString();
+    const orig = new Date(t.dueAt);
+    if (Number.isNaN(orig.getTime())) {
+      dueAt = dateOnly;
+    } else {
+      const p = zonedParts(orig, tz);
+      const hm = p.hour * 60 + p.minute;
+      dueAt = hm === END_OF_DAY_MINUTES
+        ? dateOnly
+        : zonedTimeToInstant(tz, ty, tm, td, p.hour, p.minute, p.second).toISOString();
+    }
   }
   try {
     await api.updateRecord(t.id, { dueAt });
@@ -476,10 +510,13 @@ function currentTask(): TaskRow | null {
 function onKey(e: KeyboardEvent) {
   if (filtersOpen.value || e.defaultPrevented) return;
   const el = e.target as HTMLElement;
-  if (el?.closest?.('button, select, [role=dialog]')) return;
+  if (el?.closest?.('button, select, [role="dialog"], [role="alertdialog"]')) return;
   const typing = el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.isContentEditable);
-  if (e.altKey && e.key >= '1' && e.key <= '7') {
-    const f = FOLDERS[Number(e.key) - 1];
+  const altDigit = e.altKey && !e.ctrlKey && !e.metaKey
+    ? (/^Digit([1-7])$/.exec(e.code)?.[1] ?? (e.key >= '1' && e.key <= '7' ? e.key : null))
+    : null;
+  if (altDigit) {
+    const f = FOLDERS[Number(altDigit) - 1];
     if (f) { activeFolder.value = f.key; e.preventDefault(); }
     return;
   }

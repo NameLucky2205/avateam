@@ -6,7 +6,9 @@
 // говорит: там нет затрат 20 и 25, пока месяц не закрыт. Плановые проводки
 // (сценарий не «Фактический») в факт не входят: план и факт лежат в одном регистре.
 
-import { formatOnecConfigError, onecReaderFor } from '../integrations/onec-documents.js';
+import { t } from '@avateam/shared';
+import { onecReaderFor } from '../integrations/onec-documents.js';
+import { localizeOnecConfigError } from './fact-cache.js';
 import type { OnecIncomeExpense, OnecPeriod, OnecReader } from '../integrations/onec.js';
 import { elapsedMonths, monthPeriod, type BdrArticle, type BdrFactMonth } from './bdr-model.js';
 import { classifyChart, factFromPostings, type AccountClass } from './bdr-postings.js';
@@ -33,10 +35,11 @@ const articleCache = new Map<number, Cached<Map<string, BdrArticle>>>();
 /** Сценарии факта; null — справочник не прочитался, проводки не отбираем. */
 const scenarioCache = new Map<number, Cached<Set<string> | null>>();
 const lastRefresh = new Map<string, number>();
+const lastArticlesRefresh = new Map<number, number>();
 
 /** Только для тестов: кэш живёт в памяти процесса. */
 export function resetBdrCache(): void {
-  monthCache.clear(); articleCache.clear(); scenarioCache.clear(); lastRefresh.clear();
+  monthCache.clear(); articleCache.clear(); scenarioCache.clear(); lastRefresh.clear(); lastArticlesRefresh.clear();
 }
 
 export interface BdrFactResult { months: BdrFactMonth[]; error: string | null }
@@ -44,7 +47,7 @@ type ReaderFor = (accountId: number) => OnecReader;
 const defaultReader: ReaderFor = (accountId) => onecReaderFor(accountId);
 
 function message(e: unknown): string {
-  return e instanceof Error ? e.message : 'ошибка чтения 1С';
+  return e instanceof Error ? e.message : t('ошибка чтения 1С');
 }
 
 const monthLabel = (year: number, month: number) => `${String(month).padStart(2, '0')}.${year}`;
@@ -58,15 +61,15 @@ async function monthRows(
   reader: OnecReader, period: OnecPeriod, classes: ReadonlyMap<string, AccountClass>, isCurrent: boolean,
   fact: ReadonlySet<string> | null,
 ): Promise<{ rows: OnecIncomeExpense[]; costsMissing: string | null; unsorted: boolean }> {
-  let costsMissing = 'в плане счетов 1С нет счетов выручки 90.01, 91.01';
-  if (classes.size === 0) costsMissing = 'план счетов 1С не получен';
+  let costsMissing = t('в плане счетов 1С нет счетов выручки 90.01, 91.01');
+  if (classes.size === 0) costsMissing = t('план счетов 1С не получен');
   else if ([...classes.values()].includes('income')) {
     try {
       const all = await reader.managementPostings(period);
       const postings = all.filter((p) => fact ? isFactScenario(p.scenario, fact) : p.scenario === null);
       const unsorted = !fact && all.some((p) => p.scenario !== null);
       if (all.length > 0 || isCurrent) return { rows: factFromPostings(postings, classes), costsMissing: null, unsorted };
-      costsMissing = '1С не вернула ни одной проводки за месяц';
+      costsMissing = t('1С не вернула ни одной проводки за месяц');
     } catch (e) {
       costsMissing = message(e);
     }
@@ -88,16 +91,22 @@ export async function bdrFact(
 ): Promise<BdrFactResult> {
   const now = opts.now ?? Date.now;
   const yearKey = `${accountId}:${year}`;
-  if (opts.fresh && now() - (lastRefresh.get(yearKey) ?? 0) >= REFRESH_MIN_INTERVAL_MS) {
+  if (opts.fresh && now() - (lastRefresh.get(yearKey) ?? -Infinity) >= REFRESH_MIN_INTERVAL_MS) {
     lastRefresh.set(yearKey, now());
     for (const key of [...monthCache.keys()]) if (key.startsWith(`${yearKey}-`)) monthCache.delete(key);
     scenarioCache.delete(accountId);
+    // План счетов тоже устаревает при добавлении новых субсчетов в 1С (#577);
+    // если bdrArticles только что обновил его в рамках этого же refresh, сохраняем свежий снимок.
+    const hitArticles = articleCache.get(accountId);
+    if (!hitArticles || now() - hitArticles.at >= REFRESH_MIN_INTERVAL_MS) {
+      articleCache.delete(accountId);
+    }
   }
   const months = elapsedMonths(year, today);
   if (months.length === 0) return { months: [], error: null };
   let reader: OnecReader;
   try { reader = (opts.readerFor ?? defaultReader)(accountId); } catch (e) {
-    return { months: [], error: formatOnecConfigError(e) };
+    return { months: [], error: localizeOnecConfigError(e) };
   }
   const classes = classifyChart(chart);
   const fact = await factScenarios(reader, accountId, now);
@@ -126,9 +135,9 @@ export async function bdrFact(
     .map((m) => `${monthLabel(year, m.month.month)}: ${m.costsMissing}`).sort();
   const unsorted = got.filter((m) => m.unsorted).map((m) => monthLabel(year, m.month.month)).sort();
   const problems = [
-    errors.length ? `Не получены месяцы из 1С — ${errors.sort().join('; ')}` : '',
-    missing.length ? `Затраты на счетах 20, 25, 26 до закрытия месяца не учтены — проводки 1С не прочитаны: ${missing.join('; ')}` : '',
-    unsorted.length ? `Проводки 1С со сценарием исключены из факта — нет справочника сценариев или в нём нет «Фактического»: ${unsorted.join(', ')}` : '',
+    errors.length ? t('Не получены месяцы из 1С — {v0}', { v0: errors.sort().join('; ') }) : '',
+    missing.length ? t('Затраты на счетах 20, 25, 26 до закрытия месяца не учтены — проводки 1С не прочитаны: {v0}', { v0: missing.join('; ') }) : '',
+    unsorted.length ? t('Проводки 1С со сценарием исключены из факта — нет справочника сценариев или в нём нет «Фактического»: {v0}', { v0: unsorted.join(', ') }) : '',
   ].filter(Boolean);
   return { months: got.map((m) => m.month), error: problems.length ? problems.join('. ') : null };
 }
@@ -152,12 +161,16 @@ async function factScenarios(reader: OnecReader, accountId: number, now: () => n
   return value;
 }
 
-/** Статьи — управленческий план счетов 1С: код и название по ссылке. Час в кэше. */
+/** Статьи — управленческий план счетов 1С: код и название по ссылке. Час в кэше; fresh сбрасывает (не чаще раза в 30 с). */
 export async function bdrArticles(
   accountId: number,
-  opts: { now?: () => number; readerFor?: ReaderFor } = {},
+  opts: { fresh?: boolean; now?: () => number; readerFor?: ReaderFor } = {},
 ): Promise<Map<string, BdrArticle>> {
   const now = opts.now ?? Date.now;
+  if (opts.fresh && now() - (lastArticlesRefresh.get(accountId) ?? -Infinity) >= REFRESH_MIN_INTERVAL_MS) {
+    lastArticlesRefresh.set(accountId, now());
+    articleCache.delete(accountId);
+  }
   const hit = articleCache.get(accountId);
   if (hit && now() - hit.at < ARTICLES_TTL_MS) return hit.value;
   const list = await (opts.readerFor ?? defaultReader)(accountId).managementAccounts();

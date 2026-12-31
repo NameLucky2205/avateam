@@ -29,6 +29,13 @@ export interface AiAction {
   /** Подпись для человека: поступок, а не вызов инструмента. */
   title: string;
   args: Record<string, unknown>;
+  /** Проставлено сервером после успешного выполнения через POST /api/ai/act. */
+  executed?: boolean;
+  /** Id предложения на сервере (#787). */
+  proposalId?: number;
+  preview?: { recordId?: number; recordTitle?: string; before: Record<string, unknown> | null; after: Record<string, unknown> };
+  proposalStatus?: string;
+  expiresAt?: string;
 }
 
 /** Запись или статья базы знаний, которых ассистент касался, отвечая. */
@@ -44,8 +51,11 @@ export interface AiRecordRef {
 export interface AiChatAnswer {
   text: string;
   chatId: number;
+  messageId?: number;
   actions?: AiAction[];
   references?: AiRecordRef[];
+  /** Число уникальных ПДн (152-ФЗ), замаскированных перед вызовом LLM и восстановленных локально. */
+  piiRedactedCount?: number;
 }
 
 export interface AiChatListItem {
@@ -61,6 +71,7 @@ export interface AiChatMessage {
   content: string;
   actions?: AiAction[];
   references?: AiRecordRef[];
+  piiRedactedCount?: number;
   createdAt: string;
 }
 
@@ -92,13 +103,16 @@ export const aiApi = {
       method: 'POST',
       body: JSON.stringify({ prompt, ...opts }),
     }),
-  aiAct: (tool: string, args: Record<string, unknown>, version?: number) =>
-    req<{ ok: true; result: unknown }>('/api/ai/act', {
-      method: 'POST', body: JSON.stringify({ tool, args, version }),
+  aiAct: (proposalId: number, decision: 'confirm' | 'reject' = 'confirm') =>
+    req<{ ok: true; result?: unknown; rejected?: boolean }>('/api/ai/act', {
+      method: 'POST',
+      body: JSON.stringify({ proposalId, decision }),
     }),
   aiChats: () => req<AiChatListItem[]>('/api/ai/chats'),
   aiChatHistory: (id: number) => req<AiChatDetail>(`/api/ai/chats/${id}`),
   renameAiChat: (id: number, title: string) =>
     req<{ ok: true }>(`/api/ai/chats/${id}`, { method: 'PATCH', body: JSON.stringify({ title }) }),
   deleteAiChat: (id: number) => req<{ ok: true }>(`/api/ai/chats/${id}`, { method: 'DELETE' }),
+  aiFeedback: (messageId: number, rating: 'up' | 'down', reason?: string) =>
+    req<{ ok: true }>('/api/ai/messages/' + messageId + '/feedback', { method: 'POST', body: JSON.stringify({ rating, reason }) }),
 };

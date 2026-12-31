@@ -27,19 +27,23 @@ const emit = defineEmits<{ (e: 'open', id: number): void }>();
 const loading = ref(false);
 const error = ref<string | null>(null);
 const graph = ref<ContactGraph | null>(null);
+let loadSeq = 0;
 
 /** silent — перечитать, не стирая показанную схему (обновление после правки). */
 async function load(id: number, silent = false): Promise<void> {
+  const seq = ++loadSeq;
   loading.value = !silent;
   error.value = null;
   if (!silent) graph.value = null;
   try {
     const next = await api.contactGraph(id);
-    if (id === props.recordId) graph.value = next;
+    if (seq !== loadSeq || id !== props.recordId) return;
+    graph.value = next;
   } catch (e) {
+    if (seq !== loadSeq || id !== props.recordId) return;
     error.value = (e as Error).message || tr('Не удалось загрузить граф');
   } finally {
-    loading.value = false;
+    if (seq === loadSeq && id === props.recordId) loading.value = false;
   }
 }
 

@@ -31,4 +31,22 @@ describe('списание и дополнительная роль', () => {
   it('сохраняет привилегию у администратора без назначенной роли', async () => {
     expect((await collectionCase(90, { ...viewer, userId: 2 })).mayWriteOff).toBe(true);
   });
+
+  it('возвращает per-case canEdit из capabilities сделки/договора (Audit 4 #17)', async () => {
+    mocks.caseDetail.mockResolvedValueOnce({
+      record: { id: 90, title: 'Договор' },
+      party: null,
+      invoices: [],
+      capabilities: { canEdit: true },
+    });
+    expect((await collectionCase(90, viewer)).canEdit).toBe(true);
+
+    mocks.caseDetail.mockResolvedValueOnce({
+      record: { id: 90, title: 'Договор' },
+      party: null,
+      invoices: [],
+      capabilities: { canEdit: false },
+    });
+    expect((await collectionCase(90, viewer)).canEdit).toBe(false);
+  });
 });

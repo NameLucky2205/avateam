@@ -132,7 +132,9 @@ export function detectMeetingTime(
 
   const dotted = /(\d{1,2})\.(\d{1,2})(?:\.(\d{4}))?[^\d\n]{0,20}?(\d{1,2})[:.](\d{2})/.exec(t);
   const wordy = /(\d{1,2})\s+([а-яё]+)(?:\s+(\d{4}))?[^\d\n]{0,20}?(\d{1,2})[:.](\d{2})/.exec(t);
-  const relative = /(сегодня|завтра)[^\d\n]{0,20}?(\d{1,2}):(\d{2})/.exec(t);
+  // «послезавтра» проверяем до «завтра» и с границами слова, чтобы не ловить
+  // подстроку «завтра» внутри «послезавтра» или «завтрак» (#642).
+  const relative = /(?<![\p{L}\p{N}_])(послезавтра|завтра|сегодня)(?![\p{L}\p{N}_])[^\d\n]{0,20}?(\d{1,2}):(\d{2})/u.exec(t);
   if (iso) {
     matched = iso;
     dateParts = { year: Number(iso[1]), month: Number(iso[2]), day: Number(iso[3]) };
@@ -148,7 +150,8 @@ export function detectMeetingTime(
     start = make(dateParts.year, month, dateParts.day, Number(m[4]), Number(m[5]));
   } else if (relative) {
     matched = relative;
-    const date = new Date(Date.UTC(localNow.year, localNow.month - 1, localNow.day + (relative[1] === 'завтра' ? 1 : 0)));
+    const dayOffset = relative[1] === 'послезавтра' ? 2 : relative[1] === 'завтра' ? 1 : 0;
+    const date = new Date(Date.UTC(localNow.year, localNow.month - 1, localNow.day + dayOffset));
     dateParts = { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1, day: date.getUTCDate() };
     start = make(dateParts.year, dateParts.month, dateParts.day, Number(relative[2]), Number(relative[3]));
   }

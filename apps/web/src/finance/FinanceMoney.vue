@@ -14,6 +14,7 @@ import {
 import { formatNumber, t, intlLocale } from '@/i18n';
 
 const MoneyPayments = defineAsyncComponent(() => import('./MoneyPayments.vue'));
+const emit = defineEmits<{ 'open-record': [id: number] }>();
 
 const PRESETS: Array<{ id: PeriodPreset; label: string }> = [
   { id: 'year', label: t('Этот год') }, { id: 'last12', label: t('12 месяцев') }, { id: 'prevYear', label: t('Прошлый год') },
@@ -200,7 +201,7 @@ const asOfLabel = computed(() => {
         <table class="w-full border-collapse text-xs tabular-nums" :style="{ minWidth: `${280 + columns.length * 84}px` }">
           <thead class="sticky top-0 z-[var(--z-sticky-head,20)] bg-surface-card">
             <tr class="border-b border-border text-muted-foreground">
-              <th class="sticky left-0 z-30 bg-surface-card px-3 py-2 text-left font-medium">{{ cut === 'item' ? t('Статья ДДС') : t('Контрагент') }}</th>
+              <th class="sticky left-0 z-30 bg-surface-card px-3 py-2 text-left font-medium">{{ byPayment || cut === 'item' ? t('Статья ДДС') : t('Контрагент') }}</th>
               <th v-for="c in columns" :key="c" class="px-2 py-2 text-right font-medium" :class="loaded.has(c) ? '' : 'opacity-50'">
                 {{ columnLabel(c) }}
                 <span v-if="report.incompleteMonths?.includes(c)" class="block text-[var(--tone-warning-fg)]">{{ t('Неполно') }}</span>
@@ -211,7 +212,7 @@ const asOfLabel = computed(() => {
           <tbody>
             <template v-for="b in BLOCKS" :key="b.section">
               <tr class="bg-muted/40">
-                <td :colspan="columns.length + 2" class="sticky left-0 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide" :class="b.tone">{{ b.title }}</td>
+                <td :colspan="columns.length + 2" class="sticky left-0 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide" :class="b.tone">{{ b.title }}</td>
               </tr>
               <tr
                 v-for="row in shownRows(b.section)" :key="`${row.section}:${row.catalog}:${row.ref}`"
@@ -255,7 +256,7 @@ const asOfLabel = computed(() => {
             </tr>
             <template v-if="transferRows.length && !byPayment">
               <tr class="bg-muted/40">
-                <td :colspan="columns.length + 2" class="sticky left-0 px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Переводы между своими счетами — в сумме должны давать ноль') }}</td>
+                <td :colspan="columns.length + 2" class="sticky left-0 px-3 py-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Переводы между своими счетами — в сумме должны давать ноль') }}</td>
               </tr>
               <tr
                 v-for="row in transferRows" :key="`t:${row.ref}`"
@@ -282,12 +283,25 @@ const asOfLabel = computed(() => {
           </tbody>
         </table>
       </div>
-      <p v-if="report.planExcluded.length" class="mt-2 text-[11px] text-muted-foreground"> {{ t('В факт не вошли плановые сценарии 1С:') }} <template v-for="(p, i) in report.planExcluded" :key="p.title">{{ i ? ', ' : '' }}«{{ p.title }}» — {{ money(p.amount) }}</template>.
+      <p v-if="report.planExcluded.length" class="mt-2 text-xs text-muted-foreground">
+        {{ t('В факт не вошли плановые сценарии 1С:') }}
+        <template v-for="(p, i) in report.planExcluded" :key="p.title">{{ i ? ', ' : '' }}«{{ p.title }}» — {{ money(p.amount) }}</template>.
       </p>
-      <p v-if="byPayment" class="mt-2 text-[11px] text-muted-foreground"> {{ t('Доходы и расходы по оплате — регистр 1С:УНФ «Доходы и расходы (кассовый метод)»: то, что 1С при оплате относит к доходам и расходам, в день оплаты и по тем же статьям ДДС. Переводы между своими счетами сюда не входят. Расшифровки до платежа здесь нет — она есть в режиме «Движение денег».') }} </p>
-      <p v-else class="mt-2 text-[11px] text-muted-foreground"> {{ t('Движение — регистр «Движения денежных средств» 1С:УНФ по дате платежа; статьи — справочник статей ДДС, контрагент — «Аналитика» движения (у зарплаты — сотрудник, у налогов — вид налога). Переводы между своими счетами в поступления и выплаты не входят. Нажмите на строку или сумму, чтобы увидеть платежи. Остатки — регистр «Денежные средства» на текущий момент.') }} </p>
+      <p v-if="byPayment" class="mt-2 text-xs text-muted-foreground">
+        {{ t('Доходы и расходы по оплате — регистр 1С:УНФ «Доходы и расходы (кассовый метод)»: то, что 1С при оплате относит к доходам и расходам, в день оплаты и по тем же статьям ДДС. Переводы между своими счетами сюда не входят. Расшифровки до платежа здесь нет — она есть в режиме «Движение денег».') }}
+      </p>
+      <p v-else class="mt-2 text-xs text-muted-foreground">
+        {{ t('Движение — регистр «Движения денежных средств» 1С:УНФ по дате платежа; статьи — справочник статей ДДС, контрагент — «Аналитика» движения (у зарплаты — сотрудник, у налогов — вид налога). Переводы между своими счетами в поступления и выплаты не входят. Нажмите на строку или сумму, чтобы увидеть платежи. Остатки — регистр «Денежные средства» на текущий момент.') }}
+      </p>
     </template>
 
-    <MoneyPayments v-if="detail" :query="detail.query" :title="detail.title" :subtitle="detail.subtitle" @close="detail = null" />
+    <MoneyPayments
+      v-if="detail"
+      :query="detail.query"
+      :title="detail.title"
+      :subtitle="detail.subtitle"
+      @close="detail = null"
+      @open-record="(id) => { detail = null; emit('open-record', id); }"
+    />
   </div>
 </template>

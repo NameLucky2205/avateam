@@ -2,8 +2,10 @@ import type { TaskReturnReason } from '@avateam/shared';
 import type pg from 'pg';
 import { pool, tx } from './db.js';
 import { assertMayChangeTask, recordReadScopeSql, setStatusInTransaction, type Viewer } from './records.js';
+import { withRecordActor } from './records/scope.js';
 import { can } from './permissions.js';
 import { assertMayHandleTicket } from './helpdesk/rights.js';
+import { assertMeetingCrmEditor } from './crm/meetings.js';
 import { effectiveCompletionPolicy, loadCompletionPolicies, openChecklistCount } from './task-completion-policy.js';
 import { primaryBoardCascadeRules } from './record-cascade.js';
 import type { TaskResolution } from './dev/task-resolution.js';
@@ -36,15 +38,18 @@ interface Queryable {
   query(text: string, params?: unknown[]): Promise<{ rows: any[] }>;
 }
 
-async function openChildrenOf(q: Queryable, recordId: number, viewer: Viewer | null): Promise<OpenChild[]> {
+async function openChildrenOf(
+  q: Queryable, recordId: number, viewer: Viewer | null, accountId?: number | null,
+): Promise<OpenChild[]> {
   const params: unknown[] = [recordId];
+  const accountSql = accountId != null ? ` AND r.account_id = $${params.push(accountId)}` : '';
   const visibleSql = viewer ? `(TRUE ${recordReadScopeSql(viewer, params)})` : 'TRUE';
   const rows = (await q.query(
     `SELECT r.id, r.title, ot.key AS "typeKey", ot.status_set_id AS "statusSetId", ${visibleSql} AS visible
        FROM records r
        JOIN object_types ot ON ot.id = r.object_type_id
        LEFT JOIN statuses s ON s.id = r.status_id
-      WHERE r.parent_id = $1 AND r.deleted_at IS NULL AND s.active IS DISTINCT FROM false
+      WHERE r.parent_id = $1${accountSql} AND r.deleted_at IS NULL AND s.active IS DISTINCT FROM false
       ORDER BY r.id`,
     params
   )).rows as OpenChild[];
@@ -98,6 +103,7 @@ async function assertMayCloseChild(child: OpenChild, viewer: Viewer): Promise<vo
     if (!(await can(child.typeKey, viewer.role, 'edit'))) {
       throw Object.assign(new Error('редактирование записей этого типа запрещено'), { status: 403 });
     }
+    if (child.typeKey === 'meeting') await assertMeetingCrmEditor(child.id, viewer.userId);
     await assertMayChangeTask(child.id, viewer.userId);
     await assertMayHandleTicket(child.id, { userId: viewer.userId, role: viewer.role });
   } catch (e) {
@@ -134,7 +140,7 @@ export async function settleOpenChildren(
     throw conflict(`Осталось пунктов чек-листа: ${unchecked}. Завершите их перед закрытием задачи`, 'open_checklist');
   }
 
-  const open = await openChildrenOf(q, recordId, viewer);
+  const open = await openChildrenOf(q, recordId, viewer, head.accountId);
   if (!open.length) return;
   if (policy.children === 'allow') return;
   if (policy.children === 'block') {
@@ -191,17 +197,19 @@ export async function setStatusClosingChildren(
     returnNote?: string;
   } = {},
 ): Promise<void> {
-  const { cascadeFrom, resolution, returnReason, returnNote, ...settle } = opts;
-  await tx(async (c) => {
-    await settleOpenChildren(recordId, statusKey, viewer, { ...settle, client: c });
-    await setStatusInTransaction(c, recordId, statusKey, viewer.userId, {
-      role: viewer.role,
-      ...(opts.silent ? { silent: true } : {}),
-      ...(opts.comment ? { comment: opts.comment } : {}),
-      ...(cascadeFrom != null ? { cascadeFrom } : {}),
-      ...(resolution ? { resolution } : {}),
-      ...(returnReason ? { returnReason } : {}),
-      ...(returnNote !== undefined ? { returnNote } : {}),
+  return withRecordActor(viewer.userId, async () => {
+    const { cascadeFrom, resolution, returnReason, returnNote, ...settle } = opts;
+    await tx(async (c) => {
+      await settleOpenChildren(recordId, statusKey, viewer, { ...settle, client: c });
+      await setStatusInTransaction(c, recordId, statusKey, viewer.userId, {
+        role: viewer.role,
+        ...(opts.silent ? { silent: true } : {}),
+        ...(opts.comment ? { comment: opts.comment } : {}),
+        ...(cascadeFrom != null ? { cascadeFrom } : {}),
+        ...(resolution ? { resolution } : {}),
+        ...(returnReason ? { returnReason } : {}),
+        ...(returnNote !== undefined ? { returnNote } : {}),
+      });
     });
   });
 }

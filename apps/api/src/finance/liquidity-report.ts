@@ -1,6 +1,7 @@
 // «Хватит ли денег» («Финансы»): деньги и живые расчёты против ближайших долгов
 // и список того, что в 1С не закрыто. «Сегодня» — по поясу организации.
 
+import { t } from '@avateam/shared';
 import { localDay } from './bdr-report.js';
 import { ONEC_NOT_CONFIGURED_MESSAGE } from '../integrations/onec-documents.js';
 import { bdrArticles } from './bdr-fact.js';
@@ -24,8 +25,8 @@ export async function liquidityReport(accountId: number, fresh: boolean): Promis
   try { articles = await bdrArticles(accountId); } catch (e) {
     const msg = errorText(e);
     articlesError = msg === ONEC_NOT_CONFIGURED_MESSAGE
-      ? ONEC_NOT_CONFIGURED_MESSAGE
-      : `План счетов из 1С не получен: ${msg}`;
+      ? t('Подключение к 1С не настроено')
+      : t('План счетов из 1С не получен: {v0}', { v0: msg });
   }
   const { snapshot } = liquidity;
   const settled = buildDebts({ today, asOf: null, settlements: debts.snapshot.settlements, titles: new Map(), error: null });

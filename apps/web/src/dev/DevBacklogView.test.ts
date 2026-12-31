@@ -438,4 +438,35 @@ describe('быстрая оценка бэклога списком и пачк�
     // При 0 успешных галочки остаются на месте, чтобы человек мог повторить
     expect($('backlog-bulk')?.textContent).toContain('Выбрано: 2');
   });
+
+  it('#659: фильтр «Ждут клиенты» сбрасывает выделение скрытых задач и не даёт массовым действиям затронуть их', async () => {
+    await mount(data({
+      items: [
+        item(1, { waitingTicketCount: 2 }),
+        item(2, { waitingTicketCount: 0 }),
+      ],
+      sprints: [],
+    }));
+
+    // В отборе «Все» отмечаем обе задачи (A и B).
+    await click('backlog-all-m50');
+    expect($('backlog-bulk')?.textContent).toContain('Выбрано: 2');
+
+    // Включаем «Ждут клиенты»: остаётся только задача 1, выделение сбрасывается.
+    await click('backlog-filter-waiting-tickets');
+    expect(root.querySelectorAll('[data-test^="backlog-group-"] article')).toHaveLength(1);
+    expect($('backlog-bulk')).toBeNull();
+
+    // Отмечаем видимую задачу 1 и архивируем — массовое действие затрагивает только её, не скрытую задачу 2.
+    await click('backlog-all-m50');
+    expect($('backlog-bulk')?.textContent).toContain('Выбрано: 1');
+    await click('backlog-bulk-archive');
+    expect(m.archive.mock.calls.map((c) => c[0])).toEqual([1]);
+
+    // Отключение «Ждут клиенты» также сбрасывает активное выделение.
+    await click('backlog-all-m50');
+    expect($('backlog-bulk')?.textContent).toContain('Выбрано: 1');
+    await click('backlog-filter-waiting-tickets');
+    expect($('backlog-bulk')).toBeNull();
+  });
 });

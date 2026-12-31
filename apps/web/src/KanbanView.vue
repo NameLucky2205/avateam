@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue';
+import { closeDebtWarning } from '@avateam/shared';
 import { req as apiFetch } from './http';
-import { confirmAction } from '@/lib/action-help';
+import { CLOSE_WITH_DEBT_HELP, confirmAction } from '@/lib/action-help';
 import { openPromptDialog } from '@/lib/confirm-dialog';
 import { toast } from '@/components/ui/sonner';
+import { workflowApi } from './documents/api';
 import { CLOSE_WITH_CHILDREN_HELP, withOpenChildrenConsent } from './records/open-children-consent';
 import { withReturnReasonPrompt } from './records/return-reason-prompt';
 import DevBlockedMoveDialog from './dev/DevBlockedMoveDialog.vue';
@@ -435,6 +437,7 @@ async function canMoveDeal(card: KanbanCard, target: KanbanStatus, key: 'loss_re
   }
   if (key === 'loss_reason') {
     lossReasonDraft.value = '';
+    lossCommentDraft.value = '';
     lossError.value = '';
     lossDialog.value = { card, target, generation };
     return false;
@@ -446,6 +449,17 @@ async function canMoveDeal(card: KanbanCard, target: KanbanStatus, key: 'loss_re
 
 const blockerDialog = ref<InstanceType<typeof DevBlockedMoveDialog> | null>(null);
 const returnReasonDialog = ref<InstanceType<typeof DevReturnReasonDialog> | null>(null);
+const lossCommentDraft = ref('');
+const lossRequiresComment = computed(() =>
+  Boolean(lossDialog.value && transitionCheckFor(lossDialog.value.card, lossDialog.value.target.key).requireComment),
+);
+
+async function confirmCloseWithDebt(card: KanbanCard, target: KanbanStatus): Promise<boolean> {
+  if ((props.objectTypeKey !== 'deal' && props.objectTypeKey !== 'contract') || target.active) return true;
+  const detail = await workflowApi.detail(card.id).catch(() => null);
+  const warning = detail ? closeDebtWarning(detail.record) : null;
+  return !warning || (await confirmAction(warning, CLOSE_WITH_DEBT_HELP));
+}
 
 async function executeStatusMove(
   card: KanbanCard,
@@ -519,9 +533,28 @@ async function submitLossReason(): Promise<void> {
     lossError.value = t('Укажите причину проигрыша');
     return;
   }
+  const trCheck = transitionCheckFor(pending.card, pending.target.key);
+  if (!trCheck.allowed) {
+    const fromLabel = pending.card.statusName
+      ?? columns.value.find((s) => s.key === pending.card.statusKey)?.name
+      ?? pending.card.statusKey
+      ?? '—';
+    lossError.value = forbiddenTransitionMessage(fromLabel, pending.target.name || pending.target.key, trCheck.reason);
+    return;
+  }
+  const transitionComment = trCheck.requireComment ? lossCommentDraft.value.trim() : undefined;
+  if (trCheck.requireComment && !transitionComment) {
+    lossError.value = t('Укажите комментарий к переходу');
+    return;
+  }
   lossSaving.value = true;
   lossError.value = '';
   try {
+    if (!(await confirmCloseWithDebt(pending.card, pending.target))) return;
+    if (pending.generation !== requestGeneration) {
+      lossDialog.value = null;
+      return;
+    }
     await api.updateRecord(pending.card.id, { data: { loss_reason: reason } });
     if (pending.generation !== requestGeneration) {
       lossDialog.value = null;
@@ -532,7 +565,8 @@ async function submitLossReason(): Promise<void> {
       data: { ...pending.card.data, loss_reason: reason },
     };
     lossDialog.value = null;
-    await executeStatusMove(updatedCard, pending.target, pending.generation, 'loss_reason');
+    lossCommentDraft.value = '';
+    await executeStatusMove(updatedCard, pending.target, pending.generation, 'loss_reason', transitionComment);
   } catch (e) {
     lossError.value = e instanceof Error ? e.message : t('Не удалось сохранить причину проигрыша');
   } finally {
@@ -577,6 +611,8 @@ async function onDrop(targetKey: string, ev: DragEvent): Promise<void> {
   // и до оптимистичного переноса: отказ оставляет карточку на месте.
   if (props.objectTypeKey === 'task' && isCompletingStatus(target)
     && (!(await confirmBlockedClose(blockerDialog.value, id, target.name)) || generation !== requestGeneration)) return;
+
+  if (!(await confirmCloseWithDebt(card, target)) || generation !== requestGeneration) return;
 
   let transitionComment: string | undefined;
   if (trCheck.requireComment) {
@@ -908,7 +944,7 @@ function dotColor(status: KanbanStatus): string {
   <!-- Компактный диалог причины проигрыша при переносе сделки в проигрыш (TEAM-028) -->
   <Dialog
     :open="lossDialog !== null"
-    @update:open="(open) => { if (!open && !lossSaving) { lossDialog = null; lossError = ''; } }"
+    @update:open="(open) => { if (!open && !lossSaving) { lossDialog = null; lossError = ''; lossCommentDraft = ''; } }"
   >
     <DialogContent
       class="max-w-sm"
@@ -931,10 +967,23 @@ function dotColor(status: KanbanStatus): string {
             @keydown.meta.enter.prevent="submitLossReason"
           />
         </label>
+        <label v-if="lossRequiresComment" class="block space-y-1 text-xs font-medium text-muted-foreground"> {{ t('Комментарий к переходу') }} <Textarea
+            v-model="lossCommentDraft"
+            rows="2"
+            maxlength="2000"
+            :placeholder="t('Обязательный комментарий к смене статуса…')"
+            :disabled="lossSaving"
+            data-test="loss-comment-input"
+            @keydown.ctrl.enter.prevent="submitLossReason"
+            @keydown.meta.enter.prevent="submitLossReason"
+          />
+        </label>
         <p v-if="lossError" role="alert" class="text-xs text-destructive">{{ lossError }}</p>
         <div class="flex justify-end gap-2">
-          <Button type="button" variant="outline" size="sm" :disabled="lossSaving" @click="lossDialog = null; lossError = ''"> {{ t('Отмена') }} </Button>
-          <Button type="submit" size="sm" :disabled="lossSaving || !lossReasonDraft.trim()" data-test="loss-reason-submit">
+          <Button type="button" variant="outline" size="sm" :disabled="lossSaving" @click="lossDialog = null; lossError = ''; lossCommentDraft = ''">
+            {{ t('Отмена') }}
+          </Button>
+          <Button type="submit" size="sm" :disabled="lossSaving || !lossReasonDraft.trim() || (lossRequiresComment && !lossCommentDraft.trim())" data-test="loss-reason-submit">
             {{ lossSaving ? t('Сохраняем…') : t('Сохранить и перенести') }}
           </Button>
         </div>

@@ -47,9 +47,10 @@ export const contractsApi = {
     return req('/api/contracts/form', { signal }, deadlineOpts());
   },
   /** Пустой список — организации нет в ЕГРЮЛ; несколько строк — подразделения, нужен КПП. */
-  party(inn: string, kpp?: string | null, signal?: AbortSignal): Promise<ContractPartyLookup[]> {
+  party(inn: string, kpp?: string | null, signal?: AbortSignal, counterpartyId?: number | null): Promise<ContractPartyLookup[]> {
     const params = new URLSearchParams({ inn });
     if (kpp) params.set('kpp', kpp);
+    if (counterpartyId) params.set('counterpartyId', String(counterpartyId));
     return req(`/api/contracts/party?${params}`, { signal }, deadlineOpts());
   },
   bank(bic: string, signal?: AbortSignal): Promise<ContractBankLookup> {

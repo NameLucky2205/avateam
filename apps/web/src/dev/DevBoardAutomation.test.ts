@@ -145,4 +145,23 @@ describe('автоматизация доски', () => {
     expect(dialog().querySelector('[data-test="ba-rules-error"]')?.textContent).toContain('1 до 365');
     expect(update).not.toHaveBeenCalled();
   });
+
+  it('при ошибке загрузки stale-правил блокирует тумблеры, показывает «Повторить» и не затирает их PUT-ом', async () => {
+    taskSettingsRequest.mockRejectedValueOnce(new Error('Сервер недоступен'));
+
+    mount(board({ id: 42, moveOnStatus: false })); await flush();
+
+    expect(dialog().querySelector<HTMLButtonElement>('[data-test="ba-auto-archive-toggle"]')!.disabled).toBe(true);
+    expect(dialog().querySelector<HTMLButtonElement>('[data-test="ba-auto-cancel-toggle"]')!.disabled).toBe(true);
+    expect(dialog().querySelector('[data-test="ba-rules-retry"]')).not.toBeNull();
+
+    // Сохраняем moveOnStatus — PUT stale-automation НЕ отправляется!
+    toggle().click(); await nextTick();
+    dialog().querySelector<HTMLButtonElement>('[data-test="ba-save"]')!.click();
+    await flush();
+
+    expect(update).toHaveBeenCalledWith(42, { moveOnStatus: true });
+    expect(taskSettingsRequest).toHaveBeenCalledTimes(1);
+    expect(taskSettingsRequest).not.toHaveBeenCalledWith('boards/42/stale-automation', 'PUT', expect.anything());
+  });
 });

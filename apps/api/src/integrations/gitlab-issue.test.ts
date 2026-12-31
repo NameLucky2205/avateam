@@ -2,8 +2,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   closeGitLabIssueForRecord,
+  detectTaskPageEditedInErp,
   gitLabWriteAccess,
+  hashIssuePageHtml,
   reopenGitLabIssueForRecord,
+  renderIssuePageHtml,
   ERP_ORIGIN_MARKER,
   ERP_SYNC_USERNAME,
   isErpSyncOrigin,
@@ -16,6 +19,7 @@ import {
   type GitlabIssueEvent,
   type SyncGitLabIssueDeps,
 } from './gitlab-issue.js';
+import { sanitizePageHtml } from '../record-page/model.js';
 
 interface FakeRecord {
   id: number;
@@ -855,5 +859,274 @@ describe('маппинг severity::/area::, intake, дежурный и закр
 
     expect(gitLabWriteAccess(() => 'test-token')).toEqual({ available: true, reason: null });
     expect(gitLabWriteAccess(() => '  ')).toEqual({ available: false, reason: expect.stringContaining('не настроен') });
+  });
+});
+
+describe('определение ручной правки описания в ERP (#583)', () => {
+  it('hashIssuePageHtml идемпотентен относительно sanitizePageHtml', () => {
+    const html = renderIssuePageHtml({
+      repoPath: 'avateam/avateam',
+      iid: 583,
+      description: 'Строка 1 & "кавычки"\nСтрока 2\n\nНовый абзац',
+      webUrl: 'https://git.example.com/avateam/avateam/-/issues/583',
+      labels: ['Баг', 'Приоритет::P2'],
+    });
+    expect(hashIssuePageHtml(html)).toBe(hashIssuePageHtml(sanitizePageHtml(html)));
+  });
+
+  it('detectTaskPageEditedInErp точно различает ручную правку ERP, синхронизацию другим автором и старые записи', () => {
+    const syncedHtml = sanitizePageHtml(renderIssuePageHtml({ repoPath: 'team/app', iid: 1, description: 'v1' }));
+    const syncedHash = hashIssuePageHtml(syncedHtml);
+
+    // 1. Нет страницы или updatedAt -> не правлено.
+    expect(detectTaskPageEditedInErp(null)).toBe(false);
+    expect(detectTaskPageEditedInErp({
+      content: syncedHtml, updatedAt: null, linkCreatedAt: new Date(), pageSyncedHash: syncedHash, hasErpPageEdit: false,
+    })).toBe(false);
+
+    // 2. Явная правка в ERP (hasErpPageEdit = true) защищает описание независимо от дат и автора.
+    expect(detectTaskPageEditedInErp({
+      content: syncedHtml,
+      updatedAt: new Date('2026-12-01T10:00:00Z'),
+      linkCreatedAt: new Date('2026-12-01T10:00:00Z'),
+      pageSyncedHash: syncedHash,
+      hasErpPageEdit: true,
+    })).toBe(true);
+
+    // 3. Содержимое отличается от pageSyncedHash -> правлено в ERP.
+    expect(detectTaskPageEditedInErp({
+      content: '<p>Ручная правка в ERP</p>',
+      updatedAt: new Date('2026-12-01T10:05:00Z'),
+      linkCreatedAt: new Date('2026-12-01T10:00:00Z'),
+      pageSyncedHash: syncedHash,
+      hasErpPageEdit: false,
+    })).toBe(true);
+
+    // 4. Содержимое совпадает с pageSyncedHash и нет ERP-правок -> можно синхронизировать даже от другого автора GitLab.
+    expect(detectTaskPageEditedInErp({
+      content: syncedHtml,
+      updatedAt: new Date('2026-12-01T12:00:00Z'),
+      linkCreatedAt: new Date('2026-12-01T10:00:00Z'),
+      pageSyncedHash: syncedHash,
+      hasErpPageEdit: false,
+    })).toBe(false);
+
+    // 5. Старая запись без pageSyncedHash: не трогалась после импорта -> false; менялась позже -> true (защита от перезаписи после touchIssueLink).
+    expect(detectTaskPageEditedInErp({
+      content: syncedHtml,
+      updatedAt: new Date('2026-12-01T10:00:00.500Z'),
+      linkCreatedAt: new Date('2026-12-01T10:00:00.000Z'),
+      pageSyncedHash: null,
+      hasErpPageEdit: false,
+    })).toBe(false);
+    expect(detectTaskPageEditedInErp({
+      content: '<p>Старая правка в ERP</p>',
+      updatedAt: new Date('2026-12-01T10:05:00.000Z'),
+      linkCreatedAt: new Date('2026-12-01T10:00:00.000Z'),
+      pageSyncedHash: null,
+      hasErpPageEdit: false,
+    })).toBe(true);
+  });
+
+  it('сохраняет правку ERP после промежуточного вебхука меток (touchIssueLink) и пропускает правки описания от разных авторов GitLab', async () => {
+    const store = createFakeStore();
+    const pageMeta = new Map<number, { updatedAt: Date; linkCreatedAt: Date; linkUpdatedAt: Date; hasErpPageEdit: boolean }>();
+
+    // Реальная проверка detectTaskPageEditedInErp поверх фейкового хранилища с учётом touchIssueLink и смены автора.
+    const deps: SyncGitLabIssueDeps = {
+      ...store.deps,
+      resolveActor: vi.fn(async (username) => (username === 'alice' ? 10 : username === 'bob' ? 20 : 30)),
+      saveTaskPage: vi.fn(async (recordId, html) => {
+        const rec = store.records.get(recordId)!;
+        rec.pageHtml = sanitizePageHtml(html);
+        const curIssue = (rec.data._gitlabIssue ?? {}) as Record<string, unknown>;
+        rec.data = { ...rec.data, _gitlabIssue: { ...curIssue, pageSyncedHash: hashIssuePageHtml(html) } };
+        const now = new Date();
+        const prev = pageMeta.get(recordId);
+        pageMeta.set(recordId, {
+          updatedAt: now,
+          linkCreatedAt: prev?.linkCreatedAt ?? now,
+          linkUpdatedAt: prev?.linkUpdatedAt ?? now,
+          hasErpPageEdit: prev?.hasErpPageEdit ?? false,
+        });
+      }),
+      touchIssueLink: vi.fn(async (acc, repoPath, iid, patch) => {
+        await store.deps.touchIssueLink(acc, repoPath, iid, patch);
+        const existing = store.links.get(`${acc}:${repoPath}#${iid}`);
+        if (existing) {
+          const m = pageMeta.get(existing.recordId);
+          // Имитируем, что touchIssueLink сдвинул linkUpdatedAt далеко вперёд относительно правки страницы.
+          if (m) m.linkUpdatedAt = new Date(Date.now() + 60_000);
+        }
+      }),
+      isTaskPageEditedInErp: vi.fn(async (recordId) => {
+        const rec = store.records.get(recordId);
+        const m = pageMeta.get(recordId);
+        const issue = rec?.data._gitlabIssue as { pageSyncedHash?: string } | undefined;
+        return detectTaskPageEditedInErp({
+          content: rec?.pageHtml ?? null,
+          updatedAt: m?.updatedAt ?? null,
+          linkCreatedAt: m?.linkCreatedAt ?? null,
+          pageSyncedHash: issue?.pageSyncedHash ?? null,
+          hasErpPageEdit: m?.hasErpPageEdit ?? false,
+        });
+      }),
+    };
+
+    // Сценарий A: Alice создаёт issue в GitLab → Bob и Charlie правят описание в GitLab (разные авторы!) → ERP синхронизирует оба раза.
+    const created = await syncGitLabIssue({
+      repoPath: 'avateam/avateam',
+      iid: 583,
+      title: 'Синхронизация',
+      description: 'Версия 1',
+      action: 'open',
+      state: 'opened',
+      authorUsername: 'alice',
+      labels: ['Баг'],
+    }, {}, deps);
+    const id = created.recordId!;
+    const firstHash = (store.records.get(id)?.data._gitlabIssue as { pageSyncedHash?: string })?.pageSyncedHash;
+    expect(firstHash).toBeTruthy();
+
+    // Промежуточная смена меток НЕ сбрасывает pageSyncedHash.
+    await syncGitLabIssue({
+      repoPath: 'avateam/avateam',
+      iid: 583,
+      title: 'Синхронизация',
+      description: 'Версия 1',
+      action: 'update',
+      state: 'opened',
+      authorUsername: 'bob',
+      labels: ['Баг', 'Приоритет::P2'],
+      descriptionChanged: false,
+    }, {}, deps);
+    expect((store.records.get(id)?.data._gitlabIssue as { pageSyncedHash?: string })?.pageSyncedHash).toBe(firstHash);
+
+    // Второй участник (Bob) правит описание в GitLab — должно синхронизироваться, а не блокироваться!
+    await syncGitLabIssue({
+      repoPath: 'avateam/avateam',
+      iid: 583,
+      title: 'Синхронизация',
+      description: 'Версия 2 от Bob',
+      action: 'update',
+      state: 'opened',
+      authorUsername: 'bob',
+      labels: ['Баг', 'Приоритет::P2'],
+      descriptionChanged: true,
+    }, {}, deps);
+    expect(store.records.get(id)?.pageHtml).toContain('Версия 2 от Bob');
+    expect(store.comments).toHaveLength(0);
+
+    // Третий участник (Charlie) правит описание в GitLab — тоже синхронизируется!
+    await syncGitLabIssue({
+      repoPath: 'avateam/avateam',
+      iid: 583,
+      title: 'Синхронизация',
+      description: 'Версия 3 от Charlie',
+      action: 'update',
+      state: 'opened',
+      authorUsername: 'charlie',
+      labels: ['Баг', 'Приоритет::P2'],
+      descriptionChanged: true,
+    }, {}, deps);
+    expect(store.records.get(id)?.pageHtml).toContain('Версия 3 от Charlie');
+    expect(store.comments).toHaveLength(0);
+
+    // Сценарий B: Alice правит описание вручную в ERP → вебхук смены метки двигает linkUpdatedAt →
+    // Alice (тот же автор!) правит описание в GitLab → правки ERP НЕ перезаписываются, пишется комментарий.
+    store.records.get(id)!.pageHtml = sanitizePageHtml('<p>Важные заметки из ERP</p>');
+    pageMeta.get(id)!.hasErpPageEdit = true;
+    pageMeta.get(id)!.updatedAt = new Date();
+
+    await syncGitLabIssue({
+      repoPath: 'avateam/avateam',
+      iid: 583,
+      title: 'Синхронизация',
+      description: 'Версия 3 от Charlie',
+      action: 'update',
+      state: 'opened',
+      authorUsername: 'alice',
+      labels: ['Баг', 'Приоритет::P1'],
+      descriptionChanged: false,
+    }, {}, deps);
+
+    await syncGitLabIssue({
+      repoPath: 'avateam/avateam',
+      iid: 583,
+      title: 'Синхронизация',
+      description: 'Версия 4 от Alice из GitLab',
+      webUrl: 'https://git.example.com/avateam/avateam/-/issues/583',
+      action: 'update',
+      state: 'opened',
+      authorUsername: 'alice',
+      labels: ['Баг', 'Приоритет::P1'],
+      descriptionChanged: true,
+    }, {}, deps);
+
+    expect(store.records.get(id)?.pageHtml).toBe('<p>Важные заметки из ERP</p>');
+    expect(store.comments).toEqual([
+      {
+        recordId: id,
+        text: 'Описание issue в GitLab изменено — проверьте отличия: https://git.example.com/avateam/avateam/-/issues/583',
+        actorId: 10,
+      },
+    ]);
+  });
+
+  it('сбой saveTaskPage не опережает pageSyncedHash, и повторный вебхук успешно синхронизирует описание', async () => {
+    const store = createFakeStore();
+    const pageMeta = new Map<number, { updatedAt: Date; linkCreatedAt: Date; hasErpPageEdit: boolean }>();
+    let failNextSave = false;
+
+    const deps: SyncGitLabIssueDeps = {
+      ...store.deps,
+      saveTaskPage: vi.fn(async (recordId, html) => {
+        if (failNextSave) {
+          failNextSave = false;
+          throw new Error('transient db timeout');
+        }
+        const rec = store.records.get(recordId)!;
+        rec.pageHtml = sanitizePageHtml(html);
+        const curIssue = (rec.data._gitlabIssue ?? {}) as Record<string, unknown>;
+        rec.data = { ...rec.data, _gitlabIssue: { ...curIssue, pageSyncedHash: hashIssuePageHtml(html) } };
+        const now = new Date();
+        const prev = pageMeta.get(recordId);
+        pageMeta.set(recordId, { updatedAt: now, linkCreatedAt: prev?.linkCreatedAt ?? now, hasErpPageEdit: false });
+      }),
+      isTaskPageEditedInErp: vi.fn(async (recordId) => {
+        const rec = store.records.get(recordId);
+        const m = pageMeta.get(recordId);
+        const issue = rec?.data._gitlabIssue as { pageSyncedHash?: string } | undefined;
+        return detectTaskPageEditedInErp({
+          content: rec?.pageHtml ?? null,
+          updatedAt: m?.updatedAt ?? null,
+          linkCreatedAt: m?.linkCreatedAt ?? null,
+          pageSyncedHash: issue?.pageSyncedHash ?? null,
+          hasErpPageEdit: m?.hasErpPageEdit ?? false,
+        });
+      }),
+    };
+
+    const created = await syncGitLabIssue({
+      repoPath: 'avateam/avateam', iid: 584, title: 'Retry sync', description: 'Версия 1', action: 'open', state: 'opened',
+    }, {}, deps);
+    const id = created.recordId!;
+    const v1Hash = (store.records.get(id)?.data._gitlabIssue as { pageSyncedHash?: string })?.pageSyncedHash;
+
+    failNextSave = true;
+    await expect(syncGitLabIssue({
+      repoPath: 'avateam/avateam', iid: 584, title: 'Retry sync', description: 'Версия 2',
+      action: 'update', state: 'opened', descriptionChanged: true,
+    }, {}, deps)).rejects.toThrow('transient db timeout');
+
+    // После сбоя saveTaskPage прежний pageSyncedHash сохранился — ретрай не принимает страницу за правку в ERP.
+    expect((store.records.get(id)?.data._gitlabIssue as { pageSyncedHash?: string })?.pageSyncedHash).toBe(v1Hash);
+
+    await syncGitLabIssue({
+      repoPath: 'avateam/avateam', iid: 584, title: 'Retry sync', description: 'Версия 2',
+      action: 'update', state: 'opened', descriptionChanged: true,
+    }, {}, deps);
+    expect(store.records.get(id)?.pageHtml).toContain('Версия 2');
+    expect(store.comments).toHaveLength(0);
   });
 });

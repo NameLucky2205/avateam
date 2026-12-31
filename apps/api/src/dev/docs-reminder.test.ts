@@ -175,8 +175,7 @@ describe('dev/docs-reminder (#434)', () => {
       });
 
     mocks.txQuery
-      .mockResolvedValueOnce({ rows: [] }) // SELECT existing FOR UPDATE
-      .mockResolvedValueOnce({ rowCount: 0, rows: [] }) // DELETE
+      .mockResolvedValueOnce({ rows: [] }) // SELECT existing FOR UPDATE OF dr
       .mockResolvedValueOnce({ rowCount: 1, rows: [] }); // INSERT
 
     const saved = await saveTaskDocsReminder(101, [{ wikiPageId: 40, updated: true }], staffViewer);
@@ -187,6 +186,69 @@ describe('dev/docs-reminder (#434)', () => {
       title: 'Руководство пользователя',
       updated: true,
     });
+  });
+
+  it('saveTaskDocsReminder сохраняет скрытые ссылки на вики нетронутыми и игнорирует замаскированные заглушки от клиента', async () => {
+    mocks.query
+      .mockResolvedValueOnce({ rows: [{ id: '40', title: 'Открытая страница' }] }) // visible wiki pages
+      .mockResolvedValueOnce({
+        rows: [
+          {
+            id: '2',
+            recordId: '101',
+            wikiPageId: '99',
+            title: 'Секретный документ админов',
+            updated: false,
+            updatedBy: null,
+            updatedByName: null,
+            updatedAt: null,
+            wikiLiveTitle: null,
+            wikiVisible: false,
+          },
+          {
+            id: '11',
+            recordId: '101',
+            wikiPageId: '40',
+            title: 'Открытая страница',
+            updated: true,
+            updatedBy: '5',
+            updatedByName: 'Анна',
+            updatedAt: '2026-12-15T11:00:00.000Z',
+            wikiLiveTitle: 'Открытая страница',
+            wikiVisible: true,
+          },
+        ],
+      });
+
+    mocks.txQuery
+      .mockResolvedValueOnce({
+        rows: [
+          { id: '1', wikiPageId: '40', title: 'Открытая страница', updated: false, updatedBy: null, updatedAt: null, wikiVisible: true },
+          { id: '2', wikiPageId: '99', title: 'Секретный документ админов', updated: false, updatedBy: null, updatedAt: null, wikiVisible: false },
+        ],
+      }) // SELECT existing FOR UPDATE OF dr
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] }) // DELETE only visible ids
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] }); // INSERT only visible item
+
+    const saved = await saveTaskDocsReminder(
+      101,
+      [
+        { wikiPageId: 40, updated: true },
+        { wikiPageId: null, title: HIDDEN_WIKI_PAGE_TITLE, updated: false },
+      ],
+      staffViewer,
+    );
+
+    // DELETE должен удалять ТОЛЬКО видимую строку id=1 и не трогать скрытую id=2.
+    const deleteCall = mocks.txQuery.mock.calls[1];
+    expect(String(deleteCall?.[0])).toContain('id = ANY($3::bigint[])');
+    expect(deleteCall?.[1]).toEqual([1, 101, [1]]);
+    // Вставлена только 1 видимая запись (синтетическая «Скрытая страница вики» отброшена).
+    const insertCalls = mocks.txQuery.mock.calls.filter((c) => String(c[0]).includes('INSERT INTO dev_task_doc_reminders'));
+    expect(insertCalls).toHaveLength(1);
+    expect(insertCalls[0]?.[1]?.[2]).toBe(40);
+    expect(saved.docsToUpdate).toHaveLength(2);
+    expect(saved.docsToUpdate.some((d) => !d.wikiVisible && d.title === HIDDEN_WIKI_PAGE_TITLE)).toBe(true);
   });
 
   it('readReleaseDocsReminders агрегирует страницы вики по задачам релиза и сортирует необновлённые первыми', async () => {

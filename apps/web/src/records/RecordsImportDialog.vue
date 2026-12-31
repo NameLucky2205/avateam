@@ -35,6 +35,11 @@ const hasCsv = computed(() => csv.value.trim().length > 0);
 const summary = computed<ImportResult | null>(() => result.value ?? preview.value);
 const errorRows = computed(() => (summary.value?.results ?? []).filter((r) => !r.ok));
 const noValidRows = computed(() => preview.value != null && preview.value.created === 0);
+const csvPlaceholder = computed(() => {
+  if (props.objectTypeKey === 'task') return t('Название;Исполнители;Срок\nЗадача 1;Иван Петров;30.12.2026 10:00');
+  if (props.objectTypeKey === 'meeting') return t('Название;Начало;Срок\nВстреча 1;30.12.2026 10:00;30.12.2026 11:00');
+  return t('Название;Статус;…\nЗапись 1;Новая;…');
+});
 
 // Сброс состояния при каждом открытии диалога (чистый старт).
 watch(open, (isOpen) => {
@@ -47,12 +52,22 @@ watch(open, (isOpen) => {
   }
 });
 
-// При ручном изменении CSV прошлые сводки уже не релевантны.
+// При ручном изменении CSV прошлые сводки и ошибки файла уже не релевантны.
+// flush: 'sync' — чтобы очистка csv в rejectFile срабатывала ДО установки
+// fileError и не затирала сообщение об ошибке на следующем тике (#539).
 watch(csv, () => {
   fileError.value = '';
   preview.value = null;
   result.value = null;
-});
+}, { flush: 'sync' });
+
+function rejectFile(message: string, toastTitle = t('Неподдерживаемый формат файла')): void {
+  csv.value = '';
+  preview.value = null;
+  result.value = null;
+  fileError.value = message;
+  toast.error(toastTitle, { description: message });
+}
 
 function isBinaryOrExcelBytes(bytes: Uint8Array): boolean {
   // ZIP / XLSX: PK\x03\x04
@@ -81,35 +96,32 @@ async function onPickFile(event: Event): Promise<void> {
   fileError.value = '';
   try {
     if (/\.(xlsx|xls|xlsm|xlsb|ods|zip)$/i.test(file.name)) {
-      fileError.value = BINARY_FORMAT_MESSAGE;
-      toast.error(t('Неподдерживаемый формат файла'), { description: BINARY_FORMAT_MESSAGE });
+      rejectFile(BINARY_FORMAT_MESSAGE);
       return;
     }
     const head = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
     if (isBinaryOrExcelBytes(head)) {
-      fileError.value = BINARY_FORMAT_MESSAGE;
-      toast.error(t('Неподдерживаемый формат файла'), { description: BINARY_FORMAT_MESSAGE });
+      rejectFile(BINARY_FORMAT_MESSAGE);
       return;
     }
     const text = await file.text();
     if (hasBinaryText(text)) {
-      fileError.value = BINARY_FORMAT_MESSAGE;
-      toast.error(t('Неподдерживаемый формат файла'), { description: BINARY_FORMAT_MESSAGE });
+      rejectFile(BINARY_FORMAT_MESSAGE);
       return;
     }
     csv.value = text;
   } catch (e) {
-    toast.error(t('Не удалось прочитать файл'), { description: (e as Error).message });
+    const msg = e instanceof Error && e.message ? e.message : t('Не удалось прочитать файл');
+    rejectFile(msg, t('Не удалось прочитать файл'));
   } finally {
     input.value = ''; // позволяем выбрать тот же файл повторно
   }
 }
 
 async function check(): Promise<void> {
-  if (!hasCsv.value || busy.value) return;
+  if (!hasCsv.value || busy.value || !!fileError.value) return;
   if (hasBinaryText(csv.value)) {
-    fileError.value = BINARY_FORMAT_MESSAGE;
-    toast.error(t('Неподдерживаемый формат файла'), { description: BINARY_FORMAT_MESSAGE });
+    rejectFile(BINARY_FORMAT_MESSAGE);
     return;
   }
   busy.value = true;
@@ -139,10 +151,9 @@ async function check(): Promise<void> {
 }
 
 async function runImport(): Promise<void> {
-  if (!hasCsv.value || busy.value || noValidRows.value) return;
+  if (!hasCsv.value || busy.value || noValidRows.value || !!fileError.value) return;
   if (hasBinaryText(csv.value)) {
-    fileError.value = BINARY_FORMAT_MESSAGE;
-    toast.error(t('Неподдерживаемый формат файла'), { description: BINARY_FORMAT_MESSAGE });
+    rejectFile(BINARY_FORMAT_MESSAGE);
     return;
   }
   busy.value = true;
@@ -177,19 +188,23 @@ async function runImport(): Promise<void> {
     <DialogContent class="max-w-2xl">
       <DialogHeader>
         <DialogTitle>{{ t('Импорт из CSV') }}{{ typeName ? `: ${typeName}` : '' }}</DialogTitle>
-        <DialogDescription> {{ t('Первая строка — заголовок; колонка «Название» (или') }} <code class="rounded bg-muted px-1">title</code>{{ t(') обязательна; «Статус» и поля типа сопоставляются по названию или ключу. Файл из «Экспорт CSV» подходит как есть.') }} </DialogDescription>
+        <DialogDescription>
+          {{ t('Первая строка — заголовок; колонка «Название» (или') }} <code class="rounded bg-muted px-1">title</code>{{ t(') обязательна; «Статус» и поля типа сопоставляются по названию или ключу. Файл из «Экспорт CSV» подходит как есть.') }}
+          <template v-if="props.objectTypeKey === 'task'"> {{ t('Для задач также укажите колонки «Исполнители» и «Срок».') }}</template>
+          <template v-else-if="props.objectTypeKey === 'meeting'"> {{ t('Для встреч также укажите колонку «Начало» (при необходимости «Срок»).') }}</template>
+        </DialogDescription>
       </DialogHeader>
 
       <div class="flex flex-col gap-3">
         <ActionHelp
-          effect="Проверка покажет ошибки без сохранения. Импорт создаст записи из корректных строк."
-          scope="Строки загруженного CSV; повторный импорт может создать дубликаты."
-          undo="Удалите созданные записи. Единой отмены импорта нет."
+          :effect="t('Проверка покажет ошибки без сохранения. Импорт создаст записи из корректных строк.')"
+          :scope="t('Строки загруженного CSV; повторный импорт может создать дубликаты.')"
+          :undo="t('Удалите созданные записи. Единой отмены импорта нет.')"
         />
         <Textarea
           v-model="csv"
           rows="8"
-          :placeholder="t('Название;Статус;…\nЗапись 1;Новая;…')"
+          :placeholder="csvPlaceholder"
           class="font-mono text-xs"
         />
 
@@ -256,9 +271,9 @@ async function runImport(): Promise<void> {
 
       <DialogFooter>
         <Button variant="outline" :disabled="busy" @click="open = false">{{ t('Закрыть') }}</Button>
-        <Button variant="secondary" :disabled="!hasCsv || busy" @click="check">
+        <Button variant="secondary" :disabled="!hasCsv || busy || !!fileError" @click="check">
           <Loader2 v-if="busy" class="size-4 animate-spin" /> {{ t('Проверить') }} </Button>
-        <Button :disabled="!hasCsv || busy || noValidRows" @click="runImport">
+        <Button :disabled="!hasCsv || busy || noValidRows || !!fileError" @click="runImport">
           <Loader2 v-if="busy" class="size-4 animate-spin" />
           <Upload v-else class="size-4" /> {{ t('Импортировать') }} </Button>
       </DialogFooter>

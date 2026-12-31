@@ -7,10 +7,11 @@
  * Каждое утверждение ведёт на запись-источник; сводка строится только из того,
  * что видит сам сотрудник, и никуда не сохраняется.
  */
-import { computed, ref, watch } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { api, type ClientSummary, type SummaryFact, type SummaryPoint } from '../api';
+import { calendarTimeZone, loadCalendarTimeZone } from '../calendar/calendar-timezone';
 import { factLabel, summarySections } from './client-summary';
 import { t } from '@/i18n';
 
@@ -55,6 +56,8 @@ function openFact(fact: SummaryFact): void {
   else if (fact.recordId != null) emit('open-record', fact.recordId);
 }
 const sourcesOf = (point: SummaryPoint): SummaryFact[] => point.sources.flatMap((ref) => { const f = factByRef.value.get(ref); return f ? [f] : []; });
+const labelOf = (fact: SummaryFact): string => factLabel(fact, calendarTimeZone.value);
+onMounted(() => { void loadCalendarTimeZone().catch(() => {}); });
 </script>
 
 <template>
@@ -92,9 +95,9 @@ const sourcesOf = (point: SummaryPoint): SummaryFact[] => point.sources.flatMap(
                   variant="outline"
                   size="xs"
                   class="h-auto rounded-full bg-background px-1.5 py-0.5 text-[10px] font-normal text-primary shadow-none hover:underline"
-                  :title="fact.text ? t('Источник: {v0} — {v1}', { v0: factLabel(fact), v1: fact.text }) : t('Источник: {v0}', { v0: factLabel(fact) })"
-                  :aria-label="t('Открыть источник: {v0}', { v0: factLabel(fact) })" :data-test="`client-summary-source-${fact.ref}`" @click="openFact(fact)"
-                >{{ factLabel(fact) }}</Button>
+                  :title="fact.text ? t('Источник: {v0} — {v1}', { v0: labelOf(fact), v1: fact.text }) : t('Источник: {v0}', { v0: labelOf(fact) })"
+                  :aria-label="t('Открыть источник: {v0}', { v0: labelOf(fact) })" :data-test="`client-summary-source-${fact.ref}`" @click="openFact(fact)"
+                >{{ labelOf(fact) }}</Button>
               </span>
             </li>
           </ul>
@@ -110,7 +113,7 @@ const sourcesOf = (point: SummaryPoint): SummaryFact[] => point.sources.flatMap(
                 class="h-auto shrink-0 justify-start p-0 text-left text-sm font-normal"
                 :data-test="`client-summary-source-${fact.ref}`"
                 @click="openFact(fact)"
-              >{{ factLabel(fact) }}</Button>
+              >{{ labelOf(fact) }}</Button>
               <span class="min-w-0 truncate text-muted-foreground">{{ fact.text }}</span>
             </li>
           </ul>

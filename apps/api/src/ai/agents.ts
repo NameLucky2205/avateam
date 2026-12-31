@@ -1,24 +1,38 @@
-import { normalizeAssistantRecordLinks, recordCreateSchema, t } from '@avateam/shared';
+import { normalizeAssistantRecordLinks, t } from '@avateam/shared';
 import express, { type NextFunction, type Request, type Response } from 'express';
 import { requireRole, viewerOf } from '../auth/middleware.js';
+import { hasPermissionRole } from '../permission-context.js';
 import { requestLocale } from '../client-locale.js';
 import { pool } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { datesTimeZone } from '../user-timezone.js';
 import { getRecord, type Viewer } from '../records.js';
-import { getPage as getWikiPage } from '../dev/wiki.js';
-import { AiUnavailableError, getAiProvider, type ChatMessage } from './provider.js';
-import { boundedHistory, type PriorMessage } from './chat-context.js';
+import { zodMessage } from '../zod-message.js';
+import { z } from 'zod';
+import { AiUnavailableError, type ChatMessage } from './provider.js';
+import { resolveAiProvider, resolveProviderDetailed } from './providers-registry.js';
+import { profileForKind } from './model-profiles.js';
+import { isYarTool, yarToolOutput, runYarTool, YAR_WRITE } from './yar-tools.js';
+import { boundedHistory, boundedYarHistory, type PriorMessage } from './chat-context.js';
+import { yarContextTokens } from './yar-adapter.js';
+import { parseCreateRecordProposal } from './create-record-proposal.js';
 import { chatToolOutput } from './chat-tool-output.js';
-import { chatToolDefs, describeAction, findChatTool, isWriteTool, runChatTool } from './chat-tools.js';
+import { chatToolDefs, describeAction, findChatTool, isWriteTool } from './chat-tools.js';
+import { CHAT_ANALYSIS_TOOL_NAME, runChatAnalysisTool } from './chat-code-tool.js';
+import { createPiiSession, type PiiSession } from './pii-redactor.js';
 import {
-  appendAssistantMessage, appendUserMessage, createChat, deleteChat,
-  getChat, listChats, ownsChat, recentMessages, renameChat,
+  appendAssistantMessage, appendUserMessage, createChat, deleteChat, getChat, listChats,
+  markActionExecuted, ownsChat, recentMessages, renameChat,
 } from './chats.js';
 import { collectReferences, mergeReferences, type RecordReference } from './references.js';
 import { log } from '../logger.js';
 import { normalizeToolArguments } from './tool-arguments.js';
 import { ACTION_VERSION, actionContextPrompt, applyTaskShortcuts, taskActionDetails, type ActionContext } from './action-context.js';
+import { attachProposals, claimProposal, markProposalFailed, saveMessageActions } from './action-proposals.js';
+import { invokeAssistantTool, logAssistantDecision } from './assistant-invoke.js';
+import { DATA_NOT_INSTRUCTIONS, isDraftOrClientSummary, looksLikeInjectedCommand, maskDraftPii, scrubSecrets, scrubSecretsJson, wrapToolData } from './injection-guard.js';
+import { deleteOwnTraces, getOwnTrace, noteTraceCall, purgeExpiredTraces, rateTrace, runWithTrace, saveTrace, setTracesEnabled, tracesEnabled, type TraceCall } from './traces.js';
+import { buildAnonymizedExport, exportOptIn, setExportOptIn } from './anonymized-export.js';
 import { InvalidToolArgs } from '../mcp/args.js';
 
 /** Дочерний логгер модуля ИИ-агентов. */
@@ -76,6 +90,8 @@ const CHAT_SYSTEM_WITH_TOOLS =
   // GitLab #308: ответы по базе знаний строго с источниками и без галлюцинаций.
   'Для вопросов по регламентам, инструкциям и базе знаний используй инструменты wiki_search (space: wiki, helpdesk или all) и wiki_get. ' +
   'Опирайся только на найденные доступные пользователю статьи и указывай название источника; если доступной статьи нет — честно отвечай «не нашёл» и не выдумывай правила или шаги. ' +
+  'Для подсчётов, агрегаций, фильтрации и объединения данных по многим записям используй run_analysis (только чтение через await erp.call). ' +
+  'Изменения данных предлагай только обычными пишущими инструментами для подтверждения человеком. ' +
   'Черновик ответа клиенту отправляет только человек — никогда не обещай автоотправку. ' +
   'Отвечай кратко, по делу, на русском языке.';
 const CHAT_SYSTEM_WITH_TOOLS_EN =
@@ -89,6 +105,8 @@ const CHAT_SYSTEM_WITH_TOOLS_EN =
   'Tasks require an assignee (assigneeIds) and a due date (dueAt): if either is missing, ask instead of guessing. ' +
   'For policies, SOPs, and knowledge base questions, use wiki_search (space: wiki, helpdesk, or all) and wiki_get. ' +
   'Rely only on accessible articles you find and cite the article title; if no accessible article exists, honestly say you could not find it and do not invent rules or steps. ' +
+  'For counts, aggregations, filtering, and joining data across many records, use run_analysis (read-only via await erp.call). ' +
+  'Propose data changes only with regular write tools for human confirmation. ' +
   'Customer reply drafts are only sent by a human — never promise automatic sending. ' +
   'Answer concisely and to the point in English.';
 const CHAT_NAVIGATION = 'Для перехода к записи используй только её номер с решёткой, например #60225: интерфейс сам сделает внутреннюю ссылку. Не придумывай домен или URL платформы. На вопрос, как открыть найденную запись, предложи нажать её номер или карточку под ответом. Если просят найти запись, дай кратко название, статус, исполнителя и срок; технический разбор решения — только по запросу.';
@@ -315,7 +333,15 @@ export async function runAgent(
   const picked = pickSources(agent.sources, userPrompt);
   const system = buildSystem(agent.systemPrompt, picked.sources);
 
-  const text = await getAiProvider().complete({ system, prompt: userPrompt, maxTokens: RUN_MAX_TOKENS });
+  const model = agent.model?.trim() || undefined;
+  const text = await (await resolveAiProvider({ agentId: id, providerKind: agent.provider })).complete({
+    system,
+    prompt: userPrompt,
+    maxTokens: RUN_MAX_TOKENS,
+    throwOnError: true,
+    ...(model ? { model } : {}),
+    ...(Number.isFinite(agent.temperature) ? { temperature: agent.temperature } : {}),
+  });
   return {
     text,
     usedSources: picked.sources.map((s) => ({ id: s.id, title: s.title })),
@@ -339,22 +365,43 @@ async function buildUserPrompt(prompt: string, viewer: Viewer, recordId?: number
   const rec = await getRecord(recordId, viewer) as { title?: string } | null;
   if (!rec) return base; // записи нет или она не видна — просто отдаём исходный запрос
 
-  // is_hidden=false: контекст уезжает внешнему ИИ-провайдеру и подписывается
-  // «Сообщение клиента». Внутреннему комментарию там не место ни по смыслу, ни
-  // по конфиденциальности.
-  const lastMsg = (await pool.query(
-    `SELECT text FROM record_actions
-      WHERE record_id=$1 AND text IS NOT NULL
-        AND (direction='in' OR type='comment')
-        AND is_hidden = false
-      ORDER BY id DESC LIMIT 1`,
+  // is_hidden=false и is_deleted=false: контекст уезжает внешнему ИИ-провайдеру
+  // и подписывается «Сообщение клиента». Внутреннему или мягко удалённому
+  // комментарию там не место ни по смыслу, ни по конфиденциальности (#488).
+  // payload->>'draft' = 'true' исключаем: неотправленный ИИ-черновик не должен
+  // подставляться модели как сообщение клиента (#633).
+  const msgRows = (await pool.query(
+    `(SELECT id, text, direction, type FROM record_actions
+       WHERE record_id=$1 AND text IS NOT NULL
+         AND direction='in'
+         AND is_hidden = false AND is_deleted = false
+         AND COALESCE(payload->>'draft', 'false') <> 'true'
+       ORDER BY id DESC LIMIT 1)
+     UNION ALL
+     (SELECT id, text, direction, type FROM record_actions
+       WHERE record_id=$1 AND text IS NOT NULL
+         AND type='comment' AND COALESCE(direction, '') <> 'in'
+         AND is_hidden = false AND is_deleted = false
+         AND COALESCE(payload->>'draft', 'false') <> 'true'
+       ORDER BY id DESC LIMIT 1)
+     ORDER BY id ASC`,
     [recordId]
-  )).rows[0] as { text: string } | undefined;
+  )).rows as Array<{ text: string; direction?: string | null; type?: string }>;
 
   const isEn = requestLocale() === 'en';
+  const msgLines = msgRows
+    .filter((r) => typeof r.text === 'string' && r.text.length > 0)
+    .map((r) => {
+      const isStaffComment = r.type === 'comment' && r.direction !== 'in';
+      const label = isStaffComment
+        ? (isEn ? 'Staff comment' : 'Комментарий сотрудника')
+        : (isEn ? 'Customer message' : 'Сообщение клиента');
+      return `${label}: ${r.text}`;
+    });
+
   const context = [
     rec.title ? `${isEn ? 'Subject' : 'Тема'}: ${rec.title}` : null,
-    lastMsg?.text ? `${isEn ? 'Customer message' : 'Сообщение клиента'}: ${lastMsg.text}` : null,
+    ...msgLines,
   ].filter(Boolean).join('\n');
 
   return context ? `${base}\n\n${context}`.trim() : base;
@@ -441,6 +488,13 @@ export interface ProposedAction {
   /** Подпись для человека: поступок, а не вызов инструмента. */
   title: string;
   args: Record<string, unknown>;
+  /** Проставляется после подтверждения и успешного выполнения через POST /api/ai/act. */
+  executed?: boolean;
+  /** Id предложения на сервере (#787). Подтверждение идёт только по нему. */
+  proposalId?: number;
+  preview?: Record<string, unknown>;
+  proposalStatus?: string;
+  expiresAt?: string;
 }
 
 export interface ChatResult {
@@ -449,12 +503,16 @@ export interface ChatResult {
   actions?: ProposedAction[];
   /** Записи, которых ассистент касался: ответ должен быть кликабельным. */
   references?: RecordReference[];
+  /** Число уникальных ПДн (152-ФЗ), замаскированных перед вызовом LLM и восстановленных локально. */
+  piiRedactedCount?: number;
 }
 
 interface ChatAgentConfig {
   systemPrompt: string;
   provider: string | null;
   toolsEnabled: boolean;
+  model: string | null;
+  temperature: number | null;
 }
 
 /**
@@ -472,46 +530,96 @@ interface ChatAgentConfig {
 export async function runAiAgent(
   prompt: string,
   viewer: Viewer,
-  opts: { agentId?: number; context?: Omit<ActionContext, 'userId'>; history?: readonly (PriorMessage & { references?: readonly RecordReference[] })[] } = {},
+  opts: {
+    agentId?: number;
+    context?: Omit<ActionContext, 'userId'>;
+    history?: readonly (PriorMessage & { references?: readonly RecordReference[] })[];
+    redactPii?: boolean;
+  } = {},
 ): Promise<ChatResult> {
   const config = await resolveChatConfig(opts.agentId);
-  const provider = getAiProvider({ provider: config.provider });
-  const tools = config.toolsEnabled ? chatToolDefs() : undefined;
+  const resolved = await resolveProviderDetailed({ agentId: opts.agentId, providerKind: config.provider });
+  const provider = resolved.provider;
+  const profile = profileForKind(resolved.row?.kind);
+  const yar = profile.id === 'yar';
+  const audit = {
+    aiAgentId: opts.agentId ?? null,
+    provider: resolved.row?.kind ?? config.provider ?? (provider.constructor?.name ?? null),
+    model: config.model ?? resolved.row?.model ?? null,
+  };
+  const tools = config.toolsEnabled ? (yar && profile.tools ? profile.tools : chatToolDefs()) : undefined;
+  const callOpts = {
+    ...(config.model ? { model: config.model } : {}),
+    ...(config.temperature !== null ? { temperature: config.temperature } : {}),
+  };
+  const redactPii = opts.redactPii ?? (process.env.AI_PII_REDACT !== 'false');
+  const pii = createPiiSession();
   // Без контекста (шаг ai_agent воркфлоу) пояс был жёстко 'UTC': «срок в
   // пятницу» становился 23:59 UTC — в Якутске уже суббота (жучок №214). Берём
   // пояс человека, от чьего имени работает агент: личный → организации.
   const timeZone = opts.context?.timeZone ?? await datesTimeZone(viewer.userId || null);
   const context: ActionContext = { now: new Date(), ...opts.context, timeZone, userId: viewer.userId };
 
-  // История принадлежит человеку, но доступ к записи или статье БЗ с прошлого вопроса мог
+  // История принадлежит человеку, но доступ к записи с прошлого вопроса мог
   // измениться. Перед повторной выдачей ссылки проверяем его заново.
+  // Статьи вики из истории здесь не перечитываем через getWikiPage (он накручивает
+  // view_count и тянет сводки досок), а withReferences и так не подставляет прошлые
+  // wiki-ссылки без нового вызова wiki_search/wiki_get.
   const previous = config.toolsEnabled ? mergeReferences((opts.history ?? []).slice(-20).reverse()
     .flatMap(m => m.role === 'assistant' ? [...(m.references ?? [])] : [])) : [];
   const known: RecordReference[] = [];
   for (const ref of previous) {
     if (ref.kind === 'wiki' || ref.objectTypeKey === 'wiki') {
-      const page = await getWikiPage(ref.id, viewer, ref.space ?? 'wiki').catch(() => null);
-      if (page) known.push(...collectReferences('wiki_get', page));
       continue;
     }
     const record = await getRecord(ref.id, viewer);
     if (record) known.push(...collectReferences('get_record', record));
   }
   const knownRecordIds = known.filter(r => r.kind !== 'wiki').map(r => r.id);
-  const finish = (result: ChatResult, seen: readonly RecordReference[]) => withReferences(result, seen, known);
   const isEn = requestLocale() === 'en';
+  const finish = (result: ChatResult, seen: readonly RecordReference[]): ChatResult => {
+    const draft = isDraftOrClientSummary(prompt, result.text);
+    const restoredText = redactPii
+      ? (draft ? maskDraftPii(pii, result.text) : pii.restoreText(result.text))
+      : result.text;
+    const restored: ChatResult = {
+      ...result,
+      text: scrubSecrets(restoredText),
+      ...(result.actions
+        ? {
+          actions: result.actions.map((a) => ({
+            ...a,
+            title: scrubSecrets(redactPii && !draft ? pii.restoreText(a.title) : a.title),
+            args: scrubSecretsJson(redactPii && !draft ? pii.restoreJson(a.args) : a.args),
+          })),
+        }
+        : {}),
+    };
+    const withRefs = withReferences(restored, seen, known);
+    const uniqueRedacted = redactPii ? pii.stats().uniqueValues : 0;
+    return uniqueRedacted > 0
+      ? { ...withRefs, piiRedactedCount: uniqueRedacted }
+      : withRefs;
+  };
+  let injectedRead = false;
   const messages: ChatMessage[] = [
     {
       role: 'system',
       content: [
-        config.systemPrompt.trim() || defaultChatSystemPrompt(Boolean(tools)),
+        yar && profile.systemPrompt
+          ? profile.systemPrompt
+          : (config.systemPrompt.trim() || defaultChatSystemPrompt(Boolean(tools))),
         chatNavigationPrompt(),
         actionContextPrompt(context),
+        DATA_NOT_INSTRUCTIONS,
       ].join('\n'),
     },
     // Память разговора: без неё «а кто исполнитель?» — вопрос ни о чём.
-    ...boundedHistory(opts.history ?? []).map((m): ChatMessage => ({ role: m.role, content: normalizeAssistantRecordLinks(m.content, knownRecordIds) })),
-    { role: 'user', content: prompt },
+    ...(yar ? boundedYarHistory(opts.history ?? [], yarContextTokens(resolved.row?.params ? { contextTokens: resolved.row.params.context_tokens } : undefined)) : boundedHistory(opts.history ?? [])).map((m): ChatMessage => {
+      const normalized = normalizeAssistantRecordLinks(m.content, knownRecordIds);
+      return { role: m.role, content: redactPii ? pii.redactText(normalized) : normalized };
+    }),
+    { role: 'user', content: redactPii ? pii.redactText(prompt) : prompt },
   ];
 
   // Записи, которых ассистент касался по пути: ими ответ станет кликабельным.
@@ -522,48 +630,96 @@ export async function runAiAgent(
       messages,
       ...(tools && tools.length > 0 ? { tools } : {}),
       maxTokens: CHAT_MAX_TOKENS,
+      ...callOpts,
     });
+
+    if (!config.toolsEnabled) {
+      const ignoredCalls = result.toolCalls?.length ?? 0;
+      if (ignoredCalls > 0) {
+        lg.warn({ agentId: opts.agentId, ignoredCalls }, 'ignoring model tool calls while toolsEnabled=false');
+      }
+      return finish({
+        text: result.text?.trim() || (
+          ignoredCalls > 0
+            ? (isEn ? 'Tools are disabled for this agent.' : 'У этого агента отключены инструменты.')
+            : emptyModelReply(isEn)
+        ),
+      }, seen);
+    }
 
     const calls = result.toolCalls ?? [];
     if (calls.length === 0) {
-      return finish({ text: result.text?.trim() || (isEn ? 'Done.' : 'Готово.') }, seen);
+      return finish({ text: result.text?.trim() || emptyModelReply(isEn) }, seen);
     }
 
-    const writes = calls.filter((c) => isWriteTool(c.name));
+    const writes = calls.filter((c) => yar ? YAR_WRITE.has(c.name) : isWriteTool(c.name));
     if (writes.length > 0) {
       const actions: ProposedAction[] = [];
+      const writeErrors = new Map<string, string>();
+      const createRecordWriteCount = writes.filter((c) => c.name === 'create_record').length;
       for (const call of writes) {
-        const tool = findChatTool(call.name);
-        if (!tool) {
-          throw new InvalidToolArgs(isEn
-            ? 'The assistant proposed an unavailable action. Please try again.'
-            : 'Ассистент предложил недоступное действие. Повторите запрос.');
-        }
-        let args = normalizeToolArguments(call.arguments, tool.inputSchema) as Record<string, unknown>;
-        let details: string | undefined;
-        if (call.name === 'create_record') {
-          args = applyTaskShortcuts(args, prompt, context);
-          args = recordCreateSchema.parse(args);
-          if (args.objectTypeKey === 'task') {
-            if (!(args.assigneeIds as number[]).length || !args.dueAt) {
-              return finish({
-                text: isEn
-                  ? 'Please specify an assignee and a due date so I can prepare the task.'
-                  : 'Уточните исполнителя и срок задачи, чтобы я подготовил её к созданию.',
-              }, seen);
-            }
-            const names = new Map<number, string>();
-            const users = await runChatTool('list_users', { limit: 200 }, viewer) as { users: { id: number; name: string; login: string }[] };
-            for (const user of users.users) names.set(user.id, user.name || user.login);
-            details = taskActionDetails(args, context, names);
+        try {
+          const tool = findChatTool(call.name);
+          if (!tool) {
+            throw new InvalidToolArgs(isEn
+              ? `The assistant proposed an unavailable action: ${call.name}`
+              : `Ассистент предложил недоступное действие: ${call.name}`);
           }
+          let args = normalizeToolArguments(call.arguments, tool.inputSchema) as Record<string, unknown>;
+          if (redactPii) args = pii.restoreJson(args);
+          let details: string | undefined;
+          if (call.name === 'create_record') {
+            args = applyTaskShortcuts(args, prompt, context, {
+              multiple: createRecordWriteCount > 1,
+            });
+            args = parseCreateRecordProposal(args);
+            if (args.objectTypeKey === 'task') {
+              if (!(args.assigneeIds as number[]).length || !args.dueAt) {
+                return finish({
+                  text: isEn
+                    ? 'Please specify an assignee and a due date so I can prepare the task.'
+                    : 'Уточните исполнителя и срок задачи, чтобы я подготовил её к созданию.',
+                }, seen);
+              }
+              const names = new Map<number, string>();
+              const users = await invokeAssistantTool('list_users', { limit: 200 }, viewer, audit) as { users: { id: number; name: string; login: string }[] };
+              for (const user of users.users) names.set(user.id, user.name || user.login);
+              details = taskActionDetails(args, context, names);
+            }
+          }
+          const warning = injectedRead
+            ? (isEn ? 'Warning: this proposal follows record content that looks like an instruction. Confirm only if you asked for it.' : 'Предупреждение: предложение появилось после чтения записи с текстом, похожим на команду. Подтверждайте, только если изменение просили вы.')
+            : undefined;
+          const detailText = [details, warning].filter(Boolean).join(' ');
+          actions.push({ tool: call.name, title: describeAction(call.name, args), args: scrubSecretsJson(args), version: ACTION_VERSION, ...(detailText ? { details: detailText } : {}) });
+        } catch (err) {
+          const message = err instanceof z.ZodError
+            ? zodMessage(err)
+            : (err instanceof Error
+              ? err.message
+              : (isEn ? 'Invalid action arguments' : 'Некорректные аргументы действия'));
+          writeErrors.set(call.id, message);
         }
-        actions.push({ tool: call.name, title: describeAction(call.name, args), args, version: ACTION_VERSION, ...(details ? { details } : {}) });
       }
-      return finish({
-        text: result.text?.trim() || (isEn ? 'Please review and confirm:' : 'Проверьте и подтвердите:'),
-        actions,
-      }, seen);
+      if (writeErrors.size === 0) {
+        return finish({
+          text: result.text?.trim() || (isEn ? 'Please review and confirm:' : 'Проверьте и подтвердите:'),
+          actions,
+        }, seen);
+      }
+      // Ошибку валидации пишущего вызова возвращаем модели как результат tool-call,
+      // чтобы она исправила аргументы или уточнила данные у пользователя без 500/400 падения.
+      messages.push({ role: 'assistant', content: result.text ?? '', toolCalls: calls });
+      for (const call of calls) {
+        const errMessage = writeErrors.get(call.id)
+          ?? (isEn
+            ? 'Action was not executed: fix the argument error in the sibling tool call.'
+            : 'Действие не выполнено: исправьте ошибку аргументов в соседнем вызове.');
+        const content = JSON.stringify({ error: errMessage });
+        const safeContent = wrapToolData(scrubSecrets(redactPii ? redactToolContent(pii, content) : content));
+        messages.push({ role: 'tool', content: safeContent, toolCallId: call.id });
+      }
+      continue;
     }
 
     // Записываем ход ассистента (с вызовами) в историю диалога.
@@ -571,14 +727,19 @@ export async function runAiAgent(
 
     // Исполняем инструменты под RBAC; ошибки отдаём модели как результат, не падаем.
     for (const call of calls) {
-      const { content, references } = await runOneTool(call.name, call.arguments, viewer, context.timeZone);
+      const toolArgs = redactPii ? pii.restoreJson(call.arguments) : call.arguments;
+      const toolStarted = Date.now();
+      const { content, references } = await runOneTool(call.name, toolArgs, viewer, context.timeZone, yar, audit);
+      noteTraceCall({ name: call.name, arguments: toolArgs, result: content.slice(0, 4000), ms: Date.now() - toolStarted });
       seen.push(...references);
-      messages.push({ role: 'tool', content, toolCallId: call.id });
+      const safeContent = wrapToolData(scrubSecrets(redactPii ? redactToolContent(pii, content) : content));
+      messages.push({ role: 'tool', content: safeContent, toolCallId: call.id });
+      if (looksLikeInjectedCommand(content)) injectedRead = true;
     }
   }
 
   // Лимит итераций исчерпан — просим провайдер дать финальный ответ без инструментов.
-  const finalResult = await provider.chat({ messages, maxTokens: CHAT_MAX_TOKENS });
+  const finalResult = await provider.chat({ messages, maxTokens: CHAT_MAX_TOKENS, ...callOpts });
   return finish(
     {
       text: finalResult.text?.trim() || (isEn
@@ -587,6 +748,16 @@ export async function runAiAgent(
     },
     seen,
   );
+}
+
+/** Замаскировать ПДн в JSON- или текстовом ответе инструмента перед отправкой модели. */
+function redactToolContent(pii: PiiSession, content: string): string {
+  try {
+    const parsed: unknown = JSON.parse(content);
+    return JSON.stringify(pii.redactJson(parsed));
+  } catch {
+    return pii.redactText(content);
+  }
 }
 
 /** Приложить к ответу записи и статьи БЗ, которых ассистент касался (без повторов). */
@@ -610,9 +781,30 @@ async function runOneTool(
   args: Record<string, unknown>,
   viewer: Viewer,
   timeZone: string,
+  yar = false,
+  audit?: { aiAgentId?: number | null; provider?: string | null; model?: string | null },
 ): Promise<{ content: string; references: RecordReference[] }> {
   try {
-    const out = await runChatTool(name, args, viewer);
+    if (yar) {
+      if (!isYarTool(name)) {
+        return { content: JSON.stringify({ error: 'Инструмент недоступен: ' + name }), references: [] };
+      }
+      const out = await invokeAssistantTool(name, args, viewer, audit);
+      return { content: yarToolOutput(name, out), references: collectReferences(name, out) };
+    }
+    if (name === CHAT_ANALYSIS_TOOL_NAME) {
+      const started = Date.now();
+      try {
+        const { output, references } = await runChatAnalysisTool(args, viewer);
+        await logAssistantDecision({ viewer, tool: name, args, audit: { ...audit }, status: 'ok' });
+        void started;
+        return { content: chatToolOutput(name, output, timeZone), references };
+      } catch (err) {
+        await logAssistantDecision({ viewer, tool: name, args, audit: { ...audit }, status: 'error' });
+        throw err;
+      }
+    }
+    const out = await invokeAssistantTool(name, args, viewer, audit);
     return { content: chatToolOutput(name, out, timeZone), references: collectReferences(name, out) };
   } catch (err) {
     const message = err instanceof Error
@@ -620,6 +812,13 @@ async function runOneTool(
       : (requestLocale() === 'en' ? 'unknown error' : 'неизвестная ошибка');
     return { content: JSON.stringify({ error: message }), references: [] };
   }
+}
+
+/** #628: пустой ответ модели не выдаём за выполненную работу. */
+function emptyModelReply(isEn: boolean): string {
+  return isEn
+    ? 'AI returned an empty reply. Please try again.'
+    : 'ИИ вернул пустой ответ. Попробуйте повторить запрос.';
 }
 
 /** Собрать конфиг чата: из агента (если задан) или дефолты. */
@@ -633,7 +832,7 @@ async function resolveChatConfig(agentId?: number): Promise<ChatAgentConfig> {
    * что человек видит глазами.
    */
   if (agentId == null) {
-    return { systemPrompt: defaultChatSystemPrompt(true), provider: null, toolsEnabled: true };
+    return { systemPrompt: defaultChatSystemPrompt(true), provider: null, toolsEnabled: true, model: null, temperature: null };
   }
   const agent = await getAgent(agentId);
   if (!agent) throw Object.assign(new Error('Агент не найден'), { status: 404 });
@@ -641,6 +840,8 @@ async function resolveChatConfig(agentId?: number): Promise<ChatAgentConfig> {
     systemPrompt: agent.systemPrompt,
     provider: agent.provider,
     toolsEnabled: agent.toolsEnabled,
+    model: agent.model,
+    temperature: Number.isFinite(agent.temperature) ? agent.temperature : null,
   };
 }
 
@@ -658,6 +859,13 @@ const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) =>
 
 const onlyAdmins = requireRole('owner', 'admin');
 
+/** Положительный целый id из адреса; иначе — 404, а не PG 500 22P02. */
+function positiveId(raw: string | undefined): number | null {
+  if (!raw || !/^[1-9][0-9]*$/.test(raw)) return null;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
+
 /** Прочитать обязательное непустое строковое поле из тела запроса. */
 function readString(body: unknown, field: string): string {
   if (body && typeof body === 'object') {
@@ -674,6 +882,12 @@ function readNumber(body: unknown, field: string): number | undefined {
     if (typeof raw === 'number' && Number.isFinite(raw)) return raw;
   }
   return undefined;
+}
+
+/** Прочитать опциональное положительное целое число (>= 1). */
+function readPositiveInt(body: unknown, field: string): number | undefined {
+  const n = readNumber(body, field);
+  return n !== undefined && Number.isSafeInteger(n) && n > 0 ? n : undefined;
 }
 
 /** Прочитать опциональное строковое поле (null если отсутствует/не строка). */
@@ -700,13 +914,14 @@ function readTemperature(body: unknown): number | null {
 const PROVIDER_KINDS = ['openai', 'anthropic', 'openai-compatible', 'mock'] as const;
 type ProviderKind = (typeof PROVIDER_KINDS)[number];
 
-/** Прочитать провайдера из тела: валидный kind, 'mock'-маркер null, иначе null. */
-function readProvider(body: unknown): string | null {
+/** Прочитать провайдера из тела: валидный kind (включая 'mock'), пустая строка/null — по env (null). */
+export function readProvider(body: unknown): string | null {
   if (body && typeof body === 'object') {
     const raw = (body as Record<string, unknown>).provider;
     if (typeof raw === 'string') {
       const v = raw.trim().toLowerCase();
-      if (v.length === 0 || v === 'mock') return null; // мок = поведение по умолчанию (NULL)
+      if (v === 'mock') return 'mock'; // #626: явный мок хранится как mock, а не NULL
+      if (v.length === 0) return null;
       if ((PROVIDER_KINDS as readonly string[]).includes(v)) return v as ProviderKind;
     }
   }
@@ -727,22 +942,32 @@ function readBoolean(body: unknown, field: string): boolean | null {
 aiRouter.get('/ai/agents', wrap(async (_req, res) => res.json(await listAgents())));
 
 aiRouter.get('/ai/agents/:id', wrap(async (req, res) => {
-  const agent = await getAgent(Number(req.params.id));
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Агент не найден') });
+  const agent = await getAgent(id);
   if (!agent) return res.status(404).json({ error: t('Агент не найден') });
   res.json(agent);
 }));
 
 // Запуск агента: { prompt, recordId? } → { text, usedSources }. Все роли.
 aiRouter.post('/ai/agents/:id/run', wrap(async (req, res) => {
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Агент не найден') });
   const prompt = readString(req.body, 'prompt');
   if (!prompt) return res.status(400).json({ error: t('Нужен текст запроса (prompt)') });
   const recordIdRaw = (req.body as Record<string, unknown> | undefined)?.recordId;
-  const recordId = typeof recordIdRaw === 'number' && Number.isFinite(recordIdRaw) ? recordIdRaw : undefined;
+  const recordId = typeof recordIdRaw === 'number' && Number.isSafeInteger(recordIdRaw) && recordIdRaw > 0 ? recordIdRaw : undefined;
   const viewer = viewerOf(req);
-  res.json(await runAgent(
-    Number(req.params.id),
-    recordId !== undefined ? { prompt, recordId, viewer } : { prompt, viewer }
-  ));
+  try {
+    res.json(await runAgent(
+      id,
+      recordId !== undefined ? { prompt, recordId, viewer } : { prompt, viewer }
+    ));
+  } catch (err) {
+    if (!(err instanceof AiUnavailableError)) throw err;
+    lg.error({ detail: err.detail, agentId: id }, 'ИИ-шлюз не ответил на запуск агента');
+    res.status(err.status).json({ error: err.message });
+  }
 }));
 
 /*
@@ -758,7 +983,7 @@ aiRouter.post('/ai/agents/:id/run', wrap(async (req, res) => {
 aiRouter.post('/ai/chat', wrap(async (req, res) => {
   const prompt = readString(req.body, 'prompt');
   if (!prompt) return res.status(400).json({ error: t('Нужен текст запроса (prompt)') });
-  const agentId = readNumber(req.body, 'agentId');
+  const agentId = readPositiveInt(req.body, 'agentId');
   const viewer: Viewer = viewerOf(req);
 
   /*
@@ -769,7 +994,7 @@ aiRouter.post('/ai/chat', wrap(async (req, res) => {
    * модели как память. Чужой разговор продолжить нельзя: recentMessages и
    * запись сообщения сужены по user_id, и чужой id даёт 404.
    */
-  const requestedChatId = readNumber(req.body, 'chatId');
+  const requestedChatId = readPositiveInt(req.body, 'chatId');
   if (requestedChatId !== undefined && !(await ownsChat(requestedChatId, viewer.userId))) {
     return res.status(404).json({ error: t('Разговор не найден') });
   }
@@ -777,23 +1002,124 @@ aiRouter.post('/ai/chat', wrap(async (req, res) => {
     ? await recentMessages(requestedChatId, viewer.userId)
     : [];
 
+  const traceCalls: TraceCall[] = [];
+  const traceStarted = Date.now();
   try {
-    const result = await runAiAgent(prompt, viewer, {
+    const result = await runWithTrace(traceCalls, async () => runAiAgent(prompt, viewer, {
       ...(agentId !== undefined ? { agentId } : {}),
       context: { now: new Date(), timeZone: await datesTimeZone(viewer.userId || null), userName: req.auth?.name ?? req.auth?.login ?? '' },
       history,
-    });
+    }));
     // Не создаём пустую беседу и не сохраняем вопрос без ответа при сбое шлюза:
     // иначе каждое повторное нажатие оставляло в истории ещё один разговор.
     const chatId = requestedChatId ?? (await createChat(viewer.userId, prompt)).id;
     await appendUserMessage(chatId, viewer.userId, prompt);
-    await appendAssistantMessage(chatId, viewer.userId, result.text, result.actions, result.references);
-    res.json({ ...result, chatId });
+    const messageId = await appendAssistantMessage(
+      chatId,
+      viewer.userId,
+      result.text,
+      result.actions,
+      result.references,
+      result.piiRedactedCount,
+    );
+    let actions = result.actions;
+    if (actions?.length) {
+      const proposalConfig = await resolveChatConfig(agentId);
+      const proposalResolved = await resolveProviderDetailed({ agentId, providerKind: proposalConfig.provider });
+      const proposalAudit = {
+        aiAgentId: agentId ?? null,
+        provider: proposalResolved.row?.kind ?? proposalConfig.provider ?? null,
+        model: proposalConfig.model ?? proposalResolved.row?.model ?? null,
+      };
+      actions = await attachProposals(actions, { userId: viewer.userId, chatId, messageId, viewer, ...proposalAudit });
+      for (const action of actions) {
+        await logAssistantDecision({
+          viewer,
+          tool: action.tool,
+          args: action.args,
+          audit: { ...proposalAudit, proposalId: action.proposalId, decision: 'proposed' },
+        });
+      }
+      await saveMessageActions(messageId, viewer.userId, actions);
+    }
+    const traceConfig = await resolveChatConfig(agentId);
+    const traceResolved = await resolveProviderDetailed({ agentId, providerKind: traceConfig.provider });
+    const traceId = await saveTrace({
+      userId: viewer.userId,
+      chatId,
+      messageId,
+      prompt,
+      history: history.slice(-20),
+      tools: [],
+      toolTrace: traceCalls,
+      answer: result.text,
+      proposals: actions ?? [],
+      provider: traceResolved.row?.kind ?? traceConfig.provider ?? null,
+      model: traceConfig.model ?? traceResolved.row?.model ?? null,
+      latencyMs: Date.now() - traceStarted,
+    });
+    res.json({ ...result, ...(actions ? { actions } : {}), chatId, messageId, ...(traceId ? { traceId } : {}) });
   } catch (err) {
     if (!(err instanceof AiUnavailableError)) throw err;
     lg.error({ detail: err.detail }, 'ИИ-шлюз не ответил на запрос панели');
     res.status(err.status).json({ error: err.message });
   }
+}));
+
+
+aiRouter.get('/ai/traces/settings', onlyAdmins, wrap(async (_req, res) => {
+  res.json({ enabled: await tracesEnabled() });
+}));
+
+aiRouter.put('/ai/traces/settings', onlyAdmins, wrap(async (req, res) => {
+  const enabled = (req.body as { enabled?: unknown } | undefined)?.enabled === true;
+  await setTracesEnabled(enabled);
+  res.json({ enabled });
+}));
+
+aiRouter.get('/ai/traces/:id', wrap(async (req, res) => {
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Трасса не найдена') });
+  const viewer = viewerOf(req);
+  const admin = viewer.role === 'owner' || (viewer.role === 'admin' && !hasPermissionRole());
+  const row = await getOwnTrace(id, viewer.userId, admin);
+  if (!row) return res.status(404).json({ error: t('Трасса не найдена') });
+  res.json(row);
+}));
+
+aiRouter.post('/ai/messages/:id/feedback', wrap(async (req, res) => {
+  const messageId = positiveId(req.params.id);
+  if (messageId == null) return res.status(404).json({ error: t('Сообщение не найдено') });
+  const rating = (req.body as { rating?: unknown } | undefined)?.rating;
+  if (rating !== 'up' && rating !== 'down') return res.status(400).json({ error: t('Нужна оценка up или down') });
+  const reasonRaw = (req.body as { reason?: unknown } | undefined)?.reason;
+  const reason = typeof reasonRaw === 'string' ? reasonRaw.slice(0, 500) : null;
+  const ok = await rateTrace(messageId, viewerOf(req).userId, rating, reason);
+  if (!ok) return res.status(404).json({ error: t('Трасса не найдена') });
+  res.json({ ok: true });
+}));
+
+aiRouter.delete('/ai/traces', wrap(async (req, res) => {
+  const deleted = await deleteOwnTraces(viewerOf(req).userId);
+  await purgeExpiredTraces();
+  res.json({ ok: true, deleted });
+}));
+
+
+aiRouter.get('/ai/export/settings', onlyAdmins, wrap(async (_req, res) => {
+  res.json({ enabled: await exportOptIn() });
+}));
+
+aiRouter.put('/ai/export/settings', onlyAdmins, wrap(async (req, res) => {
+  const enabled = (req.body as { enabled?: unknown } | undefined)?.enabled === true;
+  await setExportOptIn(enabled);
+  res.json({ enabled });
+}));
+
+aiRouter.get('/ai/export/anonymized', onlyAdmins, wrap(async (_req, res) => {
+  const out = await buildAnonymizedExport();
+  res.setHeader('content-type', 'application/x-ndjson; charset=utf-8');
+  res.json(out);
 }));
 
 // --- разговоры: список, чтение, переименование, удаление (только свои) ---
@@ -803,20 +1129,26 @@ aiRouter.get('/ai/chats', wrap(async (req, res) => {
 }));
 
 aiRouter.get('/ai/chats/:id', wrap(async (req, res) => {
-  const chat = await getChat(Number(req.params.id), viewerOf(req).userId);
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Разговор не найден') });
+  const chat = await getChat(id, viewerOf(req).userId);
   if (!chat) return res.status(404).json({ error: t('Разговор не найден') });
   res.json(chat);
 }));
 
 aiRouter.patch('/ai/chats/:id', wrap(async (req, res) => {
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Разговор не найден') });
   const title = readString(req.body, 'title');
   if (!title) return res.status(400).json({ error: t('Нужен заголовок') });
-  await renameChat(Number(req.params.id), viewerOf(req).userId, title);
+  await renameChat(id, viewerOf(req).userId, title);
   res.json({ ok: true });
 }));
 
 aiRouter.delete('/ai/chats/:id', wrap(async (req, res) => {
-  await deleteChat(Number(req.params.id), viewerOf(req).userId);
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Разговор не найден') });
+  await deleteChat(id, viewerOf(req).userId);
   res.json({ ok: true });
 }));
 
@@ -829,20 +1161,52 @@ aiRouter.delete('/ai/chats/:id', wrap(async (req, res) => {
  */
 aiRouter.post('/ai/act', wrap(async (req, res) => {
   const body = req.body as Record<string, unknown> | undefined;
-  const tool = readString(body, 'tool');
-  if (!tool) return res.status(400).json({ error: t('Нужно имя действия (tool)') });
-  if (!findChatTool(tool)) return res.status(400).json({ error: t('Такое действие недоступно: {tool}', { tool }) });
-  if (tool === 'create_record' && body?.version !== ACTION_VERSION) {
-    return res.status(400).json({ error: t('Это предложение создано старой версией ассистента. Повторите запрос и проверьте исполнителя и срок перед созданием.') });
+  const proposalId = readPositiveInt(body, 'proposalId');
+  if (proposalId === undefined) {
+    return res.status(400).json({ error: t('Нужен номер предложения (proposalId). Инструмент и аргументы из запроса не принимаются.') });
+  }
+  const decision = body?.decision === 'reject' ? 'reject' : 'confirm';
+  const viewer: Viewer = viewerOf(req);
+
+  const claim = await claimProposal(proposalId, viewer.userId, decision === 'reject' ? 'rejected' : 'confirmed');
+  if (claim.kind === 'missing') return res.status(404).json({ error: t('Предложение не найдено') });
+  if (claim.kind === 'expired') return res.status(410).json({ error: t('Срок предложения истёк. Повторите запрос ассистенту.') });
+  if (claim.kind === 'conflict') {
+    return res.status(409).json({ error: t('Это предложение уже обработано'), status: claim.status });
   }
 
-  const rawArgs = body?.args;
-  const args = rawArgs && typeof rawArgs === 'object' && !Array.isArray(rawArgs)
-    ? rawArgs as Record<string, unknown>
-    : {};
-  const viewer: Viewer = viewerOf(req);
-  const result = await runChatTool(tool, args, viewer);
-  res.json({ ok: true, result: result ?? null });
+  const proposal = claim.proposal;
+  if (decision === 'reject') {
+    await logAssistantDecision({
+      viewer,
+      tool: proposal.tool,
+      args: proposal.args,
+      audit: { aiAgentId: proposal.aiAgentId, provider: proposal.provider, model: proposal.model, proposalId: proposal.id, decision: 'rejected' },
+    });
+    return res.json({ ok: true, rejected: true, proposalId: proposal.id });
+  }
+
+  if (!findChatTool(proposal.tool)) {
+    await markProposalFailed(proposal.id, viewer.userId);
+    return res.status(400).json({ error: t('Такое действие недоступно: {tool}', { tool: proposal.tool }) });
+  }
+
+  try {
+    // Инструмент и аргументы — только из сохранённого предложения. Права и
+    // состояние записи проверяет сам обработчик под текущим пользователем.
+    const result = await invokeAssistantTool(proposal.tool, proposal.args, viewer, { aiAgentId: proposal.aiAgentId, provider: proposal.provider, model: proposal.model, proposalId: proposal.id, decision: 'confirmed' });
+    if (proposal.chatId != null && proposal.messageId != null && proposal.actionIndex != null) {
+      try {
+        await markActionExecuted(proposal.chatId, proposal.messageId, proposal.actionIndex, viewer.userId);
+      } catch (err) {
+        lg.warn({ err, proposalId: proposal.id }, 'Не удалось сохранить отметку выполнения действия');
+      }
+    }
+    res.json({ ok: true, result: result ?? null, proposalId: proposal.id });
+  } catch (err) {
+    await markProposalFailed(proposal.id, viewer.userId);
+    throw err;
+  }
 }));
 
 // --- изменения (owner/admin) ---
@@ -866,6 +1230,8 @@ aiRouter.post('/ai/agents', onlyAdmins, wrap(async (req, res) => {
 }));
 
 aiRouter.patch('/ai/agents/:id', onlyAdmins, wrap(async (req, res) => {
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Агент не найден') });
   const body = req.body as Record<string, unknown> | undefined;
   const patch: AgentPatch = {};
   if (body && 'name' in body) {
@@ -886,24 +1252,30 @@ aiRouter.patch('/ai/agents/:id', onlyAdmins, wrap(async (req, res) => {
     if (b === null) return res.status(400).json({ error: t('toolsEnabled должно быть булевым') });
     patch.toolsEnabled = b;
   }
-  const updated = await updateAgent(Number(req.params.id), patch);
+  const updated = await updateAgent(id, patch);
   if (!updated) return res.status(404).json({ error: t('Агент не найден') });
   res.json(updated);
 }));
 
 aiRouter.delete('/ai/agents/:id', onlyAdmins, wrap(async (req, res) => {
-  await deleteAgent(Number(req.params.id));
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Агент не найден') });
+  await deleteAgent(id);
   res.json({ ok: true });
 }));
 
 aiRouter.post('/ai/agents/:id/sources', onlyAdmins, wrap(async (req, res) => {
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Агент не найден') });
   const title = readString(req.body, 'title');
   if (!title) return res.status(400).json({ error: t('Нужен заголовок источника') });
   const content = readString(req.body, 'content');
-  res.status(201).json(await addSource(Number(req.params.id), { title, content }));
+  res.status(201).json(await addSource(id, { title, content }));
 }));
 
 aiRouter.delete('/ai/sources/:id', onlyAdmins, wrap(async (req, res) => {
-  await deleteSource(Number(req.params.id));
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Источник не найден') });
+  await deleteSource(id);
   res.json({ ok: true });
 }));

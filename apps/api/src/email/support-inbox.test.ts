@@ -1,5 +1,8 @@
-import { describe, expect, it } from 'vitest';
-import { isAutomatedMail, isNotTicketCategory, referencedMessageIds, supportReplySubject } from './support-inbox.js';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  isAutomatedMail, isBlockedSpamSender, isNotTicketCategory, referencedMessageIds, senderHistory, supportReplySubject,
+} from './support-inbox.js';
+import { senderKey } from './sender-key.js';
 
 describe('isAutomatedMail — письма, из которых обращение не заводится', () => {
   const headers = (entries: Record<string, string>) => new Map(Object.entries(entries));
@@ -62,5 +65,45 @@ describe('supportReplySubject — тема ответа из карточки', 
     expect(supportReplySubject('Re: Не печатает касса [#60620]', 60620)).toBe('Re: Не печатает касса [#60620]');
     expect(supportReplySubject('RE: Fwd: вопрос', 7)).toBe('RE: Fwd: вопрос [#7]');
     expect(supportReplySubject(null, 7)).toBe('Обращение [#7]');
+  });
+});
+
+describe('senderHistory и isBlockedSpamSender — защита блокировки спам-отправителя (#568, #470)', () => {
+  it('игнорирует черновики (folder=drafts, sent_at IS NULL) и автоответы (auto_submitted=TRUE) при вычислении wrote (#568)', async () => {
+    const query = vi.fn(async () => ({ rows: [{ wrote: false, client: false, spam: true }] }));
+    const key = senderKey('spammer@gmail.com')!;
+    const history = await senderHistory({ query } as never, 7, key);
+
+    expect(history).toEqual({ wrote: false, client: false, spam: true });
+    expect(query).toHaveBeenCalledTimes(1);
+    const [sql, params] = query.mock.calls[0] as unknown as [string, unknown[]];
+    expect(params).toEqual([7, 'spammer@gmail.com']);
+    // wrote должен учитывать только реально отправленные не-автоматические письма
+    expect(sql).toContain("(m.folder = 'sent' OR m.sent_at IS NOT NULL)");
+    expect(sql).toContain('AND NOT m.auto_submitted');
+    // spam/client должны учитывать и обращения, заведённые через входящий вебхук (#470)
+    expect(sql).toContain('FROM records r');
+    expect(sql).toContain('JOIN records c ON c.id = r.contact_id');
+    expect(sql).toContain('ORDER BY a.id ASC');
+    expect(sql).toContain("init_a.payload->>'source' IS DISTINCT FROM 'subject_tag'");
+    expect(sql).toContain('JOIN record_actions a ON a.record_id = r.id');
+    expect(sql).toContain("a.payload->'from'->>'email'");
+    // В ветке client нельзя матчить произвольные дописанные record_actions (только контакт или инициирующее действие).
+    const clientClause = sql.slice(sql.indexOf('AS wrote,'), sql.indexOf('AS client,'));
+    expect(clientClause).toContain('JOIN records c ON c.id = r.contact_id');
+    expect(clientClause).toContain('JOIN LATERAL');
+    expect(clientClause).toContain("init_a.payload->>'source' IS DISTINCT FROM 'subject_tag'");
+    expect(clientClause).not.toContain('JOIN record_actions a ON a.record_id = r.id');
+  });
+
+  it('isBlockedSpamSender блокирует спам-отправителя без реальной переписки и живых обращений', async () => {
+    const spamOnlyDb = { query: vi.fn(async () => ({ rows: [{ wrote: false, client: false, spam: true }] })) };
+    expect(await isBlockedSpamSender(spamOnlyDb as never, 7, 'spammer@gmail.com')).toBe(true);
+
+    const wroteDb = { query: vi.fn(async () => ({ rows: [{ wrote: true, client: false, spam: true }] })) };
+    expect(await isBlockedSpamSender(wroteDb as never, 7, 'spammer@gmail.com')).toBe(false);
+
+    const liveClientDb = { query: vi.fn(async () => ({ rows: [{ wrote: false, client: true, spam: true }] })) };
+    expect(await isBlockedSpamSender(liveClientDb as never, 7, 'colleague@clinic.ru')).toBe(false);
   });
 });

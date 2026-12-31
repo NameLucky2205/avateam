@@ -49,6 +49,7 @@ async function collectionCaseInPermissionContext(recordId: number, viewer: Viewe
         collection: { stage: state?.stage ?? 'none', revision: state?.revision ?? 0, taskId: state?.task_id ?? null, reason: state?.reason ?? null, writtenOffAmount: Number(state?.writeoff_amount ?? 0) } };
     }),
     recipient: typeof detail.party?.fields.email === 'string' ? detail.party.fields.email : '',
+    canEdit: detail.capabilities?.canEdit === true,
     mayWriteOff: viewer.role === 'owner' || (viewer.role === 'admin' && !hasPermissionRole()) };
 }
 
@@ -122,7 +123,18 @@ async function advanceCollectionInPermissionContext(recordId: number, invoiceId:
     if (input.action === 'writeoff') await assertWriteoffUnchanged(db, acc, recordId, invoice, viewer);
     await db.query('INSERT INTO crm_collections(account_id,invoice_id,record_id) VALUES($1,$2,$3) ON CONFLICT DO NOTHING', [acc, invoiceId, collectionRecordId]);
     const state = (await db.query('SELECT * FROM crm_collections WHERE account_id=$1 AND invoice_id=$2 FOR UPDATE', [acc, invoiceId])).rows[0];
-    if (Number(state.revision) !== input.revision || Number(state.record_id) !== collectionRecordId) fail('Этап уже изменён — обновите карточку', 409);
+    if (Number(state.revision) !== input.revision) fail('Этап уже изменён — обновите карточку', 409);
+    if (Number(state.record_id) !== collectionRecordId) {
+      // Если счёт уже привязан к целевой карточке (напр. после прежней перепривязки
+      // договора 1С до #554), выравниваем crm_collections.record_id вместо вечной 409.
+      const currentInvoice = (await db.query(
+        `SELECT record_id FROM document_workflow_external_documents WHERE account_id=$1 AND id=$2 AND kind='invoice'`,
+        [acc, invoiceId],
+      )).rows[0];
+      if (!currentInvoice || currentInvoice.record_id == null || Number(currentInvoice.record_id) !== collectionRecordId) {
+        fail('Этап уже изменён — обновите карточку', 409);
+      }
+    }
     let stage: CollectionStage; let taskId: number | null = null;
     if (input.action === 'restore') {
       if (state.stage !== 'written_off') fail('Этот счёт не списан', 409);
@@ -141,11 +153,11 @@ async function advanceCollectionInPermissionContext(recordId: number, invoiceId:
       await notifyMany(acc, [input.assigneeId!], 'assigned', title, taskId, db);
     }
     // Списание временно скрывает предыдущую задачу. При отмене та же связь снова доступна.
-    await db.query(`UPDATE crm_collections SET stage=$3,revision=revision+1,task_id=CASE WHEN $5 OR $7 THEN task_id ELSE $4 END,
+    await db.query(`UPDATE crm_collections SET record_id=$10,stage=$3,revision=revision+1,task_id=CASE WHEN $5 OR $7 THEN task_id ELSE $4 END,
       writeoff_previous_stage=CASE WHEN $5 THEN stage ELSE writeoff_previous_stage END,
       writeoff_amount=CASE WHEN $5 THEN $6::numeric WHEN $7 THEN 0 ELSE writeoff_amount END,
       reason=$8,updated_by=$9,updated_at=now() WHERE account_id=$1 AND invoice_id=$2`,
-      [acc,invoiceId,stage,taskId,input.action==='writeoff',invoice.remaining,input.action==='restore',input.reason?.trim() ?? null,viewer.userId]);
+      [acc,invoiceId,stage,taskId,input.action==='writeoff',invoice.remaining,input.action==='restore',input.reason?.trim() ?? null,viewer.userId,collectionRecordId]);
     await db.query("INSERT INTO record_actions(record_id,author_id,type,text) VALUES($1,$2,'system',$3)", [recordId,viewer.userId,
       `${input.action === 'restore' ? 'Отменено списание ERP' : collectionStageNames[stage]} по счёту № ${invoice.number}${input.action==='writeoff' ? `: ${invoice.remaining} ${invoice.currency}. Данные 1С не изменены.` : ''}${taskId ? ` · задача #${taskId}` : ''}${input.reason ? ` · ${input.reason.trim()}` : ''}`]);
   });

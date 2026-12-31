@@ -94,6 +94,7 @@ describe('Dev intake/triage integration (#354, #157)', () => {
         await pool.query('DELETE FROM boards WHERE account_id = 1 AND id = ANY($1::bigint[])', [createdBoardIds]);
       }
       if (createdUserIds.length > 0) {
+        await pool.query('UPDATE domain_events SET actor_id = NULL WHERE actor_id = ANY($1::bigint[])', [createdUserIds]);
         await pool.query('DELETE FROM users WHERE account_id = 1 AND id = ANY($1::bigint[])', [createdUserIds]);
       }
     });
@@ -519,6 +520,82 @@ describe('Dev intake/triage integration (#354, #157)', () => {
         [targetId],
       )).rows.map((r) => r.text);
       expect(targetComments.some((t) => t.includes(`#${sourceId}`) && t.includes(sourceIssueUrl))).toBe(true);
+    });
+  }, SLOW.timeout);
+
+  it('merge-duplicate (#732): запрещает склейку в чужое обращение до любых изменений и не добавляет участника в исполнители', async () => {
+    await runWithAccount(1, async () => {
+      const viewerA: Viewer = { userId: dutyUserA, role: 'member', isStaff: true };
+      const viewerB: Viewer = { userId: dutyUserB, role: 'member', isStaff: true };
+
+      // Целевое обращение T ведёт сотрудник B (dutyUserB).
+      const targetTicket = await createRecord(
+        {
+          objectTypeKey: 'ticket',
+          title: `Обращение клиента B ${tag}`,
+          projectId,
+          data: {},
+          assigneeIds: [dutyUserB],
+        },
+        ownerViewer.userId,
+      );
+      const targetId = Number(targetTicket.id);
+      createdRecordIds.push(targetId);
+
+      // Источник S — задача, которую ведёт сотрудник A (dutyUserA), с вложением.
+      const sourceId = await makeTask(`Дубль от сотрудника A ${tag}`);
+      await pool.query(
+        `INSERT INTO record_assignees (record_id, user_id, role) VALUES ($1, $2, 'assignee')
+         ON CONFLICT DO NOTHING`,
+        [sourceId, dutyUserA],
+      );
+      const attRes = await pool.query<{ id: number }>(
+        `INSERT INTO record_attachments (account_id, record_id, filename, mime_type, size_bytes)
+         VALUES (1, $1, 'a-attachment.txt', 'text/plain', 64)
+         RETURNING id`,
+        [sourceId],
+      );
+      const attId = Number(attRes.rows[0]!.id);
+
+      // A не имеет права склеить S в чужое обращение T (403 до любых изменений).
+      await expect(
+        mergeDuplicateIntakeRecord(sourceId, { targetRecordId: targetId, reason: 'Попытка склейки' }, viewerA),
+      ).rejects.toMatchObject({ status: 403, message: expect.stringMatching(/Обращение ведёт/i) });
+
+      // Никаких побочных эффектов: A НЕ стал исполнителем T, вложение осталось на S, связь не создана, S не закрыта.
+      const targetAssignees = (await pool.query<{ user_id: number }>(
+        `SELECT user_id FROM record_assignees WHERE record_id = $1 AND role = 'assignee'`,
+        [targetId],
+      )).rows.map((r) => Number(r.user_id));
+      expect(targetAssignees).toEqual([dutyUserB]);
+
+      const attOwner = (await pool.query<{ record_id: number }>(
+        'SELECT record_id FROM record_attachments WHERE id = $1',
+        [attId],
+      )).rows[0]!;
+      expect(Number(attOwner.record_id)).toBe(sourceId);
+
+      const dupLinks = (await pool.query(
+        `SELECT 1 FROM record_links WHERE from_id = $1 AND to_id = $2`,
+        [sourceId, targetId],
+      )).rows;
+      expect(dupLinks).toHaveLength(0);
+
+      const sourceStatus = (await pool.query<{ key: string }>(
+        `SELECT s.key FROM records r LEFT JOIN statuses s ON s.id = r.status_id WHERE r.id = $1`,
+        [sourceId],
+      )).rows[0]!.key;
+      expect(sourceStatus).toBe('new');
+
+      // Сам исполнитель целевого обращения B (если также ведёт S) склеить может.
+      await pool.query(
+        `INSERT INTO record_assignees (record_id, user_id, role) VALUES ($1, $2, 'assignee')
+         ON CONFLICT DO NOTHING`,
+        [sourceId, dutyUserB],
+      );
+      const mergedByB = await mergeDuplicateIntakeRecord(sourceId, { targetRecordId: targetId }, viewerB);
+      expect(mergedByB.ok).toBe(true);
+      expect(mergedByB.transferredAttachments).toBe(1);
     });
   }, SLOW.timeout);
 });

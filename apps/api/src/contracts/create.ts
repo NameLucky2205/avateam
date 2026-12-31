@@ -15,7 +15,7 @@
 
 import { z } from 'zod';
 import {
-  accessPersonsText, CONTRACT_KINDS, CONTRACT_KIND_KEYS, CONTRACT_STUB_WARNING, PARTY_STATE_LABELS, isValidInn, partyStatePolicy, requisiteError,
+  accessPersonsText, CONTRACT_KINDS, CONTRACT_KIND_KEYS, CONTRACT_STUB_WARNING, PARTY_STATE_LABELS, isValidInn, partyStatePolicy, requisiteError, t,
   type ContractCreateResult, type ContractFormInfo, type ContractKindKey, type ContractPartyLookup, type PartyStateCode,
 } from '@avateam/shared';
 import { pool } from '../db.js';
@@ -29,7 +29,7 @@ import { dadataConfigured } from '../integrations/dadata.js';
 import { mergePartyFields, partyFields } from '../integrations/party-data.js';
 import { generateEdition, previewEdition } from '../document-workflows/templates/editions.js';
 import { dateInZone } from '../document-workflows/templates/ru-format.js';
-import { ensureContractTemplate, readContractTemplate } from './builtin-templates.js';
+import { assertContractTemplateReady, ensureContractTemplate } from './builtin-templates.js';
 import { lookupBank, lookupParties, type FoundParty } from './party.js';
 import { previewContractNumber } from './register.js';
 
@@ -81,6 +81,11 @@ type Rec = { id: number; title: string; objectTypeKey: string; data: Record<stri
 
 const str = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
+function validCardKpp(data: Record<string, unknown> | undefined): string | undefined {
+  const cardKpp = str(data?.kpp);
+  return cardKpp && !requisiteError('kpp', cardKpp) ? cardKpp : undefined;
+}
+
 /** Создавать типовой договор вправе сотрудник с правом создания договоров. */
 export async function mayCreateContract(viewer: Viewer): Promise<boolean> {
   return viewer.isStaff !== false && await can('contract', viewer.role, 'create');
@@ -97,11 +102,34 @@ function dadataDown(error: unknown): string | null {
     ? (error as Error).message : null;
 }
 
-/** Организации по ИНН для формы; отказ DaData — понятный 409, а не «Внутренняя ошибка». */
-export async function partyLookup(inn: string, kpp: string | undefined, viewer: Viewer): Promise<ContractPartyLookup[]> {
+export type ContractPartyLookupWithCard = ContractPartyLookup & {
+  /** Подписант, уже сохранённый в карточке контрагента (при открытии формы из карточки, #551). */
+  savedSigner?: string | null;
+};
+
+/** Организации по ИНН для формы; с counterpartyId берёт КПП и подписанта карточки (#551). */
+export async function partyLookup(
+  inn: string,
+  kpp: string | undefined,
+  viewer: Viewer,
+  counterpartyId?: number,
+): Promise<ContractPartyLookupWithCard[]> {
   await requireCreator(viewer);
+  let resolvedKpp = kpp?.trim() || undefined;
+  let savedSigner: string | null | undefined;
+  if (counterpartyId) {
+    const card = await getRecord(counterpartyId, viewer) as Rec | null;
+    if (card && card.objectTypeKey === 'counterparty') {
+      const cardInn = str(card.data.inn);
+      if (!cardInn || cardInn === inn) {
+        if (!resolvedKpp) resolvedKpp = validCardKpp(card.data);
+        savedSigner = str(card.data.signer) || null;
+      }
+    }
+  }
   try {
-    return (await lookupParties(inn, kpp)).map((found) => found.party);
+    const found = (await lookupParties(inn, resolvedKpp)).map((item) => item.party);
+    return savedSigner !== undefined ? found.map((item) => ({ ...item, savedSigner })) : found;
   } catch (error) {
     const down = dadataDown(error);
     if (down) contractError(`${down}. Проверить организацию по ЕГРЮЛ сейчас нельзя.`, 409, 'dadata_unavailable');
@@ -152,7 +180,7 @@ async function resolveCard(input: ContractCreateInput, viewer: Viewer): Promise<
     }
     const inn = cardInn || input.inn;
     if (!inn || !isValidInn(inn)) contractError('В карточке контрагента нет ИНН — укажите ИНН, чтобы проверить организацию по ЕГРЮЛ', 422);
-    return { card, inn, kpp: input.kpp ?? (str(card.data.kpp) || undefined) };
+    return { card, inn, kpp: input.kpp ?? validCardKpp(card.data) };
   }
   const inn = input.inn!;
   const ids = await cardsByInn(inn, input.kpp);
@@ -163,7 +191,7 @@ async function resolveCard(input: ContractCreateInput, viewer: Viewer): Promise<
   if (!ids.length) return { card: null, inn, kpp: input.kpp };
   const card = await getRecord(ids[0]!, viewer) as Rec | null;
   if (!card) contractError(`Карточка контрагента с ИНН ${inn} уже есть, но вам недоступна — обратитесь к администратору`, 403);
-  return { card, inn, kpp: input.kpp ?? (str(card.data.kpp) || undefined) };
+  return { card, inn, kpp: input.kpp ?? validCardKpp(card.data) };
 }
 
 interface Verified { found: FoundParty | null; state: PartyStateCode | null; warnings: string[] }
@@ -196,7 +224,7 @@ async function verify(party: Party, input: ContractCreateInput): Promise<Verifie
   return { found: one, state: one.party.state, warnings: policy.message ? [policy.message] : [] };
 }
 
-interface BankFields { bank_bik?: string; bank_name?: string; bank_corr?: string; bank_account?: string }
+export interface BankFields { bank_bik?: string; bank_name?: string; bank_corr?: string; bank_account?: string }
 
 /** Банк по БИК. Справочник недоступен — БИК и счёт всё равно сохраняем, название банка человек впишет в карточке. */
 async function bankFields(input: ContractCreateInput, warnings: string[]): Promise<BankFields> {
@@ -209,6 +237,7 @@ async function bankFields(input: ContractCreateInput, warnings: string[]): Promi
     if (!bank) contractError(`Банк с БИК ${input.bankBik} не найден в справочнике Банка России — проверьте цифры`, 422, 'bank_not_found');
     fields.bank_name = bank.name;
     if (bank.correspondentAccount) fields.bank_corr = bank.correspondentAccount;
+    else warnings.push(t('У банка «{v0}» в справочнике не указан корр. счёт — проверьте реквизиты контрагента.', { v0: bank.name }));
     if (!bank.active) warnings.push(`Банк «${bank.name}» значится недействующим — проверьте реквизиты контрагента.`);
   } catch (error) {
     if (!dadataDown(error)) throw error;
@@ -221,9 +250,16 @@ async function bankFields(input: ContractCreateInput, warnings: string[]): Promi
  * Что записать в карточку контрагента. Реестр заполняет только пустое
  * (mergePartyFields): набранное руками не затирается. Статус в ЕГРЮЛ
  * обновляется всегда — он и есть результат проверки. Введённое в форме сейчас
- * (подписант, банк) главнее того, что лежало в карточке.
+ * (подписант, банк) главнее того, что лежало в карточке. При смене БИК
+ * прежние название банка и корр. счёт очищаются, если не получены для нового
+ * банка (#552).
  */
-function partyPatch(existing: Record<string, unknown>, verified: Verified, bank: BankFields, signer: string | undefined): Record<string, unknown> {
+export function partyPatch(
+  existing: Record<string, unknown>,
+  verified: Verified,
+  bank: BankFields,
+  signer: string | undefined,
+): Record<string, unknown> {
   const patch: Record<string, unknown> = {};
   if (verified.found) {
     const registry = partyFields(verified.found.raw);
@@ -235,8 +271,13 @@ function partyPatch(existing: Record<string, unknown>, verified: Verified, bank:
     if (ceoPost && !str(existing.ceo_post)) patch.ceo_post = ceoPost;
     if (signerSuggestion && !str(existing.signer)) patch.signer = signerSuggestion;
   }
-  if (signer) patch.signer = signer;
+  if (signer && str(existing.signer) !== signer) patch.signer = signer;
+  const bikChanged = Boolean(bank.bank_bik && str(existing.bank_bik) !== bank.bank_bik);
   for (const [key, value] of Object.entries(bank)) if (value && str(existing[key]) !== value) patch[key] = value;
+  if (bikChanged) {
+    if (!bank.bank_name && str(existing.bank_name)) patch.bank_name = '';
+    if (!bank.bank_corr && str(existing.bank_corr)) patch.bank_corr = '';
+  }
   return patch;
 }
 
@@ -297,8 +338,9 @@ export async function createContract(raw: unknown, viewer: Viewer): Promise<Cont
   const docDate = input.docDate ?? dateInZone(new Date(), await accountTimezone());
   if (input.validUntil && input.validUntil < docDate) contractError('Срок действия раньше даты договора — проверьте даты', 400);
   const def = CONTRACT_KINDS[input.kind];
-  // Файл шаблона на месте? Узнаём до первой записи — иначе останется договор, который нечем сформировать.
-  await readContractTemplate(input.kind);
+  // Файл шаблона на месте и шаблон не выключен? Узнаём до первой записи (#553) —
+  // иначе останутся лишний контрагент и карточка договора без документа.
+  await assertContractTemplateReady(input.kind);
   await requireDeal(input.dealId, viewer);
   const party = await resolveCard(input, viewer);
   const verified = await verify(party, input);
@@ -310,6 +352,8 @@ export async function createContract(raw: unknown, viewer: Viewer): Promise<Cont
       + 'последнее из реестра по этому контрагенту. Проверьте, что это то соглашение.');
   }
   const bank = await bankFields(input, warnings);
+  // Подготавливаем и повторно проверяем активность шаблона ДО создания карточек (#553).
+  const template = await ensureContractTemplate(input.kind, viewer.userId);
   const counterparty = await saveParty(party, verified, bank, input, viewer);
   const contractInput: CreationRecord = { objectTypeKey: 'contract', title: `${def.titlePrefix} — ${counterparty.title}`,
     counterpartyId: counterparty.id, data: { kind: def.kindValue, ...(input.validUntil ? { end: input.validUntil, auto_lifecycle: true } : {}),
@@ -320,7 +364,6 @@ export async function createContract(raw: unknown, viewer: Viewer): Promise<Cont
   if (dealId) contractInput[finishRecordCreation] = (db, id) => linkCreatedContract(db, dealId, id, viewer);
   const contract = await createRecord(contractInput, viewer.userId) as Rec;
 
-  const template = await ensureContractTemplate(input.kind, viewer.userId);
   const edition = { templateId: template.id, docDate, contactId: null };
   const preview = await previewEdition(contract.id, viewer, edition);
   let document: ContractCreateResult['document'] = null;

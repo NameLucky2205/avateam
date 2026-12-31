@@ -4,6 +4,7 @@
 import { computed, reactive, ref, watch } from 'vue';
 import { api, type WikiPageMeta } from '../api';
 import type {
+  KbAckRequestMode,
   KbFeedbackStatsResult,
   KbOnboardingPackItem,
   KbPageAckSummary,
@@ -25,11 +26,13 @@ import {
 } from '@/components/icons';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { confirmAction } from '@/lib/action-help';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Progress } from '@/components/ui/progress';
+import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
 import { Textarea } from '@/components/ui/textarea';
 import { Toolbar, ToolbarGroup } from '@/components/ui/toolbar';
 import { toast } from '@/components/ui/sonner';
@@ -47,7 +50,7 @@ const props = defineProps<{
 }>();
 
 const emit = defineEmits<{
-  (e: 'open-page', pageId: number): void;
+  (e: 'open-page', pageId: number, space: KbSpace): void;
 }>();
 
 const ack = ref<KbPageAckSummary | null>(null);
@@ -64,6 +67,7 @@ const outdatedComment = ref('');
 const ackDialogOpen = ref(false);
 const ackSelectedUsers = ref<number[]>([]);
 const ackNote = ref('');
+const ackRequestMode = ref<KbAckRequestMode>('add');
 
 // Диалог наборов новичка
 const packsDialogOpen = ref(false);
@@ -73,6 +77,8 @@ const packsCanManage = ref(false);
 const packsRoleFilter = ref<string>('');
 const packFormOpen = ref(false);
 const editingPackId = ref<number | null>(null);
+const editingPackInitialPageIds = ref<number[]>([]);
+const editingPackExtraPages = ref<Array<{ id: number; title: string }>>([]);
 const packDraft = reactive<{ roleKey: string; title: string; pageIds: number[] }>({
   roleKey: '',
   title: '',
@@ -112,23 +118,62 @@ async function loadEngagement(): Promise<void> {
 watch(
   () => props.pageId,
   () => {
+    ack.value = null;
+    feedback.value = null;
+    error.value = '';
     outdatedOpen.value = false;
     outdatedComment.value = '';
+    ackDialogOpen.value = false;
+    ackSelectedUsers.value = [];
+    ackNote.value = '';
+    ackRequestMode.value = 'add';
+    packsDialogOpen.value = false;
+    packFormOpen.value = false;
+    editingPackInitialPageIds.value = [];
+    editingPackExtraPages.value = [];
+    statsDialogOpen.value = false;
     void loadEngagement();
   },
   { immediate: true },
 );
 
 const latestAck = computed(() => ack.value?.latestRequest ?? null);
+const ackHistory = computed(() => ack.value?.history ?? []);
+const myPendingRequestId = computed(() => ack.value?.myPendingRequestId ?? latestAck.value?.id);
+const myPendingRevision = computed(() => ack.value?.myPendingRevision ?? latestAck.value?.revisionVersion ?? 1);
+const myPendingNote = computed(() => {
+  if (ack.value?.myPendingNote !== undefined) return ack.value.myPendingNote;
+  return latestAck.value?.note ?? '';
+});
+const activeReceipts = computed(() => ack.value?.activeReceipts ?? latestAck.value?.receipts ?? []);
+const ackTotalCount = computed(() => ack.value?.totalCount ?? latestAck.value?.totalCount ?? 0);
+const ackAcknowledgedCount = computed(() => ack.value?.acknowledgedCount ?? latestAck.value?.acknowledgedCount ?? 0);
+const ackPendingCount = computed(() => ack.value?.pendingCount ?? latestAck.value?.pendingCount ?? 0);
 const ackPercent = computed(() => {
-  const req = latestAck.value;
-  if (!req || req.totalCount === 0) return 0;
-  return Math.round((req.acknowledgedCount / req.totalCount) * 100);
+  if (ackTotalCount.value === 0) return 0;
+  return Math.round((ackAcknowledgedCount.value / ackTotalCount.value) * 100);
+});
+const ackRequestModeOptions = computed<ReadonlyArray<SegmentedOption<KbAckRequestMode>>>(() => {
+  const rev = latestAck.value?.revisionVersion ?? 1;
+  return [
+    { value: 'add', label: t('Добавить к ред. {v0}', { v0: rev }), testId: 'kb-ack-mode-add' },
+    { value: 'new_revision', label: t('Новая ред. {v0}', { v0: rev + 1 }), testId: 'kb-ack-mode-new-rev' },
+  ];
 });
 
-const selectablePages = computed(() =>
-  (props.pages ?? []).filter((p) => p.kind === 'page' && !p.archivedAt),
-);
+const selectablePages = computed(() => {
+  const base = (props.pages ?? [])
+    .filter((p) => p.kind === 'page' && !p.archivedAt)
+    .map((p) => ({ id: p.id, title: p.title }));
+  const seen = new Set(base.map((p) => p.id));
+  for (const extra of editingPackExtraPages.value) {
+    if (!seen.has(extra.id)) {
+      seen.add(extra.id);
+      base.push(extra);
+    }
+  }
+  return base;
+});
 
 const roleFilterOptions = computed<Array<{ value: string; label: string }>>(() => {
   const roles = [...new Set(packs.value.map((p) => p.roleKey))].sort((a, b) => a.localeCompare(b, intlLocale()));
@@ -193,7 +238,7 @@ async function confirmAcknowledge(): Promise<void> {
   if (busy.value || !api.kbEngagement?.acknowledge) return;
   busy.value = 'ack';
   try {
-    const updated = await api.kbEngagement.acknowledge(props.pageId, latestAck.value?.id);
+    const updated = await api.kbEngagement.acknowledge(props.pageId, myPendingRequestId.value);
     ack.value = updated;
     toast.success(t('Ознакомление подтверждено'));
   } catch (e) {
@@ -215,12 +260,15 @@ async function submitAckRequest(): Promise<void> {
   if (!ackSelectedUsers.value.length || busy.value || !api.kbEngagement?.requestAcknowledgements) return;
   busy.value = 'ack-req';
   try {
+    const mode: KbAckRequestMode = latestAck.value ? ackRequestMode.value : 'new_revision';
     const created = await api.kbEngagement.requestAcknowledgements(props.pageId, {
       userIds: ackSelectedUsers.value,
       note: ackNote.value.trim(),
+      mode,
     });
     ackSelectedUsers.value = [];
     ackNote.value = '';
+    ackRequestMode.value = 'add';
     toast.success(t('Запрошено ознакомление (ред. {v0})', { v0: created.revisionVersion }));
     await loadEngagement();
   } catch (e) {
@@ -247,6 +295,8 @@ async function openPacksDialog(): Promise<void> {
 
 function startNewPack(): void {
   editingPackId.value = null;
+  editingPackInitialPageIds.value = [];
+  editingPackExtraPages.value = [];
   packDraft.roleKey = '';
   packDraft.title = '';
   packDraft.pageIds = [props.pageId];
@@ -255,6 +305,8 @@ function startNewPack(): void {
 
 function startEditPack(pack: KbOnboardingPackItem): void {
   editingPackId.value = pack.id;
+  editingPackInitialPageIds.value = [...pack.pageIds];
+  editingPackExtraPages.value = pack.pages.map((p) => ({ id: p.id, title: p.title }));
   packDraft.roleKey = pack.roleKey;
   packDraft.title = pack.title;
   packDraft.pageIds = [...pack.pageIds];
@@ -274,11 +326,16 @@ async function savePack(): Promise<void> {
   busy.value = 'pack-save';
   try {
     if (editingPackId.value != null) {
-      await api.kbEngagement.updateOnboardingPack(editingPackId.value, {
+      const pageIdsChanged = packDraft.pageIds.length !== editingPackInitialPageIds.value.length
+        || packDraft.pageIds.some((id, idx) => id !== editingPackInitialPageIds.value[idx]);
+      const patch: { roleKey: string; title: string; pageIds?: number[] } = {
         roleKey: packDraft.roleKey.trim(),
         title: packDraft.title.trim(),
-        pageIds: packDraft.pageIds,
-      });
+      };
+      if (pageIdsChanged) {
+        patch.pageIds = packDraft.pageIds;
+      }
+      await api.kbEngagement.updateOnboardingPack(editingPackId.value, patch);
       toast.success(t('Набор обновлён'));
     } else {
       await api.kbEngagement.createOnboardingPack({
@@ -297,11 +354,17 @@ async function savePack(): Promise<void> {
   }
 }
 
-async function removePack(id: number): Promise<void> {
+async function removePack(pack: KbOnboardingPackItem): Promise<void> {
   if (busy.value) return;
-  busy.value = `pack-del:${id}`;
+  const ok = await confirmAction(t('Удалить набор новичка «{v0}»?', { v0: pack.title }), {
+    effect: t('Набор статей исчезнет из списка обучения новичков.'),
+    scope: t('Набор «{v0}» ({v1}). Сами статьи базы знаний не удаляются.', { v0: pack.title, v1: pack.roleKey }),
+    undo: t('Восстановления нет — набор придётся собрать заново.'),
+  }, { confirmLabel: t('Удалить'), destructive: true });
+  if (!ok) return;
+  busy.value = `pack-del:${pack.id}`;
   try {
-    await api.kbEngagement.deleteOnboardingPack(id);
+    await api.kbEngagement.deleteOnboardingPack(pack.id);
     toast.success(t('Набор удалён'));
     await openPacksDialog();
   } catch (e) {
@@ -324,10 +387,10 @@ async function openStatsDialog(): Promise<void> {
   }
 }
 
-function navigateToPage(id: number): void {
+function navigateToPage(id: number, space: KbSpace): void {
   packsDialogOpen.value = false;
   statsDialogOpen.value = false;
-  emit('open-page', id);
+  emit('open-page', id, space);
 }
 </script>
 
@@ -335,13 +398,13 @@ function navigateToPage(id: number): void {
   <div v-if="ack || feedback || error" class="shrink-0 space-y-2" data-test="kb-article-footer">
     <!-- Баннер обязательного ознакомления -->
     <Banner
-      v-if="ack?.myPending && latestAck"
+      v-if="ack?.myPending && (latestAck || ack?.myPendingRequestId != null)"
       tone="info"
-      :title="t('Требуется ознакомиться со статьёй (ред. {v0})', { v0: latestAck.revisionVersion })"
+      :title="t('Требуется ознакомиться со статьёй (ред. {v0})', { v0: myPendingRevision })"
       class="py-2 text-xs"
       data-test="kb-ack-banner"
     >
-      <p v-if="latestAck.note">{{ latestAck.note }}</p>
+      <p v-if="myPendingNote">{{ myPendingNote }}</p>
       <template #actions>
         <Button
           type="button"
@@ -429,7 +492,7 @@ function navigateToPage(id: number): void {
           @click="ackDialogOpen = true"
         >
           <UserCheck class="size-3.5" aria-hidden="true" />
-          <span v-if="latestAck && latestAck.totalCount > 0"> {{ t('Ознакомлены:') }} {{ latestAck.acknowledgedCount }} {{ t('из') }} {{ latestAck.totalCount }}
+          <span v-if="ackTotalCount > 0"> {{ t('Ознакомлены:') }} {{ ackAcknowledgedCount }} {{ t('из') }} {{ ackTotalCount }}
           </span>
           <span v-else>{{ t('Ознакомление') }}</span>
         </Button>
@@ -514,20 +577,26 @@ function navigateToPage(id: number): void {
             <div class="flex flex-wrap items-center justify-between gap-2">
               <span class="text-xs font-semibold text-foreground"> {{ t('Редакция') }} {{ latestAck.revisionVersion }} · {{ dayWithYear(latestAck.requestedAt) }}
               </span>
-              <DevTag small :tone="latestAck.pendingCount === 0 ? 'success' : 'info'">
-                {{ latestAck.acknowledgedCount }} {{ t('из') }} {{ latestAck.totalCount }}
+              <DevTag small :tone="ackPendingCount === 0 ? 'success' : 'info'" data-test="kb-ack-summary-count">
+                {{ ackAcknowledgedCount }} {{ t('из') }} {{ ackTotalCount }}
               </DevTag>
             </div>
             <p v-if="latestAck.note" class="text-xs text-muted-foreground">{{ latestAck.note }}</p>
             <Progress :model-value="ackPercent" class="h-1.5" :aria-label="t('Ознакомились {v0}%', { v0: ackPercent })" />
 
-            <ul v-if="latestAck.receipts.length" class="mt-2 max-h-48 divide-y divide-border/60 overflow-y-auto text-xs">
+            <ul v-if="activeReceipts.length" class="mt-2 max-h-48 divide-y divide-border/60 overflow-y-auto text-xs" data-test="kb-ack-receipts-list">
               <li
-                v-for="r in latestAck.receipts"
+                v-for="r in activeReceipts"
                 :key="r.userId"
                 class="flex items-center justify-between gap-2 py-1.5"
               >
-                <span class="truncate text-foreground">{{ r.userName }}</span>
+                <span class="flex min-w-0 items-center gap-1.5">
+                  <span class="truncate text-foreground">{{ r.userName }}</span>
+                  <span
+                    v-if="ackHistory.length > 0 && r.revisionVersion != null"
+                    class="shrink-0 text-muted-foreground"
+                  >({{ t('ред. {v0}', { v0: r.revisionVersion }) }})</span>
+                </span>
                 <DevTag v-if="r.acknowledgedAt" small tone="success"> {{ t('Ознакомлен ·') }} {{ dayWithYear(r.acknowledgedAt) }}
                 </DevTag>
                 <DevTag v-else small tone="warning">{{ t('Ожидает') }}</DevTag>
@@ -535,6 +604,29 @@ function navigateToPage(id: number): void {
             </ul>
           </div>
           <p v-else class="text-xs text-muted-foreground"> {{ t('Для этой статьи ознакомление ещё не запрашивали.') }} </p>
+
+          <details
+            v-if="ackHistory.length > 0"
+            class="rounded-lg border border-border/80 bg-muted/20 px-3 py-2 text-xs"
+            data-test="kb-ack-history"
+          >
+            <summary class="cursor-pointer font-medium text-muted-foreground hover:text-foreground">
+              {{ t('История запросов ({v0})', { v0: ackHistory.length }) }}
+            </summary>
+            <ul class="mt-2 space-y-2 border-t border-border/60 pt-2">
+              <li v-for="hist in ackHistory" :key="hist.id" class="space-y-1">
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <span class="font-medium text-foreground">
+                    {{ t('Редакция') }} {{ hist.revisionVersion }} · {{ dayWithYear(hist.requestedAt) }}
+                  </span>
+                  <span class="tabular-nums text-muted-foreground">
+                    {{ hist.acknowledgedCount }} {{ t('из') }} {{ hist.totalCount }}
+                  </span>
+                </div>
+                <p v-if="hist.note" class="text-muted-foreground">{{ hist.note }}</p>
+              </li>
+            </ul>
+          </details>
 
           <div v-if="!ack?.myAcknowledgedAt" class="flex items-center justify-between rounded-md bg-muted/40 px-3 py-2 text-xs">
             <span>{{ t('Вы ещё не отметили ознакомление с этой статьёй.') }}</span>
@@ -547,9 +639,22 @@ function navigateToPage(id: number): void {
             data-test="kb-ack-request-form"
             @submit.prevent="submitAckRequest"
           >
-            <p class="text-xs font-semibold text-foreground">
-              {{ latestAck ? t('Запросить повторно после правки (ред. {v0})', { v0: latestAck.revisionVersion + 1 }) : t('Запросить ознакомление') }}
-            </p>
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <p class="text-xs font-semibold text-foreground">
+                {{ latestAck && ackRequestMode === 'new_revision'
+                  ? t('Запросить повторно после правки (ред. {v0})', { v0: latestAck.revisionVersion + 1 })
+                  : t('Запросить ознакомление') }}
+              </p>
+              <SegmentedControl
+                v-if="latestAck"
+                v-model="ackRequestMode"
+                :options="ackRequestModeOptions"
+                mode="toggle"
+                size="sm"
+                :aria-label="t('Режим запроса ознакомления')"
+                data-test="kb-ack-mode-toggle"
+              />
+            </div>
             <Input
               v-model="ackNote"
               :placeholder="t('Комментарий к запросу (например, что изменилось)…')"
@@ -611,7 +716,7 @@ function navigateToPage(id: number): void {
               v-if="packsCanManage"
               type="button"
               variant="default"
-              size="xs"
+              size="sm"
               data-test="kb-pack-new-btn"
               @click="startNewPack"
             >
@@ -684,7 +789,8 @@ function navigateToPage(id: number): void {
                     size="icon-xs"
                     variant="destructive-soft"
                     :aria-label="t('Удалить набор')"
-                    @click="removePack(pack.id)"
+                    :disabled="busy === `pack-del:${pack.id}`"
+                    @click="removePack(pack)"
                   >
                     <Trash2 class="size-3.5" aria-hidden="true" />
                   </Button>
@@ -698,11 +804,11 @@ function navigateToPage(id: number): void {
                     variant="link"
                     size="xs"
                     class="h-auto min-h-6 min-w-0 justify-start gap-1.5 border-0 p-0 text-left text-xs font-normal [&_svg:not(.v5b-glass-icon)]:size-3.5"
-                    @click="navigateToPage(p.id)"
+                    @click="navigateToPage(p.id, p.space)"
                   >
                     <CheckCircle2
                       class="size-3.5 shrink-0"
-                      :class="p.acknowledgedByMe ? 'text-status-success-fg' : 'text-muted-foreground/50'"
+                      :class="p.acknowledgedByMe ? 'text-status-success-fg' : 'text-muted-foreground'"
                       aria-hidden="true"
                     />
                     <span class="truncate">{{ p.title }}</span>
@@ -739,6 +845,13 @@ function navigateToPage(id: number): void {
             <DevTag tone="success">{{ t('Отметок «Помогло»:') }} {{ stats.totals.helpful }}</DevTag>
             <DevTag tone="neutral">{{ t('Всего «Устарело»:') }} {{ stats.totals.outdated }}</DevTag>
           </div>
+          <p
+            v-if="stats.totalPages != null && stats.totalPages > stats.items.length"
+            class="text-xs text-muted-foreground"
+            data-test="kb-stats-truncated-note"
+          >
+            {{ t('Показаны первые {v0} из {v1} статей с оценками (итоги посчитаны по всем).', { v0: stats.items.length, v1: stats.totalPages }) }}
+          </p>
 
           <p v-if="!stats.items.length" class="py-3 text-xs text-muted-foreground"> {{ t('Оценок статей пока нет.') }} </p>
           <ul v-else class="divide-y divide-border/60 rounded-lg border border-border">
@@ -753,7 +866,7 @@ function navigateToPage(id: number): void {
                   variant="link"
                   size="xs"
                   class="h-auto min-h-6 max-w-full justify-start border-0 p-0 text-left text-xs font-medium"
-                  @click="navigateToPage(row.pageId)"
+                  @click="navigateToPage(row.pageId, row.space)"
                 >
                   <span class="truncate">{{ row.title }}</span>
                 </Button>

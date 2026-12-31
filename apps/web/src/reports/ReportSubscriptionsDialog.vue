@@ -8,11 +8,12 @@ import {
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from '@/components/ui/select';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
-import { Loader2, AlertTriangle, Trash2, Mail, Play, Pause } from '@/components/icons';
+import { Loader2, Trash2, Mail, Play, Pause } from '@/components/icons';
 import { intlLocale, t } from '@/i18n';
 
 // Рассылка отчёта: список подписок этого отчёта и форма новой.
@@ -90,7 +91,15 @@ async function toggle(s: ReportSubscription): Promise<void> {
 }
 
 async function remove(s: ReportSubscription): Promise<void> {
-  if (!(await confirmAction(t('Удалить рассылку на {v0}?', { v0: s.recipients.join(', ') }), {'effect': t('Автоматическая рассылка отчёта прекратится.'), 'scope': t('Выбранная подписка; уже отправленные письма останутся у получателей.'), 'undo': t('Подписку можно создать заново.')}))) return;
+  if (!(await confirmAction(
+    t('Удалить рассылку на {v0}?', { v0: s.recipients.join(', ') }),
+    {
+      effect: t('Автоматическая рассылка отчёта прекратится.'),
+      scope: t('Выбранная подписка; уже отправленные письма останутся у получателей.'),
+      undo: t('Подписку можно создать заново.'),
+    },
+    { destructive: true, confirmLabel: t('Удалить') },
+  ))) return;
   busyId.value = s.id;
   try {
     await api.deleteReportSubscription(s.id);
@@ -127,13 +136,9 @@ function when(iso: string | null): string {
           {{ report?.name || '—' }} {{ t('— письмо с таблицей уходит получателям по расписанию.') }} </DialogDescription>
       </DialogHeader>
 
-      <div
-        v-if="error"
-        class="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
-      >
-        <AlertTriangle class="mt-0.5 size-4 shrink-0" />
-        <span>{{ error }}</span>
-      </div>
+      <Banner v-if="error" tone="danger">
+        {{ error }}
+      </Banner>
 
       <div v-if="loading" class="grid place-items-center py-8 text-sm text-muted-foreground">
         <Loader2 class="mb-2 size-5 animate-spin text-primary" /> {{ t('Загружаем…') }} </div>
@@ -177,11 +182,13 @@ function when(iso: string | null): string {
               <Trash2 class="size-3.5" />
             </Button>
           </div>
-          <p class="mt-1 pl-6 text-[11px] text-muted-foreground"> {{ t('следующая') }} {{ when(s.nextRunAt) }} {{ t('· последняя') }} {{ when(s.lastRunAt) }}
+          <p class="mt-1 pl-6 text-xs text-muted-foreground">
+            {{ t('следующая') }} {{ when(s.nextRunAt) }} {{ t('· последняя') }} {{ when(s.lastRunAt) }}
           </p>
           <!-- Ошибку показываем явно: без неё рассылка молча не работает, и
                человек узнаёт об этом только по отсутствию письма. -->
-          <p v-if="s.lastError" class="mt-0.5 pl-6 text-[11px] leading-snug text-destructive"> {{ t('последняя отправка не удалась:') }} {{ s.lastError }}
+          <p v-if="s.lastError" class="mt-0.5 pl-6 text-xs leading-snug text-destructive">
+            {{ t('последняя отправка не удалась:') }} {{ s.lastError }}
           </p>
         </li>
       </ul>
@@ -215,7 +222,9 @@ function when(iso: string | null): string {
             <Loader2 v-if="creating" class="size-4 animate-spin" />
             <Mail v-else class="size-4" /> {{ t('Добавить') }} </Button>
         </div>
-        <p class="text-[11px] leading-snug text-muted-foreground"> {{ t('Первое письмо уйдёт через один период. Отчёт считается правами того, кто создал рассылку — получатели увидят те же записи, что и он.') }} </p>
+        <p class="text-xs leading-snug text-muted-foreground">
+          {{ t('Первое письмо уйдёт через один период. Отчёт считается правами того, кто создал рассылку — получатели увидят те же записи, что и он.') }}
+        </p>
       </div>
     </DialogContent>
   </Dialog>

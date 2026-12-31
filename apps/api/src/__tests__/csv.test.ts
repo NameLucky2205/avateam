@@ -33,6 +33,27 @@ describe('toCsv', () => {
       '\'=SUM(A1:A2),\'+1+1,\'@cmd,\'-2+3,"-123,45",\'\t=1'
     );
   });
+  it('нейтрализует обход formula injection через ведущие пробелы, NBSP и переносы строк (M2)', () => {
+    const row = [
+      ' =HYPERLINK("http://evil","click")',
+      '\n=cmd|\' /C calc\'!A0',
+      '\r=1+1',
+      '\u00a0+1+1',
+      ' -42',
+      '-42',
+      '  обычный текст',
+    ];
+    const [parsed] = parseCsv(toCsv([row], ';'), ';');
+    expect(parsed).toEqual([
+      '\' =HYPERLINK("http://evil","click")',
+      '\'\n=cmd|\' /C calc\'!A0',
+      '\'\r=1+1',
+      '\'\u00a0+1+1',
+      '\' -42',
+      '-42',
+      '  обычный текст',
+    ]);
+  });
 });
 
 describe('round-trip parse(stringify(x)) === x', () => {

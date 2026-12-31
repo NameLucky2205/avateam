@@ -12,7 +12,7 @@ import { copyMessageAttachments } from './compose-attachments.js';
 import { attachRecordFiles, linkSentToRecord } from './record-mail.js';
 import { logger } from '../logger.js';
 import { claimMailbox } from './mailbox-claim.js';
-import { isMailBrandKey, type MailBrandKey, t as tr } from '@avateam/shared';
+import { i18n, isMailBrandKey, type MailBrandKey, t as tr } from '@avateam/shared';
 import { recordReadScopeSql } from '../records.js';
 import type { Role } from '../auth/sessions.js';
 import { clientCorrespondenceSql, visibleContactJoinSql, visibleContactOrgJoinSql, contactReaderOf, type ContactReader } from './contact-visibility.js';
@@ -101,6 +101,7 @@ export interface MailMessageDetail extends MailMessage {
   bodyText: string;
   bodyHtml: string | null;
   cc: MailAddress[];
+  bcc: MailAddress[];
   attachments: MailAttachment[];
   threadId: string | null;
   /** Фирменное оформление письма; null — без него. */
@@ -244,14 +245,14 @@ const FOLDER_ORDER: readonly MailFolderKey[] = [
 ];
 
 const FOLDER_NAMES: Record<MailFolderKey, string> = {
-  inbox: 'Входящие',
-  starred: 'Помеченные',
-  outbox: 'Исходящие',
-  sent: 'Отправленные',
-  drafts: 'Черновики',
-  archive: 'Архив',
-  spam: 'Спам',
-  trash: 'Корзина',
+  inbox: i18n('Входящие'),
+  starred: i18n('Помеченные'),
+  outbox: i18n('Исходящие'),
+  sent: i18n('Отправленные'),
+  drafts: i18n('Черновики'),
+  archive: i18n('Архив'),
+  spam: i18n('Спам'),
+  trash: i18n('Корзина'),
 };
 
 const PREVIEW_LEN = 140;
@@ -260,7 +261,7 @@ const THREAD_LIST_LIMIT = 100;        // лимит числа тредов в �
 const SUGGEST_LIMIT = 8;              // лимит подсказок автодополнения адресов
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const HTML_MAX_LEN = 100_000;     // разумный лимит размера HTML-тела письма
-const SIGNATURE_MAX_LEN = 300_000; // лимит подписи: HTML + встроенный логотип (data:URI ~4/3 размера файла)
+export const SIGNATURE_MAX_LEN = 300_000; // лимит подписи: HTML + встроенный логотип (data:URI ~4/3 размера файла)
 const DISPLAY_NAME_MAX_LEN = 200;       // лимит длины отображаемого имени
 const AUTO_REPLY_TEXT_MAX_LEN = 4000;   // лимит длины текста автоответа
 const AUTO_REPLY_SUBJECT_MAX_LEN = 200; // лимит длины темы автоответа
@@ -404,6 +405,7 @@ interface MessageRow {
   fromEmail: string;
   toAddrs: unknown;
   ccAddrs: unknown;
+  bccAddrs?: unknown;
   subject: string;
   bodyText: string;
   bodyHtml: string | null;
@@ -430,7 +432,7 @@ interface MessageRow {
 const messageSelect = (viewer: ContactReader, params: unknown[]): string => `
   SELECT m.id, m.folder, m.direction,
          m.from_name AS "fromName", m.from_email AS "fromEmail",
-         m.to_addrs AS "toAddrs", m.cc_addrs AS "ccAddrs",
+         m.to_addrs AS "toAddrs", m.cc_addrs AS "ccAddrs", m.bcc_addrs AS "bccAddrs",
          m.subject, m.body_text AS "bodyText", m.body_html AS "bodyHtml",
          m.is_read AS "isRead", m.is_starred AS "isStarred",
          m.thread_id AS "threadId", m.sent_at AS "sentAt", m.created_at AS "createdAt",
@@ -644,7 +646,7 @@ export async function listFolders(viewer: MailViewer, scope: MailScope): Promise
   return FOLDER_ORDER.map((key): MailFolder => {
     const c = key === 'starred' ? starredRow : (byFolder.get(key as StoredFolder) ?? EMPTY_COUNTS);
     return {
-      key, name: FOLDER_NAMES[key],
+      key, name: tr(FOLDER_NAMES[key]),
       unread: c.unread, total: c.total,
       totalAll: c.totalAll,
     };
@@ -757,6 +759,43 @@ export async function accountStats(viewer: MailViewer): Promise<MailAccountStats
 
 // ─── Список писем ─────────────────────────────────────────────────────────────
 
+/** Пределы поискового запроса q: все слова учитываются без молчаливого отбрасывания (#640). */
+export const MAIL_SEARCH_MAX_WORDS = 32;
+export const MAIL_SEARCH_MAX_LEN = 1000;
+
+/**
+ * Разобрать поисковый запрос q на уникальные слова (без учёта регистра).
+ * Слишком длинный запрос явно отклоняется ошибкой 400 вместо тихого усечения,
+ * которое расширяет выборку (критично и для поиска, и для массовых действий).
+ */
+export function parseSearchWords(q?: string): string[] {
+  const raw = q ?? '';
+  if (raw.length > MAIL_SEARCH_MAX_LEN) {
+    throw Object.assign(
+      new Error(tr('Поисковый запрос слишком длинный: не больше {v0} символов', { v0: MAIL_SEARCH_MAX_LEN })),
+      { status: 400 },
+    );
+  }
+  const term = raw.trim();
+  if (!term) return [];
+  const seen = new Set<string>();
+  const words: string[] = [];
+  for (const w of term.split(/\s+/)) {
+    if (!w) continue;
+    const key = w.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    words.push(w);
+  }
+  if (words.length > MAIL_SEARCH_MAX_WORDS) {
+    throw Object.assign(
+      new Error(tr('В поисковом запросе не больше {v0} слов', { v0: MAIL_SEARCH_MAX_WORDS })),
+      { status: 400 },
+    );
+  }
+  return words;
+}
+
 /**
  * Построить условие выборки писем папки (starred — виртуальная) + поиск q.
  * params начинается с [mailbox.id]; функция дописывает в него параметры папки/поиска
@@ -774,8 +813,6 @@ function buildFolderScope(
   const cond = scopeCond(params, scope);
   const accountCond = cond ? ` AND ${cond}` : '';
 
-  const term = (q ?? '').trim();
-
   // Выбранная папка ограничивает и обычный список, и результаты поиска.
   // Иначе сохранённый/запаздывающий запрос показывал письма других папок
   // под заголовком «Спам», «Входящие» и т. д.
@@ -788,11 +825,11 @@ function buildFolderScope(
   }
 
   let searchCond = '';
-  if (term) {
+  const words = parseSearchWords(q);
+  if (words.length > 0) {
     // Поиск по словам: каждое слово должно встретиться (AND) в любом из полей —
     // «директум контур» найдёт письмо, где одно слово в отправителе, другое в теме.
     // Спецсимволы ILIKE (%, _, \) экранируем, чтобы искались буквально.
-    const words = term.split(/\s+/).filter((w) => w.length > 0).slice(0, 8);
     const conds: string[] = [];
     for (const w of words) {
       params.push(`%${w.replace(/([\\%_])/g, '\\$1')}%`);
@@ -800,7 +837,7 @@ function buildFolderScope(
       conds.push(`(m.subject ILIKE $${idx} OR m.body_text ILIKE $${idx}
                    OR m.from_email ILIKE $${idx} OR m.from_name ILIKE $${idx})`);
     }
-    if (conds.length) searchCond = ` AND ${conds.join(' AND ')}`;
+    searchCond = ` AND ${conds.join(' AND ')}`;
   }
 
   return `m.mailbox_id = $${mailboxIdx} AND ${folderCond}${accountCond}${searchCond}`;
@@ -894,11 +931,14 @@ export function markInline(attachments: MailAttachment[], bodyHtml: string | nul
 
 /** Собрать MailMessageDetail из строки БД и уже загруженных вложений. */
 function toDetail(row: MessageRow, attachments: MailAttachment[]): MailMessageDetail {
+  const showBcc = row.direction === 'out'
+    && (row.folder === 'drafts' || row.folder === 'sent' || row.folder === 'outbox');
   return {
     ...toMessage(row),
     bodyText: row.bodyText,
     bodyHtml: row.bodyHtml,
     cc: toAddresses(row.ccAddrs),
+    bcc: showBcc ? toAddresses(row.bccAddrs) : [],
     attachments: markInline(attachments, row.bodyHtml),
     threadId: row.threadId,
     brand: isMailBrandKey(row.brand) ? row.brand : null,
@@ -1293,11 +1333,11 @@ export { DUE_OUTBOX_SQL, sendQueuedMessage } from './outbox-send.js';
 
 /** Что сказать человеку, если остановить письмо уже нельзя. */
 const STOP_REFUSALS: Record<Exclude<StopOutcome, 'stopped'>, { status: number; message: string }> = {
-  sending: { status: 409, message: 'Письмо уже отправляется — остановить нельзя' },
-  unconfirmed: { status: 409, message: 'Остановить уже нельзя. Подтверждения отправки пока нет. Если статус не меняется, проверьте доставку у провайдера.' },
-  sent: { status: 409, message: 'Письмо уже отправлено — остановить нельзя' },
-  gone: { status: 409, message: 'Письма уже нет в «Исходящих»' },
-  missing: { status: 404, message: 'Письмо не найдено' },
+  sending: { status: 409, message: i18n('Письмо уже отправляется — остановить нельзя') },
+  unconfirmed: { status: 409, message: i18n('Остановить уже нельзя. Подтверждения отправки пока нет. Если статус не меняется, проверьте доставку у провайдера.') },
+  sent: { status: 409, message: i18n('Письмо уже отправлено — остановить нельзя') },
+  gone: { status: 409, message: i18n('Письма уже нет в «Исходящих»') },
+  missing: { status: 404, message: i18n('Письмо не найдено') },
 };
 
 /**
@@ -1310,7 +1350,7 @@ export async function stopSend(viewer: MailViewer, id: number): Promise<{ ok: tr
   const outcome = await stopQueued(pool, mailbox.id, id);
   if (outcome === 'stopped') return { ok: true };
   const refusal = STOP_REFUSALS[outcome];
-  throw Object.assign(new Error(refusal.message), { status: refusal.status });
+  throw Object.assign(new Error(tr(refusal.message)), { status: refusal.status });
 }
 
 /**

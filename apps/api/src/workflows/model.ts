@@ -36,6 +36,8 @@ export interface WorkflowTrigger {
   objectTypeKey?: string;
   event?: WorkflowRecordEvent;
   cron?: string;
+  /** ISO-метка последнего включения или изменения расписания (#561). */
+  scheduleAnchoredAt?: string;
 }
 
 /** Тип шага автоматизации. 'if' — ветвление с then[]. */
@@ -299,9 +301,61 @@ function ensureStepsSize(steps: WorkflowStep[]): void {
 // Преобразование строк БД → публичные типы (защита от мусора в JSONB)
 // ─────────────────────────────────────────────────────────────────────────
 
+function readAnchoredAt(raw: unknown): string | undefined {
+  if (!raw || typeof raw !== 'object') return undefined;
+  const v = (raw as Record<string, unknown>).scheduleAnchoredAt;
+  if (typeof v !== 'string' || !v.trim()) return undefined;
+  const ms = Date.parse(v);
+  return Number.isNaN(ms) ? undefined : new Date(ms).toISOString();
+}
+
+function normalizedCron(cron: string | undefined): string {
+  return (cron ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
+}
+
+/**
+ * Рассчитать обновлённый триггер расписания при изменении workflow (#561).
+ *
+ * При включении выключенного сценария, переключении на schedule или изменении
+ * cron якорь `scheduleAnchoredAt` сдвигается на `now`, чтобы планировщик не
+ * запускал автоматизацию задним числом по уже прошедшим слотам. При правке
+ * имени или шагов без смены активности/расписания прежний якорь сохраняется.
+ * Проектные правила (projectId != null) не трогаются из-за строгой схемы.
+ */
+export function resolveUpdatedScheduleTrigger(
+  current: Pick<Workflow, 'active' | 'trigger'>,
+  triggerPatch: WorkflowTrigger | undefined,
+  activePatch: boolean | undefined,
+  now: Date = new Date(),
+): WorkflowTrigger | undefined {
+  const nextTrigger = triggerPatch ?? current.trigger;
+  if (nextTrigger.projectId != null) return triggerPatch;
+  if (nextTrigger.type !== 'schedule') return triggerPatch;
+
+  const nextActive = activePatch ?? current.active;
+  const enabledNow = !current.active && nextActive;
+  const switchedToSchedule = current.trigger.type !== 'schedule';
+  const cronChanged =
+    current.trigger.type === 'schedule'
+    && normalizedCron(current.trigger.cron) !== normalizedCron(nextTrigger.cron);
+
+  if (enabledNow || switchedToSchedule || cronChanged) {
+    return { ...nextTrigger, scheduleAnchoredAt: now.toISOString() };
+  }
+  if (triggerPatch && current.trigger.scheduleAnchoredAt) {
+    return { ...triggerPatch, scheduleAnchoredAt: current.trigger.scheduleAnchoredAt };
+  }
+  return triggerPatch;
+}
+
 function toTrigger(raw: unknown): WorkflowTrigger {
   try {
-    return normalizeTrigger(raw);
+    const trigger = normalizeTrigger(raw);
+    if (trigger.type === 'schedule' && trigger.projectId == null) {
+      const anchoredAt = readAnchoredAt(raw);
+      if (anchoredAt) trigger.scheduleAnchoredAt = anchoredAt;
+    }
+    return trigger;
   } catch {
     return { type: 'manual' }; // безопасный дефолт для битого триггера
   }
@@ -409,13 +463,17 @@ export async function createWorkflow(viewer: Viewer, input: WorkflowCreateInput,
   ensureStepsSize(steps);
   await validateProjectRule(viewer, projectId, trigger, steps);
   const active = input.active !== false;
+  const storedTrigger: WorkflowTrigger =
+    projectId == null && trigger.type === 'schedule' && active
+      ? { ...trigger, scheduleAnchoredAt: new Date().toISOString() }
+      : trigger;
 
   const acc = await accountId();
   const row = (await pool.query(
     `INSERT INTO workflows (account_id, name, trigger, steps, active, created_by)
      VALUES ($1, $2, $3::jsonb, $4::jsonb, $5, $6)
      RETURNING id, name, trigger, steps, active, created_at AS "createdAt", created_by AS "createdBy"`,
-    [acc, name, JSON.stringify(trigger), JSON.stringify(steps), active, viewer.userId]
+    [acc, name, JSON.stringify(storedTrigger), JSON.stringify(steps), active, viewer.userId]
   )).rows[0] as WorkflowRow;
   return toWorkflow(row);
 }
@@ -430,26 +488,35 @@ export async function updateWorkflow(
   await assertAdmin(viewer);
   const acc = await accountId();
 
+  const namePatch = patch.name !== undefined ? normalizeName(patch.name) : undefined;
   const triggerPatch = patch.trigger !== undefined ? normalizeTrigger(patch.trigger) : undefined;
   const stepsPatch = patch.steps !== undefined ? normalizeSteps(patch.steps, 0, projectId) : undefined;
   if (stepsPatch) ensureStepsSize(stepsPatch);
-  if (projectId != null || triggerPatch) {
-    const current = projectId != null ? await getWorkflow(viewer, id, projectId) : null;
-    if (projectId != null && !current) throw Object.assign(new Error('Правило не найдено'), { status: 404 });
-    await validateProjectRule(viewer, projectId, triggerPatch ?? current!.trigger, stepsPatch ?? current?.steps ?? []);
+
+  const current = await getWorkflow(viewer, id, projectId);
+  if (!current) {
+    throw Object.assign(
+      new Error(projectId != null ? 'Правило не найдено' : 'Автоматизация не найдена'),
+      { status: 404 }
+    );
   }
+  if (projectId != null || triggerPatch) {
+    await validateProjectRule(viewer, projectId, triggerPatch ?? current.trigger, stepsPatch ?? current.steps);
+  }
+
+  const resolvedTrigger = resolveUpdatedScheduleTrigger(current, triggerPatch, patch.active);
 
   const sets: string[] = [];
   const params: unknown[] = [];
   let i = 1;
 
-  if (patch.name !== undefined) {
+  if (namePatch !== undefined) {
     sets.push(`name = $${i++}`);
-    params.push(normalizeName(patch.name));
+    params.push(namePatch);
   }
-  if (triggerPatch) {
+  if (resolvedTrigger) {
     sets.push(`trigger = $${i++}::jsonb`);
-    params.push(JSON.stringify(triggerPatch));
+    params.push(JSON.stringify(resolvedTrigger));
   }
   if (stepsPatch) {
     sets.push(`steps = $${i++}::jsonb`);
@@ -461,8 +528,6 @@ export async function updateWorkflow(
   }
 
   if (!sets.length) {
-    const current = await getWorkflow(viewer, id, projectId);
-    if (!current) throw Object.assign(new Error('Автоматизация не найдена'), { status: 404 });
     return current;
   }
 

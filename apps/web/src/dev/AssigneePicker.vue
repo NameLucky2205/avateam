@@ -94,7 +94,7 @@ const label = computed<string>(() => {
             :key="p.id"
             :name="personLabel(p)"
             :kind="isAgent(p) ? 'agent' : 'person'"
-            class="size-4 border border-background text-[8px]"
+            class="size-5 border border-background text-xs"
             :title="personLabel(p)"
           />
         </span>
@@ -129,7 +129,7 @@ const label = computed<string>(() => {
           @select.prevent="emit('toggle', p.id)"
         >
           <Check class="size-3.5 shrink-0" :class="selected.includes(p.id) ? 'opacity-100' : 'opacity-0'" />
-          <PersonAvatar :name="personLabel(p)" :kind="isAgent(p) ? 'agent' : 'person'" class="size-5 text-[9px]" />
+          <PersonAvatar :name="personLabel(p)" :kind="isAgent(p) ? 'agent' : 'person'" class="size-5 text-xs" />
           <span class="min-w-0 flex-1 truncate">{{ personLabel(p) }}</span>
         </DropdownMenuItem>
       </template>

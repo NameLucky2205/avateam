@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   query: vi.fn(),
   accountId: vi.fn(),
   can: vi.fn(),
+  fieldRuleCache: vi.fn(),
   getRecord: vi.fn(),
   createRecord: vi.fn(),
   updateRecordWithoutResult: vi.fn(),
@@ -16,6 +17,7 @@ const mocks = vi.hoisted(() => ({
   isRecordAuditor: vi.fn(),
   assertMayChangeTask: vi.fn(),
   recordReadScopeSql: vi.fn(),
+  recordVisibleTo: vi.fn(),
   setStatusClosingChildren: vi.fn(),
   assertMayHandleTicket: vi.fn(),
   assertAssignableUsers: vi.fn(),
@@ -44,7 +46,14 @@ vi.mock('../metamodel.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../metamodel.js')>();
   return { ...actual, accountId: mocks.accountId, listObjectTypes: vi.fn() };
 });
-vi.mock('../permissions.js', () => ({ can: mocks.can }));
+vi.mock('../permissions.js', () => ({ can: mocks.can, fieldRuleCache: mocks.fieldRuleCache }));
+vi.mock('../records/scope.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../records/scope.js')>();
+  return {
+    ...actual,
+    recordVisibleTo: mocks.recordVisibleTo,
+  };
+});
 vi.mock('../records.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../records.js')>();
   return {
@@ -60,7 +69,7 @@ vi.mock('../records.js', async (importOriginal) => {
     assertMayChangeTask: mocks.assertMayChangeTask,
     assertMayRemoveMembers: vi.fn(),
     recordReadScopeSql: mocks.recordReadScopeSql,
-    recordVisibleTo: vi.fn(),
+    recordVisibleTo: mocks.recordVisibleTo,
     listRecords: vi.fn(),
     searchRecordsByFilter: vi.fn(),
     getFunnel: vi.fn(),
@@ -141,12 +150,14 @@ beforeEach(() => {
   vi.clearAllMocks();
   mocks.accountId.mockResolvedValue(1);
   mocks.can.mockResolvedValue(true);
+  mocks.fieldRuleCache.mockReturnValue(async () => new Map());
   mocks.isRecordAuditor.mockResolvedValue(false);
   mocks.assertMayChangeTask.mockResolvedValue(undefined);
   mocks.assertMayHandleTicket.mockResolvedValue(undefined);
   mocks.assertAssignableUsers.mockResolvedValue(undefined);
   mocks.setStatusClosingChildren.mockResolvedValue(undefined);
   mocks.recordReadScopeSql.mockReturnValue('AND TRUE');
+  mocks.recordVisibleTo.mockResolvedValue(true);
   mocks.wikiVisibleSql.mockReturnValue('TRUE');
   mocks.helpdeskTeamAccessSql.mockReturnValue('TRUE');
   mocks.canReadHelpdeskKnowledge.mockResolvedValue(true);
@@ -540,6 +551,283 @@ describe('#321 MCP inbox triage tools', () => {
     );
     expect(mocks.setStatusClosingChildren).toHaveBeenCalledWith(501, 'cancelled', STAFF_MEMBER, { resolution: 'duplicate' });
     expect(res).toMatchObject({ ok: true, action: 'duplicate', duplicateOfId: 400, resolution: 'duplicate', linked: true, statusTo: 'cancelled', commentPosted: true });
+  });
+
+  it('#635 list_inbox исключает записи из Корзины (r.deleted_at IS NULL)', async () => {
+    mocks.query.mockResolvedValueOnce({ rows: [] });
+    await tool('list_inbox').handler({ projectId: 3 }, STAFF_MEMBER);
+    const [sql] = mocks.query.mock.calls[0] as [string];
+    expect(sql).toContain('AND r.deleted_at IS NULL');
+    expect(sql).toContain('AND r.delete_requested_at IS NULL');
+  });
+
+  it('#636 triage_record(reject): при 409 из-за открытых подзадач не записывает resolution и не публикует комментарий', async () => {
+    mocks.getRecord.mockResolvedValueOnce({ id: 501, objectTypeKey: 'task', statusKey: 'new' });
+    mocks.setStatusClosingChildren.mockRejectedValueOnce(
+      Object.assign(new Error('У задачи 1 подзадача не завершена'), { status: 409, code: 'open_children' }),
+    );
+
+    await expect(tool('triage_record').handler({
+      recordId: 501,
+      action: 'reject',
+      reason: 'Не актуально',
+    }, STAFF_MEMBER)).rejects.toMatchObject({ status: 409, code: 'open_children' });
+
+    expect(mocks.setStatusClosingChildren).toHaveBeenCalledTimes(1);
+    expect(mocks.updateRecordWithoutResult).not.toHaveBeenCalled();
+    expect(mocks.addComment).not.toHaveBeenCalled();
+  });
+
+  it('#636 triage_record(duplicate): при 409 из-за открытых подзадач не создаёт связь duplicate, не пишет resolution и не комментирует', async () => {
+    mocks.getRecord.mockResolvedValue({ id: 501, objectTypeKey: 'task', statusKey: 'new' });
+    mocks.setStatusClosingChildren.mockRejectedValueOnce(
+      Object.assign(new Error('Правило запрещает закрывать задачу с открытыми подзадачами'), { status: 409, code: 'blocked_children' }),
+    );
+
+    await expect(tool('triage_record').handler({
+      recordId: 501,
+      action: 'duplicate',
+      duplicateOfId: 400,
+      reason: 'Дубль #400',
+    }, STAFF_MEMBER)).rejects.toMatchObject({ status: 409, code: 'blocked_children' });
+
+    expect(mocks.setStatusClosingChildren).toHaveBeenCalledTimes(1);
+    expect(mocks.addLink).not.toHaveBeenCalled();
+    expect(mocks.updateRecordWithoutResult).not.toHaveBeenCalled();
+    expect(mocks.addComment).not.toHaveBeenCalled();
+  });
+
+  it('#636 triage_record(duplicate): отклоняет цепочку/цикл дублей до отмены статуса', async () => {
+    mocks.getRecord.mockResolvedValue({ id: 501, objectTypeKey: 'task', statusKey: 'new' });
+    mocks.query.mockResolvedValueOnce({ rows: [{ kind: 'dup', a: 400, b: 300 }] });
+
+    await expect(tool('triage_record').handler({
+      recordId: 501,
+      action: 'duplicate',
+      duplicateOfId: 400,
+      reason: 'Дубль #400',
+    }, STAFF_MEMBER)).rejects.toMatchObject({ status: 400, message: expect.stringContaining('#300') });
+
+    expect(mocks.setStatusClosingChildren).not.toHaveBeenCalled();
+    expect(mocks.addLink).not.toHaveBeenCalled();
+    expect(mocks.updateRecordWithoutResult).not.toHaveBeenCalled();
+    expect(mocks.addComment).not.toHaveBeenCalled();
+  });
+
+  it('#636 triage_record(dry_run=true): заранее проверяет открытые подзадачи и политику завершения без изменений', async () => {
+    // 1. Открытая подзадача при политике confirm без autoCloseChildren → 409 open_children
+    mocks.getRecord.mockResolvedValueOnce({ id: 501, objectTypeKey: 'task', statusKey: 'new' });
+    mocks.query
+      .mockResolvedValueOnce({ rows: [{ typeKey: 'task', currentActive: true, targetActive: false, accountId: 1, projectId: 3, data: {} }] })
+      .mockResolvedValueOnce({ rows: [] }) // account_settings (default confirm)
+      .mockResolvedValueOnce({ rows: [{ id: 502, title: 'Подзадача 1', typeKey: 'task', statusSetId: 1, visible: true }] })
+      .mockResolvedValueOnce({ rows: [] }); // primaryBoardCascadeRules
+
+    await expect(tool('triage_record').handler({
+      recordId: 501,
+      action: 'reject',
+      reason: 'Проверка dry_run',
+      dry_run: true,
+    }, STAFF_MEMBER)).rejects.toMatchObject({ status: 409, code: 'open_children' });
+
+    // 2. Открытая подзадача при политике проекта block в action=duplicate dry_run → 409 blocked_children
+    mocks.getRecord.mockResolvedValue({ id: 501, objectTypeKey: 'task', statusKey: 'new' });
+    mocks.query
+      .mockResolvedValueOnce({ rows: [] }) // assertDuplicateLinkAllowed
+      .mockResolvedValueOnce({ rows: [{ typeKey: 'task', currentActive: true, targetActive: false, accountId: 1, projectId: 3, data: {} }] })
+      .mockResolvedValueOnce({ rows: [{ value: { projects: { '3': { children: 'block', checklist: 'allow' } } } }] })
+      .mockResolvedValueOnce({ rows: [{ id: 502, title: 'Подзадача 1', typeKey: 'task', statusSetId: 1, visible: true }] });
+
+    await expect(tool('triage_record').handler({
+      recordId: 501,
+      action: 'duplicate',
+      duplicateOfId: 400,
+      reason: 'Проверка дубля dry_run',
+      dry_run: true,
+    }, STAFF_MEMBER)).rejects.toMatchObject({ status: 409, code: 'blocked_children' });
+
+    // 3. Открытый чек-лист при политике checklist=block → 409 open_checklist
+    mocks.getRecord.mockResolvedValueOnce({ id: 501, objectTypeKey: 'task', statusKey: 'new' });
+    mocks.query
+      .mockResolvedValueOnce({
+        rows: [{
+          typeKey: 'task', currentActive: true, targetActive: false, accountId: 1, projectId: 3,
+          data: { checklist: [{ text: 'Проверить тесты', done: false }] },
+        }],
+      })
+      .mockResolvedValueOnce({ rows: [{ value: { projects: { '3': { children: 'allow', checklist: 'block' } } } }] });
+
+    await expect(tool('triage_record').handler({
+      recordId: 501,
+      action: 'reject',
+      reason: 'Чек-лист',
+      dry_run: true,
+    }, STAFF_MEMBER)).rejects.toMatchObject({ status: 409, code: 'open_checklist' });
+
+    // 4. Открытая подзадача, но доска имеет autoCloseChildren=true и подзадача видна и доступна → dry_run проходит
+    mocks.getRecord.mockResolvedValueOnce({ id: 501, objectTypeKey: 'task', statusKey: 'new' });
+    mocks.query
+      .mockResolvedValueOnce({ rows: [{ typeKey: 'task', currentActive: true, targetActive: false, accountId: 1, projectId: 3, data: {} }] })
+      .mockResolvedValueOnce({ rows: [] }) // default confirm
+      .mockResolvedValueOnce({ rows: [{ id: 502, title: 'Подзадача 1', typeKey: 'task', statusSetId: 1, visible: true }] })
+      .mockResolvedValueOnce({ rows: [{ autoCloseParent: false, autoCloseChildren: true }] });
+
+    const allowedDry = await tool('triage_record').handler({
+      recordId: 501,
+      action: 'reject',
+      reason: 'Можно закрыть с подзадачей',
+      dry_run: true,
+    }, STAFF_MEMBER);
+    expect(allowedDry).toMatchObject({ dryRun: true, action: 'reject', willSetStatus: 'cancelled' });
+
+    expect(mocks.setStatusClosingChildren).not.toHaveBeenCalled();
+    expect(mocks.addLink).not.toHaveBeenCalled();
+    expect(mocks.updateRecordWithoutResult).not.toHaveBeenCalled();
+    expect(mocks.addComment).not.toHaveBeenCalled();
+  });
+
+  it('triage_record(accept): проверяет право ведения обращения даже без boardId/columnId и до записи/dry_run', async () => {
+    mocks.getRecord.mockResolvedValue({ id: 501, objectTypeId: 7, objectTypeKey: 'ticket', statusKey: 'new' });
+    mocks.assertMayHandleTicket.mockRejectedValue(
+      Object.assign(new Error('Обращение ведёт Анна — попросите передать его вам'), { status: 403 }),
+    );
+
+    await expect(tool('triage_record').handler({
+      recordId: 501,
+      action: 'accept',
+      reason: 'Приоритет без доски',
+      priority: 'P1',
+    }, STAFF_MEMBER)).rejects.toMatchObject({ status: 403, message: expect.stringContaining('Анна') });
+
+    await expect(tool('triage_record').handler({
+      recordId: 501,
+      action: 'accept',
+      reason: 'Dry run без доски',
+      priority: 'P1',
+      dry_run: true,
+    }, STAFF_MEMBER)).rejects.toMatchObject({ status: 403 });
+
+    expect(mocks.assertMayHandleTicket).toHaveBeenCalledWith(501, { userId: 42, role: 'member' });
+    expect(mocks.updateRecordWithoutResult).not.toHaveBeenCalled();
+    expect(mocks.addComment).not.toHaveBeenCalled();
+  });
+
+  it('triage_record(accept): отклоняет запись с rights.comment=false до любых мутаций и в dry_run', async () => {
+    mocks.getRecord.mockResolvedValue({
+      id: 501, objectTypeId: 5, objectTypeKey: 'task', statusKey: 'new', rights: { comment: false },
+    });
+
+    await expect(tool('triage_record').handler({
+      recordId: 501,
+      action: 'accept',
+      reason: 'Комментарий запрещён',
+      priority: 1,
+      module: 'api',
+      assigneeId: 77,
+    }, STAFF_MEMBER)).rejects.toMatchObject({ status: 403, message: 'Комментирование записи запрещено' });
+
+    await expect(tool('triage_record').handler({
+      recordId: 501,
+      action: 'accept',
+      reason: 'Комментарий запрещён (dry_run)',
+      dry_run: true,
+    }, STAFF_MEMBER)).rejects.toMatchObject({ status: 403, message: 'Комментирование записи запрещено' });
+
+    expect(mocks.updateRecordWithoutResult).not.toHaveBeenCalled();
+    expect(mocks.addAssignee).not.toHaveBeenCalled();
+    expect(mocks.moveRecord).not.toHaveBeenCalled();
+    expect(mocks.addComment).not.toHaveBeenCalled();
+  });
+
+  it('triage_record: отклоняет внешнюю учётку (isStaff=false) для accept, reject и duplicate до чтения и записи', async () => {
+    for (const payload of [
+      { recordId: 501, action: 'accept', reason: 'Внешний accept' },
+      { recordId: 501, action: 'reject', reason: 'Внешний reject', dry_run: true },
+      { recordId: 501, action: 'duplicate', duplicateOfId: 400, reason: 'Внешний duplicate' },
+    ]) {
+      await expect(tool('triage_record').handler(payload, EXTERNAL_CLIENT))
+        .rejects.toMatchObject({ status: 403, message: 'Доступно сотрудникам' });
+    }
+    expect(mocks.getRecord).not.toHaveBeenCalled();
+    expect(mocks.updateRecordWithoutResult).not.toHaveBeenCalled();
+    expect(mocks.setStatusClosingChildren).not.toHaveBeenCalled();
+    expect(mocks.addLink).not.toHaveBeenCalled();
+    expect(mocks.addComment).not.toHaveBeenCalled();
+  });
+
+  it('triage_record(duplicate): не раскрывает id скрытых записей в ошибках и фильтрует deleted_at/account_id в SQL', async () => {
+    mocks.getRecord.mockResolvedValue({ id: 501, objectTypeId: 5, objectTypeKey: 'task', statusKey: 'new' });
+    mocks.recordVisibleTo.mockResolvedValue(false);
+
+    // 1. Цель уже дубль скрытой записи #999
+    mocks.query.mockResolvedValueOnce({ rows: [{ kind: 'dup', a: 400, b: 999 }] });
+    await expect(tool('triage_record').handler({
+      recordId: 501, action: 'duplicate', duplicateOfId: 400, reason: 'Дубль',
+    }, STAFF_MEMBER)).rejects.toSatisfy((err: Error & { status?: number }) => {
+      expect(err.status).toBe(400);
+      expect(err.message).not.toContain('999');
+      expect(err.message).toContain('другой записи');
+      return true;
+    });
+    const [sql, params] = mocks.query.mock.calls[0] as [string, unknown[]];
+    expect(sql).toContain('rf.deleted_at IS NULL');
+    expect(sql).toContain('rt.deleted_at IS NULL');
+    expect(sql).toContain('rf.account_id = $1');
+    expect(sql).toContain('rt.account_id = $1');
+    expect(params[0]).toBe(1);
+
+    // 2. Сама запись уже дубль скрытой записи #888
+    mocks.query.mockResolvedValueOnce({ rows: [{ kind: 'dup', a: 501, b: 888 }] });
+    await expect(tool('triage_record').handler({
+      recordId: 501, action: 'duplicate', duplicateOfId: 400, reason: 'Дубль',
+    }, STAFF_MEMBER)).rejects.toSatisfy((err: Error & { status?: number }) => {
+      expect(err.status).toBe(400);
+      expect(err.message).not.toContain('888');
+      expect(err.message).toContain('другой записи');
+      return true;
+    });
+
+    // 3. Сама запись уже оригинал для скрытого дубля #777
+    mocks.query.mockResolvedValueOnce({ rows: [{ kind: 'dup', a: 777, b: 501 }] });
+    await expect(tool('triage_record').handler({
+      recordId: 501, action: 'duplicate', duplicateOfId: 400, reason: 'Дубль',
+    }, STAFF_MEMBER)).rejects.toSatisfy((err: Error & { status?: number }) => {
+      expect(err.status).toBe(400);
+      expect(err.message).not.toContain('777');
+      expect(err.message).toContain('другого дубля');
+      return true;
+    });
+
+    expect(mocks.setStatusClosingChildren).not.toHaveBeenCalled();
+    expect(mocks.addLink).not.toHaveBeenCalled();
+  });
+
+  it('triage_record: заранее проверяет fieldRuleCache для priority/module/resolution/duplicateOfId до мутации статуса и связей', async () => {
+    mocks.getRecord.mockResolvedValue({ id: 501, objectTypeId: 5, objectTypeKey: 'task', statusKey: 'new' });
+
+    // accept с запрещённым редактированием priority
+    mocks.fieldRuleCache.mockReturnValueOnce(async () => new Map([['priority', { canView: true, canEdit: false }]]));
+    await expect(tool('triage_record').handler({
+      recordId: 501, action: 'accept', reason: 'Запрещённое поле', priority: 1, assigneeId: 77,
+    }, STAFF_MEMBER)).rejects.toMatchObject({ status: 403, message: expect.stringContaining('priority') });
+
+    // reject с запрещённым редактированием resolution
+    mocks.fieldRuleCache.mockReturnValueOnce(async () => new Map([['resolution', { canView: true, canEdit: false }]]));
+    await expect(tool('triage_record').handler({
+      recordId: 501, action: 'reject', reason: 'Отклонить',
+    }, STAFF_MEMBER)).rejects.toMatchObject({ status: 403, message: expect.stringContaining('resolution') });
+
+    // duplicate с запрещённым редактированием duplicateOfId
+    mocks.fieldRuleCache.mockReturnValueOnce(async () => new Map([['duplicateOfId', { canView: false, canEdit: false }]]));
+    await expect(tool('triage_record').handler({
+      recordId: 501, action: 'duplicate', duplicateOfId: 400, reason: 'Дубль',
+    }, STAFF_MEMBER)).rejects.toMatchObject({ status: 403, message: expect.stringContaining('duplicateOfId') });
+
+    expect(mocks.setStatusClosingChildren).not.toHaveBeenCalled();
+    expect(mocks.addLink).not.toHaveBeenCalled();
+    expect(mocks.updateRecordWithoutResult).not.toHaveBeenCalled();
+    expect(mocks.addAssignee).not.toHaveBeenCalled();
+    expect(mocks.addComment).not.toHaveBeenCalled();
   });
 });
 

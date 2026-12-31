@@ -15,7 +15,7 @@ import { teamForNewRecord } from '../teams.js';
 import { boardColumnsCte } from './backlog-sql.js';
 import { httpError } from './intake-common.js';
 import { releaseHeads, releasesOfTasks, type ReleaseHead } from './product-releases.js';
-import { readScopeForRecords } from './project-access.js';
+import { projectForRecordClone, readScopeForRecords } from './project-access.js';
 
 export type RegressionMode = 'reopen' | 'create_bug';
 export type RegressionDestination = 'intake' | 'backlog';
@@ -198,7 +198,9 @@ export async function reportTaskRegression(
       ?? 'P1';
     const origComponent = normalizeTaskComponent(origData.component ?? origData.area ?? origData.module);
     const bugTitle = input.title?.trim().slice(0, 500) || `Регрессия: ${orig.title}`.slice(0, 500);
-    const projectId = orig.projectId == null ? null : Number(orig.projectId);
+    const directProjectId = orig.projectId == null ? null : Number(orig.projectId);
+    // Переносим ограничения видимости от закрытых досок и цепочки parent_id (#764).
+    const projectId = await projectForRecordClone(taskId, { projectId: directProjectId, parentId: null });
     const teamId = orig.teamId == null ? (await teamForNewRecord(viewer.userId)) : Number(orig.teamId);
 
     return tx(async (c) => {

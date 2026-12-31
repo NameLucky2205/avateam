@@ -6,16 +6,20 @@
 import type { Node } from './ast.js';
 import { parse } from './parser.js';
 
+/** Извлекает уникальные идентификаторы-ссылки из уже разобранного AST. */
+export function extractIdentifiersFromNode(ast: Node): string[] {
+  const found = new Set<string>();
+  collect(ast, found);
+  return [...found];
+}
+
 /**
  * Уникальные идентификаторы-ссылки формулы (полные точечные пути).
  * Пример: `dataTag.smeta.total + quantity` → ['dataTag.smeta.total', 'quantity'].
  * Бросает FormulaError при синтаксической ошибке.
  */
 export function extractIdentifiers(formula: string): string[] {
-  const ast = parse(formula);
-  const found = new Set<string>();
-  collect(ast, found);
-  return [...found];
+  return extractIdentifiersFromNode(parse(formula));
 }
 
 function collect(node: Node, found: Set<string>): void {

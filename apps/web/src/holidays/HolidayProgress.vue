@@ -2,6 +2,7 @@
 import { computed } from 'vue';
 import type { HolidayPreferences, HolidayTheme } from '@avateam/shared';
 import { Progress } from '@/components/ui/progress';
+import { t } from '@/i18n';
 
 const props = defineProps<{ theme: HolidayTheme; preferences: HolidayPreferences; percent: number }>();
 const kind = computed(() => props.preferences.mode === 'off' ? 'plain' : props.preferences.progress);
@@ -9,7 +10,7 @@ const kind = computed(() => props.preferences.mode === 'off' ? 'plain' : props.p
 
 <template>
   <Progress
-    aria-label="Выполнение чек-листа" :model-value="Math.min(100, Math.max(0, percent))"
+    :aria-label="t('Выполнение чек-листа')" :model-value="Math.min(100, Math.max(0, percent))"
     :class="kind" :style="{ '--holiday-color': theme.color }"
   />
 </template>

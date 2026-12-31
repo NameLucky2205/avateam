@@ -23,11 +23,14 @@ import {
   Plus,
   Trash2,
 } from '@/components/icons';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
+import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/sonner';
+import { confirmAction } from '@/lib/action-help';
 import DevSelect from './DevSelect.vue';
 import DevTag from './DevTag.vue';
 import { dayWithYear } from './dev-dates';
@@ -223,6 +226,12 @@ async function submitAgenda(): Promise<void> {
 
 async function removeAgenda(itemId: number): Promise<void> {
   if (busyId.value) return;
+  const ok = await confirmAction(t('Удалить пункт повестки?'), {
+    effect: t('Пункт повестки будет удалён из протокола совещания.'),
+    scope: t('Только выбранный пункт повестки.'),
+    undo: t('Восстановления нет — пункт придётся добавить заново.'),
+  }, { confirmLabel: t('Удалить'), destructive: true });
+  if (!ok) return;
   busyId.value = `agenda:del:${itemId}`;
   try {
     await api.meetingOutcomes.deleteAgenda(itemId);
@@ -262,6 +271,12 @@ async function submitOutcome(): Promise<void> {
 
 async function removeOutcome(outcomeId: number): Promise<void> {
   if (busyId.value) return;
+  const ok = await confirmAction(t('Удалить запись из итогов совещания?'), {
+    effect: t('Поручение или решение будет удалено из протокола.'),
+    scope: t('Только эта запись в протоколе; уже созданные задачи и ADR не удаляются.'),
+    undo: t('Восстановления нет — запись придётся добавить заново.'),
+  }, { confirmLabel: t('Удалить'), destructive: true });
+  if (!ok) return;
   busyId.value = `outcome:del:${outcomeId}`;
   try {
     await api.meetingOutcomes.deleteOutcome(outcomeId);
@@ -303,6 +318,36 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
     busyId.value = null;
   }
 }
+
+const domainTabOptions = computed<ReadonlyArray<SegmentedOption<MeetingAgendaDomain>>>(() =>
+  DOMAIN_OPTIONS.map((d) => ({
+    value: d.value,
+    label: d.label,
+    badge: bundle.value?.groupedAgenda[d.value].length ?? 0,
+    testId: `meeting-domain-${d.value}`,
+  })),
+);
+
+const projectTabOptions = computed<ReadonlyArray<SegmentedOption<'action_item' | 'decision' | 'agenda'>>>(() => [
+  {
+    value: 'action_item',
+    label: t('Поручения'),
+    badge: projectBundle.value?.actionItems.length ?? 0,
+    testId: 'project-meeting-tab-actions',
+  },
+  {
+    value: 'decision',
+    label: t('Решения'),
+    badge: projectBundle.value?.decisions.length ?? 0,
+    testId: 'project-meeting-tab-decisions',
+  },
+  {
+    value: 'agenda',
+    label: t('Повестка'),
+    badge: projectBundle.value?.agendaItems.length ?? 0,
+    testId: 'project-meeting-tab-agenda',
+  },
+]);
 </script>
 
 <template>
@@ -336,34 +381,21 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
     </div>
 
     <div class="space-y-4 p-4">
-      <p v-if="error" role="alert" class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger-fg">
-        {{ error }}
-      </p>
+      <Banner v-if="error" tone="danger">{{ error }}</Banner>
       <div v-else-if="loading && !bundle" class="flex items-center gap-2 text-xs text-muted-foreground">
         <Loader2 class="size-4 animate-spin" aria-hidden="true" /> {{ t('Загружаем материалы совещания…') }} </div>
 
       <template v-else-if="bundle">
         <!-- Повестка по направлениям -->
         <section class="space-y-2.5" :aria-label="t('Повестка совещания')">
-          <div class="flex flex-wrap items-center gap-1.5" role="tablist" :aria-label="t('Направления повестки')">
-            <Button
-              v-for="d in DOMAIN_OPTIONS"
-              :key="d.value"
-              type="button"
-              variant="outline"
-              size="xs"
-              role="tab"
-              :selected="activeDomain === d.value"
-              :aria-selected="activeDomain === d.value"
-              :data-test="`meeting-domain-${d.value}`"
-              class="h-auto min-h-7 gap-1.5 rounded-full px-3 py-1 text-xs font-medium shadow-none motion-safe:active:translate-y-0"
-              :class="activeDomain === d.value ? '' : 'border-border bg-muted/40 text-foreground hover:bg-muted'"
-              @click="activeDomain = d.value"
-            >
-              <span>{{ d.label }}</span>
-              <span class="tabular-nums opacity-75">{{ bundle.groupedAgenda[d.value].length }}</span>
-            </Button>
-          </div>
+          <SegmentedControl
+            v-model="activeDomain"
+            :options="domainTabOptions"
+            mode="tab"
+            size="sm"
+            :aria-label="t('Направления повестки')"
+            class="overflow-x-auto"
+          />
 
           <form
             v-if="agendaFormOpen && bundle.canManage"
@@ -537,7 +569,7 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
                   type="button"
                   variant="outline"
                   size="xs"
-                  class="h-auto min-h-7 gap-1 rounded-md border-status-info-border bg-status-info-bg px-2 py-1 text-xs font-medium text-status-info-fg shadow-none hover:border-current/50 hover:bg-current/15 hover:underline active:bg-current/20 motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                  class="gap-1 rounded-md border-status-info-border bg-status-info-bg px-2 text-xs font-medium text-status-info-fg shadow-none hover:border-status-info-fg/40 hover:bg-status-info-bg hover:underline active:bg-status-info-bg motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
                   :data-test="`meeting-outcome-task-link-${o.id}`"
                   @click="emit('open-record', o.createdRecord.id)"
                 >
@@ -548,9 +580,8 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
                 <Button
                   v-else-if="bundle.canPromoteTask"
                   type="button"
-                  size="sm"
+                  size="xs"
                   variant="outline"
-                  class="min-h-7 text-xs"
                   :disabled="busyId === `task:${o.id}`"
                   :data-test="`meeting-outcome-promote-task-${o.id}`"
                   @click="promoteTask(o)"
@@ -566,9 +597,9 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
                 <Button
                   v-else-if="o.kind === 'decision' && bundle.canPromoteDecision && o.projectId != null"
                   type="button"
-                  size="sm"
+                  size="xs"
                   variant="outline"
-                  class="min-h-7 text-xs [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                  class="[&_svg:not(.v5b-glass-icon)]:size-3.5"
                   :disabled="busyId === `decision:${o.id}`"
                   :data-test="`meeting-outcome-promote-decision-${o.id}`"
                   @click="promoteDecision(o)"
@@ -601,47 +632,18 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
     <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border/60 bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
       <h2 class="min-w-0 grow truncate text-xs font-semibold uppercase tracking-wide"> {{ t('Совещания по проекту') }}<template v-if="projectTotalCount"> · {{ projectTotalCount }}</template>
       </h2>
-      <div v-if="projectBundle && projectTotalCount > 0" class="flex flex-wrap items-center gap-1">
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          :selected="projectTab === 'action_item'"
-          :aria-pressed="projectTab === 'action_item'"
-          class="h-auto min-h-6 gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium motion-safe:active:translate-y-0"
-          :class="projectTab === 'action_item' ? '' : 'text-muted-foreground hover:bg-muted'"
-          data-test="project-meeting-tab-actions"
-          @click="projectTab = 'action_item'"
-        > {{ t('Поручения') }} <span class="tabular-nums">{{ projectBundle.actionItems.length }}</span>
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          :selected="projectTab === 'decision'"
-          :aria-pressed="projectTab === 'decision'"
-          class="h-auto min-h-6 gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium motion-safe:active:translate-y-0"
-          :class="projectTab === 'decision' ? '' : 'text-muted-foreground hover:bg-muted'"
-          data-test="project-meeting-tab-decisions"
-          @click="projectTab = 'decision'"
-        > {{ t('Решения') }} <span class="tabular-nums">{{ projectBundle.decisions.length }}</span>
-        </Button>
-        <Button
-          type="button"
-          variant="ghost"
-          size="xs"
-          :selected="projectTab === 'agenda'"
-          :aria-pressed="projectTab === 'agenda'"
-          class="h-auto min-h-6 gap-1 rounded-full px-2.5 py-0.5 text-xs font-medium motion-safe:active:translate-y-0"
-          :class="projectTab === 'agenda' ? '' : 'text-muted-foreground hover:bg-muted'"
-          data-test="project-meeting-tab-agenda"
-          @click="projectTab = 'agenda'"
-        > {{ t('Повестка') }} <span class="tabular-nums">{{ projectBundle.agendaItems.length }}</span>
-        </Button>
-      </div>
+      <SegmentedControl
+        v-if="projectBundle && projectTotalCount > 0"
+        v-model="projectTab"
+        :options="projectTabOptions"
+        mode="tab"
+        size="sm"
+        :aria-label="t('Разделы совещаний по проекту')"
+        class="overflow-x-auto"
+      />
     </div>
 
-    <p v-if="error" role="alert" class="px-4 py-3 text-xs text-status-danger-fg">{{ error }}</p>
+    <Banner v-if="error" tone="danger" class="m-4">{{ error }}</Banner>
     <template v-else-if="projectBundle">
       <p v-if="projectTotalCount === 0" class="px-4 py-4 text-sm text-muted-foreground"> {{ t('Решений и поручений со встреч по этому проекту пока нет.') }} </p>
       <ul v-else-if="projectTab === 'action_item'" class="divide-y divide-border/60">
@@ -671,7 +673,7 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
             type="button"
             variant="outline"
             size="xs"
-            class="h-auto min-h-7 gap-1 rounded-md border-status-info-border bg-status-info-bg px-2 py-1 text-xs font-medium text-status-info-fg shadow-none hover:border-current/50 hover:bg-current/15 hover:underline active:bg-current/20 motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
+            class="gap-1 rounded-md border-status-info-border bg-status-info-bg px-2 text-xs font-medium text-status-info-fg shadow-none hover:border-status-info-fg/40 hover:bg-status-info-bg hover:underline active:bg-status-info-bg motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
             @click="emit('open-record', item.createdRecord.id)"
           >
             {{ item.createdRecord.key }} <ArrowUpRight class="size-3" aria-hidden="true" />
@@ -679,9 +681,8 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
           <Button
             v-else-if="projectBundle.canPromoteTask"
             type="button"
-            size="sm"
+            size="xs"
             variant="outline"
-            class="min-h-7 text-xs"
             :disabled="busyId === `task:${item.id}`"
             @click="promoteTask(item)"
           > {{ t('В задачу') }} </Button>
@@ -713,9 +714,8 @@ async function promoteDecision(outcome: MeetingOutcomeItem): Promise<void> {
           <Button
             v-else-if="projectBundle.canPromoteDecision"
             type="button"
-            size="sm"
+            size="xs"
             variant="outline"
-            class="min-h-7 text-xs"
             :disabled="busyId === `decision:${item.id}`"
             @click="promoteDecision(item)"
           > {{ t('В журнал ADR') }} </Button>

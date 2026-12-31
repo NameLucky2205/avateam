@@ -9,6 +9,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { Sparkles } from '@/components/icons';
 import WhatsNewSections from './WhatsNewSections.vue';
 import { useWhatsNew } from './use-whats-new';
 import { countLine, headline } from './whats-new-view';
@@ -45,11 +46,12 @@ function onOpenChange(value: boolean): void {
 
       <DialogFooter class="gap-2 sm:justify-between">
         <div class="flex flex-wrap items-center gap-1.5">
-          <Button type="button" variant="ghost" size="sm" @click="emit('about')">{{ t('Все версии') }}</Button>
-          <Button type="button" variant="ghost" size="sm" @click="emit('help')">{{ t('Справка (F1)') }}</Button>
+          <Button type="button" variant="outline" size="sm" @click="emit('about')">{{ t('Все версии') }}</Button>
+          <Button type="button" variant="outline" size="sm" @click="emit('help')">{{ t('Справка (F1)') }}</Button>
+          <Button v-if="activeHoliday" type="button" variant="outline" size="sm" @click="wn.close(); holidayDialogOpen = true">
+            <Sparkles class="size-4" aria-hidden="true" /> {{ t('Настроить оформление') }}
+          </Button>
         </div>
-        <Button v-if="activeHoliday" type="button" variant="outline" size="sm" @click="wn.close(); holidayDialogOpen = true">
-          <span aria-hidden="true">{{ activeHoliday.icon }}</span> {{ t('Настроить оформление') }} </Button>
         <Button type="button" variant="default" size="sm" @click="wn.close()">{{ t('Понятно') }}</Button>
       </DialogFooter>
     </DialogContent>

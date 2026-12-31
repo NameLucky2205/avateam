@@ -13,7 +13,7 @@ import { visibleDataSql } from '../permissions.js';
 import { isManagerRole } from '../record-rights.js';
 import { assertMayChangeTask, recordReadScopeSql, rightsOfViewer, type Viewer } from '../records.js';
 import { displayNameSql } from '../user-name.js';
-import { stageOf } from '../git/deployments.js';
+import { isTestDeploySql, stageOf } from '../git/deployments.js';
 import { httpError } from './intake-common.js';
 import { readScopeForRecords } from './project-access.js';
 import { projectsOfProduct } from './products.js';
@@ -174,10 +174,17 @@ async function readLatestTestDeployForProduct(
   }>(
     `SELECT d.id, d.environment, d.tier, d.ref, d.sha, COALESCE(d.status_changed_at, d.created_at) AS at
        FROM git_deployments d
-       JOIN project_repos pr ON pr.repo_id = d.repo_id AND pr.account_id = d.account_id
-      WHERE d.account_id = $1 AND d.status = 'success' AND pr.project_id = ANY($2::bigint[])
+      WHERE d.account_id = $1
+        AND d.status = 'success'
+        AND ${isTestDeploySql('d')}
+        AND EXISTS (
+          SELECT 1 FROM project_repos pr
+           WHERE pr.repo_id = d.repo_id
+             AND pr.account_id = d.account_id
+             AND pr.project_id = ANY($2::bigint[])
+        )
       ORDER BY COALESCE(d.status_changed_at, d.created_at) DESC, d.id DESC
-      LIMIT 40`,
+      LIMIT 1`,
     [acc, allowed],
   );
   const testDep = rows.find((r) => stageOf(r.environment, r.tier) === 'test') ?? null;

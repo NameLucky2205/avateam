@@ -29,7 +29,7 @@ function badRequest(message: string): Error {
 
 /** Имя тега: непустое, без лишних пробелов, не длиннее MAX_NAME. */
 function cleanName(raw: unknown): string {
-  if (typeof raw !== 'string') badRequest('Название тега — строка');
+  if (typeof raw !== 'string') throw badRequest('Название тега — строка');
   const name = String(raw).replace(/\s+/g, ' ').trim();
   if (!name) throw badRequest('Название тега не может быть пустым');
   if (name.length > MAX_NAME) throw badRequest(t('Название тега не длиннее {v0} символов', { v0: MAX_NAME }));
@@ -96,10 +96,16 @@ export async function createTag(input: { name: unknown; color?: unknown }): Prom
   const color = cleanColor(input.color);
   const row = (await pool.query(
     `INSERT INTO tags (account_id, name, color) VALUES ($1,$2,$3)
-     ON CONFLICT (account_id, name) DO UPDATE SET color = EXCLUDED.color
+     ON CONFLICT (account_id, name) DO NOTHING
      RETURNING id, name, color`,
     [acc, name, color]
-  )).rows[0] as { id: number; name: string; color: string | null };
+  )).rows[0] as { id: number; name: string; color: string | null } | undefined;
+  if (!row) {
+    throw Object.assign(
+      new Error(t('Тег «{v0}» уже существует', { v0: name })),
+      { status: 409, code: 'tag_exists' }
+    );
+  }
   return { ...row, usage: 0 };
 }
 

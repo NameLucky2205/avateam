@@ -187,9 +187,13 @@ function closeWeekly(): void {
 
 onMounted(load);
 
+const singleProjectId = computed<number | null>(() =>
+  (props.projectIds && props.projectIds.size === 1 ? [...props.projectIds][0]! : null),
+);
+
 const pill = 'gap-1 rounded-full shadow-none motion-safe:active:translate-y-0';
 const pillOff = 'text-muted-foreground hover:text-foreground';
-const caption = 'text-[11px] font-semibold uppercase tracking-wide text-muted-foreground';
+const caption = 'text-xs font-semibold uppercase tracking-wide text-muted-foreground';
 </script>
 
 <template>
@@ -198,7 +202,14 @@ const caption = 'text-[11px] font-semibold uppercase tracking-wide text-muted-fo
       <Button type="button" variant="outline" size="sm" data-test="people-back" @click="closeWeekly"><ArrowLeft /> {{ t('К спринтам') }}</Button>
       <DevReportSlice v-model:slice="slice" v-model:discipline="discipline" />
     </div>
-    <DevWorkloadView :boards="boards" :slice="slice" :discipline="discipline || null" @open-record="(id) => emit('open-record', id)" />
+    <DevWorkloadView
+      :boards="boards"
+      :project-id="singleProjectId"
+      :project-ids="projectIds ?? null"
+      :slice="slice"
+      :discipline="discipline || null"
+      @open-record="(id) => emit('open-record', id)"
+    />
   </div>
 
   <div v-else class="min-h-0 w-full flex-1 overflow-y-auto overflow-x-hidden pb-6" data-test="people-load">

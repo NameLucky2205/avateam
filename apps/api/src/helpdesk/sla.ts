@@ -7,7 +7,16 @@
  * дал общий механизм (лимит статуса, круглосуточно).
  */
 import type pg from 'pg';
-import { addWorkingMinutes, parseSlaSettings, slaSettingsError, slaMinutes, type SlaSettings, type TicketSlaStatus } from '@avateam/shared';
+import {
+  addWorkingMinutes,
+  parseSlaSettings,
+  slaSettingsError,
+  slaMinutes,
+  workingMinutesBetween,
+  type SlaSchedule,
+  type SlaSettings,
+  type TicketSlaStatus,
+} from '@avateam/shared';
 import { type Db } from '../db.js';
 import { saveAccountSetting } from '../account-settings-audit.js';
 import { getRoutingSettings } from './routing.js';
@@ -64,4 +73,68 @@ export async function applyTicketDeadline(c: pg.PoolClient, acc: number, recordI
   const warning = minutes == null || !routing.warningMinutes ? null
     : addWorkingMinutes(new Date(row.since).toISOString(), Math.max(0, minutes - routing.warningMinutes), conf.schedule);
   await c.query('UPDATE records SET sla_deadline_at = $2, sla_warning_at=$3 WHERE id = $1', [recordId, deadline, warning]);
+}
+
+export interface ResumedSlaDeadlines {
+  deadlineAt: string;
+  warningAt: string | null;
+}
+
+/**
+ * Расчёт нового срока SLA при возврате обращения из паузы «waiting» в тот же статус (#469).
+ *
+ * Остаток рабочего времени до дедлайна считается через workingMinutesBetween и прибавляется
+ * от момента выхода из паузы через addWorkingMinutes. Если обращение уже было просрочено
+ * на момент постановки на паузу (deadlineAt <= pausedAt), сроки сохраняются без сдвига вперёд.
+ */
+export function computeResumedSlaDeadlines(params: {
+  pausedAt: Date | string;
+  resumedAt: Date | string;
+  deadlineAt: Date | string;
+  warningAt: Date | string | null;
+  schedule: SlaSchedule | null;
+  warningMinutes: number;
+}): ResumedSlaDeadlines {
+  const pausedIso = new Date(params.pausedAt).toISOString();
+  const resumedIso = new Date(params.resumedAt).toISOString();
+  const deadlineIso = new Date(params.deadlineAt).toISOString();
+  const warningIso = params.warningAt != null ? new Date(params.warningAt).toISOString() : null;
+
+  if (Date.parse(deadlineIso) <= Date.parse(pausedIso)) {
+    return { deadlineAt: deadlineIso, warningAt: warningIso };
+  }
+
+  const remainingMinutes = workingMinutesBetween(pausedIso, deadlineIso, params.schedule);
+  const nextDeadline = addWorkingMinutes(resumedIso, remainingMinutes, params.schedule);
+  const nextWarning = params.warningMinutes > 0
+    ? addWorkingMinutes(resumedIso, Math.max(0, remainingMinutes - params.warningMinutes), params.schedule)
+    : null;
+  return { deadlineAt: nextDeadline, warningAt: nextWarning };
+}
+
+/** Возобновить срок SLA обращения после паузы «waiting» в рабочем графике SLA (#469). */
+export async function resumeTicketDeadline(
+  c: pg.PoolClient,
+  acc: number,
+  recordId: number,
+  input: {
+    pausedAt: Date | string;
+    resumedAt: Date | string;
+    deadlineAt: Date | string;
+    warningAt: Date | string | null;
+  },
+  settings?: SlaSettings,
+): Promise<ResumedSlaDeadlines> {
+  const conf = settings ?? await getSlaSettings(c, acc);
+  const routing = await getRoutingSettings(c, acc);
+  const next = computeResumedSlaDeadlines({
+    pausedAt: input.pausedAt,
+    resumedAt: input.resumedAt,
+    deadlineAt: input.deadlineAt,
+    warningAt: input.warningAt,
+    schedule: conf.schedule,
+    warningMinutes: routing.warningMinutes,
+  });
+  await c.query('UPDATE records SET sla_deadline_at = $2, sla_warning_at = $3 WHERE id = $1', [recordId, next.deadlineAt, next.warningAt]);
+  return next;
 }

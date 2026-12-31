@@ -2,6 +2,7 @@
 // ряд месяцев и остатки по счетам. Здесь только сборка отчёта из уже
 // прочитанного — без 1С и базы, поэтому проверяется тестами целиком.
 
+import { i18n, intlLocale, t } from '@avateam/shared';
 import type {
   OnecCatalogItem, OnecMoneyBalance, OnecMoneyMovement, OnecMoneyParty, OnecMoneyPlace, OnecMoneyPlaceKind, OnecPartyCatalog,
 } from '../integrations/onec.js';
@@ -84,8 +85,8 @@ const TRANSFER_TITLE = /^\s*(перемещени|перевод\s+(между|�
 const NOT_TRANSFER = /комисси|услуг|процент|штраф/i;
 const SECTION_ORDER: Record<MoneySection, number> = { income: 0, outcome: 1, transfer: 2 };
 export const PARTY_KIND: Record<OnecPartyCatalog, string> = {
-  Catalog_Контрагенты: 'Контрагент', Catalog_Сотрудники: 'Сотрудник', Catalog_ВидыНалогов: 'Налог',
-  Catalog_БанковскиеСчета: 'Свой счёт', ChartOfAccounts_Управленческий: 'Счёт учёта',
+  Catalog_Контрагенты: i18n('Контрагент'), Catalog_Сотрудники: i18n('Сотрудник'), Catalog_ВидыНалогов: i18n('Налог'),
+  Catalog_БанковскиеСчета: i18n('Свой счёт'), ChartOfAccounts_Управленческий: i18n('Счёт учёта'),
 };
 const round2 = (v: number) => Math.round(v * 100) / 100;
 
@@ -100,14 +101,14 @@ const placeKey = (p: OnecMoneyPlace) => `${p.kind}:${p.ref ?? ''}`;
 export function placeTitle(p: OnecMoneyPlace, titles: ReadonlyMap<string, string>): string {
   const title = p.ref ? titles.get(p.ref) : undefined;
   if (title) return title;
-  return p.kind === 'cash' ? 'Касса без названия' : p.kind === 'bank' ? 'Счёт без названия' : 'Без счёта';
+  return p.kind === 'cash' ? t('Касса без названия') : p.kind === 'bank' ? t('Счёт без названия') : t('Без счёта');
 }
 
 export function partyTitle(p: OnecMoneyParty, titles: ReadonlyMap<string, string>): string {
   const title = p.ref ? titles.get(p.ref) : undefined;
   if (title) return title;
-  if (!p.ref) return 'Без контрагента';
-  return p.catalog ? `${PARTY_KIND[p.catalog]} без названия` : 'Не из справочника контрагентов';
+  if (!p.ref) return t('Без контрагента');
+  return p.catalog ? t('{v0} без названия', { v0: t(PARTY_KIND[p.catalog]) }) : t('Не из справочника контрагентов');
 }
 
 /** Правило факта, общее с БДР: при сбое справочника подтверждены только строки без сценария. */
@@ -152,8 +153,8 @@ function rowsOf(ctx: Context): MoneyRow<number>[] {
     const parent = item?.parentRef ? input.items.get(item.parentRef) : undefined;
     const row = rows.get(key) ?? (byParty
       ? { section, ref: mv.party.ref, catalog: mv.party.catalog, title: partyTitle(mv.party, input.partyTitles),
-          group: mv.party.catalog ? PARTY_KIND[mv.party.catalog] : null, byMonth: ctx.zeros(), total: 0 }
-      : { section, ref: mv.itemRef, catalog: null, title: item?.title ?? (mv.itemRef ? 'Статья не найдена в 1С' : 'Без статьи'),
+          group: mv.party.catalog ? t(PARTY_KIND[mv.party.catalog]) : null, byMonth: ctx.zeros(), total: 0 }
+      : { section, ref: mv.itemRef, catalog: null, title: item?.title ?? (mv.itemRef ? t('Статья не найдена в 1С') : t('Без статьи')),
           group: parent?.title ?? null, byMonth: ctx.zeros(), total: 0 });
     rows.set(key, { ...row, byMonth: row.byMonth.map((v, i) => (i === col ? v + value : v)) });
   };
@@ -206,7 +207,7 @@ function accountRows(ctx: Context): MoneyAccount[] {
       accounts.set(placeKey(mv.place), { ...cur, lastMonth, income: at(cur.income, mv.income), outcome: at(cur.outcome, mv.outcome) });
     }
   }
-  return [...accounts.values()].sort((a, b) => (b.balance ?? 0) - (a.balance ?? 0) || a.title.localeCompare(b.title, 'ru'));
+  return [...accounts.values()].sort((a, b) => (b.balance ?? 0) - (a.balance ?? 0) || a.title.localeCompare(b.title, intlLocale()));
 }
 
 function plannedExcluded(ctx: Context): MoneyReport['planExcluded'] {
@@ -216,7 +217,7 @@ function plannedExcluded(ctx: Context): MoneyReport['planExcluded'] {
     if (!ctx.column.has(m.key)) continue;
     for (const mv of m.movements) {
       if (ctx.isFact(mv)) continue;
-      const title = titles.get(mv.scenarioRef ?? '') ?? 'Сценарий не найден в 1С';
+      const title = titles.get(mv.scenarioRef ?? '') ?? t('Сценарий не найден в 1С');
       byScenario.set(title, (byScenario.get(title) ?? 0) + mv.income + mv.outcome);
     }
   }
@@ -246,13 +247,13 @@ export function buildMoneyReport(input: BuildMoneyInput): MoneyReport {
     const balances = missing.get(month);
     return balances && (transfers[i] !== 0 || [...balances.values()].some((value) => round2(value) !== 0));
   });
-  const differences = transfers.flatMap((amount, i) => amount === 0 ? [] : [input.columns[i] + ' — ' + amount.toLocaleString('ru-RU')]);
+  const differences = transfers.flatMap((amount, i) => amount === 0 ? [] : [input.columns[i] + ' — ' + amount.toLocaleString(intlLocale())]);
   const notes = [
-    input.error,
-    differences.length ? 'Переводы между своими счетами требуют сверки. Разница по месяцам (₽) — ' + differences.join(', ') : null,
-    missing.size ? `В 1С не найдена часть статей ДДС за ${incompleteMonths.join(', ')}. Внутренние переводы неотличимы от других платежей. Поступления и выплаты за эти месяцы и итоги периода неполные` : null,
-    unverifiedNet.length ? `Чистый поток за ${unverifiedNet.join(', ')} и итог за период скрыты до сверки переводов` : null,
-    unsorted ? 'Движения 1С со сценарием исключены из факта — нет справочника сценариев или в нём нет «Фактического»' : null,
+    input.error ? t(input.error) : null,
+    differences.length ? t('Переводы между своими счетами требуют сверки. Разница по месяцам (₽) — {v0}', { v0: differences.join(', ') }) : null,
+    missing.size ? t('В 1С не найдена часть статей ДДС за {v0}. Внутренние переводы неотличимы от других платежей. Поступления и выплаты за эти месяцы и итоги периода неполные', { v0: incompleteMonths.join(', ') }) : null,
+    unverifiedNet.length ? t('Чистый поток за {v0} и итог за период скрыты до сверки переводов', { v0: unverifiedNet.join(', ') }) : null,
+    unsorted ? t('Движения 1С со сценарием исключены из факта — нет справочника сценариев или в нём нет «Фактического»') : null,
   ].filter(Boolean);
   return {
     source: input.source ?? 'money',

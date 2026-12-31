@@ -3,6 +3,7 @@
 import { z } from 'zod';
 import { pool, tx } from '../db.js';
 import { httpError } from '../dev/intake-common.js';
+import { readScopeOf, type ReadScope } from '../dev/project-access.js';
 import { assertWikiReadable, assertWikiStaff, wikiVisibleSql } from '../dev/wiki-access.js';
 import type { WikiSpace } from '../dev/wiki-rights.js';
 import { normalizeWikiSnippet } from '../dev/wiki-search.js';
@@ -10,7 +11,7 @@ import { canReadHelpdeskKnowledge, helpdeskTeamAccessSql } from '../helpdesk/kno
 import { accountId } from '../metamodel.js';
 import { notifyMany } from '../notifications.js';
 import { isManagerRole } from '../record-rights.js';
-import { recordVisibleTo, type Viewer } from '../records.js';
+import { recordReadScopeSql, recordVisibleTo, type Viewer } from '../records.js';
 import { escapeLike } from '../sql-like.js';
 import { displayNameSql } from '../user-name.js';
 
@@ -499,13 +500,34 @@ export async function createKbArticleRequest(
   return mapRequestRow(row);
 }
 
-/** Список запросов на статьи с учётом прав на пространство `helpdesk`. */
+/**
+ * Ограничение видимости строк, привязанных к обращению (`ticket_id IS NOT NULL`):
+ * не раскрывает тему и текст переписки клиента из недоступных или удалённых обращений (#598).
+ */
+export function requestTicketAccessSql(
+  viewer: Viewer,
+  params: unknown[],
+  readScope: ReadScope,
+  alias = 'req',
+): string {
+  const ticketScope = recordReadScopeSql(viewer, params, readScope);
+  return `(${alias}.ticket_id IS NULL OR EXISTS (
+    SELECT 1 FROM records r
+     WHERE r.id = ${alias}.ticket_id
+       AND r.account_id = ${alias}.account_id
+       AND r.deleted_at IS NULL
+       ${ticketScope}
+  ))`;
+}
+
+/** Список запросов на статьи с учётом прав на пространство `helpdesk` и видимости исходного обращения (#598). */
 export async function listKbArticleRequests(
   viewer: Viewer,
   opts: {
     status?: KbArticleRequestStatus | 'all';
     space?: WikiSpace | 'all';
     limit?: number;
+    readScope?: ReadScope;
   } = {},
 ): Promise<{ items: KbArticleRequestItem[] }> {
   assertWikiStaff(viewer);
@@ -519,27 +541,29 @@ export async function listKbArticleRequests(
   const effectiveSpace: WikiSpace | 'all' = requestedSpace === 'all' && !canHelpdesk ? 'wiki' : requestedSpace;
   const status = opts.status ?? 'all';
   const limit = Math.max(1, Math.min(100, Math.trunc(opts.limit ?? 50)));
+  const readScope = opts.readScope ?? (await readScopeOf(viewer));
 
   const params: unknown[] = [acc];
-  const where: string[] = ['r.account_id = $1'];
+  const where: string[] = ['req.account_id = $1'];
   if (effectiveSpace !== 'all') {
-    where.push(`r.space = $${params.push(effectiveSpace)}`);
+    where.push(`req.space = $${params.push(effectiveSpace)}`);
   }
   if (status !== 'all') {
-    where.push(`r.status = $${params.push(status)}`);
+    where.push(`req.status = $${params.push(status)}`);
   }
+  where.push(requestTicketAccessSql(viewer, params, readScope, 'req'));
   const limitParam = `$${params.push(limit)}`;
 
   const { rows } = await pool.query<RequestRow>(
-    `SELECT r.id, r.ticket_id AS "ticketId", r.user_id AS "userId",
+    `SELECT req.id, req.ticket_id AS "ticketId", req.user_id AS "userId",
             ${displayNameSql('u')} AS "userName",
-            r.space, r.topic, r.details, r.status,
-            r.resolved_page_id AS "resolvedPageId",
-            r.created_at AS "createdAt", r.updated_at AS "updatedAt"
-       FROM kb_article_requests r
-       LEFT JOIN users u ON u.id = r.user_id AND u.account_id = r.account_id
+            req.space, req.topic, req.details, req.status,
+            req.resolved_page_id AS "resolvedPageId",
+            req.created_at AS "createdAt", req.updated_at AS "updatedAt"
+       FROM kb_article_requests req
+       LEFT JOIN users u ON u.id = req.user_id AND u.account_id = req.account_id
       WHERE ${where.join(' AND ')}
-      ORDER BY r.created_at DESC, r.id DESC
+      ORDER BY req.created_at DESC, req.id DESC
       LIMIT ${limitParam}`,
     params,
   );
@@ -563,6 +587,7 @@ export async function getKbUsageStats(
   const days = Math.max(1, Math.min(365, Math.trunc(opts.days ?? 30)));
   const limit = Math.max(1, Math.min(50, Math.trunc(opts.limit ?? 20)));
   const effectiveSpace: WikiSpace | 'all' = requestedSpace === 'all' && !canHelpdesk ? 'wiki' : requestedSpace;
+  const readScope = await readScopeOf(viewer);
 
   const articleParams: unknown[] = [acc, days, limit];
   const articleSpaceFilter = effectiveSpace === 'all'
@@ -601,6 +626,7 @@ export async function getKbUsageStats(
     : effectiveSpace === 'wiki'
       ? `AND m.space IN ('wiki', 'all')`
       : `AND m.space = $${missParams.push(effectiveSpace)}`;
+  const missTicketAccess = requestTicketAccessSql(viewer, missParams, readScope, 'm');
 
   const topMissRows = (await pool.query<{
     query: string;
@@ -616,18 +642,23 @@ export async function getKbUsageStats(
       WHERE m.account_id = $1
         AND m.created_at >= now() - make_interval(days => $2)
         ${missSpaceFilter}
+        AND ${missTicketAccess}
       GROUP BY lower(btrim(m.query)), m.space
       ORDER BY count DESC, "lastSeenAt" DESC
       LIMIT $3`,
     missParams,
   )).rows;
 
-  const reqSpaceFilter = effectiveSpace === 'all' ? '' : `AND space = $2`;
-  const reqCountParams: unknown[] = effectiveSpace === 'all' ? [acc] : [acc, effectiveSpace];
+  const reqCountParams: unknown[] = [acc];
+  const reqCountWhere: string[] = ['req.account_id = $1', `req.status = 'open'`];
+  if (effectiveSpace !== 'all') {
+    reqCountWhere.push(`req.space = $${reqCountParams.push(effectiveSpace)}`);
+  }
+  reqCountWhere.push(requestTicketAccessSql(viewer, reqCountParams, readScope, 'req'));
   const openCountRow = (await pool.query<{ count: string }>(
     `SELECT COUNT(*)::int AS count
-       FROM kb_article_requests
-      WHERE account_id = $1 AND status = 'open' ${reqSpaceFilter}`,
+       FROM kb_article_requests req
+      WHERE ${reqCountWhere.join(' AND ')}`,
     reqCountParams,
   )).rows[0];
 
@@ -635,6 +666,7 @@ export async function getKbUsageStats(
     status: 'open',
     space: effectiveSpace,
     limit: Math.min(limit, 10),
+    readScope,
   });
 
   return {

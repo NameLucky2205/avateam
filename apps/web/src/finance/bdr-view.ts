@@ -4,7 +4,7 @@
 // без повторного запроса в 1С.
 
 import type { BdrReport, BdrRow, BdrSection, BdrTotals } from '../api';
-import { i18n, t } from '@/i18n';
+import { formatNumber, getLocale, i18n, t, type Locale } from '@/i18n';
 
 export type BdrMode = 'fact' | 'plan' | 'variance';
 export const BDR_MONTH_NAMES = [
@@ -36,17 +36,82 @@ export function varianceTone(section: BdrSection | 'profit', diff: number | null
   return better ? 'good' : 'bad';
 }
 
+const LEADING_CURRENCY_RE = /^(?:([-−]?)\s*[₽$€£₸¥]\s*|[₽$€£₸¥]\s*([-−]?))/;
+const TRAILING_CURRENCY_RE = /\s*[₽$€£₸¥]$/;
+
 /**
- * Сумма из поля ввода: «1 500 000,50», «1500000.5», «-200». Пусто — стереть
- * план (null). Нечисло — ошибка, а не ноль: ноль — тоже план.
+ * Значение для поля редактирования без разделителей тысяч: в EN — `1234.56`,
+ * в RU — `1234,56`, целые — `5000`. Исключает случайное искажение суммы при
+ * редактировании рядом с запятой-разделителем разрядов.
  */
-export function parseAmountInput(text: string): number | null {
-  const cleaned = text.replace(/[\s ₽]/g, '').replace(',', '.');
-  if (cleaned === '') return null;
-  if (!/^-?\d+(\.\d{1,2})?$/.test(cleaned)) throw new Error(t('Введите сумму числом, например 1 500 000 или 1500000,50'));
-  const value = Number(cleaned);
-  if (!Number.isFinite(value) || Math.abs(value) > 1e12) throw new Error(t('Слишком большая сумма'));
-  return value;
+export function formatAmountForEdit(value: number | null, locale?: Locale): string {
+  if (value === null || !Number.isFinite(value)) return '';
+  return formatNumber(value === 0 ? 0 : value, { useGrouping: false, maximumFractionDigits: 2, locale });
+}
+
+function normalizeAmountDigits(body: string, hasDigitSpace: boolean, locale: Locale): string | null {
+  if (!body || !/^[\d.,]+$/.test(body)) return null;
+  const hasComma = body.includes(',');
+  const hasDot = body.includes('.');
+
+  if (!hasComma && !hasDot) {
+    return /^\d+$/.test(body) ? body : null;
+  }
+
+  if (hasComma && hasDot) {
+    if (hasDigitSpace) return null;
+    const lastDot = body.lastIndexOf('.');
+    const lastComma = body.lastIndexOf(',');
+    if (lastDot > lastComma) {
+      return /^\d{1,3}(,\d{3})+\.\d{1,2}$/.test(body) ? body.replaceAll(',', '') : null;
+    }
+    return /^\d{1,3}(\.\d{3})+,\d{1,2}$/.test(body) ? body.replaceAll('.', '').replace(',', '.') : null;
+  }
+
+  if (hasDot) {
+    return /^\d+\.\d{1,2}$/.test(body) ? body : null;
+  }
+
+  const multipleCommas = body.indexOf(',') !== body.lastIndexOf(',');
+  if (multipleCommas) {
+    return !hasDigitSpace && /^\d{1,3}(,\d{3})+$/.test(body) ? body.replaceAll(',', '') : null;
+  }
+
+  if (hasDigitSpace) {
+    return /^\d+,\d{1,2}$/.test(body) ? body.replace(',', '.') : null;
+  }
+
+  if (locale === 'en') {
+    return /^\d{1,3},\d{3}$/.test(body) ? body.replace(',', '') : null;
+  }
+
+  return /^\d+,\d{1,2}$/.test(body) ? body.replace(',', '.') : null;
+}
+
+/**
+ * Сумма из поля ввода: RU (`1 500 000,50`, `10,5`), EN (`1,234.56`, `1,000`, `1000`),
+ * знак валюты (`₽`, `$` и др.), отрицательные (`-200`). Пусто — стереть план (`null`).
+ * Некорректный ввод или оборванная группировка (`5,00` в EN) — ошибка, а не тихое искажение.
+ */
+export function parseAmountInput(text: string, locale: Locale = getLocale()): number | null {
+  const trimmed = text.trim();
+  if (trimmed === '') return null;
+  const withoutCurrency = trimmed
+    .replace(LEADING_CURRENCY_RE, (_m, s1 = '', s2 = '') => s1 || s2)
+    .replace(TRAILING_CURRENCY_RE, '');
+  const hasDigitSpace = /\d[\s\u00a0\u202f]+\d/.test(withoutCurrency);
+  const compact = withoutCurrency.replace(/[\s\u00a0\u202f]+/g, '').replace(/^\u2212/, '-');
+  const sign = compact.startsWith('-') ? '-' : '';
+  const body = sign ? compact.slice(1) : compact;
+  const normalized = normalizeAmountDigits(body, hasDigitSpace, locale);
+  if (normalized === null) {
+    throw new Error(t('Введите сумму числом, например 1 500 000 или 1500000,50', undefined, locale));
+  }
+  const value = Number(`${sign}${normalized}`);
+  if (!Number.isFinite(value) || Math.abs(value) > 1e12) {
+    throw new Error(t('Слишком большая сумма', undefined, locale));
+  }
+  return value === 0 ? 0 : value;
 }
 
 function totals(rows: readonly BdrRow[], keep: BdrTotals): BdrTotals {

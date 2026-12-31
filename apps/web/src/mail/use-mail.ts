@@ -186,6 +186,10 @@ const listLoading = ref(false);
 const checkLoading = ref(false);
 const listError = ref('');
 let mailSessionEpoch = 0;
+// Номер сессии последнего пользовательского изменения filters — отличает
+// сброс при выходе/смене пользователя от клика по чипу, чтобы не слать лишние
+// запросы в момент выхода (#503).
+let lastFilterMutationEpoch = 0;
 
 const sortBy = ref<MailSortBy>('date_desc');
 const filters = reactive<MailFilters>({
@@ -209,6 +213,7 @@ const filtersError = ref('');
 // Второй такой же запрос отменял первый в браузере, но не в базе: при входе
 // во «Входящие» сервер считал одну и ту же папку дважды (жучок №111).
 watch(filters, () => {
+  if (!token.value || lastFilterMutationEpoch !== mailSessionEpoch) return;
   if (listRequest().key === inFlightListKey) return;
   void loadThreads();
 });
@@ -248,6 +253,7 @@ const labelsSlice = createLabelsSlice({
   reloadFolders: () => loadFolders(),
   patchThreadLabels,
   patchMessageLabels,
+  sessionKey: () => mailSessionEpoch,
   onSelectLabel: (nextLabelId) => {
     if (nextLabelId === null) return;
     // Метка не должна застревать в «Корзине», «Спаме», «Черновиках» или «Исходящих»,
@@ -285,10 +291,12 @@ function setSortBy(sort: MailSortBy): void {
 function toggleFilter(key: keyof MailFilters): void {
   // Список перечитывает watch(filters) ниже — отбор серверный, и без запроса
   // чип менял бы только видимость уже загруженных переписок.
+  lastFilterMutationEpoch = mailSessionEpoch;
   filters[key] = !filters[key];
 }
 
 function resetFilters(): void {
+  lastFilterMutationEpoch = mailSessionEpoch;
   filters.unreadOnly = false;
   filters.withAttachments = false;
   filters.starredOnly = false;
@@ -336,15 +344,22 @@ function setContactOrg(contactId: number, org: { id: number; name: string } | nu
 
 // ---- загрузка папок / меток ----
 async function loadFolders(): Promise<void> {
+  const session = mailSessionEpoch;
   try {
-    folders.value = await api.mail.folders(activeAccountId.value);
+    const fresh = await api.mail.folders(activeAccountId.value);
+    if (session !== mailSessionEpoch) return;
+    folders.value = fresh;
     // Счётчики непрочитанных по полкам (категориям) — параллельно, best-effort.
     api.mail.categoryCounts(activeAccountId.value)
-      .then((c) => { categoryUnread.value = c; })
+      .then((c) => {
+        if (session === mailSessionEpoch) categoryUnread.value = c;
+      })
       .catch(() => { /* полки без цифр не критичны */ });
   } catch (e) {
+    if (session !== mailSessionEpoch) return;
     toast.error(e instanceof Error ? e.message : tr('Не удалось загрузить папки'));
   }
+  if (session !== mailSessionEpoch) return;
   // Цифры в переключателе ящиков обязаны меняться вместе с бейджами папок,
   // иначе они расходятся и остаются расходящимися до перезахода в раздел.
   void refreshAccountStats();
@@ -362,8 +377,10 @@ const lastCheckedAt = computed<string | null>(() => {
 });
 
 async function loadMailAccounts(): Promise<void> {
+  const session = mailSessionEpoch;
   try {
     const [boxes, stats] = await Promise.all([api.mail.mailboxes(), api.mail.accountStats()]);
+    if (session !== mailSessionEpoch) return;
     mailAccounts.value = boxes;
     accountStats.value = stats;
     // Бейдж в шапке держим в курсе, пока человек в почте: ждать минуты до
@@ -378,6 +395,7 @@ async function loadMailAccounts(): Promise<void> {
       await Promise.all([loadFolders(), loadThreads()]);
     }
   } catch {
+    if (session !== mailSessionEpoch) return;
     // Прежние значения не обнуляем: иначе переключатель пропадал бы при разрыве
     // связи, а активный фильтр по ящику оставался бы — без возможности снять его.
     if (accountStats.value == null) toast.error(tr('Не удалось загрузить список ящиков'));
@@ -386,9 +404,12 @@ async function loadMailAccounts(): Promise<void> {
 
 /** Обновить только счётчики переключателя (после действий с письмами). */
 async function refreshAccountStats(): Promise<void> {
+  const session = mailSessionEpoch;
   try {
-    accountStats.value = await api.mail.accountStats();
-    setMailUnread(accountStats.value.all.unread);
+    const stats = await api.mail.accountStats();
+    if (session !== mailSessionEpoch) return;
+    accountStats.value = stats;
+    setMailUnread(stats.all.unread);
   } catch {
     // Счётчики не критичны: оставляем прежние, ошибку уже покажет основной запрос.
   }
@@ -404,9 +425,13 @@ const OUTBOX_LIST_FOLDERS: ReadonlySet<MailFolderKey> = new Set<MailFolderKey>([
  * сбой сети выбросит ошибку наверх, и слежение просто попробует снова.
  */
 async function refreshOutbox(): Promise<number> {
-  folders.value = await api.mail.folders(activeAccountId.value);
+  const session = mailSessionEpoch;
+  const fresh = await api.mail.folders(activeAccountId.value);
+  if (session !== mailSessionEpoch) return 0;
+  folders.value = fresh;
   void refreshAccountStats();
   if (OUTBOX_LIST_FOLDERS.has(activeFolder.value)) await loadThreads({ background: true });
+  if (session !== mailSessionEpoch) return 0;
   return folders.value.find((f) => f.key === 'outbox')?.total ?? 0;
 }
 const outboxWatch = createOutboxWatch(refreshOutbox);
@@ -456,10 +481,14 @@ function labelIdByName(name: string | null): number | null {
 }
 
 async function loadSavedFilters(): Promise<void> {
+  const session = mailSessionEpoch;
   try {
-    savedFilters.value = await api.mail.filters();
+    const fresh = await api.mail.filters();
+    if (session !== mailSessionEpoch) return;
+    savedFilters.value = fresh;
     filtersError.value = '';
   } catch (e) {
+    if (session !== mailSessionEpoch) return;
     // Фильтры — вспомогательная вещь: их сбой не должен закрывать почту.
     filtersError.value = e instanceof Error ? e.message : tr('Не удалось загрузить фильтры');
   }
@@ -509,11 +538,14 @@ function forgetActiveFilter(): void {
  * выглядит нерабочим — полка остаётся замусоренной прямо на глазах.
  */
 async function shelveMessage(messageId: number, category: string | null): Promise<void> {
+  const session = mailSessionEpoch;
   try {
     await api.mail.setCategory([messageId], category);
+    if (session !== mailSessionEpoch) return;
     toast.success(category === null ? tr('Полка определяется автоматически') : tr('Письмо перенесено на полку'));
     await Promise.all([loadThreads(), loadFolders()]);
   } catch (e) {
+    if (session !== mailSessionEpoch) return;
     toast.error(e instanceof Error ? e.message : tr('Не удалось перенести письмо'));
   }
 }
@@ -521,41 +553,47 @@ async function shelveMessage(messageId: number, category: string | null): Promis
 async function shelveSender(
   email: string, category: 'social' | 'newsletter' | 'service' | 'personal',
 ): Promise<void> {
+  const session = mailSessionEpoch;
   const categoryLabel = { social: tr('Соцсети'), newsletter: tr('Рассылки'), service: tr('Уведомления'), personal: tr('Переписка') }[category];
   try {
     const application = await mailRulePrompt.ask({
       pattern: email, target: categoryLabel, account: activeAccountId.value,
       folder: activeFolder.value, folderLabel: activeFolderLabel.value, accounts: mailAccounts.value,
     });
-    if (!application) return;
+    if (!application || session !== mailSessionEpoch) return;
     const { applyToExisting } = application;
     const res = await api.mail.createRule({ matchType: 'from_email', pattern: email, category, ...application });
+    if (session !== mailSessionEpoch) return;
     const label = { social: tr('Соцсети'), newsletter: tr('Рассылки'), service: tr('Уведомления'), personal: tr('Переписка') }[category];
     toast.success(applyToExisting
       ? tr('Правило для {v0} сохранено: «{v1}». Обновлено писем: {v2}', { v0: email, v1: label, v2: res.moved })
       : tr('Правило для {v0} сохранено: «{v1}»; действует для новых писем', { v0: email, v1: label }));
     await Promise.all([loadThreads(), loadFolders(), labelsSlice.loadLabels()]);
   } catch (e) {
+    if (session !== mailSessionEpoch) return;
     toast.error(e instanceof Error ? e.message : tr('Не удалось создать правило'));
   }
 }
 
 async function labelSender(email: string, labelId: number): Promise<void> {
+  const session = mailSessionEpoch;
   const label = labels.value.find((l) => l.id === labelId);
   if (!label) { toast.error(tr('Личная полка не найдена')); return; }
   const application = await mailRulePrompt.ask({
     pattern: email, target: label.name, account: activeAccountId.value,
     folder: activeFolder.value, folderLabel: activeFolderLabel.value, accounts: mailAccounts.value,
   });
-  if (!application) return;
+  if (!application || session !== mailSessionEpoch) return;
   const { applyToExisting } = application;
   try {
     const res = await api.mail.createRule({ matchType: 'from_email', pattern: email, labelId, ...application });
+    if (session !== mailSessionEpoch) return;
     toast.success(applyToExisting
       ? tr('Правило для {v0} сохранено: «{v1}». Отмечено писем: {v2}', { v0: email, v1: label.name, v2: res.moved })
       : tr('Правило для {v0} сохранено: «{v1}»; действует для новых писем', { v0: email, v1: label.name }));
     await Promise.all([loadThreads(), loadFolders(), labelsSlice.loadLabels()]);
   } catch (e) {
+    if (session !== mailSessionEpoch) return;
     toast.error(e instanceof Error ? e.message : tr('Не удалось создать правило'));
   }
 }
@@ -619,10 +657,13 @@ async function checkMail(): Promise<void> {
 async function saveFilter(
   payload: { id: number | null; name: string; conditions: MailFilterConditions },
 ): Promise<SavedMailFilter> {
+  const session = mailSessionEpoch;
   const saved = payload.id == null
     ? await api.mail.createFilter({ name: payload.name, conditions: payload.conditions })
     : await api.mail.updateFilter(payload.id, { name: payload.name, conditions: payload.conditions });
+  if (session !== mailSessionEpoch) return saved;
   await loadSavedFilters();
+  if (session !== mailSessionEpoch) return saved;
   // Применяем только тот фильтр, который человек уже смотрит, или только что
   // созданный. Иначе переименование постороннего фильтра швыряло бы его в
   // другую папку и закрывало открытое письмо.
@@ -631,14 +672,18 @@ async function saveFilter(
 }
 
 async function removeFilter(id: number): Promise<void> {
+  const session = mailSessionEpoch;
   await api.mail.deleteFilter(id);
+  if (session !== mailSessionEpoch) return;
   if (activeFilterId.value === id) forgetActiveFilter();
   await loadSavedFilters();
+  if (session !== mailSessionEpoch) return;
   await loadThreads();
 }
 
 /** «Прочитать все» в активной папке — весь объём, не только загруженную сотню. */
 async function markFolderReadAll(): Promise<void> {
+  const session = mailSessionEpoch;
   // Действие по всей папке, включая не показанные письма, и вернуть его нечем,
   // кроме ручной разметки — поэтому спрашиваем (аудит почты 16.10.2026, L11).
   const unread = folders.value.find((f) => f.key === activeFolder.value)?.unread ?? 0;
@@ -651,11 +696,14 @@ async function markFolderReadAll(): Promise<void> {
     scope: tr('Вся папка выбранного ящика, включая письма, которых нет на экране.'),
     undo: tr('Отменить разом нельзя — вернуть «непрочитано» можно только письмам по одному или выделением.'),
   }))) return;
+  if (session !== mailSessionEpoch) return;
   try {
     const res = await api.mail.readAllFolder(activeFolder.value, activeAccountId.value ?? undefined);
+    if (session !== mailSessionEpoch) return;
     toast.success(res.updated > 0 ? tr('Прочитано писем: {v0}', { v0: res.updated }) : tr('Непрочитанных не осталось'));
     await Promise.all([loadFolders(), loadThreads()]);
   } catch (e) {
+    if (session !== mailSessionEpoch) return;
     toast.error(e instanceof Error ? e.message : tr('Не удалось пометить папку прочитанной'));
   }
 }
@@ -755,19 +803,21 @@ async function loadMore(): Promise<void> {
   if (loadingMore.value || listLoading.value || !hasMore.value) return;
   const cursor = nextPageParams(threads.value[threads.value.length - 1]);
   if (!cursor) return;
+  const session = mailSessionEpoch;
   const seq = listRequestSeq;
   const { q, params, key } = listRequest();
   if (key !== loadedListKey) return;
   loadingMore.value = true;
   try {
     const page = await fetchListPage(q, { ...(params ?? {}), ...cursor }, new AbortController().signal);
-    if (seq !== listRequestSeq) return;
+    if (seq !== listRequestSeq || session !== mailSessionEpoch) return;
     threads.value = appendPage(threads.value, page);
     hasMore.value = pageMayContinue(page.length);
   } catch (e) {
+    if (seq !== listRequestSeq || session !== mailSessionEpoch) return;
     toast.error(e instanceof Error ? e.message : tr('Не удалось загрузить следующие письма'));
   } finally {
-    loadingMore.value = false;
+    if (seq === listRequestSeq && session === mailSessionEpoch) loadingMore.value = false;
   }
 }
 
@@ -775,11 +825,13 @@ async function loadMore(): Promise<void> {
 function applyDefaultSort(): void {
   sortBy.value = settingsStore.settings.value.defaultSort;
   // Закреплённый режим «только переписка» — из настроек ящика.
+  lastFilterMutationEpoch = mailSessionEpoch;
   filters.realOnly = settingsStore.settings.value.onlyConversations ?? false;
 }
 
 // Переключение режима сохраняем в настройки ящика (переживает перезагрузку).
 watch(() => filters.realOnly, (v) => {
+  if (!token.value || lastFilterMutationEpoch !== mailSessionEpoch) return;
   if (v === (settingsStore.settings.value.onlyConversations ?? false)) return;
   // Не сохранилось — режим работает до перезагрузки, но человек должен знать,
   // что он не закреплён: раньше ошибка гасилась, и режим «сам» слетал.
@@ -935,12 +987,16 @@ function openDraft(): void {
 }
 
 async function openDraftById(id: number): Promise<void> {
+  const session = mailSessionEpoch;
   try {
     const draft = await api.mail.get(id);
+    if (session !== mailSessionEpoch) return;
     rightPane.value = { kind: 'compose', mode: 'new', base: draft };
   } catch {
+    if (session !== mailSessionEpoch) return;
     toast.error(tr('Черновик не открылся — письмо лежит в папке «Черновики»'));
   }
+  if (session !== mailSessionEpoch) return;
   await loadFolders();
 }
 
@@ -960,11 +1016,13 @@ const selectionSlice = createSelectionSlice({
   reloadList: () => loadThreads(),
   reloadFolders: () => loadFolders(),
   reloadLabels: () => labelsSlice.loadLabels(),
+  sessionKey: () => mailSessionEpoch,
 });
-const { clearSelection } = selectionSlice;
+const { clearSelection, resetSelection } = selectionSlice;
 
-// Singleton переживает выход из аккаунта. Почта и ожидающие ответы старой
-// сессии не должны появиться у следующего пользователя даже при сбое загрузки.
+// Singleton переживает выход из аккаунта. Почта, ящики, фильтры, метки,
+// таймер «Исходящих» и ожидающие ответы старой сессии не должны утечь к
+// следующему пользователю даже при сбое загрузки (#503).
 watch([token, () => currentUser.value?.id], () => {
   mailSessionEpoch++;
   listRequestSeq++;
@@ -972,14 +1030,37 @@ watch([token, () => currentUser.value?.id], () => {
   listRequestController = null;
   loadedListKey = null;
   inFlightListKey = null;
+  outboxWatch.stop();
+  mailRulePrompt.finish(null);
+  folders.value = [];
+  activeFolder.value = 'inbox';
+  searchQuery.value = '';
+  activeAccountId.value = null;
+  mailAccounts.value = [];
+  accountStats.value = null;
+  categoryUnread.value = {};
+  setMailUnread(0);
+  savedFilters.value = [];
+  activeFilterId.value = null;
+  activeCategory.value = null;
+  filtersError.value = '';
+  sortBy.value = 'date_desc';
+  filters.unreadOnly = false;
+  filters.realOnly = false;
+  filters.withAttachments = false;
+  filters.starredOnly = false;
+  labelsSlice.resetLabels();
   threads.value = [];
+  hasMore.value = false;
+  loadingMore.value = false;
   listError.value = '';
   listLoading.value = false;
   checkLoading.value = false;
   readerLoading.value = false;
   resetReader();
-  clearSelection();
+  resetSelection();
   convertOpen.value = false;
+  convertTarget.value = 'task';
   actionBase.value = null;
 }, { flush: 'sync' });
 
@@ -989,6 +1070,7 @@ watch([token, () => currentUser.value?.id], () => {
 watch(
   () => settingsStore.settings.value.threadView,
   () => {
+    if (!token.value || !settingsStore.loaded.value) return;
     // Загрузка настроек при первом входе не отменяет переход из CRM.
     clearReader();
     clearSelection();

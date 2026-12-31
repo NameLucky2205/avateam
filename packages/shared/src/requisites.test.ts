@@ -40,11 +40,22 @@ describe('реквизиты контрагента: формат и контр�
     expect(requisiteError('inn', 7707083893)).toBe('Реквизит должен быть строкой');
   });
 
-  it('телефон «abc» — ошибка; номер с добавочным и несколько номеров — норма', () => {
+  it('телефон «abc» — ошибка; номер с добавочным и несколько номеров — норма (#731)', () => {
     expect(phoneError('abc')).toMatch(/только цифры/);
+    expect(phoneError('fax 79001234567')).toMatch(/только цифры/);
+    expect(phoneError('+7 (495) 000-01-63 доб. 123, abc')).toMatch(/только цифры/);
+    expect(phoneError('+7 (495) 000-01-63 x')).toMatch(/только цифры/);
     expect(phoneError('12')).toMatch(/мало цифр/);
+    expect(phoneError('доб. 12345')).toMatch(/мало цифр/);
+    expect(phoneError('x12345')).toMatch(/мало цифр/);
     expect(phoneError('+7 (900) 123-45-67')).toBeNull();
     expect(phoneError('8 (495) 000-11-11 доб. 123')).toBeNull();
+    expect(phoneError('+7 (495) 000-01-63 (доб. 123)')).toBeNull();
+    expect(phoneError('+7 (495) 000-01-63 внутр. 45')).toBeNull();
+    expect(phoneError('+7 (495) 000-01-63 ext. 123')).toBeNull();
+    expect(phoneError('+7 (495) 000-01-63 x123')).toBeNull();
+    expect(phoneError('+7 (495) 000-01-63 #123')).toBeNull();
+    expect(phoneError('+7 (495) 000-01-63 доб. 123, +7 (495) 000-01-64 ext. 45')).toBeNull();
     expect(phoneError('42-11-11, 42-22-22')).toBeNull();
     expect(phoneError('  ')).toBeNull();
   });

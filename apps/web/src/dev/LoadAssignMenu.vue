@@ -49,12 +49,12 @@ const second = computed(() => {
       </label>
       <p v-if="second" class="px-2.5 pb-1 text-xs text-muted-foreground">{{ t('Отвечать за задачу станет') }} {{ second }}{{ t(': он назначен раньше.') }}</p>
       <template v-for="g in groups" :key="g.label">
-        <DropdownMenuLabel class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{{ g.label }}</DropdownMenuLabel>
+        <DropdownMenuLabel class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ g.label }}</DropdownMenuLabel>
         <DropdownMenuItem
           v-for="c in g.people" :key="c.person.userId" :data-test="`assign-to-${c.person.userId}`"
           @select="emit('pick', c.person.userId)"
         >
-          <PersonAvatar :name="c.person.name" :kind="c.person.kind === 'agent' ? 'agent' : 'person'" class="size-7 text-[10px]" />
+          <PersonAvatar :name="c.person.name" :kind="c.person.kind === 'agent' ? 'agent' : 'person'" class="size-7 text-xs" />
           <span class="min-w-0 flex-1">
             <span class="block truncate">{{ c.person.name }}</span>
             <span class="block truncate text-xs" :class="c.over ? 'text-status-danger-fg' : 'text-muted-foreground'">{{ c.note }}</span>

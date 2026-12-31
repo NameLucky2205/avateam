@@ -17,9 +17,9 @@ vi.hoisted(() => {
     clear: () => data.clear(),
   } });
 });
-const { list, cards, sprints, move, savePrefs } = vi.hoisted(() => ({ list: vi.fn(), cards: vi.fn(), sprints: vi.fn(), move: vi.fn(), savePrefs: vi.fn() }));
+const { list, cards, sprints, move, results, savePrefs } = vi.hoisted(() => ({ list: vi.fn(), cards: vi.fn(), sprints: vi.fn(), move: vi.fn(), results: vi.fn(), savePrefs: vi.fn() }));
 vi.mock('../api', () => ({ api: {
-  boards: { list, cards, move, results: vi.fn().mockResolvedValue([]), summary: vi.fn().mockResolvedValue({ burn: [] }) },
+  boards: { list, cards, move, results, summary: vi.fn().mockResolvedValue({ burn: [] }) },
   users: vi.fn().mockResolvedValue([]),
   devSprints: { list: sprints },
 } }));
@@ -40,7 +40,11 @@ vi.mock('./DevReleasesScreen.vue', () => stub('РЕЛИЗЫ', ids));
 vi.mock('./DevQaQueueView.vue', () => stub('ПРОВЕРКА', ids));
 vi.mock('./DevPeopleView.vue', () => stub('ЛЮДИ'));
 vi.mock('./DevWiki.vue', () => stub('ВИКИ', (p) => ` ${p['initial-page-id'] ?? '-'}`));
-vi.mock('./DevReports.vue', () => stub('ОТЧЁТЫ', (p) => ` ${p['project-id'] ?? 'все'}`));
+vi.mock('./DevReports.vue', () => stub('ОТЧЁТЫ', (p) => {
+  const res = (p.results as Array<{ boardId: number }> | undefined) ?? [];
+  const resIds = res.length ? ` res:${res.map((r) => r.boardId).join(',')}` : '';
+  return ` ${p['project-id'] ?? 'все'}${resIds}`;
+}));
 vi.mock('./DevProjectSettings.vue', () => ({ __esModule: true, default: defineComponent({
   props: { projectId: Number, actions: Object, canCreateBoard: Boolean, boards: Array, projectOptions: Array, users: Array, activeBoardId: Number },
   emits: ['changed'],
@@ -119,6 +123,7 @@ beforeEach(() => {
   sprints.mockResolvedValue([]);
   move.mockResolvedValue({ statusChanged: false });
   cards.mockResolvedValue([]);
+  results.mockResolvedValue([]);
   list.mockResolvedValue([board(70, 7), board(71, 7), board(80, 8), board(90, null)]);
 });
 afterEach(() => {
@@ -468,4 +473,27 @@ it('«Архив» открывается из столбика досок и с
   const archive = [...document.querySelectorAll<HTMLElement>('button')].find((b) => b.textContent?.includes('Архив'))!;
   await click(archive);
   expect(host.querySelector('aside')!.textContent).toContain('Закрытая');
+});
+
+describe('согласованность полосы продуктов (Audit 3 #6, #20)', () => {
+  it('на верхнем экране вики полоса продуктов скрыта, а в отчётах results фильтруются по выбранному продукту', async () => {
+    list.mockResolvedValue([
+      board(70, 7, { projectIsProduct: true }),
+      board(80, 8, { projectIsProduct: true }),
+    ]);
+    results.mockResolvedValue([
+      { boardId: 70, name: 'Спринт 7', closedAt: '2026-10-10T00:00:00.000Z', plannedPoints: 10, donePoints: 8, plannedCards: 5, doneCards: 4, carriedCards: 1, goalAchieved: true },
+      { boardId: 80, name: 'Спринт 8', closedAt: '2026-10-10T00:00:00.000Z', plannedPoints: 12, donePoints: 12, plannedCards: 6, doneCards: 6, carriedCards: 0, goalAchieved: true },
+    ]);
+
+    await mount('#view=dev&screen=wiki');
+    expect(host.querySelector('[data-test="product-strip"]')).toBeNull();
+
+    await typeHash('#view=dev&screen=reports');
+    expect(host.querySelector('[data-test="product-strip"]')).not.toBeNull();
+    expect(text()).toContain('[ОТЧЁТЫ все res:70,80]');
+
+    await click(host.querySelector<HTMLElement>('[data-test="product-chip-7"]')!);
+    expect(text()).toContain('[ОТЧЁТЫ все res:70]');
+  });
 });

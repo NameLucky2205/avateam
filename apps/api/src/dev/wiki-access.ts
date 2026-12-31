@@ -13,7 +13,8 @@ import type { Viewer } from '../records.js';
 import { isManagerRole, type Verdict } from '../record-rights.js';
 import { canAccessProject, projectMemberScopeSql, projectVisibilitySql } from './project-access.js';
 import {
-  wikiBranchVerdict, wikiCreateUnderVerdict, wikiDeleteVerdict, wikiEditVerdict, wikiMoveVerdict, wikiReadVerdict, wikiSecretFileVerdict, wikiSecretVerdict, WIKI_STAFF_ONLY,
+  wikiBranchVerdict, wikiCreateUnderVerdict, wikiDeleteVerdict, wikiEditVerdict, wikiMoveVerdict, wikiReadVerdict, wikiSecretFileVerdict, wikiSecretVerdict,
+  WIKI_MOVE_OUT_DENIED, WIKI_PRIVATE_PROJECT_MOVE_DENIED, WIKI_STAFF_ONLY,
   type WikiPageFacts, type WikiSpace,
 } from './wiki-rights.js';
 
@@ -200,39 +201,180 @@ export function wikiFileAccess(viewer: Viewer, acc: number, key: string): { sql:
 }
 
 export type ScopedWikiFacts = WikiPageFacts & {
+  id?: number;
   space: WikiSpace;
+  parentId?: number | null;
   projectId?: number | null;
   ancestorProjectIds?: number[];
+  /** IDs всех закрытых списком узлов на пути от страницы до корня (включая её саму). */
+  restrictedBranchIds?: number[];
 };
+
+export interface RestrictedProjectScope {
+  projectId: number;
+  ownerId: number | null;
+  mode: 'private' | 'selected';
+}
+
+const PROJECT_CONTEXT_EDGES_SQL = `
+  CROSS JOIN LATERAL (
+    SELECT context_record.parent_id AS id
+    UNION SELECT context_record.project_id
+    UNION SELECT context_board.project_id FROM record_locations context_location
+      JOIN boards context_board ON context_board.id = context_location.board_id
+      WHERE context_location.record_id = context_record.id
+  ) linked
+  WHERE linked.id IS NOT NULL`;
+
+/**
+ * Все закрытые проекты (project_access.mode <> 'all'), действующие на указанные
+ * projectIds напрямую или транзитивно через родительский проект/доску (#763).
+ */
+export async function restrictedProjectsForIds(
+  db: Db,
+  projectIds: readonly number[],
+): Promise<RestrictedProjectScope[]> {
+  const seeds = [...new Set(projectIds.filter((id) => Number.isSafeInteger(id) && id > 0))];
+  if (!seeds.length) return [];
+  const { rows } = await db.query<{
+    projectId: number | string;
+    ownerId: number | string | null;
+    mode: 'private' | 'selected';
+  }>(
+    `WITH RECURSIVE project_context(id) AS (
+       SELECT unnest($1::bigint[])
+       UNION
+       SELECT linked.id FROM project_context context
+       JOIN records context_record ON context_record.id = context.id
+       ${PROJECT_CONTEXT_EDGES_SQL}
+     )
+     SELECT DISTINCT acl.project_id AS "projectId",
+            acl.owner_id AS "ownerId",
+            acl.mode
+       FROM project_context context
+       JOIN project_access acl ON acl.project_id = context.id
+      WHERE acl.mode <> 'all'
+      ORDER BY acl.project_id`,
+    [seeds],
+  );
+  return rows.map((r) => ({
+    projectId: Number(r.projectId),
+    ownerId: r.ownerId == null ? null : Number(r.ownerId),
+    mode: r.mode,
+  }));
+}
+
+/**
+ * Подмножество переданных projectIds, у которых в собственной или наследуемой
+ * проектной цепочке есть хотя бы один закрытый проект (mode <> 'all').
+ */
+export async function restrictedProjectSeedIds(
+  db: Db,
+  projectIds: readonly number[],
+): Promise<Set<number>> {
+  const seeds = [...new Set(projectIds.filter((id) => Number.isSafeInteger(id) && id > 0))];
+  if (!seeds.length) return new Set();
+  const { rows } = await db.query<{ id: number | string }>(
+    `WITH RECURSIVE project_context(seed, id) AS (
+       SELECT s, s FROM unnest($1::bigint[]) s
+       UNION
+       SELECT context.seed, linked.id FROM project_context context
+       JOIN records context_record ON context_record.id = context.id
+       ${PROJECT_CONTEXT_EDGES_SQL}
+     )
+     SELECT DISTINCT context.seed AS id
+       FROM project_context context
+       JOIN project_access acl ON acl.project_id = context.id
+      WHERE acl.mode <> 'all'`,
+    [seeds],
+  );
+  return new Set(rows.map((r) => Number(r.id)));
+}
+
+/** Какие закрытые проекты из sourceProjectIds теряются в destinationProjectIds. */
+export async function lostRestrictedProjects(
+  db: Db,
+  sourceProjectIds: readonly number[],
+  destinationProjectIds: readonly number[],
+): Promise<RestrictedProjectScope[]> {
+  const sourceScopes = await restrictedProjectsForIds(db, sourceProjectIds);
+  if (!sourceScopes.length) return [];
+  const destScopes = await restrictedProjectsForIds(db, destinationProjectIds);
+  const retained = new Set(destScopes.map((s) => s.projectId));
+  return sourceScopes.filter((s) => !retained.has(s.projectId));
+}
+
+function dedupePositiveIds(values: unknown): number[] {
+  if (!Array.isArray(values)) return [];
+  const seen = new Set<number>();
+  const out: number[] = [];
+  for (const raw of values) {
+    const n = Number(raw);
+    if (Number.isSafeInteger(n) && n > 0 && !seen.has(n)) {
+      seen.add(n);
+      out.push(n);
+    }
+  }
+  return out;
+}
 
 /** Автор, владелец, проект и закрыта ли страница (сама или через предка); null — страницы нет. */
 export async function wikiPageFacts(id: number, acc: number, db: Db = pool): Promise<ScopedWikiFacts | null> {
   const row = (await db.query(
     `WITH RECURSIVE up AS (
-       SELECT id, parent_id, admin_only, project_id, ARRAY[id] AS path FROM dev_wiki_pages WHERE id = $1 AND account_id = $2
+       SELECT id, parent_id, admin_only, project_id, access_mode, ARRAY[id] AS path
+         FROM dev_wiki_pages WHERE id = $1 AND account_id = $2
        UNION ALL
-       SELECT p.id, p.parent_id, p.admin_only, p.project_id, up.path || p.id FROM dev_wiki_pages p JOIN up ON p.id = up.parent_id
+       SELECT p.id, p.parent_id, p.admin_only, p.project_id, p.access_mode, up.path || p.id
+         FROM dev_wiki_pages p JOIN up ON p.id = up.parent_id
         WHERE p.account_id = $2 AND NOT p.id = ANY(up.path)
      )
      SELECT p.created_by AS "createdBy", p.owner_id AS "ownerId", p.space,
+            p.parent_id AS "parentId",
             p.project_id AS "projectId",
+            (p.access_mode = 'restricted') AS "ownRestricted",
             EXISTS (SELECT 1 FROM up WHERE admin_only) AS restricted,
-            ARRAY(SELECT DISTINCT u.project_id FROM up u WHERE u.project_id IS NOT NULL) AS "ancestorProjectIds"
+            ARRAY(
+              SELECT u.project_id FROM up u
+               WHERE u.project_id IS NOT NULL
+               ORDER BY array_length(u.path, 1)
+            ) AS "ancestorProjectIds",
+            ARRAY(
+              SELECT u.id FROM up u
+               WHERE u.access_mode = 'restricted' AND u.id <> $1
+               ORDER BY array_length(u.path, 1)
+            ) AS "restrictedAncestorIds",
+            ARRAY(
+              SELECT u.id FROM up u
+               WHERE u.access_mode = 'restricted'
+               ORDER BY array_length(u.path, 1)
+            ) AS "restrictedBranchIds"
        FROM dev_wiki_pages p WHERE p.id = $1 AND p.account_id = $2`,
     [id, acc]
-  )).rows[0] as (ScopedWikiFacts & { ancestorProjectIds?: unknown[] }) | undefined;
+  )).rows[0] as (ScopedWikiFacts & {
+    ancestorProjectIds?: unknown[];
+    restrictedAncestorIds?: unknown[];
+    restrictedBranchIds?: unknown[];
+  }) | undefined;
   if (!row) return null;
   const projectId = row.projectId == null ? null : Number(row.projectId);
-  const ancestorProjectIds = Array.isArray(row.ancestorProjectIds)
-    ? row.ancestorProjectIds.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0)
-    : (projectId != null ? [projectId] : []);
+  const parentId = row.parentId == null ? null : Number(row.parentId);
+  const ancestorProjectIds = dedupePositiveIds(row.ancestorProjectIds);
+  const resolvedProjectIds = ancestorProjectIds.length ? ancestorProjectIds : (projectId != null ? [projectId] : []);
+  const restrictedAncestorIds = dedupePositiveIds(row.restrictedAncestorIds);
+  const restrictedBranchIds = dedupePositiveIds(row.restrictedBranchIds);
   return {
+    id,
     createdBy: row.createdBy == null ? null : Number(row.createdBy),
     ...(row.ownerId !== undefined ? { ownerId: row.ownerId == null ? null : Number(row.ownerId) } : {}),
     space: row.space,
+    parentId,
     restricted: row.restricted === true,
+    ownRestricted: row.ownRestricted === true,
     projectId,
-    ancestorProjectIds,
+    ancestorProjectIds: resolvedProjectIds,
+    restrictedAncestorIds,
+    restrictedBranchIds,
   };
 }
 
@@ -369,25 +511,102 @@ export async function wikiSecretFileGate(viewer: Viewer, filename: string, db: D
 }
 
 /**
+ * Перенос ветки за пределы закрытых предков или в новую закрытую папку (#779):
+ * не-администратор не может утащить чужую или скрытую подстраницу внутри своей
+ * папки, чтобы раскрыть её в другом месте или скрыть от других.
+ */
+async function assertWikiBranchMoveable(
+  db: Db, acc: number, movingId: number, viewer: Viewer,
+): Promise<void> {
+  if (isManagerRole(viewer.role)) return;
+  const row = (await db.query<{ blocked: boolean }>(
+    `WITH RECURSIVE sub AS (
+       SELECT id, ARRAY[id] AS path FROM dev_wiki_pages WHERE parent_id = $1 AND account_id = $2
+       UNION ALL
+       SELECT p.id, sub.path || p.id FROM dev_wiki_pages p JOIN sub ON p.parent_id = sub.id
+        WHERE p.account_id = $2 AND NOT p.id = ANY(sub.path)
+     )
+     SELECT EXISTS (
+       SELECT 1 FROM dev_wiki_pages p JOIN sub ON sub.id = p.id
+        WHERE p.created_by IS DISTINCT FROM $3::bigint
+           OR p.id IN ${closedWikiIdsSql('$2')}
+           OR p.id IN ${deniedWikiIdsSql('$2', viewer)}
+           OR p.id IN ${deniedProjectWikiIdsSql('$2', viewer)}
+     ) AS blocked`,
+    [movingId, acc, viewer.userId],
+  )).rows[0];
+  if (row?.blocked) {
+    throw Object.assign(new Error(WIKI_MOVE_OUT_DENIED), { status: 403 });
+  }
+}
+
+/** Перенос страницы, унаследовавшей закрытый проект от предка, не должен его терять. */
+async function assertWikiProjectMoveScope(
+  db: Db,
+  moving: ScopedWikiFacts,
+  targetAncestorProjectIds: readonly number[],
+  actorId: number,
+): Promise<void> {
+  const sourceProjectIds = moving.ancestorProjectIds ?? (moving.projectId != null ? [moving.projectId] : []);
+  if (!sourceProjectIds.length) return;
+  const retainedProjectIds = [
+    ...(moving.projectId != null ? [moving.projectId] : []),
+    ...targetAncestorProjectIds,
+  ];
+  const lost = await lostRestrictedProjects(db, sourceProjectIds, retainedProjectIds);
+  if (lost.some((s) => s.ownerId !== actorId)) {
+    throw Object.assign(new Error(WIKI_PRIVATE_PROJECT_MOVE_DENIED), { status: 403 });
+  }
+}
+
+function sameRestrictedBranch(a: readonly number[], b: readonly number[]): boolean {
+  return a.length === b.length && a.every((id) => b.includes(id));
+}
+
+/**
  * Родитель новой или переносимой страницы: должен существовать и быть виден.
  * Невидимый родитель — тот же отказ, что несуществующий: «закрытая папка
  * есть» — тоже сведение.
  */
 export async function assertWikiParentVisible(
-  parentId: number | null | undefined, viewer: Viewer, db: Db = pool, moving?: WikiPageFacts,
+  parentId: number | null | undefined, viewer: Viewer, db: Db = pool, moving?: ScopedWikiFacts,
 ): Promise<WikiSpace | null> {
+  const acc = await accountId();
   if (parentId == null) {
     // Перенос в корень: из закрытой списком ветки — только автору страницы и администратору.
-    if (moving) throwUnless(wikiMoveVerdict(viewer, moving, false));
+    if (moving) {
+      const sameParent = moving.parentId !== undefined && moving.parentId === null;
+      throwUnless(wikiMoveVerdict(viewer, moving, {
+        listed: false,
+        restrictedBranchIds: [],
+        sameParent,
+      }));
+      if (!sameParent && moving.id != null && !sameRestrictedBranch(moving.restrictedAncestorIds ?? [], [])) {
+        await assertWikiBranchMoveable(db, acc, moving.id, viewer);
+      }
+      await assertWikiProjectMoveScope(db, moving, [], viewer.userId);
+    }
     return null;
   }
-  const facts = await wikiFactsForViewer(parentId, await accountId(), viewer, db);
+  const facts = await wikiFactsForViewer(parentId, acc, viewer, db);
   if (!wikiReadVerdict(viewer, facts).ok) {
     throw Object.assign(new Error('Родитель не найден — обновите список'), { status: 400 });
   }
   // В ветку, закрытую списком, страницы добавляет тот, кто вправе её править:
   // «просмотр» по списку не даёт писать в чужую закрытую папку (0277).
   throwUnless(wikiCreateUnderVerdict(viewer, facts!));
-  if (moving) throwUnless(wikiMoveVerdict(viewer, moving, facts!.listed === true));
+  if (moving) {
+    const sameParent = moving.parentId !== undefined && moving.parentId === parentId;
+    const targetBranchIds = facts!.restrictedBranchIds ?? [];
+    throwUnless(wikiMoveVerdict(viewer, moving, {
+      listed: facts!.listed === true,
+      restrictedBranchIds: targetBranchIds,
+      sameParent,
+    }));
+    if (!sameParent && moving.id != null && !sameRestrictedBranch(moving.restrictedAncestorIds ?? [], targetBranchIds)) {
+      await assertWikiBranchMoveable(db, acc, moving.id, viewer);
+    }
+    await assertWikiProjectMoveScope(db, moving, facts!.ancestorProjectIds ?? [], viewer.userId);
+  }
   return facts!.space;
 }

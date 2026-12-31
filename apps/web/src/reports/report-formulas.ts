@@ -4,9 +4,16 @@
 // выражения не уходят вообще, поэтому модель безопасности отчётов не меняется.
 // Движок — тот же, что у вычисляемых полей записи (packages/shared/src/formula):
 // собственные токенайзер/парсер/интерпретатор, без eval и new Function.
-import { evaluateFormula, extractIdentifiers, FormulaError } from '@avateam/shared';
-import type { FormulaScope } from '@avateam/shared';
+import {
+  DEFAULT_TIMEZONE,
+  evaluateFormula,
+  extractIdentifiers,
+  FormulaError,
+  isValidTimezone,
+} from '@avateam/shared';
+import type { FormulaEvalOptions, FormulaScope } from '@avateam/shared';
 import type { ReportPivot, ReportFormulaColumn } from '../api';
+import { browserTimeZone } from '../browser-timezone';
 import { t } from '@/i18n';
 
 /**
@@ -73,13 +80,28 @@ export function validateFormula(expr: string, pivot: Readonly<ReportPivot>): str
   return null;
 }
 
+/** Пояс для TODAY() в колонках отчёта: явный (организация/пользователь) → браузер → UTC. */
+function resolveReportTimeZone(explicit?: string): string {
+  const trimmed = explicit?.trim();
+  if (trimmed && isValidTimezone(trimmed)) return trimmed;
+  const browser = browserTimeZone();
+  if (browser && isValidTimezone(browser)) return browser;
+  return DEFAULT_TIMEZONE;
+}
+
 /** Значения одной вычисляемой колонки по строкам сводной (null — не число). */
 export function evalFormulaColumn(
-  expr: string, pivot: Readonly<ReportPivot>
+  expr: string,
+  pivot: Readonly<ReportPivot>,
+  options?: FormulaEvalOptions,
 ): (number | null)[] {
+  const evalOptions: FormulaEvalOptions = {
+    timeZone: resolveReportTimeZone(options?.timeZone),
+    now: options?.now ?? new Date(),
+  };
   return pivot.rows.map((_row, i) => {
     try {
-      const v = evaluateFormula(expr, rowScope(i, pivot));
+      const v = evaluateFormula(expr, rowScope(i, pivot), evalOptions);
       return typeof v === 'number' && Number.isFinite(v) ? v : null;
     } catch {
       // Синтаксис уже проверен validateFormula; здесь — страховка на строку.
@@ -99,14 +121,19 @@ export interface FormulaColumnResult {
 export function evalFormulaColumns(
   formulas: readonly ReportFormulaColumn[] | undefined,
   pivot: Readonly<ReportPivot> | undefined,
+  options?: FormulaEvalOptions,
 ): FormulaColumnResult[] {
   if (!formulas?.length || !pivot) return [];
+  const evalOptions: FormulaEvalOptions = {
+    timeZone: resolveReportTimeZone(options?.timeZone),
+    now: options?.now ?? new Date(),
+  };
   return formulas.slice(0, MAX_FORMULA_COLUMNS).map((f) => {
     const error = validateFormula(f.expr, pivot);
     return {
       name: f.name,
       error,
-      values: error ? [] : evalFormulaColumn(f.expr, pivot),
+      values: error ? [] : evalFormulaColumn(f.expr, pivot, evalOptions),
     };
   });
 }

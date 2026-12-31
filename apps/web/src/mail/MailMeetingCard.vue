@@ -1,8 +1,8 @@
 <script setup lang="ts">
 // Блок «Встреча» над письмом: то, что почтовый клиент вроде Outlook показывает
 // для приглашений. Собирает из текста письма ссылку на конференцию и реквизиты
-// входа (номер, ПИН, пароль, телефон) и даёт добавить встречу в календарь
-// с напоминанием — чтобы к началу не искать данные заново в почте.
+// входа (номер, ПИН, пароль, телефон) и даёт добавить встречу в календарь —
+// чтобы к началу не искать данные заново в почте.
 import { computed, ref, watch } from 'vue';
 import { api, type MailMeeting } from '../api';
 import { calendarTimeZone, loadCalendarTimeZone } from '../calendar/calendar-timezone';
@@ -25,22 +25,10 @@ const adding = ref(false);
 const added = ref(false);
 const copied = ref<string | null>(null);
 
-// Во сколько напомнить до начала. 0 — без напоминания.
-const REMINDERS: ReadonlyArray<{ value: number; label: string }> = [
-  { value: 0, label: t('без напоминания') },
-  { value: 10, label: t('за 10 минут') },
-  { value: 30, label: t('за 30 минут') },
-  { value: 60, label: t('за час') },
-  { value: 1440, label: t('за сутки') },
-];
-const remindMin = ref(30);
 const duration = ref(60);
 
 function onDurationChange(v: unknown): void {
   if (typeof v === 'string') duration.value = Number(v);
-}
-function onRemindChange(v: unknown): void {
-  if (typeof v === 'string') remindMin.value = Number(v);
 }
 
 // Время можно задать вручную: в письме его может не быть вовсе.
@@ -121,10 +109,7 @@ async function addToCalendar(): Promise<void> {
       durationMinutes: duration.value,
     });
     added.value = true;
-    const when = remindMin.value > 0
-      ? REMINDERS.find((r) => r.value === remindMin.value)?.label ?? ''
-      : '';
-    toast.success(when ? t('Встреча в календаре, напомним {v0}', { v0: when }) : t('Встреча добавлена в календарь'));
+    toast.success(t('Встреча добавлена в календарь'));
   } catch (e) {
     toast.error(e instanceof Error ? e.message : t('Не удалось добавить встречу'));
   } finally {
@@ -198,14 +183,6 @@ async function addToCalendar(): Promise<void> {
           <SelectItem value="60">{{ t('1 час') }}</SelectItem>
           <SelectItem value="90">{{ t('1,5 часа') }}</SelectItem>
           <SelectItem value="120">{{ t('2 часа') }}</SelectItem>
-        </SelectContent>
-      </Select>
-      <Select :model-value="String(remindMin)" @update:model-value="onRemindChange">
-        <SelectTrigger class="h-8 w-auto min-w-32 text-xs" :aria-label="t('Напоминание')">
-          <SelectValue />
-        </SelectTrigger>
-        <SelectContent>
-          <SelectItem v-for="r in REMINDERS" :key="r.value" :value="String(r.value)">{{ r.label }}</SelectItem>
         </SelectContent>
       </Select>
 

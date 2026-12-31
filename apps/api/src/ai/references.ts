@@ -48,7 +48,9 @@ export function collectReferences(tool: string, result: unknown): RecordReferenc
     ? result
     : Array.isArray((result as { data?: unknown }).data)
       ? (result as { data: unknown[] }).data
-      : [result];
+      : Array.isArray((result as { cards?: unknown }).cards)
+        ? (result as { cards: unknown[] }).cards
+        : [result];
 
   return items
     .map((item) => toReference(item))
@@ -79,7 +81,9 @@ function toReference(item: unknown): RecordReference | null {
   return {
     id,
     title,
-    objectTypeKey: typeof obj.objectTypeKey === 'string' ? obj.objectTypeKey : '',
+    objectTypeKey: typeof obj.objectTypeKey === 'string'
+      ? obj.objectTypeKey
+      : (typeof obj.typeKey === 'string' ? obj.typeKey : ''),
     statusName: typeof obj.statusName === 'string' ? obj.statusName : null,
   };
 }

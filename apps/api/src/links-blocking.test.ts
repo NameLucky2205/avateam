@@ -7,7 +7,10 @@ const mocks = vi.hoisted(() => {
   const tx = vi.fn(async <T>(fn: (c: { query: typeof clientQuery }) => Promise<T>) => fn({ query: clientQuery }));
   const recordVisibleTo = vi.fn(async () => true);
   const isRecordAuditor = vi.fn(async () => false);
-  return { clientQuery, poolQuery, tx, recordVisibleTo, isRecordAuditor };
+  const assertMayChangeTask = vi.fn(async () => undefined);
+  const can = vi.fn(async () => true);
+  const assertMayHandleTicket = vi.fn(async () => undefined);
+  return { clientQuery, poolQuery, tx, recordVisibleTo, isRecordAuditor, assertMayChangeTask, can, assertMayHandleTicket };
 });
 
 vi.mock('./db.js', () => ({
@@ -17,6 +20,14 @@ vi.mock('./db.js', () => ({
 vi.mock('./records.js', () => ({
   recordVisibleTo: mocks.recordVisibleTo,
   isRecordAuditor: mocks.isRecordAuditor,
+  assertMayChangeTask: mocks.assertMayChangeTask,
+}));
+vi.mock('./permissions.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./permissions.js')>();
+  return { ...actual, can: mocks.can };
+});
+vi.mock('./helpdesk/rights.js', () => ({
+  assertMayHandleTicket: mocks.assertMayHandleTicket,
 }));
 
 const {
@@ -37,6 +48,9 @@ describe('запрет круговых блокировок (#407)', () => {
     mocks.tx.mockClear();
     mocks.recordVisibleTo.mockResolvedValue(true);
     mocks.isRecordAuditor.mockResolvedValue(false);
+    mocks.assertMayChangeTask.mockReset().mockResolvedValue(undefined);
+    mocks.can.mockReset().mockResolvedValue(true);
+    mocks.assertMayHandleTicket.mockReset().mockResolvedValue(undefined);
   });
 
   it('нормализует направление блокировки для blocks и depends в едином графе', () => {
@@ -90,6 +104,7 @@ describe('запрет круговых блокировок (#407)', () => {
       .mockResolvedValueOnce({ rows: [] }) // recursive CTE: no reverse path
       .mockResolvedValueOnce({ rowCount: 1, rows: [] }); // INSERT
     mocks.poolQuery
+      .mockResolvedValueOnce({ rows: [{ id: 10, key: 'task' }, { id: 20, key: 'task' }] }) // endpoint types
       .mockResolvedValueOnce({ rows: [{ id: 1, fromId: 10, toId: 20, kind: 'blocks', otherId: 20, dir: 'out' }] })
       .mockResolvedValueOnce({ rows: [] });
 
@@ -108,6 +123,7 @@ describe('запрет круговых блокировок (#407)', () => {
   });
 
   it('addLink с depends разворачивает направление проверки (blockedId=fromId, blockerId=toId)', async () => {
+    mocks.poolQuery.mockResolvedValueOnce({ rows: [{ id: 10, key: 'task' }, { id: 20, key: 'task' }] });
     mocks.clientQuery
       .mockResolvedValueOnce({ rows: [] }) // advisory lock
       .mockResolvedValueOnce({ rows: [{ id: 10 }, { id: 20 }] }) // alive endpoints
@@ -128,16 +144,18 @@ describe('запрет круговых блокировок (#407)', () => {
 
   it('addLink с rel не запускает проверку на цикл и идёт напрямую в pool', async () => {
     mocks.poolQuery
+      .mockResolvedValueOnce({ rows: [{ id: 10, key: 'task' }, { id: 20, key: 'task' }] }) // endpoint types
       .mockResolvedValueOnce({ rowCount: 1, rows: [] }) // INSERT rel
       .mockResolvedValueOnce({ rows: [] }) // listLinks explicit
       .mockResolvedValueOnce({ rows: [] }); // listLinks derived
 
     await addLink(10, 20, 'rel', VIEWER);
     expect(mocks.tx).not.toHaveBeenCalled();
-    expect(mocks.poolQuery.mock.calls[0]![0]).toContain('INSERT INTO record_links');
+    expect(mocks.poolQuery.mock.calls[1]![0]).toContain('INSERT INTO record_links');
   });
 
   it('addLink отклоняет 404, если одна из записей успела уйти в корзину внутри транзакции', async () => {
+    mocks.poolQuery.mockResolvedValueOnce({ rows: [{ id: 10, key: 'task' }, { id: 20, key: 'task' }] });
     mocks.clientQuery
       .mockResolvedValueOnce({ rows: [] }) // advisory lock
       .mockResolvedValueOnce({ rows: [{ id: 10 }] }); // only 1 alive

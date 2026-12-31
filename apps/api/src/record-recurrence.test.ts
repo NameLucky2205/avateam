@@ -1,5 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { nextRecurrenceDue, nextRecurrenceRule, parseRecurrence, recurrenceAllowsNext, shiftedStart } from './record-recurrence.js';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  nextRecurrenceDue, nextRecurrenceRule, parseRecurrence, recurrenceAllowsNext, shiftedStart, spawnRecurringCopy,
+} from './record-recurrence.js';
 
 /**
  * Срок следующей копии повторяющейся задачи (GitLab #118): копия не должна
@@ -36,6 +38,48 @@ describe('nextRecurrenceDue', () => {
   it('сохраняет местный час через переход на летнее время', () => {
     expect(nextRecurrenceDue(new Date('2026-03-28T08:00:00Z'), DAILY, new Date('2026-03-28T10:00:00Z'), 'Europe/Berlin'))
       .toEqual(new Date('2026-03-29T07:00:00Z'));
+    // America/New_York: 14.03.2027 весенний переход (EST -5 → EDT -4) и 07.11.2027 осенний (EDT -4 → EST -5).
+    expect(nextRecurrenceDue(
+      new Date('2027-03-13T14:00:00Z'),
+      DAILY,
+      new Date('2027-03-13T15:00:00Z'),
+      'America/New_York',
+    )).toEqual(new Date('2027-03-14T13:00:00Z'));
+    expect(nextRecurrenceDue(
+      new Date('2027-11-06T13:00:00Z'),
+      DAILY,
+      new Date('2027-11-06T15:00:00Z'),
+      'America/New_York',
+    )).toEqual(new Date('2027-11-07T14:00:00Z'));
+  });
+
+  it('ежемесячный повтор на 29/30/31 число возвращается после февраля и в високосном году (#653)', () => {
+    for (const day of [29, 30, 31]) {
+      const jan = new Date(Date.UTC(2027, 0, day, 14, 59));
+      const rule1 = nextRecurrenceRule({ freq: 'monthly', interval: 1 }, jan, new Date(Date.UTC(2027, 0, day, 10, 0)), TZ);
+      expect(rule1.monthDay).toBe(day);
+      const feb = nextRecurrenceDue(jan, { freq: 'monthly', interval: 1 }, new Date(Date.UTC(2027, 0, day, 10, 0)), TZ);
+      expect(feb).toEqual(new Date('2027-02-28T14:59:00.000Z'));
+      const mar = nextRecurrenceDue(feb, rule1, new Date('2027-02-28T10:00:00.000Z'), TZ);
+      expect(mar).toEqual(new Date(Date.UTC(2027, 2, day, 14, 59)));
+    }
+
+    // Високосный 2028: 31 янв → 29 фев → 31 мар.
+    const leapRule = nextRecurrenceRule(
+      { freq: 'monthly', interval: 1 },
+      new Date('2028-01-31T14:59:00Z'),
+      new Date('2028-01-31T10:00:00Z'),
+      TZ,
+    );
+    const leapFeb = nextRecurrenceDue(
+      new Date('2028-01-31T14:59:00Z'),
+      { freq: 'monthly', interval: 1 },
+      new Date('2028-01-31T10:00:00Z'),
+      TZ,
+    );
+    expect(leapFeb).toEqual(new Date('2028-02-29T14:59:00.000Z'));
+    expect(nextRecurrenceDue(leapFeb, leapRule, new Date('2028-02-29T10:00:00Z'), TZ))
+      .toEqual(new Date('2028-03-31T14:59:00.000Z'));
   });
   it('просроченная ежедневная задача (срок 15.10, закрыта 19.10) — копия на 20.10, а не на 16.10', () => {
     expect(nextRecurrenceDue(endOfDay(15), DAILY, CLOSED_AT, TZ)).toEqual(endOfDay(20));
@@ -128,5 +172,100 @@ describe('ограничения серии повторов', () => {
     expect(parseRecurrence({ recurrence: { freq: 'weekly', weekdays: [8] } })).toBeNull();
     expect(parseRecurrence({ recurrence: { freq: 'daily', count: 0 } })).toBeNull();
     expect(parseRecurrence({ recurrence: { freq: 'daily', until: '2026-02-30' } })).toBeNull();
+  });
+});
+
+describe('повтор «от даты завершения» не закрепляет автоматически вычисленный monthDay (#531)', () => {
+  it('ежемесячный повтор с fromCompletion и пустым monthDay отсчитывает каждую копию от фактического закрытия', () => {
+    // 05.01.2027 12:00 Asia/Yakutsk = 2027-01-05T03:00:00Z
+    const close1 = new Date('2027-01-05T03:00:00.000Z');
+    const rule0 = { freq: 'monthly' as const, interval: 1, fromCompletion: true };
+    const due1 = nextRecurrenceDue(null, rule0, close1, TZ);
+    const rule1 = nextRecurrenceRule(rule0, null, close1, TZ);
+    expect(due1.toISOString()).toBe('2027-02-05T03:00:00.000Z');
+    expect(rule1.monthDay).toBeUndefined();
+
+    // 15.02.2027 12:00 Asia/Yakutsk = 2027-02-15T03:00:00Z -> должна получиться 15.03.2027, а не 05.03.2027
+    const close2 = new Date('2027-02-15T03:00:00.000Z');
+    const due2 = nextRecurrenceDue(due1, rule1, close2, TZ);
+    const rule2 = nextRecurrenceRule(rule1, due1, close2, TZ);
+    expect(due2.toISOString()).toBe('2027-03-15T03:00:00.000Z');
+    expect(rule2.monthDay).toBeUndefined();
+  });
+
+  it('ежегодный повтор с fromCompletion и пустым monthDay отсчитывает каждую копию от фактического закрытия', () => {
+    const close1 = new Date('2027-01-05T03:00:00.000Z');
+    const rule0 = { freq: 'yearly' as const, interval: 1, fromCompletion: true };
+    const due1 = nextRecurrenceDue(null, rule0, close1, TZ);
+    const rule1 = nextRecurrenceRule(rule0, null, close1, TZ);
+    expect(due1.toISOString()).toBe('2028-01-05T03:00:00.000Z');
+    expect(rule1.monthDay).toBeUndefined();
+
+    const close2 = new Date('2028-03-20T03:00:00.000Z');
+    const due2 = nextRecurrenceDue(due1, rule1, close2, TZ);
+    expect(due2.toISOString()).toBe('2029-03-20T03:00:00.000Z');
+  });
+
+  it('явно заданный пользователем monthDay сохраняется и при fromCompletion', () => {
+    const close1 = new Date('2027-01-05T03:00:00.000Z');
+    const rule0 = { freq: 'monthly' as const, interval: 1, fromCompletion: true, monthDay: 10 };
+    const rule1 = nextRecurrenceRule(rule0, null, close1, TZ);
+    expect(rule1.monthDay).toBe(10);
+    const close2 = new Date('2027-02-15T03:00:00.000Z');
+    expect(nextRecurrenceDue(null, rule1, close2, TZ).toISOString()).toBe('2027-03-10T03:00:00.000Z');
+  });
+});
+
+describe('spawnRecurringCopy копирует актуальную страницу record_pages (#542)', () => {
+  it('переносит строку record_pages в той же транзакции и не оставляет старый _weeekDescription в data копии', async () => {
+    const calls: Array<{ sql: string; params: unknown[] }> = [];
+    const client = {
+      query: vi.fn(async (sql: string, params: unknown[] = []) => {
+        calls.push({ sql, params });
+        if (sql.includes('WHERE recurred_from_id = $1')) return { rowCount: 0, rows: [] };
+        if (sql.includes('AS "hasRecordPage"')) {
+          return {
+            rows: [{
+              objectTypeId: 1,
+              statusSetId: 2,
+              title: 'Ежемесячный отчёт',
+              teamId: null,
+              projectId: null,
+              counterpartyId: null,
+              parentId: null,
+              data: { _weeekDescription: '<p>Старый текст Weeek</p>', priority: 2 },
+              dueAt: new Date('2027-01-05T03:00:00.000Z'),
+              startAt: null,
+              hasRecordPage: true,
+            }],
+          };
+        }
+        if (sql.includes('FROM statuses WHERE status_set_id=$1')) return { rows: [{ id: 10 }] };
+        if (sql.includes('INSERT INTO records')) return { rows: [{ id: 501 }] };
+        if (sql.includes('INSERT INTO domain_events')) return { rows: [{ id: 9001 }], rowCount: 1 };
+        return { rowCount: 1, rows: [] };
+      }),
+    };
+
+    const newId = await spawnRecurringCopy(
+      client as never,
+      1,
+      500,
+      { freq: 'monthly', interval: 1, fromCompletion: true },
+      7,
+      TZ,
+      new Date('2027-01-05T03:00:00.000Z'),
+    );
+
+    expect(newId).toBe(501);
+    const insertRec = calls.find((c) => c.sql.includes('INSERT INTO records'));
+    const savedData = JSON.parse(String(insertRec?.params[9])) as Record<string, unknown>;
+    expect(savedData).not.toHaveProperty('_weeekDescription');
+    expect(savedData.priority).toBe(2);
+    expect(savedData.recurrence).toEqual({ freq: 'monthly', interval: 1, fromCompletion: true });
+
+    const copyPage = calls.find((c) => c.sql.includes('INSERT INTO record_pages'));
+    expect(copyPage).toBeTruthy();
+    expect(copyPage?.params).toEqual([1, 500, 501, 7]);
   });
 });

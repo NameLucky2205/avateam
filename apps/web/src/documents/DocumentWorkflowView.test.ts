@@ -187,3 +187,74 @@ describe('переходы по ссылкам в открытом раздел�
     expect(mocks.detail).not.toHaveBeenCalled();
   });
 });
+
+describe('#667 · горячие клавиши окна сделки не срабатывают при скрытом разделе или открытом диалоге', () => {
+  const activeCase = () => host.querySelector('[data-case]')?.getAttribute('data-case');
+
+  it('при видимом разделе Alt+↓/Alt+↑ переключают соседние сделки, а Esc возвращает к списку', async () => {
+    mocks.neighbors
+      .mockResolvedValueOnce({ previousId: 299, nextId: 301, total: 3, position: 1 })
+      .mockResolvedValueOnce({ previousId: 300, nextId: null, total: 3, position: 2 })
+      .mockResolvedValueOnce({ previousId: 299, nextId: 301, total: 3, position: 1 });
+    await mount();
+    mocks.open(300); await flush();
+    expect(activeCase()).toBe('300');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }));
+    await flush();
+    expect(activeCase()).toBe('301');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true, cancelable: true }));
+    await flush();
+    expect(activeCase()).toBe('300');
+
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await flush();
+    expect(activeCase()).toBeUndefined();
+    expect(window.location.hash).toBe('#view=documents');
+  });
+
+  it('когда раздел скрыт под полной карточкой (v-show -> display: none на родителе), Esc и Alt+стрелки ничего не делают', async () => {
+    mocks.neighbors.mockResolvedValue({ previousId: 299, nextId: 301, total: 3, position: 1 });
+    await mount();
+    mocks.open(300); await flush();
+    expect(activeCase()).toBe('300');
+
+    // App.vue прячет <main> с DocumentWorkflowView через v-show="!showGlobalDetailPanel".
+    host.style.display = 'none';
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true, cancelable: true }));
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await flush();
+
+    expect(activeCase()).toBe('300');
+    expect(mocks.detail).toHaveBeenCalledTimes(1);
+    expect(window.location.hash).toBe('#view=documents&case=300');
+
+    // После закрытия полной карточки горячие клавиши снова работают.
+    host.style.display = '';
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+    await flush();
+    expect(activeCase()).toBeUndefined();
+  });
+
+  it('при открытом диалоге ([role="dialog"] или [role="alertdialog"]) блокируются и Esc, и Alt+стрелки', async () => {
+    mocks.neighbors.mockResolvedValue({ previousId: 299, nextId: 301, total: 3, position: 1 });
+    await mount();
+    mocks.open(300); await flush();
+
+    for (const role of ['dialog', 'alertdialog']) {
+      const modal = document.createElement('div');
+      modal.setAttribute('role', role);
+      document.body.append(modal);
+      try {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', altKey: true, bubbles: true, cancelable: true }));
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+        await flush();
+        expect(activeCase()).toBe('300');
+      } finally {
+        modal.remove();
+      }
+    }
+  });
+});

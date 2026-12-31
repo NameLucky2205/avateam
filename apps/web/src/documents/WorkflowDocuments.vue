@@ -18,7 +18,7 @@ const DocumentsPanel = defineAsyncComponent(() => import('./templates/DocumentsP
 const ContractCreateDialog = defineAsyncComponent(() => import('../contracts/ContractCreateDialog.vue'));
 
 const props = defineProps<{ detail: WorkflowCaseDetail; timeZone: string }>();
-const emit = defineEmits<{ saved: [detail: WorkflowCaseDetail]; 'open-record': [id: number]; 'open-templates': [] }>();
+const emit = defineEmits<{ saved: [detail: WorkflowCaseDetail]; refresh: []; 'open-record': [id: number]; 'open-templates': [] }>();
 const templates = ref<DocumentTemplate[]>([]);
 const templateId = ref('');
 const contactId = ref(props.detail.workflow.contactId == null ? '' : String(props.detail.workflow.contactId));
@@ -81,6 +81,7 @@ async function download(id: number, filename: string): Promise<void> {
     </div>
     <ContractCreateDialog v-if="typicalUsed" v-model:open="typicalOpen" :deal-id="detail.record.id"
       :counterparty-id="detail.party?.id ?? null" :counterparty-title="detail.party?.title ?? null" :counterparty-inn="fieldText(detail.party?.fields, 'inn') || null"
+      @created="emit('refresh')"
       @open-record="id => emit('open-record', id)" />
   </section>
   <section v-if="templates.length || textDocuments.length" class="dw-section">

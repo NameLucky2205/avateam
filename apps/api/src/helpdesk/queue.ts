@@ -331,6 +331,11 @@ export async function takeTicket(recordId: number, actor: TakeActor): Promise<Ta
   return tx(async (c) => {
     const acc = await accountId();
     const rec = await lockTicket(c, acc, recordId);
+    const auditor = (await c.query(
+      `SELECT 1 FROM record_assignees WHERE record_id = $1 AND user_id = $2 AND role = 'auditor'`,
+      [recordId, actor.userId],
+    )).rows.length > 0;
+    if (auditor) throw fail(403, t('Роль «наблюдатель» на этой записи — доступно только чтение'));
     const claimed = await claimAssignee(c, recordId, actor.userId);
     const first = rec.takenAt == null && !rec.legacy;
     const alreadyTaken = !claimed && !first;

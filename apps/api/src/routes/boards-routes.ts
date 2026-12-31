@@ -25,7 +25,7 @@ import { assertSprintReady, SPRINT_CAPACITY_MAX } from '../dev/sprint-plan.js';
 import { isReleaseCloseQuestion } from '../dev/release-close.js';
 import { sprintDecisionsSchema } from './sprint-decisions-schema.js';
 import { projectRows, projectDetail } from '../dev/project-analytics.js';
-import { getProjectCode, projectRepoOptions, saveProjectCode } from '../dev/project-code.js';
+import { getProjectCode, normalizeProjectParentId, projectRepoOptions, saveProjectCode } from '../dev/project-code.js';
 import { deploySchemeSettings, saveDeployScheme, schemeImpact, schemeRepos, seenEnvironments, takeProductScheme } from '../dev/deploy-scheme.js';
 import { myProjectRoles, projectMembers, saveMemberRoles } from '../dev/project-roles.js';
 import { suggestKeyForProject } from '../dev/project-key.js';
@@ -289,10 +289,13 @@ boardsRouter.put('/projects/:id/code', wrap(async (req, res) => {
   const rights = await rightsOfViewer(id, viewer);
   if (!rights) { res.status(404).json({ error: t('Проект не найден') }); return; }
   if (!rights.edit) { res.status(403).json({ error: t('Нет права менять проект') }); return; }
-  // Вложить можно только в проект, который человек сам видит.
-  const parentId = (req.body as { parentId?: unknown } | null)?.parentId;
-  if (typeof parentId === 'number' && Number.isSafeInteger(parentId) && parentId > 0) {
-    await assertProjectAccess(parentId, viewer);
+  // Вложить можно только в проект, который человек сам видит (#734: нормализуем число и строку до проверки доступа).
+  const rawParentId = req.body && typeof req.body === 'object' && !Array.isArray(req.body)
+    ? (req.body as { parentId?: unknown }).parentId
+    : undefined;
+  if (rawParentId !== undefined) {
+    const parentId = normalizeProjectParentId(rawParentId);
+    if (parentId != null) await assertProjectAccess(parentId, viewer);
   }
   const code = await saveProjectCode(id, req.body, viewer);
   res.json({

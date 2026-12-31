@@ -1,5 +1,6 @@
 // Выбор эталона и сборка итога сверки: вердикт, счётчики, пометки.
 
+import { t } from '@avateam/shared';
 import { coverage, referenceBlocks, shingles, type Block } from './blocks.js';
 import {
   COMPARE_ENGINE_VERSION, MAX_FINDINGS, MIN_COVERAGE,
@@ -66,6 +67,15 @@ export function buildResult(input: ResultInput): CompareResult {
   for (const f of input.findings) counts[f.type] += 1;
   const total = input.findings.length;
   const unrelated = input.referenceId === null || input.coverage < MIN_COVERAGE;
+  // Защита от fail-open (#483): незавершённая/приблизительная сверка без найденных
+  // отличий никогда не должна выдавать ложное «соответствует».
+  if (!unrelated && total === 0 && input.flags.approximate) {
+    return impossibleResult(
+      t('не удалось завершить точную сверку — проверьте документ вручную'),
+      input.flags,
+      { coverage: input.coverage, referenceId: input.referenceId },
+    );
+  }
   const verdict = unrelated ? 'unrelated' : total === 0 ? 'match' : 'differs';
   const parts = (Object.keys(TYPE_WORDS) as FindingType[]).filter((t) => counts[t] > 0).map((t) => `${TYPE_WORDS[t]} ${counts[t]}`);
   const summary = verdict === 'unrelated' ? 'не похож ни на один шаблон'
@@ -83,9 +93,15 @@ export function buildResult(input: ResultInput): CompareResult {
 }
 
 /** «Сверка невозможна»: скан, .doc, пароль, повреждённый файл — с причиной для человека. */
-export function impossibleResult(reason: string, flags: CompareFlags = NO_FLAGS): CompareResult {
+export function impossibleResult(
+  reason: string,
+  flags: CompareFlags = NO_FLAGS,
+  context?: { readonly coverage?: number; readonly referenceId?: string | null },
+): CompareResult {
   return {
     engineVersion: COMPARE_ENGINE_VERSION, verdict: 'impossible', summary: `сверка невозможна: ${reason}`,
-    coverage: 0, referenceId: null, counts: EMPTY_COUNTS, findings: [], truncated: false, flags, notes: [reason],
+    coverage: Math.round((context?.coverage ?? 0) * 10_000) / 10_000,
+    referenceId: context?.referenceId ?? null,
+    counts: EMPTY_COUNTS, findings: [], truncated: false, flags, notes: [reason],
   };
 }

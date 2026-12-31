@@ -21,7 +21,10 @@ import {
 } from '@avateam/shared';
 import { pool, tx } from '../db.js';
 import { accountId } from '../metamodel.js';
-import { recordReadScopeSql, updateRecord, type Viewer } from '../records.js';
+import { hasPermissionRole } from '../permission-context.js';
+import { fieldRuleCache, type FieldRuleMap } from '../permissions.js';
+import { updateRecord } from '../records.js';
+import { recordReadScopeSql, withRecordActor, type Viewer } from '../records/scope.js';
 import { counterYear, formatContractNumber } from '../document-workflows/templates/numbering.js';
 
 function registerError(message: string, status: number, code?: string): never {
@@ -180,6 +183,15 @@ async function contractStatuses(seesOrphans: boolean): Promise<ContractRegisterS
 
 const likePattern = (q: string): string => `%${q.replace(/[\\%_]/g, '\\$&')}%`;
 
+async function counterpartyTypeId(): Promise<number | null> {
+  const acc = await accountId();
+  const row = (await pool.query(
+    `SELECT id FROM object_types WHERE account_id = $1 AND key = 'counterparty'`,
+    [acc],
+  )).rows[0] as { id?: unknown } | undefined;
+  return row?.id == null ? null : Number(row.id);
+}
+
 /**
  * Реестр глазами смотрящего. Строка с карточкой видна тому, кому видна
  * карточка (та же область, что у списка записей); историческая строка без
@@ -188,42 +200,82 @@ const likePattern = (q: string): string => `%${q.replace(/[\\%_]/g, '\\$&')}%`;
  *
  * Номер, чью карточку удалили (в корзину или совсем), из реестра не пропадает —
  * иначе пропуск в нумерации выглядел бы ошибкой. Но видят такую строку только
- * владелец и администратор: проверить, была ли карточка видна остальным, уже
- * не по чему, а в строке остаются контрагент и ИНН.
+ * владелец и администратор без ограничивающей кастомной роли: проверить, была ли
+ * карточка видна остальным, уже не по чему, а в строке остаются контрагент и ИНН.
  */
 export async function listRegister(query: RegisterQuery, viewer: Viewer): Promise<ContractRegisterPage> {
-  const params: unknown[] = [];
-  const scope = recordReadScopeSql(viewer, params);
-  const seesOrphans = viewer.role === 'owner' || viewer.role === 'admin';
-  const where: string[] = [`((g.historical AND r.id IS NULL)
-    OR (r.id IS NOT NULL AND r.deleted_at IS NULL ${scope})
-    OR (${seesOrphans ? 'true' : 'false'} AND NOT g.historical AND (r.id IS NULL OR r.deleted_at IS NOT NULL)))`];
-  if (query.kind) where.push(`g.kind = $${params.push(query.kind)}`);
-  if (query.status === HISTORICAL_STATUS.key) where.push('g.historical AND r.id IS NULL');
-  else if (query.status === NO_CARD_STATUS.key) where.push('NOT g.historical AND (r.id IS NULL OR r.deleted_at IS NOT NULL)');
-  else if (query.status) where.push(`r.deleted_at IS NULL AND s.key = $${params.push(query.status)}`);
-  if (query.q?.trim()) {
-    const p = `$${params.push(likePattern(query.q.trim()))}`;
-    where.push(`(g.number ILIKE ${p} OR COALESCE(p.title, g.party_title, '') ILIKE ${p} OR COALESCE(g.party_inn, '') ILIKE ${p})`);
-  }
-  const from = `FROM contract_register g
-    LEFT JOIN records r ON r.id = g.record_id
-    LEFT JOIN statuses s ON s.id = r.status_id
-    LEFT JOIN records p ON p.id = r.counterparty_id AND p.deleted_at IS NULL
-    WHERE ${where.join(' AND ')}`;
-  const total = Number((await pool.query(`SELECT count(*) AS n ${from}`, params)).rows[0].n);
-  const rows = (await pool.query(`SELECT g.id, g.kind, g.number, to_char(g.doc_date, 'YYYY-MM-DD') AS "docDate", g.record_id AS "recordId",
-      g.party_title AS "partyTitle", g.party_inn AS "partyInn", g.historical, g.created_at AS "createdAt",
-      (r.id IS NOT NULL AND r.deleted_at IS NULL) AS "hasCard", r.title, p.id AS "partyId", p.title AS "cardPartyTitle", s.key AS "statusKey", s.name AS "statusName", s.color AS "statusColor",
-      g.template_id AS "templateId", g.template_version_id AS "templateVersionId", g.template_version AS "templateVersion",
-      g.template_sha256 AS "templateSha256", g.edition, g.document_sha256 AS "documentSha256", g.generated_at AS "generatedAt",
-      g.template_history AS "templateHistory",
-      (SELECT doc.attachment_id FROM documents doc WHERE doc.record_id = g.record_id AND doc.edition IS NOT NULL
-        ORDER BY doc.id DESC LIMIT 1) AS "attachmentId"
-    ${from}
-    ORDER BY g.doc_date DESC, g.id DESC LIMIT $${params.push(query.limit)} OFFSET $${params.push(query.offset)}`, params)).rows;
-  const deals = await dealsOf(rows.filter((r) => r.hasCard).map((r) => r.recordId).filter((id) => id != null).map(Number), viewer);
-  return { rows: rows.map((r) => toRow(r, deals.get(Number(r.recordId)) ?? [])), total, statuses: await contractStatuses(seesOrphans) };
+  return withRecordActor(viewer.userId, async () => {
+    const params: unknown[] = [];
+    const scope = recordReadScopeSql(viewer, params);
+    const partyScope = recordReadScopeSql(viewer, params);
+    const partyReadable = `EXISTS (SELECT 1 FROM records r WHERE r.id = p.id AND r.deleted_at IS NULL ${partyScope})`;
+    const hasLiveCounterparty = `EXISTS (SELECT 1 FROM records cp WHERE cp.id = r.counterparty_id AND cp.account_id = r.account_id AND cp.deleted_at IS NULL)`;
+    const seesOrphans = viewer.role === 'owner' || (viewer.role === 'admin' && !hasPermissionRole());
+    const rulesOf = fieldRuleCache(viewer.role);
+    const partyTypeId = await counterpartyTypeId();
+    const partyRules: FieldRuleMap = partyTypeId == null ? new Map() : await rulesOf(partyTypeId);
+    const canViewInn = partyRules.get('inn')?.canView !== false;
+    // Название, ID и ИНН контрагента показываются и участвуют в поиске только
+    // если карточка контрагента доступна смотрящему (#557). Исторические строки
+    // без карточки и удалённые карточки (только owner / admin без кастомной роли)
+    // сохраняют снимок реестра. Поле ИНН дополнительно закрывается правилом поля counterparty.inn.
+    const visiblePartyTitleSql = `CASE
+      WHEN r.id IS NOT NULL AND r.deleted_at IS NULL THEN
+        CASE
+          WHEN p.id IS NOT NULL THEN p.title
+          WHEN ${seesOrphans ? 'true' : 'false'} AND NOT ${hasLiveCounterparty} THEN g.party_title
+          ELSE NULL
+        END
+      ELSE g.party_title
+    END`;
+    const visiblePartyInnSql = canViewInn
+      ? `CASE
+      WHEN r.id IS NOT NULL AND r.deleted_at IS NULL THEN
+        CASE
+          WHEN p.id IS NOT NULL THEN COALESCE(NULLIF(p.data->>'inn', ''), g.party_inn)
+          WHEN ${seesOrphans ? 'true' : 'false'} AND NOT ${hasLiveCounterparty} THEN g.party_inn
+          ELSE NULL
+        END
+      ELSE g.party_inn
+    END`
+      : 'NULL::text';
+    const where: string[] = [`((g.historical AND r.id IS NULL)
+      OR (r.id IS NOT NULL AND r.deleted_at IS NULL ${scope})
+      OR (${seesOrphans ? 'true' : 'false'} AND NOT g.historical AND (r.id IS NULL OR r.deleted_at IS NOT NULL)))`];
+    if (query.kind) where.push(`g.kind = $${params.push(query.kind)}`);
+    if (query.status === HISTORICAL_STATUS.key) where.push('g.historical AND r.id IS NULL');
+    else if (query.status === NO_CARD_STATUS.key) where.push('NOT g.historical AND (r.id IS NULL OR r.deleted_at IS NOT NULL)');
+    else if (query.status) where.push(`r.deleted_at IS NULL AND s.key = $${params.push(query.status)}`);
+    if (query.q?.trim()) {
+      const p = `$${params.push(likePattern(query.q.trim()))}`;
+      const searchPredicates = [
+        `g.number ILIKE ${p}`,
+        `COALESCE(${visiblePartyTitleSql}, '') ILIKE ${p}`,
+        ...(canViewInn ? [`COALESCE(${visiblePartyInnSql}, '') ILIKE ${p}`] : []),
+      ];
+      where.push(`(${searchPredicates.join(' OR ')})`);
+    }
+    const from = `FROM contract_register g
+      LEFT JOIN records r ON r.id = g.record_id
+      LEFT JOIN statuses s ON s.id = r.status_id
+      LEFT JOIN records p ON p.id = r.counterparty_id AND p.deleted_at IS NULL AND ${partyReadable}
+      WHERE ${where.join(' AND ')}`;
+    const total = Number((await pool.query(`SELECT count(*) AS n ${from}`, params)).rows[0].n);
+    const rows = (await pool.query(`SELECT g.id, g.kind, g.number, to_char(g.doc_date, 'YYYY-MM-DD') AS "docDate", g.record_id AS "recordId",
+        g.historical, g.created_at AS "createdAt",
+        (r.id IS NOT NULL AND r.deleted_at IS NULL) AS "hasCard", r.title,
+        p.id AS "partyId", (${visiblePartyTitleSql}) AS "visiblePartyTitle", (${visiblePartyInnSql}) AS "visiblePartyInn",
+        s.key AS "statusKey", s.name AS "statusName", s.color AS "statusColor",
+        g.template_id AS "templateId", g.template_version_id AS "templateVersionId", g.template_version AS "templateVersion",
+        g.template_sha256 AS "templateSha256", g.edition, g.document_sha256 AS "documentSha256", g.generated_at AS "generatedAt",
+        g.template_history AS "templateHistory",
+        (SELECT doc.attachment_id FROM documents doc WHERE doc.record_id = g.record_id AND doc.edition IS NOT NULL
+          ORDER BY doc.id DESC LIMIT 1) AS "attachmentId"
+      ${from}
+      ORDER BY g.doc_date DESC, g.id DESC LIMIT $${params.push(query.limit)} OFFSET $${params.push(query.offset)}`, params)).rows;
+    const deals = await dealsOf(rows.filter((r) => r.hasCard).map((r) => r.recordId).filter((id) => id != null).map(Number), viewer);
+    return { rows: rows.map((r) => toRow(r, deals.get(Number(r.recordId)) ?? [], canViewInn)), total, statuses: await contractStatuses(seesOrphans) };
+  });
 }
 
 type RegisterDeal = NonNullable<ContractRegisterRow['deal']>;
@@ -249,7 +301,7 @@ async function dealsOf(contractIds: number[], viewer: Viewer): Promise<Map<numbe
   return map;
 }
 
-function toRow(r: Record<string, unknown>, deals: RegisterDeal[]): ContractRegisterRow {
+function toRow(r: Record<string, unknown>, deals: RegisterDeal[], canViewInn: boolean): ContractRegisterRow {
   const kind = String(r.kind) as ContractKindKey;
   const withCard = Boolean(r.hasCard);
   // Без карточки: исторический договор — «подписан, из архива», иначе карточку удалили.
@@ -258,8 +310,8 @@ function toRow(r: Record<string, unknown>, deals: RegisterDeal[]): ContractRegis
     id: Number(r.id), kind, kindLabel: contractKindOf(kind)?.label ?? kind, number: String(r.number), docDate: String(r.docDate),
     recordId: withCard ? Number(r.recordId) : null, title: withCard ? (r.title as string | null) ?? null : null,
     party: { id: withCard && r.partyId != null ? Number(r.partyId) : null,
-      title: (withCard ? (r.cardPartyTitle as string | null) : null) ?? (r.partyTitle as string | null) ?? null,
-      inn: (r.partyInn as string | null) ?? null },
+      title: (r.visiblePartyTitle as string | null) ?? null,
+      inn: canViewInn ? ((r.visiblePartyInn as string | null) ?? null) : null },
     deal: deals[0] ?? null, deals,
     statusKey: withCard ? String(r.statusKey ?? '') : orphan.key,
     statusName: withCard ? String(r.statusName ?? 'Без статуса') : orphan.name,

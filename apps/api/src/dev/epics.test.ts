@@ -6,8 +6,10 @@ const mocks = vi.hoisted(() => ({
   txQuery: vi.fn(),
   accountId: vi.fn(),
   can: vi.fn(),
+  assertMayChangeTask: vi.fn(),
   recordReadScopeSql: vi.fn(),
   releaseHeads: vi.fn(),
+  applyTaskReleaseInTx: vi.fn(),
   markCarried: vi.fn(),
   productsOfProjects: vi.fn(),
   assertProjectAccess: vi.fn(),
@@ -25,9 +27,15 @@ vi.mock('../permission-context.js', () => ({
   runWithActorPermissions: (_userId: number, fn: () => unknown) => fn(),
 }));
 vi.mock('../permissions.js', () => ({ can: mocks.can }));
-vi.mock('../records.js', () => ({ recordReadScopeSql: mocks.recordReadScopeSql }));
+vi.mock('../records.js', () => ({
+  assertMayChangeTask: mocks.assertMayChangeTask,
+  recordReadScopeSql: mocks.recordReadScopeSql,
+}));
 vi.mock('./product-releases.js', () => ({ releaseHeads: mocks.releaseHeads }));
-vi.mock('./product-release-actions.js', () => ({ markCarried: mocks.markCarried }));
+vi.mock('./product-release-actions.js', () => ({
+  applyTaskReleaseInTx: mocks.applyTaskReleaseInTx,
+  markCarried: mocks.markCarried,
+}));
 vi.mock('./products.js', () => ({ productsOfProjects: mocks.productsOfProjects }));
 vi.mock('./project-access.js', () => ({
   assertProjectAccess: mocks.assertProjectAccess,
@@ -44,10 +52,13 @@ import {
   assertEpicLaunchable,
   carryOverEpic,
   createDevEpic,
+  deleteDevEpic,
   getDevEpic,
   launchDevEpic,
   linkEpicTasks,
   listDevEpics,
+  unlinkEpicTask,
+  updateDevEpic,
 } from './epics.js';
 
 const staffViewer = { userId: 5, role: 'member' as const, isStaff: true };
@@ -85,6 +96,7 @@ describe('dev/epics (#414)', () => {
     vi.resetAllMocks();
     mocks.accountId.mockResolvedValue(1);
     mocks.can.mockResolvedValue(true);
+    mocks.assertMayChangeTask.mockResolvedValue(undefined);
     mocks.recordReadScopeSql.mockReturnValue('');
     mocks.readScopeForRecords.mockResolvedValue(undefined);
     mocks.assertProjectAccess.mockResolvedValue(undefined);
@@ -92,6 +104,10 @@ describe('dev/epics (#414)', () => {
     mocks.projectKeysOfRecords.mockResolvedValue(new Map([[501, 'ERP'], [502, 'MOB']]));
     mocks.visibleProjectTitles.mockResolvedValue(new Map([[62459, 'Team ERP'], [70000, 'Mobile']]));
     mocks.releaseHeads.mockResolvedValue([release100]);
+    mocks.applyTaskReleaseInTx.mockImplementation(async (_c: unknown, _acc: number, ids: readonly number[]) => ({
+      changed: ids.length,
+      changedIds: [...ids],
+    }));
     mocks.markCarried.mockResolvedValue(undefined);
     mocks.tx.mockImplementation(async (fn: (c: { query: typeof mocks.txQuery }) => unknown) => fn({ query: mocks.txQuery }));
   });
@@ -149,19 +165,27 @@ describe('dev/epics (#414)', () => {
     ).rejects.toMatchObject({ status: 400 });
   });
 
-  it('успешно запускает эпик с релизом и описанием результата и добавляет открытые задачи в релиз', async () => {
+  it('успешно запускает эпик с релизом и описанием результата и включает открытые задачи через applyTaskReleaseInTx (#777)', async () => {
     mocks.query
       .mockResolvedValueOnce({ rows: [rawEpic({ status: 'draft' })] })
       .mockResolvedValueOnce({ rows: [rawEpic({ status: 'active' })] })
       .mockResolvedValueOnce({ rows: [] });
     mocks.txQuery
-      .mockResolvedValueOnce({ rowCount: 1, rows: [] }) // UPDATE dev_epics
-      .mockResolvedValueOnce({ rowCount: 2, rows: [] }); // INSERT dev_release_tasks
+      .mockResolvedValueOnce({ rowCount: 1, rows: [{ '?column?': 1 }] }) // open board FOR SHARE
+      .mockResolvedValueOnce({ rows: [{ id: '10' }] }) // FOR UPDATE dev_epics
+      .mockResolvedValueOnce({ rows: [{ recordId: '501' }, { recordId: '502' }] }) // open tasks
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] }); // UPDATE dev_epics
 
     const launched = await launchDevEpic(10, staffViewer);
     expect(launched.status).toBe('active');
-    expect(mocks.txQuery).toHaveBeenCalledTimes(2);
-    expect(String(mocks.txQuery.mock.calls[1]![0])).toContain('INSERT INTO dev_release_tasks');
+    expect(mocks.applyTaskReleaseInTx).toHaveBeenCalledWith(
+      expect.anything(),
+      1,
+      [501, 502],
+      release100,
+      staffViewer,
+      { boardLocked: true },
+    );
   });
 
   it('linkEpicTasks привязывает задачи в dev_epic_tasks, не трогая их проекты и спринты', async () => {
@@ -179,22 +203,32 @@ describe('dev/epics (#414)', () => {
     expect(sqls.some((s) => s.includes('dev_sprint_records'))).toBe(false);
   });
 
-  it('addEpicToRelease привязывает эпик и его задачи к открытому релизу', async () => {
+  it('addEpicToRelease включает ТОЛЬКО открытые задачи эпика через applyTaskReleaseInTx (#777)', async () => {
     mocks.query
       .mockResolvedValueOnce({ rows: [rawEpic({ releaseId: null })] })
       .mockResolvedValueOnce({ rows: [rawEpic({ releaseId: '100' })] })
       .mockResolvedValueOnce({ rows: [] });
     mocks.txQuery
       .mockResolvedValueOnce({ rowCount: 1, rows: [{ '?column?': 1 }] }) // open board check
-      .mockResolvedValueOnce({ rowCount: 1, rows: [] }) // UPDATE dev_epics
-      .mockResolvedValueOnce({ rowCount: 2, rows: [] }); // INSERT dev_release_tasks
+      .mockResolvedValueOnce({ rows: [{ id: '10' }] }) // FOR UPDATE dev_epics
+      .mockResolvedValueOnce({ rows: [{ recordId: '502' }] }) // open tasks query
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] }); // UPDATE dev_epics
 
     const updated = await addEpicToRelease(10, 100, staffViewer);
     expect(updated.releaseId).toBe(100);
-    expect(mocks.txQuery).toHaveBeenCalledTimes(3);
+    // Проверяем, что запрос отбирает только открытые задачи (LEFT JOIN statuses).
+    expect(String(mocks.txQuery.mock.calls[2]![0])).toContain('LEFT JOIN statuses s');
+    expect(mocks.applyTaskReleaseInTx).toHaveBeenCalledWith(
+      expect.anything(),
+      1,
+      [502],
+      release100,
+      staffViewer,
+      { boardLocked: true },
+    );
   });
 
-  it('carryOverEpic переносит эпик и ТОЛЬКО открытые задачи в следующий релиз, оставляя закрытые в прежнем', async () => {
+  it('carryOverEpic переносит эпик и ТОЛЬКО открытые задачи через applyTaskReleaseInTx, оставляя закрытые в прежнем (#777)', async () => {
     mocks.releaseHeads
       .mockResolvedValueOnce([release100]) // assertEpicVisible
       .mockResolvedValueOnce([release101]) // requireVisibleRelease(target)
@@ -214,9 +248,7 @@ describe('dev/epics (#414)', () => {
           { recordId: '503', open: true }, // открытая задача — должна уйти в релиз 101!
         ],
       })
-      .mockResolvedValueOnce({ rowCount: 1, rows: [] }) // UPDATE dev_epics SET release_id = 101
-      .mockResolvedValueOnce({ rowCount: 2, rows: [] }) // UPDATE dev_release_tasks removed_at (ТОЛЬКО [502, 503])
-      .mockResolvedValueOnce({ rowCount: 2, rows: [] }); // INSERT dev_release_tasks (ТОЛЬКО [502, 503])
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] }); // UPDATE dev_epics SET release_id = 101
 
     const res = await carryOverEpic(10, 101, staffViewer);
     expect(res.fromReleaseId).toBe(100);
@@ -224,9 +256,14 @@ describe('dev/epics (#414)', () => {
     expect(res.movedTaskIds).toEqual([502, 503]);
     expect(res.keptClosedTaskIds).toEqual([501]);
 
-    // Проверяем, что из прежнего релиза сняты и в новый добавлены строго [502, 503], без 501.
-    expect(mocks.txQuery.mock.calls[4]![1]).toEqual([1, 100, 5, [502, 503]]);
-    expect(mocks.txQuery.mock.calls[5]![1]).toEqual([1, 101, 5, [502, 503]]);
+    expect(mocks.applyTaskReleaseInTx).toHaveBeenCalledWith(
+      expect.anything(),
+      1,
+      [502, 503],
+      release101,
+      staffViewer,
+      { boardLocked: true, allowMoveFromReleaseId: 100, skipTransferCount: true },
+    );
     expect(mocks.markCarried).toHaveBeenCalledWith(expect.anything(), 100, 101, [502, 503], 5);
   });
 
@@ -236,5 +273,48 @@ describe('dev/epics (#414)', () => {
 
     mocks.query.mockResolvedValueOnce({ rows: [] });
     await expect(getDevEpic(999, staffViewer)).rejects.toMatchObject({ status: 404 });
+  });
+
+  it('наблюдатель проекта (auditor) получает 403 на всех изменяющих операциях с эпиками и canManage=false (#778)', async () => {
+    const observerErr = Object.assign(new Error('Роль «наблюдатель» на этой записи — доступно только чтение'), { status: 403 });
+    mocks.assertMayChangeTask.mockRejectedValue(observerErr);
+
+    // listDevEpics -> canManage: false
+    mocks.query.mockResolvedValueOnce({ rows: [] });
+    const listed = await listDevEpics(staffViewer, { projectId: 62459 });
+    expect(listed.canManage).toBe(false);
+
+    // createDevEpic -> 403
+    await expect(
+      createDevEpic({ projectId: 62459, title: 'Запрещённый эпик' }, staffViewer),
+    ).rejects.toMatchObject({ status: 403 });
+
+    // updateDevEpic -> 403
+    mocks.query.mockResolvedValueOnce({ rows: [rawEpic({ releaseId: null })] });
+    await expect(updateDevEpic(10, { title: 'Новое имя' }, staffViewer)).rejects.toMatchObject({ status: 403 });
+
+    // linkEpicTasks -> 403
+    mocks.query.mockResolvedValueOnce({ rows: [rawEpic({ releaseId: null })] });
+    await expect(linkEpicTasks(10, [501], staffViewer)).rejects.toMatchObject({ status: 403 });
+
+    // unlinkEpicTask -> 403
+    mocks.query.mockResolvedValueOnce({ rows: [rawEpic({ releaseId: null })] });
+    await expect(unlinkEpicTask(10, 501, staffViewer)).rejects.toMatchObject({ status: 403 });
+
+    // launchDevEpic -> 403
+    mocks.query.mockResolvedValueOnce({ rows: [rawEpic()] });
+    await expect(launchDevEpic(10, staffViewer)).rejects.toMatchObject({ status: 403 });
+
+    // addEpicToRelease -> 403
+    mocks.query.mockResolvedValueOnce({ rows: [rawEpic({ releaseId: null })] });
+    await expect(addEpicToRelease(10, 100, staffViewer)).rejects.toMatchObject({ status: 403 });
+
+    // carryOverEpic -> 403
+    mocks.query.mockResolvedValueOnce({ rows: [rawEpic()] });
+    await expect(carryOverEpic(10, 101, staffViewer)).rejects.toMatchObject({ status: 403 });
+
+    // deleteDevEpic -> 403 (даже если автор/ответственный)
+    mocks.query.mockResolvedValueOnce({ rows: [rawEpic({ createdBy: '5', ownerId: '5' })] });
+    await expect(deleteDevEpic(10, staffViewer)).rejects.toMatchObject({ status: 403 });
   });
 });

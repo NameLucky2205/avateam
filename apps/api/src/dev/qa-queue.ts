@@ -32,7 +32,10 @@ export { QA_AWAITING_PREDICATE_SQL, QA_STATUS_KEYS };
 
 /** После скольких часов ожидания на проверке задача считается просроченной. */
 export const QA_OVERDUE_HOURS = 24;
-const QA_QUEUE_LIMIT = 300;
+export const QA_QUEUE_LIMIT = 300;
+/** Защитный потолок выборки для расчёта сводки и выкладок, чтобы исключить неограниченный скан и OOM. */
+export const QA_QUEUE_SUMMARY_CAP = 5000;
+export const MAX_SCOPE_PROJECT_IDS = 200;
 
 export type QaEnvironment = 'prod' | 'staging' | 'test' | 'none';
 export type QaDeployStatus = 'success' | 'failed' | 'none';
@@ -47,8 +50,10 @@ export interface QaEnvironmentInfo {
 export interface QaQueueFilters {
   projectId?: number;
   productId?: number;
+  projectIds?: number[];
   releaseId?: number;
   assigneeId?: number;
+  limit?: number;
 }
 
 export interface QaQueueAssignee {
@@ -112,6 +117,12 @@ export interface QaQueueResult {
   summary: QaQueueSummary;
   projects: QaQueueProjectOption[];
   releases: QaQueueReleaseOption[];
+  /** Всего задач на проверке по выбранным фильтрам (до ограничения списка). */
+  total: number;
+  /** Предел возвращаемого списка задач. */
+  limit: number;
+  /** true, если очередь усечена и показаны не все найденные задачи. */
+  truncated: boolean;
 }
 
 const ENV_RANK: Readonly<Record<QaEnvironment, number>> = {
@@ -209,6 +220,12 @@ const DEV_TASK_PREDICATE_SQL = `(
   )
 )`;
 
+interface MatchedQaRow {
+  id: string;
+  projectId: string | null;
+  waitingSince: Date | null;
+}
+
 interface RawQaRow {
   id: string;
   title: string;
@@ -217,7 +234,6 @@ interface RawQaRow {
   statusName: string | null;
   columnName: string | null;
   columnStage: string | null;
-  enteredReviewAt: Date | null;
   statusSince: Date | null;
   updatedAt: Date | null;
   createdAt: Date | null;
@@ -229,9 +245,13 @@ interface RawQaRow {
 
 /** Загрузить очередь QA с фильтрами и полным соблюдением RBAC. */
 export async function readQaQueue(viewer: Viewer, filters: QaQueueFilters = {}): Promise<QaQueueResult> {
+  if (filters.projectIds !== undefined && filters.projectIds.length > MAX_SCOPE_PROJECT_IDS) {
+    throw httpError(400, 'Некорректный список проектов');
+  }
   return runWithActorPermissions(viewer.userId, async () => {
     const acc = await accountId();
     const canEditTask = await can('task', viewer.role, 'edit');
+    const limit = Math.max(1, Math.min(QA_QUEUE_LIMIT, Math.trunc(filters.limit ?? QA_QUEUE_LIMIT)));
 
     // Доступные открытые релизы (для фильтра и индикаторов готовности).
     const releaseFilter = filters.productId != null
@@ -260,17 +280,27 @@ export async function readQaQueue(viewer: Viewer, filters: QaQueueFilters = {}):
       percent: r.percent,
     }));
 
+    const emptyResult = (projects: QaQueueProjectOption[] = []): QaQueueResult => ({
+      items: [],
+      summary: summarizeQaQueue([]),
+      projects,
+      releases: releaseOptions,
+      total: 0,
+      limit,
+      truncated: false,
+    });
+
     // Разбираем фильтр по релизу: невидимый релиз → пустая очередь без утечки существования.
     let releaseTaskIds: number[] | null = null;
     if (filters.releaseId != null) {
       const head = (await releaseHeads(viewer, { releaseIds: [filters.releaseId] }))[0];
       if (!head) {
-        return { items: [], summary: summarizeQaQueue([]), projects: [], releases: releaseOptions };
+        return emptyResult();
       }
       const pairs = await compositionOf([head], acc);
       releaseTaskIds = [...new Set(pairs.map((p) => p.recordId))];
       if (!releaseTaskIds.length) {
-        return { items: [], summary: summarizeQaQueue([]), projects: [], releases: releaseOptions };
+        return emptyResult();
       }
     }
 
@@ -281,113 +311,188 @@ export async function readQaQueue(viewer: Viewer, filters: QaQueueFilters = {}):
       const visible = await visibleProjectsAmong(viewer, rawProjects);
       productProjectIds = [...visible];
       if (!productProjectIds.length) {
-        return { items: [], summary: summarizeQaQueue([]), projects: [], releases: releaseOptions };
+        return emptyResult();
+      }
+    }
+
+    // Разбираем фильтр по набору проектов (группы полосы продуктов: внешние / без продукта): строго с RBAC.
+    let scopedProjectIds: number[] | null = null;
+    if (filters.projectIds !== undefined) {
+      const rawProjectIds = [...new Set(
+        filters.projectIds
+          .filter((id) => Number.isFinite(id))
+          .map((id) => Math.trunc(id))
+          .filter((id) => Number.isSafeInteger(id) && id > 0),
+      )];
+      if (!rawProjectIds.length) {
+        return emptyResult();
+      }
+      const visible = await visibleProjectsAmong(viewer, rawProjectIds);
+      scopedProjectIds = [...visible];
+      if (!scopedProjectIds.length) {
+        return emptyResult();
       }
     }
 
     const visibility = await readScopeOf(viewer);
-    const params: unknown[] = [acc];
-    const readScope = recordReadScopeSql(viewer, params, visibility);
-    const boardNotHidden = notHiddenSql('b.project_id', visibility.hiddenIds ?? [], params);
-    const boardReadable = readableBoardProjectSql(readScope);
-    const canChangeExpr = canChangeCardSql(viewer, params);
-    const severityExpr = visibleDataSql(viewer.role, 'r.object_type_id', 'severity', `NULLIF(btrim(COALESCE(r.data->>'severity', '')), '')`);
+    const matchParams: unknown[] = [acc];
+    const matchReadScope = recordReadScopeSql(viewer, matchParams, visibility);
 
     const extraWhere: string[] = [];
     if (filters.projectId != null) {
-      extraWhere.push(`AND ${TASK_PROJECT_SQL} = $${params.push(filters.projectId)}::bigint`);
+      extraWhere.push(`AND ${TASK_PROJECT_SQL} = $${matchParams.push(filters.projectId)}::bigint`);
     }
     if (productProjectIds !== null) {
-      extraWhere.push(`AND ${TASK_PROJECT_SQL} = ANY($${params.push(productProjectIds)}::bigint[])`);
+      extraWhere.push(`AND ${TASK_PROJECT_SQL} = ANY($${matchParams.push(productProjectIds)}::bigint[])`);
+    }
+    if (scopedProjectIds !== null) {
+      extraWhere.push(`AND ${TASK_PROJECT_SQL} = ANY($${matchParams.push(scopedProjectIds)}::bigint[])`);
     }
     if (releaseTaskIds !== null) {
-      extraWhere.push(`AND r.id = ANY($${params.push(releaseTaskIds)}::bigint[])`);
+      extraWhere.push(`AND r.id = ANY($${matchParams.push(releaseTaskIds)}::bigint[])`);
     }
     if (filters.assigneeId != null) {
       extraWhere.push(
-        `AND EXISTS (SELECT 1 FROM record_assignees fa WHERE fa.record_id = r.id AND fa.user_id = $${params.push(filters.assigneeId)}::bigint AND fa.role = 'assignee')`,
+        `AND EXISTS (SELECT 1 FROM record_assignees fa WHERE fa.record_id = r.id AND fa.user_id = $${matchParams.push(filters.assigneeId)}::bigint AND fa.role = 'assignee')`,
       );
     }
 
-    const { rows } = await pool.query<RawQaRow>(
-      `SELECT r.id, r.title, ${TASK_PROJECT_SQL} AS "projectId",
-              s.key AS "statusKey", s.name AS "statusName",
-              col.name AS "columnName", col.stage AS "columnStage",
-              hist.entered_review_at AS "enteredReviewAt",
-              r.status_since AS "statusSince",
-              r.updated_at AS "updatedAt",
-              r.created_at AS "createdAt",
-              ${severityExpr} AS severity,
-              COALESCE(hist.return_count, 0)::int AS "returnCount",
-              COALESCE(kids.open_children, 0)::int AS "openChildren",
-              ${canChangeExpr} AS "canChange"
+    // Шаг 1: ограниченный потолком список подходящих задач (id, projectId, waitingSince) для сводки,
+    // списка проектов и признака усечения (#740). LIMIT + 1 позволяет отличить превышение потолка без OOM.
+    const { rows: matchedRows } = await pool.query<MatchedQaRow>(
+      `SELECT r.id,
+              ${TASK_PROJECT_SQL} AS "projectId",
+              COALESCE(hist.entered_review_at, r.status_since, r.updated_at, r.created_at) AS "waitingSince"
          FROM records r
          JOIN object_types t ON t.id = r.object_type_id AND t.key = 'task'
          LEFT JOIN statuses s ON s.id = r.status_id
          LEFT JOIN LATERAL (
-           SELECT bc.name, bc.stage
-             FROM record_locations l
-             JOIN boards b ON b.id = l.board_id AND b.account_id = $1 AND b.archived_at IS NULL AND b.closed_at IS NULL
-             JOIN board_columns bc ON bc.id = l.column_id AND bc.account_id = $1
-            WHERE l.account_id = $1 AND l.record_id = r.id
-              AND ${boardNotHidden}
-              ${boardReadable}
-            ORDER BY (bc.stage = 'review') DESC, l.is_primary DESC, l.board_id ASC
-            LIMIT 1
-         ) col ON TRUE
-         LEFT JOIN LATERAL (
            SELECT max(a.created_at) FILTER (
                     WHERE LOWER(COALESCE(a.payload->>'toKey', '')) = ANY(ARRAY['review', 'testing', 'qa', 'verification'])
-                  ) AS entered_review_at,
-                  count(*) FILTER (
-                    WHERE st_to.active IS NOT FALSE
-                      AND (st_from.active IS FALSE OR (st_from.key = 'review' AND st_to.position < st_from.position))
-                  )::int AS return_count
+                  ) AS entered_review_at
              FROM record_actions a
-             LEFT JOIN statuses st_from ON st_from.status_set_id = t.status_set_id AND st_from.key = a.payload->>'fromKey'
-             LEFT JOIN statuses st_to ON st_to.status_set_id = t.status_set_id AND st_to.key = a.payload->>'toKey'
             WHERE a.record_id = r.id AND a.type = 'status_change'
          ) hist ON TRUE
-         LEFT JOIN LATERAL (
-           SELECT count(*)::int AS open_children
-             FROM records ch
-             LEFT JOIN statuses cs ON cs.id = ch.status_id
-            WHERE ch.account_id = $1 AND ch.parent_id = r.id AND ch.deleted_at IS NULL AND cs.active IS DISTINCT FROM false
-         ) kids ON TRUE
         WHERE r.account_id = $1
           AND r.deleted_at IS NULL
           AND ${RECORD_OPEN_SQL}
           AND ${NOT_DUPLICATE_SQL}
           AND ${DEV_TASK_PREDICATE_SQL}
           AND ${QA_AWAITING_PREDICATE_SQL}
-          ${readScope}
+          ${matchReadScope}
           ${extraWhere.join('\n          ')}
         ORDER BY COALESCE(hist.entered_review_at, r.status_since, r.updated_at, r.created_at) ASC, r.id ASC
-        LIMIT ${QA_QUEUE_LIMIT}`,
-      params,
+        LIMIT ${QA_QUEUE_SUMMARY_CAP + 1}`,
+      matchParams,
     );
 
-    const ids = rows.map((r) => Number(r.id));
-    const projectIdsToLookup = [
-      ...rows.map((r) => (r.projectId == null ? null : Number(r.projectId))),
-      ...(filters.projectId != null ? [filters.projectId] : []),
-    ];
+    if (!matchedRows.length) {
+      const projectTitles = filters.projectId != null
+        ? await visibleProjectTitles(viewer, [filters.projectId])
+        : new Map<number, string>();
+      const projectOptions: QaQueueProjectOption[] = [...projectTitles.entries()]
+        .map(([id, name]) => ({ id, name }))
+        .sort((a, b) => a.name.localeCompare(b.name, 'ru'));
+      return emptyResult(projectOptions);
+    }
 
-    const [keys, projectTitles, deliveries, taskReleases, assigneesMap] = await Promise.all([
-      projectKeysOfRecords(ids, acc),
+    const summaryCapped = matchedRows.length > QA_QUEUE_SUMMARY_CAP;
+    const boundedRows = summaryCapped ? matchedRows.slice(0, QA_QUEUE_SUMMARY_CAP) : matchedRows;
+    const total = boundedRows.length;
+    const pageRows = boundedRows.slice(0, limit);
+    const allIds = boundedRows.map((r) => Number(r.id));
+    const pageIds = pageRows.map((r) => Number(r.id));
+    const waitingSinceById = new Map<number, Date | null>(
+      pageRows.map((r) => [Number(r.id), r.waitingSince]),
+    );
+    const projectIdsToLookup = [...new Set([
+      ...boundedRows
+        .map((r) => (r.projectId == null ? null : Number(r.projectId)))
+        .filter((id): id is number => id !== null),
+      ...(filters.projectId != null ? [filters.projectId] : []),
+    ])];
+
+    // Шаг 2: подробности только для первых limit задач; выкладки и проекты — по всей выборке.
+    const detailParams: unknown[] = [acc, pageIds];
+    const detailReadScope = recordReadScopeSql(viewer, detailParams, visibility);
+    const boardNotHidden = notHiddenSql('b.project_id', visibility.hiddenIds ?? [], detailParams);
+    const boardReadable = readableBoardProjectSql(detailReadScope);
+    const canChangeExpr = canChangeCardSql(viewer, detailParams);
+    const severityExpr = visibleDataSql(viewer.role, 'r.object_type_id', 'severity', `NULLIF(btrim(COALESCE(r.data->>'severity', '')), '')`);
+
+    const [detailRes, keys, projectTitles, deliveries, taskReleases, assigneesMap] = await Promise.all([
+      pool.query<RawQaRow>(
+        `SELECT r.id, r.title, ${TASK_PROJECT_SQL} AS "projectId",
+                s.key AS "statusKey", s.name AS "statusName",
+                col.name AS "columnName", col.stage AS "columnStage",
+                r.status_since AS "statusSince",
+                r.updated_at AS "updatedAt",
+                r.created_at AS "createdAt",
+                ${severityExpr} AS severity,
+                COALESCE(hist.return_count, 0)::int AS "returnCount",
+                COALESCE(kids.open_children, 0)::int AS "openChildren",
+                ${canChangeExpr} AS "canChange"
+           FROM records r
+           JOIN object_types t ON t.id = r.object_type_id AND t.key = 'task'
+           LEFT JOIN statuses s ON s.id = r.status_id
+           LEFT JOIN LATERAL (
+             SELECT bc.name, bc.stage
+               FROM record_locations l
+               JOIN boards b ON b.id = l.board_id AND b.account_id = $1 AND b.archived_at IS NULL AND b.closed_at IS NULL
+               JOIN board_columns bc ON bc.id = l.column_id AND bc.account_id = $1
+              WHERE l.account_id = $1 AND l.record_id = r.id
+                AND ${boardNotHidden}
+                ${boardReadable}
+              ORDER BY (bc.stage = 'review') DESC, l.is_primary DESC, l.board_id ASC
+              LIMIT 1
+           ) col ON TRUE
+           LEFT JOIN LATERAL (
+             SELECT count(*) FILTER (
+                      WHERE st_to.active IS NOT FALSE
+                        AND (st_from.active IS FALSE OR (st_from.key = 'review' AND st_to.position < st_from.position))
+                    )::int AS return_count
+               FROM record_actions a
+               LEFT JOIN statuses st_from ON st_from.status_set_id = t.status_set_id AND st_from.key = a.payload->>'fromKey'
+               LEFT JOIN statuses st_to ON st_to.status_set_id = t.status_set_id AND st_to.key = a.payload->>'toKey'
+              WHERE a.record_id = r.id AND a.type = 'status_change'
+           ) hist ON TRUE
+           LEFT JOIN LATERAL (
+             SELECT count(*)::int AS open_children
+               FROM records ch
+               LEFT JOIN statuses cs ON cs.id = ch.status_id
+              WHERE ch.account_id = $1 AND ch.parent_id = r.id AND ch.deleted_at IS NULL AND cs.active IS DISTINCT FROM false
+           ) kids ON TRUE
+          WHERE r.account_id = $1
+            AND r.deleted_at IS NULL
+            AND r.id = ANY($2::bigint[])
+            ${detailReadScope}`,
+        detailParams,
+      ),
+      projectKeysOfRecords(pageIds, acc),
       visibleProjectTitles(viewer, projectIdsToLookup),
-      deliveriesOf(ids),
-      releasesOfTasks(viewer, ids),
-      assigneesOfMany(ids),
+      deliveriesOf(allIds),
+      releasesOfTasks(viewer, pageIds),
+      assigneesOfMany(pageIds),
     ]);
     const keyOf = taskKeyFormatter(keys);
     const nowMs = Date.now();
 
-    const items: QaQueueItem[] = rows.map((row) => {
+    const summary = summarizeQaQueue(boundedRows.map((row) => {
+      const id = Number(row.id);
+      const waitingSince = iso(row.waitingSince);
+      const waitingHours = computeWaitingHours(waitingSince, nowMs);
+      const env = classifyQaEnvironment(deliveries.get(id) ?? []);
+      return {
+        overdue: waitingHours >= QA_OVERDUE_HOURS,
+        environment: env.environment,
+      };
+    }));
+
+    const items: QaQueueItem[] = detailRes.rows.map((row) => {
       const id = Number(row.id);
       const pid = row.projectId == null ? null : Number(row.projectId);
       const projectName = pid != null && projectTitles.has(pid) ? projectTitles.get(pid)! : null;
-      const waitingSince = iso(row.enteredReviewAt ?? row.statusSince ?? row.updatedAt ?? row.createdAt);
+      const waitingSince = iso(waitingSinceById.get(id) ?? row.statusSince ?? row.updatedAt ?? row.createdAt);
       const waitingHours = computeWaitingHours(waitingSince, nowMs);
       const env = classifyQaEnvironment(deliveries.get(id) ?? []);
       const rel = taskReleases.get(id) ?? null;
@@ -436,9 +541,12 @@ export async function readQaQueue(viewer: Viewer, filters: QaQueueFilters = {}):
 
     return {
       items,
-      summary: summarizeQaQueue(items),
+      summary,
       projects: projectOptions,
       releases: releaseOptions,
+      total,
+      limit,
+      truncated: summaryCapped || total > items.length,
     };
   });
 }

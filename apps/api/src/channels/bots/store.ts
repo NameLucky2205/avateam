@@ -11,7 +11,7 @@
  * runWithAccount аккаунта бота.
  */
 import { createHash } from 'node:crypto';
-import { bypassQuery, pool } from '../../db.js';
+import { bypassQuery, pool, tx } from '../../db.js';
 import { accountId } from '../../metamodel.js';
 import { decryptSecret, encryptSecret } from '../../security/crypto.js';
 import { safeEqual } from '../../security/inbound-guard.js';
@@ -71,7 +71,7 @@ export async function getBot(id: number): Promise<ChannelBot | null> {
 }
 
 /** Команда, проект и исполнители — своего аккаунта: ссылки проверяем до записи. */
-async function assertRouting(r: Partial<BotRouting>): Promise<void> {
+export async function assertRouting(r: Partial<BotRouting>): Promise<void> {
   const acc = await accountId();
   if (r.teamId != null && !(await pool.query('SELECT 1 FROM teams WHERE id=$1 AND account_id=$2', [r.teamId, acc])).rowCount) {
     throw fail(400, 'Команда не найдена');
@@ -131,14 +131,109 @@ export async function deleteBot(id: number): Promise<boolean> {
   return ((await pool.query('DELETE FROM channel_bots WHERE id=$1', [id])).rowCount ?? 0) > 0;
 }
 
-/** Новый токен того же бота; false — токен принадлежит другому боту. */
-export async function replaceToken(id: number, token: string, identity: BotIdentity): Promise<boolean> {
-  const result = await pool.query(
-    `UPDATE channel_bots SET token_enc=$3, username=$4, title=$5, last_error='', updated_at=now()
-      WHERE id=$1 AND external_id=$2`,
-    [id, identity.externalId, encryptSecret(token), identity.username, identity.title]
+/** Снимок токена и метаданных бота для отката при сбое переподключения или обновления. */
+export interface BotTokenSnapshot {
+  tokenEnc: string;
+  externalId: string;
+  username: string;
+  title: string;
+}
+
+/** Разбить external_id Wazzup («ch-a,ch-b») на список channelId. */
+export function wazzupChannelIds(externalId: string): string[] {
+  return externalId.split(',').map((s) => s.trim()).filter(Boolean);
+}
+
+/** Текущий external_id бота (для проверки смены ключа Wazzup). */
+export async function externalIdOf(id: number): Promise<string> {
+  const acc = await accountId();
+  const row = (await pool.query('SELECT external_id FROM channel_bots WHERE id=$1 AND account_id=$2', [id, acc])).rows[0] as
+    { external_id: string } | undefined;
+  return row?.external_id ?? '';
+}
+
+/** Прочитать снимок токена и идентичности бота перед заменой (для отката). */
+export async function tokenSnapshotOf(id: number): Promise<BotTokenSnapshot | null> {
+  const acc = await accountId();
+  const row = (await pool.query<{
+    token_enc: string; external_id: string; username: string; title: string;
+  }>(
+    'SELECT token_enc, external_id, username, title FROM channel_bots WHERE id=$1 AND account_id=$2',
+    [id, acc],
+  )).rows[0];
+  return row ? { tokenEnc: row.token_enc, externalId: row.external_id, username: row.username, title: row.title } : null;
+}
+
+/** Откатить токен и идентичность бота к ранее сохранённому снимку. */
+export async function restoreTokenSnapshot(id: number, snapshot: BotTokenSnapshot): Promise<void> {
+  const acc = await accountId();
+  await pool.query(
+    `UPDATE channel_bots
+        SET token_enc=$2, external_id=$3, username=$4, title=$5, updated_at=now()
+      WHERE id=$1 AND account_id=$6`,
+    [id, snapshot.tokenEnc, snapshot.externalId, snapshot.username, snapshot.title, acc],
   );
-  return (result.rowCount ?? 0) > 0;
+}
+
+/**
+ * Новый токен того же бота; false — токен принадлежит другому боту.
+ *
+ * У Telegram и MAX external_id — неизменный id бота на платформе, сверяем строго.
+ * У Wazzup (WhatsApp) стабильного id аккаунта в API нет, и external_id хранит
+ * список текущих channelId: при добавлении/удалении номера он меняется (#723).
+ * В этом режиме проверка пересечения и обновление идут в одной транзакции под
+ * блокировкой FOR UPDATE всех WhatsApp-ботов аккаунта, чтобы параллельные вызовы
+ * не создали пересекающихся channelId.
+ */
+export async function replaceToken(
+  id: number,
+  token: string,
+  identity: BotIdentity,
+  opts: { allowExternalIdUpdate?: boolean } = {},
+): Promise<boolean> {
+  const acc = await accountId();
+  if (!opts.allowExternalIdUpdate) {
+    const result = await pool.query(
+      `UPDATE channel_bots SET token_enc=$3, username=$4, title=$5, last_error='', updated_at=now()
+        WHERE id=$1 AND account_id=$6 AND external_id=$2`,
+      [id, identity.externalId, encryptSecret(token), identity.username, identity.title, acc]
+    );
+    return (result.rowCount ?? 0) > 0;
+  }
+  const newChannels = wazzupChannelIds(identity.externalId);
+  if (!newChannels.length) return false;
+  const encrypted = encryptSecret(token);
+  try {
+    return await tx(async (client) => {
+      await client.query(
+        `SELECT id FROM channel_bots
+          WHERE account_id = $1 AND channel = 'whatsapp'
+          ORDER BY id
+          FOR UPDATE`,
+        [acc],
+      );
+      const conflict = await client.query(
+        `SELECT 1 FROM channel_bots
+          WHERE id <> $1 AND account_id = $4 AND channel = 'whatsapp'
+            AND (
+              btrim(external_id) = btrim($2)
+              OR regexp_split_to_array(btrim(external_id), '\\s*,\\s*') && $3::text[]
+            )
+          LIMIT 1`,
+        [id, identity.externalId, newChannels, acc]
+      );
+      if ((conflict.rowCount ?? 0) > 0) return false;
+      const result = await client.query(
+        `UPDATE channel_bots SET external_id=$2, token_enc=$3, username=$4, title=$5, last_error='', updated_at=now()
+          WHERE id=$1 AND account_id=$6 AND channel='whatsapp'`,
+        [id, identity.externalId, encrypted, identity.username, identity.title, acc]
+      );
+      return (result.rowCount ?? 0) > 0;
+    });
+  } catch (err: unknown) {
+    if ((err as { code?: string })?.code === '23505') return false;
+    throw err;
+  }
 }
 
 /** Удалить отметки о принятых событиях старше days дней: повтор доставки у платформ — часы. */

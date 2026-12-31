@@ -135,8 +135,11 @@ async function savePolicy(inherit = false): Promise<void> {
   if (!key) { toast.error(t('Укажите номер проекта')); return; }
   busy.value = true;
   try {
-    policies.value = await taskSettingsRequest<CompletionPolicies>(`completion-policies/${policyScope.value}/${key}`,
-      'PUT', inherit ? null : policy.value);
+    policies.value = await taskSettingsRequest<CompletionPolicies>(
+      `completion-policies/${policyScope.value}/${key}`,
+      inherit ? 'DELETE' : 'PUT',
+      inherit ? undefined : policy.value,
+    );
     selectPolicy(); toast.success(t('Правило завершения сохранено'));
   } catch (e) { toast.error(e instanceof Error ? e.message : t('Не удалось сохранить правило')); }
   finally { busy.value = false; }
@@ -157,19 +160,21 @@ async function savePolicy(inherit = false): Promise<void> {
       <p v-if="loading" role="status" class="text-sm text-muted-foreground">{{ t('Загрузка…') }}</p>
       <p v-else-if="error" role="alert" class="text-sm text-destructive">{{ error }} <Button type="button" variant="link" size="xs" class="h-auto px-0 py-0 text-sm text-destructive underline" @click="load">{{ t('Повторить') }}</Button></p>
       <div v-else-if="tab === 'templates'" class="space-y-4">
-        <div v-for="template in templates" :key="template.id" class="flex flex-wrap items-center gap-2 rounded-md border p-3">
-          <div class="min-w-0 flex-1">
-            <p class="font-medium">{{ template.name }}</p>
+        <div v-for="template in templates" :key="template.id" data-test="template-card" class="flex flex-wrap items-center gap-2 rounded-md border p-3">
+          <div class="min-w-0 basis-full sm:min-w-44 sm:basis-0 sm:grow" data-test="template-meta">
+            <p class="break-words font-medium">{{ template.name }}</p>
             <p class="text-xs text-muted-foreground">
               {{ typeof template.id === 'string' ? t('Готовый шаблон') : (template.projectId ? t('Проект') : t('Аккаунт')) + ' · №' + template.id }} {{ t('· подзадач') }} {{ template.body.children.length }}
             </p>
           </div>
-          <Button size="sm" :disabled="busy" :data-test="`use-template-${template.id}`" @click="choose(template)">{{ t('Использовать') }}</Button>
-          <Button v-if="typeof template.id === 'string'" size="sm" variant="ghost" :disabled="busy" @click="edit(template)">{{ t('Настроить копию') }}</Button>
-          <template v-else-if="admin || template.createdBy === currentUser?.id">
-            <Button size="sm" variant="ghost" :disabled="busy" @click="edit(template)">{{ t('Изменить') }}</Button>
-            <Button size="sm" variant="ghost" :disabled="busy" @click="remove(template)">{{ t('Удалить') }}</Button>
-          </template>
+          <div class="flex flex-wrap items-center gap-2" data-test="template-actions">
+            <Button size="sm" :disabled="busy" :data-test="`use-template-${template.id}`" @click="choose(template)">{{ t('Использовать') }}</Button>
+            <Button v-if="typeof template.id === 'string'" size="sm" variant="ghost" :disabled="busy" @click="edit(template)">{{ t('Настроить копию') }}</Button>
+            <template v-else-if="admin || template.createdBy === currentUser?.id">
+              <Button size="sm" variant="ghost" :disabled="busy" @click="edit(template)">{{ t('Изменить') }}</Button>
+              <Button size="sm" variant="ghost" :disabled="busy" @click="remove(template)">{{ t('Удалить') }}</Button>
+            </template>
+          </div>
           <div v-if="selectedId === template.id" class="w-full space-y-2 border-t pt-3">
             <Label for="task-title">{{ t('Название задачи') }}</Label>
             <Input id="task-title" v-model="taskTitle" maxlength="300" />

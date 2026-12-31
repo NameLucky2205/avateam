@@ -52,6 +52,15 @@ const releaseCloseDecisionSchema = z.object({
   closeChildren: z.boolean().optional(),
 });
 
+const releaseCloseDefaultDecisionSchema = z.object({
+  action: z.enum(['next_release', 'backlog', 'drop']),
+  dropReason: z.enum(['outdated', 'duplicate', 'other_way', 'other']).optional(),
+  dropNote: z.string().trim().max(MAX_RELEASE_REASON).optional(),
+  targetReleaseId: z.coerce.number().int().positive().safe().nullable().optional(),
+  targetBoardId: z.coerce.number().int().positive().safe().nullable().optional(),
+  closeChildren: z.boolean().optional(),
+});
+
 const releaseCloseSchema = z.object({
   carryoverBoardId: z.number().int().positive().nullable().optional(),
   carryToBoardId: z.number().int().positive().nullable().optional(),
@@ -60,6 +69,8 @@ const releaseCloseSchema = z.object({
   carryoverReleaseId: z.number().int().positive().nullable().optional(),
   // Решение по каждой незакрытой задаче (GitLab #427).
   decisions: z.array(releaseCloseDecisionSchema).max(MAX_RELEASE_TASKS).optional(),
+  // Общее правило для всех открытых задач без индивидуального решения в decisions (#660).
+  defaultDecision: releaseCloseDefaultDecisionSchema.nullable().optional(),
   forceLeaveOpen: z.boolean().optional(),
   goalAchieved: z.boolean().nullable().optional(),
 });

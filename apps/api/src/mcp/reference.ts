@@ -13,6 +13,7 @@ import {
   type KeyToolEntry,
 } from './key-policy.js';
 import { DEFAULT_DRY_RUN_TOOLS, withIdempotencySchema } from './idempotency.js';
+import { SANDBOX_DEFAULTS } from './code-sandbox.js';
 
 export interface McpAgentScenarioStep {
   tool: string;
@@ -177,6 +178,35 @@ export function renderMcpReference(locale: Locale = 'ru'): string {
       '- **Структурированные ошибки:** при ошибке JSON-RPC в `error.data` приходят машинно-читаемые поля `code`, `missing` (чего не хватает), `allowed` (допустимые значения) и `hint` (следующий шаг).',
     ),
   );
+  lines.push('');
+  lines.push('## MCP Code Mode (`POST /api/mcp?mode=code`)');
+  lines.push('');
+  lines.push(tr('- **Включение:** передайте query-параметр `?mode=code` или HTTP-заголовок `X-MCP-Mode: code` (обычный `POST /api/mcp` остаётся полностью обратно совместимым).'));
+  lines.push(
+    tr(
+      '- **Экономия контекста (>95% токенов):** `tools/list` в Code Mode возвращает ровно **2 инструмента** (`search_tools` и `execute`, ~2 КБ JSON) вместо полного каталога из {count} инструментов.',
+      { count: catalog.length },
+    ),
+  );
+  lines.push(tr('- **`search_tools`:** поиск инструментов (и подключённых навыков) по запросу, группе или флагу `readOnlyOnly`. Фильтрация по `allowedTools`, `mcp_access_policy` и редакции выполняется до поиска и подсчёта — скрытые инструменты никогда не раскрываются.'));
+  lines.push(tr('- **`execute`:** запуск тела async JS-функции в одноразовой изолированной WebAssembly-песочнице QuickJS (без доступа к сети, ФС, `process.env` и Node API). Внутри доступны `await erp.call(tool, args)`, `erp.tools`, `console.log` и навыки `erp.listSkills()` / `erp.runSkill()`. При `dryRun: true` чтение работает штатно, write-инструменты с `dry_run` принудительно получают `dry_run: true`, а остальные write-вызовы отклоняются (403).'));
+  lines.push(
+    tr(
+      '- **Лимиты QuickJS-WASM:** память {memMb} МБ (макс. {maxMemMb} МБ), стек {stackKb} КБ, таймаут {timeoutS} с (макс. {maxTimeoutS} с), до {maxCalls} вызовов `erp.call` (макс. {maxAllowedCalls}), размер кода и результата до {maxResultKb} КБ, логи до {maxLogKb} КБ.',
+      {
+        memMb: Math.round(SANDBOX_DEFAULTS.memoryLimitBytes / (1024 * 1024)),
+        maxMemMb: Math.round(SANDBOX_DEFAULTS.maxMemoryLimitBytes / (1024 * 1024)),
+        stackKb: Math.round(SANDBOX_DEFAULTS.maxStackSizeBytes / 1024),
+        timeoutS: SANDBOX_DEFAULTS.timeoutMs / 1000,
+        maxTimeoutS: SANDBOX_DEFAULTS.maxTimeoutMs / 1000,
+        maxCalls: SANDBOX_DEFAULTS.maxToolCalls,
+        maxAllowedCalls: SANDBOX_DEFAULTS.maxAllowedToolCalls,
+        maxResultKb: Math.round(SANDBOX_DEFAULTS.maxResultBytes / 1024),
+        maxLogKb: Math.round(SANDBOX_DEFAULTS.maxLogBytes / 1024),
+      },
+    ),
+  );
+  lines.push(tr('- **Единая безопасность и аудит:** каждый вызов `erp.call(...)` проходит тот же конвейер `invokeMcpTool` (редакция, права ключа, RBAC, PostgreSQL RLS, `idempotencyKey` и запись в `mcp_action_log`), что и прямой MCP-вызов; сам запуск логируется как `code_execute` / `code_search_tools`.'));
   lines.push('');
 
   lines.push(`## ${tr('Короткие сценарии для агентов')}`);

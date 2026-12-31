@@ -240,6 +240,31 @@ describe('колонки обращения — очередь, а не срок
     expect(ticketCols.find((c) => c.key === 'counterparty')!.title).toBe('Организация');
     expect(allColumns([]).find((c) => c.key === 'counterparty')!.title).toBe('Контрагент');
   });
+
+  it('сортировка «Клиент» учитывает название контрагента, если контакт не указан (#775)', () => {
+    const clientCol = ticketCols.find((c) => c.key === 'client')!;
+    const rows = [
+      row({ id: 1, contactName: null, counterpartyName: 'Яков' }),
+      row({ id: 2, contactName: null, counterpartyName: 'Анна' }),
+      row({ id: 3, contactName: null, counterpartyName: 'Борис' }),
+    ];
+    expect(sortRows(rows, clientCol, 'asc').map((r) => r.id)).toEqual([2, 3, 1]);
+    expect(sortRows(rows, clientCol, 'desc').map((r) => r.id)).toEqual([1, 3, 2]);
+
+    // Смешанный список: контакты и контрагенты сортируются вместе, совсем пустые — всегда внизу.
+    const mixed = [
+      row({ id: 10, contactName: null, counterpartyName: null }),
+      row({ id: 11, contactName: 'Виктор', counterpartyName: 'ООО Альфа' }),
+      row({ id: 12, contactName: null, counterpartyName: 'Анна' }),
+      row({ id: 13, contactName: null, counterpartyName: 'Яков' }),
+    ];
+    expect(sortRows(mixed, clientCol, 'asc').map((r) => r.id)).toEqual([12, 11, 13, 10]);
+    expect(sortRows(mixed, clientCol, 'desc').map((r) => r.id)).toEqual([13, 11, 12, 10]);
+
+    // Если показана отдельная колонка «Организация», «Клиент» сортируется только по контакту.
+    expect(sortValue(row({ contactName: null, counterpartyName: 'Анна' }), clientCol, { clientFallbackToCounterparty: false })).toBe('');
+    expect(sortValue(row({ contactName: 'Иван', counterpartyName: 'Анна' }), clientCol, { clientFallbackToCounterparty: false })).toBe('иван');
+  });
 });
 
 describe('колонки по умолчанию без двойников (жучок №138)', () => {

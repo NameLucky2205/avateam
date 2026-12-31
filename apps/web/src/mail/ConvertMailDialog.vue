@@ -152,6 +152,7 @@ function onTargetSelect(v: unknown): void {
   const next = v as ConvertTarget;
   if (next === 'dev_task' && !hasDevAccess.value) return;
   activeTarget.value = next;
+  if (next !== 'deal' && next !== 'contract') form.amount = '';
   if (next === 'task') void ensureUsers();
   if (next === 'dev_task') {
     form.withContact = false;
@@ -279,9 +280,11 @@ async function submit(): Promise<void> {
   if (!message || !canSubmit.value) return;
 
   // Неразборчивая сумма не должна молча стать «без суммы»: называем ошибку
-  // тем же текстом, что сервер. Поле amount сделки и договора — деньги.
-  const amountError = numberFieldError({ key: 'amount', name: t('Сумма'), type: 'money' }, form.amount);
-  if (amountError) { toast.error(amountError); return; }
+  // тем же текстом, что сервер. Поле amount есть только у сделки и договора (#674).
+  if (showAmount.value) {
+    const amountError = numberFieldError({ key: 'amount', name: t('Сумма'), type: 'money' }, form.amount);
+    if (amountError) { toast.error(amountError); return; }
+  }
   const companyName = willCreateCompany.value ? form.companyName.trim() : '';
   const body: MailConvertInput = {
     target: activeTarget.value,
@@ -290,7 +293,7 @@ async function submit(): Promise<void> {
     contactName: linkContact.value ? form.contactName.trim() : '',
     contactEmail: linkContact.value ? form.contactEmail.trim() : '',
     companyName: companyName || null,
-    amount: parseAmount(form.amount),
+    amount: showAmount.value ? parseAmount(form.amount) : null,
     nextAction: isDeal.value ? form.nextAction.trim() : undefined,
     number: isContract.value ? (form.number.trim() || null) : null,
     copyAttachments: attachmentCount.value > 0 ? form.copyAttachments : false,

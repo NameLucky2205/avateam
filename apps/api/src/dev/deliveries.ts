@@ -1,7 +1,7 @@
 // Поставки релиза заказчику и обещания по внешним проектам (GitLab #418, #449):
 // версия у заказчика, отставание от последнего релиза продукта, состав/чек-лист/инструкция,
 // автозаполнение из релиза, расчёт риска срыва обещаний и сводка для карточки CRM.
-import { pool, type Db } from '../db.js';
+import { pool, tx, type Db } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { runWithActorPermissions } from '../permission-context.js';
 import { can } from '../permissions.js';
@@ -69,6 +69,8 @@ export interface CustomerDeliveryItem {
   contractTitle: string | null;
   releaseId: number | null;
   release: DeliveryReleaseRef | null;
+  /** Связь с релизом есть в БД, но сам релиз архивирован или скрыт правами. */
+  releaseHidden?: boolean;
   versionLabel: string;
   environment: string;
   deliveredAt: string | null;
@@ -113,6 +115,8 @@ export interface CustomerPromiseItem {
   contractTitle: string | null;
   releaseId: number | null;
   release: DeliveryReleaseRef | null;
+  /** Связь с релизом есть в БД, но сам релиз архивирован или скрыт правами. */
+  releaseHidden?: boolean;
   title: string;
   promisedDate: string | null;
   status: PromiseStatus;
@@ -589,6 +593,27 @@ async function assertOptionalReleaseVisible(viewer: Viewer, releaseId: number | 
   return head;
 }
 
+/**
+ * Вычислить итоговый release_id при PATCH поставки или обещания (#780):
+ * - если поле не передано (undefined) — сохраняем прежнюю связь;
+ * - если передано null, но прежний релиз архивирован или скрыт от редактора —
+ *   сохраняем прежний release_id, чтобы редактирование других полей не стирало историю;
+ * - если прежний релиз виден и передано null — отвязываем;
+ * - если передан новый видимый releaseId — переключаем на него.
+ */
+async function resolveNextReleaseId(
+  existingReleaseId: number | null,
+  inputReleaseId: number | null | undefined,
+  viewer: Viewer,
+): Promise<number | null> {
+  if (inputReleaseId === undefined) return existingReleaseId;
+  if (inputReleaseId === null && existingReleaseId != null) {
+    const visibleExisting = (await releaseHeads(viewer, { releaseIds: [existingReleaseId] }))[0];
+    return visibleExisting ? null : existingReleaseId;
+  }
+  return inputReleaseId;
+}
+
 function toReleaseRef(h: ReleaseHead): DeliveryReleaseRef {
   return {
     id: h.id,
@@ -645,6 +670,7 @@ async function enrichDeliveries(
       contractTitle: contractId != null ? contractTitles.get(contractId) ?? null : null,
       releaseId: release ? release.id : null,
       release,
+      releaseHidden: relId != null && release == null,
       versionLabel: r.versionLabel,
       environment: r.environment,
       deliveredAt,
@@ -713,6 +739,7 @@ async function enrichPromises(
       contractTitle: contractId != null ? contractTitles.get(contractId) ?? null : null,
       releaseId: release ? release.id : null,
       release,
+      releaseHidden: relId != null && release == null,
       title: r.title,
       promisedDate,
       status: r.status,
@@ -1021,9 +1048,8 @@ export async function updateCustomerDelivery(
     const nextContractId = input.contractRecordId !== undefined
       ? input.contractRecordId
       : (existing.contractRecordId != null ? Number(existing.contractRecordId) : null);
-    const nextReleaseId = input.releaseId !== undefined
-      ? input.releaseId
-      : (existing.releaseId != null ? Number(existing.releaseId) : null);
+    const existingReleaseId = existing.releaseId != null ? Number(existing.releaseId) : null;
+    const nextReleaseId = await resolveNextReleaseId(existingReleaseId, input.releaseId, viewer);
 
     await pool.query(
       `UPDATE dev_customer_deliveries
@@ -1066,7 +1092,7 @@ export async function updateCustomerDelivery(
   });
 }
 
-/** Быстрое переключение пункта чек-листа поставки (#449). */
+/** Быстрое переключение пункта чек-листа поставки (#449, #700). */
 export async function toggleDeliveryChecklistItem(
   deliveryId: number,
   itemId: string,
@@ -1079,8 +1105,10 @@ export async function toggleDeliveryChecklistItem(
       throw httpError(403, 'Недостаточно прав для изменения чек-листа');
     }
     const acc = await accountId();
-    const existing = (await pool.query<RawDeliveryRow>(
-      `${SELECT_DELIVERY_SQL} WHERE d.account_id = $1 AND d.id = $2`,
+    const existing = (await pool.query<{ projectId: string }>(
+      `SELECT project_id AS "projectId"
+         FROM dev_customer_deliveries
+        WHERE account_id = $1 AND id = $2`,
       [acc, deliveryId],
     )).rows[0];
     if (!existing) throw httpError(404, 'Поставка не найдена');
@@ -1089,21 +1117,33 @@ export async function toggleDeliveryChecklistItem(
     await assertProjectAccess(projectId, viewer);
     await assertMayChangeTask(projectId, viewer.userId);
 
-    const checklist = normalizeChecklist(existing.checklist);
-    const idx = checklist.findIndex((c) => c.id === itemId);
-    if (idx < 0) throw httpError(404, 'Пункт чек-листа не найден');
-    checklist[idx] = { ...checklist[idx]!, done };
+    const updated = await tx(async (c) => {
+      const locked = (await c.query<{ checklist: unknown }>(
+        `SELECT checklist
+           FROM dev_customer_deliveries
+          WHERE account_id = $1 AND id = $2
+          FOR UPDATE`,
+        [acc, deliveryId],
+      )).rows[0];
+      if (!locked) throw httpError(404, 'Поставка не найдена');
 
-    await pool.query(
-      `UPDATE dev_customer_deliveries SET checklist = $3::jsonb, updated_at = now()
-        WHERE account_id = $1 AND id = $2`,
-      [acc, deliveryId, JSON.stringify(checklist)],
-    );
-    const updated = (await pool.query<RawDeliveryRow>(
-      `${SELECT_DELIVERY_SQL} WHERE d.account_id = $1 AND d.id = $2`,
-      [acc, deliveryId],
-    )).rows[0];
-    if (!updated) throw httpError(404, 'Поставка не найдена');
+      const checklist = normalizeChecklist(locked.checklist);
+      const idx = checklist.findIndex((item) => item.id === itemId);
+      if (idx < 0) throw httpError(404, 'Пункт чек-листа не найден');
+      const nextChecklist = checklist.map((item, i) => (i === idx ? { ...item, done } : item));
+
+      await c.query(
+        `UPDATE dev_customer_deliveries SET checklist = $3::jsonb, updated_at = now()
+          WHERE account_id = $1 AND id = $2`,
+        [acc, deliveryId, JSON.stringify(nextChecklist)],
+      );
+      const row = (await c.query<RawDeliveryRow>(
+        `${SELECT_DELIVERY_SQL} WHERE d.account_id = $1 AND d.id = $2`,
+        [acc, deliveryId],
+      )).rows[0];
+      if (!row) throw httpError(404, 'Поставка не найдена');
+      return row;
+    });
     return (await enrichDeliveries(acc, viewer, [updated]))[0]!;
   });
 }
@@ -1291,9 +1331,8 @@ export async function updateCustomerPromise(
     const nextContractId = input.contractRecordId !== undefined
       ? input.contractRecordId
       : (existing.contractRecordId != null ? Number(existing.contractRecordId) : null);
-    const nextReleaseId = input.releaseId !== undefined
-      ? input.releaseId
-      : (existing.releaseId != null ? Number(existing.releaseId) : null);
+    const existingReleaseId = existing.releaseId != null ? Number(existing.releaseId) : null;
+    const nextReleaseId = await resolveNextReleaseId(existingReleaseId, input.releaseId, viewer);
 
     await pool.query(
       `UPDATE dev_customer_promises

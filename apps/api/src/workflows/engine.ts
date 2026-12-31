@@ -1,3 +1,4 @@
+import { decimalOrNull } from '@avateam/shared';
 import { pool, tx, type Db } from '../db.js';
 import {
   projectAction, projectEventMatches, projectRuleAuthor, projectTrigger, visibleProject, visibleProjectTask,
@@ -14,6 +15,8 @@ import {
 import { runWithActorPermissions } from '../permission-context.js';
 import { actingRole } from '../auth/acting-role.js';
 import { runAiAgent } from '../ai/agents.js';
+import { isAiUnavailableText } from '../ai/provider.js';
+import { requestLocale } from '../client-locale.js';
 import { evaluateConditions, type Conditions, type RecordContext } from '../automation/conditions.js';
 import { deliverToClient, deliveryPayload, replyTargetOf, type Delivered } from '../channels/bots/reply.js';
 import {
@@ -73,11 +76,17 @@ export interface WorkflowExecResult {
 }
 
 /** Снимок записи-триггера для шаблонизации и условий. */
-interface TriggerRecord {
+export interface TriggerRecord {
   id: number;
   title: string;
   status: string | null;
   data: Record<string, unknown>;
+}
+
+/** Минимальное описание поля метамодели для приведения значения в set_field (#560). */
+export interface SetFieldMeta {
+  type: string;
+  options?: unknown;
 }
 
 /** Состояние одного прогона (разделяется между последовательными шагами). */
@@ -319,10 +328,8 @@ async function stepSetField(
   if (!fieldKey) throw new Error('set_field: не задан fieldKey');
   const trigger = state.trigger;
   if (!trigger) throw new Error('set_field: нет записи-триггера');
-  const rawValue = step.config.value;
-  const value = typeof rawValue === 'string'
-    ? renderTemplate(rawValue, trigger)
-    : (rawValue === undefined ? null : rawValue);
+  const fieldMeta = await loadFieldForRecord(trigger.id, ctx.accountId, fieldKey);
+  const value = coerceSetFieldValue(fieldMeta, step.config.value, trigger);
   await updateRecord(trigger.id, { data: { [fieldKey]: value } }, ctx.actorId ?? null);
   state.trigger = { ...trigger, data: { ...trigger.data, [fieldKey]: value } };
   log.push({
@@ -433,9 +440,11 @@ async function stepHttpRequest(
   let body: string | undefined;
   const bodyTemplate = asString(step.config.bodyTemplate);
   if (bodyTemplate && method !== 'GET' && method !== 'HEAD') {
-    body = trigger ? renderTemplate(bodyTemplate, trigger) : bodyTemplate;
-    if (body.length > HTTP_MAX_BODY_CHARS) throw new Error('http_request: тело слишком велико');
     if (!headers['content-type']) headers['content-type'] = 'application/json';
+    body = trigger
+      ? renderHttpBodyTemplate(bodyTemplate, trigger, headers['content-type'])
+      : bodyTemplate;
+    if (body.length > HTTP_MAX_BODY_CHARS) throw new Error('http_request: тело слишком велико');
   }
 
   const controller = new AbortController();
@@ -481,6 +490,20 @@ async function stepAiAgent(
   };
   // Шаг сценария — не разговор: памяти прошлых реплик у него нет и быть не должно.
   const result = await runAiAgent(prompt, viewer, agentId !== undefined ? { agentId } : {});
+  const pendingActions = (result.actions ?? []).filter((a) => a.executed !== true);
+  if (pendingActions.length > 0) {
+    const summary = pendingActions
+      .map((a) => a.title?.trim() || a.tool)
+      .filter(Boolean)
+      .join('; ');
+    const prefix = requestLocale() === 'en'
+      ? 'ai_agent: action requires confirmation and was not executed'
+      : 'ai_agent: действие требует подтверждения и не выполнено';
+    const detail = summary ? `${prefix}: ${summary}` : prefix;
+    lg.warn({ stepId: step.id, actions: pendingActions.map((a) => a.tool) }, 'stepAiAgent returned unexecuted actions');
+    log.push({ stepId: step.id, type: step.type, status: 'failed', detail: clip(detail) });
+    return;
+  }
   log.push({ stepId: step.id, type: step.type, status: 'success', detail: clip(result.text) });
 }
 
@@ -506,7 +529,7 @@ async function stepAiDraftComment(
   };
   const { text: draft } = await aiDraftForRecord(trigger.id, viewer, prompt);
   const trimmed = draft.trim();
-  if (!trimmed) throw new Error('ai_draft_comment: ИИ вернул пустой черновик');
+  if (!trimmed || isAiUnavailableText(trimmed)) throw new Error('ai_draft_comment: ИИ вернул пустой черновик');
 
   state.lastAiDraft = trimmed;
 
@@ -537,20 +560,24 @@ async function stepChannelReply(
 
   const useLastAiDraft = step.config.useLastAiDraft === true;
   const rawText = asString(step.config.text);
+  const lastAiDraft = state.lastAiDraft && !isAiUnavailableText(state.lastAiDraft)
+    ? state.lastAiDraft.trim()
+    : undefined;
   let text: string | undefined;
 
   if (useLastAiDraft) {
-    text = state.lastAiDraft?.trim() || (rawText ? renderTemplate(rawText, trigger).trim() : undefined);
+    text = lastAiDraft || (rawText ? renderTemplate(rawText, trigger).trim() : undefined);
     if (!text) throw new Error('channel_reply: нет ИИ-черновика для отправки');
   } else {
-    text = (rawText ? renderTemplate(rawText, trigger).trim() : undefined) || state.lastAiDraft?.trim();
+    text = (rawText ? renderTemplate(rawText, trigger).trim() : undefined) || lastAiDraft;
     if (!text) {
-      // is_hidden = false обязателен: внутренний комментарий не должен уходить клиенту.
+      // is_hidden = false обязателен: внутренний комментарий не должен уходить клиенту;
+      // is_deleted = false обязателен: мягко удалённый комментарий сохраняет text (#488).
       const last = (
         await pool.query(
           `SELECT text FROM record_actions
             WHERE record_id = $1 AND type = 'comment' AND text IS NOT NULL
-              AND is_hidden = false
+              AND is_hidden = false AND is_deleted = false
             ORDER BY id DESC LIMIT 1`,
           [trigger.id]
         )
@@ -694,6 +721,118 @@ async function recordAuthor(recordId: number): Promise<number | null> {
   return row?.authorId ?? null;
 }
 
+/** Метаданные целевого поля записи для типизированного приведения set_field (#560). */
+async function loadFieldForRecord(
+  recordId: number,
+  accId: number,
+  fieldKey: string,
+): Promise<SetFieldMeta | null> {
+  const row = (await pool.query(
+    `SELECT f.type, f.options
+       FROM records r
+       JOIN fields f ON f.object_type_id = r.object_type_id
+      WHERE r.id = $1 AND r.account_id = $2 AND f.key = $3`,
+    [recordId, accId, fieldKey]
+  )).rows[0] as SetFieldMeta | undefined;
+  return row && typeof row.type === 'string' ? row : null;
+}
+
+const TRUE_STRINGS = new Set(['true', '1', 'yes', 'да']);
+const FALSE_STRINGS = new Set(['false', '0', 'no', 'нет']);
+
+function allowedFieldListValues(options: unknown): string[] | null {
+  if (!options || typeof options !== 'object') return null;
+  const vals = (options as { values?: unknown }).values;
+  if (!Array.isArray(vals) || vals.length === 0) return null;
+  return vals.map(String);
+}
+
+/**
+ * Привести значение шага `set_field` к типу поля из метамодели (#560) в согласии с
+ * `field-validate.ts`. Подстановки `{{title}}`/`{{id}}`/`{{status}}` применяются до
+ * приведения. Некорректные строки возвращаются как есть, чтобы доменная валидация
+ * `updateRecord` выдала понятную ошибку для конкретного поля.
+ */
+export function coerceSetFieldValue(
+  field: SetFieldMeta | null | undefined,
+  rawValue: unknown,
+  trigger?: TriggerRecord | null,
+): unknown {
+  if (rawValue === undefined || rawValue === null) return null;
+
+  const rendered = typeof rawValue === 'string'
+    ? (trigger ? renderTemplate(rawValue, trigger) : rawValue)
+    : Array.isArray(rawValue)
+      ? rawValue.map((item) => (typeof item === 'string' && trigger ? renderTemplate(item, trigger) : item))
+      : rawValue;
+
+  if (!field) return rendered;
+
+  switch (field.type) {
+    case 'checkbox': {
+      if (typeof rendered === 'boolean') return rendered;
+      if (typeof rendered === 'string') {
+        const trimmed = rendered.trim().toLowerCase();
+        if (trimmed === '') return null;
+        if (TRUE_STRINGS.has(trimmed)) return true;
+        if (FALSE_STRINGS.has(trimmed)) return false;
+      }
+      return rendered;
+    }
+    case 'directory':
+    case 'contact':
+    case 'employee':
+    case 'task':
+    case 'project': {
+      if (typeof rendered === 'number') return rendered;
+      if (typeof rendered === 'string') {
+        const trimmed = rendered.trim();
+        if (trimmed === '') return null;
+        const digits = trimmed.startsWith('#') ? trimmed.slice(1).trim() : trimmed;
+        if (/^\d+$/.test(digits)) {
+          const id = Number(digits);
+          if (Number.isSafeInteger(id) && id > 0) return id;
+        }
+      }
+      return rendered;
+    }
+    case 'multilist': {
+      if (Array.isArray(rendered)) return rendered;
+      if (typeof rendered === 'string') {
+        const trimmed = rendered.trim();
+        if (trimmed === '') return [];
+        const allowed = allowedFieldListValues(field.options);
+        if (allowed && allowed.includes(trimmed)) return [trimmed];
+        if (trimmed.startsWith('[')) {
+          try {
+            const parsed = JSON.parse(trimmed);
+            if (Array.isArray(parsed) && parsed.every((item) => typeof item === 'string')) {
+              return parsed;
+            }
+          } catch {
+            // не JSON-массив — разбираем как список через запятую/перенос строки
+          }
+        }
+        return trimmed.split(/[\n,]+/).map((item) => item.trim()).filter(Boolean);
+      }
+      return rendered;
+    }
+    case 'number':
+    case 'money': {
+      if (typeof rendered === 'number') return rendered;
+      if (typeof rendered === 'string') {
+        const trimmed = rendered.trim();
+        if (trimmed === '') return null;
+        const parsed = decimalOrNull(trimmed);
+        if (parsed !== null) return parsed;
+      }
+      return rendered;
+    }
+    default:
+      return rendered;
+  }
+}
+
 /**
  * Простая шаблонизация {{title}}, {{id}}, {{status}} из записи-триггера. Иные
  * плейсхолдеры {{...}} оставляются как есть (не утечка внутренних данных).
@@ -706,6 +845,117 @@ function renderTemplate(template: string, rec: TriggerRecord): string {
   });
 }
 
+const TEMPLATE_TOKEN_AT = /\{\{\s*(title|id|status)\s*\}\}/y;
+
+function isJsonContentType(contentType: string | undefined): boolean {
+  if (!contentType) return false;
+  const mediaType = contentType.split(';')[0]?.trim().toLowerCase() ?? '';
+  return mediaType === 'application/json' || mediaType.endsWith('+json');
+}
+
+function looksLikeJsonTemplate(template: string): boolean {
+  return /^\s*(?:[{["]|\{\{\s*(?:title|id|status)\s*\}\}\s*$)/.test(template);
+}
+
+/** Экранирование значения для подстановки ВНУТРИ строкового литерала JSON ("..."). */
+function jsonEscapeStringInner(value: string): string {
+  return JSON.stringify(value).slice(1, -1);
+}
+
+/**
+ * Шаблонизация тела HTTP-запроса (#559).
+ *
+ * Для JSON-тел (Content-Type application/json или *+json) сканирует шаблон с
+ * учётом строковых литералов JSON:
+ *  • внутри `"..."` — экранирует кавычки, обратные слэши, переводы строк и
+ *    управляющие символы через JSON.stringify(...).slice(1, -1);
+ *  • вне `"..."` — подставляет валидный JSON-литерал (`id` числом, `title`
+ *    строкой в кавычках, `status` строкой или `null`).
+ * Для текстовых тел сохраняет обычную подстановку без экранирования.
+ */
+export function renderHttpBodyTemplate(
+  template: string,
+  rec: TriggerRecord,
+  contentType?: string,
+): string {
+  if (!isJsonContentType(contentType) || !looksLikeJsonTemplate(template)) {
+    let out = '';
+    let i = 0;
+    while (i < template.length) {
+      let chunk: string;
+      if (template[i] === '{' && template[i + 1] === '{') {
+        TEMPLATE_TOKEN_AT.lastIndex = i;
+        const match = TEMPLATE_TOKEN_AT.exec(template);
+        if (match) {
+          const key = match[1]!;
+          chunk = key === 'title' ? rec.title : key === 'id' ? String(rec.id) : (rec.status ?? '');
+          i += match[0].length;
+        } else {
+          chunk = template[i]!;
+          i += 1;
+        }
+      } else {
+        chunk = template[i]!;
+        i += 1;
+      }
+      if (out.length + chunk.length > HTTP_MAX_BODY_CHARS) {
+        throw new Error('http_request: тело слишком велико');
+      }
+      out += chunk;
+    }
+    return out;
+  }
+
+  let out = '';
+  let inString = false;
+  let i = 0;
+
+  while (i < template.length) {
+    const ch = template[i]!;
+    let chunk: string;
+
+    // Экранированный символ внутри JSON-строки (например \" или \\): пропускаем пару целиком.
+    if (inString && ch === '\\' && i + 1 < template.length) {
+      chunk = template.slice(i, i + 2);
+      i += 2;
+    } else if (ch === '"') {
+      inString = !inString;
+      chunk = ch;
+      i += 1;
+    } else if (ch === '{' && template[i + 1] === '{') {
+      TEMPLATE_TOKEN_AT.lastIndex = i;
+      const match = TEMPLATE_TOKEN_AT.exec(template);
+      if (match) {
+        const key = match[1]!;
+        if (inString) {
+          const text = key === 'title' ? rec.title : key === 'id' ? String(rec.id) : (rec.status ?? '');
+          chunk = jsonEscapeStringInner(text);
+        } else if (key === 'id') {
+          chunk = String(rec.id);
+        } else if (key === 'title') {
+          chunk = JSON.stringify(rec.title);
+        } else {
+          chunk = rec.status === null ? 'null' : JSON.stringify(rec.status);
+        }
+        i += match[0].length;
+      } else {
+        chunk = ch;
+        i += 1;
+      }
+    } else {
+      chunk = ch;
+      i += 1;
+    }
+
+    if (out.length + chunk.length > HTTP_MAX_BODY_CHARS) {
+      throw new Error('http_request: тело слишком велико');
+    }
+    out += chunk;
+  }
+
+  return out;
+}
+
 /** Разобрать и проверить URL http_request: только http/https. Бросает при нарушении. */
 function parseHttpUrl(raw: string): URL {
   return parsePublicHttpUrl(raw);
@@ -713,7 +963,7 @@ function parseHttpUrl(raw: string): URL {
 
 /** Нормализовать config.headers в строковую карту (ключи в нижнем регистре). */
 function toHeaders(raw: unknown): Record<string, string> {
-  const out: Record<string, string> = {};
+  const out = Object.create(null) as Record<string, string>;
   if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
     for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
       if (typeof v === 'string') out[k.toLowerCase()] = v;

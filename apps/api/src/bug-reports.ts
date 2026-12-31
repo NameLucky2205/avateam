@@ -111,9 +111,13 @@ export interface Actor {
 }
 
 /** Управлять консолью может owner/admin или текущий ответственный за баги. */
+export async function isBugManager(actor: Actor): Promise<boolean> {
+  if (actor.role === 'owner' || actor.role === 'admin') return true;
+  return (await bugAssigneeId()) === actor.userId;
+}
+
 export async function assertCanManage(actor: Actor): Promise<void> {
-  if (actor.role === 'owner' || actor.role === 'admin') return;
-  if ((await bugAssigneeId()) === actor.userId) return;
+  if (await isBugManager(actor)) return;
   throw httpError(403, 'Недостаточно прав');
 }
 
@@ -299,10 +303,16 @@ const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) =>
 
 const actorOf = (req: Request): Actor => ({ userId: req.auth!.userId, role: req.auth!.role });
 
+function positiveIntParam(raw: unknown): number | null {
+  if (typeof raw !== 'string' || !/^\d+$/.test(raw)) return null;
+  const id = Number(raw);
+  return Number.isSafeInteger(id) && id > 0 ? id : null;
+}
+
 /** Номер репорта из адреса. Не число — это не «нет прав», а «нет такого». */
 function reportIdOf(req: Request): number {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) throw httpError(404, 'Репорт не найден');
+  const id = positiveIntParam(req.params.id);
+  if (id === null) throw httpError(404, 'Репорт не найден');
   return id;
 }
 
@@ -418,8 +428,8 @@ bugReportsRouter.post(
 bugReportsRouter.get('/bug-reports/:id/files/:fileId', wrap(async (req, res) => {
   const id = reportIdOf(req);
   await assertCanSee(actorOf(req), id);
-  const fileId = Number(req.params.fileId);
-  if (!Number.isInteger(fileId) || fileId <= 0) throw httpError(404, 'Файл не найден');
+  const fileId = positiveIntParam(req.params.fileId);
+  if (fileId === null) throw httpError(404, 'Файл не найден');
   const file = await resolveBugFile(id, fileId);
   if (!file) throw httpError(404, 'Файл не найден');
   const inlineable = file.isImage || file.isVideo;
@@ -442,10 +452,14 @@ bugReportsRouter.get('/bug-reports/:id/files/:fileId', wrap(async (req, res) => 
  */
 bugReportsRouter.delete('/bug-reports/:id/files/:fileId', wrap(async (req, res) => {
   const id = reportIdOf(req);
-  await assertCanSee(actorOf(req), id);
-  const fileId = Number(req.params.fileId);
-  if (!Number.isInteger(fileId) || fileId <= 0) throw httpError(404, 'Файл не найден');
-  if (!(await deleteBugFile(id, fileId))) throw httpError(404, 'Файл не найден');
+  const actor = actorOf(req);
+  await assertCanSee(actor, id);
+  const fileId = positiveIntParam(req.params.fileId);
+  if (fileId === null) throw httpError(404, 'Файл не найден');
+  const manager = await isBugManager(actor);
+  if (!(await deleteBugFile(id, fileId, { actor, isBugManager: manager }))) {
+    throw httpError(404, 'Файл не найден');
+  }
   res.json({ ok: true });
 }));
 

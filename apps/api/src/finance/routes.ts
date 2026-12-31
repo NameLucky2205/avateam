@@ -28,7 +28,7 @@ import { MONEY_PARTY_CATALOGS } from '../integrations/onec.js';
 import { financeOverview } from './overview-report.js';
 import { calendarReport, debtsReport } from './settlements-report.js';
 import { liquidityReport } from './liquidity-report.js';
-import { t } from '@avateam/shared';
+import { intlLocale, t } from '@avateam/shared';
 
 export const financeRouter: express.Router = express.Router();
 
@@ -44,47 +44,49 @@ function permissionsFor(req: Request) {
 
 // Эти списки регулируют только действия с уже доступным планом.
 function listed(login: string, setting: string): boolean {
-  return setting.split(',').some(value => value.trim().toLowerCase() === login.toLowerCase());
+  const norm = login.trim().toLowerCase();
+  if (!norm) return false;
+  return setting.split(',').some(value => value.trim().toLowerCase() === norm);
 }
 
 /**
- * Есть ли в аккаунте второй активный согласующий (owner/admin или пользователь из
- * FINANCE_PLAN_APPROVE_LOGINS), чтобы цикл согласования (submit/approve/requestReopen)
- * реально работал при наличии ≥ 2 уполномоченных сотрудников.
+ * Есть ли в аккаунте второй активный согласующий (проходит canSeeFinance И
+ * входит в FINANCE_PLAN_APPROVE_LOGINS), чтобы цикл согласования
+ * (submit/approve/requestReopen) реально работал без блокировки периода.
  */
 async function hasOtherPlanApprover(accountId: number, currentUserId: number): Promise<boolean> {
-  const { rows } = await pool.query<{ cnt: number }>(
-    `SELECT COUNT(*)::int AS cnt
-       FROM users
-      WHERE account_id = $1
-        AND status = 'active'
-        AND type = 'user'
-        AND role IN ('owner', 'admin')`,
-    [accountId],
-  );
-  if (Number(rows[0]?.cnt ?? 0) >= 2) return true;
-  const approveLogins = (process.env.FINANCE_PLAN_APPROVE_LOGINS ?? '')
-    .split(',')
-    .map((v) => v.trim().toLowerCase())
-    .filter(Boolean);
-  if (approveLogins.length === 0) return false;
-  const extra = (await pool.query<{ cnt: number }>(
-    `SELECT COUNT(*)::int AS cnt
+  const approveSetting = process.env.FINANCE_PLAN_APPROVE_LOGINS ?? '';
+  if (!approveSetting.split(',').some((v) => v.trim())) return false;
+  const { rows } = await pool.query<{
+    id: number | string;
+    role: string;
+    login: string | null;
+    is_staff: boolean | null;
+  }>(
+    `SELECT id, role, login, is_staff
        FROM users
       WHERE account_id = $1
         AND id <> $2
         AND status = 'active'
-        AND type = 'user'
-        AND lower(login) = ANY($3::text[])`,
-    [accountId, currentUserId, approveLogins],
-  )).rows[0];
-  return Number(extra?.cnt ?? 0) > 0;
+        AND type = 'user'`,
+    [accountId, currentUserId],
+  );
+  return rows.some((u) => {
+    const login = typeof u.login === 'string' ? u.login : '';
+    return canSeeFinance({
+      accountId,
+      userId: Number(u.id),
+      role: u.role,
+      login,
+      isStaff: u.is_staff !== false,
+    }) && listed(login, approveSetting);
+  });
 }
 
 async function planActor(req: Request) {
   const permissions = permissionsFor(req);
   if (!permissions.planControl || !req.auth?.userId) {
-    throw Object.assign(new Error('Согласование планов не настроено.'), { status: 403 });
+    throw Object.assign(new Error(t('Согласование планов не настроено.')), { status: 403 });
   }
   const hasOtherApprover = await hasOtherPlanApprover(req.auth.accountId, req.auth.userId);
   return {
@@ -186,7 +188,7 @@ financeRouter.post('/finance/money-plan/fill', requirePlan('canFill'), wrap(asyn
 financeRouter.get('/finance/money-plan/items', wrap(async (req, res) => {
   const accountId = req.auth?.accountId ?? 0;
   if (!getOnecConnectionStatus(accountId).configured) {
-    return res.json({ configured: false, items: [], message: 'Подключение к 1С не настроено' });
+    return res.json({ configured: false, items: [], message: t('Подключение к 1С не настроено') });
   }
   res.json({ configured: true, items: await moneyPlanItems(accountId) });
 }));
@@ -231,7 +233,7 @@ function unconfiguredPayrollReport(month: string, from = month) {
   const { prior } = periods(from, month);
   return {
     configured: false,
-    message: ONEC_NOT_CONFIGURED_MESSAGE,
+    message: t(ONEC_NOT_CONFIGURED_MESSAGE),
     source: 'accounting' as const,
     from,
     month,
@@ -249,7 +251,7 @@ function unconfiguredPayrollReport(month: string, from = month) {
     },
     rows: [],
     types: [],
-    warnings: [ONEC_NOT_CONFIGURED_MESSAGE],
+    warnings: [t(ONEC_NOT_CONFIGURED_MESSAGE)],
     canClassify: false,
   };
 }
@@ -313,7 +315,7 @@ financeRouter.get('/finance/control', wrap(async (req, res) => {
       configured: false,
       month,
       asOf: '',
-      warnings: ['Подключение к 1С:Бухгалтерии не настроено. Обратитесь к администратору.'],
+      warnings: [t('Подключение к 1С:Бухгалтерии не настроено. Обратитесь к администратору.')],
       summary: { accounting: 0, unf: null, matched: null, accountingOnly: null, unfOnly: null },
       findings: [],
       recurring: [],
@@ -354,7 +356,7 @@ financeRouter.get('/finance/accounting-bank', wrap(async (req, res) => {
   catch {
     return res.json({
       configured: false,
-      message: ONEC_NOT_CONFIGURED_MESSAGE,
+      message: t(ONEC_NOT_CONFIGURED_MESSAGE),
       source: 'accounting' as const,
       month: period,
       asOf: '',
@@ -426,12 +428,13 @@ financeRouter.get('/finance/calendar', wrap(async (req, res) => {
 financeRouter.get('/finance/bdr/articles', wrap(async (req, res) => {
   const accountId = req.auth?.accountId ?? 0;
   if (!getOnecConnectionStatus(accountId).configured) {
-    return res.json({ configured: false, articles: [], message: 'Подключение к 1С не настроено' });
+    return res.json({ configured: false, articles: [], message: t('Подключение к 1С не настроено') });
   }
-  const map = await bdrArticles(accountId);
+  const q = freshQuery.parse(req.query);
+  const map = await bdrArticles(accountId, { fresh: q.fresh === '1' });
   const articles = [...map.values()]
     .filter((a) => !a.deleted)
     .map(({ ref, code, title }) => ({ ref, code, title }))
-    .sort((a, b) => a.code.localeCompare(b.code, 'ru', { numeric: true }));
+    .sort((a, b) => a.code.localeCompare(b.code, intlLocale(), { numeric: true }));
   res.json({ configured: true, articles });
 }));

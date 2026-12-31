@@ -149,4 +149,76 @@ describe('DevTaskDocsReminderBox (#434)', () => {
     ]);
     expect(el.querySelector('[data-test="docs-pending-count"]')?.textContent).toContain('Осталось: 2');
   });
+
+  it('исключает скрытые страницы вики (wikiVisible === false) из мутаций и блокирует их контролы', async () => {
+    mocks.get.mockResolvedValue({
+      recordId: 101,
+      needsDocsUpdate: true,
+      pendingCount: 2,
+      canEdit: true,
+      docsToUpdate: [
+        {
+          id: 1,
+          wikiPageId: 40,
+          title: 'Руководство по API',
+          updated: false,
+          updatedBy: null,
+          updatedByName: null,
+          updatedAt: null,
+          wikiVisible: true,
+        },
+        {
+          id: 2,
+          wikiPageId: null,
+          title: 'Страница вики с ограниченным доступом',
+          updated: false,
+          updatedBy: null,
+          updatedByName: null,
+          updatedAt: null,
+          wikiVisible: false,
+        },
+      ],
+    });
+    mocks.save.mockResolvedValue({
+      recordId: 101,
+      needsDocsUpdate: true,
+      pendingCount: 3,
+      canEdit: true,
+      docsToUpdate: [
+        {
+          id: 1, wikiPageId: 40, title: 'Руководство по API', updated: false,
+          updatedBy: null, updatedByName: null, updatedAt: null, wikiVisible: true,
+        },
+        {
+          id: 2, wikiPageId: null, title: 'Страница вики с ограниченным доступом', updated: false,
+          updatedBy: null, updatedByName: null, updatedAt: null, wikiVisible: false,
+        },
+        {
+          id: 3, wikiPageId: null, title: 'Новый пункт', updated: false,
+          updatedBy: null, updatedByName: null, updatedAt: null, wikiVisible: true,
+        },
+      ],
+    });
+
+    const el = await mountBox({ recordId: 101, isClosed: false });
+    const hiddenRow = el.querySelector('[data-test="docs-reminder-item-2"]')!;
+    const hiddenControls = hiddenRow.querySelectorAll('button');
+    expect(hiddenControls.length).toBeGreaterThanOrEqual(2);
+    for (const btn of hiddenControls) {
+      expect(btn.disabled).toBe(true);
+    }
+
+    const input = el.querySelector<HTMLInputElement>('[data-test="docs-reminder-input"]')!;
+    input.value = 'Новый пункт';
+    input.dispatchEvent(new Event('input'));
+    await flush();
+
+    el.querySelector<HTMLButtonElement>('[data-test="docs-reminder-add-btn"]')?.click();
+    await flush();
+
+    expect(mocks.save).toHaveBeenCalledWith(101, [
+      { wikiPageId: 40, title: 'Руководство по API', updated: false },
+      { wikiPageId: null, title: 'Новый пункт', updated: false },
+    ]);
+  });
 });

@@ -235,6 +235,12 @@ export interface RecordMcpActionInput {
   status: McpActionStatus;
   summary: string;
   durationMs: number;
+  source?: string | null;
+  aiAgentId?: number | null;
+  provider?: string | null;
+  model?: string | null;
+  proposalId?: number | null;
+  decision?: string | null;
 }
 
 /**
@@ -250,8 +256,9 @@ export async function recordMcpAction(input: RecordMcpActionInput, db: Db = pool
       : 0;
     await db.query(
       `INSERT INTO mcp_action_log
-         (account_id, user_id, api_key_id, agent_run_id, tool_name, record_id, status, summary, duration_ms)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+         (account_id, user_id, api_key_id, agent_run_id, tool_name, record_id, status, summary, duration_ms,
+          source, ai_agent_id, provider, model, proposal_id, decision)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15)`,
       [
         input.accountId,
         input.userId,
@@ -262,6 +269,12 @@ export async function recordMcpAction(input: RecordMcpActionInput, db: Db = pool
         input.status,
         safeSummary,
         safeDuration,
+        input.source ?? null,
+        input.aiAgentId ?? null,
+        input.provider ? scrubSensitiveText(input.provider).slice(0, 80) : null,
+        input.model ? scrubSensitiveText(input.model).slice(0, 160) : null,
+        input.proposalId ?? null,
+        input.decision ?? null,
       ],
     );
   } catch (err) {
@@ -298,6 +311,12 @@ export interface McpActionLogEntry {
   summary: string;
   durationMs: number;
   createdAt: string;
+  source: string | null;
+  aiAgentId: number | null;
+  provider: string | null;
+  model: string | null;
+  proposalId: number | null;
+  decision: string | null;
 }
 
 interface ActionLogRow {
@@ -316,6 +335,12 @@ interface ActionLogRow {
   summary: string;
   durationMs: number;
   createdAt: Date | string;
+  source: string | null;
+  aiAgentId: number | string | null;
+  provider: string | null;
+  model: string | null;
+  proposalId: number | string | null;
+  decision: string | null;
 }
 
 /**
@@ -388,7 +413,9 @@ export async function listMcpActionLog(
             l.api_key_id AS "apiKeyId", k.name AS "apiKeyName",
             l.agent_run_id AS "agentRunId", l.tool_name AS "toolName",
             l.record_id AS "recordId", l.status, l.summary,
-            l.duration_ms AS "durationMs", l.created_at AS "createdAt"
+            l.duration_ms AS "durationMs", l.created_at AS "createdAt",
+            l.source, l.ai_agent_id AS "aiAgentId", l.provider, l.model,
+            l.proposal_id AS "proposalId", l.decision
        FROM mcp_action_log l
        LEFT JOIN users u ON u.id = l.user_id AND u.account_id = l.account_id
        LEFT JOIN api_keys k ON k.id = l.api_key_id AND k.account_id = l.account_id
@@ -414,6 +441,12 @@ export async function listMcpActionLog(
     summary: r.summary,
     durationMs: Number(r.durationMs),
     createdAt: new Date(r.createdAt).toISOString(),
+    source: r.source ?? null,
+    aiAgentId: r.aiAgentId == null ? null : Number(r.aiAgentId),
+    provider: r.provider ?? null,
+    model: r.model ?? null,
+    proposalId: r.proposalId == null ? null : Number(r.proposalId),
+    decision: r.decision ?? null,
   }));
 
   return { items, count: items.length, limit };

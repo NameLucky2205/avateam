@@ -12,6 +12,8 @@ import { auditPermissionChange } from './permission-context.js';
 import { accountId, accountTimezone, forgetTimezoneCache } from './metamodel.js';
 import { reanchorSprintDues } from './dev/sprint-due-reanchor.js';
 import { clientIp } from './security/login-guard.js';
+import { makeLimiter } from './security/rate-limit.js';
+import { log } from './logger.js';
 import { revokeUserSessions } from './auth/session-admin.js';
 import {
   DEFAULT_TIMEZONE, FIELD_TYPE_BY_KEY, extractIdentifiers, isValidTimezone, topoSortCalc,
@@ -38,8 +40,42 @@ import {
   approveSignupRequest,
   rejectSignupRequest,
 } from './signup-requests.js';
+import { recomputeCalcForObjectType, type CalcRecomputeResult } from './calc-recompute.js';
 
 export const adminRouter: express.Router = express.Router();
+
+const lg = log('admin');
+const FIELD_KEY_RE = /^[a-zA-Z0-9_]{1,64}$/;
+const FORBIDDEN_FIELD_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
+
+// Лёгкий rate-limit на триггеры массового пересчёта calc-полей (защита БД от спама).
+const calcRecomputeLimiter = makeLimiter(60_000, 20);
+
+const limitCalcFieldCreate = (req: Request, res: Response, next: NextFunction): void => {
+  if (req.body?.type === 'calc') {
+    calcRecomputeLimiter(req, res, next);
+    return;
+  }
+  next();
+};
+
+const limitCalcFieldPatch = (req: Request, res: Response, next: NextFunction): void => {
+  const opts = req.body?.options;
+  if (req.body?.recalculate === true || (opts !== undefined && typeof opts === 'object' && opts !== null && 'formula' in opts)) {
+    calcRecomputeLimiter(req, res, next);
+    return;
+  }
+  next();
+};
+
+async function triggerCalcRecompute(objectTypeKey: string): Promise<CalcRecomputeResult> {
+  try {
+    return await recomputeCalcForObjectType(objectTypeKey);
+  } catch (err) {
+    lg.error({ err, objectTypeKey }, 'calc recompute after field mutation failed');
+    return { processed: 0, updated: 0, pending: true };
+  }
+}
 
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) =>
   (req: Request, res: Response, next: NextFunction) => { fn(req, res).catch(next); };
@@ -85,43 +121,109 @@ async function validateCalcField(
   }
 }
 
+const CURRENCY_CODE_RE = /^[A-Z]{3}$/;
+
+/** Нормализация options поля перед сохранением (например, код валюты в верхний регистр). */
+export function normalizeFieldOptions(type: string | undefined, options: unknown): Record<string, unknown> {
+  if (!options || typeof options !== 'object' || Array.isArray(options)) return {};
+  const raw = options as Record<string, unknown>;
+  if ((type === 'money' || type === 'currency') && raw.currency !== undefined && raw.currency !== null) {
+    if (typeof raw.currency !== 'string') {
+      throw Object.assign(new Error(t('Некорректный код валюты: ожидается 3-буквенный код ISO 4217')), { status: 400 });
+    }
+    const cleaned = raw.currency.trim().toUpperCase();
+    if (!cleaned) {
+      const { currency: _dropped, ...rest } = raw;
+      return rest;
+    }
+    if (!CURRENCY_CODE_RE.test(cleaned)) {
+      throw Object.assign(new Error(t('Некорректный код валюты: ожидается 3-буквенный код ISO 4217')), { status: 400 });
+    }
+    return { ...raw, currency: cleaned };
+  }
+  return raw;
+}
+
 // ---------- Поля ----------
-adminRouter.post('/object-types/:key/fields', wrap(async (req, res) => {
+adminRouter.post('/object-types/:key/fields', limitCalcFieldCreate, wrap(async (req, res) => {
   const ot = await objectTypeId(String(req.params.key));
   if (!ot) return res.status(404).json({ error: t('Тип объекта не найден') });
   const { key, name, type, options } = req.body ?? {};
-  if (!key || !name) return res.status(400).json({ error: t('Нужны key и name') });
+  if (typeof key !== 'string' || typeof name !== 'string' || !key.trim() || !name.trim()) {
+    return res.status(400).json({ error: t('Нужны key и name') });
+  }
+  if (!FIELD_KEY_RE.test(key) || FORBIDDEN_FIELD_KEYS.has(key)) {
+    return res.status(400).json({ error: t('Недопустимый ключ поля') });
+  }
   if (typeof type !== 'string' || !Object.hasOwn(FIELD_TYPE_BY_KEY, type)) return res.status(400).json({ error: t('Неизвестный тип поля: {v0}', { v0: type }) });
-  if (type === 'calc') await validateCalcField(ot.id, String(key), options);
+  const normalizedOptions = normalizeFieldOptions(type, options);
+  if (type === 'calc') await validateCalcField(ot.id, String(key), normalizedOptions);
   const acc = await accountId();
   const pos = (await pool.query('SELECT COALESCE(MAX(position),0)+1 AS p FROM fields WHERE object_type_id=$1', [ot.id])).rows[0].p;
   const row = (await pool.query(
     `INSERT INTO fields (account_id, object_type_id, key, name, type, options, position)
      VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id, key, name, type, options, position`,
-    [acc, ot.id, key, name, type, JSON.stringify(options ?? {}), pos]
+    [acc, ot.id, key, name, type, JSON.stringify(normalizedOptions), pos]
   )).rows[0];
+  if (type === 'calc') {
+    const recalculation = await triggerCalcRecompute(String(req.params.key));
+    return res.status(201).json({ ...row, recalculation });
+  }
   res.status(201).json(row);
 }));
 
-adminRouter.patch('/fields/:id', wrap(async (req, res) => {
-  // При изменении options у calc-поля — провалидировать формулу (синтаксис + цикл).
-  if (req.body.options !== undefined) {
+adminRouter.patch('/fields/:id', limitCalcFieldPatch, wrap(async (req, res) => {
+  const acc = await accountId();
+  const fieldId = Number(req.params.id);
+  const body = req.body ?? {};
+  // При изменении options у calc-поля — провалидировать формулу (синтаксис + цикл)
+  // и определить, нужно ли пересчитать существующие записи типа (#575).
+  let recalcObjectTypeKey: string | null = null;
+  let nextOptions: Record<string, unknown> | undefined;
+  if (body.options !== undefined) {
     const fld = (await pool.query(
-      'SELECT object_type_id AS "objectTypeId", key, type FROM fields WHERE id=$1', [Number(req.params.id)]
-    )).rows[0] as { objectTypeId: number; key: string; type: string } | undefined;
-    if (fld?.type === 'calc') await validateCalcField(fld.objectTypeId, fld.key, req.body.options);
+      `SELECT f.object_type_id AS "objectTypeId", f.key, f.type, f.options, ot.key AS "objectTypeKey"
+         FROM fields f
+         JOIN object_types ot ON ot.id = f.object_type_id
+        WHERE f.id = $1 AND f.account_id = $2`,
+      [fieldId, acc]
+    )).rows[0] as {
+      objectTypeId: number;
+      key: string;
+      type: string;
+      options: Record<string, unknown> | null;
+      objectTypeKey: string;
+    } | undefined;
+    nextOptions = normalizeFieldOptions(fld?.type, body.options);
+    if (fld?.type === 'calc') {
+      await validateCalcField(fld.objectTypeId, fld.key, nextOptions);
+      const prevOpts = (fld.options ?? {}) as Record<string, unknown>;
+      const prevFormula = typeof prevOpts.formula === 'string' ? prevOpts.formula.trim() : '';
+      const nextFormula = typeof nextOptions.formula === 'string' ? nextOptions.formula.trim() : '';
+      const prevOutput = typeof prevOpts.output === 'string' ? prevOpts.output : '';
+      const nextOutput = typeof nextOptions.output === 'string' ? nextOptions.output : '';
+      if (prevFormula !== nextFormula || prevOutput !== nextOutput || body.recalculate === true) {
+        recalcObjectTypeKey = fld.objectTypeKey;
+      }
+    }
   }
   const sets: string[] = []; const vals: unknown[] = [];
-  if (req.body.name !== undefined) sets.push(`name=$${vals.push(req.body.name)}`);
-  if (req.body.options !== undefined) sets.push(`options=$${vals.push(JSON.stringify(req.body.options))}`);
+  if (body.name !== undefined) sets.push(`name=$${vals.push(body.name)}`);
+  if (nextOptions !== undefined) sets.push(`options=$${vals.push(JSON.stringify(nextOptions))}`);
   if (!sets.length) return res.json({ ok: true });
-  vals.push(Number(req.params.id));
-  await pool.query(`UPDATE fields SET ${sets.join(', ')} WHERE id=$${vals.length}`, vals);
+  const idIdx = vals.push(fieldId);
+  const accIdx = vals.push(acc);
+  await pool.query(`UPDATE fields SET ${sets.join(', ')} WHERE id=$${idIdx} AND account_id=$${accIdx}`, vals);
+  if (recalcObjectTypeKey) {
+    const recalculation = await triggerCalcRecompute(recalcObjectTypeKey);
+    return res.json({ ok: true, recalculation });
+  }
   res.json({ ok: true });
 }));
 
 adminRouter.delete('/fields/:id', wrap(async (req, res) => {
-  await pool.query('DELETE FROM fields WHERE id=$1', [Number(req.params.id)]);
+  const acc = await accountId();
+  await pool.query('DELETE FROM fields WHERE id=$1 AND account_id=$2', [Number(req.params.id), acc]);
   res.json({ ok: true });
 }));
 
@@ -512,15 +614,15 @@ const agentSchema = z.object({
 const descriptionSchema = z.string().max(2000);
 
 const createUserSchema = z.object({
-  login: z.string().min(1),
-  password: z.string().min(10),
-  name: z.string().min(1),
-  surname: z.string().optional(),
-  email: z.string().optional(),
+  login: z.string().min(1).max(120),
+  password: z.string().min(10).max(256),
+  name: z.string().min(1).max(120),
+  surname: z.string().max(120).optional(),
+  email: z.string().max(254).optional(),
   role: roleEnum.optional(),
   kind: kindEnum.optional(),
   createMailbox: z.boolean().optional(),
-  mailboxAddress: z.string().optional(),
+  mailboxAddress: z.string().max(254).optional(),
   teamId: z.number().int().positive().optional(),
   // null — все разделы; массив ключей — только эти (как и в правке).
   sections: adminUserSectionsSchema,
@@ -532,13 +634,13 @@ const createUserSchema = z.object({
 });
 
 const updateUserSchema = z.object({
-  name: z.string().optional(),
-  surname: z.string().optional(),
-  email: z.string().nullable().optional(),  // фронт шлёт null для пустого email
+  name: z.string().max(120).optional(),
+  surname: z.string().max(120).optional(),
+  email: z.string().max(254).nullable().optional(),  // фронт шлёт null для пустого email
   role: roleEnum.optional(),
   kind: kindEnum.optional(),
-  status: z.string().optional(),
-  password: z.string().min(10).optional(),
+  status: z.string().max(40).optional(),
+  password: z.string().min(10).max(256).optional(),
   // null — все разделы; массив ключей — только эти. Закрытый раздел отдаёт 403
   // на своих маршрутах (sectionGate), а не просто прячется в меню.
   sections: adminUserSectionsSchema,
@@ -549,8 +651,8 @@ const updateUserSchema = z.object({
   agent: agentSchema.optional(),
 });
 
-const passwordSchema = z.object({ password: z.string().min(10) });
-const mailboxSchema = z.object({ address: z.string().optional() });
+const passwordSchema = z.object({ password: z.string().min(10).max(256) });
+const mailboxSchema = z.object({ address: z.string().max(254).optional() });
 
 // Префикс /admin: adminRouter смонтирован под '/api' в server.ts, поэтому полные
 // пути — /api/admin/users и т.д. (/api/users уже занят публичным списком в server.ts).
@@ -629,9 +731,11 @@ adminRouter.post('/admin/users/:id/sessions/revoke', wrap(async (req, res) => {
   }));
 }));
 
-// Сменить адрес уже заведённого ящика (репорт №14).
+// Сменить адрес уже заведённого ящика (репорт №14, #683).
 adminRouter.patch('/admin/users/:id/mailbox', wrap(async (req, res) => {
-  const { address } = z.object({ address: z.string().min(1).max(254) }).parse(req.body ?? {});
+  const { address } = z.object({
+    address: z.string().trim().min(1, t('Адрес почтового ящика не может быть пустым')).max(254),
+  }).parse(req.body ?? {});
   await assertMayManageUser(req.auth!.role, Number(req.params.id));
   res.json(await renameMailbox(Number(req.params.id), address));
 }));
@@ -662,7 +766,8 @@ adminRouter.get('/admin/signup-requests', wrap(async (req, res) => {
 
 adminRouter.post('/admin/signup-requests/:id/approve', wrap(async (req, res) => {
   const input = approveSignupSchema.parse(req.body ?? {});
-  res.status(201).json(await approveSignupRequest(Number(req.params.id), input, req.auth!.userId));
+  assertMayCreateWithRole(req.auth!.role, input.role);
+  res.status(201).json(await approveSignupRequest(Number(req.params.id), input, req.auth!.userId, req.auth!.role));
 }));
 
 adminRouter.post('/admin/signup-requests/:id/reject', wrap(async (req, res) => {

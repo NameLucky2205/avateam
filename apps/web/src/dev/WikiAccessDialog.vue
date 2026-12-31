@@ -149,6 +149,7 @@ async function save(): Promise<void> {
                 variant="ghost"
                 size="icon-sm"
                 class="rounded border-0 text-muted-foreground hover:bg-transparent enabled:hover:bg-surface-hover enabled:hover:text-destructive disabled:pointer-events-auto disabled:cursor-default [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                :aria-label="tr('Убрать: {v0}', { v0: row.name })"
                 :title="tr('Убрать: {v0}', { v0: row.name })"
                 :disabled="saving"
                 @click="remove(row)"

@@ -3,7 +3,7 @@
 // как «Спросить ИИ», оставляя рабочий экран на месте. Показывает инструкцию
 // именно по текущему разделу, поиск по всем статьям и шпаргалку клавиш.
 
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { getLocale } from '@avateam/shared';
 import { ArrowRight, GlassIcon, Maximize2, Search, X } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
@@ -124,6 +124,25 @@ function selectArticle(slug: string): void {
 function expandCurrent(): void {
   emit('expand', activeArticle.value?.slug ?? contextSlug.value);
 }
+
+let bugReportTimer: ReturnType<typeof setTimeout> | null = null;
+
+function onReportBug(): void {
+  openProxy.value = false;
+  if (bugReportTimer) clearTimeout(bugReportTimer);
+  // Даём панели закрыться до снятия снимка экрана, чтобы закрывающийся drawer не попал в кадр.
+  bugReportTimer = setTimeout(() => {
+    bugReportTimer = null;
+    emit('report-bug');
+  }, 150);
+}
+
+onBeforeUnmount(() => {
+  if (bugReportTimer) {
+    clearTimeout(bugReportTimer);
+    bugReportTimer = null;
+  }
+});
 </script>
 
 <template>
@@ -131,6 +150,7 @@ function expandCurrent(): void {
     <SheetContent
       side="right"
       :show-close="false"
+      data-bug-ignore
       :description="ht('Контекстная справка Team ERP по текущему разделу')"
       class="flex w-full max-w-[36rem] flex-col gap-0 p-0 sm:max-w-[36rem]"
     >
@@ -142,7 +162,7 @@ function expandCurrent(): void {
           <SheetTitle class="truncate text-sm font-semibold text-foreground">
             {{ ht('Справка Team ERP') }}
           </SheetTitle>
-          <kbd class="hidden rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-[11px] font-medium text-muted-foreground sm:inline-flex">
+          <kbd class="hidden rounded border border-border bg-muted px-1.5 py-0.5 font-mono text-xs font-medium text-muted-foreground sm:inline-flex">
             F1
           </kbd>
         </div>
@@ -153,6 +173,7 @@ function expandCurrent(): void {
             variant="ghost"
             size="xs"
             class="gap-1.5 text-xs text-muted-foreground hover:text-foreground"
+            :aria-label="ht('На весь экран')"
             :title="ht('Открыть Справочный центр во весь экран')"
             data-test="help-drawer-expand"
             @click="expandCurrent"
@@ -255,9 +276,9 @@ function expandCurrent(): void {
               <div class="flex w-full items-center gap-2">
                 <GlassIcon :name="hit.article.icon" :size="18" class="shrink-0" />
                 <span class="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{{ hit.article.title }}</span>
-                <Badge variant="outline" class="shrink-0 text-[10px]">{{ hit.article.category }}</Badge>
+                <Badge variant="outline" class="shrink-0 text-xs">{{ hit.article.category }}</Badge>
               </div>
-              <span v-if="hit.matchedHeading" class="text-[11px] font-medium text-text-accent">
+              <span v-if="hit.matchedHeading" class="text-xs font-medium text-text-accent">
                 {{ ht('Раздел: {heading}', { heading: hit.matchedHeading }) }}
               </span>
               <span class="line-clamp-2 text-xs text-muted-foreground">
@@ -270,7 +291,7 @@ function expandCurrent(): void {
         <!-- Дерево всех тем -->
         <div v-else-if="activeTab === 'all'" class="space-y-5" data-test="help-drawer-catalog">
           <section v-for="group in categories" :key="group.category" class="space-y-1.5">
-            <h3 class="px-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+            <h3 class="px-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
               {{ group.category }}
             </h3>
             <div class="space-y-1">
@@ -288,7 +309,7 @@ function expandCurrent(): void {
                 <span class="min-w-0 flex-1">
                   <span class="flex items-center gap-1.5">
                     <span class="font-medium text-foreground">{{ art.title }}</span>
-                    <Badge v-if="art.slug === contextSlug" variant="soft-info" class="text-[10px]">{{ ht('Здесь') }}</Badge>
+                    <Badge v-if="art.slug === contextSlug" variant="soft-info" class="text-xs">{{ ht('Здесь') }}</Badge>
                   </span>
                   <span class="mt-0.5 block line-clamp-2 text-xs text-muted-foreground">{{ art.summary }}</span>
                 </span>
@@ -313,7 +334,7 @@ function expandCurrent(): void {
           @open-about="openProxy = false; emit('open-about')"
           @open-knowledge="openProxy = false; emit('open-knowledge')"
           @open-ai="openProxy = false; emit('open-ai')"
-          @report-bug="openProxy = false; emit('report-bug')"
+          @report-bug="onReportBug"
         />
       </div>
       </div>

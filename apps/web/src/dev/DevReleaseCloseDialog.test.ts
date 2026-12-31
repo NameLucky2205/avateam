@@ -8,6 +8,7 @@ const mocks = vi.hoisted(() => ({
   closeRelease: vi.fn(),
   ofBoard: vi.fn(),
   tasksOf: vi.fn(),
+  agentAnalyticsRead: vi.fn(),
   toastSuccess: vi.fn(),
   toastError: vi.fn(),
 }));
@@ -21,6 +22,9 @@ vi.mock('../api', () => ({
     devProductReleases: {
       ofBoard: mocks.ofBoard,
       tasksOf: mocks.tasksOf,
+    },
+    devAgentAnalytics: {
+      read: mocks.agentAnalyticsRead,
     },
     users: vi.fn().mockResolvedValue([]),
   },
@@ -259,6 +263,159 @@ describe('DevReleaseCloseDialog (#342, #427)', () => {
       ],
     });
   });
+
+  it('смена «Следующий релиз» в шапке обновляет задачи, наследовавшие дефолт, но сохраняет ручной выбор', async () => {
+    const productBoard = { ...board, release: { id: 3, version: '1.0' } } as unknown as Board;
+    mocks.closeReleaseCheck.mockResolvedValue({
+      boardId: 10,
+      boardName: 'Релиз v1.0',
+      openCount: 0,
+      openTasks: [],
+      targetOptions: [],
+      release: {
+        id: 3,
+        version: '1.0',
+        openVisible: 2,
+        openTasks: [
+          { id: 201, key: 'AVA-201', title: 'Задача А', statusName: 'В работе', canChange: true },
+          { id: 202, key: 'AVA-202', title: 'Задача Б', statusName: 'Новая', canChange: true },
+        ],
+        targets: [
+          { id: 4, boardId: 11, name: 'Релиз v1.1', version: '1.1' },
+          { id: 5, boardId: 12, name: 'Релиз v1.2', version: '1.2' },
+          { id: 6, boardId: 13, name: 'Релиз v1.3', version: '1.3' },
+        ],
+      },
+    });
+    mocks.closeRelease.mockResolvedValue({ carriedCards: 0 });
+
+    app = createApp({
+      render: () => h(DevReleaseCloseDialog, { open: true, board: productBoard, boards: [] }),
+    });
+    app.mount(host);
+    await flush();
+
+    // Для задачи 202 вручную выбираем v1.3, задача 201 наследует шапку.
+    await chooseOption('release-close-target-202', 'Релиз v1.3 · 1.3');
+    await flush();
+
+    // Меняем общий «Следующий релиз» в шапке с v1.1 на v1.2.
+    await chooseOption('release-next-select', 'Релиз v1.2 · 1.2');
+    await flush();
+
+    host.querySelector<HTMLButtonElement>('[data-test="release-close-submit"]')!.click();
+    await flush();
+
+    expect(mocks.closeRelease).toHaveBeenCalledWith(10, {
+      carryoverBoardId: null,
+      carryoverReleaseId: 5,
+      decisions: [
+        { recordId: 201, action: 'next_release', targetReleaseId: 5 },
+        { recordId: 202, action: 'next_release', targetReleaseId: 6 },
+      ],
+    });
+  });
+
+  it('#660: при >200 открытых задач в релизе продукта предупреждает об усечении и шлёт defaultDecision + carryoverReleaseId: null при «Всем сразу → В бэклог»', async () => {
+    const productBoard = { ...board, release: { id: 3, version: '1.0' } } as unknown as Board;
+    const previewTasks = Array.from({ length: 3 }, (_, i) => ({
+      id: 500 + i,
+      key: `AVA-${500 + i}`,
+      title: `Задача ${i + 1}`,
+      statusName: 'В работе',
+      canChange: true,
+    }));
+    mocks.closeReleaseCheck.mockResolvedValue({
+      boardId: 10,
+      boardName: 'Релиз v1.0',
+      openCount: 0,
+      openTasks: [],
+      openTasksTruncated: false,
+      targetOptions: [],
+      release: {
+        id: 3,
+        version: '1.0',
+        openVisible: 205,
+        openTasks: previewTasks,
+        openTasksTruncated: true,
+        targets: [{ id: 4, boardId: 11, name: 'Релиз v1.1', version: '1.1' }],
+      },
+    });
+    mocks.closeRelease.mockResolvedValue({ carriedCards: 0 });
+
+    app = createApp({
+      render: () => h(DevReleaseCloseDialog, { open: true, board: productBoard, boards: [] }),
+    });
+    app.mount(host);
+    await flush();
+
+    // Показывает общее число 205 и предупреждение об усечении.
+    expect(host.textContent).toContain('В релизе осталось 205');
+    expect(host.querySelector('[data-test="release-close-truncated-notice"]')?.textContent).toContain('205');
+    expect(host.querySelector('[data-test="release-close-summary"]')?.textContent).toContain('В следующий релиз: 205');
+
+    // «Всем сразу → В бэклог» переводит все 205 задач и выставляет defaultDecision + carryoverReleaseId: null.
+    host.querySelector<HTMLButtonElement>('[data-test="release-close-all-backlog"]')!.click();
+    await flush();
+    expect(host.querySelector('[data-test="release-close-summary"]')?.textContent).toContain('В бэклог: 205');
+
+    host.querySelector<HTMLButtonElement>('[data-test="release-close-submit"]')!.click();
+    await flush();
+
+    expect(mocks.closeRelease).toHaveBeenCalledWith(10, {
+      carryoverBoardId: null,
+      carryoverReleaseId: null,
+      decisions: previewTasks.map((t) => ({ recordId: t.id, action: 'backlog' })),
+      defaultDecision: { action: 'backlog' },
+    });
+  });
+
+  it('#660: на обычной доске вех с >200 открытых карточек «Всем сразу → В бэклог» и «Не делаем» передают defaultDecision', async () => {
+    const previewTasks = [
+      { id: 601, key: 'AVA-601', title: 'Карточка 1', statusName: 'Новая', canChange: true },
+      { id: 602, key: 'AVA-602', title: 'Карточка 2', statusName: 'Новая', canChange: true },
+    ];
+    mocks.closeReleaseCheck.mockResolvedValue({
+      boardId: 10,
+      boardName: 'Релиз v1.0',
+      openCount: 205,
+      openTasks: previewTasks,
+      openTasksTruncated: true,
+      targetOptions: [{ id: 11, name: 'Релиз v1.1', kind: 'milestones', projectId: 5, projectName: 'Пример' }],
+    });
+    mocks.closeRelease.mockResolvedValue({ carriedCards: 0 });
+
+    app = createApp({
+      render: () => h(DevReleaseCloseDialog, { open: true, board, boards: [] }),
+    });
+    app.mount(host);
+    await flush();
+
+    expect(host.querySelector('[data-test="release-close-truncated-notice"]')?.textContent).toContain('205');
+
+    // «Всем сразу → Не делаем» требует причину для остальных, выбор причины заполняет и видимые.
+    host.querySelector<HTMLButtonElement>('[data-test="release-close-all-drop"]')!.click();
+    await flush();
+    const submit = host.querySelector<HTMLButtonElement>('[data-test="release-close-submit"]')!;
+    expect(submit.disabled).toBe(true);
+    expect(host.querySelector('[data-test="release-close-bulk-drop"]')).not.toBeNull();
+
+    host.querySelector<HTMLButtonElement>('[data-test="release-close-bulk-reason-outdated"]')!.click();
+    await flush();
+    expect(submit.disabled).toBe(false);
+    expect(host.querySelector('[data-test="release-close-summary"]')?.textContent).toContain('Не делаем: 205');
+
+    submit.click();
+    await flush();
+    expect(mocks.closeRelease).toHaveBeenCalledWith(10, {
+      carryoverBoardId: null,
+      decisions: [
+        { recordId: 601, action: 'drop', dropReason: 'outdated' },
+        { recordId: 602, action: 'drop', dropReason: 'outdated' },
+      ],
+      defaultDecision: { action: 'drop', dropReason: 'outdated', closeChildren: true },
+    });
+  });
 });
 
 describe('закрытие релиза продукта без видимых открытых задач (#386)', () => {
@@ -408,5 +565,45 @@ describe('DevReleaseCard: итоги закрытия (#427) и индикато
     expect(banner!.textContent).toContain('2');
     host.querySelector<HTMLButtonElement>('[data-test="release-unverified-btn"]')!.click();
     expect(openedQa).toEqual([3]);
+  });
+
+  it('#661: в «Вклад агентов» при 0 завершённых задач показывает «2 из 4 задач (50%)», а не «0 из 4 задач (50%)»', async () => {
+    const activeBoard = { ...board, release: { id: 3, version: '1.0' } } as unknown as Board;
+    mocks.ofBoard.mockResolvedValue({ release: baseCard({ total: 4, closed: 0, percent: 0 }) });
+    mocks.tasksOf.mockResolvedValue({ tasks: [], gone: [] });
+    mocks.agentAnalyticsRead.mockResolvedValue({
+      releaseSummary: {
+        releaseId: 3,
+        boardId: 10,
+        name: 'Релиз v1.0',
+        version: '1.0',
+        totalTasks: 4,
+        doneTasks: 0,
+        agentDoneTasks: 0,
+        agentTaskCount: 2,
+        agentSharePct: 50,
+        tokensIn: 100_000,
+        tokensOut: 20_000,
+        tokensCached: 0,
+        totalTokens: 120_000,
+        costUsd: 0.6,
+        costRub: 57,
+        agentTaskIds: [],
+        allAgentTaskIds: [401, 402],
+      },
+      releases: [],
+      agents: [],
+    });
+
+    app = createApp({
+      render: () => h(DevReleaseCard, { board: activeBoard, cards: [] }),
+    });
+    app.mount(host);
+    await flush();
+
+    const bar = host.querySelector('[data-test="release-agent-contribution"]');
+    expect(bar).not.toBeNull();
+    expect(bar!.textContent).toContain('2 из 4 задач (50%)');
+    expect(bar!.textContent).not.toContain('0 из 4');
   });
 });

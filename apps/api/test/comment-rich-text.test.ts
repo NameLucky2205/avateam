@@ -164,4 +164,50 @@ describe('простой текст из HTML', () => {
     const text = htmlToPlainText('<p>Прошу <span data-mention="user" data-id="7">@petrov</span> глянуть</p>');
     expect(text).toBe('Прошу @petrov глянуть');
   });
+
+  it('заголовки h1–h6 отделяются переносом строки от следующего текста (#616)', () => {
+    expect(htmlToPlainText('<h2>Итоги</h2><p>Всё готово</p>')).toBe('Итоги\nВсё готово');
+    expect(htmlToPlainText('<h2>Итоги</h2>Всё готово')).toBe('Итоги\nВсё готово');
+    expect(
+      htmlToPlainText('<h1>Отчёт</h1><h2>Итоги</h2><h3>Детали</h3><h4>Примечание</h4><p>Текст</p>'),
+    ).toBe('Отчёт\nИтоги\nДетали\nПримечание\nТекст');
+  });
+
+  it('ячейки и строки таблиц не склеиваются — ни в обычном HTML, ни в TipTap-разметке (#616)', () => {
+    const plainTable =
+      '<table><thead><tr><th>Товар</th><th>Цена</th></tr></thead>' +
+      '<tbody><tr><td>Яблоки</td><td>100</td></tr><tr><td>Груши</td><td>200</td></tr></tbody></table>';
+    expect(htmlToPlainText(plainTable)).toBe('Товар Цена\nЯблоки 100\nГруши 200');
+
+    const tiptapTable =
+      '<table><tbody>' +
+      '<tr><th colspan="1" rowspan="1"><p>Наименование</p></th><th colspan="1" rowspan="1"><p>Цена</p></th></tr>' +
+      '<tr><td colspan="1" rowspan="1"><p>Услуга</p></td><td colspan="1" rowspan="1"><p>100</p></td></tr>' +
+      '</tbody></table>';
+    expect(htmlToPlainText(tiptapTable)).toBe('Наименование Цена\nУслуга 100');
+
+    const multiParagraphCell =
+      '<table><tr><td><p>Строка 1</p><p>Строка 2</p></td><td><p>100</p></td></tr></table>';
+    expect(htmlToPlainText(multiParagraphCell)).toBe('Строка 1\nСтрока 2 100');
+
+    const prettyTable = '<table>\n  <tr>\n    <th>Цена</th>\n    <th>100</th>\n  </tr>\n  <tr>\n    <td>Итого</td>\n    <td>200</td>\n  </tr>\n</table>';
+    expect(htmlToPlainText(prettyTable)).toBe('Цена 100\nИтого 200');
+  });
+
+  it('разделяет summary/details/aside/hr и сохраняет отступы внутри pre (#616)', () => {
+    expect(htmlToPlainText('<details><summary>Подробности</summary><p>Внутри</p></details>'))
+      .toBe('Подробности\nВнутри');
+    expect(htmlToPlainText('<aside data-callout="info">Важно</aside><p>Далее</p>'))
+      .toBe('Важно\nДалее');
+    expect(htmlToPlainText('До<hr>После')).toBe('До\nПосле');
+    expect(htmlToPlainText('<pre><code>  line 1\n  line 2</code></pre>')).toBe('line 1\n  line 2');
+  });
+
+  it('не деградирует в O(N²)-бэктрекинг на незакрытых табличных тегах', () => {
+    const started = performance.now();
+    const text = htmlToPlainText('<table '.repeat(5000));
+    const elapsedMs = performance.now() - started;
+    expect(text).toBe('');
+    expect(elapsedMs).toBeLessThan(1000);
+  });
 });

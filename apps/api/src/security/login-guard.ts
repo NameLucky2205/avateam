@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import type { Request } from 'express';
 import { bypassQuery, type Db } from '../db.js';
 
@@ -60,9 +61,7 @@ const RATE_WINDOW_MINUTES = 15;
 export function clientIp(req: Request): string {
   const raw = typeof req.ip === 'string' && req.ip ? req.ip : '';
   if (!raw) return '';
-  // IPv4-mapped IPv6: ::ffff:203.0.113.7 → 203.0.113.7
-  const mapped = raw.startsWith('::ffff:') ? raw.slice('::ffff:'.length) : raw;
-  return mapped.trim();
+  return normalizeIp(raw);
 }
 
 /**
@@ -150,7 +149,9 @@ export async function isAccountThrottled(keys: readonly string[], ip: string): P
  * IPv4 в число. Ошибка разбора — null: «почти адрес» не должен случайно совпасть.
  */
 function ipv4ToInt(ip: string): number | null {
-  const parts = ip.trim().split('.');
+  const trimmed = ip.trim();
+  if (isIP(trimmed) !== 4) return null;
+  const parts = trimmed.split('.');
   if (parts.length !== 4) return null;
   let out = 0;
   for (const part of parts) {
@@ -162,45 +163,127 @@ function ipv4ToInt(ip: string): number | null {
   return out >>> 0;
 }
 
-/** IPv4-mapped IPv6 (::ffff:10.0.0.1) — тот же адрес, записанный иначе. */
-function normalizeIp(ip: string): string {
-  const m = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i.exec(ip.trim());
-  return m?.[1] ?? ip.trim();
+/**
+ * IPv6 в 128-битный BigInt. Опирается на RFC-проверку node:net isIP(ip) === 6,
+ * поддерживает сжатие `::`, регистр hex и встроенный IPv4-хвост (::ffff:192.0.2.1).
+ */
+function ipv6ToBigInt(ip: string): bigint | null {
+  const trimmed = ip.trim();
+  if (isIP(trimmed) !== 6) return null;
+
+  let work = trimmed;
+  const lastColon = work.lastIndexOf(':');
+  if (lastColon >= 0 && work.slice(lastColon + 1).includes('.')) {
+    const embeddedV4 = ipv4ToInt(work.slice(lastColon + 1));
+    if (embeddedV4 === null) return null;
+    work = `${work.slice(0, lastColon + 1)}${(embeddedV4 >>> 16).toString(16)}:${(embeddedV4 & 0xffff).toString(16)}`;
+  }
+
+  const halves = work.split('::');
+  if (halves.length > 2) return null;
+
+  let parts: string[];
+  if (halves.length === 2) {
+    const left = halves[0] ? halves[0].split(':') : [];
+    const right = halves[1] ? halves[1].split(':') : [];
+    const missing = 8 - (left.length + right.length);
+    if (missing < 0) return null;
+    parts = [...left, ...Array<string>(missing).fill('0'), ...right];
+  } else {
+    parts = work.split(':');
+  }
+
+  if (parts.length !== 8) return null;
+  let out = 0n;
+  for (const part of parts) {
+    if (!/^[0-9a-fA-F]{1,4}$/.test(part)) return null;
+    out = (out << 16n) | BigInt(parseInt(part, 16));
+  }
+  return out;
 }
 
 /**
- * Входит ли IP в одну запись allowlist.
- *
- * Раньше понимались только точное совпадение и /32. Подсеть вроде
- * «192.168.1.0/24» не совпадала ни с чем — а список при этом считался
- * включённым, и вход закрывался вообще для всех: администратор разрешал сеть,
- * а получал запертый аккаунт. Теперь маска IPv4 считается по битам.
- *
- * Для IPv6 оставлено точное совпадение: адреса там пишут по-разному (сжатие
- * нулей, регистр), и сравнивать их «на глаз» опаснее, чем честно не поддержать
- * подсеть до отдельного захода.
+ * IPv4-mapped IPv6 (::ffff:10.0.0.1, ::FFFF:10.0.0.1, 0:0:0:0:0:ffff:10.0.0.1,
+ * ::ffff:0a00:0001) — приводим к каноническому dotted-quad IPv4 через ipv6ToBigInt.
+ */
+function normalizeIp(ip: string): string {
+  const trimmed = ip.trim();
+  if (!trimmed) return '';
+  const v6 = ipv6ToBigInt(trimmed);
+  if (v6 !== null && (v6 >> 32n) === 0xffffn) {
+    return `${Number((v6 >> 24n) & 255n)}.${Number((v6 >> 16n) & 255n)}.${Number((v6 >> 8n) & 255n)}.${Number(v6 & 255n)}`;
+  }
+  return trimmed;
+}
+
+type ParsedCidr =
+  | { family: 4; net: number; bits: number }
+  | { family: 6; net: bigint; bits: number };
+
+/**
+ * Разобрать одиночный IP или CIDR (IPv4 /0..32, IPv6 /0..128).
+ * Единый парсер используется и валидатором POST /api/security/ip-allowlist,
+ * и проверкой ipMatchesCidr — принятая запись всегда корректно матчится (#506).
+ */
+function parseCidr(value: string): ParsedCidr | null {
+  const trimmed = value.trim();
+  if (!trimmed || /\s/.test(trimmed)) return null;
+  const slash = trimmed.indexOf('/');
+  const addr = slash < 0 ? trimmed : trimmed.slice(0, slash);
+  const bitsRaw = slash < 0 ? null : trimmed.slice(slash + 1);
+  if (bitsRaw !== null && !/^(?:0|[1-9]\d{0,2})$/.test(bitsRaw)) return null;
+
+  const v4 = ipv4ToInt(addr);
+  if (v4 !== null) {
+    const bits = bitsRaw === null ? 32 : Number(bitsRaw);
+    if (bits < 0 || bits > 32) return null;
+    return { family: 4, net: v4, bits };
+  }
+
+  const v6 = ipv6ToBigInt(addr);
+  if (v6 !== null) {
+    const bits = bitsRaw === null ? 128 : Number(bitsRaw);
+    if (bits < 0 || bits > 128) return null;
+    return { family: 6, net: v6, bits };
+  }
+
+  return null;
+}
+
+/** Валиден ли IP или CIDR (IPv4/IPv6 + опциональный /prefix в допустимом диапазоне). */
+export function isValidCidr(value: string): boolean {
+  return parseCidr(value) !== null;
+}
+
+/**
+ * Входит ли IP в одну запись allowlist (IPv4 /0..32 и IPv6 /0..128 по битовой маске).
  */
 function ipMatchesCidr(ip: string, cidr: string): boolean {
-  const value = cidr.trim();
-  if (!value) return false;
-  const addrIp = normalizeIp(ip);
-  if (value === ip || value === addrIp) return true;
+  const parsed = parseCidr(cidr);
+  if (!parsed) return false;
 
-  const slash = value.indexOf('/');
-  if (slash < 0) return false;
+  if (parsed.family === 4) {
+    const host = ipv4ToInt(normalizeIp(ip));
+    if (host === null) return false;
+    if (parsed.bits === 0) return true;
+    const mask = parsed.bits === 32 ? 0xffffffff : (0xffffffff << (32 - parsed.bits)) >>> 0;
+    return ((parsed.net & mask) >>> 0) === ((host & mask) >>> 0);
+  }
 
-  const addr = value.slice(0, slash).trim();
-  const bitsRaw = value.slice(slash + 1).trim();
-  if (!/^\d{1,3}$/.test(bitsRaw)) return false;
-  const bits = Number(bitsRaw);
-
-  const net = ipv4ToInt(addr);
-  const host = ipv4ToInt(addrIp);
-  if (net == null || host == null) return addr === addrIp && bits === 128;
-  if (bits > 32) return false;
-  if (bits === 0) return true;
-  const mask = bits === 32 ? 0xffffffff : (0xffffffff << (32 - bits)) >>> 0;
-  return ((net & mask) >>> 0) === ((host & mask) >>> 0);
+  let host6 = ipv6ToBigInt(ip);
+  if (host6 === null) {
+    // Если в allowlist записана IPv4-mapped IPv6 подсеть (::ffff:a.b.c.d/96..128),
+    // а clientIp уже снял префикс ::ffff:, сопоставляем IPv4 в пространстве ::ffff:0:0/96.
+    const host4 = ipv4ToInt(ip);
+    if (host4 !== null && parsed.bits >= 96 && (parsed.net >> 32n) === 0xffffn) {
+      host6 = (0xffffn << 32n) | BigInt(host4);
+    } else {
+      return false;
+    }
+  }
+  if (parsed.bits === 0) return true;
+  const shift = BigInt(128 - parsed.bits);
+  return (parsed.net >> shift) === (host6 >> shift);
 }
 
 export { ipMatchesCidr as ipMatchesCidrForTests };

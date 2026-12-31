@@ -13,7 +13,7 @@ import { avatarColumnsSql } from './user-avatar-meta.js';
 import { CAN_BE_ASSIGNEE_SQL } from './assignee-validation.js';
 import { readFileSync } from 'node:fs';
 import express, { type NextFunction, type Request, type Response } from 'express';
-import cors from 'cors';
+import { installRequestParsers } from './http/request-parsers.js';
 import helmet from 'helmet';
 import { z } from 'zod';
 import {
@@ -38,15 +38,13 @@ import { dataQualityRouter } from './data-quality-routes.js';
 import { replyTemplatesRouter } from './email/reply-templates.js';
 import { clientTimeZoneMiddleware } from './client-timezone.js';
 import { inPrimaryAccount } from './primary-account.js';
-import { captureRostelecomBody, rostelecomRouter } from './channels/rostelecom.js';
+import { rostelecomRouter } from './channels/rostelecom.js';
 import { accountId, getObjectTypeByKey } from './metamodel.js';
 import { isRecordAuditor } from './records.js';
 import { openapiRouter } from './openapi.js';
 import { securityRouter } from './security/routes.js';
 import { inboundGuard, safeEqual } from './security/inbound-guard.js';
 import { gitAdminRouter, gitWebhookRouter } from './git/routes.js';
-import { captureRawBody } from './git/webhook.js';
-import { jsonBody } from './security/json-body.js';
 import { makeLimiter } from './security/rate-limit.js';
 import {
   assertExternalArrayLength,
@@ -84,11 +82,12 @@ import { directoriesRouter } from './directories.js';
 import { dataTagsRouter } from './data-tags/routes.js';
 import { localizeZodIssues, zodMessage } from './zod-message.js';
 import { aiRouter } from './ai/agents.js';
+import { aiProvidersRouter } from './ai/providers-routes.js';
 import { registerIdParams } from './http/id-params.js';
 import { requestTiming } from './http/request-timing.js';
 import { emailRouter } from './email/routes.js';
 import { bugReportsRouter } from './bug-reports.js';
-import { bugCaptureExternalRouter, bugCaptureTokensRouter } from './routes/bug-capture-routes.js';
+import { bugCaptureTokensRouter } from './routes/bug-capture-routes.js';
 import { documentWorkflowsRouter } from './document-workflows/routes.js';
 import { contractTemplatesRouter } from './document-workflows/templates/routes.js';
 import { contractsRouter } from './contracts/routes.js';
@@ -188,24 +187,24 @@ app.use((_req, res, next) => {
 });
 // Включает чтение тела и авторизацию; измеряет подготовку ответа, не сеть.
 app.use('/api', requestTiming());
+// Логируем и внешний захват, который обрабатывается до сессии ERP. Секреты
+// из заголовков и URL вырезает security/log-redact.ts.
+// С журналом в базе (DATABASE_URL_LOGS) номер запроса — UUID, а не счётчик с
+// нуля на каждый запуск: журнал живёт дольше процесса (app-logs/http.ts).
+app.use(pinoHttp({ logger, serializers: httpLogSerializers, ...(appLogsEnabled ? { genReqId } : {}) }));
 // CORS-allowlist вместо открытого cors(): разрешаем только фронтенд из env
-// (CORS_ORIGIN или WEB_URL, несколько origin'ов — через запятую). credentials не
-// нужны — авторизация по Bearer-токену в заголовке, не по кукам.
-app.use(cors({
-  origin: (process.env.CORS_ORIGIN || process.env.WEB_URL || 'http://localhost:5173')
-    .split(',')
-    .map((s) => s.trim())
-    .filter(Boolean),
-}));
-// Вебхуки ботов разбираются своим парсером с малым пределом: тело читается ДО
-// проверки секрета, а событие мессенджера весит единицы килобайт. Общий парсер
-// ниже увидит уже разобранное тело и пропустит его.
-app.use('/api/inbound/bot', jsonBody({ limit: 256 * 1024 }));
-// Вебхук GitLab подписывает сырые байты тела — их сохраняем для проверки HMAC.
-app.use('/api/inbound/gitlab', jsonBody({ limit: 5 * 1024 * 1024, verify: captureRawBody }));
-// Ростелеком подписывает исходные байты JSON: сохраняем до общего парсера.
-app.use('/api/inbound/phone/rostelecom', jsonBody({ limit: 256 * 1024, verify: captureRostelecomBody }));
-app.use(jsonBody({ limit: 5 * 1024 * 1024 }));
+// (CORS_ORIGIN или WEB_URL, несколько origin'ов — через запятую). В production
+// при отсутствии обеих переменных закрываемся fail-closed (без fallback на localhost).
+// credentials не нужны — авторизация по Bearer-токену в заголовке, не по кукам.
+const corsOrigins = (
+  process.env.CORS_ORIGIN
+  || process.env.WEB_URL
+  || (process.env.NODE_ENV === 'production' ? '' : 'http://localhost:5173')
+)
+  .split(',')
+  .map((s) => s.trim())
+  .filter(Boolean);
+installRequestParsers(app, corsOrigins);
 
 // Идентификаторы в адресе проверяем один раз на всё приложение.
 //
@@ -226,12 +225,6 @@ app.use(jsonBody({ limit: 5 * 1024 * 1024 }));
  * «Маршрут не найден: POST /api/records/search» поверх пустого списка.
  */
 registerIdParams(app);
-// Структурированное HTTP-логирование запросов/ответов. Токены сессий, MCP-ключи
-// и секреты вебхуков (в заголовках, url и query) из журнала вырезаются —
-// security/log-redact.ts; иначе они оседают в каждой строке доступа.
-// С журналом в базе (DATABASE_URL_LOGS) номер запроса — UUID, а не счётчик с
-// нуля на каждый запуск: журнал живёт дольше процесса (app-logs/http.ts).
-app.use(pinoHttp({ logger, serializers: httpLogSerializers, ...(appLogsEnabled ? { genReqId } : {}) }));
 app.use(attachSession); // заполняет req.auth по Bearer-токену (аноним проходит дальше)
 app.use(clientLocaleMiddleware);
 // Номер запроса, пользователь и аккаунт — в каждую запись журнала внутри запроса.
@@ -442,8 +435,6 @@ app.post('/api/inbound/email/webhook', inboundGuard, wrap(async (req, res) => {
 app.use('/api', mcpRouter);
 // Приём уязвимостей зависимостей (OSV/CI/MCP/admin, GitLab #450) — своя проверка auth/RBAC.
 app.use('/api', devSecurityIngestRouter);
-// Внешний приём багов со сторонних стендов и расширения браузера (#349): авторизация по bugcap_ токену.
-app.use('/api', bugCaptureExternalRouter);
 
 // Самодокументирование API: GET /api/openapi.json + GET /api/docs (офлайн).
 // В production роутер требует сессию owner/admin (attachSession уже отработал).
@@ -535,12 +526,10 @@ app.use('/api', directoriesRouter);
 // owner/admin (requireRole внутри роутера). Свип tickPlanners — в worker.
 app.use('/api', plannersRouter);
 
-// Метки данных (Data Tags): конфиг меток — owner/admin (гейт в роутере), строки
-// данных у записей + сводки — все роли. Питают агрегатами вычисляемые поля (calc).
-app.use('/api', dataTagsRouter);
-
 // ИИ-агенты с базой знаний (RAG-lite): чтение/запуск — все роли, изменения — owner/admin
 app.use('/api', aiRouter);
+// Реестр провайдеров ИИ (#784): только owner/admin, проверка внутри роутера.
+app.use('/api', aiProvidersRouter);
 
 // Исходящие вебхуки (HMAC-подпись): управление — только owner/admin (requireRole
 // внутри роутера на путях /webhooks). Доставка событий — в worker.ts (fan-out).
@@ -639,6 +628,11 @@ app.use('/api/records/:id', (req: Request, res: Response, next: NextFunction) =>
     })
     .catch(next);
 });
+
+// Метки данных (Data Tags): конфиг меток — owner/admin (гейт в роутере), строки
+// данных у записей — чтение по видимости записи, мутации — с проверкой прав на правку
+// записи и строго ПОСЛЕ middleware наблюдателя-аудитора (#504).
+app.use('/api', dataTagsRouter);
 
 // Ошибки браузера: «белый экран» у пользователя виден только ему, а чинить
 // его по пересказу — гадание. Пишем стек в журнал API.

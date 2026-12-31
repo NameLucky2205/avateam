@@ -6,12 +6,13 @@ import { zonedParts } from '@avateam/shared';
 import CalendarGrid from './CalendarGrid.vue';
 import { resetTaskViewScope, setTaskViewScope } from '../tasks/task-view-scope';
 
-const { events, externalSync, suggestions, dismissSuggestion, toastError, updateRecord } = vi.hoisted(() => ({
-  events: vi.fn(), externalSync: vi.fn(), suggestions: vi.fn(), dismissSuggestion: vi.fn(), toastError: vi.fn(), updateRecord: vi.fn(),
+const { events, externalSync, suggestions, dismissSuggestion, toastError, updateRecord, updateMeeting } = vi.hoisted(() => ({
+  events: vi.fn(), externalSync: vi.fn(), suggestions: vi.fn(), dismissSuggestion: vi.fn(), toastError: vi.fn(),
+  updateRecord: vi.fn(), updateMeeting: vi.fn(),
 }));
 vi.mock('../api', () => ({ api: { calendar: {
   snapshotEvents: async (...args: unknown[]) => ({ events: await events(...args), externalSync: externalSync() }),
-  suggestions, dismissSuggestion,
+  suggestions, dismissSuggestion, updateMeeting,
 }, updateRecord } }));
 vi.mock('@/components/ui/sonner', () => ({ toast: { error: toastError, success: vi.fn() } }));
 vi.mock('./calendar-timezone', async () => {
@@ -64,6 +65,7 @@ beforeEach(() => {
   externalSync.mockReturnValue({ accounts: [], pollAfterMs: null });
   suggestions.mockResolvedValue({ items: [item], truncated: false });
   dismissSuggestion.mockResolvedValue({ ok: true });
+  updateMeeting.mockResolvedValue({ ok: true });
   history.replaceState({}, '', '/#view=calendar&caldate=2026-01-31');
 });
 
@@ -298,5 +300,124 @@ describe('предложения встреч доступны для прове
     expect(host.querySelector('[data-calendar-date="2026-02-01"]')!.textContent).toContain('Ночная встреча');
     expect(host.querySelector('[data-calendar-date="2026-02-01"]')!.textContent).toContain('02:30');
     expect(host.querySelector('[data-calendar-date="2026-01-31"]')!.textContent).not.toContain('Ночная встреча');
+  });
+});
+
+describe('многодневные встречи, короткие слоты и мобильная шапка месяца (#702, #701, #492)', () => {
+  it('#702: перетаскивание продолжения многодневной встречи сдвигает на дельту, а отпускание в том же дне — no-op', async () => {
+    // Пн 19.01 10:00 — Ср 21.01 12:00 по Якутску (UTC+9).
+    const multiDay: CalendarEvent = {
+      id: 'meeting:702', source: 'meeting', title: 'Многодневная сессия',
+      startAt: '2026-01-19T01:00:00.000Z', endAt: '2026-01-21T03:00:00.000Z',
+      allDay: false, location: null, color: null, recordId: null, calendarAccountId: null,
+    };
+    events.mockResolvedValue([multiDay]);
+    history.replaceState({}, '', '/#view=calendar&caldate=2026-01-20');
+    mount(); await flush();
+
+    // Берём сегмент во вторнике (2026-01-20) и отпускаем в том же вторнике — изменений нет.
+    const tueCell = host.querySelector<HTMLElement>('[data-calendar-date="2026-01-20"]')!;
+    const wedCell = host.querySelector<HTMLElement>('[data-calendar-date="2026-01-21"]')!;
+    tueCell.querySelector<HTMLButtonElement>('button[draggable="true"]')!.dispatchEvent(new Event('dragstart'));
+    tueCell.dispatchEvent(new Event('drop'));
+    await flush();
+    expect(updateMeeting).not.toHaveBeenCalled();
+
+    // Перетаскиваем сегмент со вторника на среду — вся встреча сдвигается на +1 день (Вт 10:00 — Чт 12:00).
+    tueCell.querySelector<HTMLButtonElement>('button[draggable="true"]')!.dispatchEvent(new Event('dragstart'));
+    wedCell.dispatchEvent(new Event('drop'));
+    await flush();
+    expect(updateMeeting).toHaveBeenCalledTimes(1);
+    expect(updateMeeting).toHaveBeenCalledWith(702, expect.objectContaining({
+      startAt: '2026-01-20T01:00:00.000Z',
+      endAt: '2026-01-22T03:00:00.000Z',
+    }));
+
+    // В режиме «Неделя» перетаскивание продолжения также сдвигает на дельту, а не ставит startAt на целевой день.
+    updateMeeting.mockClear();
+    click('[data-calendar-mode="week"]'); await flush();
+    const weekTue = host.querySelector<HTMLElement>('[data-calendar-date="2026-01-20"]')!;
+    const weekWed = host.querySelector<HTMLElement>('[data-calendar-date="2026-01-21"]')!;
+    weekTue.querySelector<HTMLButtonElement>('button[draggable="true"]')!.dispatchEvent(new Event('dragstart'));
+    weekWed.dispatchEvent(new Event('drop'));
+    await flush();
+    expect(updateMeeting).toHaveBeenCalledTimes(1);
+    expect(updateMeeting).toHaveBeenCalledWith(702, expect.objectContaining({
+      startAt: '2026-01-20T01:00:00.000Z',
+      endAt: '2026-01-22T03:00:00.000Z',
+    }));
+  });
+
+  it('#702: перетаскивание задачи со сроком-датой (allDay=true, 23:59 Asia/Yakutsk) с 15 на 16 декабря сохраняет 23:59', async () => {
+    const dateOnlyTask: CalendarEvent = {
+      id: 'task:702',
+      source: 'task',
+      recordId: 702,
+      title: 'Сдать отчёт',
+      startAt: '2026-12-15T14:59:00.000Z', // 2026-12-15 23:59 Asia/Yakutsk
+      endAt: null,
+      allDay: true,
+      location: null,
+      color: null,
+      calendarAccountId: null,
+    };
+    events.mockResolvedValue([dateOnlyTask]);
+    updateRecord.mockResolvedValueOnce({ ok: true });
+    history.replaceState({}, '', '/#view=calendar&caldate=2026-12-15');
+    mount(); await flush();
+
+    const dec15Cell = host.querySelector<HTMLElement>('[data-calendar-date="2026-12-15"]')!;
+    const dec16Cell = host.querySelector<HTMLElement>('[data-calendar-date="2026-12-16"]')!;
+    dec15Cell.querySelector<HTMLButtonElement>('button[draggable="true"]')!.dispatchEvent(new Event('dragstart'));
+    dec16Cell.dispatchEvent(new Event('drop'));
+    await flush();
+
+    expect(updateRecord).toHaveBeenCalledTimes(1);
+    expect(updateRecord).toHaveBeenCalledWith(702, { dueAt: '2026-12-16T14:59:00.000Z' });
+  });
+
+  it('#701: короткие встречи 10:00–10:15 и 10:25–10:40 в виде «День» получают соседние колонки без наложения', async () => {
+    // 10:00–10:15 и 10:25–10:40 по Якутску (UTC+9) на 2026-01-31.
+    events.mockResolvedValue([
+      {
+        id: 'meeting:1', source: 'meeting', title: 'Короткая 1',
+        startAt: '2026-01-31T01:00:00.000Z', endAt: '2026-01-31T01:15:00.000Z',
+        allDay: false, location: null, color: null, recordId: null, calendarAccountId: null,
+      },
+      {
+        id: 'meeting:2', source: 'meeting', title: 'Короткая 2',
+        startAt: '2026-01-31T01:25:00.000Z', endAt: '2026-01-31T01:40:00.000Z',
+        allDay: false, location: null, color: null, recordId: null, calendarAccountId: null,
+      },
+      {
+        id: 'meeting:3', source: 'meeting', title: 'Отдельная',
+        startAt: '2026-01-31T03:00:00.000Z', endAt: '2026-01-31T03:15:00.000Z',
+        allDay: false, location: null, color: null, recordId: null, calendarAccountId: null,
+      },
+    ]);
+    history.replaceState({}, '', '/#view=calendar&cal=day&caldate=2026-01-31');
+    mount(); await flush();
+
+    const blocks = [...host.querySelectorAll<HTMLButtonElement>('[data-calendar-date="2026-01-31"] button[draggable="true"]')];
+    expect(blocks).toHaveLength(3);
+    expect(blocks[0]!.style.width).toBe('calc(50% - 4px)');
+    expect(blocks[0]!.style.left).toBe('calc(0% + 2px)');
+    expect(blocks[1]!.style.width).toBe('calc(50% - 4px)');
+    expect(blocks[1]!.style.left).toBe('calc(50% + 2px)');
+    expect(blocks[2]!.style.width).toBe('calc(100% - 4px)');
+  });
+
+  it('#492: в режиме «Месяц» шапка дней недели и сетка дат имеют одинаковую минимальную ширину min-w-[560px]', async () => {
+    mount(); await flush();
+    const month = host.querySelector<HTMLElement>('[data-calendar-month]')!;
+    const header = month.querySelector<HTMLElement>('[data-calendar-month-weekdays]')!;
+    const grid = month.querySelector<HTMLElement>('[data-calendar-month-grid]')!;
+
+    expect(month.className).toContain('overflow-auto');
+    expect(header.className).toContain('min-w-[560px]');
+    expect(header.className).toContain('grid-cols-7');
+    expect(grid.className).toContain('min-w-[560px]');
+    expect(grid.className).toContain('grid-cols-7');
+    expect(header.children).toHaveLength(7);
   });
 });

@@ -223,6 +223,7 @@ async function boardSources(
   if (sourceId == null && kind === 'comment') scope += ` AND NOT (a.payload ? 'messageId')`;
   const comments = kind === 'comment'
     ? `JOIN record_actions a ON a.record_id = r.id AND a.type IN ('comment', 'email', 'message')
+       AND a.is_deleted = false
        ${viewer.isStaff ? '' : 'AND a.is_hidden = false'}`
     : '';
   return (await db.query<SourceRow>(
@@ -285,7 +286,7 @@ async function suggestionOf(
     preview: text.replace(/\s+/g, ' ').trim().slice(0, 240),
     ...(includeDetails ? {
       // multipart-письмо содержит один текст в plain и HTML: в окне чтения не дублируем его.
-      details: (body.trim() ? htmlToPlainText(body) : text).trim().slice(0, TEXT_LIMIT),
+      details: (body.trim() ? htmlToPlainText(body.slice(0, TEXT_LIMIT * 4)) : text).trim().slice(0, TEXT_LIMIT),
       detailsTruncated: text.length >= TEXT_LIMIT || body.length >= TEXT_LIMIT,
     } : {}),
   };

@@ -54,7 +54,7 @@ async function copySnippet(name: GlassIconName): Promise<void> {
         <SegmentedControl
           v-model="iconVariant"
           :options="VARIANT_OPTIONS"
-          size="xs"
+          size="sm"
           :aria-label="t('Стиль значков')"
         />
         <span class="text-xs tabular-nums text-muted-foreground">
@@ -75,7 +75,7 @@ async function copySnippet(name: GlassIconName): Promise<void> {
         @click="copySnippet(name)"
       >
         <GlassIcon :name="name" :size="22" :variant="iconVariant" />
-        <span class="w-full truncate text-[11px] text-muted-foreground">{{ name }}</span>
+        <span class="w-full truncate text-xs text-muted-foreground">{{ name }}</span>
       </Button>
     </div>
   </div>

@@ -7,14 +7,56 @@ import { UI_KIT_MANIFEST } from '@avateam/design-kit';
 const srcDir = dirname(fileURLToPath(import.meta.url));
 const repoRoot = join(srcDir, '../../..');
 
-function walkVueFiles(dir: string): string[] {
+function walkFiles(dir: string, extensions: readonly string[]): string[] {
   const out: string[] = [];
   for (const entry of readdirSync(dir, { withFileTypes: true })) {
     const full = join(dir, entry.name);
-    if (entry.isDirectory()) out.push(...walkVueFiles(full));
-    else if (entry.isFile() && entry.name.endsWith('.vue')) out.push(full);
+    if (entry.isDirectory()) out.push(...walkFiles(full, extensions));
+    else if (entry.isFile() && extensions.some((ext) => entry.name.endsWith(ext))) out.push(full);
   }
   return out;
+}
+
+function walkVueFiles(dir: string): string[] {
+  return walkFiles(dir, ['.vue']);
+}
+
+function walkProdCodeFiles(dir: string): string[] {
+  return walkFiles(dir, ['.vue', '.ts']).filter(
+    (file) => !file.endsWith('.test.ts') && !file.endsWith('.spec.ts'),
+  );
+}
+
+function stripComments(src: string): string {
+  return src
+    .replace(/<!--[\s\S]*?-->/g, '')
+    .replace(/\/\*[\s\S]*?\*\//g, '')
+    .replace(/(^|[^:\\])\/\/[^\n]*/g, '$1');
+}
+
+function checkModuleRatchet(
+  files: readonly string[],
+  pattern: RegExp,
+  ceilings: Readonly<Record<string, number>>,
+  label: string,
+): string[] {
+  const actual: Record<string, number> = {};
+  for (const file of files) {
+    const parts = relative(srcDir, file).split('/');
+    const bucket = parts.length > 1 ? parts[0]! : '_root';
+    const content = readFileSync(file, 'utf8');
+    const count = (content.match(pattern) ?? []).length;
+    if (count > 0) actual[bucket] = (actual[bucket] ?? 0) + count;
+  }
+
+  const violations: string[] = [];
+  for (const [bucket, count] of Object.entries(actual)) {
+    const ceiling = ceilings[bucket] ?? 0;
+    if (count > ceiling) {
+      violations.push(`${bucket}: ${count} > лимит ${ceiling} (+${count - ceiling} новых ${label})`);
+    }
+  }
+  return violations;
 }
 
 function sliceBetween(src: string, startMarker: string, endMarker: string): string {
@@ -30,6 +72,62 @@ function sliceBetween(src: string, startMarker: string, endMarker: string): stri
  * потолок по умолчанию = 0 — ни один экран не может добавлять сырые <button>.
  */
 const RAW_BUTTON_CEILING: Readonly<Record<string, number>> = {};
+
+/**
+ * Храповик legacy `bg-destructive/(5|10|15|20)` (UI-Kit v2.3 запрещает бледную
+ * заливку bg-destructive/5..20 — новые ошибки оформляются через <Banner tone="danger">,
+ * <Badge variant="soft-danger">, variant="destructive-soft" или токены --tone-danger-*).
+ */
+const BG_DESTRUCTIVE_SOFT_CEILING: Readonly<Record<string, number>> = {
+  _root: 11,
+  constructors: 4,
+  dev: 29,
+  documents: 3,
+  finance: 2,
+  mail: 8,
+  overview: 1,
+  records: 5,
+  reports: 2,
+  tasks: 1,
+  'whats-new': 1,
+  workflows: 1,
+};
+
+/**
+ * Храповик нативных `<select>` по модулям apps/web/src/.
+ * Новые выпадающие списки — только через DS `@/components/ui/select` (или `DevSelect`).
+ */
+const RAW_SELECT_CEILING: Readonly<Record<string, number>> = {
+  admin: 3,
+  calendar: 4,
+  constructors: 4,
+  dev: 5,
+  documents: 5,
+  holidays: 1,
+  records: 3,
+  settings: 8,
+  tasks: 5,
+  time: 1,
+  workflows: 6,
+};
+
+/**
+ * Храповик мелкого текста `< 12px` (`text-[1px]`..`text-[11px]`) по модулям apps/web/src/.
+ * Минимальный размер текста UI-Kit v2.3 — `text-xs` (12px).
+ */
+const TINY_TEXT_CEILING: Readonly<Record<string, number>> = {
+  _root: 15,
+  bugs: 2,
+  constructors: 4,
+  dev: 47,
+  finance: 16,
+  help: 60,
+  records: 22,
+  reports: 4,
+  settings: 3,
+  'ui-kit': 3,
+  'whats-new': 3,
+};
 
 describe('UI-Kit-First guardrails (docs/agent/ui-kit.md)', () => {
   it('верхняя панель App.vue показывает значки GlassIcon без скрытия до 1680px/2xl и без обрезки фокуса split-вкладок', () => {
@@ -141,6 +239,85 @@ describe('UI-Kit-First guardrails (docs/agent/ui-kit.md)', () => {
     expect(
       violations,
       'Обнаружены новые самодельные <button>. Используйте <Button> из @/components/ui/button или сначала расширьте UI-Kit (см. docs/agent/ui-kit.md).',
+    ).toEqual([]);
+  });
+
+  it('не использует нативные диалоги браузера (confirm / alert / prompt) — подтверждения идут только через GlobalConfirmDialog (confirmAction / openPromptDialog)', () => {
+    const nativeDialogPattern =
+      /\b(?:window|globalThis|self)\.(?:confirm|alert|prompt)\s*\(|(?<!function\s+)(?<!\.)\b(?:confirm|alert|prompt)\s*\(/g;
+    const violations: string[] = [];
+
+    for (const file of walkProdCodeFiles(srcDir)) {
+      const rel = relative(srcDir, file);
+      if (rel === 'components/GlobalConfirmDialog.vue') continue;
+      const cleaned = stripComments(readFileSync(file, 'utf8'));
+      for (const match of cleaned.matchAll(nativeDialogPattern)) {
+        violations.push(`${rel}: ${match[0].trim()}`);
+      }
+    }
+
+    expect(
+      violations,
+      'Запрещены нативные window.confirm/alert/prompt. Используйте confirmAction (@/lib/action-help) или openPromptDialog (@/lib/confirm-dialog).',
+    ).toEqual([]);
+  });
+
+  it('все Reka *Trigger вне components/ui/ используют as-child (без вложенных интерактивных <button>)', () => {
+    const triggerWithoutAsChild =
+      /<(?:DropdownMenuTrigger|PopoverTrigger|TooltipTrigger|ContextMenuTrigger)\b(?![^>]*\bas-child\b)/g;
+    const violations: string[] = [];
+
+    for (const file of walkVueFiles(srcDir)) {
+      const rel = relative(srcDir, file);
+      if (rel.startsWith('components/ui/')) continue;
+      const cleaned = readFileSync(file, 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+      for (const match of cleaned.matchAll(triggerWithoutAsChild)) {
+        violations.push(`${rel}: ${match[0]}`);
+      }
+    }
+
+    expect(
+      violations,
+      'Каждый DropdownMenuTrigger / PopoverTrigger / TooltipTrigger / ContextMenuTrigger вне components/ui/ обязан иметь атрибут as-child.',
+    ).toEqual([]);
+  });
+
+  it('не добавляет новые `bg-destructive/(5|10|15|20)` сверх храповика', () => {
+    const violations = checkModuleRatchet(
+      walkProdCodeFiles(srcDir),
+      /bg-destructive\/(?:5|10|15|20)\b/g,
+      BG_DESTRUCTIVE_SOFT_CEILING,
+      'bg-destructive/5..20',
+    );
+    expect(
+      violations,
+      'Запрещено добавлять bg-destructive/5..20. Используйте <Banner tone="danger">, <Badge variant="soft-danger">, variant="destructive-soft" или токены --tone-danger-*.',
+    ).toEqual([]);
+  });
+
+  it('не добавляет новые нативные `<select>` сверх храповика', () => {
+    const violations = checkModuleRatchet(
+      walkVueFiles(srcDir),
+      /<select\b/g,
+      RAW_SELECT_CEILING,
+      'нативных <select>',
+    );
+    expect(
+      violations,
+      'Запрещено добавлять нативные <select>. Используйте <Select> из @/components/ui/select (или DevSelect).',
+    ).toEqual([]);
+  });
+
+  it('не добавляет новый мелкий текст `< 12px` (`text-[1..11px]`) сверх храповика', () => {
+    const violations = checkModuleRatchet(
+      walkProdCodeFiles(srcDir),
+      /text-\[(?:[1-9]|1[01])px\]/g,
+      TINY_TEXT_CEILING,
+      'text-[<12px]',
+    );
+    expect(
+      violations,
+      'Запрещено добавлять текст мельче 12px. Используйте минимум text-xs (12px).',
     ).toEqual([]);
   });
 });

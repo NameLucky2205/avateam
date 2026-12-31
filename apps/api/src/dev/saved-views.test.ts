@@ -97,6 +97,22 @@ describe('dev/saved-views (#415)', () => {
     });
   });
 
+  it('#599: сохраняет discipline: none при нормализации и строит корректный SQL для «Без направления»', async () => {
+    expect(normalizeDevSavedViewFilters({ discipline: 'none' })).toEqual({ discipline: 'none' });
+    expect(normalizeDevSavedViewFilters({ discipline: ' NONE ' })).toEqual({ discipline: 'none' });
+    expect(normalizeDevSavedViewFilters({ discipline: 'Frontend' })).toEqual({ discipline: 'frontend' });
+    expect(normalizeDevSavedViewFilters({ discipline: 'invalid' })).toEqual({});
+
+    mocks.query
+      .mockResolvedValueOnce({ rows: [rawView({ id: '9', ownerId: '10', filters: { discipline: 'none' } })] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    await listDevSavedViewTasks(9, alice);
+    const [sql, params] = mocks.query.mock.calls[1]!;
+    expect(String(sql)).toContain("NOT (lower(btrim(COALESCE(r.data->>'discipline', ''))) = ANY(");
+    expect(params).toContainEqual(expect.arrayContaining(['frontend', 'backend', 'qa']));
+  });
+
   it('не пускает внешних пользователей (HTTP 403)', async () => {
     await expect(listDevSavedViews(external)).rejects.toMatchObject({ status: 403 });
     await expect(createDevSavedView({ name: 'Мой вид' }, external)).rejects.toMatchObject({ status: 403 });

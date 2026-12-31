@@ -16,6 +16,7 @@ import {
   DEFAULT_DUTY_HOURS,
   DEFAULT_WEEKLY_HOURS,
   DEFAULT_WEEKLY_TASKS,
+  effectiveCapacityUnits,
   round2,
   type ActorKind,
   type CapacityMode,
@@ -41,11 +42,13 @@ import { assertProjectAccess, notHiddenSql, readScopeOf, type ReadScope } from '
 import { lowerRuSql } from './release-sync.js';
 import { isMeetingSql, reportSliceSql, type ReportFilter } from './report-slice.js';
 import { projectKeysOfRecords, taskKeyFormatter } from './project-key.js';
+import { visibleProjectsAmong } from './visible-projects.js';
 
 export * from './capacity.js';
 export * from './forecast-math.js';
 
 const MAX_OPEN_TASKS_PREVIEW = 50;
+export const MAX_SCOPE_PROJECT_IDS = 200;
 
 function assertStaffViewer(viewer: Viewer): void {
   if (!viewer.isStaff) {
@@ -53,14 +56,58 @@ function assertStaffViewer(viewer: Viewer): void {
   }
 }
 
-function taskBelongsToProjectSql(projectParamIdx: number): string {
-  return `COALESCE(r.project_id, (
-    SELECT b.project_id FROM record_locations l
-      JOIN boards b ON b.id = l.board_id
-     WHERE l.record_id = r.id AND b.project_id IS NOT NULL
-     ORDER BY l.is_primary DESC, l.board_id
-     LIMIT 1
-  )) = $${projectParamIdx}`;
+/** Принадлежность задачи проекту: прямой project_id, иначе проект основной неархивной доски. */
+const EFFECTIVE_TASK_PROJECT_SQL = `COALESCE(r.project_id, (
+  SELECT b.project_id FROM record_locations l
+    JOIN boards b ON b.id = l.board_id AND b.account_id = r.account_id
+   WHERE l.account_id = r.account_id
+     AND l.record_id = r.id
+     AND b.archived_at IS NULL
+     AND b.project_id IS NOT NULL
+   ORDER BY l.is_primary DESC, l.board_id
+   LIMIT 1
+))`;
+
+function taskBelongsToProjectsSql(projectIds: readonly number[], params: unknown[]): string {
+  if (projectIds.length === 1) {
+    return `${EFFECTIVE_TASK_PROJECT_SQL} = $${params.push(projectIds[0]!)}`;
+  }
+  return `${EFFECTIVE_TASK_PROJECT_SQL} = ANY($${params.push([...projectIds])}::bigint[])`;
+}
+
+/**
+ * Разрешить область проектов для расчётов загрузки и прогноза:
+ * - null — без ограничения проектов (весь аккаунт в пределах видимости зрителя);
+ * - number[] — проверенные видимые зрителю проекты (пустой массив = 0 подходящих задач/досок).
+ */
+async function resolveProjectScope(
+  opts: { projectId?: number; projectIds?: readonly number[] },
+  viewer: Viewer,
+): Promise<number[] | null> {
+  const projectId = opts.projectId != null && Number.isFinite(opts.projectId) && opts.projectId > 0
+    ? Math.trunc(opts.projectId)
+    : undefined;
+  if (projectId !== undefined) {
+    await assertProjectAccess(projectId, viewer);
+  }
+  if (opts.projectIds === undefined) {
+    return projectId !== undefined ? [projectId] : null;
+  }
+  if (opts.projectIds.length > MAX_SCOPE_PROJECT_IDS) {
+    throw Object.assign(new Error('Некорректный список проектов'), { status: 400 });
+  }
+  const rawIds = [...new Set(
+    opts.projectIds
+      .filter((id) => Number.isFinite(id))
+      .map((id) => Math.trunc(id))
+      .filter((id) => Number.isSafeInteger(id) && id > 0),
+  )];
+  if (projectId !== undefined) {
+    return rawIds.includes(projectId) ? [projectId] : [];
+  }
+  if (rawIds.length === 0) return [];
+  const visible = await visibleProjectsAmong(viewer, rawIds);
+  return rawIds.filter((id) => visible.has(id));
 }
 
 function normalizeDbDate(raw: Date | string | null | undefined): string | null {
@@ -76,19 +123,24 @@ function normalizeDbDate(raw: Date | string | null | undefined): string | null {
  * Сводка загрузки, недельной ёмкости и прогноза Монте-Карло по всем сотрудникам и ИИ-агентам.
  */
 export async function getWorkloadForecast(
-  opts: { projectId?: number; boardId?: number; seed?: number; now?: Date; report?: ReportFilter } = {},
+  opts: {
+    projectId?: number;
+    projectIds?: readonly number[];
+    boardId?: number;
+    seed?: number;
+    now?: Date;
+    report?: ReportFilter;
+  } = {},
   viewer: Viewer,
 ): Promise<WorkloadForecastResponse> {
   assertStaffViewer(viewer);
   const now = opts.now ?? new Date();
-  const projectId = opts.projectId && opts.projectId > 0 ? Math.trunc(opts.projectId) : undefined;
+  const scopedProjectIds = await resolveProjectScope(opts, viewer);
   const boardId = opts.boardId && opts.boardId > 0 ? Math.trunc(opts.boardId) : undefined;
 
-  if (projectId !== undefined) await assertProjectAccess(projectId, viewer);
   if (boardId !== undefined) await assertBoardAccess(boardId, viewer);
 
   const acc = await accountId();
-  const visibility: ReadScope = await readScopeOf(viewer);
   const weekScale = buildWeekScale(FORECAST_HISTORY_WEEKS, now);
   const fromWeekIso = weekScale[0]!;
   const canManageAll = canManageAllCapacities(viewer);
@@ -125,32 +177,7 @@ export async function getWorkloadForecast(
     [acc],
   );
 
-  // Открытые задачи по исполнителям (строго r.status_id IS NOT NULL, без удалённых и дублей).
-  const openParams: unknown[] = [acc];
-  const openReadScope = recordReadScopeSql(viewer, openParams, visibility);
-  let openFilter = '';
-  if (projectId !== undefined) {
-    openFilter += ` AND ${taskBelongsToProjectSql(openParams.push(projectId))}`;
-  }
-  if (boardId !== undefined) {
-    const bIdx = openParams.push(boardId);
-    openFilter += ` AND EXISTS (
-      SELECT 1 FROM record_locations rl
-        JOIN board_columns bc ON bc.id = rl.column_id
-       WHERE rl.record_id = r.id
-         AND rl.board_id = $${bIdx}
-         AND bc.stage NOT IN ('done', 'cancelled')
-    )`;
-  }
-
-  // Срез отчёта (GitLab #361): значения — из справочника, не из запроса. «Все» ничего не добавляет.
-  const sliceSql = opts.report ? reportSliceSql(opts.report) : '';
-  if (sliceSql) openFilter += ` ${sliceSql}`;
-
-  const estimateExpr = visibleDataSql(viewer.role, 'r.object_type_id', 'estimate', "r.data->>'estimate'");
-  const priorityExpr = visibleDataSql(viewer.role, 'r.object_type_id', 'priority', "r.data->>'priority'");
-
-  const openRes = await pool.query<{
+  interface OpenTaskRow {
     userId: number | string;
     id: number | string;
     seq: number | string | null;
@@ -162,54 +189,58 @@ export async function getWorkloadForecast(
     priorityRaw: string | null;
     dueAt: Date | string | null;
     projectId: number | string | null;
-  }>(
-    `SELECT ra.user_id AS "userId",
-            r.id,
-            r.seq,
-            r.title,
-            s.key AS "statusKey",
-            s.name AS "statusName",
-            (s.key = 'in_progress' OR EXISTS (
-              SELECT 1 FROM record_locations rl
-                JOIN boards b ON b.id = rl.board_id AND b.closed_at IS NULL AND b.archived_at IS NULL
-                JOIN board_columns bc ON bc.id = rl.column_id
-               WHERE rl.record_id = r.id AND bc.stage = 'active'
-            )) AS "inProgress",
-            ${estimateExpr} AS "estimateRaw",
-            ${priorityExpr} AS "priorityRaw",
-            r.due_at AS "dueAt",
-            r.project_id AS "projectId"
-       FROM records r
-       JOIN object_types ot ON ot.id = r.object_type_id
-       JOIN statuses s ON s.id = r.status_id
-       JOIN record_assignees ra ON ra.record_id = r.id AND ra.role = 'assignee'
-      WHERE r.account_id = $1
-        AND ot.key = 'task'
-        AND r.deleted_at IS NULL
-        AND r.status_id IS NOT NULL
-        AND s.active = true
-        AND ${NOT_DUPLICATE_SQL}
-        ${openFilter}
-        ${openReadScope}
-      ORDER BY r.due_at ASC NULLS LAST, r.id DESC`,
-    openParams,
-  );
-
-  // Закрытые задачи по исполнителям: дата первой закрытой задачи + корзины за 12 недель.
-  const closedParams: unknown[] = [acc, fromWeekIso];
-  const closedReadScope = recordReadScopeSql(viewer, closedParams, visibility);
-  let closedFilter = '';
-  if (projectId !== undefined) {
-    closedFilter += ` AND ${taskBelongsToProjectSql(closedParams.push(projectId))}`;
   }
-  // Темп — это закрытая работа: встречи и звонки в него не входят, как и в скорость отчёта.
-  closedFilter += ` AND NOT ${isMeetingSql()}`;
-  if (sliceSql) closedFilter += ` ${sliceSql}`;
 
-  const [closedSpanRes, closedWeeklyRes] = await Promise.all([
-    pool.query<{ userId: number | string; firstClosedAt: Date | string | null }>(
+  let openRows: OpenTaskRow[] = [];
+  let closedSpanRows: Array<{ userId: number | string; firstClosedAt: Date | string | null }> = [];
+  let closedWeeklyRows: Array<{ userId: number | string; weekIso: string; closedCount: number | string }> = [];
+
+  // Пустая область проектов (пустой продукт или нет видимых проектов) — задач в выборке нет.
+  if (scopedProjectIds === null || scopedProjectIds.length > 0) {
+    const visibility: ReadScope = await readScopeOf(viewer);
+
+    // Открытые задачи по исполнителям (строго r.status_id IS NOT NULL, без удалённых и дублей).
+    const openParams: unknown[] = [acc];
+    const openReadScope = recordReadScopeSql(viewer, openParams, visibility);
+    let openFilter = '';
+    if (scopedProjectIds !== null) {
+      openFilter += ` AND ${taskBelongsToProjectsSql(scopedProjectIds, openParams)}`;
+    }
+    if (boardId !== undefined) {
+      const bIdx = openParams.push(boardId);
+      openFilter += ` AND EXISTS (
+        SELECT 1 FROM record_locations rl
+          JOIN board_columns bc ON bc.id = rl.column_id
+         WHERE rl.record_id = r.id
+           AND rl.board_id = $${bIdx}
+           AND bc.stage NOT IN ('done', 'cancelled')
+      )`;
+    }
+
+    // Срез отчёта (GitLab #361): значения — из справочника, не из запроса. «Все» ничего не добавляет.
+    const sliceSql = opts.report ? reportSliceSql(opts.report) : '';
+    if (sliceSql) openFilter += ` ${sliceSql}`;
+
+    const estimateExpr = visibleDataSql(viewer.role, 'r.object_type_id', 'estimate', "r.data->>'estimate'");
+    const priorityExpr = visibleDataSql(viewer.role, 'r.object_type_id', 'priority', "r.data->>'priority'");
+
+    const openRes = await pool.query<OpenTaskRow>(
       `SELECT ra.user_id AS "userId",
-              MIN(r.status_since) AS "firstClosedAt"
+              r.id,
+              r.seq,
+              r.title,
+              s.key AS "statusKey",
+              s.name AS "statusName",
+              (s.key = 'in_progress' OR EXISTS (
+                SELECT 1 FROM record_locations rl
+                  JOIN boards b ON b.id = rl.board_id AND b.closed_at IS NULL AND b.archived_at IS NULL
+                  JOIN board_columns bc ON bc.id = rl.column_id
+                 WHERE rl.record_id = r.id AND bc.stage = 'active'
+              )) AS "inProgress",
+              ${estimateExpr} AS "estimateRaw",
+              ${priorityExpr} AS "priorityRaw",
+              r.due_at AS "dueAt",
+              ${EFFECTIVE_TASK_PROJECT_SQL} AS "projectId"
          FROM records r
          JOIN object_types ot ON ot.id = r.object_type_id
          JOIN statuses s ON s.id = r.status_id
@@ -218,37 +249,72 @@ export async function getWorkloadForecast(
           AND ot.key = 'task'
           AND r.deleted_at IS NULL
           AND r.status_id IS NOT NULL
-          AND s.active = false
-          AND s.key <> 'cancelled'
+          AND s.active = true
           AND ${NOT_DUPLICATE_SQL}
-          ${closedFilter}
-          ${closedReadScope}
-          AND ($2::text IS NOT NULL)
-        GROUP BY ra.user_id`,
-      closedParams,
-    ),
-    pool.query<{ userId: number | string; weekIso: string; closedCount: number | string }>(
-      `SELECT ra.user_id AS "userId",
-              to_char(date_trunc('week', r.status_since AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS "weekIso",
-              COUNT(DISTINCT r.id)::int AS "closedCount"
-         FROM records r
-         JOIN object_types ot ON ot.id = r.object_type_id
-         JOIN statuses s ON s.id = r.status_id
-         JOIN record_assignees ra ON ra.record_id = r.id AND ra.role = 'assignee'
-        WHERE r.account_id = $1
-          AND ot.key = 'task'
-          AND r.deleted_at IS NULL
-          AND r.status_id IS NOT NULL
-          AND s.active = false
-          AND s.key <> 'cancelled'
-          AND ${NOT_DUPLICATE_SQL}
-          AND r.status_since >= ($2::date)::timestamptz
-          ${closedFilter}
-          ${closedReadScope}
-        GROUP BY ra.user_id, 2`,
-      closedParams,
-    ),
-  ]);
+          ${openFilter}
+          ${openReadScope}
+        ORDER BY r.due_at ASC NULLS LAST, r.id DESC`,
+      openParams,
+    );
+    openRows = openRes.rows;
+
+    // Закрытые задачи по исполнителям: дата первой закрытой задачи + корзины за 12 недель.
+    const closedParams: unknown[] = [acc, fromWeekIso];
+    const closedReadScope = recordReadScopeSql(viewer, closedParams, visibility);
+    let closedFilter = '';
+    if (scopedProjectIds !== null) {
+      closedFilter += ` AND ${taskBelongsToProjectsSql(scopedProjectIds, closedParams)}`;
+    }
+    // Темп — это закрытая работа: встречи и звонки в него не входят, как и в скорость отчёта.
+    closedFilter += ` AND NOT ${isMeetingSql()}`;
+    if (sliceSql) closedFilter += ` ${sliceSql}`;
+
+    const [closedSpanRes, closedWeeklyRes] = await Promise.all([
+      pool.query<{ userId: number | string; firstClosedAt: Date | string | null }>(
+        `SELECT ra.user_id AS "userId",
+                MIN(r.status_since) AS "firstClosedAt"
+           FROM records r
+           JOIN object_types ot ON ot.id = r.object_type_id
+           JOIN statuses s ON s.id = r.status_id
+           JOIN record_assignees ra ON ra.record_id = r.id AND ra.role = 'assignee'
+          WHERE r.account_id = $1
+            AND ot.key = 'task'
+            AND r.deleted_at IS NULL
+            AND r.status_id IS NOT NULL
+            AND s.active = false
+            AND s.key <> 'cancelled'
+            AND ${NOT_DUPLICATE_SQL}
+            ${closedFilter}
+            ${closedReadScope}
+            AND ($2::text IS NOT NULL)
+          GROUP BY ra.user_id`,
+        closedParams,
+      ),
+      pool.query<{ userId: number | string; weekIso: string; closedCount: number | string }>(
+        `SELECT ra.user_id AS "userId",
+                to_char(date_trunc('week', r.status_since AT TIME ZONE 'UTC'), 'YYYY-MM-DD') AS "weekIso",
+                COUNT(DISTINCT r.id)::int AS "closedCount"
+           FROM records r
+           JOIN object_types ot ON ot.id = r.object_type_id
+           JOIN statuses s ON s.id = r.status_id
+           JOIN record_assignees ra ON ra.record_id = r.id AND ra.role = 'assignee'
+          WHERE r.account_id = $1
+            AND ot.key = 'task'
+            AND r.deleted_at IS NULL
+            AND r.status_id IS NOT NULL
+            AND s.active = false
+            AND s.key <> 'cancelled'
+            AND ${NOT_DUPLICATE_SQL}
+            AND r.status_since >= ($2::date)::timestamptz
+            ${closedFilter}
+            ${closedReadScope}
+          GROUP BY ra.user_id, 2`,
+        closedParams,
+      ),
+    ]);
+    closedSpanRows = closedSpanRes.rows;
+    closedWeeklyRows = closedWeeklyRes.rows;
+  }
 
   const openByUser = new Map<number, {
     tasks: WorkloadOpenTask[];
@@ -258,8 +324,17 @@ export async function getWorkloadForecast(
     unestimatedCount: number;
   }>();
 
-  const openKey = taskKeyFormatter(await projectKeysOfRecords(openRes.rows.map((row) => Number(row.id))));
-  for (const row of openRes.rows) {
+  const openProjectIds = [...new Set(
+    openRows
+      .map((row) => (row.projectId == null ? null : Number(row.projectId)))
+      .filter((id): id is number => id !== null),
+  )];
+  const [openKeyMap, visibleOpenProjects] = await Promise.all([
+    openRows.length > 0 ? projectKeysOfRecords(openRows.map((row) => Number(row.id))) : Promise.resolve(new Map<number, string>()),
+    openProjectIds.length > 0 ? visibleProjectsAmong(viewer, openProjectIds) : Promise.resolve(new Set<number>()),
+  ]);
+  const openKey = taskKeyFormatter(openKeyMap);
+  for (const row of openRows) {
     const uid = Number(row.userId);
     const cur = openByUser.get(uid) ?? {
       tasks: [],
@@ -280,6 +355,7 @@ export async function getWorkloadForecast(
 
     if (cur.tasks.length < MAX_OPEN_TASKS_PREVIEW) {
       const recId = Number(row.id);
+      const rawProjectId = row.projectId == null ? null : Number(row.projectId);
       cur.tasks.push({
         id: recId,
         key: openKey(recId),
@@ -291,17 +367,17 @@ export async function getWorkloadForecast(
         priority,
         estimate,
         dueAt: row.dueAt ? new Date(row.dueAt).toISOString() : null,
-        projectId: row.projectId == null ? null : Number(row.projectId),
+        projectId: rawProjectId != null && visibleOpenProjects.has(rawProjectId) ? rawProjectId : null,
       });
     }
     openByUser.set(uid, cur);
   }
 
   const firstClosedByUser = new Map<number, Date | string | null>();
-  for (const row of closedSpanRes.rows) firstClosedByUser.set(Number(row.userId), row.firstClosedAt);
+  for (const row of closedSpanRows) firstClosedByUser.set(Number(row.userId), row.firstClosedAt);
 
   const weeklyMapByUser = new Map<number, Map<string, number>>();
-  for (const row of closedWeeklyRes.rows) {
+  for (const row of closedWeeklyRows) {
     const uid = Number(row.userId);
     const byWeek = weeklyMapByUser.get(uid) ?? new Map<string, number>();
     byWeek.set(row.weekIso, Number(row.closedCount ?? 0));
@@ -407,6 +483,7 @@ export async function getReleaseForecast(
     boardId?: number;
     release?: string;
     projectId?: number;
+    projectIds?: readonly number[];
     targetDate?: string;
     seed?: number;
     now?: Date;
@@ -417,17 +494,51 @@ export async function getReleaseForecast(
 ): Promise<ReleaseForecastResponse> {
   assertStaffViewer(viewer);
   const now = opts.now ?? new Date();
+  const scopedProjectIds = await resolveProjectScope(opts, viewer);
+  const weekScale = buildWeekScale(FORECAST_HISTORY_WEEKS, now);
+
+  let resolvedBoardId: number | null = opts.boardId && opts.boardId > 0 ? Math.trunc(opts.boardId) : null;
+  let resolvedReleaseName: string | null = opts.release?.trim() ? opts.release.trim() : null;
+
+  // Пустая область проектов (пустой продукт или нет видимых проектов):
+  // явный boardId отклоняем как 404, иначе возвращаем пустой прогноз без обхода БД.
+  if (scopedProjectIds !== null && scopedProjectIds.length === 0) {
+    if (resolvedBoardId != null) {
+      throw Object.assign(new Error('Доска релиза не найдена'), { status: 404 });
+    }
+    return {
+      boardId: null,
+      releaseName: resolvedReleaseName,
+      projectId: null,
+      targetDate: opts.targetDate?.trim() || null,
+      slice: opts.report?.slice ?? 'all',
+      discipline: opts.report?.discipline ?? null,
+      remainingTasks: 0,
+      hasEnoughHistory: false,
+      historyWeeks: 0,
+      teamWeeklyThroughput: 0,
+      teamWeeklySeries: weekScale.map(() => 0),
+      p50Weeks: null,
+      p85Weeks: null,
+      p50Date: null,
+      p85Date: null,
+      chanceByTargetPct: null,
+      histogram: [],
+      availableReleases: [],
+    };
+  }
+
   const acc = await accountId();
   const visibility: ReadScope = await readScopeOf(viewer);
-  const requestedProjectId = opts.projectId && opts.projectId > 0 ? Math.trunc(opts.projectId) : undefined;
-  if (requestedProjectId !== undefined) await assertProjectAccess(requestedProjectId, viewer);
 
   const listParams: unknown[] = [acc];
   const boardHiddenSql = notHiddenSql('b.project_id', visibility.hiddenIds ?? [], listParams);
   const cardReadScope = recordReadScopeSql(viewer, listParams, visibility);
-  const projectListFilter = requestedProjectId !== undefined
-    ? `AND b.project_id = $${listParams.push(requestedProjectId)}`
-    : '';
+  const projectListFilter = scopedProjectIds === null
+    ? ''
+    : scopedProjectIds.length === 1
+      ? `AND b.project_id = $${listParams.push(scopedProjectIds[0]!)}`
+      : `AND b.project_id = ANY($${listParams.push([...scopedProjectIds])}::bigint[])`;
 
   const boardsRes = await pool.query<{
     boardId: number | string;
@@ -482,9 +593,8 @@ export async function getReleaseForecast(
     openCount: Number(row.openCount ?? 0),
   }));
 
-  let resolvedBoardId: number | null = opts.boardId && opts.boardId > 0 ? Math.trunc(opts.boardId) : null;
-  let resolvedReleaseName: string | null = opts.release?.trim() ? opts.release.trim() : null;
-  let resolvedProjectId: number | null = requestedProjectId ?? null;
+  let resolvedProjectId: number | null = scopedProjectIds?.length === 1 ? scopedProjectIds[0]! : null;
+  let effectiveProjectIds: number[] | null = scopedProjectIds;
   let boardEndsOn: string | null = null;
 
   if (resolvedBoardId != null) {
@@ -498,11 +608,18 @@ export async function getReleaseForecast(
          FROM boards WHERE id = $1 AND account_id = $2 AND archived_at IS NULL`,
       [resolvedBoardId, acc],
     )).rows[0];
-    if (!boardRow || (requestedProjectId != null && Number(boardRow.projectId) !== requestedProjectId)) {
+    const boardProjectId = boardRow?.projectId == null ? null : Number(boardRow.projectId);
+    if (
+      !boardRow
+      || (scopedProjectIds !== null && (boardProjectId == null || !scopedProjectIds.includes(boardProjectId)))
+    ) {
       throw Object.assign(new Error('Доска релиза не найдена'), { status: 404 });
     }
     resolvedReleaseName = resolvedReleaseName ?? boardRow.name;
-    if (resolvedProjectId == null && boardRow.projectId != null) resolvedProjectId = Number(boardRow.projectId);
+    if (boardProjectId != null) {
+      resolvedProjectId = boardProjectId;
+      effectiveProjectIds = [boardProjectId];
+    }
     boardEndsOn = normalizeDbDate(boardRow.endsOn);
   } else if (resolvedReleaseName) {
     const matched = availableReleases.find(
@@ -511,13 +628,17 @@ export async function getReleaseForecast(
     if (matched) {
       resolvedBoardId = matched.boardId;
       boardEndsOn = matched.endsOn;
-      if (resolvedProjectId == null && matched.projectId != null) resolvedProjectId = matched.projectId;
+      if (matched.projectId != null) {
+        resolvedProjectId = matched.projectId;
+        effectiveProjectIds = [matched.projectId];
+      }
     }
-  } else if (resolvedProjectId == null && availableReleases.length > 0) {
+  } else if (scopedProjectIds === null && availableReleases.length > 0) {
     const first = availableReleases[0]!;
     resolvedBoardId = first.boardId;
     resolvedReleaseName = first.name;
     resolvedProjectId = first.projectId;
+    if (first.projectId != null) effectiveProjectIds = [first.projectId];
     boardEndsOn = first.endsOn;
   }
 
@@ -529,12 +650,12 @@ export async function getReleaseForecast(
   const releaseSliceSql = opts.report ? reportSliceSql(opts.report) : '';
 
   let remainingTasks = 0;
-  if (resolvedBoardId != null || resolvedReleaseName != null || resolvedProjectId != null) {
+  if (resolvedBoardId != null || resolvedReleaseName != null || (effectiveProjectIds !== null && effectiveProjectIds.length > 0)) {
     const remParams: unknown[] = [acc];
     const remReadScope = recordReadScopeSql(viewer, remParams, visibility);
     const clauses: string[] = [];
 
-    if (resolvedBoardId != null && resolvedReleaseName != null && resolvedProjectId != null) {
+    if (resolvedBoardId != null && resolvedReleaseName != null && effectiveProjectIds !== null && effectiveProjectIds.length > 0) {
       const bIdx = remParams.push(resolvedBoardId);
       const rIdx = remParams.push(resolvedReleaseName);
       clauses.push(`(
@@ -563,8 +684,8 @@ export async function getReleaseForecast(
       );
     }
 
-    if (resolvedProjectId != null) {
-      clauses.push(taskBelongsToProjectSql(remParams.push(resolvedProjectId)));
+    if (effectiveProjectIds !== null) {
+      clauses.push(taskBelongsToProjectsSql(effectiveProjectIds, remParams));
     }
 
     const whereTarget = `${clauses.length > 0 ? `AND ${clauses.join(' AND ')}` : ''} ${releaseSliceSql}`;
@@ -594,12 +715,11 @@ export async function getReleaseForecast(
     remainingTasks = Number(remRow?.n ?? 0);
   }
 
-  const weekScale = buildWeekScale(FORECAST_HISTORY_WEEKS, now);
   const fromWeekIso = weekScale[0]!;
   const histParams: unknown[] = [acc, fromWeekIso];
   const histReadScope = recordReadScopeSql(viewer, histParams, visibility);
-  const histProjectClause = `${resolvedProjectId != null
-    ? `AND ${taskBelongsToProjectSql(histParams.push(resolvedProjectId))}`
+  const histProjectClause = `${effectiveProjectIds !== null
+    ? `AND ${taskBelongsToProjectsSql(effectiveProjectIds, histParams)}`
     : ''} ${releaseSliceSql}`;
 
   const humanTaskClause = `(
@@ -710,6 +830,7 @@ export async function simulateWhatIf(
     targetUserId?: number;
     boardId?: number;
     projectId?: number;
+    projectIds?: readonly number[];
     seed?: number;
     now?: Date;
     /** Срез отчёта: сценарий считается по той же загрузке, что видна на экране. */
@@ -722,7 +843,14 @@ export async function simulateWhatIf(
   const targetUserId = opts.targetUserId && opts.targetUserId > 0 ? Math.trunc(opts.targetUserId) : null;
 
   const workload = await getWorkloadForecast(
-    { projectId: opts.projectId, boardId: opts.boardId, seed: opts.seed, now, ...(opts.report ? { report: opts.report } : {}) },
+    {
+      projectId: opts.projectId,
+      projectIds: opts.projectIds,
+      boardId: opts.boardId,
+      seed: opts.seed,
+      now,
+      ...(opts.report ? { report: opts.report } : {}),
+    },
     viewer,
   );
 
@@ -760,10 +888,12 @@ export async function simulateWhatIf(
     };
   });
 
+  const humansById = new Map(workload.humans.map((h) => [h.userId, h]));
+
   const eligible = allImpacts
     .filter((imp) => {
-      const person = workload.humans.find((h) => h.userId === imp.userId);
-      return !imp.onVacation && (person?.capacity.effectiveWeeklyTasks ?? 0) > 0;
+      const person = humansById.get(imp.userId);
+      return !imp.onVacation && person != null && effectiveCapacityUnits(person.capacity) > 0;
     })
     .sort((a, b) => {
       if (a.currentLoadPct !== b.currentLoadPct) return a.currentLoadPct - b.currentLoadPct;

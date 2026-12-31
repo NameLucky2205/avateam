@@ -57,6 +57,8 @@ export async function mergeDuplicateIntakeRecord(
   const source = await assertCanTriageRecord(sourceRecordId, viewer);
   const target = await assertCanTriageRecord(targetRecordId, viewer);
   await assertMayHandleTicket(sourceRecordId, { userId: viewer.userId, role: viewer.role });
+  // Склейка копирует исполнителей и вложения в цель — проверяем право вести целевое обращение (#732).
+  await assertMayHandleTicket(targetRecordId, { userId: viewer.userId, role: viewer.role });
 
   // Связь 'duplicate' проверяет отсутствие циклов и цепочек дублей.
   await linkDuplicateRecord(sourceRecordId, targetRecordId);

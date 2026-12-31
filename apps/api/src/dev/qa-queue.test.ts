@@ -311,4 +311,65 @@ describe('GitLab #429: интеграция очереди QA, RBAC, unverifiedC
     expect((await readQaQueue(qaMember, { releaseId: rel.id })).items).toHaveLength(0);
     expect((await readReleaseCard(qaMember, relBoard.id))!.unverifiedCount).toBe(0);
   }), SLOW.timeout);
+
+  it('#740: при усечении очереди отдаёт честные total/truncated/summary/projects и фильтрует productId/projectIds на сервере с RBAC', () => run(async () => {
+    const productA = await makeProject(`Продукт A ${tag}`, [qaMember]);
+    const projA = await makeProject(`Проект A ${tag}`, [qaMember]);
+    const productB = await makeProject(`Продукт B ${tag}`, [qaMember]);
+    const projB = await makeProject(`Проект B ${tag}`, [qaMember]);
+    const secretB = await makeProject(`Скрытый B ${tag}`, []);
+    await saveProjectCode(productA, form({ isProductRoot: true }), owner);
+    await saveProjectCode(projA, form({ parentId: productA }), owner);
+    await saveProjectCode(productB, form({ isProductRoot: true }), owner);
+    await saveProjectCode(projB, form({ parentId: productB }), owner);
+    await saveProjectCode(secretB, form({ parentId: productB }), owner);
+
+    const tA1 = await makeTask('QA A1', projA, { statusKey: 'review' });
+    const tA2 = await makeTask('QA A2', projA, { statusKey: 'review' });
+    const tB1 = await makeTask('QA B1', projB, { statusKey: 'review' });
+    const tSecretB = await makeTask('QA Secret B', secretB, { statusKey: 'review' });
+
+    // A1 и A2 старее B1 → при limit=2 в items попадут только A1 и A2, а B1 окажется за порогом усечения.
+    await pool.query(`UPDATE records SET status_since = now() - interval '40 hours' WHERE id = $1`, [tA1]);
+    await pool.query(`UPDATE records SET status_since = now() - interval '30 hours' WHERE id = $1`, [tA2]);
+    await pool.query(`UPDATE records SET status_since = now() - interval '2 hours' WHERE id = $1`, [tB1]);
+    await pool.query(`UPDATE records SET status_since = now() - interval '1 hour' WHERE id = $1`, [tSecretB]);
+    await pool.query(
+      `INSERT INTO git_record_deliveries (account_id, record_id, repo_id, environment, stage, sha, deployed_at)
+       VALUES (1, $1, $2, 'staging', 'preprod', 'aaaa11112222', now() - interval '1 hour')`,
+      [tB1, repoId],
+    );
+
+    const truncated = await readQaQueue(qaMember, { projectIds: [projA, projB, secretB], limit: 2 });
+    expect(truncated.items.map((i) => i.id)).toEqual([tA1, tA2]);
+    expect(truncated.total).toBe(3);
+    expect(truncated.limit).toBe(2);
+    expect(truncated.truncated).toBe(true);
+    // Сводка и список проектов построены по всей выборке (включая усечённую B1 на staging), но без secretB!
+    expect(truncated.summary).toEqual({
+      total: 3,
+      overdue: 2,
+      byEnv: { prod: 0, staging: 1, test: 0, none: 2 },
+    });
+    expect(truncated.projects.map((p) => p.id).sort((a, b) => a - b)).toEqual([projA, projB].sort((a, b) => a - b));
+    expect(JSON.stringify(truncated)).not.toContain('Скрытый B');
+
+    // Серверная фильтрация по productId находит B1 (и не сливает secretB для qaMember).
+    const onlyB = await readQaQueue(qaMember, { productId: productB, limit: 2 });
+    expect(onlyB.items.map((i) => i.id)).toEqual([tB1]);
+    expect(onlyB.total).toBe(1);
+    expect(onlyB.truncated).toBe(false);
+    expect(onlyB.summary).toEqual({
+      total: 1,
+      overdue: 0,
+      byEnv: { prod: 0, staging: 1, test: 0, none: 0 },
+    });
+    expect(onlyB.projects.map((p) => p.id)).toEqual([projB]);
+
+    // Только скрытый проект в projectIds → пустая очередь без утечки.
+    const hiddenOnly = await readQaQueue(qaMember, { projectIds: [secretB], limit: 2 });
+    expect(hiddenOnly.items).toEqual([]);
+    expect(hiddenOnly.total).toBe(0);
+    expect(hiddenOnly.truncated).toBe(false);
+  }), SLOW.timeout);
 });

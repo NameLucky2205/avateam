@@ -3,11 +3,14 @@
 // видимость родителя, а у родителя в ленте появлялось «добавил подзадачу».
 // Подзадача, перенос под родителя, описание и связь — правка чужой записи:
 // их вправе делать те же, кто вправе менять запись (record-rights.ts).
+import type { Server } from 'node:http';
+import express, { type ErrorRequestHandler } from 'express';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { pool } from '../src/db.js';
+import { pool, runWithAccount } from '../src/db.js';
 import { accountId } from '../src/metamodel.js';
 import { addAssignee, createRecord, updateRecord } from '../src/records.js';
 import { addLink, deleteLink } from '../src/links.js';
+import { recordsRouter } from '../src/routes/records-routes.js';
 import { TEST_DUE_AT, testActorId } from './task-fixture.js';
 
 const SLOW = { timeout: 60000 };
@@ -143,5 +146,93 @@ describe('связь с чужой записью (GitLab #129)', () => {
     // Наблюдатель цели снять чужую связь тоже не может.
     await addAssignee(workers, watcher, 'participant', worker);
     await expect(deleteLink(link!.id, viewerOf(watcher))).rejects.toMatchObject({ status: 403 });
+  });
+});
+
+describe('POST /api/records/batch — проверка прав родителя (#774)', () => {
+  let server: Server;
+  let base = '';
+  let authUserId = 0;
+
+  beforeAll(async () => {
+    const app = express();
+    app.use(express.json());
+    app.use((req, _res, next) => {
+      req.auth = {
+        sessionId: 1,
+        accountId: acc,
+        userId: authUserId,
+        login: `${MARK}-batch`,
+        name: 'Batch Tester',
+        role: 'member',
+        isStaff: true,
+        permissionRoleId: null,
+        permissionRoleKey: null,
+        permissionRoleName: null,
+      };
+      runWithAccount(acc, () => next());
+    });
+    app.use('/api', recordsRouter);
+    const errors: ErrorRequestHandler = (err, _req, res, _next) => {
+      res.status(err.status ?? 500).json({ error: err.message });
+    };
+    app.use(errors);
+    await new Promise<void>((resolve) => {
+      server = app.listen(0, '127.0.0.1', resolve);
+    });
+    const addr = server.address();
+    if (!addr || typeof addr === 'string') throw new Error('no port');
+    base = `http://127.0.0.1:${addr.port}`;
+  }, 60_000);
+
+  afterAll(async () => {
+    if (!server) return;
+    await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+
+  it('наблюдатель родительской задачи не создаёт подзадачу через batch, а соседняя самостоятельная задача создаётся', SLOW, async () => {
+    authUserId = watcher;
+    const beforeChildren = await childrenOf(parent);
+    const res = await fetch(`${base}/api/records/batch`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        create: [
+          { objectTypeKey: 'task', title: `${MARK} batch sub`, parentId: parent, assigneeIds: [watcher], dueAt: TEST_DUE_AT },
+          { objectTypeKey: 'task', title: `${MARK} batch own`, assigneeIds: [watcher], dueAt: TEST_DUE_AT },
+        ],
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as { total: number; ok: number; failed: number; results: Array<{ op: string; ok: boolean; id?: number; error?: string }> };
+    expect(body).toMatchObject({ total: 2, ok: 1, failed: 1 });
+    expect(body.results[0]).toMatchObject({ op: 'create', ok: false, error: expect.stringContaining('наблюдатель') });
+    expect(body.results[1]).toMatchObject({ op: 'create', ok: true, id: expect.any(Number) });
+    if (body.results[1]?.id) records.push(body.results[1].id);
+    expect(await childrenOf(parent)).toBe(beforeChildren);
+  });
+
+  it('чужое обращение защищено от привязки подзадачи через batch', SLOW, async () => {
+    const ticket = await createRecord({
+      objectTypeKey: 'ticket', title: `${MARK} чужое обращение`, data: {}, assigneeIds: [worker],
+    }, boss);
+    const ticketId = Number(ticket.id);
+    records.push(ticketId);
+
+    authUserId = watcher;
+    const res = await fetch(`${base}/api/records/batch`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        create: [
+          { objectTypeKey: 'task', title: `${MARK} sub on foreign ticket`, parentId: ticketId, assigneeIds: [watcher], dueAt: TEST_DUE_AT },
+        ],
+      }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json() as { total: number; ok: number; failed: number; results: Array<{ op: string; ok: boolean; error?: string }> };
+    expect(body).toMatchObject({ total: 1, ok: 0, failed: 1 });
+    expect(body.results[0]).toMatchObject({ op: 'create', ok: false });
+    expect(await childrenOf(ticketId)).toBe(0);
   });
 });

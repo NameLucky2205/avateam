@@ -6,6 +6,7 @@ import { confirmAction } from '@/lib/action-help';
 // Тут всё, что умеет приём: куда попадёт письмо, от кого его принимать, класть
 // ли тело комментарием и отвечать ли отправителю.
 import { computed, onMounted, reactive, ref } from 'vue';
+import { currentUser } from '@/auth';
 import { req } from '../../http';
 import { api, type SearchHit } from '../../api';
 import { Banner } from '@/components/ui/banner';
@@ -43,6 +44,13 @@ const bindings = ref<EmailBinding[]>([]);
 const loading = ref(false);
 const error = ref('');
 const pendingId = ref<number | null>(null);
+
+/** Управлять привязками могут только owner/admin без дополнительной роли (как onlyAdmins в API). */
+const canManage = computed<boolean>(() => {
+  const user = currentUser.value;
+  if (!user) return false;
+  return user.role === 'owner' || (user.role === 'admin' && user.permissionRoleId == null);
+});
 
 async function load(): Promise<void> {
   loading.value = true;
@@ -85,6 +93,7 @@ const saving = ref(false);
 const isEdit = computed<boolean>(() => form.id != null);
 
 function openCreate(): void {
+  if (!canManage.value) return;
   Object.assign(form, emptyForm());
   hits.value = [];
   query.value = '';
@@ -92,6 +101,7 @@ function openCreate(): void {
 }
 
 function openEdit(b: EmailBinding): void {
+  if (!canManage.value) return;
   Object.assign(form, {
     id: b.id,
     address: b.address,
@@ -200,6 +210,7 @@ async function save(): Promise<void> {
 }
 
 async function toggleActive(b: EmailBinding): Promise<void> {
+  if (!canManage.value) return;
   pendingId.value = b.id;
   try {
     await req<EmailBinding>(`/api/email-bindings/${b.id}`, {
@@ -214,6 +225,7 @@ async function toggleActive(b: EmailBinding): Promise<void> {
 }
 
 async function remove(b: EmailBinding): Promise<void> {
+  if (!canManage.value) return;
   if (!(await confirmAction(t('Удалить привязку «{v0}»? Письма на этот адрес перестанут попадать в запись.', { v0: b.address }), {'effect': t('Новые письма на этот адрес перестанут попадать в запись.'), 'scope': t('Выбранная привязка; ранее полученные письма останутся.'), 'undo': t('Привязку можно настроить заново.')}))) return;
   pendingId.value = b.id;
   try {
@@ -231,7 +243,7 @@ async function remove(b: EmailBinding): Promise<void> {
   <div class="max-w-3xl space-y-4">
     <header class="flex items-center gap-2">
       <p class="min-w-0 flex-1 text-xs text-muted-foreground"> {{ t('Письмо на такой адрес попадает в ленту привязанной записи.') }} </p>
-      <Button type="button" variant="default" size="default" @click="openCreate">
+      <Button v-if="canManage" type="button" variant="default" size="default" @click="openCreate">
         <Plus class="size-4" /> {{ t('Привязать адрес') }} </Button>
     </header>
 
@@ -273,7 +285,7 @@ async function remove(b: EmailBinding): Promise<void> {
               <Reply class="size-3" /> {{ t('авто-ответ') }} </span>
           </div>
         </div>
-        <ButtonGroup :attached="false" class="shrink-0 gap-0.5" :aria-label="t('Действия с привязкой {v0}', { v0: b.address })">
+        <ButtonGroup v-if="canManage" :attached="false" class="shrink-0 gap-0.5" :aria-label="t('Действия с привязкой {v0}', { v0: b.address })">
           <Button
             type="button"
             variant="ghost"
@@ -316,7 +328,7 @@ async function remove(b: EmailBinding): Promise<void> {
     </ul>
 
     <!-- ===== Диалог привязки ===== -->
-    <Dialog v-model:open="dialogOpen">
+    <Dialog v-if="canManage" v-model:open="dialogOpen">
       <DialogContent class="sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{{ isEdit ? t('Настроить привязку') : t('Привязать адрес') }}</DialogTitle>

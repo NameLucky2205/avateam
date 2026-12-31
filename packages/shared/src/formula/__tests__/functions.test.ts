@@ -85,10 +85,32 @@ describe('функции — строковые и датовые', () => {
     expect(today as string).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
-  it('NOW возвращает ISO datetime', () => {
+  it('TODAY учитывает часовой пояс контекста (#728)', () => {
+    // 2026-12-26 16:00 UTC = 2026-12-27 01:00 в Asia/Yakutsk (UTC+9).
+    const yakutskMorning = new Date('2026-12-26T16:00:00.000Z');
+    expect(evaluateFormula('TODAY()', {}, { timeZone: 'Asia/Yakutsk', now: yakutskMorning })).toBe('2026-12-27');
+    expect(evaluateFormula('TODAY()', {}, { timeZone: 'UTC', now: yakutskMorning })).toBe('2026-12-26');
+    expect(evaluateFormula('DAYS_BETWEEN(due, TODAY())', { due: '2026-12-26' }, { timeZone: 'Asia/Yakutsk', now: yakutskMorning })).toBe(1);
+    expect(evaluateFormula('ADD_DAYS(TODAY(), 3)', {}, { timeZone: 'Asia/Yakutsk', now: yakutskMorning })).toBe('2026-12-30');
+
+    // Ровно полночь 00:00:00 в Asia/Yakutsk (en-US Intl может отдавать hour=24).
+    const yakutskMidnight = new Date('2026-12-26T15:00:00.000Z');
+    expect(evaluateFormula('TODAY()', {}, { timeZone: 'Asia/Yakutsk', now: yakutskMidnight })).toBe('2026-12-27');
+
+    // Западный пояс: 2026-12-27 02:00 UTC = 2026-12-26 18:00 в America/Los_Angeles (UTC-8).
+    const laEvening = new Date('2026-12-27T02:00:00.000Z');
+    expect(evaluateFormula('TODAY()', {}, { timeZone: 'America/Los_Angeles', now: laEvening })).toBe('2026-12-26');
+
+    // Некорректный пояс безопасно откатывается на UTC.
+    expect(evaluateFormula('TODAY()', {}, { timeZone: 'Invalid/Zone', now: yakutskMorning })).toBe('2026-12-26');
+  });
+
+  it('NOW возвращает ISO datetime и уважает options.now', () => {
     const now = evaluateFormula('NOW()', {});
     expect(typeof now).toBe('string');
     expect(now as string).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}/);
+    const fixed = new Date('2026-12-26T16:00:00.000Z');
+    expect(evaluateFormula('NOW()', {}, { now: fixed })).toBe('2026-12-26T16:00:00.000Z');
   });
 
   it('неизвестная функция → null (не бросает)', () => {

@@ -54,11 +54,11 @@ const place = (t: ReportTask): string => [t.projectName, t.boardName].filter(Boo
           <SheetTitle class="text-base font-semibold">{{ pick?.title }}</SheetTitle>
           <p class="text-xs text-muted-foreground">{{ shown < total ? tr('Показаны {v0} из {v1}: сначала самые давние', { v0: shown, v1: total }) : tasksText(total) }}</p>
         </div>
-        <DevExportMenu v-if="tasks?.length" endpoint="/api/dev/export/tasks" :cards="tasks" fallback-name="Задачи отчёта" />
+        <DevExportMenu v-if="tasks?.length" endpoint="/api/dev/export/tasks" :cards="tasks" :fallback-name="tr('Задачи отчёта')" />
       </header>
       <div class="min-h-0 flex-1 overflow-y-auto" data-test="report-tasks">
         <p v-if="error" role="alert" class="m-4 rounded-md bg-status-danger-bg px-3 py-2 text-sm text-status-danger-fg">
-          {{ error }} <Button type="button" variant="link" size="xs" class="inline h-auto border-0 p-0 align-baseline text-sm font-medium text-status-danger-fg underline" @click="load">{{ tr('Повторить') }}</Button>
+          {{ error }} <Button type="button" variant="link" size="xs" class="inline-flex h-auto min-h-6 items-center border-0 p-0 align-baseline text-sm font-medium text-status-danger-fg underline" @click="load">{{ tr('Повторить') }}</Button>
         </p>
         <p v-else-if="!tasks" class="flex items-center gap-2 p-4 text-sm text-muted-foreground"><Loader2 class="size-4 animate-spin" /> {{ tr('Загружаю задачи…') }}</p>
         <p v-else-if="!tasks.length" class="p-4 text-sm text-muted-foreground">{{ tr('Этих задач больше нет, или доступ к ним закрыли.') }}</p>
@@ -85,7 +85,7 @@ const place = (t: ReportTask): string => [t.projectName, t.boardName].filter(Boo
                 <span v-if="t.assignees.length" class="flex -space-x-1">
                   <PersonAvatar
                     v-for="a in t.assignees.slice(0, 3)" :key="a.id" :name="a.name" :kind="a.kind === 'agent' ? 'agent' : 'person'"
-                    class="size-6 text-[10px] ring-2 ring-background" :title="a.name"
+                    class="size-6 text-xs ring-2 ring-background" :title="a.name"
                   />
                 </span>
               </span>

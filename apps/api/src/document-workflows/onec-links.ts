@@ -17,7 +17,7 @@ export { linkState } from './onec-contracts.js';
  */
 interface OnecContractRow {
   id: number; source_key: string; external_id: string; number: string; issued_at: string | null;
-  amount: string | null; record_id: number | null; counterparty_id: number | null; inn: string | null;
+  amount: string | null; record_id: number | null; live_record_id: number | null; counterparty_id: number | null; inn: string | null;
   manual_linked_at: string | null;
 }
 export interface ClientSide { counterpartyId: number | null; inn: string | null }
@@ -46,11 +46,14 @@ export function contractFromOnec(doc: { number: string; issued_at: string | null
 }
 
 async function contractDoc(id: number): Promise<OnecContractRow> {
-  const row = (await pool.query<OnecContractRow>(`SELECT id,source_key,external_id,number,to_char(issued_at,'YYYY-MM-DD') AS issued_at,
-      amount,record_id,counterparty_id,payload->>'counterpartyInn' AS inn,manual_linked_at
-    FROM document_workflow_external_documents WHERE id=$1 AND provider='onec' AND kind='contract'`, [id])).rows[0];
+  const row = (await pool.query<OnecContractRow>(`SELECT d.id,d.source_key,d.external_id,d.number,to_char(d.issued_at,'YYYY-MM-DD') AS issued_at,
+      d.amount,d.record_id,r.id AS live_record_id,d.counterparty_id,d.payload->>'counterpartyInn' AS inn,d.manual_linked_at
+    FROM document_workflow_external_documents d
+    LEFT JOIN records r ON r.id=d.record_id AND r.account_id=d.account_id AND r.deleted_at IS NULL
+    WHERE d.id=$1 AND d.provider='onec' AND d.kind='contract'`, [id])).rows[0];
   if (!row) workflowError('Договор 1С не найден', 404);
   return { ...row, record_id: row.record_id == null ? null : Number(row.record_id),
+    live_record_id: row.live_record_id == null ? null : Number(row.live_record_id),
     counterparty_id: row.counterparty_id == null ? null : Number(row.counterparty_id) };
 }
 
@@ -81,7 +84,7 @@ async function requireVisibleClient(doc: OnecContractRow, viewer: Viewer): Promi
     return;
   }
   if (seesUnmatchedOnec(viewer.role)) return;
-  if (doc.record_id != null && await getRecord(doc.record_id, viewer)) return;
+  if (doc.live_record_id != null && await getRecord(doc.live_record_id, viewer)) return;
   workflowError('Договор 1С не найден', 404);
 }
 
@@ -91,23 +94,29 @@ async function requireVisibleClient(doc: OnecContractRow, viewer: Viewer): Promi
  * увести в свою. Карточки больше нет (удалена) — хватает права правки договоров.
  */
 async function requireCurrentEdit(doc: OnecContractRow, viewer: Viewer): Promise<void> {
-  const current = doc.record_id;
-  const alive = current != null
-    && Boolean((await pool.query('SELECT 1 FROM records WHERE id=$1 AND deleted_at IS NULL', [current])).rowCount);
-  if (alive) await requireCase(current!, viewer, true);
+  if (doc.live_record_id != null) await requireCase(doc.live_record_id, viewer, true);
   else if (!(await can('contract', viewer.role, 'edit'))) workflowError('Редактирование договоров вам запрещено', 403);
 }
 
 /**
  * Решение человека и действующая привязка — одной записью; счета и оплаты
  * договора следуют за ней сразу. onlyUnbound — договор не должен успеть
- * привязаться, пока заводили карточку: иначе вернём false.
+ * привязаться к живой карточке, пока заводили новую (ссылка на удалённую в
+ * Корзину карточку заменяется атомарно): иначе вернём false.
  */
 async function setManualLink(doc: OnecContractRow, recordId: number | null, userId: number, onlyUnbound = false): Promise<boolean> {
+  const unboundFilter = onlyUnbound
+    ? ` AND (record_id IS NULL OR NOT EXISTS (
+        SELECT 1 FROM records r
+        WHERE r.id=document_workflow_external_documents.record_id
+          AND r.account_id=document_workflow_external_documents.account_id
+          AND r.deleted_at IS NULL
+      ))`
+    : '';
   return tx(async db => {
     const updated = await db.query(`UPDATE document_workflow_external_documents
       SET manual_record_id=$2,manual_linked_by=$3,manual_linked_at=now(),record_id=$2
-      WHERE id=$1${onlyUnbound ? ' AND record_id IS NULL' : ''} RETURNING account_id`, [doc.id, recordId, userId]);
+      WHERE id=$1${unboundFilter} RETURNING account_id`, [doc.id, recordId, userId]);
     const acc = Number(updated.rows[0]?.account_id);
     if (!acc) return false;
     await propagateContractLinks(db, acc, doc.source_key, [doc.external_id]);
@@ -170,7 +179,7 @@ export async function createContractFromOnec(docId: number, viewer: Viewer): Pro
   try {
     const doc = await contractDoc(docId);
     await requireVisibleClient(doc, viewer);
-    if (doc.record_id != null) workflowError(ALREADY_BOUND, 409);
+    if (doc.live_record_id != null) workflowError(ALREADY_BOUND, 409);
     const recordId = Number((await createRecord(contractFromOnec(doc, doc.counterparty_id, viewer.userId), viewer.userId)).id);
     // Пока заводили карточку, договор 1С привязали (другая вкладка, синхронизация) —
     // новая карточка лишняя: убираем её в Корзину, а не оставляем сиротой.

@@ -75,7 +75,8 @@ export async function sectionGate(req: Request, res: Response, next: NextFunctio
   const auth = req.auth;
   if (!auth) { next(); return; }
 
-  const section = sectionOfApiPath(req.path);
+  // Express маршрутизирует пути без учёта регистра — нормализуем путь до проверки раздела (#587).
+  const section = sectionOfApiPath(req.path.toLowerCase());
   if (!section) { next(); return; }
 
   try {

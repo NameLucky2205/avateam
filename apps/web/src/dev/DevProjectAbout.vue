@@ -31,6 +31,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'open-board', boardId: number): void;
   (e: 'open-project', projectId: number): void;
+  (e: 'open-release', boardId: number): void;
+  (e: 'open-version', productId: number | null): void;
   (e: 'manage', action: keyof ProjectActions): void;
   (e: 'saved'): void;
   (e: 'updated'): void;
@@ -159,10 +161,12 @@ const manageLinks = computed(() => [
             :project-name="detail.name"
             :project-scoped="true"
             @open-record="openWikiRecord"
+            @open-release="(bid) => emit('open-release', bid)"
+            @open-version="(pid) => emit('open-version', pid)"
           />
         </div>
-        <DevProjectUpdatesPanel v-else-if="tab === 'updates'" :project-id="detail.projectId" @updated="emit('updated')" />
-        <DevProjectHistoryPanel v-else-if="tab === 'history'" :project-id="detail.projectId" />
+        <DevProjectUpdatesPanel v-else-if="tab === 'updates'" :key="detail.projectId" :project-id="detail.projectId" @updated="emit('updated')" />
+        <DevProjectHistoryPanel v-else-if="tab === 'history'" :key="detail.projectId" :project-id="detail.projectId" />
         <DevProjectBoards v-else-if="tab === 'boards'" :key="detail.projectId" :project-id="detail.projectId" :boards="boards" @open-board="(id) => emit('open-board', id)" />
 
         <template v-else>

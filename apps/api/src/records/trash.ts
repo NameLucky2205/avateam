@@ -80,11 +80,12 @@ export async function restoreRecord(id: number, viewer: Viewer): Promise<void> {
 }
 
 async function restoreRecordInPermissionContext(id: number, viewer: Viewer): Promise<void> {
+  const acc = await accountId();
   const row = (await pool.query(
     `SELECT r.id, ot.key AS "otKey", r.team_id AS "teamId", r.author_id AS "authorId",
             r.project_id AS "projectId", r.deleted_at AS "deletedAt"
        FROM records r JOIN object_types ot ON ot.id = r.object_type_id
-      WHERE r.id=$1`, [id]
+      WHERE r.id=$1 AND r.account_id=$2`, [id, acc]
   )).rows[0] as
     | { id: number; otKey: string; teamId: number | null; authorId: number | null; projectId: number | null; deletedAt: string | null }
     | undefined;
@@ -93,15 +94,28 @@ async function restoreRecordInPermissionContext(id: number, viewer: Viewer): Pro
     throw Object.assign(new Error('Запись не найдена в Корзине'), { status: 404 });
   }
   if (!(await canView(row, viewer))) throw Object.assign(new Error('Запись не найдена в Корзине'), { status: 404 });
-  if (!(await can(row.otKey, viewer.role, 'delete'))) {
-    throw Object.assign(new Error('Недостаточно прав на восстановление записи'), { status: 403 });
-  }
-  const acc = await accountId();
+  // Права на восстановление совпадают с правами на удаление (#497):
+  // проверяем организатора встречи, deleteVerdict (наблюдатель, постановщик задачи,
+  // can_delete по типу) и исполнителя чужого обращения.
+  if (row.otKey === 'meeting') await assertMeetingCrmEditor(id, viewer.userId);
+  const facts = await recordActorFacts(id, viewer.userId);
+  if (!facts) throw Object.assign(new Error('Запись не найдена в Корзине'), { status: 404 });
+  throwUnless(deleteVerdict({ ...facts.actor, accountRole: viewer.role }, {
+    isTask: row.otKey === 'task',
+    canDeleteType: await can(row.otKey, viewer.role, 'delete'),
+    action: 'restore',
+  }));
+  if (row.otKey === 'ticket') await assertMayHandleTicket(id, { userId: viewer.userId, role: viewer.role });
   await tx(async (c) => {
     if (row.otKey === 'goal') await bumpOwnedGoalRevision(c, id, viewer);
     // Вернули из Корзины — значит, запись нужна: просьба удалить её снята.
-    await c.query(
-      'UPDATE records SET deleted_at = NULL, delete_requested_at = NULL, delete_requested_by = NULL WHERE id=$1', [id]);
+    const updated = await c.query(
+      'UPDATE records SET deleted_at = NULL, delete_requested_at = NULL, delete_requested_by = NULL WHERE id=$1 AND account_id=$2 AND deleted_at IS NOT NULL RETURNING id',
+      [id, acc],
+    );
+    if ((updated.rowCount ?? updated.rows.length) === 0) {
+      throw Object.assign(new Error('Запись не найдена в Корзине'), { status: 404 });
+    }
     // Кто и когда вернул — строкой ленты, а не только доменным событием (GitLab #105).
     await logTrashAction(c, id, viewer.userId, 'restored');
     await emit(c, {

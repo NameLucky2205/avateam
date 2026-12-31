@@ -123,4 +123,36 @@ describe('действия в обмене', () => {
     expect(result[0]?.actionError).toBe('У задачи должен быть исполнитель');
     expect(result[0]?.doneActions).toEqual([]);
   });
+
+  it('сохраняет piiRedactedCount только при положительном значении', () => {
+    const withPii = resolveExchange(appendPending([], 1, 'Контакты?'), 1, 'Ответ', undefined, undefined, 2);
+    expect(withPii[0]?.piiRedactedCount).toBe(2);
+
+    const zeroPii = resolveExchange(appendPending([], 2, 'Статус?'), 2, 'Ответ', undefined, undefined, 0);
+    expect(zeroPii[0]?.piiRedactedCount).toBeUndefined();
+
+    const fromHistory = exchangesFromHistory([
+      { id: 10, role: 'user', content: 'Вопрос' },
+      { id: 11, role: 'assistant', content: 'Ответ', piiRedactedCount: 4 },
+    ]);
+    expect(fromHistory[0]?.piiRedactedCount).toBe(4);
+    expect(fromHistory[0]?.messageId).toBe(11);
+  });
+
+  it('восстанавливает doneActions из action.executed === true после перезагрузки истории (AI-01)', () => {
+    const fromHistory = exchangesFromHistory([
+      { id: 20, role: 'user', content: 'Сделай два действия' },
+      {
+        id: 21,
+        role: 'assistant',
+        content: 'Подтвердите:',
+        actions: [
+          { tool: 'add_comment', title: 'Комментарий 1', args: {}, executed: true },
+          { tool: 'add_comment', title: 'Комментарий 2', args: {} },
+        ],
+      },
+    ]);
+    expect(fromHistory[0]?.messageId).toBe(21);
+    expect(fromHistory[0]?.doneActions).toEqual([0]);
+  });
 });

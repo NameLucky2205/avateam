@@ -17,6 +17,8 @@ import { t } from '@/i18n';
 
 // description — скрытое описание для скринридеров (убирает a11y-warning reka,
 // когда явного DialogDescription нет). Можно переопределить осмысленным текстом.
+defineOptions({ inheritAttrs: false });
+
 const props = defineProps<
   DialogContentProps & {
     class?: HTMLAttributes['class'];
@@ -47,9 +49,9 @@ const forwarded = useForwardPropsEmits(delegated, emits);
       )"
     />
     <DialogContent
-      v-bind="forwarded"
+      v-bind="{ ...forwarded, ...$attrs }"
       :class="cn(
-        'v5b-dialog fixed left-1/2 top-1/2 z-[var(--z-modal,60)] grid w-full grid-cols-[minmax(0,1fr)] max-w-lg max-w-[calc(100vw-2rem)] max-h-[88vh] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto border border-border-popover bg-surface-modal p-6 shadow-modal sm:rounded-modal data-[state=open]:motion-enter data-[state=closed]:motion-exit motion-safe:data-[state=open]:animate-in motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
+        'v5b-dialog fixed left-1/2 top-1/2 z-[var(--z-modal,60)] grid w-full grid-cols-[minmax(0,1fr)] max-w-[min(32rem,calc(100vw-2rem))] max-h-[88vh] -translate-x-1/2 -translate-y-1/2 gap-4 overflow-y-auto border border-border-popover bg-surface-modal p-6 shadow-modal sm:rounded-modal data-[state=open]:motion-enter data-[state=closed]:motion-exit motion-safe:data-[state=open]:animate-in motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95',
         props.class,
       )"
     >

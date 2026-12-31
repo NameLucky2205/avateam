@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue';
 import { req } from '../http';
 import { confirmAction } from '@/lib/action-help';
 import { Banner } from '@/components/ui/banner';
@@ -176,14 +176,39 @@ function showHistory(key: ManagedKey) {
   historyKey.value = key;
   tab.value = 'history';
 }
-onMounted(load);
+function onBeforeUnload(event: BeforeUnloadEvent): void {
+  if (!dirty.value) return;
+  event.preventDefault();
+  event.returnValue = '';
+}
+async function openMyKeys(event: MouseEvent): Promise<void> {
+  if (!dirty.value) return;
+  event.preventDefault();
+  const ok = await confirmAction(
+    t('Покинуть страницу без сохранения изменений?'),
+    {
+      effect: t('Несохранённые изменения политики доступа к MCP будут потеряны.'),
+      scope: t('Черновик настроек на вкладке «Доступ».'),
+      undo: t('Нажмите «Отмена», чтобы остаться и сохранить изменения.'),
+    },
+    { confirmLabel: t('Уйти без сохранения'), destructive: true },
+  );
+  if (ok) window.location.hash = '#view=settings&s=my-mcp';
+}
+onMounted(() => {
+  void load();
+  window.addEventListener('beforeunload', onBeforeUnload);
+});
+onBeforeUnmount(() => {
+  window.removeEventListener('beforeunload', onBeforeUnload);
+});
 </script>
 
 <template>
   <div class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-2 text-sm">
       <span class="text-muted-foreground">{{ t('Управление внешними ИИ-агентами организации') }}</span>
-      <a class="text-primary underline underline-offset-4" href="#view=settings&s=my-mcp">{{ t('Мои ключи MCP') }}</a>
+      <a class="text-primary underline underline-offset-4" href="#view=settings&s=my-mcp" @click="openMyKeys">{{ t('Мои ключи MCP') }}</a>
     </div>
     <Banner v-if="loadError" tone="danger">
       {{ loadError }}

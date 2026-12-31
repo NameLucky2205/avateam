@@ -3,6 +3,7 @@ import { confirmAction } from '@/lib/action-help';
 import { computed, nextTick, onMounted, ref } from 'vue';
 import { api, type Dashboard, type DashboardItem } from '../api';
 import DashboardChartCard from '../overview/DashboardChartCard.vue';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import {
@@ -11,7 +12,7 @@ import {
 import { Label } from '@/components/ui/label';
 import { toast } from '@/components/ui/sonner';
 import {
-  LayoutDashboard, Plus, Trash2, RefreshCw, AlertTriangle, Loader2,
+  LayoutDashboard, Plus, Trash2, RefreshCw, Loader2,
   Maximize2, Minimize2, X, Pencil, Check,
 } from '@/components/icons';
 import { t } from '@/i18n';
@@ -25,6 +26,7 @@ const dashboards = ref<Dashboard[]>([]);
 const activeId = ref<number | null>(null);
 const loading = ref(false);
 const error = ref('');
+const actionError = ref('');
 const busy = ref(false);
 
 const createOpen = ref(false);
@@ -42,6 +44,7 @@ const active = computed<Dashboard | null>(
 async function load(): Promise<void> {
   loading.value = true;
   error.value = '';
+  actionError.value = '';
   try {
     dashboards.value = await api.dashboards();
     // Держим выбор, если дашборд ещё существует; иначе — первый из списка.
@@ -49,7 +52,9 @@ async function load(): Promise<void> {
       activeId.value = dashboards.value[0]?.id ?? null;
     }
   } catch (e) {
-    error.value = e instanceof Error ? e.message : t('Не удалось загрузить дашборды');
+    error.value = e instanceof Error && e.message ? e.message : t('Не удалось загрузить дашборды');
+    dashboards.value = [];
+    activeId.value = null;
   } finally {
     loading.value = false;
   }
@@ -80,13 +85,22 @@ async function create(): Promise<void> {
 }
 
 async function removeBoard(d: Dashboard): Promise<void> {
-  if (!(await confirmAction(t('Удалить дашборд «{v0}»?', { v0: d.name }), {'effect': t('Дашборд и его раскладка будут удалены.'), 'scope': t('Выбранный дашборд; сами отчёты останутся.'), 'undo': t('Автоматической отмены нет. Дашборд можно собрать заново из отчётов.')}))) return;
+  if (!(await confirmAction(
+    t('Удалить дашборд «{v0}»?', { v0: d.name }),
+    {
+      effect: t('Дашборд и его раскладка будут удалены.'),
+      scope: t('Выбранный дашборд; сами отчёты останутся.'),
+      undo: t('Автоматической отмены нет. Дашборд можно собрать заново из отчётов.'),
+    },
+    { destructive: true, confirmLabel: t('Удалить') },
+  ))) return;
   busy.value = true;
+  actionError.value = '';
   try {
     await api.deleteDashboard(d.id);
     await load();
   } catch (e) {
-    error.value = e instanceof Error ? e.message : t('Не удалось удалить дашборд');
+    actionError.value = e instanceof Error ? e.message : t('Не удалось удалить дашборд');
   } finally {
     busy.value = false;
   }
@@ -118,14 +132,14 @@ async function submitRename(d: Dashboard): Promise<void> {
     return;
   }
   busy.value = true;
-  error.value = '';
+  actionError.value = '';
   try {
     await api.renameDashboard(d.id, next);
     cancelRename();
     await load();
     toast.success(t('Дашборд переименован'));
   } catch (e) {
-    error.value = e instanceof Error ? e.message : t('Не удалось переименовать дашборд');
+    actionError.value = e instanceof Error ? e.message : t('Не удалось переименовать дашборд');
   } finally {
     busy.value = false;
   }
@@ -138,11 +152,12 @@ async function removeItem(item: DashboardItem): Promise<void> {
     undo: t('Отчёт можно снова добавить на дашборд из списка отчётов.'),
   }, { confirmLabel: t('Убрать'), destructive: true }))) return;
   busy.value = true;
+  actionError.value = '';
   try {
     await api.removeDashboardItem(item.id);
     await load();
   } catch (e) {
-    error.value = e instanceof Error ? e.message : t('Не удалось убрать карточку');
+    actionError.value = e instanceof Error ? e.message : t('Не удалось убрать карточку');
   } finally {
     busy.value = false;
   }
@@ -150,11 +165,12 @@ async function removeItem(item: DashboardItem): Promise<void> {
 
 async function toggleWidth(item: DashboardItem): Promise<void> {
   busy.value = true;
+  actionError.value = '';
   try {
     await api.setDashboardItemWidth(item.id, item.width === 2 ? 1 : 2);
     await load();
   } catch (e) {
-    error.value = e instanceof Error ? e.message : t('Не удалось изменить карточку');
+    actionError.value = e instanceof Error ? e.message : t('Не удалось изменить карточку');
   } finally {
     busy.value = false;
   }
@@ -186,24 +202,25 @@ function browseItem(item: DashboardItem): void {
       <Button
         type="button"
         variant="outline"
-        size="sm"
+        size="default"
         :disabled="loading"
         @click="load"
       >
-        <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" /> {{ t('Обновить') }} </Button>
-      <Button @click="createOpen = true">
-        <Plus class="size-4" /> {{ t('Новый дашборд') }} </Button>
+        <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" /> {{ t('Обновить') }}
+      </Button>
+      <Button type="button" size="default" @click="createOpen = true">
+        <Plus class="size-4" /> {{ t('Новый дашборд') }}
+      </Button>
     </header>
 
-    <div
-      v-if="error"
-      class="mb-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
-    >
-      <AlertTriangle class="mt-0.5 size-4 shrink-0" />
-      <span>{{ error }}</span>
-    </div>
+    <Banner v-if="error" tone="danger" class="mb-4">
+      {{ error }}
+      <template #actions>
+        <Button type="button" variant="outline" size="sm" @click="load">{{ t('Повторить') }}</Button>
+      </template>
+    </Banner>
 
-    <div v-if="loading" class="grid gap-3 sm:grid-cols-2">
+    <div v-else-if="loading" class="grid gap-3 sm:grid-cols-2">
       <div v-for="i in 4" :key="i" class="h-56 animate-pulse rounded-xl bg-skeleton"></div>
     </div>
 
@@ -222,6 +239,9 @@ function browseItem(item: DashboardItem): void {
     </div>
 
     <template v-else>
+      <Banner v-if="actionError" tone="danger" class="mb-4">
+        {{ actionError }}
+      </Banner>
       <!-- переключатель дашбордов -->
       <div class="mb-4 flex flex-wrap items-center gap-1.5">
         <template v-for="d in dashboards" :key="d.id">

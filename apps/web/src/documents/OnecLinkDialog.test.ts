@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, ref, type App, type Slots } from 'vue';
 import type { WorkflowHomeInvoice } from '@avateam/shared';
-const mocks = vi.hoisted(() => ({ linkTargets: vi.fn(), onecLink: vi.fn() }));
+const mocks = vi.hoisted(() => ({ linkTargets: vi.fn(), onecLink: vi.fn(), onecCreateContract: vi.fn() }));
 vi.mock('./api', () => ({ workflowApi: mocks }));
 vi.mock('@/components/ui/dialog', async () => {
   const { h } = await import('vue');
@@ -72,5 +72,16 @@ describe('on-demand workflow link targets', () => {
     [...host.querySelectorAll('button')].find(button => button.textContent?.trim() === 'Повторить загрузку')!.click(); await flush();
     expect(host.querySelectorAll('option')).toHaveLength(1);
     expect(mocks.onecLink).not.toHaveBeenCalled();
+  });
+
+  it('#564: позволяет заново создать договор ERP из договора 1С для отвязанного счёта', async () => {
+    mocks.linkTargets.mockResolvedValueOnce({ rows: [], total: 0, nextOffset: null });
+    mocks.onecCreateContract.mockResolvedValueOnce({ recordId: 777 });
+    await mount();
+    const createBtn = [...host.querySelectorAll('button')]
+      .find(button => button.textContent?.includes('Создать договор ERP из договора 1С'))!;
+    expect(createBtn.disabled).toBe(false);
+    createBtn.click(); await flush();
+    expect(mocks.onecCreateContract).toHaveBeenCalledWith(3);
   });
 });

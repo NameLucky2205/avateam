@@ -333,11 +333,11 @@ watch(locale, resetDemo);
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p class="font-semibold text-foreground">{{ L('Re: КП и спецификация по поставке Team ERP', 'Re: Proposal & Specification for AVATEAM Rollout') }}</p>
-          <p class="text-[11px] text-muted-foreground">{{ L('Кому: procurement@example.com', 'To: procurement@example.com') }}</p>
+          <p class="text-xs text-muted-foreground">{{ L('Кому: procurement@example.com', 'To: procurement@example.com') }}</p>
         </div>
         <div class="flex items-center gap-1.5">
-          <Badge v-if="mailShelf" variant="soft-info" class="text-[10px]">{{ L(`Полка: ${mailShelf}`, `Shelf: ${mailShelf}`) }}</Badge>
-          <Badge :variant="mailState === 'sent' ? 'soft-success' : mailState === 'outbox' ? 'soft-warning' : 'outline'" class="text-[10px]">
+          <Badge v-if="mailShelf" variant="soft-info" class="text-xs">{{ L(`Полка: ${mailShelf}`, `Shelf: ${mailShelf}`) }}</Badge>
+          <Badge :variant="mailState === 'sent' ? 'soft-success' : mailState === 'outbox' ? 'soft-warning' : 'outline'" class="text-xs">
             {{ mailState === 'sent'
               ? L('Отправлено', 'Sent')
               : mailState === 'outbox'
@@ -394,12 +394,12 @@ watch(locale, resetDemo);
         <div class="space-y-0.5">
           <div class="flex flex-wrap items-center gap-1.5">
             <span class="font-semibold text-foreground">{{ L('ОБР-812 · Не выгружается счёт в 1С', 'TKT-812 · Invoice fails to sync with 1C') }}</span>
-            <Badge variant="soft-info" class="text-[10px]">Telegram</Badge>
-            <Badge :variant="ticketTaken ? 'soft-success' : 'soft-warning'" class="text-[10px]">
+            <Badge variant="soft-info" class="text-xs">Telegram</Badge>
+            <Badge :variant="ticketTaken ? 'soft-success' : 'soft-warning'" class="text-xs">
               {{ ticketTaken ? L('В работе · SLA ОК', 'In Work · SLA OK') : L('Очередь · SLA 12 мин', 'Queue · SLA 12 min') }}
             </Badge>
           </div>
-          <p class="text-[11px] text-muted-foreground">{{ L('Клиент: ООО «СеверТех Сервис» (Приоритетный — есть договор)', 'Customer: NorthTech Services LLC (Priority — active contract)') }}</p>
+          <p class="text-xs text-muted-foreground">{{ L('Клиент: ООО «СеверТех Сервис» (Приоритетный — есть договор)', 'Customer: NorthTech Services LLC (Priority — active contract)') }}</p>
         </div>
         <Button type="button" :variant="ticketTaken ? 'outline' : 'default'" size="xs" :disabled="ticketTaken" @click="takeTicket">
           {{ ticketTaken ? L('Взято вами ✓', 'Assigned to you ✓') : L('Взять в работу', 'Take in Work') }}
@@ -447,9 +447,9 @@ watch(locale, resetDemo);
       <div class="space-y-2 rounded-lg border border-border bg-surface-card p-3 text-xs">
         <div class="flex items-center justify-between gap-2">
           <span class="font-semibold text-foreground">{{ L('Контрагент · ИНН 7707083893', 'Company · Tax ID 7707083893') }}</span>
-          <Badge v-if="innFilled" variant="soft-success" class="text-[10px]">{{ L('ЕГРЮЛ: Действует', 'Registry: Active') }}</Badge>
+          <Badge v-if="innFilled" variant="soft-success" class="text-xs">{{ L('ЕГРЮЛ: Действует', 'Registry: Active') }}</Badge>
         </div>
-        <p class="text-[11px] text-muted-foreground">
+        <p class="text-xs text-muted-foreground">
           {{ innFilled
             ? L('ПАО «Сбербанк» · КПП 773601001 · ОГРН 1027700132195 · Москва, ул. Вавилова, 19', 'NorthTech Services LLC · Tax Code 773601001 · Reg. 1027700132195 · Verified Active')
             : L('Поля реквизитов пусты — нажмите кнопку для автозаполнения через DaData.', 'Company legal fields are empty — click below to auto-fill via DaData.') }}
@@ -462,7 +462,7 @@ watch(locale, resetDemo);
       <div class="space-y-2 rounded-lg border border-border bg-surface-card p-3 text-xs">
         <div class="flex items-center justify-between">
           <span class="font-semibold text-foreground">{{ L('Сделка СД-309 · 1 420 000 ₽', 'Deal DL-309 · $14,200') }}</span>
-          <Badge variant="soft-info" class="text-[10px]">{{ dealStageLabel(dealStage) }}</Badge>
+          <Badge variant="soft-info" class="text-xs">{{ dealStageLabel(dealStage) }}</Badge>
         </div>
         <SegmentedControl
           :model-value="dealStage"
@@ -504,8 +504,8 @@ watch(locale, resetDemo);
           {{ docTpl === 'supply' ? L('ДГ-2026-0421_Поставка.docx', 'CON-2026-0421_Supply.docx') : 'NDA-2026-0088.docx' }}
         </span>
         <div class="flex items-center gap-1.5">
-          <Badge variant="outline" class="text-[10px]">{{ L('v1 (шаблон)', 'v1 (template)') }}</Badge>
-          <Badge v-if="diffShown" variant="soft-warning" class="text-[10px]">{{ L('v2 (правки клиента)', 'v2 (customer edits)') }}</Badge>
+          <Badge variant="outline" class="text-xs">{{ L('v1 (шаблон)', 'v1 (template)') }}</Badge>
+          <Badge v-if="diffShown" variant="soft-warning" class="text-xs">{{ L('v2 (правки клиента)', 'v2 (customer edits)') }}</Badge>
         </div>
       </div>
 
@@ -543,17 +543,17 @@ watch(locale, resetDemo);
 
     <div v-if="finTab === 'planfact'" class="grid gap-2 sm:grid-cols-3 text-xs">
       <div class="rounded-lg border border-border bg-surface-card p-2.5">
-        <p class="text-[11px] text-muted-foreground">{{ L('Поступления (План)', 'Inflows (Plan)') }}</p>
+        <p class="text-xs text-muted-foreground">{{ L('Поступления (План)', 'Inflows (Plan)') }}</p>
         <p class="mt-0.5 text-sm font-semibold tabular-nums text-foreground">{{ L('6 200 000 ₽', '$62,000') }}</p>
       </div>
       <div class="rounded-lg border border-border bg-surface-card p-2.5">
-        <p class="text-[11px] text-muted-foreground">{{ L('Поступления (Факт)', 'Inflows (Actual)') }}</p>
+        <p class="text-xs text-muted-foreground">{{ L('Поступления (Факт)', 'Inflows (Actual)') }}</p>
         <p class="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
           {{ paidDebt ? L('5 635 400 ₽', '$56,354') : L('5 450 000 ₽', '$54,500') }}
         </p>
       </div>
       <div class="rounded-lg border border-border bg-surface-card p-2.5">
-        <p class="text-[11px] text-muted-foreground">{{ L('Дебиторка', 'Receivables') }}</p>
+        <p class="text-xs text-muted-foreground">{{ L('Дебиторка', 'Receivables') }}</p>
         <p class="mt-0.5 text-sm font-semibold tabular-nums text-foreground">
           {{ paidDebt ? L('564 600 ₽', '$5,646') : L('750 000 ₽', '$7,500') }}
         </p>
@@ -563,7 +563,7 @@ watch(locale, resetDemo);
     <div v-else class="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-border bg-surface-card p-3 text-xs">
       <div>
         <p class="font-semibold text-foreground">{{ L('СЧ-902 · ГК «СеверЭнерго» · 185 400 ₽', 'INV-902 · Apex Energy Group · $1,854') }}</p>
-        <p class="text-[11px] text-muted-foreground">
+        <p class="text-xs text-muted-foreground">
           {{ paidDebt
             ? L('Оплата подтверждена выпиской 1С', 'Payment confirmed via 1C statement')
             : L('Просрочка 14 дней · привязан к сделке СД-309', '14 days overdue · linked to Deal DL-309') }}

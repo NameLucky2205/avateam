@@ -38,7 +38,7 @@ function note(a: Advice): string {
 <template>
   <Card class="min-w-0 self-start overflow-hidden" data-test="load-advice">
     <div class="flex min-h-11 items-center border-b border-border/60 bg-muted/50 px-4">
-      <h2 class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Что можно сделать') }}</h2>
+      <h2 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Что можно сделать') }}</h2>
     </div>
     <ul v-if="list.length" class="divide-y divide-border/60">
       <li v-for="a in list" :key="a.key" class="px-4 py-3" :data-test="`advice-${a.key}`">

@@ -544,6 +544,7 @@ export const tools: McpTool[] = [
              SELECT ra.text, ra.author_id
                FROM record_actions ra
               WHERE ra.record_id = n.record_id AND ra.created_at <= n.created_at
+                AND ra.is_deleted = false
                 ${viewer.isStaff === false ? 'AND NOT ra.is_hidden' : ''}
               ORDER BY ra.created_at DESC LIMIT 1
            ) a ON TRUE

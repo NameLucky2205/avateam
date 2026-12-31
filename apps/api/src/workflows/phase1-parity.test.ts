@@ -350,6 +350,113 @@ describe('Phase 1: ai_draft_comment + channel_reply parity (prod scenario #16)',
     expect(mocks.deliverToClient).not.toHaveBeenCalled();
   });
 
+  it('#632 rejects placeholder "(ИИ недоступен)" in ai_draft_comment and never delivers it to client', async () => {
+    mocks.aiDraftForRecord.mockResolvedValueOnce({ text: '(ИИ недоступен)' });
+    const wf = makeWorkflow({
+      steps: [
+        { id: 'draft', type: 'ai_draft_comment', config: {} },
+        { id: 'reply', type: 'channel_reply', config: { useLastAiDraft: true, text: 'Запасной ответ' } },
+      ],
+    });
+
+    const result = await executeWorkflow(wf, {
+      accountId: 1,
+      recordId: 42,
+      triggerEvent: {},
+      actorId: null,
+    }, 500);
+
+    expect(result.status).toBe('failed');
+    expect(result.steps).toEqual([
+      { stepId: 'draft', type: 'ai_draft_comment', status: 'failed', detail: 'ai_draft_comment: ИИ вернул пустой черновик' },
+      expect.objectContaining({ stepId: 'reply', type: 'channel_reply', status: 'skipped' }),
+    ]);
+    const actionInserts = mocks.query.mock.calls.filter(([sql]) => String(sql).includes('INSERT INTO record_actions'));
+    expect(actionInserts).toHaveLength(0);
+    expect(mocks.deliverToClient).not.toHaveBeenCalled();
+  });
+
+  it('#632 channel_reply(useLastAiDraft: true) falls back to configured fallback text when no draft was produced', async () => {
+    const wf = makeWorkflow({
+      steps: [
+        { id: 'reply', type: 'channel_reply', config: { useLastAiDraft: true, text: 'Спасибо за {{title}}!' } },
+      ],
+    });
+
+    const result = await executeWorkflow(wf, {
+      accountId: 1,
+      recordId: 42,
+      triggerEvent: {},
+      actorId: null,
+    }, 500);
+
+    expect(result.status).toBe('success');
+    expect(mocks.deliverToClient).toHaveBeenCalledWith(
+      { channel: 'telegram', to: 'chat-777', botId: 3 },
+      'Спасибо за Обращение #42!',
+      42,
+    );
+  });
+
+  it('#631 fails stepAiAgent and skips subsequent steps when agent only returned unexecuted actions for confirmation', async () => {
+    mocks.runAiAgent.mockResolvedValueOnce({
+      text: 'Проверьте и подтвердите:',
+      actions: [
+        {
+          tool: 'add_comment',
+          title: 'Добавить комментарий к #42',
+          args: { recordId: 42, text: 'QA-TEST' },
+        },
+      ],
+    });
+    const wf = makeWorkflow({
+      steps: [
+        { id: 'agent', type: 'ai_agent', config: { prompt: 'Добавь комментарий QA-TEST к записи #{{id}}' } },
+        { id: 'next', type: 'set_status', config: { statusKey: 'closed' } },
+      ],
+    });
+
+    const result = await executeWorkflow(wf, {
+      accountId: 1,
+      recordId: 42,
+      triggerEvent: {},
+      actorId: null,
+    }, 500);
+
+    expect(result.status).toBe('failed');
+    expect(result.steps).toEqual([
+      {
+        stepId: 'agent',
+        type: 'ai_agent',
+        status: 'failed',
+        detail: expect.stringContaining('Добавить комментарий к #42'),
+      },
+      expect.objectContaining({ stepId: 'next', type: 'set_status', status: 'skipped' }),
+    ]);
+    expect(mocks.setStatus).not.toHaveBeenCalled();
+  });
+
+  it('#631 succeeds in stepAiAgent when agent completes without pending confirmation actions', async () => {
+    mocks.runAiAgent.mockResolvedValueOnce({ text: 'Сводка готова.' });
+    const wf = makeWorkflow({
+      steps: [
+        { id: 'agent', type: 'ai_agent', config: { prompt: 'Сделай сводку по #{{id}}' } },
+        { id: 'next', type: 'set_status', config: { statusKey: 'in_progress' } },
+      ],
+    });
+
+    const result = await executeWorkflow(wf, {
+      accountId: 1,
+      recordId: 42,
+      triggerEvent: {},
+      actorId: null,
+    }, 500);
+
+    expect(result.status).toBe('success');
+    expect(result.steps[0]).toEqual({ stepId: 'agent', type: 'ai_agent', status: 'success', detail: 'Сводка готова.' });
+    expect(mocks.setStatus).toHaveBeenCalledWith(42, 'in_progress', null);
+  });
+
   it('falls back to last public (is_hidden = false) comment when channel_reply has no text', async () => {
     mocks.query.mockImplementation(async (sql: string) => {
       if (sql.includes('SELECT r.id, r.title, r.data')) {

@@ -13,11 +13,11 @@ import CollectionPanel from './CollectionPanel.vue';
 let app: App;
 let host: HTMLDivElement;
 const letter = { subject: 'Счёт № 1', text: 'Остаток 50 RUB' };
-function collection(stage = 'none', revision = 0, remaining = 50) {
+function collection(stage = 'none', revision = 0, remaining = 50, extra: Record<string, unknown> = {}) {
   return { today: '2026-03-10', mayWriteOff: true, recipient: 'test@example.com', invoices: [
     { id: 1, number: '1', currency: 'RUB', remaining, age: 2, canCollect: remaining >= 0.5,
       collection: { stage, revision, taskId: null, reason: null, writtenOffAmount: 0 } },
-  ] };
+  ], ...extra };
 }
 function button(label: string) {
   return Array.from(host.querySelectorAll('button')).find(el => el.textContent?.trim() === label);
@@ -67,5 +67,25 @@ describe('Взыскание', () => {
     mocks.req.mockResolvedValueOnce(collection('reminder', 1));
     await click('Сохранить черновик письма');
     expect(mocks.saveDraft).toHaveBeenCalledWith({ ...letter, to: 'test@example.com', recordId: 99 });
+  });
+
+  it('предпочитает серверный per-case canEdit вместо props.mayEdit контрагента (Audit 4 #17)', async () => {
+    // Контрагент read-only (mayEdit: false), но по сделке сервер разрешил редактирование (canEdit: true).
+    host = document.createElement('div');
+    app = createApp({ render: () => h(CollectionPanel, { recordId: 99, mayEdit: false }) });
+    app.mount(host);
+    mocks.req.mockResolvedValueOnce(collection('none', 0, 50, { canEdit: true }));
+    await click('Взыскание и списание долга');
+    expect(button('Напоминание')).toBeDefined();
+    app.unmount();
+
+    // Наоборот: контрагент редактируем (mayEdit: true), но сделка/договор read-only (canEdit: false).
+    host = document.createElement('div');
+    app = createApp({ render: () => h(CollectionPanel, { recordId: 100, mayEdit: true }) });
+    app.mount(host);
+    mocks.req.mockResolvedValueOnce(collection('none', 0, 50, { canEdit: false }));
+    await click('Взыскание и списание долга');
+    expect(button('Напоминание')).toBeUndefined();
+    expect(button('Списать остаток в ERP')).toBeUndefined();
   });
 });

@@ -125,13 +125,18 @@ function runBulk(label: string): void {
       <ToolbarGroup class="min-w-[14rem] flex-1">
         <div class="relative min-w-0 flex-1">
           <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
-          <Input v-model="query" :placeholder="t('Поиск по номеру, названию или ответственному…')" class="h-8 pl-8 text-xs" />
+          <Input
+            v-model="query"
+            :placeholder="t('Поиск по номеру, названию или ответственному…')"
+            :aria-label="t('Поиск по демо-реестру')"
+            class="h-8 pl-8 text-xs"
+          />
         </div>
         <SegmentedControl
           v-model="statusFilter"
           :options="STATUS_OPTIONS"
           mode="tab"
-          size="xs"
+          size="sm"
           :aria-label="t('Фильтр по статусу')"
         />
       </ToolbarGroup>
@@ -197,7 +202,7 @@ function runBulk(label: string): void {
       </ToolbarGroup>
     </Toolbar>
 
-    <div class="overflow-hidden rounded-[var(--radius-surface-card)] border border-border bg-surface-card">
+    <div class="border-t border-border" data-test="erp-demo-table-wrap">
       <Table>
         <TableHeader>
           <TableRow>

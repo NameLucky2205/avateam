@@ -100,6 +100,18 @@ describe('get_number_info', () => {
     expect(h.res.json).toHaveBeenCalledWith({ result: 0, resultMessage: '', displayName: '' });
     expect(h.deps.recordEvent).not.toHaveBeenCalled();
   });
+
+  it('отсекает добавочный номер и SIP-параметры при поиске контакта (#731)', async () => {
+    for (const from_number of [
+      '+7 (495) 000-01-63 доб. 123',
+      'sip:+74950000163;ext=123@192.168.0.1',
+    ]) {
+      const h = harness({ domain: config.domain, from_number, request_number: '101' });
+      await h.handlers.getNumberInfo(h.req, h.res);
+      expect(h.deps.lookupContact).toHaveBeenCalledWith('74950000163');
+      expect(h.res.json).toHaveBeenCalledWith({ result: 0, resultMessage: '', displayName: 'Иван Петров' });
+    }
+  });
 });
 
 describe('call_events', () => {

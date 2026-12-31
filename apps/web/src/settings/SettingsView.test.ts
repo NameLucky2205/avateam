@@ -12,6 +12,13 @@ vi.mock('../auth', async () => {
   return { currentUser: ref<AuthUser | null>(null) };
 });
 
+const { reqTextMock, toastErrorMock } = vi.hoisted(() => ({
+  reqTextMock: vi.fn(),
+  toastErrorMock: vi.fn(),
+}));
+vi.mock('../http', () => ({ reqText: reqTextMock }));
+vi.mock('@/components/ui/sonner', () => ({ toast: { success: vi.fn(), error: toastErrorMock } }));
+
 function stub(name: string) {
   return { default: defineComponent({ name, render: () => h('div', { 'data-stub': name }) }) };
 }
@@ -291,5 +298,36 @@ describe('TEAM-027: история браузера, ⌘/ фокус поиск�
     channelsBtn.click();
     await flush();
     expect(root.querySelector('header h2')?.textContent?.trim()).toBe('Каналы');
+  });
+
+  it('открывает документацию API (/api/docs) через авторизованный reqText и Blob-вкладку с noopener,noreferrer', async () => {
+    reqTextMock.mockReset().mockResolvedValueOnce('<html><body>OpenAPI Docs</body></html>');
+    toastErrorMock.mockReset();
+    const createUrlSpy = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:mock-docs');
+    const openSpy = vi.spyOn(window, 'open').mockReturnValue({} as Window);
+
+    currentUser.value = user('admin');
+    history.replaceState(null, '', '/#view=settings&s=mcp');
+    const root = await mount();
+    await vi.dynamicImportSettled();
+
+    expect(root.querySelector('a[href="/api/docs"]')).toBeNull();
+    const docsBtn = [...root.querySelectorAll<HTMLButtonElement>('header button')]
+      .find((b) => b.textContent?.includes('Открыть документацию API'))!;
+    expect(docsBtn).toBeDefined();
+    docsBtn.click();
+    await flush();
+
+    expect(reqTextMock).toHaveBeenCalledWith('/api/docs');
+    expect(createUrlSpy).toHaveBeenCalledOnce();
+    expect(openSpy).toHaveBeenCalledWith('blob:mock-docs', '_blank', 'noopener,noreferrer');
+
+    reqTextMock.mockRejectedValueOnce(new Error('HTTP 403'));
+    docsBtn.click();
+    await flush();
+    expect(toastErrorMock).toHaveBeenCalledWith('HTTP 403');
+
+    createUrlSpy.mockRestore();
+    openSpy.mockRestore();
   });
 });

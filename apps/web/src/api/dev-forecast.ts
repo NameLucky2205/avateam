@@ -212,19 +212,36 @@ export interface PeopleLoad {
   people: LoadPerson[];
 }
 
+function normalizeProjectIds(projectIds: Iterable<number>): number[] {
+  return [...new Set(projectIds)]
+    .map((id) => Math.trunc(id))
+    .filter((id) => Number.isSafeInteger(id) && id > 0)
+    .sort((a, b) => a - b);
+}
+
+/** Пустой продукт в query-параметре — «0»: сервер вернёт пустой срез, а не задачи всех проектов. */
+function serializeProjectIds(projectIds: Iterable<number>): string {
+  return normalizeProjectIds(projectIds).join(',') || '0';
+}
+
 export const devForecastApi = {
   peopleLoad(): Promise<PeopleLoad> {
     return req<PeopleLoad>('/api/dev/people-load');
   },
 
   workload(opts: {
-    projectId?: number | null; boardId?: number | null; slice?: string; discipline?: string | null;
+    projectId?: number | null;
+    projectIds?: ReadonlySet<number> | readonly number[] | null;
+    boardId?: number | null;
+    slice?: string;
+    discipline?: string | null;
   } = {}): Promise<WorkloadForecastResponse> {
     const q = new URLSearchParams();
     // Срез «все» параметров не добавляет: запрос остаётся прежним.
     if (opts.slice && opts.slice !== 'all') q.set('slice', opts.slice);
     if (opts.discipline) q.set('discipline', opts.discipline);
     if (opts.projectId != null && opts.projectId > 0) q.set('projectId', String(opts.projectId));
+    else if (opts.projectIds != null) q.set('projectIds', serializeProjectIds(opts.projectIds));
     if (opts.boardId != null && opts.boardId > 0) q.set('boardId', String(opts.boardId));
     const qs = q.toString();
     return req<WorkloadForecastResponse>(`/api/dev/workload${qs ? `?${qs}` : ''}`);
@@ -245,8 +262,10 @@ export const devForecastApi = {
     boardId?: number | null;
     release?: string | null;
     projectId?: number | null;
+    projectIds?: ReadonlySet<number> | readonly number[] | null;
     targetDate?: string | null;
-    slice?: string; discipline?: string | null;
+    slice?: string;
+    discipline?: string | null;
   } = {}): Promise<ReleaseForecastResponse> {
     const q = new URLSearchParams();
     // Срез «все» параметров не добавляет: запрос остаётся прежним.
@@ -255,6 +274,7 @@ export const devForecastApi = {
     if (opts.boardId != null && opts.boardId > 0) q.set('boardId', String(opts.boardId));
     if (opts.release && opts.release.trim()) q.set('release', opts.release.trim());
     if (opts.projectId != null && opts.projectId > 0) q.set('projectId', String(opts.projectId));
+    else if (opts.projectIds != null) q.set('projectIds', serializeProjectIds(opts.projectIds));
     if (opts.targetDate && opts.targetDate.trim()) q.set('targetDate', opts.targetDate.trim());
     const qs = q.toString();
     return req<ReleaseForecastResponse>(`/api/dev/forecast/release${qs ? `?${qs}` : ''}`);
@@ -265,11 +285,18 @@ export const devForecastApi = {
     targetUserId?: number | null;
     boardId?: number | null;
     projectId?: number | null;
-    slice?: string; discipline?: string | null;
+    projectIds?: ReadonlySet<number> | readonly number[] | null;
+    slice?: string;
+    discipline?: string | null;
   } = {}): Promise<WhatIfResponse> {
     // Срез «все» в тело не кладём: запрос остаётся прежним.
-    const { slice, discipline, ...rest } = body;
-    const sliced = { ...rest, ...(slice && slice !== 'all' ? { slice } : {}), ...(discipline ? { discipline } : {}) };
+    const { slice, discipline, projectIds, ...rest } = body;
+    const sliced = {
+      ...rest,
+      ...(rest.projectId == null && projectIds != null ? { projectIds: normalizeProjectIds(projectIds) } : {}),
+      ...(slice && slice !== 'all' ? { slice } : {}),
+      ...(discipline ? { discipline } : {}),
+    };
     return req<WhatIfResponse>('/api/dev/forecast/what-if', {
       method: 'POST',
       body: JSON.stringify(sliced),

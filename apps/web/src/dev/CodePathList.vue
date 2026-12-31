@@ -29,7 +29,7 @@ const cut = computed(() => props.total - props.rows.length);
 
 <template>
   <Card class="@container overflow-hidden">
-    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/60 bg-muted/50 px-4 py-2 text-[11px] text-muted-foreground">
+    <div class="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border/60 bg-muted/50 px-4 py-2 text-xs text-muted-foreground">
       <h2 class="min-w-0 grow basis-full truncate font-semibold uppercase tracking-wide @md:basis-0">{{ title }} · {{ total }}</h2>
       <span v-if="hint">{{ hint }}</span>
     </div>
@@ -45,13 +45,13 @@ const cut = computed(() => props.total - props.rows.length);
             class="block truncate rounded font-medium hover:text-primary hover:underline focus-visible:focus-ring" :title="t('{v0} — открыть в GitLab', { v0: row.title })"
           >{{ row.title }}</a>
           <p v-else class="truncate font-medium" :title="row.title">{{ row.title }}</p>
-          <p class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-[11px] text-muted-foreground">
+          <p class="mt-0.5 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 text-xs text-muted-foreground">
             <template v-for="task in row.tasks.slice(0, 3)" :key="task.id">
               <Button
                 type="button"
                 variant="link"
                 size="xs"
-                class="h-auto max-w-full justify-start rounded p-0 text-left text-[11px] font-medium"
+                class="h-auto max-w-full justify-start rounded p-0 text-left text-xs font-medium"
                 :title="`${task.title}${task.statusName ? ` — ${task.statusName}` : ''}`"
                 data-test="code-task"
                 @click="emit('open-record', task.id)"

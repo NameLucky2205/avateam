@@ -8,8 +8,9 @@
 // всегда возвращает один и тот же реактивный стор для всех вызовов: use-mail,
 // MailList, MailView, MailComposer и MailSettingsDialog читают применяемые настройки
 // отсюда. Иммутабельные обновления, строгий TS, явная обработка ошибок.
-import { computed, ref, type ComputedRef, type Ref } from 'vue';
+import { computed, ref, watch, type ComputedRef, type Ref } from 'vue';
 import { api, type MailSettings, type MailSettingsInput } from '../api';
+import { currentUser, token } from '../auth';
 import { t } from '@/i18n';
 
 /**
@@ -71,41 +72,63 @@ const loadError = ref<string | null>(null);
 const loaded = ref(false);
 
 let inFlight: Promise<void> | null = null;
+let sessionEpoch = 0;
+
+// Singleton переживает выход из аккаунта: настройки и ожидающие ответы
+// старой сессии не должны утечь к следующему пользователю.
+watch([() => currentUser.value?.id, token], () => {
+  sessionEpoch += 1;
+  settings.value = { ...DEFAULT_MAIL_SETTINGS };
+  loaded.value = false;
+  loadError.value = null;
+  loading.value = false;
+  saving.value = false;
+  inFlight = null;
+}, { flush: 'sync' });
 
 const loadedComputed = computed<boolean>(() => loaded.value);
 
 async function loadSettings(): Promise<void> {
+  const epoch = sessionEpoch;
   loading.value = true;
   loadError.value = null;
   try {
-    settings.value = await api.mail.settings();
+    const fresh = await api.mail.settings();
+    if (epoch !== sessionEpoch) return;
+    settings.value = fresh;
     loaded.value = true;
   } catch (e) {
+    if (epoch !== sessionEpoch) return;
     loadError.value = e instanceof Error ? e.message : t('Не удалось загрузить настройки');
   } finally {
-    loading.value = false;
+    if (epoch === sessionEpoch) loading.value = false;
   }
 }
 
 async function ensureLoaded(): Promise<void> {
   if (loaded.value) return;
   if (inFlight) return inFlight;
-  inFlight = loadSettings().finally(() => {
-    inFlight = null;
+  const epoch = sessionEpoch;
+  const run = loadSettings().finally(() => {
+    if (inFlight === run) inFlight = null;
   });
-  return inFlight;
+  if (epoch === sessionEpoch) inFlight = run;
+  return run;
 }
 
 async function save(patch: Partial<MailSettingsInput>): Promise<MailSettings> {
+  const epoch = sessionEpoch;
   saving.value = true;
   try {
     const updated = await api.mail.saveSettings(patch);
-    settings.value = updated;
-    loaded.value = true;
-    loadError.value = null;
+    if (epoch === sessionEpoch) {
+      settings.value = updated;
+      loaded.value = true;
+      loadError.value = null;
+    }
     return updated;
   } finally {
-    saving.value = false;
+    if (epoch === sessionEpoch) saving.value = false;
   }
 }
 

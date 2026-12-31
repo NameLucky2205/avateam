@@ -36,3 +36,16 @@ export interface RecordFieldChangedPayload {
   recordId: number;
   changed: string[]; // ключи изменённых полей
 }
+
+export interface RecordAssigneeChangedPayload {
+  recordId: number;
+  action: 'added' | 'removed';
+  userId: number;
+  role: string;
+}
+
+export interface ActionAddedPayload {
+  recordId: number;
+  actionId?: number;
+  actionType: string;
+}

@@ -3,10 +3,18 @@ import {
   EVENTS,
   STEP_TYPES,
   configBool,
+  configStr,
   defaultConfigFor,
+  defaultValueForFieldType,
   eventLabel,
+  fieldListOptions,
+  isSettableField,
   newStep,
+  parseNumberFieldInput,
+  parseReferenceFieldInput,
+  readCheckboxValue,
   readIfConditions,
+  readMultilistValue,
   stepTypeMeta,
   triggerSummary,
   validateStep,
@@ -122,5 +130,40 @@ describe('workflow-types (Phase 3 unified Сценарии)', () => {
     expect(res.byStepId['branch-1']).toBeUndefined();
     expect(res.byStepId['child-1']).toEqual(['Укажите URL для HTTP-запроса']);
     expect(res.messages).toEqual(['Шаг #1.1 (HTTP-запрос): Укажите URL для HTTP-запроса']);
+  });
+
+  it('#560 filters settable fields and parses typed set_field values cleanly', () => {
+    expect(isSettableField({ key: 'flag', name: 'Флажок', type: 'checkbox' })).toBe(true);
+    expect(isSettableField({ key: 'ref', name: 'Контакт', type: 'contact' })).toBe(true);
+    expect(isSettableField({ key: 'tags', name: 'Теги', type: 'multilist' })).toBe(true);
+    expect(isSettableField({ key: 'formula', name: 'Расчёт', type: 'calc' })).toBe(false);
+    expect(isSettableField({ key: 'addr', name: 'Адрес', type: 'address' })).toBe(false);
+
+    expect(fieldListOptions({ key: 'tags', name: 'Теги', type: 'multilist', options: { values: ['a', 'b'] } }))
+      .toEqual(['a', 'b']);
+    expect(defaultValueForFieldType('checkbox')).toBe(true);
+    expect(defaultValueForFieldType('multilist')).toEqual([]);
+    expect(defaultValueForFieldType('string')).toBe('');
+
+    expect(readCheckboxValue(true)).toBe('true');
+    expect(readCheckboxValue(false)).toBe('false');
+    expect(readCheckboxValue('true')).toBe('true');
+    expect(readCheckboxValue('нет')).toBe('false');
+    expect(readCheckboxValue('')).toBe('');
+
+    expect(readMultilistValue(['a', 'b'])).toEqual(['a', 'b']);
+    expect(readMultilistValue('a, b')).toEqual(['a', 'b']);
+    expect(readMultilistValue('["x","y"]')).toEqual(['x', 'y']);
+    expect(readMultilistValue('')).toEqual([]);
+
+    expect(parseReferenceFieldInput('42')).toBe(42);
+    expect(parseReferenceFieldInput('{{id}}')).toBe('{{id}}');
+    expect(parseReferenceFieldInput('')).toBe('');
+
+    expect(parseNumberFieldInput('100')).toBe(100);
+    expect(parseNumberFieldInput('12.5')).toBe(12.5);
+    expect(parseNumberFieldInput('12.')).toBe('12.');
+    expect(parseNumberFieldInput('12.0')).toBe('12.0');
+    expect(configStr({ value: ['a', 'b'] }, 'value')).toBe('a, b');
   });
 });

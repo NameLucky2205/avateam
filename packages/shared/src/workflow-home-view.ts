@@ -6,7 +6,7 @@
 import { ONEC_LEGACY_INVOICE_NOTE, ONEC_LEGACY_INVOICE_YEAR, onecLegacyInvoiceNote } from './document-workflows.js';
 import { getLocale, i18n, t, tp } from './i18n/core.js';
 import { defaultCurrency, formatDate, formatMoney, formatNumber, intlLocale } from './i18n/format.js';
-import { LEGACY_PAY, PAY_RANK, caseParts, caseWaiting, clientParts, currencyOf, daysBetween, plural, type CaseRow, type ClientRow, type FilterKey, type Filters, type HomeRow, type HomeTab, type InvoiceRow, type PayState } from './workflow-home-model.js';
+import { LEGACY_PAY, PAY_RANK, caseParts, caseWaiting, clientParts, currencyOf, daysBetween, localDate, plural, type CaseRow, type ClientRow, type FilterKey, type Filters, type HomeRow, type HomeTab, type InvoiceRow, type PayState } from './workflow-home-model.js';
 
 /**
  * Первая вкладка — сделки и договоры вместе (вид записи — фильтр). Называлась
@@ -188,9 +188,9 @@ function formatMonthTag(ym: string, capitalized: boolean): string {
  * текущего месяца вперёд, для даты сделки — назад. Год — всегда: было (L3, аудит
  * 16.10.2026) «Октябрь» без года, а правило владельца — без года только сегодня.
  */
-export function monthOptions(dates: Array<string | null | undefined>, today: string, dir: 1 | -1, limit: number): Array<[string, string]> {
+export function monthOptions(dates: Array<string | null | undefined>, today: string, dir: 1 | -1, limit: number, timeZone?: string): Array<[string, string]> {
   const now = today.slice(0, 7);
-  const months = [...new Set(dates.filter((d): d is string => !!d).map(d => d.slice(0, 7)))]
+  const months = [...new Set(dates.map(d => localDate(d, timeZone)).filter((d): d is string => !!d).map(d => d.slice(0, 7)))]
     .filter(month => dir === 1 ? month >= now : month <= now)
     .sort((a, b) => dir === 1 ? a.localeCompare(b) : b.localeCompare(a))
     .slice(0, limit);
@@ -259,9 +259,9 @@ export function compactMoney(value: number | null | undefined, currency?: string
   return `${fmt2(value)} ${sign}`;
 }
 /** Дата в списке — всегда с полным годом: «12.12» без года не читается через полгода. */
-export function shortDate(value: string | null | undefined, _today: string): string {
-  if (!value) return '—';
-  const iso = value.slice(0, 10);
+export function shortDate(value: string | null | undefined, _today: string, timeZone?: string): string {
+  const iso = localDate(value, timeZone);
+  if (!iso) return '—';
   if (getLocale() === 'en') {
     const formatted = formatDate(iso, { locale: 'en' });
     if (formatted !== '—') return formatted;
@@ -511,7 +511,7 @@ export function sameFilters(a: Filters, b: Filters): boolean {
  * BOM — чтобы кириллица открылась без вопросов о кодировке.
  */
 /** Значение ячейки для выгрузки: числа остаются числами, чтобы Excel их складывал. */
-export function exportCell(row: HomeRow, key: string): string | number | null {
+export function exportCell(row: HomeRow, key: string, timeZone?: string): string | number | null {
   if (row.type === 'case') {
     switch (key) {
       case 'cl': return `${row.party?.title ?? t('Клиент не указан')}`;
@@ -522,7 +522,7 @@ export function exportCell(row: HomeRow, key: string): string | number | null {
       case 'due': return row.nextDue ? shortDate(row.nextDue, '') : '';
       case 'pay': return t(PAY_LABELS[row.pay]);
       case 'mgr': return row.managers.join(', ');
-      case 'created': return shortDate(row.c.createdAt, '');
+      case 'created': return shortDate(row.c.createdAt, '', timeZone);
     }
   } else if (row.type === 'invoice') {
     switch (key) {

@@ -102,6 +102,7 @@ vi.mock('./DevBoardSavedViews.vue', () => ({
         assigneeId: 7, assigneeIds: [7, 8], blocker: 'blocked', git: 'has-mr',
       }) }, 'Вид'),
       h('button', { 'data-test': 'apply-legacy-view', onClick: () => emit('apply', { assigneeId: 7 }) }, 'Прежний вид'),
+      h('button', { 'data-test': 'apply-no-discipline-view', onClick: () => emit('apply', { discipline: 'none' }) }, 'Без направления'),
     ]),
   }),
 }));
@@ -544,9 +545,18 @@ describe('DevBoardView — переходы при перетаскивании,
     await chooseOption('filter-discipline', 'Без направления');
     expect(host.querySelectorAll('article')).toHaveLength(1);
     expect(host.querySelector('article')!.textContent).toContain('Неразобранная задача');
+    // #599: фильтр «Без направления» попадает в условия сохранённого вида, а не отбрасывается.
+    expect(JSON.parse(host.querySelector('[data-test="captured-filters"]')!.textContent!).discipline).toBe('none');
 
     await chooseOption('filter-discipline', 'Направление: все');
     expect(host.querySelectorAll('article')).toHaveLength(3);
+
+    // #599: применение сохранённого вида с discipline: 'none' возвращает фильтр «Без направления».
+    host.querySelector<HTMLButtonElement>('[data-test="apply-no-discipline-view"]')!.click();
+    await flush();
+    expect(host.querySelectorAll('article')).toHaveLength(1);
+    expect(host.querySelector('article')!.textContent).toContain('Неразобранная задача');
+    expect(JSON.parse(host.querySelector('[data-test="captured-filters"]')!.textContent!).discipline).toBe('none');
   });
 
   it('Issue #338: показывает чипы серьёзности (цвет только у P0/P1), компонента, окружения, фильтры и легенду под доской', async () => {

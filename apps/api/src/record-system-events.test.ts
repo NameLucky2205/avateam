@@ -41,7 +41,7 @@ describe('trusted service events retain attribution without human grants', () =>
     const action = mocks.clientQuery.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO record_actions'))!;
     expect(action[1]).toEqual([41, 7, 'CI finished', expect.any(String), null, false]);
     const event = mocks.clientQuery.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO domain_events'))!;
-    expect(event[1]).toEqual([1, 'record', 41, 'record.comment_added', expect.any(String), 7]);
+    expect(event[1]).toEqual([1, 'record', 41, 'action.added', expect.any(String), 7]);
     expect(mocks.query.mock.calls.some(([sql]) => String(sql).includes('u.permission_role_id'))).toBe(false);
   });
 

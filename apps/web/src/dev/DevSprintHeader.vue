@@ -59,7 +59,7 @@ const overCapacity = computed(() => !props.partial && props.sprint?.capacity != 
     <div class="flex flex-wrap items-start gap-x-4 gap-y-2">
       <div class="min-w-0 flex-1 basis-64">
         <div class="flex items-center gap-1.5">
-          <h2 class="truncate text-2xl font-semibold text-foreground" :title="title">{{ title }}</h2>
+          <h1 class="truncate text-2xl font-semibold text-foreground" :title="title">{{ title }}</h1>
           <DevTermHint :term="sprint ? 'sprint' : 'flow'" />
         </div>
         <div v-if="sprint" class="mt-1 flex flex-wrap gap-x-1.5 text-sm text-muted-foreground" data-test="sprint-subtitle">

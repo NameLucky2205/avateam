@@ -23,6 +23,8 @@
  * Проверяется тестами (__tests__/record-rights.test.ts).
  */
 
+import { i18n, t } from '@avateam/shared';
+
 export type Verdict = { ok: true } | { ok: false; status: number; error: string };
 
 const OK: Verdict = { ok: true };
@@ -32,7 +34,11 @@ export const OBSERVER_READ_ONLY = 'Роль «наблюдатель» на эт
 export const TASK_CHANGE_DENIED = 'Менять задачу могут только её постановщик, исполнитель или администратор';
 export const TASK_DELETE_DENIED =
   'Удалить задачу может только её постановщик или администратор — поставьте её на удаление';
+export const TASK_RESTORE_DENIED = i18n(
+  'Восстановить задачу может только её постановщик или администратор',
+);
 export const TYPE_DELETE_DENIED = 'Недостаточно прав на удаление записи';
+export const TYPE_RESTORE_DENIED = i18n('Недостаточно прав на восстановление записи');
 export const REMOVE_OTHERS_DENIED =
   'Снять другого человека с задачи может только её постановщик или администратор — себя вы можете снять сами';
 export const LAST_ASSIGNEE_DENIED =
@@ -80,16 +86,21 @@ export function changeVerdict(actor: RecordActor, isTask: boolean): Verdict {
 }
 
 /**
- * Удалить запись в Корзину. Право удаления типа (can_delete) обязательно; у
- * задачи сверх него — только постановщик или администратор (жучок №231).
- * Остальным карточка предлагает «Поставить на удаление» (records-delete-request.ts).
+ * Удалить запись в Корзину или восстановить из неё (#497). Право удаления типа
+ * (can_delete) обязательно; наблюдатель всегда получает отказ; у задачи сверх
+ * этого — только постановщик или администратор (жучок №231). Остальным для
+ * удаления карточка предлагает «Поставить на удаление» (records-delete-request.ts).
  */
-export function deleteVerdict(actor: RecordActor, input: { isTask: boolean; canDeleteType: boolean }): Verdict {
-  if (!input.canDeleteType) return deny(403, TYPE_DELETE_DENIED);
+export function deleteVerdict(
+  actor: RecordActor,
+  input: { isTask: boolean; canDeleteType: boolean; action?: 'delete' | 'restore' },
+): Verdict {
+  const isRestore = input.action === 'restore';
+  if (!input.canDeleteType) return deny(403, isRestore ? t(TYPE_RESTORE_DENIED) : TYPE_DELETE_DENIED);
   if (actor.actorId != null && isObserver(actor.recordRoles)) return deny(403, OBSERVER_READ_ONLY);
   if (!input.isTask || actor.actorId == null) return OK;
   if (isManagerRole(actor.accountRole) || actor.isAuthor) return OK;
-  return deny(403, TASK_DELETE_DENIED);
+  return deny(403, isRestore ? t(TASK_RESTORE_DENIED) : TASK_DELETE_DENIED);
 }
 
 /**

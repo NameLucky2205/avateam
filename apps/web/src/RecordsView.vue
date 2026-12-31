@@ -1,17 +1,19 @@
 <script setup lang="ts">
 import { useVisiblePolling } from './composables/useVisiblePolling';
 import { contactDisplayName } from './records/contact-name';
-import { dateRangeProblem, decimalOrNull, formatReaction, reactionSeconds, requisiteError } from '@avateam/shared';
+import { closeDebtWarning, dateRangeProblem, decimalOrNull, formatReaction, reactionSeconds, requisiteError, type TaskReturnReason } from '@avateam/shared';
 import CounterpartyPicker from './records/CounterpartyPicker.vue';
-import { confirmAction, RECORD_DELETE_HELP } from '@/lib/action-help';
-import { CLOSE_WITH_CHILDREN_HELP, withOpenChildrenConsent } from './records/open-children-consent';
-import { withReturnReasonPrompt } from './records/return-reason-prompt';
+import { CLOSE_WITH_DEBT_HELP, confirmAction, RECORD_DELETE_HELP } from '@/lib/action-help';
+import { openPromptDialog } from '@/lib/confirm-dialog';
+import { CLOSE_WITH_CHILDREN_HELP } from './records/open-children-consent';
+import { workflowApi } from './documents/api';
+import { checkStatusTransition, forbiddenTransitionMessage } from './records/status-transitions';
 import { BLOCKED_BULK_HELP, blockedBulkQuestion, findBlockedTasks, isCompletingStatus } from './dev/board-cards';
 import { EARLY_CLOSE_BULK_HELP, earlyCloseBulkQuestion, findEarlyCloses } from './dev/release-basis';
 import { batchSummary, mergeRetry, openChildrenIds, returnReasonIds } from './records/batch-report';
 import DevReturnReasonDialog from './dev/DevReturnReasonDialog.vue';
 import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
-import { intlLocale, t as tr, tp } from '@/i18n';
+import { defaultCurrency, intlLocale, t as tr, tp } from '@/i18n';
 
 // Карточка записи со всей начинкой (редакторы, очистка разметки, лента) весит
 // больше сотни килобайт и открывается по щелчку, а не при показе списка.
@@ -28,7 +30,7 @@ function preloadDetail(): void {
   detailPreloaded = true;
   void import('./records/RecordDetailPanel.vue');
 }
-import { api, type BatchResult, type FilterGroup, type ObjectType, type RecordFull, type StatusRow, type TeamRow, type SortItem } from './api';
+import { api, type BatchOpResult, type BatchResult, type DirectoryValue, type FilterGroup, type ObjectType, type ObjectTypeTransition, type RecordFull, type StatusRow, type TeamRow, type SortItem } from './api';
 import { currentUser } from './auth';
 import { systemFiltersFor, type FilterConditions } from './filters';
 import { dslContextOf, fetchAllRecords, fetchMoreRecords, recordQuery, SERVER_PAGE_LIMIT, FETCH_ALL_CAP } from './records/server-query';
@@ -44,6 +46,7 @@ import { Button } from '@/components/ui/button';
 import { Toolbar } from '@/components/ui/toolbar';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
+import { Textarea } from '@/components/ui/textarea';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -67,14 +70,19 @@ import {
   GlassIcon, glassIconForKey,
 } from '@/components/icons';
 import { useMediaQuery } from './composables/useMediaQuery';
-import { isCompositeType, formatComposite } from './records/composite-fields';
+import {
+  compositeSubfields, emptyCompositeValue, fieldCurrencyCode, formatComposite, formatMoneyFieldValue,
+  isCompositeType, moneyFieldCurrencySymbol,
+} from './records/composite-fields';
+import PersonPickMenu from './records/PersonPickMenu.vue';
+import RecordRefPicker from './records/RecordRefPicker.vue';
 import { isFieldHidden, shownInCreateForm } from './records/field-visibility';
 import { listedStatuses, pickableStatuses } from './records/status-pick';
-import { coerceFieldValue, numberBoundsError, numberInputAttrs } from './records/record-detail';
+import { coerceFieldValue, fieldOptions, numberBoundsError, numberInputAttrs } from './records/record-detail';
 import { innFillHint } from './records/inn-fill-hint';
 import {
   statusName, statusColor, statusKeyOf, isListedActive, contractTermIssue, contractEndDate, assigneeNames, contractNo,
-  bestIdentifier, dueBucket, shortDate, fillRate, DUE_LABELS, dueOrder, COLUMN_MIN_FILL, saleTitle, formatRub,
+  bestIdentifier, dueBucket, shortDate, fillRate, DUE_LABELS, dueOrder, COLUMN_MIN_FILL, saleTitle,
   type GroupAxis, type LifePreset, type DueBucket,
 } from './records/list-model';
 import { loadListPrefs, saveListPref } from './records/list-prefs';
@@ -350,7 +358,11 @@ const bulkSpamIds = computed(() => (isTicketList.value ? spamableIds(filteredRow
 async function bulkSpam(): Promise<void> {
   const ids = bulkSpamIds.value;
   if (!ids.length || bulkBusy.value) return;
-  if (!(await confirmAction(tr('Закрыть как спам {v0} {v1}?', { v0: ids.length, v1: ticketsWord(ids.length) }), BULK_SPAM_HELP))) return;
+  if (!(await confirmAction(
+    tr('Закрыть как спам {v0} {v1}?', { v0: ids.length, v1: ticketsWord(ids.length) }),
+    BULK_SPAM_HELP,
+    { destructive: true, confirmLabel: tr('Закрыть как спам') },
+  ))) return;
   bulkBusy.value = true;
   try {
     const summary = bulkSpamSummary(await spamTickets(ids, (id) => api.markTicketSpam(id)));
@@ -374,22 +386,158 @@ function callPhoneOf(row: RecordFull): string | null {
 }
 
 const returnReasonDialog = ref<InstanceType<typeof DevReturnReasonDialog> | null>(null);
+const statusTransitions = ref<ObjectTypeTransition[]>([]);
+let transitionsTypeKey = '';
+let transitionsSeq = 0;
+
+async function ensureTransitions(typeKey: string): Promise<ObjectTypeTransition[]> {
+  if (transitionsTypeKey === typeKey) return statusTransitions.value;
+  const seq = ++transitionsSeq;
+  if (typeof api.objectTypeTransitions !== 'function') {
+    statusTransitions.value = [];
+    transitionsTypeKey = typeKey;
+    return [];
+  }
+  try {
+    const res = await api.objectTypeTransitions(typeKey);
+    const list = Array.isArray(res?.transitions) ? res.transitions : [];
+    if (seq === transitionsSeq && props.objectTypeKey === typeKey) {
+      statusTransitions.value = list;
+      transitionsTypeKey = typeKey;
+    }
+    return list;
+  } catch {
+    if (seq === transitionsSeq && props.objectTypeKey === typeKey) statusTransitions.value = [];
+    return [];
+  }
+}
+
+watch(() => props.objectTypeKey, (typeKey) => {
+  transitionsTypeKey = '';
+  statusTransitions.value = [];
+  void ensureTransitions(typeKey);
+}, { immediate: true });
 
 async function bulkChangeStatus(): Promise<void> {
   const ids = [...selectedIds.value];
   const statusKey = bulkStatus.value;
+  const typeKey = props.objectTypeKey;
   if (!ids.length || !statusKey || bulkBusy.value) return;
   bulkBusy.value = true;
   try {
+    const transitions = await ensureTransitions(typeKey);
+    if (props.objectTypeKey !== typeKey) return;
+    const rowById = new Map(rows.value.map((r) => [r.id, r]));
+    const targetStatus = meta.value?.statuses.find((st) => st.key === statusKey);
+    const toLabel = targetStatus?.name || statusKey;
+    const allowedIds: number[] = [];
+    const needsCommentIds = new Set<number>();
+    const disallowedResults: BatchOpResult[] = [];
+    for (const id of ids) {
+      const row = rowById.get(id);
+      const fromKey = row?.statusKey ?? null;
+      const transition = checkStatusTransition(transitions, fromKey, statusKey);
+      if (!transition.allowed) {
+        const fromLabel = row?.statusName
+          ?? meta.value?.statuses.find((s) => s.key === fromKey)?.name
+          ?? fromKey
+          ?? '—';
+        disallowedResults.push({
+          op: 'status',
+          ok: false,
+          id,
+          error: forbiddenTransitionMessage(fromLabel, toLabel, transition.reason),
+        });
+        continue;
+      }
+      allowedIds.push(id);
+      if (transition.requireComment) needsCommentIds.add(id);
+    }
+    if (!allowedIds.length) {
+      toast.error(disallowedResults[0]?.error || tr('Переход в выбранный статус запрещён правилами переходов'));
+      return;
+    }
+    let transitionComment: string | undefined;
+    if (needsCommentIds.size > 0) {
+      const text = await openPromptDialog({
+        title: tr('Комментарий к переходу'),
+        message: tr('Для этого перехода требуется комментарий. Он будет записан в ленту.'),
+        placeholder: tr('Введите комментарий…'),
+        multiline: true,
+        required: true,
+        confirmLabel: tr('Перевести'),
+      });
+      if (props.objectTypeKey !== typeKey) return;
+      if (!text?.trim()) {
+        toast.error(tr('Переход отменён: комментарий обязателен'));
+        return;
+      }
+      transitionComment = text.trim();
+    }
+    if ((typeKey === 'deal' || typeKey === 'contract') && targetStatus && !targetStatus.active) {
+      const checks = await Promise.all(
+        allowedIds.map(async (id) => {
+          const detail = await workflowApi.detail(id).catch(() => null);
+          const warning = detail ? closeDebtWarning(detail.record) : null;
+          return warning ? { id, warning } : null;
+        }),
+      );
+      if (props.objectTypeKey !== typeKey) return;
+      const withDebt = checks.filter((item): item is { id: number; warning: string } => item !== null);
+      if (withDebt.length) {
+        const question = withDebt.length === 1
+          ? withDebt[0]!.warning
+          : tr('У выбранных записей ({v0}) есть неоплаченные счета. Завершить их?', { v0: withDebt.map((d) => `#${d.id}`).join(', ') });
+        if (!(await confirmAction(question, CLOSE_WITH_DEBT_HELP, { confirmLabel: tr('Завершить') }))) return;
+        if (props.objectTypeKey !== typeKey) return;
+      }
+    }
     // Задачи с открытым блокером — одним вопросом на весь выбор, той же проверкой,
     // что на доске «Разработки»: раньше пакет завершал их молча. Отказ не меняет ничего.
-    if (props.objectTypeKey === 'task' && isCompletingStatus(meta.value?.statuses.find((st) => st.key === statusKey))) {
-      const blocked = await findBlockedTasks(ids, (id) => api.recordLinks(id));
+    if (typeKey === 'task' && isCompletingStatus(targetStatus)) {
+      const blocked = await findBlockedTasks(allowedIds, (id) => api.recordLinks(id));
       if (blocked.length && !(await confirmAction(blockedBulkQuestion(blocked), BLOCKED_BULK_HELP, { confirmLabel: tr('Завершить') }))) return;
-      const early = await findEarlyCloses(ids, (id) => api.recordGit(id));
+      const early = await findEarlyCloses(allowedIds, (id) => api.recordGit(id));
       if (early.length && !(await confirmAction(earlyCloseBulkQuestion(early), EARLY_CLOSE_BULK_HELP, { confirmLabel: tr('Завершить') }))) return;
+      if (props.objectTypeKey !== typeKey) return;
     }
-    let res = await api.recordsBatch({ status: ids.map((id) => ({ id, statusKey })) });
+
+    const executeStatus = async (
+      targetIds: number[],
+      opts: { closeChildren?: boolean; returnReason?: TaskReturnReason; returnNote?: string } = {},
+    ): Promise<BatchResult> => {
+      const commentIds = transitionComment ? targetIds.filter((id) => needsCommentIds.has(id)) : [];
+      const batchIds = transitionComment ? targetIds.filter((id) => !needsCommentIds.has(id)) : targetIds;
+      const combined: BatchOpResult[] = [];
+      if (batchIds.length) {
+        const batchRes = await api.recordsBatch({ status: batchIds.map((id) => ({ id, statusKey, ...opts })) });
+        combined.push(...batchRes.results);
+      }
+      for (const id of commentIds) {
+        try {
+          await api.setStatus(id, statusKey, transitionComment, opts);
+          combined.push({ op: 'status', ok: true, id });
+        } catch (err) {
+          const code = (err as { code?: string } | null)?.code;
+          combined.push({
+            op: 'status',
+            ok: false,
+            id,
+            error: err instanceof Error ? err.message : tr('Ошибка операции'),
+            ...(code ? { code } : {}),
+          });
+        }
+      }
+      const ok = combined.filter((r) => r.ok).length;
+      return { total: combined.length, ok, failed: combined.length - ok, results: combined };
+    };
+
+    let res = await executeStatus(allowedIds);
+    if (disallowedResults.length) {
+      const results = [...res.results, ...disallowedResults];
+      const ok = results.filter((r) => r.ok).length;
+      res = { total: results.length, ok, failed: results.length - ok, results };
+    }
     // Открытые подзадачи — с вопросом «закрыть вместе / отменить», как в карточке
     // и на доске (GitLab #87, #119): согласие повторяет только отказанные строки.
     const withChildren = openChildrenIds(res);
@@ -399,7 +547,7 @@ async function bulkChangeStatus(): Promise<void> {
         ? tr('У задачи {v0} есть незавершённые подзадачи.', { v0: which })
         : tr('У задач {v0} есть незавершённые подзадачи.', { v0: which });
       if (await confirmAction(tr('{v0}\n\nЗакрыть вместе с подзадачами?', { v0: question }), CLOSE_WITH_CHILDREN_HELP)) {
-        const retry = await api.recordsBatch({ status: withChildren.map((id) => ({ id, statusKey, closeChildren: true })) });
+        const retry = await executeStatus(withChildren, { closeChildren: true });
         res = mergeRetry(res, retry);
       }
     }
@@ -408,7 +556,7 @@ async function bulkChangeStatus(): Promise<void> {
       const which = needingReason.map((id) => `#${id}`).join(', ');
       const answer = await returnReasonDialog.value?.ask(tr('Возврат с проверки для {v0}: укажите причину.', { v0: which }));
       if (answer) {
-        const retry = await api.recordsBatch({ status: needingReason.map((id) => ({ id, statusKey, ...answer })) });
+        const retry = await executeStatus(needingReason, answer);
         res = mergeRetry(res, retry);
       }
     }
@@ -437,7 +585,11 @@ async function bulkDelete(): Promise<void> {
     ? { effect: tr('Записи получат пометку «На удаление»; удалит их тот, у кого есть право удаления.'),
         scope: tr('Выбранные записи.'), undo: tr('Пометку снимают в карточке записи.') }
     : RECORD_DELETE_HELP;
-  if (!(await confirmAction(`${mark ? tr('Поставить на удаление') : tr('Удалить')} ${ids.length} ${pluralRecords(ids.length)}?`, help))) return;
+  if (!(await confirmAction(
+    `${mark ? tr('Поставить на удаление') : tr('Удалить')} ${ids.length} ${pluralRecords(ids.length)}?`,
+    help,
+    { destructive: true, confirmLabel: mark ? tr('Поставить на удаление') : tr('Удалить') },
+  ))) return;
   bulkBusy.value = true;
   try {
     const res = await api.recordsBatch(mark ? { requestDelete: ids } : { delete: ids });
@@ -722,7 +874,9 @@ const sortedRows = computed(() => {
   const st = effectiveSort.value;
   if (!st) return filteredRows.value;
   const col = localSortOnly.value ? columnCatalog.value.find((c) => c.key === st.key) : null;
-  const sorted = col ? sortRows(filteredRows.value, col, st.dir) : filteredRows.value;
+  const sorted = col
+    ? sortRows(filteredRows.value, col, st.dir, { clientFallbackToCounterparty: !orgColumnShown.value })
+    : filteredRows.value;
   return !sortState.value && props.objectTypeKey === 'ticket' ? overdueTicketsFirst(sorted, slaNow.value) : sorted;
 });
 
@@ -850,7 +1004,7 @@ function toggleGroup(key: string) {
 }
 
 function fmtMoney(n: number): string {
-  return formatRub(n);
+  return formatMoneyFieldValue(n, moneyField.value?.options);
 }
 
 // плоский список для рендера: чередование заголовков групп и строк.
@@ -1690,7 +1844,9 @@ function cellText(row: RecordFull, col: ListColumn): string {
     case 'team': return row.teamName ?? '';
     case 'due': return row.dueAt ? new Date(row.dueAt).toLocaleDateString(intlLocale()) : '';
     case 'created': return row.createdAt ? new Date(row.createdAt).toLocaleDateString(intlLocale()) : '';
-    case 'client': return row.contactName ?? '';
+    case 'client': return orgColumnShown.value
+      ? (row.contactName ?? '')
+      : [row.contactName, row.counterpartyName].filter(Boolean).join(' · ');
     case 'answerBy': return row.slaDeadlineAt ? stampLabel(row.slaDeadlineAt) : '';
     case 'reaction': return formatReaction(reactionSeconds(row.createdAt, row.takenAt));
     case 'waiting': return waitingText(row);
@@ -1798,36 +1954,15 @@ function fmt(row: RecordFull, key: string) {
   const v = (row.data as Record<string, unknown> | undefined)?.[key];
   if (v == null || v === '') return '';
   if (f && isCompositeType(f.type)) {
-    const text = formatComposite(f.type, v);
+    const text = formatComposite(f.type, v, f.options);
     return text || '—';
   }
   if (f?.type === 'checkbox') return v ? tr('да') : tr('нет');
   if (f?.type === 'money') {
     const n = decimalOrNull(v);
-    return n === null ? String(v) : formatRub(n);
+    return n === null ? String(v) : formatMoneyFieldValue(n, f.options);
   }
   return formatRecordCellValue(v, f?.type);
-}
-
-async function changeStatus(row: RecordFull, key: unknown) {
-  if (typeof key !== 'string' || key === row.statusKey) return;
-  try {
-    // Открытые подзадачи — с вопросом «закрыть вместе / отменить» (жучок №226).
-    const done = await withReturnReasonPrompt(
-      (returnAnswer) => withOpenChildrenConsent(
-        (closeChildren) => api.setStatus(
-          row.id,
-          key,
-          undefined,
-          { ...(closeChildren ? { closeChildren } : {}), ...(returnAnswer ?? {}) },
-        ),
-        (message) => confirmAction(message, CLOSE_WITH_CHILDREN_HELP),
-      ),
-      () => returnReasonDialog.value?.ask() ?? Promise.resolve(null),
-    );
-    if (done) await load();
-  }
-  catch (e) { toast.error((e as Error).message); }
 }
 
 // ---- создание ----
@@ -1864,8 +1999,157 @@ const PROVIDER_FILLED = new Set(['dadata_checked_at', 'enrichment_status', 'part
 function filledByProvider(f: { key: string; set_name?: string }): boolean {
   return PROVIDER_FILLED.has(f.key) || (f.key === 'address' && f.set_name === 'Данные организации');
 }
-// Скрытые поля типа (служебные и дубли, жучок №113) в форму создания не идут.
-const createFields = computed(() => (meta.value?.fields ?? []).filter((f) => !filledByProvider(f) && shownInCreateForm(f)));
+// Скрытые поля типа (служебные и дубли, жучок №113) и вычисляемые calc-поля в форму создания не идут.
+const createFields = computed(() => (meta.value?.fields ?? []).filter((f) => f.type !== 'calc' && !filledByProvider(f) && shownInCreateForm(f)));
+/** Поля-ссылки на запись и тип записей, среди которых их выбирают (как в RecordDetailPanel). */
+const REF_FIELD_TYPES: Readonly<Record<string, string>> = { contact: 'contact', task: 'task', project: 'project' };
+const directoryValuesById = ref<Record<number, DirectoryValue[]>>({});
+
+function fieldDirectoryId(f: { options?: Record<string, unknown> | null }): number | null {
+  const raw = f.options?.directoryId;
+  const id = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
+  return Number.isInteger(id) && id > 0 ? id : null;
+}
+
+async function loadCreateDirectories(): Promise<void> {
+  if (typeof api.directory !== 'function') return;
+  const ids = [...new Set(
+    createFields.value
+      .filter((f) => f.type === 'directory')
+      .map((f) => fieldDirectoryId(f))
+      .filter((id): id is number => id != null && !(id in directoryValuesById.value)),
+  )];
+  if (!ids.length) return;
+  await Promise.all(ids.map(async (dirId) => {
+    try {
+      const detail = await api.directory(dirId);
+      directoryValuesById.value = { ...directoryValuesById.value, [dirId]: detail.values };
+    } catch {
+      // Если справочник недоступен, остаётся ручной ввод числового ID.
+    }
+  }));
+}
+
+function multilistSelected(key: string): string[] {
+  const raw = form.value.data[key];
+  return Array.isArray(raw) ? raw.filter((x): x is string => typeof x === 'string') : [];
+}
+
+function toggleMultilistOption(key: string, opt: string): void {
+  const cur = multilistSelected(key);
+  const next = cur.includes(opt) ? cur.filter((x) => x !== opt) : [...cur, opt];
+  form.value.data[key] = next;
+  clearCreateFieldError(`data.${key}`);
+}
+
+function createRefValue(key: string): number | null {
+  const raw = form.value.data[key];
+  return typeof raw === 'number' && Number.isInteger(raw) && raw > 0 ? raw : null;
+}
+
+function createEmployeeName(key: string): string | null {
+  const id = createRefValue(key);
+  if (id == null) return null;
+  const person = staff.value.find((u) => u.id === id);
+  return person ? personLabel(person) : tr('Сотрудник #{v0}', { v0: id });
+}
+
+function createCompositeValue(f: { key: string; type: string; options?: Record<string, unknown> | null }): Record<string, unknown> {
+  const raw = form.value.data[f.key];
+  if (raw && typeof raw === 'object' && !Array.isArray(raw)) return raw as Record<string, unknown>;
+  return emptyCompositeValue(f.type, f.options) as Record<string, unknown>;
+}
+
+function createCompositeSubValue(f: { key: string; type: string; options?: Record<string, unknown> | null }, subKey: string): string {
+  const raw = createCompositeValue(f)[subKey];
+  return raw == null ? '' : String(raw);
+}
+
+function setCreateCompositeSub(
+  f: { key: string; type: string; options?: Record<string, unknown> | null },
+  sub: { key: string; kind: 'string' | 'number' },
+  raw: string,
+): void {
+  const next: Record<string, unknown> = { ...createCompositeValue(f) };
+  next[sub.key] = raw === '' ? undefined : raw;
+  form.value.data[f.key] = next;
+  clearCreateFieldError(`data.${f.key}`);
+}
+
+function cleanCompositeValue(
+  f: { type: string; options?: Record<string, unknown> | null },
+  raw: unknown,
+): { value?: Record<string, unknown>; error?: string } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const src = raw as Record<string, unknown>;
+  if (f.type === 'currency') {
+    const rawAmount = src.amount;
+    let amount: number | undefined;
+    if (rawAmount !== undefined && rawAmount !== null && rawAmount !== '') {
+      const parsed = decimalOrNull(rawAmount);
+      if (parsed === null) return { error: tr('Укажите корректное число') };
+      amount = parsed;
+    }
+    const rawCode = typeof src.code === 'string' ? src.code.trim().toUpperCase() : '';
+    const defaultCode = fieldCurrencyCode(f.options) ?? defaultCurrency();
+    if (amount === undefined && (!rawCode || rawCode === defaultCode)) return {};
+    const out: Record<string, unknown> = {};
+    if (amount !== undefined) out.amount = amount;
+    if (rawCode) out.code = rawCode;
+    return Object.keys(out).length ? { value: out } : {};
+  }
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(src)) {
+    if (typeof v === 'string') {
+      const trimmed = v.trim();
+      if (trimmed) out[k] = trimmed;
+    } else if (typeof v === 'number' && Number.isFinite(v)) {
+      out[k] = v;
+    }
+  }
+  return Object.keys(out).length ? { value: out } : {};
+}
+
+function createPeriodPart(key: string, part: 'from' | 'to'): string {
+  const raw = form.value.data[key];
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return '';
+  const v = (raw as Record<string, unknown>)[part];
+  return typeof v === 'string' ? v : '';
+}
+
+function setCreatePeriodPart(key: string, part: 'from' | 'to', value: string): void {
+  const cur = (form.value.data[key] && typeof form.value.data[key] === 'object' && !Array.isArray(form.value.data[key]))
+    ? { ...(form.value.data[key] as Record<string, unknown>) }
+    : {};
+  const trimmed = value.trim();
+  if (trimmed) cur[part] = trimmed;
+  else delete cur[part];
+  form.value.data[key] = Object.keys(cur).length ? cur : undefined;
+  clearCreateFieldError(`data.${key}`);
+}
+
+function cleanPeriodValue(raw: unknown): { value?: { from?: string; to?: string }; error?: string } {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {};
+  const src = raw as Record<string, unknown>;
+  const from = typeof src.from === 'string' ? src.from.trim() : '';
+  const to = typeof src.to === 'string' ? src.to.trim() : '';
+  if (!from && !to) return {};
+  if (from && to && to < from) return { error: tr('Дата окончания не может быть раньше начала.') };
+  return { value: { ...(from ? { from } : {}), ...(to ? { to } : {}) } };
+}
+
+function createLocationAddress(key: string): string {
+  const raw = form.value.data[key];
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return '';
+  const v = (raw as Record<string, unknown>).address;
+  return typeof v === 'string' ? v : '';
+}
+
+function setCreateLocationAddress(key: string, value: string): void {
+  const trimmed = value.trim();
+  form.value.data[key] = trimmed ? { address: value } : undefined;
+  clearCreateFieldError(`data.${key}`);
+}
 /** Обязательное поле формы создания: по метамодели или по правилу сделок (next_action, C3A-1). */
 function isCreateFieldRequired(f: { key: string; options?: Record<string, unknown> | null }): boolean {
   return f.options?.required === true || (props.objectTypeKey === 'deal' && f.key === 'next_action');
@@ -1950,11 +2234,20 @@ const createFormDirty = computed<boolean>(() => {
   if (f.dueAt !== init.dueAt) return true;
   if (creatingMeeting.value && (meetingDate.value || meetingTime.value)) return true;
   if (f.counterpartyId !== init.counterpartyId) return true;
-  for (const val of Object.values(f.data)) {
+  for (const [key, val] of Object.entries(f.data)) {
     if (val === true) return true;
     if (typeof val === 'string' && val.trim() !== '') return true;
     if (typeof val === 'number' && !Number.isNaN(val)) return true;
     if (Array.isArray(val) && val.length > 0) return true;
+    if (val && typeof val === 'object' && !Array.isArray(val)) {
+      const field = (meta.value?.fields ?? []).find((x) => x.key === key);
+      if (field && isCompositeType(field.type)) {
+        const cleaned = cleanCompositeValue(field, val);
+        if (cleaned.error || cleaned.value !== undefined) return true;
+      } else if (Object.values(val).some((sub) => (typeof sub === 'string' && sub.trim() !== '') || (typeof sub === 'number' && !Number.isNaN(sub)))) {
+        return true;
+      }
+    }
   }
   return false;
 });
@@ -2081,7 +2374,8 @@ function startCreate() {
   createFormInitial.value = { teamId, assigneeId, dueAt, counterpartyId: null };
   createFieldErrors.value = {};
   showCreateCloseConfirm.value = false;
-  if (needsAssignee.value) void loadStaff();
+  if (needsAssignee.value || createFields.value.some((f) => f.type === 'employee')) void loadStaff();
+  if (createFields.value.some((f) => f.type === 'directory')) void loadCreateDirectories();
   if (createHasInn.value) void loadDadataReady();
   createKey = newIdempotencyKey();
   if (creatingMeeting.value) {
@@ -2138,8 +2432,53 @@ async function submitCreate() {
     // приведение значений к типам полей метамодели
     const data: Record<string, any> = {};
     for (const f of meta.value?.fields ?? []) {
+      if (f.type === 'calc' || f.type === 'file') continue;
       let v = form.value.data[f.key];
-      if (v === undefined || v === '') continue;
+      if (f.type === 'multilist') {
+        if (Array.isArray(v) && v.length > 0) {
+          data[f.key] = v.filter((x): x is string => typeof x === 'string');
+        }
+        continue;
+      }
+      if (f.type === 'employee' || f.type === 'contact' || f.type === 'task' || f.type === 'project') {
+        if (typeof v === 'number' && Number.isInteger(v) && v > 0) {
+          data[f.key] = v;
+        }
+        continue;
+      }
+      if (f.type === 'directory') {
+        if (v === undefined || v === null || v === '') continue;
+        if (typeof v === 'number' && Number.isInteger(v) && v > 0) {
+          data[f.key] = v;
+        } else if (typeof v === 'string' && /^\d+$/.test(v.trim()) && Number(v.trim()) > 0) {
+          data[f.key] = Number(v.trim());
+        } else {
+          errors[`data.${f.key}`] = tr('Ожидается положительный числовой идентификатор');
+        }
+        continue;
+      }
+      if (isCompositeType(f.type)) {
+        const cleaned = cleanCompositeValue(f, v);
+        if (cleaned.error) errors[`data.${f.key}`] = cleaned.error;
+        else if (cleaned.value !== undefined) data[f.key] = cleaned.value;
+        continue;
+      }
+      if (f.type === 'period') {
+        const cleaned = cleanPeriodValue(v);
+        if (cleaned.error) errors[`data.${f.key}`] = cleaned.error;
+        else if (cleaned.value !== undefined) data[f.key] = cleaned.value;
+        continue;
+      }
+      if (f.type === 'location') {
+        if (v && typeof v === 'object' && !Array.isArray(v)) {
+          const addr = typeof (v as { address?: unknown }).address === 'string'
+            ? (v as { address: string }).address.trim()
+            : '';
+          if (addr) data[f.key] = { address: addr };
+        }
+        continue;
+      }
+      if (v === undefined || v === null || v === '') continue;
       if (f.type === 'number' || f.type === 'money') {
         const numberError = numberBoundsError(f, v);
         if (numberError) {
@@ -2151,6 +2490,12 @@ async function submitCreate() {
       }
       if (f.type === 'checkbox') v = !!v;
       data[f.key] = v;
+    }
+
+    for (const f of createFields.value) {
+      if (f.options?.required === true && data[f.key] === undefined && !errors[`data.${f.key}`]) {
+        errors[`data.${f.key}`] = tr('Поле «{v0}» обязательно', { v0: f.name });
+      }
     }
 
     if (props.objectTypeKey === 'counterparty' && data.inn !== undefined) {
@@ -2306,7 +2651,7 @@ function setFormTeam(v: unknown) {
   <!-- РЕЖИМ ТАБЛИЦЫ: запись не открыта (или узкий экран) -->
   <div v-if="!splitView" class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-5 py-4">
   <div class="mb-4 flex flex-wrap items-center gap-3">
-    <h2 v-if="meta" class="text-lg font-semibold">{{ meta.name }}</h2>
+    <h1 v-if="meta" class="text-lg font-semibold">{{ meta.name }}</h1>
     <span v-else class="h-6 w-28 animate-pulse rounded bg-skeleton" :aria-label="tr('Загрузка')" />
     <Badge variant="secondary" :title="truncationNote || undefined">{{ countLabel }}</Badge>
     <TaskScopeNote v-if="props.objectTypeKey === 'task'" />
@@ -2323,7 +2668,7 @@ function setFormTeam(v: unknown) {
   <div class="mb-3 flex flex-wrap items-center gap-2">
     <div class="relative w-full sm:w-auto">
       <GlassIcon name="search" :size="16" class="pointer-events-none absolute left-2 top-1/2 -translate-y-1/2" />
-      <Input v-model="filterInput" :placeholder="tr('Поиск по названию или номеру…')" class="h-9 w-full pl-8 sm:w-64" />
+      <Input v-model="filterInput" :placeholder="tr('Поиск по названию или номеру…')" :aria-label="tr('Поиск записей')" class="h-9 w-full pl-8 sm:w-64" />
     </div>
     <Select v-if="meta?.statuses.length" v-model="filterStatus" @update:open="prepareToolbarFilters">
       <SelectTrigger class="h-9 w-auto min-w-fit max-w-[220px]" :aria-label="tr('Фильтр по статусу')"><SelectValue /></SelectTrigger>
@@ -2715,7 +3060,7 @@ function setFormTeam(v: unknown) {
                 size="xs"
                 class="h-auto min-h-6 w-full justify-start p-0 text-left text-sm font-normal"
                 :title="tr('Открыть контрагента: {v0}', { v0: item.row.counterpartyName ?? '' })"
-                @click.stop="openRecordId(item.row.counterpartyId)"
+                @click.stop="showRecord(item.row.counterpartyId)"
               ><span class="truncate">{{ cellText(item.row, col) }}</span></Button>
 
               <span v-else-if="col.key === 'title'" class="flex items-center gap-1.5 overflow-hidden">
@@ -3198,8 +3543,8 @@ function setFormTeam(v: unknown) {
             </div>
           </template>
 
-          <div v-for="f in createFields" :key="f.key" class="flex flex-col gap-1.5" :class="isCompositeType(f.type) || f.type === 'text' ? 'sm:col-span-2' : ''">
-            <Label :for="!isCompositeType(f.type) ? `create-field-${f.key}` : undefined">{{ f.name }}<span v-if="isCreateFieldRequired(f)" class="text-destructive" aria-hidden="true"> *</span></Label>
+          <div v-for="f in createFields" :key="f.key" class="flex flex-col gap-1.5" :class="isCompositeType(f.type) || f.type === 'text' || f.type === 'multilist' || f.type === 'period' ? 'sm:col-span-2' : ''">
+            <Label :for="!isCompositeType(f.type) && f.type !== 'multilist' && f.type !== 'period' && f.type !== 'employee' && !REF_FIELD_TYPES[f.type] && f.type !== 'file' ? `create-field-${f.key}` : undefined">{{ f.name }}<span v-if="isCreateFieldRequired(f)" class="text-destructive" aria-hidden="true"> *</span></Label>
             <label v-if="f.type === 'checkbox'" class="flex items-center gap-2 text-sm">
               <input
                 :id="`create-field-${f.key}`"
@@ -3227,9 +3572,38 @@ function setFormTeam(v: unknown) {
                 :aria-describedby="customFieldError(f.key) ? `create-err-${f.key}` : undefined"
               ><SelectValue placeholder="—" /></SelectTrigger>
               <SelectContent>
-                <SelectItem v-for="v in (Array.isArray(f.options?.values) ? (f.options.values as string[]) : [])" :key="v" :value="v">{{ v }}</SelectItem>
+                <SelectItem v-for="v in fieldOptions(f)" :key="v" :value="v">{{ v }}</SelectItem>
               </SelectContent>
             </Select>
+            <!-- Набор значений (multilist): выбор нескольких элементов, уходит массивом string[] (#696). -->
+            <div
+              v-else-if="f.type === 'multilist'"
+              :id="`create-field-${f.key}`"
+              :data-create-field="`data.${f.key}`"
+              tabindex="-1"
+              role="group"
+              :aria-label="f.name"
+              :aria-required="isCreateFieldRequired(f) ? 'true' : undefined"
+              :aria-invalid="Boolean(customFieldError(f.key)) || undefined"
+              :aria-describedby="customFieldError(f.key) ? `create-err-${f.key}` : undefined"
+              class="flex flex-wrap gap-1.5 rounded-md border border-input bg-background p-2 focus:outline-none focus:ring-2 focus:ring-ring"
+            >
+              <label
+                v-for="opt in fieldOptions(f)"
+                :key="opt"
+                class="inline-flex cursor-pointer items-center gap-1.5 rounded border px-2 py-0.5 text-xs transition-colors"
+                :class="multilistSelected(f.key).includes(opt) ? 'border-primary bg-primary/10 text-foreground' : 'border-border text-muted-foreground hover:bg-muted'"
+              >
+                <input
+                  type="checkbox"
+                  class="size-3.5 accent-primary"
+                  :checked="multilistSelected(f.key).includes(opt)"
+                  @change="toggleMultilistOption(f.key, opt)"
+                />
+                <span>{{ opt }}</span>
+              </label>
+              <span v-if="!fieldOptions(f).length" class="text-xs text-muted-foreground">{{ tr('Список значений не задан') }}</span>
+            </div>
             <!-- Дата — выбором дня, как в карточке: текстовое поле принимало «20.10.2026»,
                  а сервер его отвергал (GitLab #100). -->
             <Input
@@ -3247,20 +3621,188 @@ function setFormTeam(v: unknown) {
               Текст, не type="number": браузер резал «1 234,50» до 123450 и принимал «1e5»
               (GitLab #92, #98). Разбор и границы — общие с сервером (numberFieldError).
             -->
+            <div v-else-if="f.type === 'number' || f.type === 'money'" class="flex items-center gap-1.5">
+              <Input
+                :id="`create-field-${f.key}`"
+                v-model="form.data[f.key]"
+                type="text"
+                v-bind="numberInputAttrs(f)"
+                :data-create-field="`data.${f.key}`"
+                :aria-required="isCreateFieldRequired(f) ? 'true' : undefined"
+                :aria-invalid="Boolean(customFieldError(f.key)) || undefined"
+                :aria-describedby="customFieldError(f.key) ? `create-err-${f.key}` : undefined"
+                @update:model-value="clearCreateFieldError(`data.${f.key}`)"
+              />
+              <span v-if="f.type === 'money'" class="shrink-0 text-sm text-muted-foreground" :data-test="`create-money-currency-${f.key}`">{{ moneyFieldCurrencySymbol(f.options) }}</span>
+            </div>
+            <!-- Составные поля (адрес, сумма с валютой, телефон, email, ФИО) — подполя сразу при создании (#672, #696). -->
+            <div
+              v-else-if="isCompositeType(f.type)"
+              :id="`create-field-${f.key}`"
+              :data-create-field="`data.${f.key}`"
+              tabindex="-1"
+              :aria-required="isCreateFieldRequired(f) ? 'true' : undefined"
+              :aria-invalid="Boolean(customFieldError(f.key)) || undefined"
+              :aria-describedby="customFieldError(f.key) ? `create-err-${f.key}` : undefined"
+              class="grid gap-2 sm:grid-cols-2"
+            >
+              <div v-for="sub in compositeSubfields(f.type)" :key="sub.key" class="flex flex-col gap-1">
+                <span class="text-xs text-muted-foreground">{{ sub.label }}</span>
+                <Input
+                  type="text"
+                  :inputmode="sub.kind === 'number' ? 'decimal' : undefined"
+                  :aria-label="`${f.name}: ${sub.label}`"
+                  :data-composite-sub="`${f.key}.${sub.key}`"
+                  :model-value="createCompositeSubValue(f, sub.key)"
+                  @update:model-value="(val) => setCreateCompositeSub(f, sub, String(val))"
+                />
+              </div>
+            </div>
+            <!-- Сотрудник: выбор человека, отправляет id (#696). -->
+            <div
+              v-else-if="f.type === 'employee'"
+              :id="`create-field-${f.key}`"
+              :data-create-field="`data.${f.key}`"
+              tabindex="-1"
+              :aria-required="isCreateFieldRequired(f) ? 'true' : undefined"
+              :aria-invalid="Boolean(customFieldError(f.key)) || undefined"
+              :aria-describedby="customFieldError(f.key) ? `create-err-${f.key}` : undefined"
+              class="flex min-h-9 flex-wrap items-center gap-2 rounded-md border border-input px-2.5 py-1 focus:outline-none focus:ring-2 focus:ring-ring"
+            >
+              <span v-if="createEmployeeName(f.key)" class="text-sm">{{ createEmployeeName(f.key) }}</span>
+              <span v-else class="text-sm text-muted-foreground">—</span>
+              <PersonPickMenu
+                include-non-assignable
+                :people="staff"
+                :title="f.name"
+                @pick="(id) => { form.data[f.key] = id; clearCreateFieldError(`data.${f.key}`); }"
+              >
+                <Button type="button" variant="ghost" size="xs" class="h-6 shrink-0 px-1.5 font-normal text-muted-foreground hover:text-foreground">
+                  {{ form.data[f.key] != null ? tr('сменить') : tr('выбрать') }}
+                </Button>
+              </PersonPickMenu>
+              <Button
+                v-if="form.data[f.key] != null"
+                type="button"
+                variant="ghost"
+                size="xs"
+                class="h-6 shrink-0 px-1.5 font-normal text-muted-foreground hover:text-destructive"
+                @click="form.data[f.key] = null; clearCreateFieldError(`data.${f.key}`)"
+              >{{ tr('убрать') }}</Button>
+            </div>
+            <!-- Ссылка на контакт, задачу или проект — поиском по названию (#696). -->
+            <div
+              v-else-if="REF_FIELD_TYPES[f.type]"
+              :id="`create-field-${f.key}`"
+              :data-create-field="`data.${f.key}`"
+              tabindex="-1"
+              :aria-required="isCreateFieldRequired(f) ? 'true' : undefined"
+              :aria-invalid="Boolean(customFieldError(f.key)) || undefined"
+              :aria-describedby="customFieldError(f.key) ? `create-err-${f.key}` : undefined"
+              class="rounded-md border border-input px-2.5 py-0.5 focus:outline-none focus:ring-2 focus:ring-ring"
+            >
+              <RecordRefPicker
+                :object-type-key="REF_FIELD_TYPES[f.type]!"
+                :value="createRefValue(f.key)"
+                @pick="(id) => { form.data[f.key] = id; clearCreateFieldError(`data.${f.key}`); }"
+                @open="openRecordId"
+              />
+            </div>
+            <!-- Запись справочника: выбор из справочника (по id) или числовой id (#696). -->
+            <template v-else-if="f.type === 'directory'">
+              <Select
+                v-if="fieldDirectoryId(f) != null && (directoryValuesById[fieldDirectoryId(f)!]?.length ?? 0) > 0"
+                :model-value="form.data[f.key] != null ? String(form.data[f.key]) : ''"
+                @update:model-value="(v) => { form.data[f.key] = v ? Number(v) : null; clearCreateFieldError(`data.${f.key}`); }"
+              >
+                <SelectTrigger
+                  :id="`create-field-${f.key}`"
+                  :data-create-field="`data.${f.key}`"
+                  :aria-required="isCreateFieldRequired(f) ? 'true' : undefined"
+                  :aria-invalid="Boolean(customFieldError(f.key)) || undefined"
+                  :aria-describedby="customFieldError(f.key) ? `create-err-${f.key}` : undefined"
+                ><SelectValue placeholder="—" /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem v-for="dv in directoryValuesById[fieldDirectoryId(f)!]" :key="dv.id" :value="String(dv.id)">{{ dv.value }}</SelectItem>
+                </SelectContent>
+              </Select>
+              <p
+                v-else-if="fieldDirectoryId(f) != null && fieldDirectoryId(f)! in directoryValuesById"
+                class="text-xs text-muted-foreground"
+              >{{ tr('В справочнике пока нет значений') }}</p>
+              <Input
+                v-else
+                :id="`create-field-${f.key}`"
+                v-model="form.data[f.key]"
+                type="text"
+                inputmode="numeric"
+                :placeholder="tr('ID записи справочника')"
+                :data-create-field="`data.${f.key}`"
+                :aria-required="isCreateFieldRequired(f) ? 'true' : undefined"
+                :aria-invalid="Boolean(customFieldError(f.key)) || undefined"
+                :aria-describedby="customFieldError(f.key) ? `create-err-${f.key}` : undefined"
+                @update:model-value="clearCreateFieldError(`data.${f.key}`)"
+              />
+            </template>
+            <!-- Период времени: объект { from, to } (#696). -->
+            <div
+              v-else-if="f.type === 'period'"
+              :id="`create-field-${f.key}`"
+              :data-create-field="`data.${f.key}`"
+              tabindex="-1"
+              :aria-required="isCreateFieldRequired(f) ? 'true' : undefined"
+              :aria-invalid="Boolean(customFieldError(f.key)) || undefined"
+              :aria-describedby="customFieldError(f.key) ? `create-err-${f.key}` : undefined"
+              class="grid gap-2 sm:grid-cols-2"
+            >
+              <div class="flex flex-col gap-1">
+                <span class="text-xs text-muted-foreground">{{ tr('Начало') }}</span>
+                <Input
+                  type="date"
+                  :aria-label="`${f.name}: ${tr('Начало')}`"
+                  :data-period-part="`${f.key}.from`"
+                  :model-value="createPeriodPart(f.key, 'from')"
+                  @update:model-value="(val) => setCreatePeriodPart(f.key, 'from', String(val))"
+                />
+              </div>
+              <div class="flex flex-col gap-1">
+                <span class="text-xs text-muted-foreground">{{ tr('Окончание') }}</span>
+                <Input
+                  type="date"
+                  :aria-label="`${f.name}: ${tr('Окончание')}`"
+                  :data-period-part="`${f.key}.to`"
+                  :model-value="createPeriodPart(f.key, 'to')"
+                  @update:model-value="(val) => setCreatePeriodPart(f.key, 'to', String(val))"
+                />
+              </div>
+            </div>
+            <!-- Местоположение: объект { address } (#696). -->
             <Input
-              v-else-if="f.type === 'number' || f.type === 'money'"
+              v-else-if="f.type === 'location'"
+              :id="`create-field-${f.key}`"
+              type="text"
+              :placeholder="tr('Адрес')"
+              :model-value="createLocationAddress(f.key)"
+              :data-create-field="`data.${f.key}`"
+              :aria-required="isCreateFieldRequired(f) ? 'true' : undefined"
+              :aria-invalid="Boolean(customFieldError(f.key)) || undefined"
+              :aria-describedby="customFieldError(f.key) ? `create-err-${f.key}` : undefined"
+              @update:model-value="(val) => setCreateLocationAddress(f.key, String(val))"
+            />
+            <!-- Файлы загружаются как вложения уже существующей записи (#696). -->
+            <p v-else-if="f.type === 'file'" class="text-xs text-muted-foreground">{{ tr('Файлы можно прикрепить в карточке после создания') }}</p>
+            <!-- Многострочный текст -->
+            <Textarea
+              v-else-if="f.type === 'text'"
               :id="`create-field-${f.key}`"
               v-model="form.data[f.key]"
-              type="text"
-              v-bind="numberInputAttrs(f)"
+              class="min-h-[64px]"
               :data-create-field="`data.${f.key}`"
               :aria-required="isCreateFieldRequired(f) ? 'true' : undefined"
               :aria-invalid="Boolean(customFieldError(f.key)) || undefined"
               :aria-describedby="customFieldError(f.key) ? `create-err-${f.key}` : undefined"
               @update:model-value="clearCreateFieldError(`data.${f.key}`)"
             />
-            <!-- composite-поля заполняются в карточке записи (набор подполей) -->
-            <p v-else-if="isCompositeType(f.type)" class="text-xs text-muted-foreground"> {{ tr('Заполняется в карточке после создания') }} </p>
             <Input
               v-else
               :id="`create-field-${f.key}`"

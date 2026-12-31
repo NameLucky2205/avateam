@@ -63,7 +63,12 @@ describe('Фиксация автоматизаций в PostgreSQL', () => {
     expect(result.filter(Boolean)).toHaveLength(1);
     expect((await pool.query('SELECT id FROM records WHERE title=$1', [title])).rows).toHaveLength(1);
     const { rows } = await pool.query('SELECT next_run_at FROM planners WHERE id=$1', [row.id]);
-    expect(rows[0].next_run_at.getTime()).toBe(row.next_run_at.getTime() + 86400000);
+    // После #505 просроченный планировщик сдвигает следующий запуск строго в будущее,
+    // а не догоняет каждый пропущенный день лавиной дубликатов.
+    const nextMs = rows[0].next_run_at.getTime();
+    expect(nextMs).toBeGreaterThan(Date.now() - 5000);
+    expect(nextMs).toBeGreaterThan(row.next_run_at.getTime() + days * 86400000);
+    expect(nextMs).toBeLessThanOrEqual(Date.now() + 86400000 + 3600000);
   }));
 
   it('ошибка создания сохраняет срок и назначает повтор', slow, () => runWithAccount(1, async () => {

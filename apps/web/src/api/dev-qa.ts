@@ -66,11 +66,15 @@ export interface QaQueueResult {
   summary: QaQueueSummary;
   projects: QaQueueProjectOption[];
   releases: QaQueueReleaseOption[];
+  total?: number;
+  limit?: number;
+  truncated?: boolean;
 }
 
 export interface QaQueueQuery {
   projectId?: number | null;
   productId?: number | null;
+  projectIds?: ReadonlySet<number> | readonly number[] | null;
   releaseId?: number | null;
   assigneeId?: number | null;
 }
@@ -80,6 +84,10 @@ export const devQaApi = {
     const params = new URLSearchParams();
     if (query.projectId != null) params.set('projectId', String(query.projectId));
     if (query.productId != null) params.set('productId', String(query.productId));
+    if (query.projectIds != null) {
+      const sorted = [...query.projectIds].sort((a, b) => a - b);
+      params.set('projectIds', sorted.join(',') || '0');
+    }
     if (query.releaseId != null) params.set('releaseId', String(query.releaseId));
     if (query.assigneeId != null) params.set('assigneeId', String(query.assigneeId));
     const qs = params.toString();

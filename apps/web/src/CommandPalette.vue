@@ -45,7 +45,7 @@ export type PaletteSpecial =
   | 'help'
   | 'about';
 
-const SPECIAL_SECTIONS: readonly { key: PaletteSpecial; label: string; keywords?: string }[] = [
+const SPECIAL_SECTIONS = computed<readonly { key: PaletteSpecial; label: string; keywords?: string }[]>(() => [
   { key: 'overview', label: tr('Обзор') },
   { key: 'chronicle', label: tr('Хроника') },
   { key: 'calendar', label: tr('Календарь') },
@@ -62,7 +62,7 @@ const SPECIAL_SECTIONS: readonly { key: PaletteSpecial; label: string; keywords?
   { key: 'trash', label: tr('Корзина'), keywords: tr('удалённые') },
   { key: 'help', label: tr('Справка'), keywords: tr('помощь инструкция документация руководство f1 горячие клавиши как сделать') },
   { key: 'about', label: tr('О системе'), keywords: tr('о программе версия') },
-];
+]);
 
 const DEFAULT_FALLBACK_SPECIALS: ReadonlySet<PaletteSpecial> = new Set(['channels', 'settings', 'trash', 'help', 'about']);
 
@@ -114,6 +114,7 @@ const loadingMore = ref(false);
 const searchError = ref('');
 const activeIndex = ref(0);
 const inputRef = ref<HTMLInputElement | null>(null);
+const resultsRef = ref<HTMLElement | null>(null);
 
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
 let searchSeq = 0;
@@ -215,7 +216,7 @@ const sectionItems = computed<SectionItem[]>(() => {
   const allowed = props.accessibleSpecials !== undefined
     ? new Set<PaletteSpecial>(props.accessibleSpecials)
     : DEFAULT_FALLBACK_SPECIALS;
-  const specials: SectionItem[] = SPECIAL_SECTIONS
+  const specials: SectionItem[] = SPECIAL_SECTIONS.value
     .filter((s) => allowed.has(s.key))
     .map((s) => ({
       id: `special:${s.key}`,
@@ -269,6 +270,13 @@ const flatItems = computed<FlatItem[]>(() => [
 // при изменении списка результатов держим выделение в границах
 watch(flatItems, (list) => {
   if (activeIndex.value > list.length - 1) activeIndex.value = list.length > 0 ? list.length - 1 : 0;
+});
+
+watch(activeIndex, () => {
+  void nextTick(() => {
+    const selected = resultsRef.value?.querySelector<HTMLElement>('[data-selected="true"]');
+    selected?.scrollIntoView?.({ block: 'nearest' });
+  });
 });
 
 function isActive(index: number): boolean {
@@ -343,8 +351,10 @@ function onKeydown(e: KeyboardEvent): void {
     e.preventDefault();
     if (len > 0) activeIndex.value = (activeIndex.value - 1 + len) % len;
   } else if (e.key === 'Enter') {
-    e.preventDefault();
-    selectAt(activeIndex.value);
+    if (e.target === inputRef.value) {
+      e.preventDefault();
+      selectAt(activeIndex.value);
+    }
   } else if (e.key === 'Escape') {
     e.preventDefault();
     close();
@@ -441,18 +451,19 @@ watch(
             ref="inputRef"
             v-model="query"
             type="text"
+            :aria-label="tr('Поиск по системе')"
             :placeholder="tr('Поиск по задачам, сделкам, контактам, полям и комментариям…')"
             autocomplete="off"
             spellcheck="false"
             class="h-12 w-full border-0 bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
           />
           <kbd
-            class="hidden items-center rounded-md border border-border bg-muted/70 px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground sm:inline-flex"
+            class="hidden items-center rounded-md border border-border bg-muted/70 px-1.5 py-0.5 text-xs font-medium text-muted-foreground sm:inline-flex"
           >Esc</kbd>
         </div>
 
         <!-- результаты -->
-        <div class="max-h-[60vh] overflow-y-auto p-1.5">
+        <div ref="resultsRef" class="max-h-[60vh] overflow-y-auto p-1.5">
           <!-- группа: Недавние (только при пустом запросе, первой) -->
           <template v-if="recentItems.length">
             <div class="px-2.5 pb-1 pt-1.5 text-xs font-medium text-muted-foreground"> {{ tr('Недавние') }} </div>
@@ -503,13 +514,13 @@ watch(
                 <span class="font-medium">{{ entry.hit.title }}</span>
                 <!-- Пробел в тексте, а не только отступ: иначе при копировании и для экранного диктора «Название№ 120/26» (GitLab #132). -->
                 <template v-if="entry.hit.detail">{{ ' ' }}<span class="ml-0.5 text-xs text-muted-foreground">{{ entry.hit.detail }}</span></template>
-                <span v-if="entry.hit.deleteRequested" class="ml-1.5 rounded bg-destructive/10 px-1 text-[11px] text-destructive">{{ tr('на удалении') }}</span>
+                <span v-if="entry.hit.deleteRequested" class="ml-1.5 rounded border border-[var(--tone-danger-border)] bg-[var(--tone-danger-bg)] px-1 text-xs text-[var(--tone-danger-fg)]">{{ tr('на удалении') }}</span>
               </span>
               <span class="shrink-0 text-xs tabular-nums text-muted-foreground">#{{ entry.hit.id }}</span>
               <span class="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground">
                 <span
                   v-if="matchedLabel(entry.hit.matchedIn)"
-                  class="rounded border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                  class="rounded border px-1.5 py-0.5 text-xs font-medium text-muted-foreground"
                 >{{ matchedLabel(entry.hit.matchedIn) }}</span>
                 <span
                   v-if="entry.hit.statusName"
@@ -568,7 +579,7 @@ watch(
               </span>
               <span
                 v-if="hit.matchedIn === 'text'"
-                class="shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                class="shrink-0 rounded border px-1.5 py-0.5 text-xs font-medium text-muted-foreground"
               >{{ tr('в тексте') }}</span>
             </Button>
           </template>
@@ -605,7 +616,7 @@ watch(
               </span>
               <span
                 v-if="hit.matchedIn === 'text'"
-                class="shrink-0 rounded border px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground"
+                class="shrink-0 rounded border px-1.5 py-0.5 text-xs font-medium text-muted-foreground"
               >{{ tr('в тексте') }}</span>
             </Button>
           </template>
@@ -668,6 +679,7 @@ watch(
           >{{ tr('Поиск…') }}</div>
           <div
             v-else-if="searchError"
+            role="alert"
             class="px-3 py-6 text-center text-sm text-destructive"
           >{{ tr('Поиск не ответил:') }} {{ searchError }}{{ tr('. Повторите запрос.') }}</div>
           <div
@@ -677,20 +689,28 @@ watch(
         </div>
 
         <!-- подсказка по клавишам -->
-        <div class="flex items-center gap-4 border-t border-border/80 bg-muted/35 px-4 py-2 text-[11px] text-muted-foreground">
-          <span class="flex items-center gap-1">
-            <kbd class="rounded border border-border bg-surface-card px-1 py-0.5 text-[10px]">↑</kbd>
-            <kbd class="rounded border border-border bg-surface-card px-1 py-0.5 text-[10px]">↓</kbd> {{ tr('навигация') }} </span>
-          <span class="flex items-center gap-1">
-            <kbd class="inline-flex items-center rounded border border-border bg-surface-card px-1 py-0.5">
-              <CornerDownLeft class="size-3" />
-            </kbd> {{ tr('выбрать') }} </span>
-          <span class="flex-1"></span>
+        <div
+          data-test="palette-footer"
+          class="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5 border-t border-border/80 bg-muted/35 px-3 py-2 text-xs text-muted-foreground sm:px-4"
+        >
+          <div data-test="palette-keyboard-hints" class="hidden items-center gap-4 sm:flex">
+            <span class="flex items-center gap-1">
+              <kbd class="rounded border border-border bg-surface-card px-1 py-0.5 text-xs">↑</kbd>
+              <kbd class="rounded border border-border bg-surface-card px-1 py-0.5 text-xs">↓</kbd>
+              {{ tr('навигация') }}
+            </span>
+            <span class="flex items-center gap-1">
+              <kbd class="inline-flex items-center rounded border border-border bg-surface-card px-1 py-0.5">
+                <CornerDownLeft class="size-3" />
+              </kbd> {{ tr('выбрать') }}
+            </span>
+          </div>
           <Button
             type="button"
             variant="ghost"
             size="xs"
-            class="h-6 gap-1 rounded-md px-2 text-[11px] font-normal text-muted-foreground hover:bg-accent hover:text-foreground"
+            data-test="palette-report-bug"
+            class="ml-auto h-6 max-w-full gap-1 rounded-md px-2 text-xs font-normal text-muted-foreground hover:bg-accent hover:text-foreground"
             :title="tr('Сообщить о проблеме: снимок экрана сделаем вместе с результатами поиска')"
             @click="reportBug"
           >

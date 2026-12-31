@@ -3,6 +3,9 @@ import { computed, ref, watch } from 'vue';
 import { api, type GanttLink, type RecordLinkKind, type RecordRow, type StatusRow } from './api';
 import { routeRelatedRecord } from './records/related-record';
 import { currentUser } from './auth';
+import { browserTimeZone } from './browser-timezone';
+import { calendarCivilDate, recordCivilDate } from './calendar/calendar-layout';
+import { calendarTimeZone, loadCalendarTimeZone } from './calendar/calendar-timezone';
 import { type FilterConditions } from './filters';
 import { dslContextOf, fetchAllRecords, recordQuery } from './records/server-query';
 import { toast } from '@/components/ui/sonner';
@@ -57,17 +60,13 @@ async function showRelated(id: number): Promise<void> {
   emit('open-record', id, route.typeKey);
 }
 
-// ---- даты (без мутаций объектов Date) ----
-function startOfDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
+// ---- даты (в часовом поясе организации/пользователя, без мутаций Date) ----
+const fallbackTimeZone = browserTimeZone() ?? 'UTC';
+const timezoneFailed = ref(false);
+const activeTimeZone = computed<string>(() => (timezoneFailed.value ? fallbackTimeZone : calendarTimeZone.value));
+
 function addDays(d: Date, n: number): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
-}
-function parseDate(value: string | null | undefined): Date | null {
-  if (!value) return null;
-  const d = new Date(value);
-  return Number.isNaN(d.getTime()) ? null : d;
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + n, 12);
 }
 // целое число дней между двумя началами суток (по UTC-полночи, чтобы DST не сбивал счёт)
 function daysBetween(a: Date, b: Date): number {
@@ -75,7 +74,7 @@ function daysBetween(a: Date, b: Date): number {
   const ub = Date.UTC(b.getFullYear(), b.getMonth(), b.getDate());
   return Math.round((ub - ua) / MS_PER_DAY);
 }
-const today = startOfDay(new Date());
+const today = computed<Date>(() => calendarCivilDate(new Date(), activeTimeZone.value));
 
 // старт записи (теперь типизирован в RecordRow)
 function startAtOf(r: RecordRow): string | null {
@@ -119,31 +118,31 @@ function barColor(r: RecordRow): string {
 }
 
 // строим полосу записи: старт = startAt || createdAt, конец = dueAt || старт
-function buildBar(r: RecordRow, depth = 0): GanttBar {
-  const start = parseDate(startAtOf(r));
-  const due = parseDate(r.dueAt);
-  const created = parseDate(r.createdAt);
+function buildBar(r: RecordRow, depth = 0, timeZone = activeTimeZone.value): GanttBar {
+  const start = recordCivilDate(startAtOf(r), timeZone);
+  const due = recordCivilDate(r.dueAt, timeZone);
+  const created = recordCivilDate(r.createdAt, timeZone);
   const hasDates = Boolean(start || due);
+  const currentToday = today.value;
 
   // фактический старт полосы
-  const rawStart = start ?? created ?? due ?? today;
+  const s = start ?? created ?? due ?? currentToday;
   // фактический конец полосы: не раньше старта
-  const rawEnd = due ?? start ?? created ?? today;
-
-  const s = startOfDay(rawStart);
-  let e = startOfDay(rawEnd);
+  let e = due ?? start ?? created ?? currentToday;
   if (daysBetween(s, e) < 0) e = s; // защита от перевёрнутого диапазона
 
-  const overdue = Boolean(due) && daysBetween(today, startOfDay(due as Date)) < 0 && !isDoneStatus(r);
+  const overdue = due !== null && daysBetween(currentToday, due) < 0 && !isDoneStatus(r);
 
   return { record: r, start: s, end: e, hasDates, color: barColor(r), overdue, depth };
 }
 
 // все полосы (включая «без срока» — для отдельной строки без бара); подзадачи —
 // сразу под родителем (поиск отдаёт parentId, RecordRow его просто не описывает)
-const bars = computed<GanttBar[]>(() =>
-  nestByParent(visibleRecords.value as Array<RecordRow & { parentId?: number | null }>)
-    .map(({ row, depth }) => buildBar(row, depth)));
+const bars = computed<GanttBar[]>(() => {
+  const timeZone = activeTimeZone.value;
+  return nestByParent(visibleRecords.value as Array<RecordRow & { parentId?: number | null }>)
+    .map(({ row, depth }) => buildBar(row, depth, timeZone));
+});
 
 // записи с реальными датами — определяют диапазон шкалы
 const datedBars = computed<GanttBar[]>(() => bars.value.filter((b) => b.hasDates));
@@ -158,10 +157,11 @@ interface Timeline {
 
 const timeline = computed<Timeline>(() => {
   const dated = datedBars.value;
+  const currentToday = today.value;
   if (!dated.length) {
     // пусто — текущий месяц
-    const first = new Date(today.getFullYear(), today.getMonth(), 1);
-    const last = new Date(today.getFullYear(), today.getMonth() + 1, 0);
+    const first = new Date(currentToday.getFullYear(), currentToday.getMonth(), 1, 12);
+    const last = new Date(currentToday.getFullYear(), currentToday.getMonth() + 1, 0, 12);
     return { start: first, days: daysBetween(first, last) + 1 };
   }
 
@@ -179,7 +179,7 @@ const timeline = computed<Timeline>(() => {
 
   // окно слишком широкое — кламп вокруг сегодня
   if (span > MAX_DAYS) {
-    start = addDays(today, -Math.floor(MAX_DAYS / 3));
+    start = addDays(currentToday, -Math.floor(MAX_DAYS / 3));
     span = MAX_DAYS;
   }
   return { start, days: Math.max(span, 1) };
@@ -210,6 +210,7 @@ const gridBackground = computed(() => ({
 
 const dayCols = computed<DayCol[]>(() => {
   const { start, days } = timeline.value;
+  const currentToday = today.value;
   const cols: DayCol[] = [];
   for (let i = 0; i < days; i++) {
     const date = addDays(start, i);
@@ -218,7 +219,7 @@ const dayCols = computed<DayCol[]>(() => {
       date,
       index: i,
       isWeekend: wd === 0 || wd === 6,
-      isToday: daysBetween(today, date) === 0,
+      isToday: daysBetween(currentToday, date) === 0,
       isFirstOfMonth: date.getDate() === 1,
     });
   }
@@ -244,7 +245,7 @@ const monthSpans = computed<MonthSpan[]>(() => {
 
 // позиция «сегодня» в пикселях (или null, если вне окна)
 const todayOffset = computed<number | null>(() => {
-  const idx = daysBetween(timeline.value.start, today);
+  const idx = daysBetween(timeline.value.start, today.value);
   if (idx < 0 || idx >= timeline.value.days) return null;
   return idx * DAY_WIDTH + DAY_WIDTH / 2;
 });
@@ -398,7 +399,12 @@ async function load(): Promise<void> {
     // Без статусов фильтр «открытые/закрытые» уходит неполным, без связей не
     // видно стрелок зависимостей — экран рисуем, но говорим, чего на нём нет.
     const parts = partialLoad();
-    const meta = await parts.part(api.objectType(props.objectTypeKey), null, t('статусы для фильтра'));
+    const [, meta] = await Promise.all([
+      loadCalendarTimeZone()
+        .then(() => { timezoneFailed.value = false; })
+        .catch(() => { timezoneFailed.value = true; }),
+      parts.part(api.objectType(props.objectTypeKey), null, t('статусы для фильтра')),
+    ]);
     if (generation !== requestGeneration) return;
     statuses.value = meta?.statuses ?? [];
     const [recs, lns] = await Promise.all([
@@ -440,6 +446,7 @@ watch(taskScopeKey, () => {
   detailOpen.value = false;
   void load();
 }, { flush: 'sync' });
+watch(calendarTimeZone, () => { timezoneFailed.value = false; });
 </script>
 
 <template>

@@ -3,7 +3,12 @@ import type { InboundFrom } from '../channels/inbound.js';
 import { pool } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { notifyMany } from '../notifications.js';
-import { resolveBinding, type AutoReplyConfig } from './bindings.js';
+import {
+  isRecordBindingSenderAllowed,
+  normalizeAddress,
+  resolveBindingDecision,
+  type AutoReplyConfig,
+} from './bindings.js';
 
 /**
  * Виртуальный почтовый ящик записи.
@@ -36,7 +41,7 @@ export function recordInboxAddress(typeKey: string, recordId: number): string {
 export function parseRecordAddress(
   email: string
 ): { typeKey: string; recordId: number } | null {
-  const match = ADDRESS_RE.exec(email.trim().toLowerCase());
+  const match = ADDRESS_RE.exec(normalizeAddress(email));
   if (!match) return null;
   const typeKey = match[1];
   const idRaw = match[2];
@@ -102,20 +107,24 @@ export async function appendInboundToRecord(
   acc: number,
   recordId: number,
   msg: RecordInboundMessage,
-  opts?: { asComment?: boolean }
+  opts?: { asComment?: boolean; externalId?: string; source?: InboundTargetSource }
 ): Promise<number> {
   const from: InboundFrom = { email: msg.from.email };
   if (msg.from.name) from.name = msg.from.name;
-  const payload = { subject: msg.subject ?? null, from };
+  const payload = {
+    subject: msg.subject ?? null,
+    from,
+    ...(opts?.source ? { source: opts.source } : {}),
+  };
   // Привязка может просить класть тело комментарием: в ленте это тот же текст,
   // но в фильтрах и хронике он проходит как комментарий, а не как письмо.
   const type = opts?.asComment === true ? 'comment' : 'email';
   const row = (
     await client.query(
-      `INSERT INTO record_actions (record_id, author_id, type, direction, channel, text, payload)
-       VALUES ($1, NULL, $4, 'in', 'email', $2, $3::jsonb)
+      `INSERT INTO record_actions (record_id, author_id, type, direction, channel, external_id, text, payload)
+       VALUES ($1, NULL, $4, 'in', 'email', $5, $2, $3::jsonb)
        RETURNING id`,
-      [recordId, msg.text, JSON.stringify(payload), type]
+      [recordId, msg.text, JSON.stringify(payload), type, opts?.externalId ?? null]
     )
   ).rows[0] as { id: number } | undefined;
   if (!row) throw Object.assign(new Error('Не удалось добавить письмо в ленту записи'), { status: 500 });
@@ -149,19 +158,31 @@ export function parseSubjectRecordTag(subject?: string): number | null {
 
 // ─── Единый резолвинг входящего письма в запись ─────────────────────────────────
 
+/** Способ определения целевой записи входящего письма. */
+export type InboundTargetSource = 'record_address' | 'binding' | 'subject_tag';
+
 /** Куда направить входящее письмо: id записи и (опц.) ключ её типа. */
 export interface InboundTarget {
   recordId: number;
   typeKey?: string;
+  /** Источник маршрутизации: виртуальный адрес, привязка или fallback-тег [#N]. */
+  source?: InboundTargetSource;
   /** Класть тело письма комментарием, а не письмом в ленте (config привязки). */
   asComment?: boolean;
   /** Авто-ответ привязки, если он настроен: ставится в очередь после приёма. */
   autoReply?: { bindingId: number; bindingAddress: string; config: AutoReplyConfig };
 }
 
+/** Решение маршрутизации письма: найдена запись, отклонено белым списком или не сматчено (#638). */
+export type InboundTargetDecision =
+  | { status: 'matched'; target: InboundTarget }
+  | { status: 'rejected' }
+  | { status: 'none' };
+
 /**
- * Проверить, что запись принадлежит аккаунту. Если задан typeKey — сверить и тип
- * (object_types.key). Возвращает ключ типа записи или null (нет/чужая/не тот тип).
+ * Проверить, что запись принадлежит аккаунту и не удалена (и не помечена на удаление).
+ * Если задан typeKey — сверить и тип (object_types.key). Возвращает ключ типа записи
+ * или null (нет/чужая/удалена/не тот тип).
  */
 async function findOwnedRecordType(
   acc: number,
@@ -172,7 +193,9 @@ async function findOwnedRecordType(
     const row = (await pool.query(
       `SELECT ot.key AS "typeKey" FROM records r
          JOIN object_types ot ON ot.id = r.object_type_id
-        WHERE r.id=$1 AND r.account_id=$2 AND ot.key=$3`,
+        WHERE r.id=$1 AND r.account_id=$2
+          AND r.deleted_at IS NULL AND r.delete_requested_at IS NULL
+          AND ot.key=$3`,
       [recordId, acc, typeKey]
     )).rows[0] as { typeKey: string } | undefined;
     return row ? row.typeKey : null;
@@ -180,63 +203,94 @@ async function findOwnedRecordType(
   const row = (await pool.query(
     `SELECT ot.key AS "typeKey" FROM records r
        JOIN object_types ot ON ot.id = r.object_type_id
-      WHERE r.id=$1 AND r.account_id=$2`,
+      WHERE r.id=$1 AND r.account_id=$2
+        AND r.deleted_at IS NULL AND r.delete_requested_at IS NULL`,
     [recordId, acc]
   )).rows[0] as { typeKey: string } | undefined;
   return row ? row.typeKey : null;
 }
 
 /**
- * Определить запись-получателя входящего письма по адресу и (fallback) теме.
+ * Определить решение маршрутизации входящего письма с различением `matched`,
+ * `rejected` (отклонено белым списком привязки) и `none` (#638).
  * Порядок:
  *   1) виртуальный адрес записи `{typeKey}-{id}@INBOX_DOMAIN` (parseRecordAddress);
- *   2) произвольная email-привязка (resolveBinding);
- *   3) тег «[#номер]» в теме письма (parseSubjectRecordTag).
- * На каждом шаге проверяется принадлежность записи аккаунту. Иначе — null.
+ *   2) произвольная email-привязка (resolveBindingDecision);
+ *   3) тег «[#номер]» в теме письма (parseSubjectRecordTag) с проверкой белого
+ *      списка активных привязок целевой записи (isRecordBindingSenderAllowed).
  */
-export async function resolveInboundTarget(
+export async function resolveInboundTargetDecision(
   address: string,
   subject?: string,
   sender?: string
-): Promise<InboundTarget | null> {
+): Promise<InboundTargetDecision> {
   const acc = await accountId();
 
   // 1) Адресная маршрутизация на запись по виртуальному адресу.
   const parsed = parseRecordAddress(address);
   if (parsed) {
     const typeKey = await findOwnedRecordType(acc, parsed.recordId, parsed.typeKey);
-    if (typeKey) return { recordId: parsed.recordId, typeKey };
+    if (typeKey) {
+      return { status: 'matched', target: { recordId: parsed.recordId, typeKey, source: 'record_address' } };
+    }
   }
 
   // 2) Произвольная email-привязка (адрес → запись). Отправитель нужен для
-  //    белого списка привязки: чужое письмо на этот адрес не маршрутизируется.
-  const bound = await resolveBinding(address, sender);
-  if (bound) {
+  //    белого списка привязки: чужое письмо на этот адрес не маршрутизируется
+  //    и не может обойти запрет через тег [#N] в теме (#638).
+  const decision = await resolveBindingDecision(address, sender);
+  if (decision.status === 'rejected') return { status: 'rejected' };
+  if (decision.status === 'matched') {
+    const bound = decision.binding;
     const typeKey = await findOwnedRecordType(acc, bound.recordId);
     if (typeKey) {
       return {
-        recordId: bound.recordId,
-        typeKey,
-        asComment: bound.asComment,
-        ...(bound.autoReply
-          ? {
-            autoReply: {
-              bindingId: bound.bindingId,
-              bindingAddress: bound.address,
-              config: bound.autoReply,
-            },
-          }
-          : {}),
+        status: 'matched',
+        target: {
+          recordId: bound.recordId,
+          typeKey,
+          source: 'binding',
+          asComment: bound.asComment,
+          ...(bound.autoReply
+            ? {
+              autoReply: {
+                bindingId: bound.bindingId,
+                bindingAddress: bound.address,
+                config: bound.autoReply,
+              },
+            }
+            : {}),
+        },
       };
     }
   }
 
-  // 3) Fallback: тег записи «[#номер]» в теме письма.
+  // 3) Fallback: тег записи «[#номер]» в теме письма. Если целевая запись
+  //    защищена активной привязкой с белым списком — посторонний отправитель
+  //    не может обойти ограничение через подстановку [#N] на другой адрес (#638).
   const subjectId = parseSubjectRecordTag(subject);
   if (subjectId != null) {
     const typeKey = await findOwnedRecordType(acc, subjectId);
-    if (typeKey) return { recordId: subjectId, typeKey };
+    if (typeKey) {
+      if (!(await isRecordBindingSenderAllowed(subjectId, sender))) {
+        return { status: 'rejected' };
+      }
+      return { status: 'matched', target: { recordId: subjectId, typeKey, source: 'subject_tag' } };
+    }
   }
 
-  return null;
+  return { status: 'none' };
+}
+
+/**
+ * Определить запись-получателя входящего письма по адресу и (fallback) теме.
+ * Обёртка над resolveInboundTargetDecision для обратной совместимости.
+ */
+export async function resolveInboundTarget(
+  address: string,
+  subject?: string,
+  sender?: string
+): Promise<InboundTarget | null> {
+  const decision = await resolveInboundTargetDecision(address, subject, sender);
+  return decision.status === 'matched' ? decision.target : null;
 }

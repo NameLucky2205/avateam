@@ -8,6 +8,7 @@ import { ArrowLeft, ChevronDown } from '@/components/icons';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
 import { t } from '@/i18n';
 
@@ -135,6 +136,7 @@ function onArticleNavigated(id: number | null): void {
   emit('article-navigated', id);
 }
 
+const accessMenuOpen = ref(false);
 const selectedTeams = ref<number[]>([]);
 const saving = ref(false);
 const saveError = ref('');
@@ -194,29 +196,36 @@ async function saveAccess(): Promise<void> {
         />
       </div>
 
-      <details v-if="activeSpace === 'helpdesk' && access?.canManage" class="group relative ml-auto">
-        <summary class="flex h-8 cursor-pointer items-center gap-2 rounded-md border border-border px-3 text-sm hover:bg-muted focus-visible:outline focus-visible:outline-ring"> {{ t('Доступ к базе знаний') }} <ChevronDown class="size-4 group-open:-rotate-180" aria-hidden="true" />
-        </summary>
-        <form class="absolute right-0 z-20 mt-1 w-72 max-w-[calc(100vw-2rem)] space-y-3 rounded-lg border border-border bg-popover p-3 shadow-md" @submit.prevent="saveAccess">
-          <fieldset :disabled="saving" class="space-y-2">
-            <legend class="text-sm font-medium">{{ t('Команды с доступом') }}</legend>
-            <p class="text-xs text-muted-foreground">{{ t('Без выбранных команд база доступна только администраторам.') }}</p>
-            <div v-if="teams.length" class="max-h-40 space-y-1.5 overflow-y-auto">
-              <label v-for="team in teams" :key="team.id" class="flex min-h-7 cursor-pointer items-center gap-2 text-sm select-none">
-                <Checkbox
-                  :model-value="selectedTeams.includes(team.id)"
-                  @update:model-value="toggleTeam(team.id, $event === true)"
-                />
-                <span>{{ team.name }}</span>
-              </label>
-            </div>
-            <p v-else class="text-xs text-muted-foreground">{{ t('Нет доступных команд.') }}</p>
-          </fieldset>
-          <p v-if="saveError" role="alert" class="text-xs text-destructive">{{ saveError }}</p>
-          <p v-if="saved" role="status" class="text-xs text-muted-foreground">{{ t('Доступ сохранён') }}</p>
-          <Button type="submit" variant="default" size="sm" :disabled="saving || !changed">{{ saving ? t('Сохраняем…') : t('Сохранить доступ') }}</Button>
-        </form>
-      </details>
+      <Popover v-if="activeSpace === 'helpdesk' && access?.canManage" v-model:open="accessMenuOpen">
+        <PopoverTrigger as-child>
+          <Button type="button" variant="outline" size="sm" class="ml-auto gap-2">
+            {{ t('Доступ к базе знаний') }}
+            <ChevronDown class="size-4 transition-transform" :class="accessMenuOpen ? '-rotate-180' : ''" aria-hidden="true" />
+          </Button>
+        </PopoverTrigger>
+        <PopoverContent align="end" class="w-72 max-w-[calc(100vw-2rem)] p-3">
+          <form class="space-y-3" @submit.prevent="saveAccess">
+            <fieldset :disabled="saving" class="space-y-2">
+              <legend class="text-sm font-medium">{{ t('Команды с доступом') }}</legend>
+              <p class="text-xs text-muted-foreground">{{ t('Без выбранных команд база доступна только администраторам.') }}</p>
+              <div v-if="teams.length" class="max-h-40 space-y-1.5 overflow-y-auto">
+                <label v-for="team in teams" :key="team.id" class="flex min-h-7 cursor-pointer items-center gap-2 text-sm select-none">
+                  <Checkbox
+                    :model-value="selectedTeams.includes(team.id)"
+                    :aria-label="t('Доступ для команды {v0}', { v0: team.name })"
+                    @update:model-value="toggleTeam(team.id, $event === true)"
+                  />
+                  <span>{{ team.name }}</span>
+                </label>
+              </div>
+              <p v-else class="text-xs text-muted-foreground">{{ t('Нет доступных команд.') }}</p>
+            </fieldset>
+            <p v-if="saveError" role="alert" class="text-xs text-destructive">{{ saveError }}</p>
+            <p v-if="saved" role="status" class="text-xs text-muted-foreground">{{ t('Доступ сохранён') }}</p>
+            <Button type="submit" variant="default" size="sm" :disabled="saving || !changed">{{ saving ? t('Сохраняем…') : t('Сохранить доступ') }}</Button>
+          </form>
+        </PopoverContent>
+      </Popover>
     </div>
 
     <DevWiki

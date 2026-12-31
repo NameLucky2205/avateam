@@ -39,9 +39,11 @@ const message = computed(() => {
 
 <template>
   <Banner v-if="visible" :tone="tone" class="mb-3" data-testid="edition-license-banner">
-    <div class="flex flex-wrap items-center justify-between gap-2">
-      <span>{{ message }}</span>
-      <Button type="button" variant="outline" size="xs" @click="emit('open-license')"> {{ t('Редакция и лицензия') }} </Button>
-    </div>
+    {{ message }}
+    <template #actions>
+      <Button type="button" variant="outline" size="xs" @click="emit('open-license')">
+        {{ t('Редакция и лицензия') }}
+      </Button>
+    </template>
   </Banner>
 </template>

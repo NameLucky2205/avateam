@@ -96,6 +96,7 @@ function shortDate(iso: string): string {
                 variant="ghost"
                 size="icon-xs"
                 class="group size-6 shrink-0 rounded-full hover:bg-muted/60"
+                :aria-label="isDone(c) ? t('Задача выполнена: {v0}', { v0: c.title }) : t('Выполнить задачу: {v0}', { v0: c.title })"
                 :title="isDone(c) ? t('Задача закрыта: {v0}', { v0: statusBadge(c) ?? c.statusName ?? t('выполнена') }) : t('Выполнить задачу')"
                 @click.stop="isDone(c) ? undefined : emit('complete', c)"
               >

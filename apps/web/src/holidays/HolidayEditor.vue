@@ -8,6 +8,7 @@ import { ButtonGroup } from '@/components/ui/button-group';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/sonner';
 import { ChevronLeft } from '@/components/icons';
+import { t } from '@/i18n';
 import { HttpError } from '../http';
 import { holidaySaving, refreshHolidays, saveCalendar, savePersonal } from './state';
 import { dateRange, overlap } from './calendar';
@@ -27,11 +28,11 @@ const draft = ref({
 const error = ref('');
 const conflict = ref(false);
 watch(draft, () => { if (!conflict.value) error.value = ''; }, { deep: true });
-const title = computed(() => props.personal ? 'Праздничное оформление' : existing ? 'Изменить праздник' : 'Новый праздник');
-const effects = [
-  ['snow', 'Снег'], ['petals', 'Лепестки'], ['confetti', 'Конфетти'],
-  ['stars', 'Звёзды'], ['symbol', 'Символ праздника'], ['none', 'Без частиц'],
-];
+const title = computed(() => props.personal ? t('Праздничное оформление') : existing ? t('Изменить праздник') : t('Новый праздник'));
+const effects = computed(() => [
+  ['snow', t('Снег')], ['petals', t('Лепестки')], ['confetti', t('Конфетти')],
+  ['stars', t('Звёзды')], ['symbol', t('Символ праздника')], ['none', t('Без частиц')],
+] as const);
 const colors = ['#167e72', '#3765c9', '#cb487b', '#a149c4', '#b97318', '#c53f39'];
 
 function cancel() {
@@ -42,7 +43,8 @@ async function submit(reset = false) {
   error.value = '';
   const parsed = holidayThemeSchema.safeParse(draft.value);
   if (!parsed.success) {
-    error.value = parsed.error.issues[0]?.message ?? 'Проверьте параметры праздника';
+    const issueMessage = parsed.error.issues[0]?.message;
+    error.value = issueMessage ? t(issueMessage) : t('Проверьте параметры праздника');
     return;
   }
   const theme = parsed.data;
@@ -52,11 +54,11 @@ async function submit(reset = false) {
   }
   try {
     if (props.personal) await savePersonal(theme.id, reset ? null : theme.defaults);
-    else await saveCalendar(existing ? themes.map((t) => t.id === theme.id ? theme : t) : [...themes, theme], revision);
-    toast.success(props.personal ? 'Личное оформление сохранено' : 'Календарь праздников сохранён');
+    else await saveCalendar(existing ? themes.map((item) => item.id === theme.id ? theme : item) : [...themes, theme], revision);
+    toast.success(props.personal ? t('Личное оформление сохранено') : t('Календарь праздников сохранён'));
     emit('close');
   } catch (reason) {
-    error.value = reason instanceof Error ? reason.message : 'Не удалось сохранить. Повторите попытку.';
+    error.value = reason instanceof Error ? reason.message : t('Не удалось сохранить. Повторите попытку.');
     if (reason instanceof HttpError && reason.status === 409) {
       conflict.value = true;
       void refreshHolidays();
@@ -67,7 +69,7 @@ async function submit(reset = false) {
 
 <template>
   <Dialog :open="true" @update:open="!$event && cancel()">
-    <DialogContent class="holiday-editor block max-h-[94dvh] w-[min(42rem,calc(100vw-1rem))] max-w-none overflow-hidden rounded-xl p-0" :description="personal ? 'Личные настройки оформления' : 'Оформление для сотрудников организации'">
+    <DialogContent class="holiday-editor block max-h-[94dvh] w-[min(42rem,calc(100vw-1rem))] max-w-none overflow-hidden rounded-xl p-0" :description="personal ? t('Личные настройки оформления') : t('Оформление для сотрудников организации')">
       <form class="flex max-h-[calc(94dvh-2px)] min-w-0 flex-col" @submit.prevent="submit()">
         <header class="shrink-0 px-4 pt-4 sm:px-6 [@media(max-height:480px)]:pb-3">
           <Button
@@ -79,40 +81,40 @@ async function submit(reset = false) {
             class="-ml-2 mb-1 gap-1 px-1.5 text-sm font-normal text-muted-foreground hover:text-foreground"
             @click="emit('profile')"
           >
-            <ChevronLeft class="size-4" aria-hidden="true" /> Мой профиль
+            <ChevronLeft class="size-4" aria-hidden="true" /> {{ t('Мой профиль') }}
           </Button>
           <DialogTitle class="pr-7 text-base">{{ title }}</DialogTitle>
-          <p class="mt-1 truncate text-xs text-muted-foreground">{{ personal ? original.title + ' · ' + dateRange(original) : 'Для всей организации · ' + state.timeZone }}</p>
+          <p class="mt-1 truncate text-xs text-muted-foreground">{{ personal ? t(original.title) + ' · ' + dateRange(original) : t('Для всей организации · {v0}', { v0: state.timeZone }) }}</p>
           <HolidayPreview class="my-3 [@media(max-height:480px)]:hidden" :theme="draft" :preferences="draft.defaults" />
         </header>
         <div class="min-h-0 overflow-y-auto overscroll-contain border-y px-4 py-4 sm:px-6">
           <fieldset v-if="!personal" :disabled="holidaySaving" class="mb-4 grid min-w-0 grid-cols-2 gap-3 border-b pb-4 text-sm">
             <div class="col-span-2 flex min-w-0 items-end gap-3">
               <label class="grid min-w-0 flex-1 gap-1">
-                Название праздника
-                <Input v-model="draft.title" maxlength="80" placeholder="Например, Ысыах" required />
+                {{ t('Название праздника') }}
+                <Input v-model="draft.title" maxlength="80" :placeholder="t('Например, Ысыах')" required />
               </label>
               <label class="grid w-20 gap-1">
-                Эмодзи
+                {{ t('Эмодзи') }}
                 <Input v-model.trim="draft.icon" maxlength="32" required class="text-center text-lg" @focus="($event.target as HTMLInputElement).select()" />
               </label>
             </div>
-            <label class="grid min-w-0 gap-1">Начало
+            <label class="grid min-w-0 gap-1">{{ t('Начало') }}
               <Input v-model="draft.startDate" type="date" required class="min-w-0 px-2" />
             </label>
-            <label class="grid min-w-0 gap-1">Конец включительно
+            <label class="grid min-w-0 gap-1">{{ t('Конец включительно') }}
               <Input v-model="draft.endDate" type="date" required class="min-w-0 px-2" />
             </label>
             <label class="col-span-2 grid min-w-0 gap-1 sm:col-span-1">
-              Эффект
+              {{ t('Эффект') }}
               <select v-model="draft.effect" class="h-9 min-w-0 rounded-md border border-control bg-background px-2">
                 <option v-for="[key, label] in effects" :key="key" :value="key">{{ label }}</option>
               </select>
             </label>
             <div class="col-span-2 sm:col-span-1">
-              Цвет украшений
+              {{ t('Цвет украшений') }}
               <div class="mt-1 flex h-9 items-center gap-2">
-                <ButtonGroup :attached="false" aria-label="Цвет украшений" class="items-center gap-2">
+                <ButtonGroup :attached="false" :aria-label="t('Цвет украшений')" class="items-center gap-2">
                   <Button
                     v-for="color in colors"
                     :key="color"
@@ -121,18 +123,18 @@ async function submit(reset = false) {
                     size="icon-xs"
                     :selected="draft.color === color"
                     :aria-pressed="draft.color === color"
-                    :aria-label="'Цвет ' + color"
+                    :aria-label="t('Цвет {v0}', { v0: color })"
                     :style="{ backgroundColor: color }"
                     class="size-6 rounded-full border-0 p-0 motion-safe:active:translate-y-0"
                     :class="{ 'ring-2 ring-foreground ring-offset-2 ring-offset-background': draft.color === color }"
                     @click="draft.color = color"
                   />
                 </ButtonGroup>
-                <input v-model="draft.color" type="color" aria-label="Свой цвет украшений" class="size-8 cursor-pointer rounded border" />
+                <input v-model="draft.color" type="color" :aria-label="t('Свой цвет украшений')" class="size-8 cursor-pointer rounded border" />
               </div>
             </div>
             <label class="col-span-2 flex items-center gap-2 font-medium">
-              <input v-model="draft.enabled" type="checkbox" class="size-4 accent-primary" />Показывать сотрудникам в выбранные даты
+              <input v-model="draft.enabled" type="checkbox" class="size-4 accent-primary" />{{ t('Показывать сотрудникам в выбранные даты') }}
             </label>
           </fieldset>
           <HolidayControls v-model="draft.defaults" :theme="draft" :personal="!!personal" :disabled="holidaySaving" />
@@ -140,9 +142,9 @@ async function submit(reset = false) {
         <footer class="max-h-[34dvh] shrink-0 overflow-y-auto px-4 py-3 sm:px-6">
           <Banner v-if="error" tone="danger" class="mb-2 break-words">{{ error }}</Banner>
           <div class="flex flex-wrap items-center justify-end gap-2">
-            <Button v-if="personal && preferences" variant="link" size="sm" type="button" class="mr-auto px-0" :disabled="holidaySaving" @click="submit(true)">Как в организации</Button>
-            <Button type="button" variant="outline" size="default" :disabled="holidaySaving" @click="cancel">Отмена</Button>
-            <Button type="submit" variant="default" size="default" :disabled="holidaySaving || conflict">{{ holidaySaving ? 'Сохраняем…' : personal ? 'Сохранить для себя' : draft.enabled ? 'Сохранить и включить' : 'Сохранить черновик' }}</Button>
+            <Button v-if="personal && preferences" variant="link" size="sm" type="button" class="mr-auto px-0" :disabled="holidaySaving" @click="submit(true)">{{ t('Как в организации') }}</Button>
+            <Button type="button" variant="outline" size="default" :disabled="holidaySaving" @click="cancel">{{ t('Отмена') }}</Button>
+            <Button type="submit" variant="default" size="default" :disabled="holidaySaving || conflict">{{ holidaySaving ? t('Сохраняем…') : personal ? t('Сохранить для себя') : draft.enabled ? t('Сохранить и включить') : t('Сохранить черновик') }}</Button>
           </div>
         </footer>
       </form>

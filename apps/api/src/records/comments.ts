@@ -2,9 +2,10 @@ import type pg from 'pg';
 import { pool, tx } from '../db.js';
 import { emit } from '../events.js';
 import { accountId } from '../metamodel.js';
-import { getAiProvider } from '../ai/provider.js';
+import { resolveAiProvider } from '../ai/providers-registry.js';
+import { requestLocale } from '../client-locale.js';
 import { notifyMany } from '../notifications.js';
-import { t, type DomainEventType } from '@avateam/shared';
+import { t } from '@avateam/shared';
 import { sanitizeCommentHtml, extractMentions, htmlToPlainText } from '../comments/rich-text.js';
 import { commentAttachmentFiles } from '../comments/attachments.js';
 import type { ImagePoint } from '../files/attachment-points.js';
@@ -12,11 +13,6 @@ import { recordReadScopeSql, withRecordActor, type Viewer } from './scope.js';
 import { viewerOfActor } from './rights.js';
 import { watcherUserIds } from './assignees.js';
 import { getRecord } from './read.js';
-
-// record.comment_added пока не входит в таксономию DomainEventType (её владелец —
-// метамодель/shared). Тип события — обычная строка в БД; приводим литерал, чтобы
-// не редактировать чужой пакет и сохранить строгий TS.
-const COMMENT_ADDED_EVENT = 'record.comment_added' as DomainEventType;
 
 // @упоминание: @login, где login = [A-Za-z0-9_.-]+ (тот же набор символов, что
 // допускают логины). Глобальный флаг — собираем все вхождения в тексте.
@@ -49,7 +45,7 @@ async function mentionedUserIds(
 
 /**
  * Добавляет пользовательский комментарий в ленту записи и эмитит событие
- * record.comment_added (может тригерить сценарии). Возвращает обновлённую запись.
+ * action.added (может тригерить сценарии и вебхуки, #752). Возвращает обновлённую запись.
  *
  * Уведомления: @упоминания существующих пользователей получают тип 'mention',
  * остальные исполнители записи — тип 'comment' (как и раньше). Автор не
@@ -82,35 +78,47 @@ export interface AddCommentOpts {
 /**
  * Связать текущую запись с упомянутыми в комментарии.
  *
- * Существование записи проверяем в рамках аккаунта: идентификатор приходит из
- * браузера, и по чужому номеру связь появляться не должна. Повторное упоминание
- * второй связи не создаёт. Возвращает номера действительно связанных записей.
+ * Существование и видимость каждой упоминаемой записи проверяются в рамках
+ * аккаунта, с учётом deleted_at IS NULL и прав текущего зрителя (RBAC по типу
+ * объекта, приватные проекты, rowScope, кастомные роли). Недоступные и
+ * удалённые записи не связываются и не возвращаются (защита от ID-оракула).
  */
 export async function linkMentionedRecords(
-  c: pg.PoolClient, acc: number, recordId: number, ids: readonly number[]
+  c: pg.PoolClient, acc: number, recordId: number, ids: readonly number[], viewer: Viewer | null
 ): Promise<number[]> {
-  const wanted = [...new Set(ids)].filter((rid) => rid !== recordId);
+  const wanted = [...new Set(ids)].filter((rid) => Number.isSafeInteger(rid) && rid > 0 && rid !== recordId);
   if (wanted.length === 0) return [];
 
-  const existing = (await c.query(
-    'SELECT id FROM records WHERE account_id=$1 AND id = ANY($2::bigint[])',
-    [acc, wanted]
-  )).rows as { id: number }[];
+  const run = async (): Promise<number[]> => {
+    const params: unknown[] = [acc, wanted];
+    const scope = viewer ? recordReadScopeSql(viewer, params) : '';
+    const existing = (await c.query(
+      `SELECT r.id
+         FROM records r
+        WHERE r.account_id = $1
+          AND r.id = ANY($2::bigint[])
+          AND r.deleted_at IS NULL
+          ${scope}`,
+      params,
+    )).rows as { id: number }[];
 
-  const linked: number[] = [];
-  for (const row of existing) {
-    const toId = Number(row.id);
-    await c.query(
-      `INSERT INTO record_links (from_id, to_id, kind)
-       SELECT $1, $2, 'mention'
-        WHERE NOT EXISTS (
-          SELECT 1 FROM record_links
-           WHERE kind='mention' AND ((from_id=$1 AND to_id=$2) OR (from_id=$2 AND to_id=$1)))`,
-      [recordId, toId]
-    );
-    linked.push(toId);
-  }
-  return linked;
+    const linked: number[] = [];
+    for (const row of existing) {
+      const toId = Number(row.id);
+      await c.query(
+        `INSERT INTO record_links (from_id, to_id, kind)
+         SELECT $1, $2, 'mention'
+          WHERE NOT EXISTS (
+            SELECT 1 FROM record_links
+             WHERE kind='mention' AND ((from_id=$1 AND to_id=$2) OR (from_id=$2 AND to_id=$1)))`,
+        [recordId, toId]
+      );
+      linked.push(toId);
+    }
+    return linked;
+  };
+
+  return viewer ? withRecordActor(viewer.userId, run) : run();
 }
 
 export async function addComment(
@@ -194,20 +202,28 @@ async function addCommentInPermissionContext(
     // Упоминание записи — это настоящая связь, а не просто ссылка в тексте:
     // упомянутый договор должен быть виден в связях обеих карточек.
     const mentionedRecords = await linkMentionedRecords(
-      c, acc, id, richMentions.filter((m) => m.kind === 'record').map((m) => m.id)
+      c, acc, id, richMentions.filter((m) => m.kind === 'record').map((m) => m.id), viewer ?? null
     );
 
-    await c.query(
+    const inserted = (await c.query<{ id: number }>(
       `INSERT INTO record_actions (record_id, author_id, type, text, payload, parent_action_id, is_hidden)
-       VALUES ($1,$2,'comment',$3,$4,$5,$6)`,
+       VALUES ($1,$2,'comment',$3,$4,$5,$6)
+       RETURNING id`,
       [id, actorId, plainText,
        JSON.stringify({ by: 'user', mentions: mentioned, html: html || undefined, records: mentionedRecords,
          files: files.length ? files : undefined, imagePoint,
          idempotencyKey: opts?.idempotencyKey }),
        parentId, isHidden]
-    );
-    await emit(c, { accountId: acc, aggregateType: 'record', aggregateId: id, type: COMMENT_ADDED_EVENT,
-      payload: { recordId: id }, actorId });
+    )).rows[0];
+    const actionId = inserted?.id != null ? Number(inserted.id) : undefined;
+    await emit(c, {
+      accountId: acc,
+      aggregateType: 'record',
+      aggregateId: id,
+      type: 'action.added',
+      payload: { recordId: id, actionType: 'comment', ...(actionId != null ? { actionId } : {}) },
+      actorId,
+    });
 
     const mentionedSet = new Set(mentioned);
     await notifyMany(acc, mentioned, 'mention', t('Вас упомянули в «{title}»', { title: rec.title }), id, c);
@@ -240,7 +256,7 @@ export async function toggleReaction(
       `SELECT a.payload FROM record_actions a
        JOIN records r ON r.id = a.record_id
        WHERE a.id = $1 AND r.account_id = $2
-         AND r.deleted_at IS NULL ${scope} ${viewer.isStaff ? '' : 'AND NOT a.is_hidden'}
+         AND r.deleted_at IS NULL AND a.is_deleted = false ${scope} ${viewer.isStaff ? '' : 'AND NOT a.is_hidden'}
        FOR UPDATE OF a`,
       params
     )).rows[0] as { payload: Record<string, unknown> | null } | undefined;
@@ -277,21 +293,39 @@ export async function aiDraftForRecord(id: number, viewer: Viewer, prompt?: stri
   const rec = await getRecord(id, viewer);
   if (!rec) throw Object.assign(new Error('Запись не найдена'), { status: 404 });
 
-  // is_hidden=false: черновик пишется для отправки клиенту, а внутренний
-  // комментарий предназначен своим. Без условия он уходит внешнему ИИ-провайдеру
-  // и возвращается в теле ответа, который сотрудник отправит клиенту не глядя.
-  const lastMsg = (await pool.query(
-    `SELECT text FROM record_actions
-      WHERE record_id=$1 AND text IS NOT NULL
-        AND (direction='in' OR type='comment')
-        AND is_hidden = false
-      ORDER BY id DESC LIMIT 1`,
+  // is_hidden=false и is_deleted=false: черновик пишется для отправки клиенту,
+  // а внутренний или мягко удалённый комментарий не должен уходить внешнему
+  // ИИ-провайдеру и попадать в ответ клиенту (#488).
+  // payload->>'draft' = 'true' исключаем: повторная генерация не должна принимать
+  // предыдущий неотправленный ИИ-черновик за сообщение клиента (#633).
+  const msgRows = (await pool.query(
+    `(SELECT id, text, direction, type FROM record_actions
+       WHERE record_id=$1 AND text IS NOT NULL
+         AND direction='in'
+         AND is_hidden = false AND is_deleted = false
+         AND COALESCE(payload->>'draft', 'false') <> 'true'
+       ORDER BY id DESC LIMIT 1)
+     UNION ALL
+     (SELECT id, text, direction, type FROM record_actions
+       WHERE record_id=$1 AND text IS NOT NULL
+         AND type='comment' AND COALESCE(direction, '') <> 'in'
+         AND is_hidden = false AND is_deleted = false
+         AND COALESCE(payload->>'draft', 'false') <> 'true'
+       ORDER BY id DESC LIMIT 1)
+     ORDER BY id ASC`,
     [id]
-  )).rows[0] as { text: string } | undefined;
+  )).rows as Array<{ text: string; direction?: string | null; type?: string }>;
+
+  const msgLines = msgRows
+    .filter((r) => typeof r.text === 'string' && r.text.length > 0)
+    .map((r) => {
+      const isStaffComment = r.type === 'comment' && r.direction !== 'in';
+      return `${isStaffComment ? 'Комментарий сотрудника' : 'Сообщение клиента'}: ${r.text}`;
+    });
 
   const context = [
     rec.title ? `Тема: ${rec.title}` : null,
-    lastMsg?.text ? `Сообщение клиента: ${lastMsg.text}` : null,
+    ...msgLines,
   ].filter(Boolean).join('\n');
 
   const base = prompt && prompt.trim()
@@ -299,10 +333,20 @@ export async function aiDraftForRecord(id: number, viewer: Viewer, prompt?: stri
     : 'Составь вежливый профессиональный черновик ответа клиенту на русском.';
   const fullPrompt = context ? `${base}\n\n${context}` : base;
 
-  const text = await getAiProvider().complete({
+  const text = await (await resolveAiProvider()).complete({
     system: 'Ты — ассистент службы поддержки и продаж. Пиши кратко, по делу, на русском.',
     prompt: fullPrompt,
     maxTokens: 400,
+    throwOnError: true,
   });
-  return { text };
+  const trimmed = typeof text === 'string' ? text.trim() : '';
+  if (!trimmed || trimmed === '(ИИ недоступен)' || trimmed === '(AI unavailable)') {
+    throw Object.assign(
+      new Error(requestLocale() === 'en'
+        ? 'AI returned an empty reply. Please try again.'
+        : 'ИИ вернул пустой ответ. Попробуйте повторить запрос.'),
+      { name: 'AiUnavailableError', status: 503, detail: 'aiDraftForRecord: empty or unavailable reply', kind: 'http' },
+    );
+  }
+  return { text: trimmed };
 }

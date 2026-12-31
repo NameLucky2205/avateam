@@ -200,6 +200,62 @@ describe('папка, закрытая списком', () => {
     expect(await ids(stranger)).toContain(doc);
   });
 
+  it('#779: редактор по списку не может перенести чужую закрытую статью в другую закрытую папку и раскрыть её постороннему', SLOW, async () => {
+    const f1 = await page('F1 закрытая A', author, null, 'folder');
+    const subInF1 = await page('Открытая подпапка в F1', author, f1, 'folder');
+    const doc = await page('Секретная статья P', author, f1);
+    await setWikiAccess(f1, { mode: 'restricted', grants: [{ userId: editor.userId, level: 'edit' }] }, author);
+
+    // Редактор B создаёт свою закрытую папку F2 и даёт доступ на просмотр сотруднику C (stranger).
+    const f2 = await page('F2 закрытая B', editor, null, 'folder');
+    await setWikiAccess(f2, { mode: 'restricted', grants: [{ userId: stranger.userId, level: 'view' }] }, editor);
+
+    // Ни movePage, ни patchPage, ни updatePage не дают перенести P в корень или в F2.
+    await expect(movePage(doc, { parentId: null }, editor)).rejects.toMatchObject({ status: 403 });
+    await expect(movePage(doc, { parentId: f2 }, editor)).rejects.toMatchObject({ status: 403 });
+    await expect(patchPage(doc, { parentId: f2 }, editor)).rejects.toMatchObject({ status: 403 });
+    await expect(updatePage(doc, { title: `${MARK} Секретная статья P`, blocks: [], parentId: f2 }, editor))
+      .rejects.toMatchObject({ status: 403 });
+    expect(await getPage(doc, stranger)).toBeNull();
+
+    // Внутри исходной закрытой ветки F1 редактор может переносить и переставлять.
+    expect(await movePage(doc, { parentId: subInF1 }, editor)).toBe(true);
+    expect(await movePage(doc, { parentId: f1 }, editor)).toBe(true);
+    expect(await getPage(doc, stranger)).toBeNull();
+
+    // Вложенная закрытая папка: выход из внутреннего списка во внешний F1 тоже запрещён редактору.
+    const f1Inner = await page('F1 вложенная закрытая', author, f1, 'folder');
+    await setWikiAccess(f1Inner, { mode: 'restricted', grants: [{ userId: editor.userId, level: 'edit' }] }, author);
+    const innerDoc = await page('Вложенная секретная', author, f1Inner);
+    await expect(movePage(innerDoc, { parentId: f1 }, editor)).rejects.toMatchObject({ status: 403 });
+
+    // Редактор не может переместить чужую статью в новую закрытую подпапку с правкой для читателя C.
+    await setWikiAccess(f1, { mode: 'restricted', grants: [
+      { userId: editor.userId, level: 'edit' }, { userId: reader.userId, level: 'view' },
+    ] }, author);
+    const subB = await page('Закрытая подпапка редактора', editor, f1, 'folder');
+    await setWikiAccess(subB, { mode: 'restricted', grants: [{ userId: reader.userId, level: 'edit' }] }, editor);
+    await expect(movePage(doc, { parentId: subB }, editor)).rejects.toMatchObject({ status: 403 });
+    await expect(patchPage(doc, { title: `${MARK} взлом читателем` }, reader)).rejects.toMatchObject({ status: 403 });
+
+    // Редактор не может вытащить чужую статью наружу, спрятав её внутри созданной им открытой подпапки.
+    const wrapper = await page('Открытая обёртка редактора', editor, f1, 'folder');
+    expect(await movePage(doc, { parentId: wrapper }, editor)).toBe(true);
+    await expect(movePage(wrapper, { parentId: null }, editor)).rejects.toMatchObject({ status: 403 });
+    await expect(movePage(wrapper, { parentId: f2 }, editor)).rejects.toMatchObject({ status: 403 });
+    expect(await getPage(doc, stranger)).toBeNull();
+
+    // Собственно закрытая статья в корне: редактор не может переложить её в чужую папку.
+    const standalone = await page('Собственно закрытая в корне', author);
+    await setWikiAccess(standalone, { mode: 'restricted', grants: [{ userId: editor.userId, level: 'edit' }] }, author);
+    const strangerFolder = await page('Открытая папка постороннего', stranger, null, 'folder');
+    await expect(movePage(standalone, { parentId: strangerFolder }, editor)).rejects.toMatchObject({ status: 403 });
+
+    // Автор статьи и администратор переносят без ограничений.
+    expect(await movePage(doc, { parentId: f2 }, admin)).toBe(true);
+    expect(await movePage(standalone, { parentId: strangerFolder }, author)).toBe(true);
+  });
+
   it('удаление закрытой папки не открывает её содержимое: режим и список переходят на подстраницы', SLOW, async () => {
     const folder = await page('Удаляемая закрытая', author, null, 'folder');
     const kid = await page('Содержимое удаляемой', editor, folder);

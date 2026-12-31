@@ -6,7 +6,7 @@
 import { loginUnfitForMailbox, suggestMailbox as suggestFromLogin } from './mailbox-suggest';
 import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { req } from '../http';
-import { SECTIONS, normalizeSections } from '@avateam/shared';
+import { SECTIONS, i18n, normalizeSections, sectionLabel } from '@avateam/shared';
 import {
   Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
@@ -37,9 +37,15 @@ const MAIL_DOMAIN = 'avateam.ru';
 const MIN_PASSWORD = 10;
 
 const props = defineProps<{ userId: number | null }>();
-const emit = defineEmits<{ (e: 'saved'): void; (e: 'close'): void }>();
+const emit = defineEmits<{ (e: 'saved'): void; (e: 'changed'): void; (e: 'close'): void }>();
 
-const isEdit = computed<boolean>(() => props.userId != null);
+// Если POST /api/admin/users прошёл, а назначение роли прав доступа упало,
+// запоминаем созданного пользователя, чтобы повторное сохранение не создавало
+// дубль, а назначало роль уже созданному id (#682).
+const createdUser = ref<AdminUser | null>(null);
+const createdUserSnapshot = ref<string | null>(null);
+const effectiveUserId = computed<number | null>(() => props.userId ?? createdUser.value?.id ?? null);
+const isEdit = computed<boolean>(() => effectiveUserId.value != null);
 const dialogTitle = computed<string>(() =>
   isEdit.value ? t('Редактировать пользователя') : t('Создать пользователя'),
 );
@@ -55,10 +61,12 @@ const limitSections = ref(false);
 const chosenSections = ref<Set<string>>(new Set());
 const sectionsTouched = ref(false);
 // Персональный доступ к финансам через карточку сотрудника не выдаётся.
-const editableSections = SECTIONS.filter(s => s.key !== 'finance');
-const SECTION_LABELS = new Map(SECTIONS.map((s) => [s.key, s.label]));
+const editableSections = computed(() =>
+  SECTIONS.filter((s) => s.key !== 'finance').map((s) => ({ ...s, label: sectionLabel(s.key) })),
+);
 
 const NO_PERMISSION_ROLE = '__none__';
+const NO_AGENT_OWNER = '__none__';
 
 interface RoleSectionPreset {
   key: 'dev-role' | 'support-l1' | 'support-l2' | 'sales-role';
@@ -69,22 +77,22 @@ interface RoleSectionPreset {
 const ROLE_SECTION_PRESETS: readonly RoleSectionPreset[] = [
   {
     key: 'dev-role',
-    names: [t('Разработчик')],
+    names: [i18n('Разработчик'), 'Developer'],
     sections: ['overview', 'dev', 'calendar', 'assistant'],
   },
   {
     key: 'support-l1',
-    names: [t('Техподдержка · 1-я линия'), t('Техподдержка (1-я линия)')],
+    names: [i18n('Техподдержка · 1-я линия'), i18n('Техподдержка (1-я линия)'), 'Support · Tier 1', 'Support (Tier 1)'],
     sections: ['overview', 'channels', 'mail'],
   },
   {
     key: 'support-l2',
-    names: [t('Техподдержка · 2-я линия'), t('Техподдержка (2-я линия)')],
+    names: [i18n('Техподдержка · 2-я линия'), i18n('Техподдержка (2-я линия)'), 'Support · Tier 2', 'Support (Tier 2)'],
     sections: ['overview', 'channels', 'mail', 'dev'],
   },
   {
     key: 'sales-role',
-    names: [t('Менеджер продаж')],
+    names: [i18n('Менеджер продаж'), 'Sales Manager'],
     sections: ['overview', 'documents', 'mail', 'calendar', 'reports'],
   },
 ];
@@ -96,7 +104,9 @@ function presetForRole(role: NamedPermissionRole | null | undefined): RoleSectio
     if (byKey) return byKey;
   }
   const normalizedName = role.name.trim().toLowerCase();
-  return ROLE_SECTION_PRESETS.find((p) => p.names.some((n) => n.toLowerCase() === normalizedName)) ?? null;
+  return ROLE_SECTION_PRESETS.find((p) =>
+    p.names.some((n) => n.toLowerCase() === normalizedName || t(n).toLowerCase() === normalizedName),
+  ) ?? null;
 }
 
 function setLimitSections(checked: boolean): void {
@@ -188,7 +198,10 @@ const mayEditUser = computed(() => !isEdit.value || currentUser.value?.role === 
   (currentUser.value?.role === 'admin' && loadedUser.value?.role !== 'owner'));
 const displayName = computed(() => [form.name, form.surname].map((s) => s.trim()).filter(Boolean).join(' ') || form.login);
 function avatarChanged(profile: AvatarProfile) {
-  if (loadedUser.value?.id === profile.userId) loadedUser.value = { ...loadedUser.value, avatarUrl: profile.avatarUrl, avatarVersion: profile.avatarVersion };
+  if (loadedUser.value?.id === profile.userId) {
+    loadedUser.value = { ...loadedUser.value, avatarUrl: profile.avatarUrl, avatarVersion: profile.avatarVersion };
+    emit('changed');
+  }
 }
 // Адрес ящика трогали вручную → перестаём автозаполнять из логина.
 const mailboxTouched = ref(false);
@@ -302,7 +315,7 @@ function fillFromUser(user: AdminUser): void {
   form.teamId = '';
   const allowed = user.sections;
   limitSections.value = Array.isArray(allowed);
-  chosenSections.value = new Set(Array.isArray(allowed) ? allowed : editableSections.map((s) => s.key));
+  chosenSections.value = new Set(Array.isArray(allowed) ? allowed : editableSections.value.map((s) => s.key));
   const fromUserRole = (user as AdminUser & { permissionRoleId?: number | null }).permissionRoleId;
   if (fromUserRole !== undefined && initialPermissionRoleId.value === null && selectedPermissionRoleId.value === null) {
     initialPermissionRoleId.value = fromUserRole ?? null;
@@ -334,6 +347,8 @@ async function loadUser(id: number): Promise<void> {
 function resetForm(): void {
   loadGeneration++;
   rolesLoadGeneration++;
+  createdUser.value = null;
+  createdUserSnapshot.value = null;
   loadedUser.value = null;
   loading.value = false;
   loadError.value = '';
@@ -386,10 +401,13 @@ watch(
 );
 const loginValid = computed<boolean>(() => isEdit.value || form.login.trim().length > 0);
 const nameValid = computed<boolean>(() => form.name.trim().length > 0);
+const existingMailboxValid = computed<boolean>(() =>
+  !isEdit.value || !existingMailbox.value || form.mailboxAddress.trim().length > 0,
+);
 const showMailboxBlock = computed<boolean>(() => !isAgent.value && (!isEdit.value || existingMailbox.value == null));
 
 const canSubmit = computed<boolean>(() =>
-  loginValid.value && nameValid.value && passwordValid.value && !busy.value && !avatarBusy.value && !avatarPending.value && !loading.value && !loadError.value && mayEditUser.value,
+  loginValid.value && nameValid.value && passwordValid.value && existingMailboxValid.value && !busy.value && !avatarBusy.value && !avatarPending.value && !loading.value && !loadError.value && mayEditUser.value,
 );
 
 // прокси команды для reka Select (строка; '' → undefined)
@@ -439,9 +457,13 @@ async function toggleUserStatus(): Promise<void> {
       method: 'PATCH',
       body: JSON.stringify({ status: nextStatus }),
     });
-    loadedUser.value = updated ?? { ...u, status: nextStatus };
+    const nextUser = updated ?? { ...u, status: nextStatus };
+    loadedUser.value = nextUser;
+    people.value = people.value.map((p) => (p.id === nextUser.id ? nextUser : p));
     toast.success(isActive ? t('Пользователь «{v0}» деактивирован', { v0: u.login }) : t('Доступ для «{v0}» восстановлен', { v0: u.login }));
-    emit('saved');
+    // Статус сохраняется отдельно — обновляем список за диалогом, не закрывая
+    // карточку, чтобы не потерять несохранённые правки полей (#680).
+    emit('changed');
   } catch (e) {
     toast.error(message(e));
   } finally {
@@ -486,7 +508,7 @@ const selectedRolePreset = computed<RoleSectionPreset | null>(() =>
 
 const presetSectionLabels = computed<string>(() =>
   selectedRolePreset.value
-    ? selectedRolePreset.value.sections.map((k) => SECTION_LABELS.get(k) ?? k).join(', ')
+    ? selectedRolePreset.value.sections.map((k) => sectionLabel(k)).join(', ')
     : '',
 );
 
@@ -525,22 +547,27 @@ function applyRoleSectionPreset(): void {
 
 const isAgent = computed<boolean>(() => form.kind === 'agent');
 
-const ROLE_HINTS: Record<Role, string> = {
+const ROLE_HINTS = computed<Record<Role, string>>(() => ({
   member: t('Базовый доступ (по умолчанию): работа с записями и проектами без настроек платформы.'),
   admin: t('Управление пользователями, правами доступа и настройками платформы.'),
   owner: t('Полный доступ ко всем разделам и управлению аккаунтом.'),
-};
-const roleHint = computed<string>(() => ROLE_HINTS[form.role]);
+}));
+const roleHint = computed<string>(() => ROLE_HINTS.value[form.role]);
 
-const KIND_HINTS: Record<UserKind, string> = {
+const KIND_HINTS = computed<Record<UserKind, string>>(() => ({
   staff: t('Сотрудник компании: видит внутреннюю переписку команды.'),
   client: t('Внешний клиент: не видит внутренние комментарии. Только роль «Участник».'),
   agent: t('Программа, работающая по ключу доступа. Видит внутреннюю переписку, ящик ей не заводится.'),
-};
-const kindHint = computed<string>(() => KIND_HINTS[form.kind]);
+}));
+const kindHint = computed<string>(() => KIND_HINTS.value[form.kind]);
+
+const agentOwnerSelectValue = computed<string>(() =>
+  form.agentOwnerId === '' ? NO_AGENT_OWNER : form.agentOwnerId,
+);
 
 function setAgentOwner(v: unknown): void {
-  form.agentOwnerId = v == null ? '' : String(v);
+  const raw = v == null ? NO_AGENT_OWNER : String(v);
+  form.agentOwnerId = raw === '' || raw === NO_AGENT_OWNER ? '' : raw;
 }
 
 /**
@@ -572,7 +599,7 @@ function startExtendKey(key: AgentKey): void {
 
 async function extendAgentKey(key: AgentKey): Promise<void> {
   const ttl = extendKeyBody.value;
-  const userId = props.userId;
+  const userId = effectiveUserId.value;
   if (!ttl || extendingKey.value || userId == null) return;
   extendingKey.value = true;
   try {
@@ -590,14 +617,17 @@ async function extendAgentKey(key: AgentKey): Promise<void> {
   }
 }
 
-/** Кандидаты в ответственные — люди, не агенты: отвечает всегда человек. */
-const ownerCandidates = computed(() => people.value.filter((u) => u.kind !== 'agent'));
+/** Кандидаты в ответственные — активные сотрудники (не агенты и не клиенты). */
+const ownerCandidates = computed(() =>
+  people.value.filter((u) => u.kind !== 'agent' && u.kind !== 'client' && u.status === 'active'),
+);
 
 /** Настройки агента для запроса; у человека их не отправляем вовсе. */
 function agentPayload(): { ownerId: number | null; host: string; model: string } | undefined {
   if (!isAgent.value) return undefined;
+  const parsed = form.agentOwnerId === '' ? null : Number(form.agentOwnerId);
   return {
-    ownerId: form.agentOwnerId === '' ? null : Number(form.agentOwnerId),
+    ownerId: parsed != null && Number.isFinite(parsed) ? parsed : null,
     host: form.agentHost.trim(),
     model: form.agentModel.trim(),
   };
@@ -608,7 +638,25 @@ function emptyToUndef(value: string): string | undefined {
   return trimmed.length > 0 ? trimmed : undefined;
 }
 
-async function submitCreate(): Promise<void> {
+function buildUpdateBody(): UpdateUserBody {
+  const body: UpdateUserBody = {
+    name: form.name.trim(),
+    surname: form.surname.trim(),
+    email: emptyToUndef(form.email) ?? null,
+    phone: form.phone.trim(),
+    jobTitle: form.jobTitle.trim(),
+    department: form.department.trim(),
+    role: form.role,
+    kind: form.kind,
+    sections: sectionsPayload(),
+    description: form.description.trim(),
+    agent: agentPayload(),
+  };
+  if (form.password.length >= MIN_PASSWORD) body.password = form.password;
+  return body;
+}
+
+async function submitCreate(): Promise<boolean> {
   const wantsMailbox = form.createMailbox;
   const body: CreateUserBody = {
     login: form.login.trim(),
@@ -638,8 +686,16 @@ async function submitCreate(): Promise<void> {
     try {
       await permissionRolesApi.assign(created.id, selectedPermissionRoleId.value);
     } catch (e) {
+      createdUser.value = created;
+      loadedUser.value = created;
+      existingMailbox.value = created.mailbox ?? null;
+      form.mailboxAddress = created.mailbox ?? '';
+      form.createMailbox = false;
+      form.password = '';
+      createdUserSnapshot.value = JSON.stringify(buildUpdateBody());
+      emit('changed');
       toast.error(t('Пользователь «{v0}» создан, но роль прав доступа не назначена: {v1}', { v0: body.login, v1: message(e) }));
-      return;
+      return false;
     }
   }
   toast.success(
@@ -647,50 +703,55 @@ async function submitCreate(): Promise<void> {
       ? t('Пользователь «{v0}» создан вместе с почтовым ящиком', { v0: body.login })
       : t('Пользователь «{v0}» создан', { v0: body.login }),
   );
+  return true;
 }
 
 async function submitEdit(): Promise<void> {
-  const id = props.userId;
+  const id = effectiveUserId.value;
   if (id == null) return;
-  const body: UpdateUserBody = {
-    name: form.name.trim(),
-    surname: form.surname.trim(),
-    email: emptyToUndef(form.email) ?? null,
-    phone: form.phone.trim(),
-    jobTitle: form.jobTitle.trim(),
-    department: form.department.trim(),
-    role: form.role,
-    kind: form.kind,
-    sections: sectionsPayload(),
-    description: form.description.trim(),
-    agent: agentPayload(),
-  };
-  if (form.password.length >= MIN_PASSWORD) body.password = form.password;
-  await req<AdminUser>(`/api/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify(body) });
-  if (
-    canManagePermissionRoles.value &&
-    !editingOwner.value &&
-    selectedPermissionRoleId.value !== initialPermissionRoleId.value
-  ) {
-    await permissionRolesApi.assign(id, selectedPermissionRoleId.value);
-    initialPermissionRoleId.value = selectedPermissionRoleId.value;
-  }
-  // Ящик — отдельная сущность: свой запрос, и только если адрес правда поменяли.
   const nextMailbox = form.mailboxAddress.trim();
-  if (existingMailbox.value && nextMailbox && nextMailbox !== existingMailbox.value) {
-    const renamed = await req<{ email: string }>(`/api/admin/users/${id}/mailbox`, {
-      method: 'PATCH', body: JSON.stringify({ address: nextMailbox }),
-    });
-    existingMailbox.value = renamed.email;
-    toast.success(t('Адрес ящика изменён на {v0}', { v0: renamed.email }));
-  } else if (!existingMailbox.value && form.createMailbox && !isAgent.value) {
-    const created = await req<{ email: string }>(`/api/admin/users/${id}/mailbox`, {
-      method: 'POST', body: JSON.stringify(nextMailbox ? { address: nextMailbox } : {}),
-    });
-    existingMailbox.value = created.email;
-    form.mailboxAddress = created.email;
-    form.createMailbox = false;
+  if (existingMailbox.value && !nextMailbox) {
+    throw new Error(t('Адрес почтового ящика не может быть пустым.'));
   }
+  const body = buildUpdateBody();
+  const serializedBody = JSON.stringify(body);
+  const isCreateRetry = props.userId == null && createdUser.value != null;
+  let didPatch = false;
+  if (!isCreateRetry || serializedBody !== createdUserSnapshot.value) {
+    await req<AdminUser>(`/api/admin/users/${id}`, { method: 'PATCH', body: serializedBody });
+    didPatch = true;
+    if (isCreateRetry) createdUserSnapshot.value = serializedBody;
+  }
+  try {
+    if (
+      canManagePermissionRoles.value &&
+      !editingOwner.value &&
+      selectedPermissionRoleId.value !== initialPermissionRoleId.value
+    ) {
+      await permissionRolesApi.assign(id, selectedPermissionRoleId.value);
+      initialPermissionRoleId.value = selectedPermissionRoleId.value;
+    }
+    // Ящик — отдельная сущность: свой запрос, и только если адрес правда поменяли.
+    if (existingMailbox.value && nextMailbox !== existingMailbox.value) {
+      const renamed = await req<{ email: string }>(`/api/admin/users/${id}/mailbox`, {
+        method: 'PATCH', body: JSON.stringify({ address: nextMailbox }),
+      });
+      existingMailbox.value = renamed.email;
+      toast.success(t('Адрес ящика изменён на {v0}', { v0: renamed.email }));
+    } else if (!existingMailbox.value && form.createMailbox && !isAgent.value) {
+      const created = await req<{ email: string }>(`/api/admin/users/${id}/mailbox`, {
+        method: 'POST', body: JSON.stringify(nextMailbox ? { address: nextMailbox } : {}),
+      });
+      existingMailbox.value = created.email;
+      form.mailboxAddress = created.email;
+      form.createMailbox = false;
+    }
+  } catch (e) {
+    if (didPatch) emit('changed');
+    throw e;
+  }
+  createdUser.value = null;
+  createdUserSnapshot.value = null;
   toast.success(t('Пользователь обновлён'));
 }
 
@@ -698,9 +759,8 @@ async function submit(): Promise<void> {
   if (!canSubmit.value) return;
   busy.value = true;
   try {
-    if (isEdit.value) await submitEdit();
-    else await submitCreate();
-    emit('saved');
+    const ok = isEdit.value ? (await submitEdit(), true) : await submitCreate();
+    if (ok) emit('saved');
   } catch (e) {
     toast.error(message(e));
   } finally {
@@ -746,7 +806,7 @@ function onOpenChange(open: boolean): void {
             <span
               v-if="loadedUser"
               class="rounded-full px-2.5 py-1 text-xs"
-              :class="isUserActive ? 'bg-muted text-muted-foreground' : 'bg-destructive/10 text-destructive'"
+              :class="isUserActive ? 'bg-muted text-muted-foreground' : 'bg-status-danger-bg text-status-danger-fg'"
             >{{ userStatusLabel }}</span>
           </div>
           <!-- Имя / Фамилия -->
@@ -853,7 +913,16 @@ function onOpenChange(open: boolean): void {
         >
           <Label for="uf-mailbox-edit" class="flex items-center gap-1.5 text-sm font-medium">
             <Mail class="size-4 text-muted-foreground" /> {{ t('Почтовый ящик в системе') }} </Label>
-          <Input id="uf-mailbox-edit" v-model="form.mailboxAddress" placeholder="ivan.petrov@avateam.ru" />
+          <Input
+            id="uf-mailbox-edit"
+            v-model="form.mailboxAddress"
+            :aria-invalid="!existingMailboxValid || undefined"
+            :aria-describedby="!existingMailboxValid ? 'uf-mailbox-edit-error' : undefined"
+            placeholder="ivan.petrov@avateam.ru"
+          />
+          <p v-if="!existingMailboxValid" id="uf-mailbox-edit-error" role="alert" class="text-xs text-destructive">
+            {{ t('Адрес почтового ящика не может быть пустым.') }}
+          </p>
           <p class="text-xs text-muted-foreground"> {{ t('Внутренний адрес, на который приходит почта в Team ERP. Сейчас:') }} {{ existingMailbox }}{{ t('. Смена адреса не трогает e-mail для входа и не теряет письма.') }} </p>
         </div>
 
@@ -969,10 +1038,10 @@ function onOpenChange(open: boolean): void {
             >
               <Checkbox
                 :model-value="chosenSections.has(sec.key)"
-                :aria-label="sec.label"
+                :aria-label="sectionLabel(sec.key)"
                 @update:model-value="toggleSection(sec.key)"
               />
-              {{ sec.label }}
+              {{ sectionLabel(sec.key) }}
             </label>
           </div>
           <p v-if="limitSections && chosenSections.size === 0" class="text-xs text-[var(--tone-warning-fg)]"> {{ t('Ни один дополнительный раздел не выбран — пользователю будут доступны только разрешённые типы записей.') }} </p>
@@ -1041,11 +1110,12 @@ function onOpenChange(open: boolean): void {
           <div class="grid gap-3 sm:grid-cols-2">
             <div class="space-y-1.5">
               <Label class="text-xs text-muted-foreground">{{ t('Ответственный человек') }}</Label>
-              <Select :model-value="form.agentOwnerId" @update:model-value="setAgentOwner">
-                <SelectTrigger class="h-9 w-full">
+              <Select :model-value="agentOwnerSelectValue" @update:model-value="setAgentOwner">
+                <SelectTrigger id="uf-agent-owner" class="h-9 w-full" :aria-label="t('Ответственный за агента')">
                   <SelectValue :placeholder="t('— не назначен —')" />
                 </SelectTrigger>
                 <SelectContent>
+                  <SelectItem :value="NO_AGENT_OWNER">{{ t('— не назначен —') }}</SelectItem>
                   <SelectItem v-for="u in ownerCandidates" :key="u.id" :value="String(u.id)">
                     {{ u.name }} {{ u.surname }} ({{ u.login }})
                   </SelectItem>

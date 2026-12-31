@@ -145,7 +145,7 @@ function submit(): void {
                 :data-test="`reject-reason-${r.key}`"
                 class="size-4 accent-primary"
               />
-              {{ r.label }}
+              {{ t(r.label) }}
             </label>
           </div>
         </fieldset>

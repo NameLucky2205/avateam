@@ -1,6 +1,6 @@
 // Продукт и код проекта (GitLab #358): приведение настроек к непротиворечивому виду.
 import { describe, expect, it } from 'vitest';
-import { normalizeExternalRepoUrl, normalizeProjectCodeInput } from './project-code.js';
+import { normalizeExternalRepoUrl, normalizeProjectCodeInput, normalizeProjectParentId } from './project-code.js';
 
 describe('настройка кода проекта', () => {
   it('пустая настройка — не продукт, «не указано», без репозиториев', () => {
@@ -63,6 +63,19 @@ describe('настройка кода проекта', () => {
     expect(normalizeProjectCodeInput({ customerId: null })).toMatchObject({ customerId: null });
     for (const bad of [0, -3, 1.5, 'abc', '42', true, [42], Number.NaN, {}]) {
       expect(() => normalizeProjectCodeInput({ customerId: bad })).toThrow(/заказчик/i);
+    }
+  });
+
+  it('родительский проект (#734): принимает число, положительную числовую строку и null; отклоняет булевы, массивы и нечисла', () => {
+    expect(normalizeProjectParentId(null)).toBeNull();
+    expect(normalizeProjectParentId(42)).toBe(42);
+    expect(normalizeProjectParentId('42')).toBe(42);
+    expect(normalizeProjectParentId(' 42 ')).toBe(42);
+    expect(normalizeProjectCodeInput({ parentId: '42' })).toMatchObject({ parentId: 42 });
+    expect(normalizeProjectCodeInput({ parentId: null })).toMatchObject({ parentId: null });
+    for (const bad of [0, -1, 1.5, '', '0', '042', '-5', '1.5', '1e2', 'abc', true, false, [42], {}, Number.NaN, Number.POSITIVE_INFINITY]) {
+      expect(() => normalizeProjectParentId(bad)).toThrow(/родительский проект/i);
+      expect(() => normalizeProjectCodeInput({ parentId: bad })).toThrow(/родительский проект/i);
     }
   });
 });

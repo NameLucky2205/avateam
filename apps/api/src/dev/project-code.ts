@@ -7,11 +7,12 @@
 //
 // Репозитории по фактическим связям задач (project-links.ts) этим не
 // заменяются: здесь то, что человек объявил явно.
-import { pool, tx } from '../db.js';
+import { pool, runWithAccount, tx } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { normalizeBaseUrl } from '../git/urls.js';
 import { normalizeProjectKey, projectKeyProblem } from './project-key.js';
 import { openReleaseCount, productGaps, visibleProductsOf, type ProductRef } from './products.js';
+import { canAccessProject } from './project-access.js';
 import { projectLogoUrl } from './project-logo.js';
 import type { Viewer } from '../records.js';
 import { visibleCounterpartyTitles, visibleProjectsAmong } from './visible-projects.js';
@@ -112,6 +113,26 @@ export function normalizeExternalRepoUrl(raw: unknown): string {
 }
 
 /**
+ * Приводит `parentId` (число или положительную числовую строку) к целому ID или `null` (#734).
+ * Отклоняет булевы значения, массивы, объекты и нецелые/неположительные числа.
+ */
+export function normalizeProjectParentId(raw: unknown): number | null {
+  if (raw === null) return null;
+  if (typeof raw === 'number') {
+    if (Number.isSafeInteger(raw) && raw > 0) return raw;
+    throw badRequest('Неверный родительский проект');
+  }
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (/^[1-9]\d{0,14}$/.test(trimmed)) {
+      const parsed = Number(trimmed);
+      if (Number.isSafeInteger(parsed) && parsed > 0) return parsed;
+    }
+  }
+  throw badRequest('Неверный родительский проект');
+}
+
+/**
  * Приводит настройку к непротиворечивому виду. То, что к выбранному режиму не
  * относится, не стирается молча в базе чужими руками — оно просто не
  * принимается: «кода нет» с репозиториями или внешняя ссылка при коде в GitLab
@@ -143,10 +164,7 @@ export function normalizeProjectCodeInput(raw: unknown): ProjectCodeInput {
   }
   const kind = 'kind' in o ? normalizeProjectKind(o.kind) : (o.isProduct === true ? 'internal' : null);
   const parentGiven = 'parentId' in o && o.parentId !== undefined;
-  const parentId = parentGiven && o.parentId !== null ? Number(o.parentId) : null;
-  if (parentGiven && o.parentId !== null && (!Number.isSafeInteger(parentId) || (parentId as number) <= 0)) {
-    throw badRequest('Неверный родительский проект');
-  }
+  const parentId = parentGiven ? normalizeProjectParentId(o.parentId) : null;
   if (o.isProductRoot !== undefined && typeof o.isProductRoot !== 'boolean') throw badRequest('Неверная отметка «Сам продукт»');
   if (o.isProductRoot === true && parentId !== null) throw badRequest(PRODUCT_WITH_PARENT);
   const summary = textField(o.summary, 1000, 'Описание проекта');
@@ -286,13 +304,25 @@ export async function projectCodeFlags(): Promise<Map<number, {
  */
 export async function saveProjectCode(projectId: number, raw: unknown, viewer: Viewer): Promise<ProjectCode> {
   const input = normalizeProjectCodeInput(raw);
+  const rawObj = raw as Record<string, unknown>;
+  // Частичное сохранение (#756): отсутствующие поля не перезаписывают соседние блоки настроек.
+  const setKind = ('kind' in rawObj && rawObj.kind !== undefined) || ('isProduct' in rawObj && rawObj.isProduct !== undefined);
+  const setCodeMode = 'codeMode' in rawObj && rawObj.codeMode !== undefined;
+  const setExternalUrl = 'externalUrl' in rawObj && rawObj.externalUrl !== undefined;
+  const setRepos = 'repoIds' in rawObj && rawObj.repoIds !== undefined;
+  const updateExternalUrl = setExternalUrl || (setCodeMode && (input.codeMode === 'none' || input.codeMode === 'gitlab'));
+  const updateRepos = setRepos || (setCodeMode && (input.codeMode === 'none' || input.codeMode === 'external'));
   const acc = await accountId();
   // Закрытого родителя или контрагента форма не знает: снять или подменить связь,
   // которой человек не видел, он не мог решить (и в record_actions не должен утечь её id).
-  const [keepParent, currentCustomer] = await Promise.all([
-    input.parentId === null ? hasHiddenParent(projectId, acc, viewer) : Promise.resolve(false),
+  const [hiddenParent, currentCustomer] = await Promise.all([
+    input.parentId !== undefined || input.isProductRoot === true ? hasHiddenParent(projectId, acc, viewer) : Promise.resolve(false),
     input.customerId !== undefined ? currentCounterpartyState(projectId, acc, viewer) : Promise.resolve(null),
   ]);
+  if (hiddenParent && input.parentId !== undefined && input.parentId !== null) {
+    throw badRequest(t('Изменить родительский проект у вас не получится — обратитесь к администратору'));
+  }
+  const keepParent = hiddenParent && input.parentId === null;
   if (currentCustomer?.hidden && input.customerId !== null) {
     throw badRequest('Изменить заказчика этого проекта у вас не получится — обратитесь к администратору');
   }
@@ -321,22 +351,34 @@ export async function saveProjectCode(projectId: number, raw: unknown, viewer: V
         [newCustomerId, acc]);
       if (!cp.rowCount) throw badRequest('Контрагент не найден');
     }
-    if (input.repoIds.length) {
-      const known = await client.query<{ id: string | number }>(
-        `SELECT id FROM git_repos WHERE account_id = $1 AND id = ANY($2::bigint[])`, [acc, input.repoIds]);
-      if (known.rowCount !== input.repoIds.length) throw badRequest('Репозиторий не найден');
-    }
     const setParent = input.parentId !== undefined && !keepParent;
     const newParent = input.parentId ?? null;
-    const was = (await client.query<{ root: boolean; parent: string | null }>(
-      `SELECT is_product_root AS root, parent_project_id AS parent FROM project_code WHERE project_id = $1 AND account_id = $2`,
+    const was = (await client.query<{ root: boolean; parent: string | null; codeMode: ProjectCodeMode | null }>(
+      `SELECT is_product_root AS root, parent_project_id AS parent, code_mode AS "codeMode"
+         FROM project_code WHERE project_id = $1 AND account_id = $2`,
       [projectId, acc])).rows[0];
+    const effectiveCodeMode = setCodeMode ? input.codeMode : (was?.codeMode ?? null);
+    if (!setCodeMode) {
+      if (effectiveCodeMode === 'none' && ((updateRepos && input.repoIds.length > 0) || (updateExternalUrl && input.externalUrl !== ''))) {
+        throw badRequest('У проекта без кода не может быть репозиториев');
+      }
+      if (effectiveCodeMode === 'external' && updateExternalUrl && !input.externalUrl) {
+        throw badRequest('Укажите ссылку на внешний репозиторий');
+      }
+    }
+    const finalExternalUrl = effectiveCodeMode === 'gitlab' || effectiveCodeMode === 'none' ? '' : input.externalUrl;
+    const finalRepoIds = effectiveCodeMode === 'external' || effectiveCodeMode === 'none' ? [] : input.repoIds;
+    if (updateRepos && finalRepoIds.length) {
+      const known = await client.query<{ id: string | number }>(
+        `SELECT id FROM git_repos WHERE account_id = $1 AND id = ANY($2::bigint[])`, [acc, finalRepoIds]);
+      if (known.rowCount !== finalRepoIds.length) throw badRequest('Репозиторий не найден');
+    }
     const wasRoot = was?.root === true;
     const isRoot = input.isProductRoot ?? wasRoot;
     if (isRoot && newParent !== null) throw badRequest(PRODUCT_WITH_PARENT);
     if (isRoot && !wasRoot && !setParent && was?.parent != null) {
       // Закрытый родитель: о нём человек не знает, и отказ его не называет.
-      throw badRequest(keepParent ? 'Отметить этот проект продуктом у вас не получится — обратитесь к администратору' : PRODUCT_WITH_PARENT);
+      throw badRequest(keepParent || hiddenParent ? 'Отметить этот проект продуктом у вас не получится — обратитесь к администратору' : PRODUCT_WITH_PARENT);
     }
     if (wasRoot && !isRoot) {
       const open = await openReleaseCount(projectId, client);
@@ -347,7 +389,9 @@ export async function saveProjectCode(projectId: number, raw: unknown, viewer: V
       const parent = await client.query(
         `SELECT 1 FROM records r JOIN object_types ot ON ot.id = r.object_type_id
           WHERE r.id = $1 AND r.account_id = $2 AND ot.key = 'project' AND r.deleted_at IS NULL`, [newParent, acc]);
-      if (!parent.rowCount) throw badRequest('Родительский проект не найден');
+      if (!parent.rowCount || !(await canAccessProject(newParent, viewer, client))) {
+        throw badRequest('Родительский проект не найден');
+      }
       // Поднимаемся от будущего родителя вверх: встретили сам проект — получился бы круг.
       const loop = await client.query(
         `WITH RECURSIVE up AS (
@@ -370,6 +414,10 @@ export async function saveProjectCode(projectId: number, raw: unknown, viewer: V
           WHERE k.account_id = $1 AND k.key = $2 FOR UPDATE OF k`, [acc, newKey]);
       const taken = owner.rows[0];
       if (taken && Number(taken.project_id) !== projectId) {
+        const takenProjectId = Number(taken.project_id);
+        if (!(await runWithAccount(acc, () => canAccessProject(takenProjectId, viewer, client)))) {
+          throw badRequest(t('Ключ {v0} уже используется другим проектом', { v0: newKey }));
+        }
         throw badRequest(t('Ключ {v0} уже выдан проекту «{v1}»', { v0: newKey, v1: taken.title ?? taken.project_id }));
       }
       if (!taken) {
@@ -382,14 +430,17 @@ export async function saveProjectCode(projectId: number, raw: unknown, viewer: V
                                  parent_project_id, summary, customer_name, is_product_root)
        VALUES ($1, $2, $3, $4, $5, $6, now(), $7, $9, $11, COALESCE($12, ''), COALESCE($13, ''), $14)
        ON CONFLICT (project_id) DO UPDATE
-         SET is_product = EXCLUDED.is_product, project_kind = EXCLUDED.project_kind, code_mode = EXCLUDED.code_mode,
+         SET is_product = CASE WHEN $15::boolean THEN EXCLUDED.is_product ELSE project_code.is_product END,
+             project_kind = CASE WHEN $15::boolean THEN EXCLUDED.project_kind ELSE project_code.project_kind END,
+             code_mode = CASE WHEN $16::boolean THEN EXCLUDED.code_mode ELSE project_code.code_mode END,
              task_key = CASE WHEN $8::boolean THEN EXCLUDED.task_key ELSE project_code.task_key END,
              parent_project_id = CASE WHEN $10::boolean THEN EXCLUDED.parent_project_id ELSE project_code.parent_project_id END,
              summary = COALESCE($12, project_code.summary),
              customer_name = COALESCE($13, project_code.customer_name), is_product_root = EXCLUDED.is_product_root,
-             external_url = EXCLUDED.external_url, updated_by = EXCLUDED.updated_by, updated_at = now()`,
-      [projectId, acc, input.isProduct, input.codeMode, input.externalUrl, viewer.userId, input.kind, setKey, newKey, setParent, newParent,
-       input.summary ?? null, input.customer ?? null, isRoot]);
+             external_url = CASE WHEN $17::boolean THEN EXCLUDED.external_url ELSE project_code.external_url END,
+             updated_by = EXCLUDED.updated_by, updated_at = now()`,
+      [projectId, acc, input.isProduct, input.codeMode, finalExternalUrl, viewer.userId, input.kind, setKey, newKey, setParent, newParent,
+       input.summary ?? null, input.customer ?? null, isRoot, setKind, setCodeMode, updateExternalUrl]);
     if (setCustomerRecord && newCustomerId !== oldCounterpartyId) {
       await client.query(
         `UPDATE records SET counterparty_id = $3, updated_at = now() WHERE id = $1 AND account_id = $2`,
@@ -400,14 +451,16 @@ export async function saveProjectCode(projectId: number, raw: unknown, viewer: V
           changes: [{ key: 'counterpartyId', label: 'Контрагент', old: oldCounterpartyId, new: newCustomerId }],
         })]);
     }
-    await client.query(
-      `DELETE FROM project_repos WHERE project_id = $1 AND account_id = $2 AND NOT (repo_id = ANY($3::bigint[]))`,
-      [projectId, acc, input.repoIds]);
-    if (input.repoIds.length) {
+    if (updateRepos) {
       await client.query(
-        `INSERT INTO project_repos (project_id, repo_id, account_id)
-         SELECT $1, x, $2 FROM unnest($3::bigint[]) AS x ON CONFLICT DO NOTHING`,
-        [projectId, acc, input.repoIds]);
+        `DELETE FROM project_repos WHERE project_id = $1 AND account_id = $2 AND NOT (repo_id = ANY($3::bigint[]))`,
+        [projectId, acc, finalRepoIds]);
+      if (finalRepoIds.length) {
+        await client.query(
+          `INSERT INTO project_repos (project_id, repo_id, account_id)
+           SELECT $1, x, $2 FROM unnest($3::bigint[]) AS x ON CONFLICT DO NOTHING`,
+          [projectId, acc, finalRepoIds]);
+      }
     }
     // После записи: «код ведётся» и репозитории могли прийти этой же формой.
     if (isRoot && !wasRoot) {
@@ -422,7 +475,7 @@ export async function saveProjectCode(projectId: number, raw: unknown, viewer: V
 async function hasHiddenParent(projectId: number, acc: number, viewer: Viewer): Promise<boolean> {
   const { rows } = await pool.query<{ parent: string | null }>(
     `SELECT pc.parent_project_id AS parent FROM project_code pc
-       JOIN records p ON p.id = pc.parent_project_id AND p.deleted_at IS NULL
+       JOIN records p ON p.id = pc.parent_project_id AND p.account_id = pc.account_id AND p.deleted_at IS NULL
       WHERE pc.project_id = $1 AND pc.account_id = $2`, [projectId, acc]);
   const parent = rows[0]?.parent == null ? null : Number(rows[0].parent);
   return parent !== null && !(await visibleProjectsAmong(viewer, [parent])).has(parent);

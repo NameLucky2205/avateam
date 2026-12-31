@@ -5,10 +5,13 @@ import type { KbSpace } from './kb';
 export type KbFeedbackKind = 'helpful' | 'outdated';
 export type KbFeedbackStatus = 'open' | 'resolved';
 
+export type KbAckRequestMode = 'add' | 'new_revision';
+
 export interface KbAckReceiptItem {
   userId: number;
   userName: string;
   acknowledgedAt: string | null;
+  revisionVersion?: number;
 }
 
 export interface KbAckRequestItem {
@@ -31,6 +34,13 @@ export interface KbPageAckSummary {
   history: KbAckRequestItem[];
   myPending: boolean;
   myAcknowledgedAt: string | null;
+  myPendingRequestId?: number | null;
+  myPendingRevision?: number | null;
+  myPendingNote?: string;
+  activeReceipts?: KbAckReceiptItem[];
+  totalCount?: number;
+  acknowledgedCount?: number;
+  pendingCount?: number;
   canRequest: boolean;
 }
 
@@ -106,6 +116,7 @@ export interface KbFeedbackStatItem {
 
 export interface KbFeedbackStatsResult {
   items: KbFeedbackStatItem[];
+  totalPages?: number;
   totals: {
     helpful: number;
     outdated: number;
@@ -119,7 +130,7 @@ export const kbEngagementApi = {
     req<KbPageEngagement>(`/api/kb/pages/${pageId}/engagement`),
   getAcknowledgements: (pageId: number) =>
     req<KbPageAckSummary>(`/api/kb/pages/${pageId}/acknowledgements`),
-  requestAcknowledgements: (pageId: number, body: { userIds: number[]; note?: string }) =>
+  requestAcknowledgements: (pageId: number, body: { userIds: number[]; note?: string; mode?: KbAckRequestMode }) =>
     req<KbAckRequestItem>(`/api/kb/pages/${pageId}/acknowledgements`, {
       method: 'POST',
       body: JSON.stringify(body),

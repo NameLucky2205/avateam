@@ -3,6 +3,7 @@
 // регистра не роняет отчёт: что прочитано — показываем, что нет — пишем в
 // `error`. В 1С одновременно не больше трёх запросов.
 
+import { i18n, t } from '@avateam/shared';
 import type {
   OnecInvoiceDocument, OnecInvoiceKind, OnecSettlementBalance, OnecSettlementKind, OnecSettlementRecord,
 } from '../integrations/onec.js';
@@ -19,9 +20,9 @@ const CONCURRENCY = 3;
 const RECORD_DAYS = 370;
 const KINDS: readonly OnecSettlementKind[] = ['customers', 'suppliers', 'other'];
 const KIND_TITLE: Record<OnecSettlementKind, string> = {
-  customers: 'Расчёты с покупателями', suppliers: 'Расчёты с поставщиками', other: 'Расчёты с прочими контрагентами',
+  customers: i18n('Расчёты с покупателями'), suppliers: i18n('Расчёты с поставщиками'), other: i18n('Расчёты с прочими контрагентами'),
 };
-const INVOICE_TITLE: Record<OnecInvoiceKind, string> = { customer: 'Счета покупателям', supplier: 'Счета поставщиков' };
+const INVOICE_TITLE: Record<OnecInvoiceKind, string> = { customer: i18n('Счета покупателям'), supplier: i18n('Счета поставщиков') };
 
 type Settlement = { balances: OnecSettlementBalance[]; records: OnecSettlementRecord[] };
 export interface DebtsSnapshot { settlements: Partial<Record<OnecSettlementKind, Settlement>>; fetchedAt: string }
@@ -72,7 +73,7 @@ export async function debtsFact(accountId: number, today: string, opts: MoneyRea
         // Остаток и записи — вместе: без записей давность долга не посчитать.
         return [kind, { balances: await reader.settlementBalances(kind), records: await reader.settlementRecords(kind, since) }];
       } catch (e) {
-        problems.push(`${KIND_TITLE[kind]} из 1С не получены: ${message(e)}`);
+        problems.push(t('{v0} из 1С не получены: {v1}', { v0: t(KIND_TITLE[kind]), v1: message(e) }));
         return null;
       }
     });
@@ -93,7 +94,7 @@ export async function invoicesFact(accountId: number, opts: MoneyReadOptions = {
   const { value, problems, fresh } = await invoicesCache.get(accountId, now, async (problems) => {
     let rests;
     try { rests = (await reader.invoiceRests()).filter((r) => r.rest >= 0.5); } catch (e) {
-      problems.push(`Оплата счетов из 1С не получена: ${message(e)}`);
+      problems.push(t('Оплата счетов из 1С не получена: {v0}', { v0: message(e) }));
       return { invoices: [], fetchedAt: new Date(now()).toISOString() };
     }
     const kinds: OnecInvoiceKind[] = ['customer', 'supplier'];
@@ -110,11 +111,11 @@ export async function invoicesFact(accountId: number, opts: MoneyReadOptions = {
           return [{ doc, rest }];
         });
         if (pending.size || matched.length !== received.length) {
-          problems.push(`${INVOICE_TITLE[kind]} из 1С расходятся с регистром оплаты. Обновите календарь.`);
+          problems.push(t('{v0} из 1С расходятся с регистром оплаты. Обновите календарь.', { v0: t(INVOICE_TITLE[kind]) }));
         }
         return matched;
       } catch (e) {
-        problems.push(`${INVOICE_TITLE[kind]} из 1С не получены: ${message(e)}`);
+        problems.push(t('{v0} из 1С не получены: {v1}', { v0: t(INVOICE_TITLE[kind]), v1: message(e) }));
         return [];
       }
     });

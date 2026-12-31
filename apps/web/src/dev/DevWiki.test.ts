@@ -66,8 +66,16 @@ vi.mock('../api', () => ({
   },
 }));
 
+const authState = vi.hoisted(() => ({
+  user: { id: 1, role: 'admin', login: 'admin', name: 'Админ' },
+}));
+
 vi.mock('../auth', () => ({
-  currentUser: { value: { id: 1, role: 'admin', login: 'admin', name: 'Админ' } },
+  currentUser: {
+    get value() {
+      return authState.user;
+    },
+  },
 }));
 
 vi.mock('@/components/ui/sonner', () => ({
@@ -141,6 +149,7 @@ async function mountWiki(initialPageId?: number | null): Promise<void> {
 }
 
 beforeEach(() => {
+  authState.user = { id: 1, role: 'admin', login: 'admin', name: 'Админ' };
   localStorage.clear();
   window.location.hash = '';
   mocks.users.mockResolvedValue([]);
@@ -660,5 +669,208 @@ describe('DevWiki #309: шаблоны, актуальность, «Здоров
 
     expect(mocks.wikiPages).toHaveBeenCalledWith('wiki', 42);
     expect(window.location.hash).toBe('#view=dev&project=42');
+  });
+
+  it('#762 и #763: диалог шаблонов предупреждает об admin-only и по умолчанию привязывает копию к приватному проекту', async () => {
+    mocks.wikiTemplates.mockResolvedValueOnce([
+      {
+        id: 88,
+        title: 'Секретный шаблон проекта',
+        kind: 'page',
+        space: 'wiki',
+        icon: null,
+        projectId: 55,
+        projectTitle: 'Секретный проект',
+        projectRestricted: true,
+        restricted: true,
+        updatedAt: '2026-12-10T10:00:00.000Z',
+        childCount: 1,
+        excerpt: 'Закрытый регламент',
+      },
+    ]);
+    const treeWithProjects: WikiPageMeta[] = [
+      meta({ id: 10, title: 'Папка другого проекта', kind: 'folder', parentId: null, projectId: 99 }),
+      meta({ id: 11, title: 'Папка секретного проекта', kind: 'folder', parentId: null, projectId: 55 }),
+    ];
+    mocks.wikiPages.mockResolvedValueOnce(treeWithProjects);
+
+    await mountWiki(null);
+    host!.querySelector<HTMLButtonElement>('[data-test="wiki-from-template-btn"]')!.click();
+    await flush();
+
+    expect(host!.querySelector('[data-test="wiki-template-admin-badge"]')?.textContent).toContain('Только администраторам');
+    expect(host!.querySelector('[data-test="wiki-template-private-project-badge"]')?.textContent).toContain('Секретный проект');
+    expect(host!.querySelector('[data-test="wiki-template-admin-warning"]')?.textContent)
+      .toContain('Только администраторам — сотрудники её не видят');
+    expect(host!.querySelector('[data-test="wiki-template-project-warning"]')?.textContent)
+      .toContain('Секретный проект');
+
+    // Папка чужого проекта не предлагается для шаблона приватного проекта.
+    const parentLabels = await optionLabels('wiki-template-parent');
+    expect(parentLabels.some((l) => l.includes('Папка секретного проекта'))).toBe(true);
+    expect(parentLabels.some((l) => l.includes('Папка другого проекта'))).toBe(false);
+
+    // При создании из общей вики в запрос по умолчанию уходит projectId приватного проекта.
+    host!.querySelector<HTMLButtonElement>('[data-test="wiki-template-submit"]')!.click();
+    await flush();
+    expect(mocks.createWikiFromTemplate).toHaveBeenCalledWith({
+      templateId: 88,
+      title: 'Секретный шаблон проекта',
+      parentId: null,
+      projectId: 55,
+    });
+  });
+
+  it('#779: редактору по списку в «В папке» доступны только узлы исходной закрытой ветки, без корня и чужой закрытой папки', async () => {
+    authState.user = { id: 8, role: 'member', login: 'editor', name: 'Редактор' };
+    const restrictedTree: WikiPageMeta[] = [
+      meta({ id: 10, title: 'Закрытая F1', kind: 'folder', parentId: null, accessMode: 'restricted', canEdit: true, canManageAccess: false }),
+      meta({ id: 11, title: 'Подпапка в F1', kind: 'folder', parentId: 10, accessMode: 'all', canEdit: true, canManageAccess: false }),
+      meta({ id: 12, title: 'Чужая статья P', kind: 'page', parentId: 10, accessMode: 'all', canEdit: true, canManageAccess: false }),
+      meta({ id: 20, title: 'Закрытая F2', kind: 'folder', parentId: null, accessMode: 'restricted', canEdit: true, canManageAccess: true }),
+      meta({ id: 30, title: 'Открытая папка', kind: 'folder', parentId: null, accessMode: 'all', canEdit: true, canManageAccess: true }),
+    ];
+    mocks.wikiPages.mockResolvedValue(restrictedTree);
+    mocks.wikiPage.mockImplementation(async (id: number) => {
+      const found = restrictedTree.find((p) => p.id === id)!;
+      return makePage(found, `<p>${found.title}</p>`);
+    });
+
+    await mountWiki(12);
+    await vi.waitFor(() => expect(host!.querySelector('.tiptap')?.textContent).toContain('Чужая статья P'));
+
+    const labels = await optionLabels('wiki-parent-select');
+    expect(labels.some((l) => l.includes('Закрытая F1'))).toBe(true);
+    expect(labels.some((l) => l.includes('Подпапка в F1'))).toBe(true);
+    expect(labels.some((l) => l.includes('корень'))).toBe(false);
+    expect(labels.some((l) => l.includes('Закрытая F2'))).toBe(false);
+    expect(labels.some((l) => l.includes('Открытая папка'))).toBe(false);
+  });
+
+  it('#594, #595, #596: форма «Владелец и срок» не подставляет 90 дней для null, при смене владельца не шлёт reviewIntervalDays и обновляет бейдж актуальности', async () => {
+    mocks.users.mockResolvedValue([
+      { id: 1, name: 'Админ', login: 'admin' },
+      { id: 5, name: 'Анна Смирнова', login: 'anna' },
+    ]);
+    const unverifiedPage = meta({
+      id: 3,
+      title: 'Регламент',
+      parentId: 2,
+      ownerId: 1,
+      ownerName: 'Админ',
+      freshnessStatus: 'unverified',
+      verifiedAt: null,
+      reviewIntervalDays: null,
+      reviewDueAt: null,
+    });
+    mocks.wikiPage.mockResolvedValue(makePage(unverifiedPage, '<p>Содержимое Регламент</p>'));
+    mocks.updateOwnership.mockResolvedValueOnce({
+      pageId: 3,
+      ownerId: 5,
+      ownerName: 'Анна Смирнова',
+      freshnessStatus: 'unverified',
+      verifiedAt: null,
+      reviewDueAt: null,
+      reviewIntervalDays: null,
+      viewCount: 5,
+      lastViewedAt: null,
+    });
+
+    await mountWiki(3);
+    await vi.waitFor(() => expect(host!.querySelector('[data-test="wiki-ownership-btn"]')).not.toBeNull());
+
+    host!.querySelector<HTMLButtonElement>('[data-test="wiki-ownership-btn"]')!.click();
+    await flush();
+
+    // Для reviewIntervalDays: null в форме выбрано «Без срока пересмотра», а не 90 дней.
+    expect(selectText('wiki-ownership-interval-select')).toContain('Без срока пересмотра');
+
+    // Меняем только владельца — reviewIntervalDays не отправляется (#595).
+    await chooseOption('wiki-ownership-owner-select', 'Анна Смирнова');
+    await nextTick();
+    document.body.querySelector<HTMLButtonElement>('[data-test="wiki-ownership-save"]')!.click();
+    await flush();
+
+    expect(mocks.updateOwnership).toHaveBeenCalledWith(3, { ownerId: 5 });
+    expect(host!.querySelector('[data-test="wiki-owner-label"]')?.textContent).toContain('Анна Смирнова');
+
+    // Сценарий #596: просроченная статья -> увеличиваем период -> бейдж переходит в «Проверено».
+    const stalePage = meta({
+      id: 4,
+      title: 'Инструкция',
+      parentId: 2,
+      ownerId: 5,
+      ownerName: 'Анна Смирнова',
+      freshnessStatus: 'stale',
+      verifiedAt: '2026-09-01T00:00:00.000Z',
+      reviewIntervalDays: 30,
+      reviewDueAt: '2026-10-01T00:00:00.000Z',
+    });
+    mocks.wikiPage.mockResolvedValueOnce(makePage(stalePage, '<p>Инструкция</p>'));
+    mocks.updateOwnership.mockResolvedValueOnce({
+      pageId: 4,
+      ownerId: 5,
+      ownerName: 'Анна Смирнова',
+      freshnessStatus: 'verified',
+      verifiedAt: '2026-09-01T00:00:00.000Z',
+      reviewDueAt: '2027-02-28T00:00:00.000Z',
+      reviewIntervalDays: 180,
+      viewCount: 10,
+      lastViewedAt: null,
+    });
+
+    host!.querySelector<HTMLElement>('[data-wiki-id="4"]')!.click();
+    await flush();
+    expect(host!.querySelector('[data-test="wiki-freshness-badge"]')?.textContent).toContain('Устарело');
+
+    host!.querySelector<HTMLButtonElement>('[data-test="wiki-ownership-btn"]')!.click();
+    await flush();
+    await chooseOption('wiki-ownership-interval-select', 'Раз в 180 дней');
+    await nextTick();
+    document.body.querySelector<HTMLButtonElement>('[data-test="wiki-ownership-save"]')!.click();
+    await flush();
+
+    expect(mocks.updateOwnership).toHaveBeenLastCalledWith(4, { reviewIntervalDays: 180 });
+    expect(host!.querySelector('[data-test="wiki-freshness-badge"]')?.textContent).toContain('Проверено');
+
+    // Сценарий #594: выбор «Без срока пересмотра» отправляет reviewIntervalDays: null.
+    mocks.updateOwnership.mockResolvedValueOnce({
+      pageId: 4,
+      ownerId: 5,
+      ownerName: 'Анна Смирнова',
+      freshnessStatus: 'verified',
+      verifiedAt: '2026-09-01T00:00:00.000Z',
+      reviewDueAt: null,
+      reviewIntervalDays: null,
+      viewCount: 10,
+      lastViewedAt: null,
+    });
+    host!.querySelector<HTMLButtonElement>('[data-test="wiki-ownership-btn"]')!.click();
+    await flush();
+    await chooseOption('wiki-ownership-interval-select', 'Без срока пересмотра');
+    await nextTick();
+    document.body.querySelector<HTMLButtonElement>('[data-test="wiki-ownership-save"]')!.click();
+    await flush();
+
+    expect(mocks.updateOwnership).toHaveBeenLastCalledWith(4, { reviewIntervalDays: null });
+  });
+
+  it('#516: мобильная вертикальная раскладка (max-sm) включена и в вики компании (space="wiki"), поиск не имеет жёсткого min-w-48 на мобильных', async () => {
+    await mountWiki(3);
+    await vi.waitFor(() => expect(host!.querySelector('[data-test="wiki-layout"]')).not.toBeNull());
+
+    const layout = host!.querySelector<HTMLElement>('[data-test="wiki-layout"]')!;
+    const sidebar = host!.querySelector<HTMLElement>('[data-test="wiki-sidebar"]')!;
+    const tree = host!.querySelector<HTMLElement>('[data-test="wiki-tree"]')!;
+    const searchInputWrap = host!.querySelector<HTMLElement>('[data-test="wiki-search-box"] .relative')!;
+
+    expect(layout.className).toContain('max-sm:flex-col');
+    expect(sidebar.className).toContain('max-sm:w-full');
+    expect(tree.className).toContain('max-sm:w-full');
+    expect(tree.className).toContain('max-sm:max-h-36');
+    expect(tree.className).toContain('max-sm:border-r-0');
+    expect(searchInputWrap.className).toContain('min-w-0');
+    expect(searchInputWrap.className).toContain('sm:min-w-48');
+    expect(searchInputWrap.className.split(/\s+/)).not.toContain('min-w-48');
   });
 });

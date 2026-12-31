@@ -340,9 +340,8 @@ describe('DevProjects + Updates & History Panels (#160, #345)', () => {
     textarea.dispatchEvent(new Event('input'));
     await nextTick();
 
-    const snapCheck = host.querySelector<HTMLInputElement>('[data-test="project-update-create-snapshot"]')!;
-    snapCheck.checked = true;
-    snapCheck.dispatchEvent(new Event('change'));
+    const snapCheck = host.querySelector<HTMLButtonElement>('[data-test="project-update-create-snapshot"]')!;
+    snapCheck.click();
     await nextTick();
 
     const form = host.querySelector<HTMLFormElement>('[data-test="project-update-form"]')!;
@@ -367,7 +366,8 @@ describe('DevProjects + Updates & History Panels (#160, #345)', () => {
     app.mount(host);
     await flush();
 
-    // По умолчанию выбран базовый снимок (id=10) против живого «now».
+    // По умолчанию выбран базовый снимок (id=10) против живого «now» (без двойного вызова loadDiff).
+    expect(mocks.diffSnapshots).toHaveBeenCalledTimes(1);
     expect(mocks.diffSnapshots).toHaveBeenCalledWith(101, 10, 'now');
     expect(host.querySelector('[data-test="diff-deadline-delta"]')?.textContent).toContain('+14 дн.');
     expect(host.querySelector('[data-test="diff-owner-row"]')?.textContent).toContain('Алексей Соколов');
@@ -400,5 +400,142 @@ describe('DevProjects + Updates & History Panels (#160, #345)', () => {
       kinds: ['milestone_shift'],
       limit: 100,
     });
+  });
+
+  it('при ошибке загрузки GET /api/dev/projects/health-summary не помечает проекты «Нужен апдейт» и восстанавливается при смене периода (#666)', async () => {
+    mocks.healthSummary.mockRejectedValueOnce(new Error('HTTP 500'));
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    app = createApp({ render: () => h(DevProjects) });
+    app.mount(host);
+    await flush();
+
+    // Ошибка сводки не должна рисовать ложный бейдж «Нужен апдейт» и точку на вкладке «Апдейты».
+    expect(host.querySelector('[data-test="project-row-overdue-update"]')).toBeNull();
+    expect(host.querySelector('[data-test="project-tab-updates"] span')).toBeNull();
+
+    // После восстановления сводки свежий апдейт (updateOverdue: false) по-прежнему без предупреждения.
+    mocks.healthSummary.mockResolvedValueOnce({
+      items: [{ ...sampleHealth[0]!, health: 'on_track', updateOverdue: false }],
+    });
+    const sixWeeksBtn = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === '6 нед.')!;
+    sixWeeksBtn.click();
+    await flush();
+    expect(host.querySelector('[data-test="project-row-health"]')?.textContent).toContain('В графике');
+    expect(host.querySelector('[data-test="project-row-overdue-update"]')).toBeNull();
+    expect(host.querySelector('[data-test="project-tab-updates"] span')).toBeNull();
+
+    // Просроченный апдейт (updateOverdue: true) показывается, а последующий сбой сбрасывает устаревшее предупреждение.
+    mocks.healthSummary.mockResolvedValueOnce({ items: sampleHealth });
+    const twentySixBtn = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === '26 нед.')!;
+    twentySixBtn.click();
+    await flush();
+    expect(host.querySelector('[data-test="project-row-overdue-update"]')).not.toBeNull();
+    expect(host.querySelector('[data-test="project-tab-updates"] span')).not.toBeNull();
+
+    mocks.healthSummary.mockRejectedValueOnce(new Error('HTTP 503'));
+    const twelveBtn = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === '12 нед.')!;
+    twelveBtn.click();
+    await flush();
+    expect(host.querySelector('[data-test="project-row-overdue-update"]')).toBeNull();
+    expect(host.querySelector('[data-test="project-tab-updates"] span')).toBeNull();
+  });
+
+  it('при сдвиге начала спринта показывает даты начала, а при снятии/добавлении окончания не подставляет дату начала (#663)', async () => {
+    mocks.diffSnapshots.mockResolvedValue({
+      ...sampleDiff,
+      diff: {
+        ...sampleDiff.diff,
+        milestones: {
+          added: [],
+          removed: [],
+          progress: [],
+          shifted: [
+            {
+              boardId: 61,
+              name: 'Спринт старт',
+              kind: 'sprint',
+              startsOnBefore: '2027-01-10',
+              startsOnAfter: '2027-01-12',
+              startsDeltaDays: 2,
+              endsOnBefore: '2027-01-20',
+              endsOnAfter: '2027-01-20',
+              endsDeltaDays: 0,
+              deltaDays: 2,
+              closedBefore: false,
+              closedAfter: false,
+              totalTasksBefore: 5,
+              totalTasksAfter: 5,
+              doneTasksBefore: 1,
+              doneTasksAfter: 1,
+              doneDelta: 0,
+            },
+            {
+              boardId: 62,
+              name: 'Спринт без финиша',
+              kind: 'sprint',
+              startsOnBefore: '2027-02-01',
+              startsOnAfter: '2027-02-01',
+              startsDeltaDays: 0,
+              endsOnBefore: '2027-02-15',
+              endsOnAfter: null,
+              endsDeltaDays: null,
+              deltaDays: null,
+              closedBefore: false,
+              closedAfter: false,
+              totalTasksBefore: 3,
+              totalTasksAfter: 3,
+              doneTasksBefore: 0,
+              doneTasksAfter: 0,
+              doneDelta: 0,
+            },
+            {
+              boardId: 63,
+              name: 'Спринт обе даты',
+              kind: 'sprint',
+              startsOnBefore: '2027-03-01',
+              startsOnAfter: '2027-03-04',
+              startsDeltaDays: 3,
+              endsOnBefore: '2027-03-10',
+              endsOnAfter: '2027-03-15',
+              endsDeltaDays: 5,
+              deltaDays: 5,
+              closedBefore: false,
+              closedAfter: false,
+              totalTasksBefore: 4,
+              totalTasksAfter: 4,
+              doneTasksBefore: 2,
+              doneTasksAfter: 2,
+              doneDelta: 0,
+            },
+          ],
+        },
+      },
+    });
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    app = createApp({ render: () => h(DevProjectHistoryPanel, { projectId: 101 }) });
+    app.mount(host);
+    await flush();
+
+    const items = [...host.querySelectorAll('[data-test="diff-shifted-milestones"] > li')];
+    expect(items).toHaveLength(3);
+
+    // 1. Изменилось только начало: 10.01.2027 → 12.01.2027 (+2 дн.), неизменного окончания 20.01.2027 нет.
+    const startOnly = items[0]!.textContent ?? '';
+    expect(startOnly).toContain(dayWithYear('2027-01-10'));
+    expect(startOnly).toContain(dayWithYear('2027-01-12'));
+    expect(startOnly).toContain('+2 дн.');
+    expect(startOnly).not.toContain(dayWithYear('2027-01-20'));
+
+    // 2. Окончание снято: 15.02.2027 → не задан, дата старта 01.02.2027 не подмешивается.
+    const endCleared = items[1]!.textContent ?? '';
+    expect(endCleared).toContain(dayWithYear('2027-02-15'));
+    expect(endCleared).toContain('не задан');
+    expect(endCleared).not.toContain(dayWithYear('2027-02-01'));
+
+    // 3. Сдвинуты обе даты: показаны и начало (+3 дн.), и окончание (+5 дн.).
+    expect(items[2]!.querySelector('[data-test="diff-milestone-shift-start"]')?.textContent).toContain('+3 дн.');
+    expect(items[2]!.querySelector('[data-test="diff-milestone-shift-end"]')?.textContent).toContain('+5 дн.');
   });
 });

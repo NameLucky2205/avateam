@@ -105,8 +105,15 @@ export type QuickKeyAction =
   | { kind: 'exit' };
 
 /** Разобрать нажатие клавиши в режиме быстрой оценки (вне полей ввода). */
-export function parseQuickKey(key: string, scale: EstimateScale): QuickKeyAction | null {
-  if (key === 'Escape') return { kind: 'exit' };
+export function parseQuickKey(key: string, scale: EstimateScale, code?: string): QuickKeyAction | null {
+  if (key === 'Escape' || code === 'Escape') return { kind: 'exit' };
+  if (code === 'KeyJ') return { kind: 'move', dir: 1 };
+  if (code === 'KeyK') return { kind: 'move', dir: -1 };
+  if (code && /^Digit[1-7]$/.test(code)) {
+    const digit = code.slice(5);
+    const preset = quickEstimatePresets(scale).find((p) => p.key === digit);
+    if (preset) return { kind: 'estimate', points: preset.points };
+  }
   const lower = key.toLowerCase();
   if (key === 'ArrowDown' || lower === 'j' || lower === 'о') return { kind: 'move', dir: 1 };
   if (key === 'ArrowUp' || lower === 'k' || lower === 'л') return { kind: 'move', dir: -1 };

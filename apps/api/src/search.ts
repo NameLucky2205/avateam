@@ -4,6 +4,7 @@ import { accountId } from './metamodel.js';
 import { zonedParts } from '@avateam/shared';
 import { dayTimeZone } from './overdue.js';
 import { recordReadScopeSql, type Viewer } from './records.js';
+import { withRecordActor } from './records/scope.js';
 import { readScopeOf } from './dev/project-access.js';
 import { hiddenFieldForMemberSql } from './permissions.js';
 import { resolveTaskViewScope, taskViewScopeSql, type TaskViewOptions } from './task-view-scope.js';
@@ -21,6 +22,7 @@ import { resolveTaskViewScope, taskViewScopeSql, type TaskViewOptions } from './
 
 const DEFAULT_LIMIT = 30;
 const MAX_LIMIT = 100;
+const MAX_SEARCH_QUERY_LEN = 200;
 const LANG = 'russian';
 /** «60740» или «#60740»; длиннее 15 цифр — не номер записи (и не влезет в bigint). */
 const RECORD_NUMBER = /^#?(\d{1,15})$/;
@@ -122,10 +124,20 @@ export interface SearchResult {
  * (websearch_to_tsquery валидирует/парсит его сама, инъекции через $2 нет).
  */
 export async function searchRecords(q: string, viewer: Viewer, opts?: TaskViewOptions & { page?: number; limit?: number }): Promise<SearchResult> {
-  const term = q.trim();
+  const term = q.trim().slice(0, MAX_SEARCH_QUERY_LEN);
   const { page, limit } = searchPaginationSchema.parse(opts ?? {});
   if (term.length === 0) return { data: [], meta: { total: 0, page, limit } };
 
+  return withRecordActor(viewer.userId, () => searchRecordsInPermissionContext(term, page, limit, viewer, opts));
+}
+
+async function searchRecordsInPermissionContext(
+  term: string,
+  page: number,
+  limit: number,
+  viewer: Viewer,
+  opts?: TaskViewOptions & { page?: number; limit?: number },
+): Promise<SearchResult> {
   const acc = await accountId();
   const hiddenSql = viewer.isStaff ? '' : 'AND a.is_hidden = false';
   const params: unknown[] = [acc, term];
@@ -153,38 +165,65 @@ export async function searchRecords(q: string, viewer: Viewer, opts?: TaskViewOp
     : '';
 
   /*
-   * Совпадение в полях — только в тех, что смотрящему видны.
+   * Совпадение в полях — только в тех, что смотрящему видны, и без устаревшего
+   * _weeekDescription, если у записи уже есть актуальная страница в record_pages (#588).
    *
-   * search_vector собран из title и всего data::text, и участник находил
-   * сделку по значению закрытого ему «Интереса»: поиск подтверждал значение
-   * не хуже карточки (жучки №235–237, проверка путей утечки). Индексный
-   * предикат оставляем первым — он отбирает кандидатов по GIN; а у типов со
-   * скрытыми полями совпадение перепроверяем по data без этих ключей — тем же
-   * текстом, что и индекс (0204: значения без имён полей и служебных «_…»).
+   * search_vector собран из title и значений data (0204), и участник находил
+   * сделку по значению закрытого ему «Интереса» (жучки №235–237), а записи из
+   * Weeek находились по удалённому тексту из _weeekDescription даже после правки
+   * страницы (#588). Индексный предикат оставляем первым — он отбирает кандидатов
+   * по GIN; у типов со скрытыми полями или с устаревшим _weeekDescription
+   * совпадение перепроверяем по очищенному data.
    */
+  const staleWeeekDescSql = `(r.data ? '_weeekDescription'
+        AND EXISTS (SELECT 1 FROM record_pages rp
+                     WHERE rp.account_id = r.account_id AND rp.record_id = r.id))`;
   const fieldsMatch = viewer.role === 'member'
     ? `(r.search_vector @@ websearch_to_tsquery('${LANG}', $2)
-        AND (NOT EXISTS (SELECT 1 FROM field_permissions fp
-                          WHERE fp.object_type_id = r.object_type_id AND fp.role = 'member' AND NOT fp.can_view)
+        AND ((NOT EXISTS (SELECT 1 FROM field_permissions fp
+                           WHERE fp.object_type_id = r.object_type_id AND fp.role = 'member' AND NOT fp.can_view)
+              AND NOT ${staleWeeekDescSql})
              OR (to_tsvector('${LANG}', coalesce(r.title, '')) || jsonb_to_tsvector('${LANG}',
-                  public.record_search_values(coalesce(r.data, '{}'::jsonb) - ARRAY(
-                    SELECT fp.field_key FROM field_permissions fp
-                     WHERE fp.object_type_id = r.object_type_id AND fp.role = 'member' AND NOT fp.can_view
-                  )), '["string", "numeric"]')) @@ websearch_to_tsquery('${LANG}', $2)))`
-    : `r.search_vector @@ websearch_to_tsquery('${LANG}', $2)`;
+                  public.record_search_values(
+                    (CASE WHEN ${staleWeeekDescSql}
+                          THEN coalesce(r.data, '{}'::jsonb) - '_weeekDescription'
+                          ELSE coalesce(r.data, '{}'::jsonb) END)
+                    - ARRAY(
+                      SELECT fp.field_key FROM field_permissions fp
+                       WHERE fp.object_type_id = r.object_type_id AND fp.role = 'member' AND NOT fp.can_view
+                    )
+                  ), '["string", "numeric"]')) @@ websearch_to_tsquery('${LANG}', $2)))`
+    : `(r.search_vector @@ websearch_to_tsquery('${LANG}', $2)
+        AND (NOT ${staleWeeekDescSql}
+             OR (to_tsvector('${LANG}', coalesce(r.title, '')) || jsonb_to_tsvector('${LANG}',
+                  public.record_search_values(coalesce(r.data, '{}'::jsonb) - '_weeekDescription'),
+                  '["string", "numeric"]')) @@ websearch_to_tsquery('${LANG}', $2)))`;
+  // Актуальное описание записи хранится в record_pages.plain (#588).
+  const pageSemiJoinSql = `r.id IN (
+        SELECT rp.record_id FROM record_pages rp
+         WHERE rp.account_id = $1
+           AND to_tsvector('${LANG}', coalesce(rp.plain, '')) @@ websearch_to_tsquery('${LANG}', $2)
+      )`;
+  const pageExistsSql = `EXISTS (
+        SELECT 1 FROM record_pages rp
+         WHERE rp.account_id = r.account_id
+           AND rp.record_id = r.id
+           AND to_tsvector('${LANG}', coalesce(rp.plain, '')) @@ websearch_to_tsquery('${LANG}', $2)
+      )`;
   // Подпись договора — из его полей: скрытое поле в неё не попадает.
   const dataText = (key: string): string => viewer.role === 'member'
     ? `CASE WHEN ${hiddenFieldForMemberSql('r.object_type_id', `'${key}'`)} THEN NULL ELSE r.data->>'${key}' END`
     : `r.data->>'${key}'`;
 
-  // Семи-джойн на record_actions: запись матчится, если её ЛИБО собственный
-  // search_vector попадает под запрос, ЛИБО есть подходящее действие в ленте.
-  // Тот же предикат используется в COUNT и в основной выборке — иначе total
-  // разъедется со списком (тот же принцип, что buildSearchWhere в records.ts).
+  // Семи-джойн на record_pages и record_actions: запись матчится, если её
+  // номер, видимые поля, актуальное описание (record_pages.plain) или лента
+  // попадают под запрос. Тот же предикат используется в COUNT и в основной
+  // выборке — иначе total разъедется со списком.
   const matchSql = `
     (
       ${numberMatch}
       OR ${fieldsMatch}
+      OR ${pageSemiJoinSql}
       OR r.id IN (
         SELECT a.record_id FROM record_actions a
          WHERE a.search_vector @@ websearch_to_tsquery('${LANG}', $2)
@@ -220,11 +259,18 @@ export async function searchRecords(q: string, viewer: Viewer, opts?: TaskViewOp
             CASE
               WHEN ${numberMatch} THEN 'title'
               WHEN to_tsvector('${LANG}', coalesce(r.title,'')) @@ websearch_to_tsquery('${LANG}', $2) THEN 'title'
-              WHEN ${fieldsMatch} THEN 'fields'
+              WHEN ${fieldsMatch} OR ${pageExistsSql} THEN 'fields'
               ELSE 'feed'
             END AS "matchedIn",
             GREATEST(
-              ts_rank(r.search_vector, websearch_to_tsquery('${LANG}', $2)),
+              CASE WHEN ${fieldsMatch} THEN ts_rank(r.search_vector, websearch_to_tsquery('${LANG}', $2)) ELSE 0 END,
+              COALESCE((
+                SELECT ts_rank(setweight(to_tsvector('${LANG}', coalesce(rp.plain, '')), 'B'), websearch_to_tsquery('${LANG}', $2))
+                  FROM record_pages rp
+                 WHERE rp.account_id = r.account_id
+                   AND rp.record_id = r.id
+                   AND to_tsvector('${LANG}', coalesce(rp.plain, '')) @@ websearch_to_tsquery('${LANG}', $2)
+              ), 0),
               COALESCE((
                 SELECT max(ts_rank(a.search_vector, websearch_to_tsquery('${LANG}', $2)))
                   FROM record_actions a

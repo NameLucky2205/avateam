@@ -81,14 +81,24 @@ async function load(recordId: number): Promise<void> {
   }
 }
 
-watch(() => props.recordId, (id) => { void load(id); }, { immediate: true });
+watch(() => props.recordId, (id) => {
+  fileQuery.value = '';
+  void load(id);
+}, { immediate: true });
 
 const serverCanCompare = ref(false);
 const compareAllowed = computed(() => !!props.canCompare && serverCanCompare.value);
+let compareAccessSeq = 0;
 watch(() => [props.recordId, props.canCompare] as const, async ([id, wanted]) => {
+  const seq = ++compareAccessSeq;
   serverCanCompare.value = false;
   if (!wanted) return;
-  try { serverCanCompare.value = (await templatesApi.access(id)).canEdit; } catch { serverCanCompare.value = false; }
+  try {
+    const res = await templatesApi.access(id);
+    if (seq === compareAccessSeq && id === props.recordId) serverCanCompare.value = res.canEdit;
+  } catch {
+    if (seq === compareAccessSeq && id === props.recordId) serverCanCompare.value = false;
+  }
 }, { immediate: true });
 
 /*
@@ -103,13 +113,20 @@ const comparison = ref<Comparison | null>(null);
 const diffOpen = ref(false);
 
 async function compare(att: RecordAttachment): Promise<void> {
+  const targetId = props.recordId;
   busyId.value = att.id;
   try {
-    comparison.value = await templatesApi.compare(props.recordId, att.id);
+    const next = await templatesApi.compare(targetId, att.id);
+    if (targetId !== props.recordId) return;
+    comparison.value = next;
     diffOpen.value = true;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : t('Не удалось сверить файл'));
-  } finally { busyId.value = null; }
+    if (targetId === props.recordId) {
+      toast.error(e instanceof Error ? e.message : t('Не удалось сверить файл'));
+    }
+  } finally {
+    if (targetId === props.recordId) busyId.value = null;
+  }
 }
 
 /*
@@ -119,6 +136,7 @@ async function compare(att: RecordAttachment): Promise<void> {
  * {{…}} даёт копию файла. Стало: предупреждение до создания и честный тост.
  */
 async function makeTemplate(att: RecordAttachment): Promise<void> {
+  const targetId = props.recordId;
   const name = await openPromptDialog({
     title: t('Новый шаблон договора'),
     message: t('Название шаблона договора:'),
@@ -126,23 +144,28 @@ async function makeTemplate(att: RecordAttachment): Promise<void> {
     required: true,
     confirmLabel: t('Продолжить'),
   });
-  if (name == null || !name.trim()) return;
+  if (name == null || !name.trim() || targetId !== props.recordId) return;
   if (!(await confirmAction(t('Сделать шаблоном «{v0}»?', { v0: name.trim() }), {
     effect: t('Текст файла станет виден всем сотрудникам: по шаблону сможет формировать договоры любой, кто правит записи этого типа.'),
     scope: t('Копия файла в шаблонах договоров. Вложение и запись не меняются; исходный файл шаблона скачивает только администратор.'),
     undo: t('Выключите шаблон в «{v0}».', { v0: TEMPLATES_SETTINGS }),
-  }))) return;
+  })) || targetId !== props.recordId) return;
   busyId.value = att.id;
   try {
     const template = await templatesApi.fromAttachment(att.id, name.trim(), props.objectTypeKey ?? null);
+    if (targetId !== props.recordId) return;
     const fieldCount = template.current?.fields.length ?? 0;
     toast.success(fieldCount
       ? t('Шаблон «{v0}» создан, полей для подстановки: {v1}', { v0: template.name, v1: fieldCount })
       : t('Шаблон «{v0}» создан, но полей в нём нет — договор по нему будет копией файла. ', { v0: template.name })
         + t('Вставьте поля {{…}} в файл и загрузите новую версию в настройках шаблонов.'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : t('Не удалось сделать шаблон'));
-  } finally { busyId.value = null; }
+    if (targetId === props.recordId) {
+      toast.error(e instanceof Error ? e.message : t('Не удалось сделать шаблон'));
+    }
+  } finally {
+    if (targetId === props.recordId) busyId.value = null;
+  }
 }
 
 /*
@@ -251,6 +274,14 @@ async function uploadFiles(files: FileList | File[] | null, revision?: RecordAtt
 const renamingId = ref<number | null>(null);
 const renameDraft = ref('');
 
+watch(() => props.recordId, () => {
+  diffOpen.value = false;
+  comparison.value = null;
+  busyId.value = null;
+  renamingId.value = null;
+  renameDraft.value = '';
+});
+
 function startRename(att: RecordAttachment): void {
   renamingId.value = att.id;
   renameDraft.value = att.filename;
@@ -262,37 +293,45 @@ function cancelRename(): void {
 }
 
 async function saveRename(att: RecordAttachment): Promise<void> {
+  const targetId = props.recordId;
   const name = renameDraft.value.trim();
   if (renamingId.value !== att.id) return;
   cancelRename();
   if (!name || name === att.filename) return;
   try {
-    const res = await api.renameRecordAttachment(props.recordId, att.id, name, att.version);
+    const res = await api.renameRecordAttachment(targetId, att.id, name, att.version);
+    if (targetId !== props.recordId) return;
     attachments.value = attachments.value.map((a) => (a.id === att.id ? { ...a, filename: res.filename } : a));
     toast.success(t('Файл переименован'));
     emit('changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : t('Не удалось переименовать файл'));
+    if (targetId === props.recordId) {
+      toast.error(e instanceof Error ? e.message : t('Не удалось переименовать файл'));
+    }
   }
 }
 
 async function removeFile(att: RecordAttachment): Promise<void> {
+  const targetId = props.recordId;
   const all = (att.version ?? 1) > 1 ? t(' и все его версии') : '';
   if (!(await confirmAction(t('Удалить файл «{v0}»{v1}?', { v0: att.filename, v1: all }), {
     effect: t('Файл исчезнет из записи, в ленте останется отметка, кто и когда его удалил.'),
     scope: t('Только этот файл этой записи. Такой же файл в других записях и письмах не затрагивается.'),
     undo: t('Восстановить нельзя — приложите файл заново.'),
-  }))) return;
+  }, { destructive: true, confirmLabel: t('Удалить') })) || targetId !== props.recordId) return;
   busyId.value = att.id;
   try {
-    await api.deleteRecordAttachment(props.recordId, att.id, att.version);
+    await api.deleteRecordAttachment(targetId, att.id, att.version);
+    if (targetId !== props.recordId) return;
     attachments.value = attachments.value.filter((a) => a.id !== att.id);
     toast.success(t('Файл удалён'));
     emit('changed');
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : t('Не удалось удалить файл'));
+    if (targetId === props.recordId) {
+      toast.error(e instanceof Error ? e.message : t('Не удалось удалить файл'));
+    }
   } finally {
-    busyId.value = null;
+    if (targetId === props.recordId) busyId.value = null;
   }
 }
 
@@ -304,6 +343,7 @@ function onDrop(ev: DragEvent): void {
 /** Скачивание: токен нужен в заголовке, поэтому качаем через fetch, а не ссылкой. */
 async function download(att: RecordAttachment): Promise<void> {
   if (!att.hasContent) return;
+  const targetId = props.recordId;
   try {
     const blob = await api.downloadAttachment(att.id, att.version);
     const url = URL.createObjectURL(blob);
@@ -313,7 +353,9 @@ async function download(att: RecordAttachment): Promise<void> {
     a.click();
     URL.revokeObjectURL(url);
   } catch (e) {
-    error.value = e instanceof Error ? e.message : t('Не удалось скачать файл');
+    if (targetId === props.recordId) {
+      error.value = e instanceof Error ? e.message : t('Не удалось скачать файл');
+    }
   }
 }
 

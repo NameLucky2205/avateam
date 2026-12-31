@@ -20,19 +20,48 @@ const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) =>
 const admin = requireRole('owner', 'admin');
 const id = (raw: unknown): number => z.coerce.number().int().positive().parse(raw);
 
+const completionPolicyBodySchema = z.union([
+  z.null(),
+  z.undefined().transform(() => null),
+  z.object({ policy: completionPolicySchema.nullable() }).strict().transform((v) => v.policy),
+  z.object({}).strict().transform(() => null),
+  completionPolicySchema,
+]);
+
+async function resolveCompletionPolicyTarget(
+  req: Request,
+  res: Response,
+): Promise<{ scope: 'types' | 'projects'; key: string } | null> {
+  const scope = z.enum(['types', 'projects']).parse(req.params.scope);
+  const key = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/).parse(req.params.key);
+  if (scope === 'types') {
+    if (!(await getObjectTypeByKey(key))) {
+      res.status(404).json({ error: t('Тип не найден') });
+      return null;
+    }
+  } else {
+    const record = await getRecord(id(key), viewerOf(req));
+    if (record?.objectTypeKey !== 'project') {
+      res.status(404).json({ error: t('Проект не найден') });
+      return null;
+    }
+  }
+  return { scope, key };
+}
+
 taskSettingsRouter.get('/tasks/completion-policies', admin, wrap(async (_req, res) => {
   res.json(await loadCompletionPolicies(pool, await accountId()));
 }));
 taskSettingsRouter.put('/tasks/completion-policies/:scope/:key', admin, wrap(async (req, res) => {
-  const scope = z.enum(['types', 'projects']).parse(req.params.scope);
-  const key = z.string().regex(/^[A-Za-z0-9_-]{1,80}$/).parse(req.params.key);
-  if (scope === 'types') {
-    if (!(await getObjectTypeByKey(key))) return res.status(404).json({ error: t('Тип не найден') });
-  } else {
-    const record = await getRecord(id(key), viewerOf(req));
-    if (record?.objectTypeKey !== 'project') return res.status(404).json({ error: t('Проект не найден') });
-  }
-  res.json(await saveCompletionPolicy(await accountId(), scope, key, completionPolicySchema.nullable().parse(req.body)));
+  const target = await resolveCompletionPolicyTarget(req, res);
+  if (!target) return;
+  const policy = completionPolicyBodySchema.parse(req.body);
+  res.json(await saveCompletionPolicy(await accountId(), target.scope, target.key, policy));
+}));
+taskSettingsRouter.delete('/tasks/completion-policies/:scope/:key', admin, wrap(async (req, res) => {
+  const target = await resolveCompletionPolicyTarget(req, res);
+  if (!target) return;
+  res.json(await saveCompletionPolicy(await accountId(), target.scope, target.key, null));
 }));
 
 const templateScope = z.object({ projectId: z.coerce.number().int().positive().safe().optional() });

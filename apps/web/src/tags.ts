@@ -5,31 +5,50 @@
  * в одном месте: иначе каждый экран грузил бы список сам, и цвет одного и того
  * же тега на доске и в списке мог бы разъехаться.
  */
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { api, type Tag } from './api';
+import { currentUser, token } from './auth';
 import { tagStyle as tagStyleByName } from './dev/board-avatars';
 
 export const tags = ref<Tag[]>([]);
 
 let loading: Promise<void> | null = null;
+let generation = 0;
 
-/** Загрузить справочник один раз на вкладку. force — перечитать после правки. */
+// Сбрасываем кэш тегов синхронно при выходе или смене пользователя без F5 (#509).
+watch(
+  [() => currentUser.value?.id, token],
+  () => {
+    generation++;
+    loading = null;
+    tags.value = [];
+  },
+  { flush: 'sync' },
+);
+
+/** Загрузить справочник один раз на сессию. force — перечитать после правки. */
 export async function loadTags(force = false): Promise<void> {
   if (!force && (tags.value.length > 0 || loading)) {
     await loading;
     return;
   }
-  loading = (async () => {
+  const mine = ++generation;
+  let pending: Promise<void> | null = null;
+  pending = (async () => {
     try {
-      tags.value = await api.tags();
+      const next = await api.tags();
+      if (mine !== generation) return;
+      tags.value = next;
     } catch {
+      if (mine !== generation) return;
       // Справочник — украшение: без него теги остаются серыми, но работают.
       tags.value = [];
     } finally {
-      loading = null;
+      if (loading === pending) loading = null;
     }
   })();
-  await loading;
+  loading = pending;
+  await pending;
 }
 
 /** Цвет тега из справочника; null — цвет не задан или тега там нет. */

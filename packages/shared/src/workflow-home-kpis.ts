@@ -5,7 +5,7 @@
  */
 import { getLocale, t, tp } from './i18n/core.js';
 import { defaultCurrency } from './i18n/format.js';
-import { caseInvoices, clientParts, collectible, currencyOf, dueBucketMatch, moneyCountedInDeals, shortParty, type CaseRow, type ClientRow, type FilterKey, type Filters, type HomeRows, type HomeTab, type InvoiceRow, type PayState } from './workflow-home-model.js';
+import { caseInvoices, clientParts, collectible, currencyOf, dueBucketMatch, localDate, moneyCountedInDeals, shortParty, type CaseRow, type ClientRow, type FilterKey, type Filters, type HomeRows, type HomeTab, type InvoiceRow, type PayState } from './workflow-home-model.js';
 import { caseCountLabel, compactMoney, legacyLabel, uniformCaseKind } from './workflow-home-view.js';
 
 export type KpiAct =
@@ -76,7 +76,7 @@ const restOf = (row: InvoiceRow) => row.rest ?? 0;
 const sumRest = (items: InvoiceRow[]) => items.reduce((total, row) => total + restOf(row), 0);
 
 /** list — уже отфильтрованные строки текущей вкладки; all — все строки, нужны счета для сделок. */
-export function buildKpis(tab: HomeTab, list: unknown[], all: HomeRows, active: Filters, today: string): Kpi[] {
+export function buildKpis(tab: HomeTab, list: unknown[], all: HomeRows, active: Filters, today: string, timeZone?: string): Kpi[] {
   if (tab === 'today') return [];
   if (tab === 'deal') {
     const cases = list as CaseRow[];
@@ -101,7 +101,11 @@ export function buildKpis(tab: HomeTab, list: unknown[], all: HomeRows, active: 
     const writtenOff = !invoiced ? 0 : invoices.reduce((sum, { inv }) => sum + Math.max(0,
       Math.min(inv.writtenOffAmount ?? 0, (inv.amount ?? 0) - (inv.paid ?? 0))), 0);
     const unpaid = !invoiced ? 0 : Math.min(invoiced, sumRest(open) + sumRest(closed) + writtenOff);
-    const fresh = cases.filter(row => row.c.createdAt.slice(0, 10) >= addDays(today, -30));
+    const since = addDays(today, -30);
+    const fresh = cases.filter(row => {
+      const date = localDate(row.c.createdAt, timeZone);
+      return date != null && date >= since;
+    });
     const freshAmounts = fresh.filter(row => row.c.amount != null);
     const withInvoices = cases.some(row => row.c.invoiceCount > 0);
     const waitSub = [

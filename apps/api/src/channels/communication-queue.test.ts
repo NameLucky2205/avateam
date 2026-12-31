@@ -16,12 +16,18 @@ async function requestQueue(options: { method?: string; path?: string; body?: un
     const req = {
       method: options.method ?? 'GET', url: options.path ?? '/inbound/queue', originalUrl: '/api/inbound/queue',
       query: options.query ?? { status: 'needs_reply' }, headers: {}, body: options.body,
+      ip: '127.0.0.1', socket: { remoteAddress: '127.0.0.1' }, app: { get: () => false },
       auth: options.auth === false ? undefined : { accountId: 1, userId: 1, role: 'owner', isStaff: options.staff !== false },
     } as unknown as Request;
-    const res = {
-      status(code: number) { status = code; return this; },
-      json(body: unknown) { resolve({ status, body }); return this; },
-    } as unknown as Response;
+    const headers = new Map<string, unknown>();
+    const resObj = {
+      headersSent: false,
+      setHeader(name: string, value: unknown) { headers.set(name.toLowerCase(), value); return resObj; },
+      getHeader(name: string) { return headers.get(name.toLowerCase()); },
+      status(code: number) { status = code; return resObj; },
+      json(body: unknown) { resObj.headersSent = true; resolve({ status, body }); return resObj; },
+    };
+    const res = resObj as unknown as Response;
     runWithAccount(1, () => (channelsRouter as unknown as { handle(req: Request, res: Response, next: NextFunction): void }).handle(req, res, ((error?: unknown) => {
       resolve({ status: error instanceof ZodError ? 400 : error ? Number((error as { status?: number }).status ?? 500) : 404, body: error });
     }) as NextFunction));
@@ -136,5 +142,43 @@ describe('безопасное уточнение деталей звонка', 
     vi.spyOn(pool,'query').mockResolvedValue({ rows: [], rowCount: 0 } as never);
     await expect(runWithAccount(1,() => communicationQueueDetail(owner,999))).rejects.toMatchObject({ status: 404 });
     expect(refresh).not.toHaveBeenCalled();
+  });
+});
+
+describe('права наблюдателя записи в очереди и при повторе записи разговора (#574)', () => {
+  it('наблюдатель записи получает canHandle=false, canTake=false, canReply=false даже на ничьём открытом обращении', async () => {
+    const query = vi.spyOn(pool, 'query').mockImplementation(async (sql) => ({
+      rowCount: 1,
+      rows: sql.includes('GROUP BY channel,"processingStatus"')
+        ? [{ channel: 'phone', processingStatus: 'needs_reply', n: 1 }]
+        : sql.includes('SELECT * FROM queue')
+          ? [{ ...item, channel: 'telegram', assignees: [], isViewerAuditor: true }]
+          : [],
+    } as never));
+    const result = await runWithAccount(1, () => listCommunicationQueue(owner, {}));
+    expect(result.entries[0]?.permissions).toEqual({ canTake: false, canHandle: false, canReply: false });
+    const selectSql = query.mock.calls.find(([sql]) => String(sql).includes('SELECT * FROM queue'))?.[0];
+    expect(String(selectSql)).toContain("aud.role='auditor'");
+  });
+
+  it('POST /inbound/calls/:actionId/recording/retry отклоняет наблюдателя записи с 403', async () => {
+    vi.spyOn(pool, 'query').mockImplementation(async (sql) => {
+      const s = String(sql);
+      if (s.includes('FROM record_actions a JOIN records r') && s.includes('phone_call_recordings')) {
+        return { rows: [{ recordId: 20, status: 'failed', storageKey: null, mimeType: null, size: null }], rowCount: 1 } as never;
+      }
+      if (s.includes('FROM records r WHERE r.id=$1')) {
+        return { rows: [{ '?column?': 1 }], rowCount: 1 } as never;
+      }
+      if (s.includes('SELECT a.record_id AS "recordId"')) {
+        return { rows: [{ recordId: 20 }], rowCount: 1 } as never;
+      }
+      if (s.includes("FROM record_assignees WHERE record_id=$1 AND user_id=$2 AND role='auditor'")) {
+        return { rows: [{ '?column?': 1 }], rowCount: 1 } as never;
+      }
+      return { rows: [], rowCount: 0 } as never;
+    });
+    const result = await requestQueue({ method: 'POST', path: '/inbound/calls/10/recording/retry', query: {} });
+    expect(result.status).toBe(403);
   });
 });

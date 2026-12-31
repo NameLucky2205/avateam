@@ -3,6 +3,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, type App } from 'vue';
 import type { ReleasePublicationView } from '../api/dev-publications';
+import { setLocale, t } from '@/i18n';
+import { chooseOption } from './dev-select.test-helper';
 import DevReleasePublicationBox from './DevReleasePublicationBox.vue';
 
 const mocks = vi.hoisted(() => ({
@@ -92,11 +94,12 @@ beforeEach(() => {
   document.body.append(host);
 });
 
-afterEach(() => {
+afterEach(async () => {
   app?.unmount();
   app = null;
   host.remove();
   document.body.innerHTML = '';
+  await setLocale('ru', { persistRemote: false });
 });
 
 describe('DevReleasePublicationBox (#419)', () => {
@@ -183,5 +186,63 @@ describe('DevReleasePublicationBox (#419)', () => {
     await flush();
     expect(mocks.generateReleasePublication).toHaveBeenCalledWith(30);
     expect(host.querySelector('[data-test="release-pub-status"]')?.textContent).toContain('Черновик');
+  });
+
+  it('#750: в английской локали отображает переведённые подписи разделов, но отправляет канонический русский section', async () => {
+    await setLocale('en', { persistRemote: false });
+    mocks.getReleasePublication.mockResolvedValue(makeView());
+    mocks.publishReleasePublication.mockResolvedValue(makeView({
+      status: 'published',
+      publication: {
+        ...makeView().publication!,
+        publishedAt: '2026-12-15T12:00:00.000Z',
+        publishedBy: 5,
+        publishedByName: 'Антон',
+        changelogEntryId: 78,
+      },
+    }));
+
+    app = createApp({
+      render: () => h(DevReleasePublicationBox, { boardId: 30, canEdit: true }),
+    });
+    app.mount(host);
+    await flush();
+
+    // Подпись в селекте переведена на английский (Development), но значение для API — каноническое «Разработка».
+    const sectionTrigger = host.querySelector('[data-test="release-pub-section-select"]');
+    expect(sectionTrigger?.textContent).toContain('Development');
+
+    host.querySelector<HTMLButtonElement>('[data-test="release-pub-publish-btn"]')!.click();
+    await flush();
+    expect(mocks.publishReleasePublication).toHaveBeenCalledWith(30, {
+      draftTitle: 'Team ERP: Весенний релиз (3.0)',
+      draftBody: 'Новое:\n• ERP-501 Поставки заказчикам',
+      section: 'Разработка',
+      kind: 'new',
+    });
+
+    // Выбор другого переведённого раздела отправляет его каноническое русское название.
+    mocks.getReleasePublication.mockResolvedValue(makeView());
+    mocks.publishReleasePublication.mockClear();
+    app.unmount();
+    app = createApp({
+      render: () => h(DevReleasePublicationBox, { boardId: 30, canEdit: true }),
+    });
+    app.mount(host);
+    await flush();
+
+    const tasksEnLabel = t('Задачи и проекты');
+    expect(tasksEnLabel).not.toBe('Задачи и проекты');
+    await chooseOption('release-pub-section-select', tasksEnLabel);
+    await flush();
+
+    host.querySelector<HTMLButtonElement>('[data-test="release-pub-publish-btn"]')!.click();
+    await flush();
+    expect(mocks.publishReleasePublication).toHaveBeenCalledWith(30, {
+      draftTitle: 'Team ERP: Весенний релиз (3.0)',
+      draftBody: 'Новое:\n• ERP-501 Поставки заказчикам',
+      section: 'Задачи и проекты',
+      kind: 'new',
+    });
   });
 });

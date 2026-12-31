@@ -8,6 +8,7 @@ import { createLatestGuard } from '../lib/latest';
 import DevExportMenu from './DevExportMenu.vue';
 import DevSelect from './DevSelect.vue';
 import { Loader2, CheckCircle2, AlertTriangle, Flag } from '@/components/icons';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { resolutionLabel, TASK_RESOLUTION_OPTIONS } from './task-resolution';
 import { t } from '@/i18n';
@@ -105,7 +106,7 @@ onMounted(() => { void load(); });
         :params="{ release: selectedRelease, projectId: props.projectId }"
         :cards="exportCards"
         :disabled="loading || !!error || !!exportWarning"
-        fallback-name="Задачи релиза"
+        :fallback-name="t('Задачи релиза')"
       />
       <p v-if="exportWarning" role="status" data-test="release-export-warning" class="w-full text-xs text-muted-foreground">
         {{ exportWarning }}
@@ -115,13 +116,14 @@ onMounted(() => { void load(); });
     <div v-if="loading && !report" class="flex items-center gap-2 p-4 text-sm text-muted-foreground">
       <Loader2 class="size-4 animate-spin" /> {{ t('Загружаем отчёт по релизам…') }} </div>
 
-    <div
-      v-else-if="error"
-      class="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-    >
-      <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button type="button" variant="outline" size="xs" class="h-auto shrink-0 rounded-md border-destructive/40 bg-transparent px-2 py-0.5 text-xs text-destructive shadow-none hover:border-destructive/60 hover:bg-destructive/10" @click="load"> {{ t('Повторить') }} </Button>
-    </div>
+    <Banner v-else-if="error" tone="danger">
+      {{ error }}
+      <template #actions>
+        <Button type="button" variant="destructive-soft" size="xs" @click="load">
+          {{ t('Повторить') }}
+        </Button>
+      </template>
+    </Banner>
 
     <template v-else-if="report">
       <!-- Сводка по итогам закрытия -->
@@ -154,14 +156,14 @@ onMounted(() => { void load(); });
                 class="flex h-auto w-full items-center justify-start gap-2 rounded-none border-0 px-0 py-1.5 text-left text-sm font-normal hover:bg-row-hover motion-safe:active:translate-y-0"
                 @click="emit('open-record', item.id)"
               >
-                <span class="shrink-0 text-[11px] font-medium tabular-nums text-muted-foreground">{{ item.key }}</span>
+                <span class="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">{{ item.key }}</span>
                 <span class="min-w-0 flex-1 truncate" :class="item.statusActive === false ? 'text-muted-foreground line-through' : ''">
                   {{ item.title }}
                 </span>
-                <span v-if="item.foundInRelease && !selectedRelease" class="shrink-0 rounded bg-destructive/10 px-1.5 py-px text-[10px] text-destructive">
+                <span v-if="item.foundInRelease && !selectedRelease" class="shrink-0 rounded bg-[var(--v5b-destructive-soft-bg)] px-1.5 py-px text-xs text-[var(--v5b-destructive-soft-fg)]">
                   {{ item.foundInRelease }}
                 </span>
-                <span v-if="item.resolution" class="shrink-0 rounded bg-muted px-1.5 py-px text-[10px] text-muted-foreground">
+                <span v-if="item.resolution" class="shrink-0 rounded bg-muted px-1.5 py-px text-xs text-muted-foreground">
                   {{ resolutionLabel(item.resolution) }}
                 </span>
               </Button>
@@ -183,12 +185,12 @@ onMounted(() => { void load(); });
                 class="flex h-auto w-full items-center justify-start gap-2 rounded-none border-0 px-0 py-1.5 text-left text-sm font-normal hover:bg-row-hover motion-safe:active:translate-y-0"
                 @click="emit('open-record', item.id)"
               >
-                <span class="shrink-0 text-[11px] font-medium tabular-nums text-muted-foreground">{{ item.key }}</span>
+                <span class="shrink-0 text-xs font-medium tabular-nums text-muted-foreground">{{ item.key }}</span>
                 <span class="min-w-0 flex-1 truncate">{{ item.title }}</span>
-                <span v-if="item.fixedInRelease && !selectedRelease" class="shrink-0 rounded bg-status-success-bg px-1.5 py-px text-[10px] text-status-success-fg">
+                <span v-if="item.fixedInRelease && !selectedRelease" class="shrink-0 rounded bg-status-success-bg px-1.5 py-px text-xs text-status-success-fg">
                   {{ item.fixedInRelease }}
                 </span>
-                <span v-if="item.resolution" class="shrink-0 rounded bg-muted px-1.5 py-px text-[10px] text-muted-foreground">
+                <span v-if="item.resolution" class="shrink-0 rounded bg-muted px-1.5 py-px text-xs text-muted-foreground">
                   {{ resolutionLabel(item.resolution) }}
                 </span>
               </Button>

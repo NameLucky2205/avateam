@@ -10,7 +10,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api, type MailMessageDetail, type MailSendInput } from '../api';
 import type { ComposeMode } from './mail-types';
 import {
-  addrFull, addrListEmails, formatBytes, prefixedSubject, replyAllRecipients,
+  addrFull, addrListEmails, formatBytes, prefixedSubject, replyAllRecipients, replyRecipients,
 } from './mail-types';
 import { useComposeAttachments } from './use-compose-attachments';
 import { openPromptDialog } from '@/lib/confirm-dialog';
@@ -121,6 +121,36 @@ function getBodyHtml(): string {
 function setBodyHtml(html: string): void {
   if (bodyEl.value) bodyEl.value.innerHTML = html;
 }
+
+function insertSanitizedHtml(container: HTMLElement | null, cleanHtml: string): void {
+  if (!cleanHtml) return;
+  if (typeof document.execCommand === 'function' && document.execCommand('insertHTML', false, cleanHtml)) {
+    return;
+  }
+  if (!container) return;
+  const doc = new DOMParser().parseFromString(`<div>${cleanHtml}</div>`, 'text/html');
+  const wrapper = doc.body.firstElementChild;
+  if (!wrapper) return;
+  const frag = document.createDocumentFragment();
+  while (wrapper.firstChild) frag.appendChild(wrapper.firstChild);
+  const sel = window.getSelection();
+  if (sel && sel.rangeCount > 0 && container.contains(sel.anchorNode)) {
+    const range = sel.getRangeAt(0);
+    range.deleteContents();
+    range.insertNode(frag);
+    range.collapse(false);
+  } else {
+    container.appendChild(frag);
+  }
+}
+
+function onPaste(e: ClipboardEvent): void {
+  const html = e.clipboardData?.getData('text/html');
+  if (!html) return;
+  e.preventDefault();
+  insertSanitizedHtml(bodyEl.value, sanitizeHtml(html));
+  scheduleAutosave();
+}
 function insertReplyTemplate(text: string): void {
   const content = document.createElement('div');
   content.textContent = text;
@@ -223,7 +253,12 @@ const brand = ref<MailBrandKey | null>(null);
 const brandOptions = MAIL_BRAND_KEYS.map((key) => ({ key, name: MAIL_BRANDS[key].name }));
 
 function applyBrand(): void {
-  setBodyHtml(withMailBrand(getBodyHtml(), brand.value, window.location.origin));
+  const origin = window.location.origin;
+  // Сначала снимаем прежние фирменные блоки, санитизируем пользовательский текст,
+  // затем добавляем выбранное оформление (так не теряются data-mail-brand и не проходит XSS).
+  const stripped = withMailBrand(getBodyHtml(), null, origin);
+  const safeBody = sanitizeHtml(stripped);
+  setBodyHtml(brand.value ? withMailBrand(safeBody, brand.value, origin) : safeBody);
 }
 
 function onBrandChange(): void {
@@ -389,7 +424,7 @@ function prefillFields(): void {
   fromAccountId.value = pickFromAccount();
 
   if (props.mode === 'reply' && base) {
-    to.value = base.from.email;
+    to.value = replyRecipients(base, ownAddresses());
     subject.value = prefixedSubject('Re', base.subject);
     return;
   }
@@ -413,6 +448,8 @@ function prefillFields(): void {
     to.value = addrListEmails(base.to);
     cc.value = addrListEmails(base.cc);
     showCc.value = cc.value.length > 0;
+    bcc.value = addrListEmails(base.bcc ?? []);
+    showBcc.value = bcc.value.length > 0;
     subject.value = base.subject;
   }
 }
@@ -432,7 +469,20 @@ function visibleAttachments(base: MailMessageDetail | null | undefined): MailMes
 
 onMounted(async () => {
   prefillFields();
+  const initialTo = to.value;
+  const initialCc = cc.value;
+  const hadOwnEmail = settings.value.email.length > 0;
   await loadSignature();
+  if (!hadOwnEmail && settings.value.email.length > 0 && props.base) {
+    if (props.mode === 'reply' && to.value === initialTo) {
+      to.value = replyRecipients(props.base, ownAddresses());
+    } else if (props.mode === 'replyAll' && to.value === initialTo && cc.value === initialCc) {
+      const recipients = replyAllRecipients(props.base, ownAddresses());
+      to.value = recipients.to;
+      cc.value = recipients.cc;
+      showCc.value = cc.value.length > 0;
+    }
+  }
   const isDraft = props.base?.folder === 'drafts' && props.mode === 'new';
   brand.value = isDraft ? (props.base?.brand ?? null) : settings.value.defaultBrand ?? null;
   await nextTick();
@@ -721,7 +771,7 @@ async function saveDraft(): Promise<void> {
         <p v-if="receiveOnlyBox && senderBoxes.length > 0" class="pl-[4.25rem] text-xs leading-snug text-muted-foreground"> {{ t('Ящик') }} {{ receiveOnlyBox }} {{ t('настроен только на приём — письмо уйдёт с') }} {{ fromLabel }}{{ t('. Отправку с него можно включить в настройках почты.') }} </p>
 
         <!-- Кому -->
-        <label class="flex items-center gap-3">
+        <label class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 sm:flex-nowrap sm:gap-3">
           <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground">{{ t('Кому') }}</span>
           <AddressAutocomplete v-model="to" placeholder="address@example.com, …" />
           <span v-if="!showCc || !showBcc" class="flex shrink-0 gap-1">
@@ -745,21 +795,21 @@ async function saveDraft(): Promise<void> {
         </label>
 
         <!-- Копия -->
-        <label v-if="showCc" class="flex items-center gap-3">
+        <label v-if="showCc" class="flex min-w-0 items-center gap-2 sm:gap-3">
           <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground">{{ t('Копия') }}</span>
           <AddressAutocomplete v-model="cc" placeholder="address@example.com, …" />
         </label>
 
         <!-- Скрытая копия (BCC) -->
-        <label v-if="showBcc" class="flex items-center gap-3">
+        <label v-if="showBcc" class="flex min-w-0 items-center gap-2 sm:gap-3">
           <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground" :title="t('Скрытая копия')">{{ t('СК') }}</span>
           <AddressAutocomplete v-model="bcc" placeholder="address@example.com, …" />
         </label>
 
         <!-- Тема -->
-        <label class="flex items-center gap-3">
+        <label class="flex min-w-0 items-center gap-2 sm:gap-3">
           <span class="w-14 shrink-0 text-xs font-medium text-muted-foreground">{{ t('Тема') }}</span>
-          <Input v-model="subject" :placeholder="t('Тема письма')" class="h-9" />
+          <Input v-model="subject" :placeholder="t('Тема письма')" class="h-9 min-w-0 flex-1" />
         </label>
 
         <!-- Вложения — сразу под темой, над текстом, как в Outlook: при ответе
@@ -926,6 +976,7 @@ async function saveDraft(): Promise<void> {
             @keydown="onBodyKeydown"
             @keyup="syncActiveFormats"
             @input="scheduleAutosave"
+            @paste="onPaste"
             @mouseup="syncActiveFormats"
           ></div>
         </div>
@@ -943,15 +994,14 @@ async function saveDraft(): Promise<void> {
     </div>
 
     <!-- действия -->
-    <footer class="flex items-center gap-2 border-t border-border px-4 py-3">
+    <footer class="flex flex-wrap items-center gap-2 border-t border-border px-4 py-3">
       <Button :disabled="!canSend" @click="send">
         <Loader2 v-if="sending" class="size-4 animate-spin" />
         <Send v-else class="size-4" /> {{ t('Отправить') }} </Button>
       <Button variant="outline" :disabled="busy" @click="saveDraft">
         <Loader2 v-if="savingDraft" class="size-4 animate-spin" />
         <FileText v-else class="size-4" /> {{ t('Сохранить черновик') }} </Button>
-      <span class="flex-1"></span>
-      <Button variant="ghost" :disabled="busy" @click="emit('cancel')">{{ t('Отмена') }}</Button>
+      <Button variant="ghost" class="ml-auto" :disabled="busy" @click="emit('cancel')">{{ t('Отмена') }}</Button>
     </footer>
   </section>
 </template>

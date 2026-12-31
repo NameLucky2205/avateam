@@ -20,7 +20,7 @@ const rows = computed(() => props.main.path.steps.map((step) => ({
   color: step.key === props.main.path.bottleneck ? 'bg-status-warning-fg' : step.normDays == null ? 'bg-muted-foreground' : 'bg-status-info-fg',
 })));
 const GRID = 'md:grid md:grid-cols-[10.5rem_minmax(6rem,1.6fr)_4rem_minmax(0,1.5fr)_8rem] md:items-center md:gap-x-5';
-const link = 'inline h-auto gap-0 whitespace-normal rounded border-0 p-0 align-baseline';
+const link = 'inline-flex h-auto min-h-6 items-center gap-0 whitespace-normal rounded border-0 p-0 align-baseline';
 </script>
 
 <template>

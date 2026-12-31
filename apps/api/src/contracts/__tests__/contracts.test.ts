@@ -143,6 +143,18 @@ describe('организация по ИНН из DaData', () => {
     expect((init.headers as Record<string, string>).Authorization).toBe('Token test-token');
   });
 
+  it('запрос с КПП филиала ищет именно филиал (без branch_type MAIN) и отбрасывает чужой КПП (#551)', async () => {
+    const branch = raw('ACTIVE', { kpp: '540602001', branch_type: 'BRANCH', address: { value: 'г Новосибирск', unrestricted_value: '630000, г Новосибирск' } });
+    const fetchMock = mockFetch({ suggestions: [raw('ACTIVE'), branch] });
+    const found = await lookupParties('7700000016', ' 540602001 ');
+    expect(found).toHaveLength(1);
+    expect(found[0]!.party).toMatchObject({ kpp: '540602001', branch: 'branch', address: '630000, г Новосибирск' });
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit];
+    const body = JSON.parse(String(init.body));
+    expect(body).toMatchObject({ query: '7700000016', kpp: '540602001' });
+    expect(body).not.toHaveProperty('branch_type');
+  });
+
   it('кавычки и регистр формы собственности приводятся к виду договора, название в кавычках не трогается', () => {
     expect(quoted('ООО "ТД "РОМАШКА"')).toBe('ООО «ТД «РОМАШКА»');
     expect(legalName('АКЦИОНЕРНОЕ ОБЩЕСТВО "РЖД"')).toBe('Акционерное общество «РЖД»');

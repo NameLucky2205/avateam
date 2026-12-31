@@ -16,6 +16,52 @@ vi.mock('../../auth', async () => {
 });
 vi.mock('../../calendar/calendar-timezone', () => ({ setCalendarTimeZone }));
 vi.mock('@/components/ui/sonner', () => ({ toast: { success, error } }));
+vi.mock('@/components/ui/select', async () => {
+  const { defineComponent, h: render, inject, provide, computed } = await import('vue');
+  const KEY = Symbol('select');
+  return {
+    Select: defineComponent({
+      props: { modelValue: String, disabled: Boolean },
+      emits: ['update:modelValue'],
+      setup(props, { emit, slots }) {
+        provide(KEY, {
+          value: computed(() => props.modelValue ?? ''),
+          select: (v: string) => emit('update:modelValue', v),
+        });
+        return () => render('div', { 'data-ui-select': '' }, slots.default?.());
+      },
+    }),
+    SelectTrigger: defineComponent({
+      setup(_props, { attrs, slots }) {
+        return () => render('button', { type: 'button', ...attrs }, slots.default?.());
+      },
+    }),
+    SelectValue: defineComponent({
+      props: { placeholder: String },
+      setup(props) {
+        const ctx = inject<{ value: { value: string } }>(KEY);
+        return () => render('span', ctx?.value.value || props.placeholder || '');
+      },
+    }),
+    SelectContent: defineComponent({
+      setup(_props, { slots }) {
+        return () => render('div', { 'data-ui-select-content': '' }, slots.default?.());
+      },
+    }),
+    SelectItem: defineComponent({
+      props: { value: { type: String, required: true }, disabled: Boolean },
+      setup(props, { slots }) {
+        const ctx = inject<{ select: (v: string) => void }>(KEY);
+        return () => render('button', {
+          type: 'button',
+          'data-select-option': props.value,
+          disabled: props.disabled,
+          onClick: () => ctx?.select(props.value),
+        }, slots.default?.());
+      },
+    }),
+  };
+});
 
 function deferred<T>(): { promise: Promise<T>; resolve: (value: T) => void } {
   let resolve!: (value: T) => void;
@@ -42,9 +88,9 @@ function saveButton(): HTMLButtonElement {
   return [...host.querySelectorAll<HTMLButtonElement>('button')].find((button) => button.textContent?.includes('Сохранить'))!;
 }
 async function choose(timeZone: string): Promise<void> {
-  const select = host.querySelector<HTMLSelectElement>('#personal-timezone')!;
-  select.value = timeZone;
-  select.dispatchEvent(new Event('change', { bubbles: true }));
+  expect(host.querySelectorAll('select')).toHaveLength(0);
+  const opt = host.querySelector<HTMLButtonElement>(`[data-select-option="${timeZone || '__org__'}"]`)!;
+  opt.click();
   await nextTick();
 }
 

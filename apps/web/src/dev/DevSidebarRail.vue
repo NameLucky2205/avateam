@@ -74,6 +74,7 @@ const emit = defineEmits<{
   (e: 'drop-board', fromBoardId: number, targetBoardId: number, groupName: string): void;
   (e: 'archive-drop', groupName: string): void;
   (e: 'start-resize', event: PointerEvent): void;
+  (e: 'resize-step', delta: number): void;
 }>();
 
 const query = ref('');
@@ -370,13 +371,19 @@ function onArchiveDrop(): void {
     </div>
   </div>
 
-  <!-- Раскрытый рейл проектов и досок; ширина тянется за правую кромку и запоминается. -->
-  <aside
-    v-else
-    data-test="dev-sidebar-rail"
-    class="relative flex shrink-0 flex-col overflow-hidden rounded-lg border border-border bg-muted/20"
-    :style="{ width: `${width}px` }"
-  >
+  <!-- Раскрытый рейл проектов и досок; на < 768px рендерится как выезжающая панель поверх экрана, чтобы кнопка свернуть всегда оставалась на экране. -->
+  <template v-else>
+    <div
+      data-test="dev-sidebar-backdrop"
+      class="fixed inset-0 z-40 bg-background/60 backdrop-blur-[1px] md:hidden"
+      aria-hidden="true"
+      @click="emit('update:open', false)"
+    />
+    <aside
+      data-test="dev-sidebar-rail"
+      class="relative flex max-w-full shrink-0 flex-col overflow-hidden rounded-lg border border-border bg-muted/20 max-md:fixed max-md:inset-y-2 max-md:left-2 max-md:z-50 max-md:w-[min(20rem,calc(100vw-1rem))] max-md:bg-background max-md:shadow-lg md:w-[var(--rail-w)]"
+      :style="{ '--rail-w': `${width}px` }"
+    >
     <!-- Архив: строго по activeGroup === ARCHIVE_GROUP (никакого v-else — не-менеджеры на активных досках шапку архива не видят). -->
     <template v-if="activeGroup === ARCHIVE_GROUP">
       <div class="flex items-center gap-1 border-b border-border/60 px-2 py-1.5" data-test="dev-sidebar-archive-header">
@@ -385,7 +392,7 @@ function onArchiveDrop(): void {
           type="button"
           variant="ghost"
           size="xs"
-          class="h-auto shrink-0 gap-1 rounded-md border-0 px-1.5 py-0.5 text-xs font-normal text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
+          class="h-7 shrink-0 gap-1 rounded-md border-0 px-1.5 py-0 text-xs font-normal text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
           :title="tr('Вернуться к доскам проекта «{v0}»', { v0: archiveBackGroup })"
           @click="emit('leave-archive')"
         >
@@ -396,7 +403,7 @@ function onArchiveDrop(): void {
           variant="ghost"
           size="icon-xs"
           data-test="dev-sidebar-collapse"
-          class="size-6 shrink-0 rounded-md border-0 p-0 text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
+          class="size-7 shrink-0 rounded-md border-0 p-0 text-muted-foreground hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
           :aria-label="tr('Свернуть список проектов и досок')"
           :title="tr('Свернуть панель')"
           @click="emit('update:open', false)"
@@ -540,7 +547,7 @@ function onArchiveDrop(): void {
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                class="size-6 shrink-0 rounded border-0 p-0 text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                class="size-7 shrink-0 rounded border-0 p-0 text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
                 :data-test="`dev-sidebar-toggle-${g.projectId ?? 'none'}`"
                 :aria-expanded="isExpanded(g.name)"
                 :aria-label="isExpanded(g.name) ? tr('Свернуть доски проекта «{v0}»', { v0: g.name }) : tr('Показать доски проекта «{v0}»', { v0: g.name })"
@@ -554,7 +561,7 @@ function onArchiveDrop(): void {
                 variant="ghost"
                 size="xs"
                 draggable="true"
-                class="h-auto min-w-0 flex-1 justify-start gap-1.5 rounded border-0 py-1 pl-0 pr-1 text-left text-xs text-current hover:bg-transparent active:bg-transparent motion-safe:active:translate-y-0"
+                class="h-7 min-w-0 flex-1 justify-start gap-1.5 rounded border-0 py-0 pl-0 pr-1 text-left text-xs text-current hover:bg-transparent active:bg-transparent motion-safe:active:translate-y-0"
                 :class="g.name === activeGroup ? 'font-medium' : 'font-normal'"
                 @dragstart="dragProject = g.name"
                 @dragend="dragProject = null; archiveDropActive = false"
@@ -574,7 +581,7 @@ function onArchiveDrop(): void {
                     type="button"
                     variant="ghost"
                     size="icon-xs"
-                    class="mr-0.5 size-6 shrink-0 rounded border-0 p-0 text-muted-foreground opacity-50 transition-opacity hover:bg-muted hover:text-foreground hover:opacity-100 group-hover/proj:opacity-100 motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                    class="mr-0.5 size-7 shrink-0 rounded border-0 p-0 text-muted-foreground opacity-50 transition-opacity hover:bg-muted hover:text-foreground hover:opacity-100 group-hover/proj:opacity-100 motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
                     :title="tr('Действия с проектом «{v0}»', { v0: groupDisplayName(g.name) })"
                     :aria-label="tr('Действия с проектом «{v0}»', { v0: groupDisplayName(g.name) })"
                     @click.stop
@@ -690,7 +697,7 @@ function onArchiveDrop(): void {
               type="button"
               variant="ghost"
               size="xs"
-              class="h-auto min-w-0 flex-1 justify-start gap-1 rounded border-0 px-0 py-0 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
+              class="h-auto min-h-6 min-w-0 flex-1 justify-start gap-1 rounded border-0 px-0 py-0.5 text-left text-xs font-semibold uppercase tracking-wide text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
               :title="isFolderCollapsed(f.name) ? tr('Развернуть папку') : tr('Свернуть папку')"
               @click="toggleFolder(f.name)"
             >
@@ -729,7 +736,7 @@ function onArchiveDrop(): void {
                     type="button"
                     variant="ghost"
                     size="icon-xs"
-                    class="size-6 shrink-0 rounded border-0 p-0 text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                    class="size-7 shrink-0 rounded border-0 p-0 text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
                     :data-test="`dev-sidebar-toggle-${g.projectId ?? 'none'}`"
                     :aria-expanded="isExpanded(g.name)"
                     :aria-label="isExpanded(g.name) ? tr('Свернуть доски проекта «{v0}»', { v0: g.name }) : tr('Показать доски проекта «{v0}»', { v0: g.name })"
@@ -743,7 +750,7 @@ function onArchiveDrop(): void {
                     variant="ghost"
                     size="xs"
                     draggable="true"
-                    class="h-auto min-w-0 flex-1 justify-start gap-1.5 rounded border-0 py-1 pl-0 pr-1 text-left text-xs text-current hover:bg-transparent active:bg-transparent motion-safe:active:translate-y-0"
+                    class="h-7 min-w-0 flex-1 justify-start gap-1.5 rounded border-0 py-0 pl-0 pr-1 text-left text-xs text-current hover:bg-transparent active:bg-transparent motion-safe:active:translate-y-0"
                     :class="g.name === activeGroup ? 'font-medium' : 'font-normal'"
                     @dragstart="dragProject = g.name"
                     @dragend="dragProject = null; archiveDropActive = false"
@@ -762,7 +769,7 @@ function onArchiveDrop(): void {
                         type="button"
                         variant="ghost"
                         size="icon-xs"
-                        class="mr-0.5 size-6 shrink-0 rounded border-0 p-0 text-muted-foreground opacity-50 transition-opacity hover:bg-muted hover:text-foreground hover:opacity-100 group-hover/proj:opacity-100 motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                        class="mr-0.5 size-7 shrink-0 rounded border-0 p-0 text-muted-foreground opacity-50 transition-opacity hover:bg-muted hover:text-foreground hover:opacity-100 group-hover/proj:opacity-100 motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
                         :title="tr('Действия с проектом «{v0}»', { v0: groupDisplayName(g.name) })"
                         :aria-label="tr('Действия с проектом «{v0}»', { v0: groupDisplayName(g.name) })"
                         @click.stop
@@ -890,7 +897,7 @@ function onArchiveDrop(): void {
       <!-- Архив — закрытые доски всех проектов; принимает перетаскивание проекта. -->
       <div
         class="border-t border-border px-1.5 py-1.5 transition-colors"
-        :class="archiveDropActive ? 'bg-destructive/10' : ''"
+        :class="archiveDropActive ? 'bg-[var(--v5b-destructive-soft-bg)]' : ''"
         @dragover.prevent="dragProject ? (archiveDropActive = true) : undefined"
         @dragleave="archiveDropActive = false"
         @drop.prevent="onArchiveDrop"
@@ -909,11 +916,23 @@ function onArchiveDrop(): void {
       </div>
     </template>
 
-    <!-- Общая ручка панелей с широкой зоной захвата по правой кромке. -->
+    <!-- Общая ручка панелей с широкой зоной захвата по правой кромке и клавиатурным управлением. -->
     <div
-      class="panel-resize-handle absolute inset-y-0 right-0 w-1.5 cursor-col-resize"
-      :title="tr('Потяните, чтобы изменить ширину панели проектов и досок')"
+      role="separator"
+      aria-orientation="vertical"
+      :aria-label="tr('Изменить ширину панели проектов и досок')"
+      :aria-valuenow="width"
+      aria-valuemin="180"
+      aria-valuemax="480"
+      tabindex="0"
+      class="panel-resize-handle absolute inset-y-0 right-0 hidden w-1.5 cursor-col-resize focus-visible:bg-primary/40 focus-visible:outline-none md:block"
+      :title="tr('Потяните или используйте стрелки ←/→, чтобы изменить ширину панели проектов и досок')"
       @pointerdown="emit('start-resize', $event)"
+      @keydown.left.prevent="emit('resize-step', -16)"
+      @keydown.right.prevent="emit('resize-step', 16)"
+      @keydown.home.prevent="emit('resize-step', -1000)"
+      @keydown.end.prevent="emit('resize-step', 1000)"
     ></div>
   </aside>
+  </template>
 </template>

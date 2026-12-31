@@ -65,10 +65,12 @@ export interface FoundParty { raw: PartyRaw; party: ContractPartyLookup }
 
 /**
  * Организации по ИНН. Без КПП — головная (так ищет findPartyRaw); с КПП — тот
- * филиал. Пустой список — в ЕГРЮЛ такого ИНН нет.
+ * филиал. Пустой список — в ЕГРЮЛ такого ИНН/КПП нет.
  */
 export async function lookupParties(inn: string, kpp?: string): Promise<FoundParty[]> {
-  return (await findPartyRaw(inn, kpp)).filter((raw) => text(raw.data?.inn) === inn)
+  const normalizedKpp = kpp?.trim() || undefined;
+  return (await findPartyRaw(inn, normalizedKpp))
+    .filter((raw) => text(raw.data?.inn) === inn && (!normalizedKpp || text(raw.data?.kpp) === normalizedKpp))
     .map((raw) => ({ raw, party: contractPartyOf(raw) }));
 }
 

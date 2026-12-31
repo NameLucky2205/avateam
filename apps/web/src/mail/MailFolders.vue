@@ -156,7 +156,7 @@ async function dropFilter(f: SavedMailFilter): Promise<void> {
 </script>
 
 <template>
-  <aside class="flex w-full flex-col gap-2">
+  <div class="flex w-full flex-col gap-2">
     <MailboxMirrorFolders @select="emit('select')" />
     <Button class="w-full justify-start" @click="mirrors.close(); mail.startCompose('new'); emit('select')">
       <Pencil class="size-4" /> {{ t('Написать') }} </Button>
@@ -240,7 +240,7 @@ async function dropFilter(f: SavedMailFilter): Promise<void> {
       <p v-if="nothingConnected" class="mt-1 leading-snug text-muted-foreground"> {{ t('Это внутренний ящик: письма внутри системы. Внешняя почта не подключена — подключить можно в настройках почты.') }} </p>
     </div>
 
-    <nav class="flex flex-col gap-0.5 pt-0.5">
+    <nav class="flex flex-col gap-0.5 pt-0.5" :aria-label="t('Папки почты')">
       <Button
         v-for="f in folders"
         :key="f.key"
@@ -352,7 +352,7 @@ async function dropFilter(f: SavedMailFilter): Promise<void> {
             type="button"
             variant="ghost"
             size="icon-xs"
-            class="size-6 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3.5"
+            class="size-6 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus-visible:opacity-100 max-md:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3.5"
             :title="t('Настройки фильтра')"
             :aria-label="t('Настройки фильтра')"
             @click.stop="openFilterSettings(f)"
@@ -363,7 +363,7 @@ async function dropFilter(f: SavedMailFilter): Promise<void> {
             type="button"
             variant="ghost"
             size="icon-xs"
-            class="size-6 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3.5"
+            class="size-6 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-destructive group-hover:opacity-100 focus-visible:opacity-100 max-md:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3.5"
             :title="t('Удалить фильтр')"
             :aria-label="t('Удалить фильтр')"
             @click.stop="dropFilter(f)"
@@ -385,7 +385,7 @@ async function dropFilter(f: SavedMailFilter): Promise<void> {
 
       <!-- Сбой загрузки нельзя показывать как «фильтров нет»: человек решит,
            что они пропали, и начнёт заводить их заново. -->
-      <p v-else-if="filtersError" class="px-2 pb-0.5 text-xs leading-snug text-destructive">
+      <p v-else-if="filtersError" role="alert" class="px-2 pb-0.5 text-xs leading-snug text-destructive">
         {{ filtersError }}
       </p>
       <p v-else class="px-2 pb-0.5 text-xs leading-snug text-muted-foreground"> {{ t('Фильтр отбирает письма по своим условиям: отправитель, тема, период, вложения.') }} </p>
@@ -413,5 +413,5 @@ async function dropFilter(f: SavedMailFilter): Promise<void> {
     </div>
 
     <MailSettingsDialog v-model:open="settingsOpen" />
-  </aside>
+  </div>
 </template>

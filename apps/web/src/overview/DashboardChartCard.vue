@@ -210,7 +210,9 @@ defineExpose({ reload: load });
         :rows="result.rows"
         :type="props.chartTypeOverride ?? props.config.chartType"
         :metric-label="result.metricLabel"
-        :pie-total="drillable && result.truncated && config.metric.kind === 'count' && config.dimension.kind === 'field'
+        :total="result.total"
+        :agg="result.metricKind ?? props.config.metric.kind"
+        :pie-total="drillable && result.truncated && (result.metricKind ?? props.config.metric.kind) === 'count' && config.dimension.kind === 'field'
           ? result.total : undefined"
         :drillable="drillable"
         :rows-title="title"

@@ -176,6 +176,25 @@ describe('контроль финансов', () => {
     expect(finance.saveReview).toHaveBeenLastCalledWith(expect.objectContaining({ version: '2', status: 'done' }));
   });
 
+  it('после удаления привязанной задачи (hasTask: false) позволяет привязать другую задачу (#576)', async () => {
+    const review = { status: 'in_progress' as const, comment: 'Старая задача удалена', version: '2', taskId: null, hasTask: false, updatedAt: control.asOf };
+    const host = openControl({ ...control, reviews: { a: review } });
+    await waitFor(host, 'Нет поступления');
+    button(host, 'Нет поступления').click();
+    await flush();
+    expect(host.textContent).not.toContain('Нет доступа к её карточке');
+    const taskInput = host.querySelector<HTMLInputElement>('[placeholder="Номер задачи"]')!;
+    expect(taskInput).not.toBeNull();
+    change(taskInput, '405');
+    await flush();
+    finance.saveReview.mockResolvedValueOnce({ ...review, version: '3', taskId: 405, hasTask: true });
+    host.querySelector('form')!.dispatchEvent(new Event('submit'));
+    await flush();
+    expect(finance.saveReview).toHaveBeenCalledWith({
+      id: 'a', month: '2025-10', status: 'in_progress', comment: 'Старая задача удалена', version: '2', taskId: 405,
+    });
+  });
+
   it('после ошибки нового месяца скрывает предыдущие проверки', async () => {
     const host = openControl();
     await waitFor(host, 'Нет поступления');

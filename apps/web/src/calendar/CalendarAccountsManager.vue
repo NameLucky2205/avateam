@@ -154,7 +154,10 @@ async function connectOutlook(): Promise<void> {
       setTimeout(() => { clearInterval(timer); resolve(); }, 3 * 60_000);
     });
     await loadAccounts();
-    if (accounts.value.length > before) toast.success(t('Календарь Outlook подключён'));
+    if (accounts.value.length > before) {
+      toast.success(t('Календарь Outlook подключён'));
+      emit('changed');
+    }
   } catch (e) {
     toast.error(e instanceof Error ? e.message : t('Не удалось подключить Outlook'));
   } finally {
@@ -296,7 +299,7 @@ async function removeAccount(account: CalendarAccount): Promise<void> {
                      сломано подключение, а не показанный месяц. -->
                 <span
                   v-if="acc.lastError"
-                  class="mt-0.5 flex items-start gap-1 text-[11px] text-destructive"
+                  class="mt-0.5 flex items-start gap-1 text-xs text-destructive"
                   :title="acc.lastError"
                 >
                   <AlertTriangle class="mt-px size-3 shrink-0" />
@@ -306,12 +309,13 @@ async function removeAccount(account: CalendarAccount): Promise<void> {
                      вместо «Синхронизирован» с датой последнего опроса. -->
                 <span
                   v-else-if="acc.configured === false"
-                  class="mt-0.5 flex items-start gap-1 text-[11px] text-status-warning-fg"
+                  class="mt-0.5 flex items-start gap-1 text-xs text-status-warning-fg"
                 >
                   <AlertTriangle class="mt-px size-3 shrink-0" />
                   <span class="min-w-0">{{ t('Подключение не завершено — событий не будет, пока не пройдёт вход') }}</span>
                 </span>
-                <span v-else-if="acc.lastSyncAt" class="mt-0.5 block text-[11px] text-muted-foreground"> {{ t('Синхронизирован') }} {{ formatSyncedAt(acc.lastSyncAt) }}
+                <span v-else-if="acc.lastSyncAt" class="mt-0.5 block text-xs text-muted-foreground">
+                  {{ t('Синхронизирован') }} {{ formatSyncedAt(acc.lastSyncAt) }}
                 </span>
               </span>
               <Button
@@ -370,9 +374,12 @@ async function removeAccount(account: CalendarAccount): Promise<void> {
 
           <!-- Google: подключение через OAuth (редирект на согласие Google) -->
           <template v-if="isGoogle">
-            <Banner v-if="!googleConfigured" tone="warning" class="px-2.5 py-2 text-[11px]"> {{ t('Google-интеграция не настроена на сервере. Админу нужно задать env') }} <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, <code>GOOGLE_REDIRECT_URI</code>.
+            <Banner v-if="!googleConfigured" tone="warning" class="px-2.5 py-2 text-xs">
+              {{ t('Google-интеграция не настроена на сервере. Админу нужно задать env') }} <code>GOOGLE_CLIENT_ID</code>, <code>GOOGLE_CLIENT_SECRET</code>, <code>GOOGLE_REDIRECT_URI</code>.
             </Banner>
-            <Banner v-else tone="info" class="px-2.5 py-2 text-[11px]"> {{ t('Вы будете перенаправлены в Google для входа и согласия (доступ только на чтение календаря).') }} </Banner>
+            <Banner v-else tone="info" class="px-2.5 py-2 text-xs">
+              {{ t('Вы будете перенаправлены в Google для входа и согласия (доступ только на чтение календаря).') }}
+            </Banner>
             <Button type="button" variant="default" size="default" class="w-full" :disabled="!googleConfigured || googleStarting" @click="connectGoogle">
               <Loader2 v-if="googleStarting" class="size-4 animate-spin" />
               <Mail v-else class="size-4" /> {{ t('Подключить Google') }} </Button>
@@ -380,9 +387,12 @@ async function removeAccount(account: CalendarAccount): Promise<void> {
 
           <!-- Outlook / Microsoft 365: окно входа Microsoft (то же приложение, что и почта) -->
           <template v-else-if="isOutlook">
-            <Banner v-if="!outlookConfigured" tone="warning" class="px-2.5 py-2 text-[11px]"> {{ t('Microsoft-интеграция не настроена на сервере (env') }} <code>MS_MAIL_CLIENT_ID</code>).
+            <Banner v-if="!outlookConfigured" tone="warning" class="px-2.5 py-2 text-xs">
+              {{ t('Microsoft-интеграция не настроена на сервере (env') }} <code>MS_MAIL_CLIENT_ID</code>).
             </Banner>
-            <Banner v-else tone="info" class="px-2.5 py-2 text-[11px]"> {{ t('Откроется окно входа Microsoft — подтвердите доступ к календарю (только чтение). Отдельная регистрация не нужна: используется то же приложение, что и для почты.') }} </Banner>
+            <Banner v-else tone="info" class="px-2.5 py-2 text-xs">
+              {{ t('Откроется окно входа Microsoft — подтвердите доступ к календарю (только чтение). Отдельная регистрация не нужна: используется то же приложение, что и для почты.') }}
+            </Banner>
             <Button type="button" variant="default" size="default" class="w-full" :disabled="!outlookConfigured || outlookStarting" @click="connectOutlook">
               <Loader2 v-if="outlookStarting" class="size-4 animate-spin" />
               <Building2 v-else class="size-4" /> {{ t('Войти через Microsoft') }} </Button>
@@ -398,7 +408,9 @@ async function removeAccount(account: CalendarAccount): Promise<void> {
             <div class="space-y-1.5">
               <Label for="ca-url" class="text-xs text-muted-foreground">{{ t('URL календаря') }}</Label>
               <Input id="ca-url" v-model="form.url" type="url" :placeholder="urlPlaceholder" />
-              <p v-if="form.url.trim() && !credentialValid" class="text-[11px] text-destructive"> {{ t('Укажите корректный URL (http/https).') }} </p>
+              <p v-if="form.url.trim() && !credentialValid" class="text-xs text-destructive">
+                {{ t('Укажите корректный URL (http/https).') }}
+              </p>
             </div>
 
             <div class="grid grid-cols-2 gap-2">
@@ -432,7 +444,9 @@ async function removeAccount(account: CalendarAccount): Promise<void> {
               </div>
             </div>
 
-            <Banner tone="info" class="px-2.5 py-2 text-[11px]"> {{ t('Только чтение событий. Для Яндекс/iCloud используйте пароль приложения (app-password).') }} </Banner>
+            <Banner tone="info" class="px-2.5 py-2 text-xs">
+              {{ t('Только чтение событий. Для Яндекс/iCloud используйте пароль приложения (app-password).') }}
+            </Banner>
 
             <Button type="button" variant="default" size="default" class="w-full" :disabled="!canConnect" @click="connect">
               <Loader2 v-if="connecting" class="size-4 animate-spin" />

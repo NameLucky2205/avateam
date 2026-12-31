@@ -3,6 +3,7 @@ import { onMounted } from 'vue';
 import type { HolidayTheme } from '@avateam/shared';
 import { ChevronRight, X } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { t } from '@/i18n';
 import HolidayLandscape from './HolidayLandscape.vue';
 
 defineProps<{ theme: HolidayTheme; onCloseToast: () => void; isPaused?: boolean }>();
@@ -24,10 +25,10 @@ onMounted(() => emit('shown'));
         <template v-else>{{ theme.icon }}</template>
       </span>
       <span class="min-w-0">
-        <span class="block break-words text-sm font-semibold leading-5">{{ theme.title }}</span>
-        <span class="mt-0.5 block text-xs leading-4 text-muted-foreground">Праздничное оформление включено</span>
+        <span class="block break-words text-sm font-semibold leading-5">{{ t(theme.title) }}</span>
+        <span class="mt-0.5 block text-xs leading-4 text-muted-foreground">{{ t('Праздничное оформление включено') }}</span>
         <span class="mt-1.5 flex items-center gap-0.5 text-xs font-semibold text-primary">
-          Настроить в профиле <ChevronRight class="size-3.5" aria-hidden="true" />
+          {{ t('Настроить в профиле') }} <ChevronRight class="size-3.5" aria-hidden="true" />
         </span>
       </span>
     </Button>
@@ -36,7 +37,7 @@ onMounted(() => emit('shown'));
       variant="ghost"
       size="icon-sm"
       class="absolute right-0.5 top-0.5 text-muted-foreground hover:text-foreground"
-      aria-label="Закрыть уведомление"
+      :aria-label="t('Закрыть уведомление')"
       @click="onCloseToast"
     >
       <X class="size-4" aria-hidden="true" />

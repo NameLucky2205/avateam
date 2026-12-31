@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import { assertAssignableUsers } from '../assignee-validation.js';
 import { pool, tx, type Db } from '../db.js';
+import { emit } from '../events.js';
 import { accountId } from '../metamodel.js';
 import { notify } from '../notifications.js';
 import { displayNameSql } from '../user-name.js';
@@ -215,30 +216,41 @@ async function addAssigneeInPermissionContext(
   if (!plan.ok) throw Object.assign(new Error(plan.error), { status: plan.status });
   if (currentRoles.includes(role)) return assigneesOf(recordId);
   const isProjectOwnerRole = rec.typeKey === 'project' && role === 'assignee';
-  if (plan.dropAuditor) {
-    await pool.query(`DELETE FROM record_assignees WHERE record_id=$1 AND user_id=$2 AND role='auditor'`, [recordId, userId]);
-    await logAssigneeChange(recordId, userId, 'auditor', 'removed', actorId);
-  }
-  const insert = (db: Db) => db.query(
-    `INSERT INTO record_assignees (record_id, user_id, role) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
-    [recordId, userId, role]
-  );
-  if (isProjectOwnerRole) {
-    await tx(async (c) => {
+  const inserted = await tx(async (c) => {
+    if (plan.dropAuditor) {
+      await c.query(`DELETE FROM record_assignees WHERE record_id=$1 AND user_id=$2 AND role='auditor'`, [recordId, userId]);
+      await logAssigneeChange(recordId, userId, 'auditor', 'removed', actorId, c);
+    }
+    let before: number | null = null;
+    let authorId: number | null = null;
+    if (isProjectOwnerRole) {
       const row = (await c.query<{ authorId: number | null }>(
         'SELECT author_id AS "authorId" FROM records WHERE id=$1 FOR UPDATE', [recordId],
       )).rows[0];
-      const authorId = row?.authorId == null ? null : Number(row.authorId);
-      const before = await primaryProjectAssigneeId(c, recordId, acc, authorId);
-      await insert(c);
+      authorId = row?.authorId == null ? null : Number(row.authorId);
+      before = await primaryProjectAssigneeId(c, recordId, acc, authorId);
+    }
+    const res = await c.query(
+      `INSERT INTO record_assignees (record_id, user_id, role) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`,
+      [recordId, userId, role]
+    );
+    if ((res.rowCount ?? 0) === 0) return false;
+    if (isProjectOwnerRole) {
       await logProjectOwnerChange(c, acc, recordId, actorId ?? null, before, authorId);
+    }
+    await logAssigneeChange(recordId, userId, role, 'added', actorId, c);
+    await emit(c, {
+      accountId: acc,
+      aggregateType: 'record',
+      aggregateId: recordId,
+      type: 'record.assignee_changed',
+      payload: { recordId, action: 'added', userId, role },
+      actorId: actorId ?? null,
     });
-  } else {
-    await insert(pool);
-  }
-  await logAssigneeChange(recordId, userId, role, 'added', actorId);
+    return true;
+  });
   // Уведомляем назначенного, кроме случая самоназначения.
-  if (userId !== actorId) {
+  if (inserted && userId !== actorId) {
     await notify(acc, userId, 'assigned', assignedNotice(role, rec.title), recordId);
   }
   return assigneesOf(recordId);
@@ -283,12 +295,28 @@ export async function transferTaskAssignee(
       }
       await c.query(`INSERT INTO record_assignees (record_id,user_id,role) VALUES ($1,$2,'assignee')`, [recordId, toUserId]);
       await logAssigneeChange(recordId, toUserId, 'assignee', 'added', actorId, c);
+      await emit(c, {
+        accountId: acc,
+        aggregateType: 'record',
+        aggregateId: recordId,
+        type: 'record.assignee_changed',
+        payload: { recordId, action: 'added', userId: toUserId, role: 'assignee' },
+        actorId,
+      });
       if (actorId !== toUserId) await notify(acc, toUserId, 'assigned', assignedNotice('assignee', task.title), recordId, c);
       ids.add(toUserId);
     }
     if (fromUserId != null && fromUserId !== toUserId) {
       await c.query(`DELETE FROM record_assignees WHERE record_id=$1 AND user_id=$2 AND role='assignee'`, [recordId, fromUserId]);
       await logAssigneeChange(recordId, fromUserId, 'assignee', 'removed', actorId, c);
+      await emit(c, {
+        accountId: acc,
+        aggregateType: 'record',
+        aggregateId: recordId,
+        type: 'record.assignee_changed',
+        payload: { recordId, action: 'removed', userId: fromUserId, role: 'assignee' },
+        actorId,
+      });
       ids.delete(fromUserId);
     }
     return [...ids].sort((a, b) => a - b);
@@ -316,7 +344,7 @@ async function removeAssigneeInPermissionContext(
   const acc = await accountId();
   // Проверка и снятие — под блокировкой записи: два одновременных снятия двух
   // последних исполнителей иначе оба увидели бы «останется один».
-  const removedCount = await tx(async (c) => {
+  await tx(async (c) => {
     const head = (await c.query<{ typeKey: string; authorId: number | null }>(
       `SELECT ot.key AS "typeKey", r.author_id AS "authorId"
          FROM records r JOIN object_types ot ON ot.id = r.object_type_id
@@ -328,16 +356,27 @@ async function removeAssigneeInPermissionContext(
     const authorId = head?.authorId == null ? null : Number(head.authorId);
     const before = isOwnerRole ? await primaryProjectAssigneeId(c, recordId, acc, authorId) : null;
     const res = role
-      ? await c.query('DELETE FROM record_assignees WHERE record_id=$1 AND user_id=$2 AND role=$3', [recordId, userId, role])
-      : await c.query('DELETE FROM record_assignees WHERE record_id=$1 AND user_id=$2', [recordId, userId]);
-    if (res.rowCount && isOwnerRole && before === userId) {
+      ? await c.query<{ role: string }>('DELETE FROM record_assignees WHERE record_id=$1 AND user_id=$2 AND role=$3 RETURNING role', [recordId, userId, role])
+      : await c.query<{ role: string }>('DELETE FROM record_assignees WHERE record_id=$1 AND user_id=$2 RETURNING role', [recordId, userId]);
+    const removedCount = res.rowCount ?? res.rows.length;
+    if (removedCount > 0 && isOwnerRole && before === userId) {
       await logProjectOwnerChange(c, acc, recordId, actorId ?? null, before, authorId);
     }
-    return res.rowCount ?? 0;
+    // Снимать было некого — и в ленте/outbox писать нечего.
+    const removedRoles = res.rows.length > 0
+      ? res.rows.map((r) => r.role)
+      : (removedCount > 0 ? [role ?? 'assignee'] : []);
+    for (const removedRole of removedRoles) {
+      await logAssigneeChange(recordId, userId, removedRole, 'removed', actorId, c);
+      await emit(c, {
+        accountId: acc,
+        aggregateType: 'record',
+        aggregateId: recordId,
+        type: 'record.assignee_changed',
+        payload: { recordId, action: 'removed', userId, role: removedRole },
+        actorId: actorId ?? null,
+      });
+    }
   });
-  // Снимать было некого — и в ленте писать нечего.
-  if (removedCount > 0) {
-    await logAssigneeChange(recordId, userId, role ?? 'assignee', 'removed', actorId);
-  }
   return assigneesOf(recordId);
 }

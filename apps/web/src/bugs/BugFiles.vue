@@ -8,7 +8,7 @@ import { confirmAction } from '@/lib/action-help';
 //
 // Компонент общий: он же в консоли у разбирающего и в «Моих репортах» у того,
 // кто репорт отправил.
-import { onMounted, ref } from 'vue';
+import { onBeforeUnmount, onMounted, ref } from 'vue';
 import { api, type BugReportFile } from '../api';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
@@ -40,16 +40,19 @@ const uploading = ref(0);
 const dragOver = ref(false);
 /** Картинки показываем миниатюрой; ссылка требует токена, поэтому грузим сами. */
 const previews = ref<Record<number, string>>({});
+let alive = true;
 
 async function load(): Promise<void> {
   loading.value = true;
   try {
-    files.value = await api.bugReportFiles(props.reportId);
+    const list = await api.bugReportFiles(props.reportId);
+    if (!alive) return;
+    files.value = list;
     for (const f of files.value) if (f.isImage || f.isVideo) void loadPreview(f);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : t('Не удалось загрузить вложения'));
+    if (alive) toast.error(e instanceof Error ? e.message : t('Не удалось загрузить вложения'));
   } finally {
-    loading.value = false;
+    if (alive) loading.value = false;
   }
 }
 
@@ -57,6 +60,7 @@ async function loadPreview(f: BugReportFile): Promise<void> {
   if (previews.value[f.id]) return;
   try {
     const { blob } = await api.internalFileBlob(f.url);
+    if (!alive) return;
     previews.value = { ...previews.value, [f.id]: URL.createObjectURL(blob) };
   } catch {
     // Миниатюра — удобство: файл всё равно останется строкой со скрепкой.
@@ -164,6 +168,11 @@ function sizeLabel(bytes: number): string {
 }
 
 onMounted(load);
+onBeforeUnmount(() => {
+  alive = false;
+  for (const url of Object.values(previews.value)) URL.revokeObjectURL(url);
+  previews.value = {};
+});
 </script>
 
 <template>
@@ -178,7 +187,8 @@ onMounted(load);
     @drop.prevent="onDrop"
   >
     <div class="mb-1.5 flex items-center gap-2">
-      <h3 class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Вложения') }}<template v-if="files.length"> · {{ files.length }} {{ t('из') }} {{ MAX_FILES }}</template>
+      <h3 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        {{ t('Вложения') }}<template v-if="files.length"> · {{ files.length }} {{ t('из') }} {{ MAX_FILES }}</template>
       </h3>
       <span class="flex-1"></span>
       <Loader2 v-if="uploading > 0" class="size-3.5 animate-spin text-muted-foreground" />
@@ -197,51 +207,57 @@ onMounted(load);
     </div>
 
     <p v-if="loading" class="py-1 text-xs text-muted-foreground">{{ t('Загрузка…') }}</p>
-    <ul v-else-if="files.length" class="flex flex-wrap gap-1.5">
-      <li v-for="f in files" :key="f.id" class="flex items-stretch">
-        <ButtonGroup :aria-label="f.filename">
-          <Button
-            type="button"
-            variant="secondary"
-            size="xs"
-            class="h-auto max-w-56 justify-start gap-1.5 py-0.5 pl-0.5 pr-1.5 text-left font-normal"
-            :title="`${f.filename} · ${sizeLabel(f.size)}${f.authorName ? ` · ${f.authorName}` : ''}`"
-            @click="openFile(f)"
-          >
-            <img
-              v-if="f.isImage && previews[f.id]"
-              :src="previews[f.id]"
-              :alt="f.filename"
-              class="size-8 rounded object-cover"
-            />
-            <Video v-else-if="f.isVideo" class="mx-1 size-4 shrink-0 text-primary" />
-            <Paperclip v-else class="mx-1 size-3.5 shrink-0 text-muted-foreground" />
-            <span class="min-w-0 flex-1">
-              <span class="block truncate text-[11px]">{{ f.filename }}</span>
-              <span class="block text-[10px] text-muted-foreground">{{ sizeLabel(f.size) }}</span>
-            </span>
-          </Button>
-          <Button
-            type="button"
-            variant="destructive-soft"
-            size="icon-xs"
-            class="h-auto w-6 shrink-0 [&_svg:not(.v5b-glass-icon)]:size-3"
-            :aria-label="t('Убрать {v0}', { v0: f.filename })"
-            :title="t('Убрать из репорта')"
-            @click="remove(f)"
-          >
-            <X class="size-3" />
-          </Button>
-        </ButtonGroup>
-      </li>
-    </ul>
-    <div v-if="files.some((f) => f.isVideo && previews[f.id])" class="mt-2 flex flex-col gap-2">
-      <div v-for="vf in files.filter((f) => f.isVideo && previews[f.id])" :key="`vid-${vf.id}`" class="overflow-hidden rounded border border-border bg-muted/30 p-1.5">
-        <p class="mb-1 truncate text-xs text-muted-foreground">{{ vf.filename }}</p>
-        <video :src="previews[vf.id]" controls class="max-h-56 w-full rounded bg-background" />
+    <template v-else-if="files.length">
+      <ul class="flex flex-wrap gap-1.5">
+        <li v-for="f in files" :key="f.id" class="flex items-stretch">
+          <ButtonGroup :aria-label="f.filename">
+            <Button
+              type="button"
+              variant="secondary"
+              size="xs"
+              class="h-auto max-w-56 justify-start gap-1.5 py-0.5 pl-0.5 pr-1.5 text-left font-normal"
+              :title="`${f.filename} · ${sizeLabel(f.size)}${f.authorName ? ` · ${f.authorName}` : ''}`"
+              @click="openFile(f)"
+            >
+              <img
+                v-if="f.isImage && previews[f.id]"
+                :src="previews[f.id]"
+                :alt="f.filename"
+                class="size-8 rounded object-cover"
+              />
+              <Video v-else-if="f.isVideo" class="mx-1 size-4 shrink-0 text-primary" />
+              <Paperclip v-else class="mx-1 size-3.5 shrink-0 text-muted-foreground" />
+              <span class="min-w-0 flex-1">
+                <span class="block truncate text-xs">{{ f.filename }}</span>
+                <span class="block text-xs text-muted-foreground">{{ sizeLabel(f.size) }}</span>
+              </span>
+            </Button>
+            <Button
+              type="button"
+              variant="destructive-soft"
+              size="icon-xs"
+              class="h-auto w-6 shrink-0 [&_svg:not(.v5b-glass-icon)]:size-3"
+              :aria-label="t('Убрать {v0}', { v0: f.filename })"
+              :title="t('Убрать из репорта')"
+              @click="remove(f)"
+            >
+              <X class="size-3" />
+            </Button>
+          </ButtonGroup>
+        </li>
+      </ul>
+      <div v-if="files.some((f) => f.isVideo && previews[f.id])" class="mt-2 flex flex-col gap-2">
+        <div v-for="vf in files.filter((f) => f.isVideo && previews[f.id])" :key="`vid-${vf.id}`" class="overflow-hidden rounded border border-border bg-muted/30 p-1.5">
+          <p class="mb-1 truncate text-xs text-muted-foreground">{{ vf.filename }}</p>
+          <video :src="previews[vf.id]" controls class="max-h-56 w-full rounded bg-background" />
+        </div>
       </div>
-    </div>
-    <p v-else class="py-1 text-xs text-muted-foreground"> {{ t('Пусто. Перетащите файл сюда, вставьте снимок из буфера или нажмите «Приложить».') }} </p>
-    <p class="mt-1 text-[11px] text-muted-foreground"> {{ t('До') }} {{ MAX_FILES }} {{ t('файлов, каждый не больше') }} {{ MAX_FILE_MB }} {{ t('МБ.') }} </p>
+    </template>
+    <p v-else class="py-1 text-xs text-muted-foreground">
+      {{ t('Пусто. Перетащите файл сюда, вставьте снимок из буфера или нажмите «Приложить».') }}
+    </p>
+    <p class="mt-1 text-xs text-muted-foreground">
+      {{ t('До') }} {{ MAX_FILES }} {{ t('файлов, каждый не больше') }} {{ MAX_FILE_MB }} {{ t('МБ.') }}
+    </p>
   </section>
 </template>

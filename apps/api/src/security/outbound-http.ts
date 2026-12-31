@@ -88,13 +88,16 @@ export async function assertPublicHost(rawHost: string, opts?: AssertPublicHostO
  * Redirects не выполняются. */
 export async function safeOutboundFetch(
   raw: string,
-  options: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal; maxResponseBytes?: number }
+  options: { method?: string; headers?: Record<string, string>; body?: string; signal?: AbortSignal; maxResponseBytes?: number; allowPrivate?: boolean }
 ): Promise<{ status: number; ok: boolean; text(): Promise<string> }> {
-  const url = parsePublicHttpUrl(raw);
+  // allowPrivate: вызывающий уже проверил адрес своей политикой (реестр
+  // провайдеров ИИ: allowlist и стартовая запись из окружения). IP всё равно
+  // закрепляется, редиректы не выполняются.
+  const url = options.allowPrivate ? parseHttpUrlAny(raw) : parsePublicHttpUrl(raw);
   const host = url.hostname.replace(/^\[|\]$/g, '');
   const addresses = isIP(host) ? [{ address: host, family: isIP(host) }] : await lookup(host, { all: true });
   const testPrivate = allowPrivateForTests();
-  if (!addresses.length || (!testPrivate && addresses.some((entry) => !isPublicAddress(entry.address)))) {
+  if (!addresses.length || (!testPrivate && !options.allowPrivate && addresses.some((entry) => !isPublicAddress(entry.address)))) {
     throw new Error('Адрес получателя не является публичным');
   }
   const chosen = addresses[0]!;
@@ -128,4 +131,14 @@ export async function safeOutboundFetch(
     req.on('error', reject);
     req.end(options.body);
   });
+}
+
+/** Разбор HTTP(S)-адреса без запрета частных адресов: только для allowPrivate. */
+function parseHttpUrlAny(raw: string): URL {
+  let url: URL;
+  try { url = new URL(raw); } catch { throw new Error('Некорректный URL получателя'); }
+  if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) {
+    throw new Error('Разрешены только HTTP(S)-адреса без учётных данных');
+  }
+  return url;
 }

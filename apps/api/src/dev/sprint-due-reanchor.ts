@@ -42,35 +42,43 @@ export async function reanchorSprintDues(
 ): Promise<ReanchoredDue[]> {
   if (args.fromTz === args.toTz) return [];
   const changed = (await c.query(
-    `WITH candidates AS (
-       SELECT DISTINCT ON (r.id)
-              r.id AS record_id, b.id AS board_id, b.name AS board_name, r.due_at AS old_due,
-              (b.ends_on + time '23:59') AT TIME ZONE $3 AS new_due
+    `WITH candidate_records AS (
+       SELECT DISTINCT r.id AS record_id, r.due_at AS old_due
          FROM records r
          JOIN object_types ot ON ot.id = r.object_type_id AND ot.key = 'task'
          LEFT JOIN statuses s ON s.id = r.status_id
-         JOIN record_locations l ON l.record_id = r.id
+         JOIN record_locations l ON l.record_id = r.id AND l.account_id = r.account_id
          JOIN boards b ON b.id = l.board_id AND b.account_id = r.account_id AND b.ends_on IS NOT NULL
         WHERE r.account_id = $1
           AND r.deleted_at IS NULL
           AND s.active IS DISTINCT FROM FALSE
           AND r.due_at = (b.ends_on + time '23:59') AT TIME ZONE $2
-        ORDER BY r.id, l.is_primary DESC, b.id
      ),
-     marked AS (
-       SELECT c.*
-         FROM candidates c
+     last_due AS (
+       SELECT cr.record_id, cr.old_due,
+              (last.ch->>'boardId')::bigint AS board_id
+         FROM candidate_records cr
          JOIN LATERAL (
            SELECT ch
              FROM record_actions a
             CROSS JOIN LATERAL jsonb_array_elements(a.payload->'changes') ch
-            WHERE a.record_id = c.record_id AND a.type = 'field_change' AND ch->>'key' = 'dueAt'
+            WHERE a.record_id = cr.record_id AND a.type = 'field_change' AND ch->>'key' = 'dueAt'
             ORDER BY a.created_at DESC, a.id DESC
             LIMIT 1
          ) last ON last.ch->>'source' = 'sprint'
-               AND (last.ch->>'boardId')::bigint = c.board_id
-               AND (last.ch->>'new')::timestamptz = c.old_due
-        WHERE c.new_due <> c.old_due
+               AND last.ch->>'boardId' ~ '^[0-9]+$'
+               AND (last.ch->>'new')::timestamptz = cr.old_due
+     ),
+     marked AS (
+       SELECT DISTINCT ON (ld.record_id)
+              ld.record_id, b.id AS board_id, b.name AS board_name, ld.old_due,
+              (b.ends_on + time '23:59') AT TIME ZONE $3 AS new_due
+         FROM last_due ld
+         JOIN record_locations l ON l.record_id = ld.record_id AND l.board_id = ld.board_id AND l.account_id = $1
+         JOIN boards b ON b.id = l.board_id AND b.account_id = $1 AND b.ends_on IS NOT NULL
+        WHERE ld.old_due = (b.ends_on + time '23:59') AT TIME ZONE $2
+          AND (b.ends_on + time '23:59') AT TIME ZONE $3 <> ld.old_due
+        ORDER BY ld.record_id, l.is_primary DESC, b.id
      )
      UPDATE records r
         SET due_at = m.new_due, updated_at = now()

@@ -113,12 +113,106 @@ export interface KeyName {
   name: string;
 }
 
+// метаданные поля типа объекта для типизированных контролов set_field и if (#560, #489)
+export interface FieldMeta extends KeyName {
+  type?: string;
+  options?: {
+    values?: unknown[];
+    directoryId?: number;
+    [key: string]: unknown;
+  } | null;
+}
+
 // мета типа объекта из GET /api/object-types/:key (нужны статусы и поля)
 export interface ObjectTypeMeta {
   key: string;
   name: string;
-  fields?: KeyName[];
+  fields?: FieldMeta[];
   statuses?: KeyName[];
+}
+
+// Типы полей, которые нельзя установить плоским значением в шаге set_field (#560)
+export const SET_FIELD_UNSUPPORTED_TYPES: ReadonlySet<string> = new Set([
+  'calc',
+  'period',
+  'file',
+  'location',
+  'address',
+  'currency',
+  'phone_field',
+  'email_field',
+  'fullname',
+]);
+
+// Ссылочные типы полей (хранят числовой ID записи/пользователя)
+export const SET_FIELD_REF_TYPES: ReadonlySet<string> = new Set([
+  'directory',
+  'contact',
+  'employee',
+  'task',
+  'project',
+]);
+
+export function isSettableField(field: FieldMeta): boolean {
+  return !field.type || !SET_FIELD_UNSUPPORTED_TYPES.has(field.type);
+}
+
+export function fieldListOptions(field: FieldMeta | undefined): string[] {
+  const raw = field?.options?.values;
+  return Array.isArray(raw) ? raw.map(String) : [];
+}
+
+export function defaultValueForFieldType(type: string | undefined): unknown {
+  if (type === 'checkbox') return true;
+  if (type === 'multilist') return [];
+  return '';
+}
+
+export function readCheckboxValue(raw: unknown): 'true' | 'false' | '' {
+  if (raw === true) return 'true';
+  if (raw === false) return 'false';
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim().toLowerCase();
+    if (trimmed === 'true' || trimmed === '1' || trimmed === 'yes' || trimmed === 'да') return 'true';
+    if (trimmed === 'false' || trimmed === '0' || trimmed === 'no' || trimmed === 'нет') return 'false';
+  }
+  return '';
+}
+
+export function readMultilistValue(raw: unknown): string[] {
+  if (Array.isArray(raw)) return raw.map(String);
+  if (typeof raw === 'string') {
+    const trimmed = raw.trim();
+    if (!trimmed) return [];
+    if (trimmed.startsWith('[')) {
+      try {
+        const parsed = JSON.parse(trimmed);
+        if (Array.isArray(parsed)) return parsed.map(String);
+      } catch {
+        // не JSON — разбираем через запятую/перенос строки
+      }
+    }
+    return trimmed.split(/[\n,]+/).map((s) => s.trim()).filter(Boolean);
+  }
+  return [];
+}
+
+export function parseReferenceFieldInput(raw: string): number | string {
+  const trimmed = raw.trim();
+  if (!trimmed) return '';
+  if (/^\d+$/.test(trimmed)) {
+    const id = Number(trimmed);
+    if (Number.isSafeInteger(id) && id > 0) return id;
+  }
+  return raw;
+}
+
+export function parseNumberFieldInput(raw: string): number | string {
+  if (/^-?(?:0|[1-9]\d*)(?:\.\d*[1-9])?$/.test(raw)) {
+    const n = Number(raw);
+    if (Number.isFinite(n)) return n;
+  }
+  return raw;
 }
 
 // --- справочники (RU-метки + иконки) ---
@@ -338,6 +432,7 @@ export function newStep(type: WfStepType = 'set_status'): WfStep {
 export function configStr(config: Record<string, unknown>, key: string): string {
   const v = config[key];
   if (typeof v === 'string') return v;
+  if (Array.isArray(v)) return v.map(String).join(', ');
   if (v == null) return '';
   return String(v);
 }

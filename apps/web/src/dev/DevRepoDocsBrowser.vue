@@ -11,8 +11,9 @@ import {
 } from '../api';
 import { confirmAction } from '@/lib/action-help';
 import {
-  AlertTriangle, BookOpen, ExternalLink, FolderTree, GitBranch, Loader2, Lock, Plus, RefreshCw, Trash2,
+  BookOpen, ExternalLink, FolderTree, GitBranch, Loader2, Lock, Plus, RefreshCw, Trash2,
 } from '@/components/icons';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
@@ -264,11 +265,12 @@ async function removeMount(mount: RepoDocMount): Promise<void> {
     <div v-if="loading && !data" class="flex items-center gap-2 p-6 text-sm text-muted-foreground">
       <Loader2 class="size-4 animate-spin" aria-hidden="true" /> {{ t('Загружаем документацию репозитория…') }} </div>
 
-    <div v-else-if="error" role="alert" class="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-      <AlertTriangle class="size-4 shrink-0" aria-hidden="true" />
-      <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button size="sm" variant="outline" class="h-7 text-xs" @click="loadProjectMounts">{{ t('Повторить') }}</Button>
-    </div>
+    <Banner v-else-if="error" tone="danger">
+      {{ error }}
+      <template #actions>
+        <Button size="xs" variant="destructive-soft" @click="loadProjectMounts">{{ t('Повторить') }}</Button>
+      </template>
+    </Banner>
 
     <div v-else-if="mounts.length === 0" class="rounded-lg border border-dashed border-border p-6 text-center text-sm text-muted-foreground" data-test="repo-docs-empty">
       <p class="font-medium text-foreground">{{ t('Папка документации репозитория пока не подключена') }}</p>
@@ -305,7 +307,7 @@ async function removeMount(mount: RepoDocMount): Promise<void> {
           type="button"
           variant="ghost"
           size="icon-xs"
-          class="rounded border-0 text-muted-foreground hover:bg-muted hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
+          class="rounded border-0 text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] [&_svg:not(.v5b-glass-icon)]:size-3.5"
           :title="t('Отключить папку')"
           :aria-label="t('Отключить папку документации')"
           data-test="repo-docs-delete-mount-btn"
@@ -315,10 +317,12 @@ async function removeMount(mount: RepoDocMount): Promise<void> {
         </Button>
       </div>
 
-      <div class="grid min-h-0 flex-1 gap-4 overflow-hidden md:grid-cols-[15rem_minmax(0,1fr)]">
+      <div class="grid min-h-0 min-w-0 flex-1 gap-4 overflow-hidden md:grid-cols-[15rem_minmax(0,1fr)]">
         <!-- Левое дерево файлов только для чтения -->
-        <aside class="min-h-0 overflow-y-auto rounded-lg border border-border bg-card p-2" :aria-label="t('Файлы документации репозитория')" data-test="repo-docs-tree">
-          <p v-if="activeMount.tree.length === 0" class="px-2 py-4 text-center text-xs text-muted-foreground"> {{ t('Файлы Markdown не найдены. Нажмите «Синхронизировать».') }} </p>
+        <aside class="min-h-0 min-w-0 overflow-y-auto rounded-lg border border-border bg-card p-2" :aria-label="t('Файлы документации репозитория')" data-test="repo-docs-tree">
+          <p v-if="activeMount.tree.length === 0" class="px-2 py-4 text-center text-xs text-muted-foreground">
+            {{ t('Файлы Markdown не найдены. Нажмите «Синхронизировать».') }}
+          </p>
           <DevRepoDocsTreeNode
             v-else
             :nodes="activeMount.tree"

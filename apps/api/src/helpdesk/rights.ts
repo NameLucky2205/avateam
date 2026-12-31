@@ -14,6 +14,7 @@
  * Аналог assertMayChangeTask (records.ts) для типа «Обращение»; задачи не
  * трогает — у них своё правило (админ, постановщик, исполнитель).
  */
+import { t } from '@avateam/shared';
 import { pool, type Db } from '../db.js';
 import type { Role } from '../auth/sessions.js';
 
@@ -26,7 +27,7 @@ const MANAGERS: ReadonlySet<Role> = new Set<Role>(['owner', 'admin']);
 export function ticketHandlerRefusal(holders: readonly TicketHolder[], actor: TicketActor): string | null {
   if (MANAGERS.has(actor.role) || !holders.length) return null;
   if (holders.some((h) => h.id === actor.userId)) return null;
-  return `Обращение ведёт ${holders.map((h) => h.name).join(', ')} — попросите передать его вам`;
+  return t('Обращение ведёт {v0} — попросите передать его вам', { v0: holders.map((h) => h.name).join(', ') });
 }
 
 interface HolderRow { typeKey: string; id: number | string | null; name: string | null }
@@ -46,7 +47,7 @@ export async function assertMayHandleTicket(recordId: number, actor: TicketActor
   )).rows as HolderRow[];
   if (rows[0]?.typeKey !== 'ticket') return;
   const holders = rows.filter((r) => r.id != null)
-    .map((r) => ({ id: Number(r.id), name: r.name ?? `Пользователь ${r.id}` }));
+    .map((r) => ({ id: Number(r.id), name: r.name ?? t('Пользователь {v0}', { v0: r.id }) }));
   const refusal = ticketHandlerRefusal(holders, actor);
   if (refusal) throw Object.assign(new Error(refusal), { status: 403 });
 }

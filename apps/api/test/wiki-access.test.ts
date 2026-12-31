@@ -8,11 +8,11 @@ import { pool } from '../src/db.js';
 import { accountId } from '../src/metamodel.js';
 import type { Viewer } from '../src/records.js';
 import {
-  createPage, deletePage, duplicatePage, getPage, listPages, movePage, patchPage, setArchived, setFavorite, updatePage,
+  createFromTemplate, createPage, deletePage, duplicatePage, getPage, listPages, listTemplates, movePage, patchPage, setArchived, setFavorite, updatePage,
 } from '../src/dev/wiki.js';
 import { searchWikiPages } from '../src/dev/wiki-search.js';
 import { resolveWikiImage, storeWikiImage } from '../src/files/wiki-images.js';
-import { storeWikiAttachment } from '../src/files/wiki-attachments.js';
+import { resolveWikiAttachment, storeWikiAttachment } from '../src/files/wiki-attachments.js';
 import { testActorId } from './task-fixture.js';
 
 const SLOW = { timeout: 60000 };
@@ -142,6 +142,64 @@ describe('закрытая ветка («только администратор
     await expect(storeWikiImage(member, secret, png, 'x.png')).rejects.toMatchObject({ status: 404 });
     const alien = await page('Чужая для картинки', other);
     await expect(storeWikiImage(member, alien, png, 'x.png')).rejects.toMatchObject({ status: 403 });
+  });
+
+  it('#762: статья из шаблона в закрытой «только администраторам» папке сохраняет ограничение вместе с подстраницей и файлами', SLOW, async () => {
+    const closedFolder = await page('Закрытая папка шаблона', admin, null, 'folder');
+    await patchPage(closedFolder, { adminOnly: true }, admin);
+    const nestedFolder = await page('Вложенная папка без своей метки', admin, closedFolder, 'folder');
+    // Сам шаблон не помечен admin_only — ограничение унаследовано от closedFolder.
+    const tpl = Number((await createPage({
+      title: `${MARK} Закрытый шаблон`,
+      parentId: nestedFolder,
+      isTemplate: true,
+      blocks: [{ type: 'text', html: `<p>Секретный текст ${MARK}762</p>` }],
+    }, admin)).id);
+    const sub = Number((await createPage({
+      title: `${MARK} Подстраница закрытого шаблона`,
+      parentId: tpl,
+      blocks: [{ type: 'text', html: `<p>Подстраница секрета ${MARK}762</p>` }],
+    }, admin)).id);
+    const png = Buffer.concat([
+      Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'),
+      Buffer.from(`${MARK}-762-${Math.random()}`),
+    ]);
+    const img = await storeWikiImage(admin, tpl, png, 'diagram.png');
+    const att = await storeWikiAttachment(admin, tpl, Buffer.from(`Секретное вложение ${MARK}762`), 'spec.txt');
+
+    // Исходный шаблон и его подстраница невидимы обычному сотруднику, а у администратора шаблон помечен restricted=true.
+    expect(await getPage(tpl, member)).toBeNull();
+    expect(await getPage(sub, member)).toBeNull();
+    expect((await listTemplates(member)).map((t) => t.id)).not.toContain(tpl);
+    expect((await listTemplates(admin)).find((t) => t.id === tpl)).toMatchObject({ restricted: true });
+
+    // Администратор создаёт статью из шаблона в корне общей вики.
+    const created = await createFromTemplate(
+      { templateId: tpl, title: `${MARK} Копия из закрытого шаблона`, parentId: null },
+      admin,
+    );
+    const copyId = Number(created.id);
+    expect(created).toMatchObject({ adminOnly: true, restricted: true, parentId: null });
+
+    const adminTree = await listPages(admin);
+    const copiedSub = adminTree.find((p) => Number(p.parentId) === copyId);
+    expect(copiedSub).toBeDefined();
+    expect(copiedSub?.restricted).toBe(true);
+
+    // Обычный сотрудник не видит ни корень копии, ни подстраницу, ни поиск, ни картинку, ни вложение.
+    const memberIds = await ids(member);
+    expect(memberIds).not.toContain(copyId);
+    expect(memberIds).not.toContain(Number(copiedSub!.id));
+    expect(await getPage(copyId, member)).toBeNull();
+    expect(await getPage(Number(copiedSub!.id), member)).toBeNull();
+    expect((await searchWikiPages(`${MARK}762`, member)).map((h) => h.id)).not.toContain(copyId);
+    expect(await resolveWikiImage(member, img.key)).toBeNull();
+    expect(await resolveWikiAttachment(member, att.key)).toBeNull();
+
+    // Администратор видит и копию, и её файлы.
+    expect(await getPage(copyId, admin)).toMatchObject({ adminOnly: true, restricted: true });
+    expect(await resolveWikiImage(admin, img.key)).not.toBeNull();
+    expect(await resolveWikiAttachment(admin, att.key)).not.toBeNull();
   });
 });
 

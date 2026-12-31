@@ -77,8 +77,12 @@ export function cloneScheduleAndPeople(
  * задачи, а не её паспорт: Weeek-описание показывается вместо страницы, пока
  * страницу не написали (record-page/model.ts).
  */
+const IMPORTED_DESCRIPTION_KEYS: ReadonlySet<string> = new Set([
+  '_weeekDescription', '_planfixDescription', '_backlogDescription',
+]);
+
 const KEPT_SERVICE_KEYS: ReadonlySet<string> = new Set([
-  '_dev', '_weeekDescription', '_planfixDescription', '_backlogDescription',
+  '_dev', ...IMPORTED_DESCRIPTION_KEYS,
 ]);
 
 /**
@@ -92,11 +96,17 @@ const KEPT_SERVICE_KEYS: ReadonlySet<string> = new Set([
  *   повторный перенос находит запись и правил бы копию вместо исходной),
  *   _commits (коммиты исходной задачи), _mergedInto, отметки разовых миграций.
  *   Копия — новая запись, им у неё не место.
+ * - Если у исходной записи уже есть страница в record_pages (#542), копия
+ *   получит её напрямую и не должна тянуть устаревшие импортированные описания.
  */
-export function cloneableData(data: Readonly<Record<string, unknown>> | null | undefined): Record<string, unknown> {
+export function cloneableData(
+  data: Readonly<Record<string, unknown>> | null | undefined,
+  opts?: { hasRecordPage?: boolean },
+): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(data ?? {})) {
     if (key.startsWith('_') && !KEPT_SERVICE_KEYS.has(key)) continue;
+    if (opts?.hasRecordPage && IMPORTED_DESCRIPTION_KEYS.has(key)) continue;
     out[key] = key === 'checklist' ? uncheckedChecklist(value) : value;
   }
   return out;

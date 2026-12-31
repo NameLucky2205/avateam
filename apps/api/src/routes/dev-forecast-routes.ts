@@ -9,18 +9,35 @@ import {
   getReleaseForecast,
   getWorkloadForecast,
   listUserCapacities,
+  MAX_SCOPE_PROJECT_IDS,
   reassignWorkloadTask,
   simulateWhatIf,
   upsertUserCapacity,
 } from '../dev/forecast-mc.js';
 import { readPeopleLoad } from '../dev/people-load.js';
 import { MAX_RELEASE_NAME_LEN } from '../dev/task-resolution.js';
-import { createApiRouter, wrap } from './shared.js';
+import { boundedArray } from '../security/bounded-array.js';
+import { createApiRouter, recordIdSchema, wrap } from './shared.js';
 import { t } from '@avateam/shared';
 
 export const devForecastRouter = createApiRouter();
 
 const ISO_DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+// Проекты выбранного продукта в строке запроса; «0» — продукт без проектов (пустой срез).
+const projectIdsQuerySchema = z.string().max(4000).regex(/^\d+(,\d+)*$/, 'Некорректный список проектов')
+  .refine((v) => {
+    const parts = v.split(',');
+    if (parts.length > MAX_SCOPE_PROJECT_IDS) return false;
+    return parts.every((p) => {
+      if (p.length > 16) return false;
+      const n = Number(p);
+      return Number.isSafeInteger(n) && n >= 0;
+    });
+  }, { message: 'Некорректный список проектов' })
+  .transform((v) => v.split(',').map(Number).filter((id) => id > 0));
+
+const projectIdsBodySchema = boundedArray(recordIdSchema, MAX_SCOPE_PROJECT_IDS);
 
 const capacityUpsertSchema = z.object({
   mode: z.enum(['hours', 'tasks']).optional(),
@@ -33,6 +50,7 @@ const capacityUpsertSchema = z.object({
 
 const workloadQuerySchema = z.object({
   projectId: z.coerce.number().int().positive().optional(),
+  projectIds: projectIdsQuerySchema.optional(),
   boardId: z.coerce.number().int().positive().optional(),
   // Срез отчёта: те же значения, что у отчёта руководителя.
   slice: z.string().max(20).optional(),
@@ -43,13 +61,19 @@ const workloadQuerySchema = z.object({
 function workloadOptions(q: z.infer<typeof workloadQuerySchema>): Parameters<typeof getWorkloadForecast>[0] {
   const report = parseReportFilter(q);
   if ('error' in report) throw httpError(400, report.error);
-  return { projectId: q.projectId, boardId: q.boardId, report };
+  return {
+    projectId: q.projectId,
+    ...(q.projectIds !== undefined ? { projectIds: q.projectIds } : {}),
+    boardId: q.boardId,
+    report,
+  };
 }
 
 const releaseForecastQuerySchema = z.object({
   boardId: z.coerce.number().int().positive().optional(),
   release: z.string().trim().max(MAX_RELEASE_NAME_LEN).optional(),
   projectId: z.coerce.number().int().positive().optional(),
+  projectIds: projectIdsQuerySchema.optional(),
   targetDate: z.string().trim().regex(ISO_DAY_RE, 'Формат даты ГГГГ-ММ-ДД').optional(),
   slice: z.string().max(20).optional(),
   discipline: z.string().max(40).optional(),
@@ -62,13 +86,23 @@ function reportOf(q: { slice?: string | null; discipline?: string | null }): Rep
   return report;
 }
 
-const whatIfInputSchema = z.object({
+const whatIfCommonFields = {
   additionalTasks: z.coerce.number().int().min(1).max(200).optional(),
   targetUserId: z.coerce.number().int().positive().nullable().optional(),
   boardId: z.coerce.number().int().positive().nullable().optional(),
   projectId: z.coerce.number().int().positive().nullable().optional(),
   slice: z.string().max(20).nullable().optional(),
   discipline: z.string().max(40).nullable().optional(),
+};
+
+const whatIfQuerySchema = z.object({
+  ...whatIfCommonFields,
+  projectIds: projectIdsQuerySchema.optional(),
+});
+
+const whatIfBodySchema = z.object({
+  ...whatIfCommonFields,
+  projectIds: z.union([projectIdsBodySchema, projectIdsQuerySchema]).nullable().optional(),
 });
 
 const reassignBodySchema = z.object({
@@ -113,23 +147,25 @@ devForecastRouter.get('/dev/forecast/release', wrap(async (req, res) => {
 }));
 
 devForecastRouter.get('/dev/forecast/what-if', wrap(async (req, res) => {
-  const input = whatIfInputSchema.parse(req.query);
+  const input = whatIfQuerySchema.parse(req.query);
   res.json(await simulateWhatIf({
     additionalTasks: input.additionalTasks,
     targetUserId: input.targetUserId ?? undefined,
     boardId: input.boardId ?? undefined,
     projectId: input.projectId ?? undefined,
+    ...(input.projectIds !== undefined ? { projectIds: input.projectIds } : {}),
     report: reportOf(input),
   }, viewerOf(req)));
 }));
 
 devForecastRouter.post('/dev/forecast/what-if', wrap(async (req, res) => {
-  const input = whatIfInputSchema.parse(req.body ?? {});
+  const input = whatIfBodySchema.parse(req.body ?? {});
   res.json(await simulateWhatIf({
     additionalTasks: input.additionalTasks,
     targetUserId: input.targetUserId ?? undefined,
     boardId: input.boardId ?? undefined,
     projectId: input.projectId ?? undefined,
+    ...(input.projectIds != null ? { projectIds: input.projectIds } : {}),
     report: reportOf(input),
   }, viewerOf(req)));
 }));

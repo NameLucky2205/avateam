@@ -808,11 +808,21 @@ export interface ReleaseTargetOption {
   projectName: string | null;
 }
 
+export interface ReleaseCloseDefaultDecision {
+  action: ReleaseCloseDecisionAction;
+  dropReason?: SprintDropReasonKey;
+  dropNote?: string;
+  targetReleaseId?: number | null;
+  targetBoardId?: number | null;
+  closeChildren?: boolean;
+}
+
 export interface ReleaseClosePreview {
   boardId: number;
   boardName: string;
   openCount: number;
   openTasks: ReleaseOpenTask[];
+  openTasksTruncated?: boolean;
   targetOptions: ReleaseTargetOption[];
   /** Релиз продукта (GitLab #386, #427): куда уйдут незакрытые задачи проектов; null — обычная доска вех. */
   release?: {
@@ -820,6 +830,7 @@ export interface ReleaseClosePreview {
     version: string | null;
     openVisible: number;
     openTasks?: ReleaseOpenTask[];
+    openTasksTruncated?: boolean;
     targets: Array<{ id: number; boardId: number; name: string; version: string | null }>;
   } | null;
 }
@@ -1023,6 +1034,7 @@ export const boardsApi = {
       carryoverRelease?: string | null;
       carryoverReleaseId?: number | null;
       decisions?: readonly ReleaseCloseDecisionInput[];
+      defaultDecision?: ReleaseCloseDefaultDecision | null;
       forceLeaveOpen?: boolean;
     } = {},
   ) =>

@@ -2,6 +2,7 @@
 // план владельца из AVATEAM. «Сегодня» — по поясу организации: от него зависит,
 // какие месяцы года уже наступили и какой из них текущий (кэш на 5 минут).
 
+import { t } from '@avateam/shared';
 import { accountTimezone } from '../metamodel.js';
 import { ONEC_NOT_CONFIGURED_MESSAGE } from '../integrations/onec-documents.js';
 import { bdrArticles, bdrFact } from './bdr-fact.js';
@@ -30,11 +31,12 @@ export async function bdrReport(accountId: number, year: number | null, fresh: b
   const y = year ?? today.year;
   let articlesError: string | null = null;
   // План счетов — раньше факта: по нему проводки делятся на доходы и расходы.
-  const articles = await bdrArticles(accountId).catch((e: unknown): Map<string, BdrArticle> => {
-    const msg = e instanceof Error ? e.message : 'ошибка';
+  // При принудительном обновлении перечитываем актуальный план счетов вместе с проводками (#577).
+  const articles = await bdrArticles(accountId, { fresh }).catch((e: unknown): Map<string, BdrArticle> => {
+    const msg = e instanceof Error ? e.message : t('ошибка');
     articlesError = msg === ONEC_NOT_CONFIGURED_MESSAGE
-      ? ONEC_NOT_CONFIGURED_MESSAGE
-      : `Статьи плана счетов из 1С не получены: ${msg}`;
+      ? t('Подключение к 1С не настроено')
+      : t('Статьи плана счетов из 1С не получены: {v0}', { v0: msg });
     return new Map();
   });
   const [fact, plan] = await Promise.all([bdrFact(accountId, y, today, articles, { fresh }), bdrPlan(y)]);

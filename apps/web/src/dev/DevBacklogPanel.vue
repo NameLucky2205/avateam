@@ -154,6 +154,17 @@ const description = ref<string | null>(null);
 const criterion = ref('');
 const textError = ref('');
 const links = ref<RecordLink[] | null>(null);
+function onLinksChanged(list: RecordLink[]): void {
+  const id = props.item.id;
+  emit('reload');
+  // Защита от чужих связей (если ответ пришёл от записи-источника, #749):
+  // перечитываем актуальный список текущей задачи.
+  if (list.some((l) => l.fromId !== id && l.toId !== id)) {
+    void api.recordLinks(id).then((fresh) => { if (id === props.item.id) links.value = fresh; }, () => {});
+    return;
+  }
+  links.value = list;
+}
 async function loadText(id: number): Promise<void> {
   textError.value = '';
   try {
@@ -332,7 +343,7 @@ const headClass = 'text-xs font-semibold uppercase tracking-wide text-muted-fore
         <div><Button type="button" size="sm" variant="outline" @click="emit('open-record', item.id)">{{ t('Открыть карточку') }}</Button></div>
       </TabsContent>
       <TabsContent value="links" class="mt-4">
-        <RecordLinks :record-id="item.id" @changed="(list) => { links = list; emit('reload'); }" />
+        <RecordLinks :record-id="item.id" @changed="onLinksChanged" />
       </TabsContent>
       <TabsContent value="history" class="mt-4">
         <RecordHistory :record-id="item.id" />

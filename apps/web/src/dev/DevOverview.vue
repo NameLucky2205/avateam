@@ -45,6 +45,8 @@ const emit = defineEmits<{
   (e: 'open-board', boardId: number): void;
   (e: 'open-page', pageId: number): void;
   (e: 'open-project', projectId: number): void;
+  (e: 'open-release', boardId: number): void;
+  (e: 'open-version', productId: number | null): void;
   (e: 'project-named', projectId: number, name: string): void;
   (e: 'manage', action: keyof ProjectActions, projectId: number): void;
   (e: 'created'): void;
@@ -259,7 +261,7 @@ const rowTitle = 'h-auto min-h-6 max-w-full justify-start border-0 rounded px-0 
                     v-if="r.whoAvatar"
                     :name="r.whoAvatar"
                     :kind="(r.whoAvatarId != null && agentIds.has(r.whoAvatarId)) || agentNames.has(r.whoAvatar) ? 'agent' : 'person'"
-                    class="size-6 shrink-0 text-[10px]"
+                    class="size-6 shrink-0 text-xs"
                     aria-hidden="true"
                   />
                   <div class="min-w-0">
@@ -380,7 +382,7 @@ const rowTitle = 'h-auto min-h-6 max-w-full justify-start border-0 rounded px-0 
                 <span class="shrink-0 whitespace-nowrap">{{ when(d.at, now) }}</span>
                 <template v-if="d.by">
                   <span aria-hidden="true">·</span>
-                  <PersonAvatar :name="d.by" :kind="agentNames.has(d.by) ? 'agent' : 'person'" class="size-4 shrink-0 text-[9px]" aria-hidden="true" />
+                  <PersonAvatar :name="d.by" :kind="agentNames.has(d.by) ? 'agent' : 'person'" class="size-5 shrink-0 text-xs" aria-hidden="true" />
                   <span class="truncate">{{ d.by }}</span>
                 </template>
               </p>
@@ -416,6 +418,7 @@ const rowTitle = 'h-auto min-h-6 max-w-full justify-start border-0 rounded px-0 
         v-if="detail" ref="about" class="min-w-0 xl:col-start-1" :detail="detail" :boards="boards" :actions="actions"
         :update-overdue="health?.updateOverdue !== false"
         @open-board="(id) => emit('open-board', id)" @open-project="(id) => emit('open-project', id)"
+        @open-release="(bid) => emit('open-release', bid)" @open-version="(pid) => emit('open-version', pid)"
         @manage="(action) => emit('manage', action, projectId)" @saved="onAboutSaved" @updated="loadHealth"
       />
     </div>

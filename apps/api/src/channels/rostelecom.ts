@@ -2,7 +2,7 @@ import { createHash, timingSafeEqual } from 'node:crypto';
 import type { IncomingMessage } from 'node:http';
 import { Router, type Request, type Response } from 'express';
 import { z } from 'zod';
-import { phoneKey } from '@avateam/shared';
+import { phoneKey, stripPhoneExtension } from '@avateam/shared';
 import { pool, runWithAccount } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { inPrimaryAccount } from '../primary-account.js';
@@ -101,9 +101,11 @@ const callEventSchema = z.object({
 /** Never combine digits from the SIP hostname with the actual caller number. */
 function phoneFromAddress(value: string): string | null {
   const trimmed = value.trim().replace(/^<|>$/g, '');
-  const user = /^sips?:([^@;]+)@/i.exec(trimmed)?.[1] ?? trimmed;
-  if (!/^\+?[\d\s().-]+$/.test(user)) return null;
-  const key = phoneKey(user);
+  const sipUser = /^sips?:([^@]+)@/i.exec(trimmed)?.[1];
+  const user = (sipUser ?? trimmed).split(';')[0] ?? '';
+  const main = stripPhoneExtension(user);
+  if (!/^\+?[\d\s().-]+$/.test(main)) return null;
+  const key = phoneKey(main);
   return key && key.length <= 15 ? key : null;
 }
 

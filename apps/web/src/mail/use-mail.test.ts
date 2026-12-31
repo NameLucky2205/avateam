@@ -7,7 +7,7 @@ vi.mock('../auth', async () => {
   return { token: ref('session-a'), currentUser: ref({ id: 1 }) };
 });
 
-const { mail, toast } = vi.hoisted(() => ({
+const { mail, toast, setMailUnread } = vi.hoisted(() => ({
   mail: {
     batch: vi.fn(),
     get: vi.fn(),
@@ -19,16 +19,24 @@ const { mail, toast } = vi.hoisted(() => ({
     mailboxes: vi.fn(),
     accountStats: vi.fn(),
     settings: vi.fn(),
+    saveSettings: vi.fn(),
     filters: vi.fn(),
+    createFilter: vi.fn(),
+    updateFilter: vi.fn(),
+    deleteFilter: vi.fn(),
     labels: vi.fn(),
+    assignLabel: vi.fn(),
+    setCategory: vi.fn(),
+    createRule: vi.fn(),
     thread: vi.fn(),
   },
   toast: { error: vi.fn(), success: vi.fn(), info: vi.fn() },
+  setMailUnread: vi.fn(),
 }));
 
 vi.mock('../api', () => ({ api: { mail } }));
 vi.mock('@/components/ui/sonner', () => ({ toast }));
-vi.mock('./unread-badge', () => ({ setMailUnread: vi.fn() }));
+vi.mock('./unread-badge', () => ({ setMailUnread }));
 
 type CheckResult = { inserted: number; checked: number; errors: string[] };
 const checked: CheckResult = { inserted: 0, checked: 1, errors: [] };
@@ -495,5 +503,244 @@ describe('selecting a label from trash or spam', () => {
     expect(mail.threads).toHaveBeenCalledTimes(1);
     expect(mail.threads.mock.calls[0]?.[0]).toBe('inbox');
     expect(mail.threads.mock.calls[0]?.[3]).toEqual({ label: '7' });
+  });
+});
+
+describe('сброс модульного состояния при выходе и смене пользователя без F5 (#503)', () => {
+  it('очищает папки, ящики, счётчики, фильтры, метки, активный ящик и останавливает outboxWatch', async () => {
+    vi.useFakeTimers();
+    try {
+      mail.folders.mockResolvedValue([{ key: 'inbox', total: 5, totalAll: 5, unread: 2 }, { key: 'outbox', total: 1, totalAll: 1, unread: 0 }]);
+      mail.categoryCounts.mockResolvedValue({ personal: 2 });
+      mail.mailboxes.mockResolvedValue([{ id: 10, email: 'user-a@example.test', lastSyncAt: null } as never]);
+      mail.accountStats.mockResolvedValue({ all: { unread: 2 }, accounts: [] });
+      mail.filters.mockResolvedValue([{ id: 3, name: 'Важные', conditions: { folder: 'inbox', account: 10, query: 'счёт', labelName: null } } as never]);
+      mail.labels.mockResolvedValue([{ id: 7, name: 'VIP', color: '#ff0000' }]);
+      mail.saveSettings.mockResolvedValue({});
+
+      await Promise.all([
+        store.loadFolders(),
+        store.loadMailAccounts(),
+        store.loadSavedFilters(),
+        store.loadLabels(),
+      ]);
+      await store.selectAccount(10);
+      await store.selectCategory('personal');
+      store.selectLabel(7);
+      store.toggleFilter('unreadOnly');
+      await store.watchOutbox();
+      await flushPromises();
+
+      expect(store.folders.value.length).toBeGreaterThan(0);
+      expect(store.mailAccounts.value.length).toBe(1);
+      expect(store.accountStats.value).not.toBeNull();
+      expect(store.categoryUnread.value).toEqual({ personal: 2 });
+      expect(store.savedFilters.value.length).toBe(1);
+      expect(store.labels.value.length).toBe(1);
+      expect(store.activeLabel.value).toBe(7);
+      expect(store.activeAccountId.value).toBe(10);
+      expect(store.filters.unreadOnly).toBe(true);
+
+      mail.folders.mockClear();
+      mail.threads.mockClear();
+      mail.saveSettings.mockClear();
+      setMailUnread.mockClear();
+
+      // SPA-выход без F5.
+      const auth = await import('../auth');
+      auth.token.value = null;
+      auth.currentUser.value = null;
+
+      expect(store.folders.value).toEqual([]);
+      expect(store.mailAccounts.value).toEqual([]);
+      expect(store.accountStats.value).toBeNull();
+      expect(store.categoryUnread.value).toEqual({});
+      expect(store.savedFilters.value).toEqual([]);
+      expect(store.activeFilterId.value).toBeNull();
+      expect(store.activeCategory.value).toBeNull();
+      expect(store.labels.value).toEqual([]);
+      expect(store.activeLabel.value).toBeNull();
+      expect(store.activeAccountId.value).toBeNull();
+      expect(store.activeFolder.value).toBe('inbox');
+      expect(store.searchQuery.value).toBe('');
+      expect(store.filters.unreadOnly).toBe(false);
+      expect(store.filters.realOnly).toBe(false);
+      expect(setMailUnread).toHaveBeenCalledWith(0);
+
+      // Таймер «Исходящих» остановлен и никаких лишних запросов после выхода не уходит.
+      await vi.advanceTimersByTimeAsync(15_000);
+      await flushPromises();
+      expect(mail.folders).not.toHaveBeenCalled();
+      expect(mail.threads).not.toHaveBeenCalled();
+      expect(mail.saveSettings).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('отбрасывает запоздавшие ответы папок, ящиков, фильтров и меток старой сессии', async () => {
+    const staleFolders = deferred<Array<{ key: 'inbox'; total: number; totalAll: number; unread: number }>>();
+    const staleBoxes = deferred<unknown[]>();
+    const staleFilters = deferred<unknown[]>();
+    const staleLabels = deferred<Array<{ id: number; name: string; color: string }>>();
+
+    mail.folders.mockReturnValueOnce(staleFolders.promise);
+    mail.mailboxes.mockReturnValueOnce(staleBoxes.promise);
+    mail.filters.mockReturnValueOnce(staleFilters.promise);
+    mail.labels.mockReturnValueOnce(staleLabels.promise);
+
+    const p1 = store.loadFolders();
+    const p2 = store.loadMailAccounts();
+    const p3 = store.loadSavedFilters();
+    const p4 = store.loadLabels();
+
+    const auth = await import('../auth');
+    auth.token.value = 'session-b';
+    auth.currentUser.value = { id: 2 } as never;
+
+    staleFolders.resolve([{ key: 'inbox', total: 99, totalAll: 99, unread: 99 }]);
+    staleBoxes.resolve([{ id: 1, email: 'old-user@example.test' }]);
+    staleFilters.resolve([{ id: 1, name: 'Старый фильтр', conditions: { folder: 'inbox', account: null, query: '', labelName: null } }]);
+    staleLabels.resolve([{ id: 1, name: 'Старая метка', color: '#000' }]);
+    await Promise.all([p1, p2, p3, p4]);
+
+    expect(store.folders.value).toEqual([]);
+    expect(store.mailAccounts.value).toEqual([]);
+    expect(store.savedFilters.value).toEqual([]);
+    expect(store.labels.value).toEqual([]);
+    expect(store.labelsLoading.value).toBe(false);
+  });
+
+  it('закрывает mailRulePrompt, сбрасывает bulkBusy и отбрасывает ответы shelve/label/filter/bulk прошлой сессии (#503)', async () => {
+    const { mailRulePrompt } = await import('./mail-rule-prompt');
+    const auth = await import('../auth');
+
+    // 1. Открытый mailRulePrompt закрывается при смене сессии, createRule не вызывается.
+    const shelvePrompting = store.shelveSender('promo@example.test', 'newsletter');
+    expect(mailRulePrompt.pending.value?.pattern).toBe('promo@example.test');
+    auth.token.value = 'session-b';
+    auth.currentUser.value = { id: 2 } as never;
+    await shelvePrompting;
+    expect(mailRulePrompt.pending.value).toBeNull();
+    expect(mail.createRule).not.toHaveBeenCalled();
+
+    // 2. Внутри новой сессии запускаем in-flight действия: shelveMessage, saveFilter, removeFilter, bulkAction.
+    mail.threads.mockResolvedValue([thread('t-b')]);
+    await store.loadThreads();
+    store.toggleThreadSelected('t-b');
+
+    const pendingShelf = deferred<{ moved: number }>();
+    const pendingCreateFilter = deferred<{ id: number; name: string; conditions: { folder: 'inbox'; account: null; query: string; labelName: null } }>();
+    const pendingDeleteFilter = deferred<void>();
+    const pendingBatch = deferred<void>();
+
+    mail.setCategory.mockReturnValueOnce(pendingShelf.promise);
+    mail.createFilter.mockReturnValueOnce(pendingCreateFilter.promise);
+    mail.deleteFilter.mockReturnValueOnce(pendingDeleteFilter.promise);
+    mail.batch.mockReturnValueOnce(pendingBatch.promise);
+
+    mail.threads.mockClear();
+    mail.folders.mockClear();
+    mail.filters.mockClear();
+    toast.success.mockClear();
+    toast.error.mockClear();
+
+    const pShelf = store.shelveMessage(1, 'service');
+    const cond = {
+      folder: 'inbox' as const,
+      account: null,
+      labelName: null,
+      from: '',
+      subject: '',
+      query: 'q',
+      unreadOnly: false,
+      withAttachments: false,
+      starredOnly: false,
+      category: null,
+      period: 'any' as const,
+      dateFrom: null,
+      dateTo: null,
+    };
+    const pSave = store.saveFilter({ id: null, name: 'F', conditions: cond });
+    const pRemove = store.removeFilter(5);
+    const pBulk = store.bulkAction('archive');
+    expect(store.bulkBusy.value).toBe(true);
+
+    // Смена пользователя на C во время всех in-flight вызовов.
+    auth.token.value = 'session-c';
+    auth.currentUser.value = { id: 3 } as never;
+    expect(store.bulkBusy.value).toBe(false);
+
+    // В сессии C запускаем новое массовое действие, чтобы проверить, что старый finally не сбросит новый bulkBusy.
+    mail.threads.mockResolvedValueOnce([thread('t-c')]);
+    await store.loadThreads();
+    store.toggleThreadSelected('t-c');
+    const pendingBatchC = deferred<void>();
+    mail.batch.mockReturnValueOnce(pendingBatchC.promise);
+    const pBulkC = store.bulkAction('read');
+    expect(store.bulkBusy.value).toBe(true);
+
+    mail.threads.mockClear();
+    mail.folders.mockClear();
+    mail.filters.mockClear();
+    toast.success.mockClear();
+    toast.error.mockClear();
+
+    // Завершаем все запросы старой сессии B — ничего не должно тронуть сессию C.
+    pendingShelf.resolve({ moved: 1 });
+    pendingCreateFilter.resolve({ id: 9, name: 'F', conditions: { folder: 'inbox', account: null, query: 'q', labelName: null } });
+    pendingDeleteFilter.resolve();
+    pendingBatch.resolve();
+    await Promise.all([pShelf, pSave, pRemove, pBulk]);
+
+    expect(store.bulkBusy.value).toBe(true);
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(mail.filters).not.toHaveBeenCalled();
+    expect(mail.threads).not.toHaveBeenCalled();
+    expect(mail.folders).not.toHaveBeenCalled();
+
+    // Завершаем действие сессии C.
+    pendingBatchC.resolve();
+    await pBulkC;
+    expect(store.bulkBusy.value).toBe(false);
+    expect(toast.success).toHaveBeenCalledTimes(1);
+  });
+
+  it('отбрасывает ответ createRule в shelveSender и labelSender при смене сессии после ответа диалога (#503)', async () => {
+    const { mailRulePrompt } = await import('./mail-rule-prompt');
+    const auth = await import('../auth');
+
+    store.labels.value = [{ id: 7, name: 'VIP', color: '#ff0000' }];
+    const pendingRule1 = deferred<{ moved: number }>();
+    const pendingRule2 = deferred<{ moved: number }>();
+    mail.createRule
+      .mockReturnValueOnce(pendingRule1.promise)
+      .mockReturnValueOnce(pendingRule2.promise);
+
+    const p1 = store.shelveSender('a@example.test', 'service');
+    mailRulePrompt.finish({ applyToExisting: true, existingAccount: null, existingFolder: null, overrideManual: false });
+    await flushPromises();
+
+    const p2 = store.labelSender('b@example.test', 7);
+    mailRulePrompt.finish({ applyToExisting: false });
+    await flushPromises();
+
+    mail.threads.mockClear();
+    mail.folders.mockClear();
+    mail.labels.mockClear();
+    toast.success.mockClear();
+
+    auth.token.value = 'session-next';
+    auth.currentUser.value = { id: 99 } as never;
+
+    pendingRule1.resolve({ moved: 3 });
+    pendingRule2.resolve({ moved: 2 });
+    await Promise.all([p1, p2]);
+
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(mail.threads).not.toHaveBeenCalled();
+    expect(mail.folders).not.toHaveBeenCalled();
+    expect(mail.labels).not.toHaveBeenCalled();
   });
 });

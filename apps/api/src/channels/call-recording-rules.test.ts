@@ -27,6 +27,8 @@ describe('состояние записи для ленты', () => {
     expect(recordingStateOf(true, 'pending')).toBe('pending');
     expect(recordingStateOf(true, 'failed')).toBe('failed');
     expect(recordingStateOf(false, 'stored')).toBe('stored');
+    expect(recordingStateOf(false, 'expired')).toBe('expired');
+    expect(recordingStateOf(true, 'expired')).toBe('expired');
     expect(recordingStateOf(true, 'мусор')).toBe('pending');
   });
 });

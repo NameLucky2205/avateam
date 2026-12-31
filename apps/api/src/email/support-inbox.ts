@@ -142,7 +142,7 @@ export interface SupportMail {
 /** Сколько прежних писем отправителя сравнивать с новым: рассылке хватает последних. */
 const MAILING_LOOKBACK = 50;
 
-interface SenderHistory {
+export interface SenderHistory {
   /** Мы писали этому отправителю — значит, он наш корреспондент. */
   wrote: boolean;
   /** От него есть обращение, не закрытое как спам. */
@@ -156,30 +156,83 @@ interface SenderHistory {
  * и закрывали ли его обращения как спам. Отправитель — основной домен, у
  * бесплатной почты — адрес (sender-key.ts): «ВебПроверка» пишет каждый раз с
  * нового поддомена (s3., s17., smtp-01.wp-link1.ru).
+ *
+ * Для `wrote` учитываем только реально отправленные человеком письма (не черновики,
+ * не неотправленную очередь и не автоответы auto_submitted=TRUE — #568).
+ * Для `client` и `spam` смотрим и по email_messages (IMAP), и по record_actions
+ * (обращения, заведённые через входящий вебхук — #470).
  */
-async function senderHistory(db: Db, acc: number, key: SenderKey): Promise<SenderHistory> {
+export async function senderHistory(db: Db, acc: number, key: SenderKey): Promise<SenderHistory> {
   const recipient = senderMatchSql(key, "e.j->>'email'", '$2');
   const author = senderMatchSql(key, 'm.from_email', '$2');
+  const contactAuthor = senderMatchSql(key, "c.data->>'email'", '$2');
+  const initActionAuthor = senderMatchSql(key, "init_a.payload->'from'->>'email'", '$2');
+  const actionAuthor = senderMatchSql(key, "a.payload->'from'->>'email'", '$2');
   const row = (await db.query(
     `SELECT EXISTS (
               SELECT 1 FROM email_messages m
                CROSS JOIN LATERAL jsonb_array_elements(
                  CASE WHEN jsonb_typeof(m.to_addrs) = 'array' THEN m.to_addrs ELSE '[]'::jsonb END
                  || CASE WHEN jsonb_typeof(m.cc_addrs) = 'array' THEN m.cc_addrs ELSE '[]'::jsonb END) e(j)
-               WHERE m.account_id = $1 AND m.direction = 'out' AND ${recipient}) AS wrote,
-            EXISTS (
+               WHERE m.account_id = $1 AND m.direction = 'out'
+                 AND (m.folder = 'sent' OR m.sent_at IS NOT NULL)
+                 AND NOT m.auto_submitted
+                 AND ${recipient}) AS wrote,
+            (EXISTS (
               SELECT 1 FROM email_messages m
                 JOIN records r ON r.account_id = $1 AND r.data->>'externalId' = m.message_id
                 JOIN object_types ot ON ot.id = r.object_type_id AND ot.key = 'ticket'
                WHERE m.account_id = $1 AND m.direction = 'in' AND r.deleted_at IS NULL AND ${author}
-                 AND NOT ${SPAM_TICKET_SQL('r')}) AS client,
-            EXISTS (
+                 AND NOT ${SPAM_TICKET_SQL('r')})
+             OR EXISTS (
+              SELECT 1 FROM records r
+                JOIN object_types ot ON ot.id = r.object_type_id AND ot.key = 'ticket'
+                JOIN records c ON c.id = r.contact_id AND c.account_id = r.account_id AND c.deleted_at IS NULL
+               WHERE r.account_id = $1 AND r.deleted_at IS NULL AND NOT ${SPAM_TICKET_SQL('r')}
+                 AND ${contactAuthor})
+             OR EXISTS (
+              SELECT 1 FROM records r
+                JOIN object_types ot ON ot.id = r.object_type_id AND ot.key = 'ticket'
+                JOIN LATERAL (
+                  SELECT a.payload
+                    FROM record_actions a
+                   WHERE a.record_id = r.id
+                     AND a.channel = 'email'
+                     AND a.direction = 'in'
+                     AND NOT a.is_deleted
+                   ORDER BY a.id ASC
+                   LIMIT 1
+                ) init_a ON TRUE
+               WHERE r.account_id = $1 AND r.deleted_at IS NULL AND NOT ${SPAM_TICKET_SQL('r')}
+                 AND init_a.payload->>'source' IS DISTINCT FROM 'subject_tag'
+                 AND ${initActionAuthor})) AS client,
+            (EXISTS (
               SELECT 1 FROM email_messages m
                 JOIN records r ON r.account_id = $1 AND r.data->>'externalId' = m.message_id
                 JOIN object_types ot ON ot.id = r.object_type_id AND ot.key = 'ticket'
                WHERE m.account_id = $1 AND m.direction = 'in' AND r.deleted_at IS NULL AND ${author}
-                 AND ${SPAM_TICKET_SQL('r')}) AS spam`, [acc, key.value])).rows[0] as SenderHistory | undefined;
+                 AND ${SPAM_TICKET_SQL('r')})
+             OR EXISTS (
+              SELECT 1 FROM records r
+                JOIN object_types ot ON ot.id = r.object_type_id AND ot.key = 'ticket'
+                JOIN record_actions a ON a.record_id = r.id
+               WHERE r.account_id = $1 AND r.deleted_at IS NULL AND ${SPAM_TICKET_SQL('r')}
+                 AND a.channel = 'email' AND a.direction = 'in' AND NOT a.is_deleted AND ${actionAuthor})) AS spam`,
+    [acc, key.value],
+  )).rows[0] as SenderHistory | undefined;
   return row ?? { wrote: false, client: false, spam: false };
+}
+
+/**
+ * Заблокирован ли отправитель по ранее закрытому как спам обращению (без живых
+ * обращений и без наших реальных отправленных писем этому отправителю).
+ * Используется и для IMAP-ящика поддержки, и для входящего почтового вебхука (#470).
+ */
+export async function isBlockedSpamSender(db: Db, acc: number, fromEmail: string): Promise<boolean> {
+  const key = senderKey(fromEmail);
+  if (!key) return false;
+  const history = await senderHistory(db, acc, key);
+  return history.spam && !history.wrote && !history.client;
 }
 
 /**

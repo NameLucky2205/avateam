@@ -92,7 +92,7 @@ defineExpose({ ask });
             :class="selected === item.key ? 'font-medium' : 'font-normal'"
             @click="selected = item.key"
           >
-            <span>{{ item.label }}</span>
+            <span>{{ t(item.label) }}</span>
             <span
               class="size-3.5 shrink-0 rounded-full border transition-colors"
               :class="selected === item.key ? 'border-primary bg-primary' : 'border-muted-foreground/40'"

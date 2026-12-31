@@ -79,4 +79,19 @@ describe('UI-Kit v2.3 Showcase (#view=ui-kit)', () => {
     expect(selectionBar?.dataset.toolbarVariant).toBe('selection');
     expect(selectionBar?.textContent).toContain('Выбрано: 1');
   });
+
+  it('выравнивает SegmentedControl до size="sm" в ERP-демо и значках и не вкладывает карточку в карточку', () => {
+    app = createApp({ render: () => h(UiKitShowcaseView) });
+    app.mount(host);
+
+    const statusSeg = host.querySelector<HTMLElement>('[aria-label="Фильтр по статусу"]');
+    const iconSeg = host.querySelector<HTMLElement>('[aria-label="Стиль значков"]');
+    expect(statusSeg?.dataset.size).toBe('sm');
+    expect(iconSeg?.dataset.size).toBe('sm');
+
+    const tableWrap = host.querySelector<HTMLElement>('[data-test="erp-demo-table-wrap"]');
+    expect(tableWrap).not.toBeNull();
+    expect(tableWrap?.className).not.toContain('bg-surface-card');
+    expect(tableWrap?.className).not.toContain('rounded-');
+  });
 });

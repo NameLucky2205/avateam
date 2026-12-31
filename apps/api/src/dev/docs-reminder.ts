@@ -15,11 +15,11 @@ import { compositionOf, releaseHeads } from './product-releases.js';
 import { readScopeForRecords } from './project-access.js';
 import { projectKeysOfRecords, taskKeyFormatter } from './project-key.js';
 import { wikiVisibleSql } from './wiki-access.js';
-import { t as tr } from '@avateam/shared';
+import { i18n, intlLocale, t as tr } from '@avateam/shared';
 
 export const MAX_DOCS_REMINDERS_PER_TASK = 30;
 export const MAX_DOC_REMINDER_TITLE_LEN = 300;
-export const HIDDEN_WIKI_PAGE_TITLE = 'Скрытая страница вики';
+export const HIDDEN_WIKI_PAGE_TITLE = i18n('Скрытая страница вики');
 
 export interface DocToUpdateInput {
   wikiPageId?: number | null;
@@ -92,10 +92,12 @@ export function pendingDocsReminderWarning(
   if (pending.length === 0) return null;
   const titles = pending.map((p) => p.title.trim()).filter(Boolean);
   const preview = titles.slice(0, 3).join(', ');
-  const suffix = titles.length > 3 ? ` и ещё ${titles.length - 3}` : '';
+  const restCount = titles.length - 3;
   const message = preview
-    ? `Не забудьте обновить документацию: ${preview}${suffix}.`
-    : `Не забудьте обновить отмеченную документацию (${pending.length}).`;
+    ? restCount > 0
+      ? tr('Не забудьте обновить документацию: {v0} и ещё {v1}.', { v0: preview, v1: restCount })
+      : tr('Не забудьте обновить документацию: {v0}.', { v0: preview })
+    : tr('Не забудьте обновить отмеченную документацию ({v0}).', { v0: pending.length });
   return {
     code: 'docs_update_pending',
     level: 'warning',
@@ -121,7 +123,7 @@ interface RawReminderRow {
 
 async function assertStaff(viewer: Viewer): Promise<void> {
   if (viewer.isStaff === false) {
-    throw httpError(403, 'Напоминания о документации доступны только сотрудникам');
+    throw httpError(403, tr('Напоминания о документации доступны только сотрудникам'));
   }
 }
 
@@ -144,7 +146,7 @@ function mapReminderRow(row: RawReminderRow): DocToUpdateItem {
   const hasWiki = rawWikiId != null;
   const wikiVisible = !hasWiki || row.wikiVisible === true;
   const title = !wikiVisible
-    ? HIDDEN_WIKI_PAGE_TITLE
+    ? tr(HIDDEN_WIKI_PAGE_TITLE)
     : ((row.wikiLiveTitle ?? '').trim() || row.title.trim());
 
   return {
@@ -162,7 +164,7 @@ function mapReminderRow(row: RawReminderRow): DocToUpdateItem {
 export async function getTaskDocsReminder(recordId: number, viewer: Viewer): Promise<TaskDocsReminderResult> {
   return runWithActorPermissions(viewer.userId, async () => {
     if (!(await recordVisibleTo(recordId, viewer))) {
-      throw httpError(404, 'Задача не найдена');
+      throw httpError(404, tr('Задача не найдена'));
     }
     const acc = await accountId();
     const wikiVis = wikiVisibleSql('wp.id', '$1', viewer);
@@ -220,7 +222,7 @@ export async function saveTaskDocsReminder(
 
   return runWithActorPermissions(viewer.userId, async () => {
     if (!(await recordVisibleTo(recordId, viewer))) {
-      throw httpError(404, 'Задача не найдена');
+      throw httpError(404, tr('Задача не найдена'));
     }
     await assertMayChangeTask(recordId, viewer.userId);
 
@@ -248,7 +250,7 @@ export async function saveTaskDocsReminder(
       }
       const missing = requestedWikiIds.filter((id) => !visibleWikiTitles.has(id));
       if (missing.length > 0) {
-        throw httpError(404, 'Указанная страница вики не найдена или недоступна');
+        throw httpError(404, tr('Указанная страница вики не найдена или недоступна'));
       }
     }
 
@@ -260,9 +262,18 @@ export async function saveTaskDocsReminder(
     for (const item of docsToUpdate) {
       const wikiPageId = typeof item.wikiPageId === 'number' && item.wikiPageId > 0 ? item.wikiPageId : null;
       const rawTitle = (item.title ?? '').trim();
+      // Синтетические замаскированные записи скрытых страниц вики, пришедшие с клиента,
+      // игнорируем: настоящие скрытые ссылки в БД сохраняются нетронутыми ниже.
+      const lowerRaw = rawTitle.toLowerCase();
+      if (
+        wikiPageId == null
+        && (lowerRaw === HIDDEN_WIKI_PAGE_TITLE.toLowerCase() || lowerRaw === tr(HIDDEN_WIKI_PAGE_TITLE).toLowerCase())
+      ) {
+        continue;
+      }
       const title = rawTitle || (wikiPageId != null ? (visibleWikiTitles.get(wikiPageId) ?? '') : '');
       if (!title) {
-        throw httpError(400, 'Укажите название документа или выберите страницу вики');
+        throw httpError(400, tr('Укажите название документа или выберите страницу вики'));
       }
       if (title.length > MAX_DOC_REMINDER_TITLE_LEN) {
         throw httpError(400, tr('Название пункта документации длиннее {v0} символов', { v0: MAX_DOC_REMINDER_TITLE_LEN }));
@@ -279,6 +290,7 @@ export async function saveTaskDocsReminder(
     }
 
     await tx(async (c) => {
+      const wikiVis = wikiVisibleSql('wp.id', '$1', viewer);
       const existingRes = await c.query<{
         id: string;
         wikiPageId: string | null;
@@ -286,15 +298,33 @@ export async function saveTaskDocsReminder(
         updated: boolean;
         updatedBy: string | null;
         updatedAt: Date | null;
+        wikiVisible: boolean;
       }>(
-        `SELECT id, wiki_page_id AS "wikiPageId", title, updated, updated_by AS "updatedBy", updated_at AS "updatedAt"
-           FROM dev_task_doc_reminders
-          WHERE account_id = $1 AND record_id = $2
-          FOR UPDATE`,
+        `SELECT dr.id,
+                dr.wiki_page_id AS "wikiPageId",
+                dr.title,
+                dr.updated,
+                dr.updated_by AS "updatedBy",
+                dr.updated_at AS "updatedAt",
+                CASE WHEN dr.wiki_page_id IS NULL THEN true
+                     WHEN wp.id IS NOT NULL AND ${wikiVis} THEN true
+                     ELSE false END AS "wikiVisible"
+           FROM dev_task_doc_reminders dr
+           LEFT JOIN dev_wiki_pages wp
+             ON wp.id = dr.wiki_page_id
+            AND wp.account_id = dr.account_id
+            AND wp.space = 'wiki'
+          WHERE dr.account_id = $1 AND dr.record_id = $2
+          FOR UPDATE OF dr`,
         [acc, recordId],
       );
+      const visibleRowIds: number[] = [];
       const prevByKey = new Map<string, { updated: boolean; updatedBy: number | null; updatedAt: Date | null }>();
       for (const r of existingRes.rows) {
+        // Строки, привязанные к скрытым от зрителя страницам вики, не трогаем.
+        const isVisibleRow = r.wikiPageId == null || r.wikiVisible === true;
+        if (!isVisibleRow) continue;
+        visibleRowIds.push(Number(r.id));
         const k = r.wikiPageId != null ? `w:${Number(r.wikiPageId)}` : `t:${r.title.trim().toLowerCase()}`;
         prevByKey.set(k, {
           updated: r.updated === true,
@@ -303,10 +333,13 @@ export async function saveTaskDocsReminder(
         });
       }
 
-      await c.query(
-        `DELETE FROM dev_task_doc_reminders WHERE account_id = $1 AND record_id = $2`,
-        [acc, recordId],
-      );
+      if (visibleRowIds.length > 0) {
+        await c.query(
+          `DELETE FROM dev_task_doc_reminders
+            WHERE account_id = $1 AND record_id = $2 AND id = ANY($3::bigint[])`,
+          [acc, recordId, visibleRowIds],
+        );
+      }
 
       for (const entry of normalized) {
         const k = entry.wikiPageId != null ? `w:${entry.wikiPageId}` : `t:${entry.title.toLowerCase()}`;
@@ -452,7 +485,7 @@ export async function readReleaseDocsReminders(
     const items = [...groups.values()].sort((a, b) =>
       Number(a.allUpdated) - Number(b.allUpdated)
       || b.pendingTasksCount - a.pendingTasksCount
-      || a.title.localeCompare(b.title, 'ru'));
+      || a.title.localeCompare(b.title, intlLocale()));
 
     const pendingCount = items.filter((i) => !i.allUpdated).length;
     return {

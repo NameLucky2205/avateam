@@ -85,8 +85,8 @@ describe('выгрузка списка в CSV', () => {
     const { csv } = await exportRecordsCsv(typeKey, viewer, { ids: [ids[0]!] });
     const result = await importRecordsCsv(typeKey, `﻿${csv}`, viewer.userId, true);
     expect(result).toMatchObject({ total: 1, created: 1, failed: 0 });
-    expect(result.columns).toMatchObject({ title: true, status: true, fields: ['amount'] });
-    expect(result.columns.ignored).toEqual(['Контрагент', 'Проект', 'Исполнители']);
+    expect(result.columns).toMatchObject({ title: true, status: true, assignees: true, dueAt: true, fields: ['amount'] });
+    expect(result.columns.ignored).toEqual(['Контрагент', 'Проект']);
   }, SLOW.timeout);
 
   // GitLab #97: «Проверить» обещал 4 годные строки, «Импортировать» создавал 3 —

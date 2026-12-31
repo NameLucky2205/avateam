@@ -21,8 +21,9 @@ afterEach(() => { app?.unmount(); host?.remove(); resetCallBack(); vi.resetAllMo
 const q = <T extends Element>(sel: string): T | null => host.querySelector<T>(sel);
 
 describe('подписи', () => {
-  it('три разных «нет записи» не подменяют друг друга', () => {
-    expect(new Set([recordingLabel('none'), recordingLabel('pending'), recordingLabel('failed'), recordingLabel('stored')]).size).toBe(4);
+  it('пять состояний записи не подменяют друг друга', () => {
+    expect(new Set([recordingLabel('none'), recordingLabel('pending'), recordingLabel('failed'), recordingLabel('stored'), recordingLabel('expired')]).size).toBe(5);
+    expect(recordingLabel('expired')).toBe('Запись удалена по истечении срока хранения');
     expect(recordingLabel(undefined)).toBe(recordingLabel('none'));
   });
   it('служебная метка вместо номера не набирается', () => {
@@ -59,9 +60,17 @@ describe('итог звонка в ленте карточки', () => {
     expect(callFactsOf({ subject: 'Звонок' })).toBeNull();
     expect(callFactsOf(null)).toBeNull();
   });
-  it('состояние записи: получена, ждёт, не велась', () => {
+  it('состояние записи: получена, ждёт, не велась, удалена по сроку хранения', () => {
     expect(callFactsOf(call({ recording: undefined }))!.recording).toBe('pending');
     expect(callFactsOf(call({ recording: undefined, recordingAvailable: false }))!.recording).toBe('none');
+    expect(callFactsOf(call({ recording: { status: 'expired' }, recordingAvailable: false }))!.recording).toBe('expired');
+    expect(callFactsOf(call({ recording: { status: 'expired' }, recordingAvailable: true }))!.recording).toBe('expired');
+  });
+  it('в ленте удалённая по сроку запись показывает подпись expired без кнопок прослушивания и повтора (#498)', async () => {
+    await mount(CallSummary, { actionId: 584003, payload: call({ recording: { status: 'expired' }, recordingAvailable: false }) });
+    expect(q('[data-test="call-recording-play"]')).toBeNull();
+    expect(q('[data-test="call-recording-retry"]')).toBeNull();
+    expect(q('[data-test="call-recording-state"]')!.textContent).toBe('Запись удалена по истечении срока хранения');
   });
   it('в ленте видны итог, длительность и кнопка прослушивания', async () => {
     await mount(CallSummary, { actionId: 584002, payload: call({}) });
@@ -116,6 +125,12 @@ describe('проигрыватель записи', () => {
     await mount(CallRecordingPlayer, { actionId: 7, state });
     expect(q('[data-test="call-recording-play"]')).toBeNull();
     expect(q('[data-test="call-recording-state"]')!.textContent).toBe(recordingLabel(state));
+  });
+  it('состояние expired — явная подпись об истечении срока хранения без кнопок прослушивания и повтора (#498)', async () => {
+    await mount(CallRecordingPlayer, { actionId: 7, state: 'expired' });
+    expect(q('[data-test="call-recording-play"]')).toBeNull();
+    expect(q('[data-test="call-recording-retry"]')).toBeNull();
+    expect(q('[data-test="call-recording-state"]')!.textContent).toBe('Запись удалена по истечении срока хранения');
   });
 });
 

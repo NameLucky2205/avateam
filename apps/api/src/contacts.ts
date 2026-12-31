@@ -79,6 +79,7 @@ export async function getContactHistory(contactId: number, viewer: Viewer): Prom
   const RELATED = `WITH related AS (
       SELECT $1::bigint AS id
       UNION SELECT r.id FROM records r WHERE r.counterparty_id = $1 AND r.deleted_at IS NULL
+      UNION SELECT r.id FROM records r WHERE r.contact_id = $1 AND r.deleted_at IS NULL
       UNION SELECT CASE WHEN l.from_id = $1 THEN l.to_id ELSE l.from_id END
         FROM record_links l WHERE l.from_id = $1 OR l.to_id = $1
     ), visible AS (SELECT r.* FROM records r JOIN related x ON x.id=r.id
@@ -114,7 +115,8 @@ export async function getContactHistory(contactId: number, viewer: Viewer): Prom
        FROM record_actions a
        JOIN visible r ON r.id = a.record_id
        LEFT JOIN users au ON au.id = a.author_id
-      WHERE (NOT a.is_hidden OR ${viewer.isStaff ? 'true' : 'false'})
+      WHERE a.is_deleted = false
+        AND (NOT a.is_hidden OR ${viewer.isStaff ? 'true' : 'false'})
         -- Mail is read below from the viewer's own mailboxes, with its real date.
         AND NOT (a.type = 'email' AND a.payload ? 'messageId')
       ORDER BY a.created_at DESC
@@ -184,6 +186,8 @@ export async function getContactDealsSum(contactId: number, viewer: Viewer): Pro
     // в разделе «Связи», а в сумме её нет — и числа расходятся на одном экране.
     `WITH related AS (
        SELECT r.id FROM records r WHERE r.counterparty_id = $1
+       UNION
+       SELECT r.id FROM records r WHERE r.contact_id = $1
        UNION
        SELECT CASE WHEN l.from_id = $1 THEN l.to_id ELSE l.from_id END AS id
          FROM record_links l WHERE l.from_id = $1 OR l.to_id = $1
@@ -307,28 +311,42 @@ export async function contactGraph(contactId: number, viewer: Viewer): Promise<C
     put(ownProject, 'parent');
     edges.push({ from: ownProject.id, to: self.id, kind: 'project' });
   }
-  // Записи с counterparty_id = self: сделки — в «Сделки», прочие — по своему смыслу.
-  const deals = (await read(`${NODE_SELECT} WHERE r.counterparty_id=$1 AND r.deleted_at IS NULL /*scope*/ ORDER BY r.id LIMIT $2`, [contactId, GRAPH_LIMIT])).rows;
+  // Записи с counterparty_id = self или contact_id = self (#472): сделки — в «Сделки», прочие — по своему смыслу.
+  const deals = (await read(
+    `${NODE_SELECT} WHERE r.id IN (
+        SELECT c.id FROM records c WHERE c.counterparty_id = $1
+        UNION SELECT t.id FROM records t WHERE t.contact_id = $1)
+       AND r.id <> $1 AND r.deleted_at IS NULL /*scope*/ ORDER BY r.id DESC LIMIT $2`,
+    [contactId, GRAPH_LIMIT]
+  )).rows;
   for (const d of deals) {
     const place = counterpartyRefPlace(d.objectTypeKey);
     put(d, place.kind);
     edges.push({ from: self.id, to: d.id, kind: place.edge });
   }
   /*
-   * Свой контрагент — тоже связь, и в «Связях» она видна.
+   * Свой контрагент и клиент-контакт — тоже связи, и в «Связях» они видны.
    *
    * Граф строился только «наружу»: чьим контрагентом является запись. Для
-   * договора или сделки это давало пустую схему при живых связях на соседней
-   * вкладке — «Структура» уверяла, что связей нет, хотя «Связи» показывали
-   * контрагента. Смотрим и в обратную сторону.
+   * договора, сделки или обращения это давало пустую схему при живых связях на
+   * соседней вкладке — «Структура» уверяла, что связей нет, хотя «Связи»
+   * показывали контрагента или контакт. Смотрим и в обратную сторону.
    */
   const ownCounterparty = (await read(
     `${NODE_SELECT} WHERE r.id = (SELECT counterparty_id FROM records WHERE id = $1) AND r.deleted_at IS NULL /*scope*/`,
     [contactId]
   )).rows[0];
-  if (ownCounterparty) {
+  if (ownCounterparty && ownCounterparty.id !== self.id) {
     put(ownCounterparty, 'parent');
     edges.push({ from: ownCounterparty.id, to: self.id, kind: 'counterparty' });
+  }
+  const ownContact = (await read(
+    `${NODE_SELECT} WHERE r.id = (SELECT contact_id FROM records WHERE id = $1) AND r.deleted_at IS NULL /*scope*/`,
+    [contactId]
+  )).rows[0];
+  if (ownContact && ownContact.id !== self.id && !nodes.has(ownContact.id)) {
+    put(ownContact, 'parent');
+    edges.push({ from: ownContact.id, to: self.id, kind: 'counterparty' });
   }
   // Связи (record_links касающиеся self)
   const links = (await read(

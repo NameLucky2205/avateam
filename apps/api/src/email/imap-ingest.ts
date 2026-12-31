@@ -220,33 +220,46 @@ export async function syncAccount(
   let spamLastUid = row.spamLastUid;
   let spamUidValidity = row.spamUidValidity;
   let discoveredSpamFolder: string | null = null;
+  let spamError: string | null = null;
   let sent: SentSyncResult | null = null;
   const toDelete: number[] = []; // UID, которые можно удалить с сервера (при delete_on_fetch)
   // Список папок нужен и спаму, и «Отправленным» — просим у сервера один раз.
+  // При сбое сбрасываем кэш, чтобы изолированная ошибка спама не блокировала «Отправленные».
   let folderList: Promise<ListResponse[]> | null = null;
-  const listFolders = (): Promise<ListResponse[]> => (folderList ??= client.list());
+  const listFolders = (): Promise<ListResponse[]> => {
+    if (!folderList) {
+      folderList = client.list().catch((e) => {
+        folderList = null;
+        throw e;
+      });
+    }
+    return folderList;
+  };
   try {
     const folder = row.folder || 'INBOX';
     // Первый забор без удаления: не тянем всю историю, стартуем с (uidNext - CAP).
     // При delete_on_fetch забираем ВСЁ (потом удалим с сервера), иначе старое зависло бы.
+    // STATUS и проверку UIDVALIDITY выполняем в обоих режимах, иначе пересоздание папки
+    // при delete_on_fetch заморозит приём (#648).
     let sinceUid = row.lastUid;
-    if (!row.deleteOnFetch) {
-      const status = await client.status(folder, { uidNext: true, uidValidity: true });
-      const uidNext = Number(status.uidNext ?? 1);
-      boxUidValidity = status.uidValidity == null ? null : Number(status.uidValidity);
-      if (sinceUid === 0) {
+    const status = await client.status(folder, { uidNext: true, uidValidity: true });
+    const uidNext = Number(status.uidNext ?? 1);
+    boxUidValidity = status.uidValidity == null ? null : Number(status.uidValidity);
+    if (sinceUid === 0) {
+      if (!row.deleteOnFetch) {
         sinceUid = firstSyncStart(uidNext);
         maxUid = sinceUid;
-      } else {
-        // Ящик мог переехать или быть пересоздан — тогда прежний курсор врёт.
-        const cursor = resolveCursor(
-          { lastUid: row.lastUid, uidValidity: row.uidValidity },
-          { uidNext, uidValidity: boxUidValidity },
-        );
-        restarted = cursor.restarted;
-        sinceUid = cursor.sinceUid;
-        if (restarted) maxUid = sinceUid;
       }
+    } else {
+      // Ящик мог переехать или быть пересоздан — тогда прежний курсор врёт.
+      const cursor = resolveCursor(
+        { lastUid: row.lastUid, uidValidity: row.uidValidity },
+        { uidNext, uidValidity: boxUidValidity },
+        { fullRestart: row.deleteOnFetch },
+      );
+      restarted = cursor.restarted;
+      sinceUid = cursor.sinceUid;
+      if (restarted) maxUid = sinceUid;
     }
     const mailboxId = await resolveMailboxId(row);
     const lock = await client.getMailboxLock(folder);
@@ -279,42 +292,51 @@ export async function syncAccount(
     // собственным курсором и сохраняем отдельно, иначе новые письма теряются.
     // null — автоопределение \Junk/Spam для уже подключённых и новых ящиков;
     // пустая строка — явный выбор «не забирать спам».
+    // Ошибки папки «Спам» изолированы так же, как «Отправленных» (#479): сбой
+    // спама не должен терять курсор «Входящих» и останавливать «Отправленные».
     let spamFolder = row.spamFolder;
-    if (spamFolder === null) {
-      const folders = await listFolders();
-      spamFolder = folders.find((f) => f.specialUse === '\\Junk')?.path
-        ?? folders.find((f) => /(^|[/.])(spam|junk|спам|нежелательн)/i.test(f.path))?.path
-        ?? '';
-      // Найденную папку запоминаем: иначе каждый проход заново просил у
-      // сервера список папок, а в настройках ящика спам-папка так и
-      // значилась «не выбрана» (аудит 16.10.2026, L9).
-      if (spamFolder) discoveredSpamFolder = spamFolder;
-    }
-    if (spamFolder && spamFolder !== folder) {
-      const status = await client.status(spamFolder, { uidNext: true, uidValidity: true });
-      const uidNext = Number(status.uidNext ?? 1);
-      spamUidValidity = status.uidValidity == null ? null : Number(status.uidValidity);
-      spamLastUid = folderCursor(
-        { lastUid: spamLastUid, uidValidity: row.spamUidValidity },
-        { uidNext, uidValidity: spamUidValidity },
-      );
-      const spamLock = await client.getMailboxLock(spamFolder);
-      try {
-        for await (const msg of client.fetch(`${spamLastUid + 1}:*`, { uid: true, source: true }, { uid: true })) {
-          const uid = Number(msg.uid);
-          if (uid <= spamLastUid) continue;
-          if (!msg.source) throw new Error(t('IMAP Spam UID {v0}: письмо не получено целиком', { v0: uid }));
-          try {
-            const parsed = await simpleParser(msg.source);
-            if (await insertInbound(row, mailboxId, parsed, uid, 'spam') === 'inserted') inserted++;
-          } catch (cause) {
-            throw new Error(t('IMAP Spam UID {v0}: не удалось принять письмо', { v0: uid }), { cause });
-          }
-          spamLastUid = uid;
-        }
-      } finally {
-        spamLock.release();
+    try {
+      const autoDiscoverSpam = spamFolder === null;
+      if (autoDiscoverSpam) {
+        const folders = await listFolders();
+        spamFolder = folders.find((f) => f.specialUse === '\\Junk')?.path
+          ?? folders.find((f) => /(^|[/.])(spam|junk|спам|нежелательн)/i.test(f.path))?.path
+          ?? '';
       }
+      if (spamFolder && spamFolder !== folder) {
+        const status = await client.status(spamFolder, { uidNext: true, uidValidity: true });
+        const uidNext = Number(status.uidNext ?? 1);
+        const nextSpamUidValidity = status.uidValidity == null ? null : Number(status.uidValidity);
+        const nextSpamSince = folderCursor(
+          { lastUid: spamLastUid, uidValidity: row.spamUidValidity },
+          { uidNext, uidValidity: nextSpamUidValidity },
+        );
+        const spamLock = await client.getMailboxLock(spamFolder);
+        // Найденную папку и обновлённый курсор запоминаем только после открытия:
+        // ошибочную догадку незачем записывать в настройки ящика (аудит 16.10.2026, L9).
+        if (autoDiscoverSpam) discoveredSpamFolder = spamFolder;
+        spamUidValidity = nextSpamUidValidity;
+        spamLastUid = nextSpamSince;
+        try {
+          for await (const msg of client.fetch(`${spamLastUid + 1}:*`, { uid: true, source: true }, { uid: true })) {
+            const uid = Number(msg.uid);
+            if (uid <= spamLastUid) continue;
+            if (!msg.source) throw new Error(t('IMAP Spam UID {v0}: письмо не получено целиком', { v0: uid }));
+            try {
+              const parsed = await simpleParser(msg.source);
+              if (await insertInbound(row, mailboxId, parsed, uid, 'spam') === 'inserted') inserted++;
+            } catch (cause) {
+              throw new Error(t('IMAP Spam UID {v0}: не удалось принять письмо', { v0: uid }), { cause });
+            }
+            spamLastUid = uid;
+          }
+        } finally {
+          spamLock.release();
+        }
+      }
+    } catch (e) {
+      spamError = describeImapError(e).slice(0, 500);
+      lg.warn({ err: e, imapAccountId: row.id, folder: spamFolder }, 'папка «Спам» не прочитана');
     }
     // «Отправленные» — последними и со своей обработкой ошибок: сбой этой
     // папки не должен останавливать приём «Входящих» (#60721).
@@ -326,7 +348,7 @@ export async function syncAccount(
   }
   return {
     inserted, lastUid: maxUid, uidValidity: boxUidValidity, restarted, spamLastUid, spamUidValidity,
-    spamFolder: discoveredSpamFolder, sent,
+    spamFolder: discoveredSpamFolder, spamError, sent,
   };
 }
 
@@ -340,6 +362,8 @@ export interface SyncResult {
   spamUidValidity: number | null;
   /** Спам-папка, найденная автоматически в этом проходе (её надо запомнить). */
   spamFolder: string | null;
+  /** Ошибка чтения папки «Спам» (изолирована от «Входящих» и «Отправленных»). */
+  spamError?: string | null;
   /** Итог чтения «Отправленных»; null — до них проход не дошёл. */
   sent: SentSyncResult | null;
 }
@@ -469,7 +493,7 @@ export function formatSinceDate(at: Date, timeZone: string): string {
 }
 
 /** Предупредить владельца ящика, что приём не работает уже давно. */
-async function warnOwnerIfMute(row: ImapSyncRow, error: string): Promise<void> {
+export async function warnOwnerIfMute(row: ImapSyncRow, error: string): Promise<void> {
   const state = (await bypassQuery(
     `SELECT fail_streak AS "failStreak", last_success_at AS "lastSuccessAt"
        FROM email_imap_accounts WHERE id = $1`,
@@ -490,11 +514,14 @@ async function warnOwnerIfMute(row: ImapSyncRow, error: string): Promise<void> {
   const { serverHintFor } = await import('./server-mismatch.js');
   const hint = await serverHintFor(row.imapUser, row.imapHost, { patient: true }).catch(() => null);
   const { notify } = await import('../notifications.js');
-  await notify(
+  // Фоновый воркер работает без ALS-контекста аккаунта: под FORCE RLS без
+  // runWithAccount pool.query выставляет app.current_account='0', и notify
+  // не находит получателя (#493).
+  await runWithAccount(row.accountId, () => notify(
     row.accountId, row.userId, 'mail_sync_failed',
     `Почта ${row.imapUser} не забирается ${since}: ${error.slice(0, 120)}. `
     + (hint ?? 'Проверьте настройки ящика в разделе «Почта».')
-  );
+  ));
 }
 
 /** Прогнать синхронизацию всех включённых ящиков. Возвращает суммарно принято. */
@@ -523,7 +550,10 @@ export async function syncAllEnabled(log?: (m: string) => void): Promise<number>
       const msg = describeImapError(e);
       await saveSyncResult(row.id, row.lastUid, msg.slice(0, 500));
       log?.(`imap: ящик #${row.id} (${row.imapUser}) — ошибка: ${msg}`);
-      await warnOwnerIfMute(row, msg).catch(() => { /* предупреждение не важнее самой почты */ });
+      await warnOwnerIfMute(row, msg).catch((warnErr: unknown) => {
+        lg.warn({ err: warnErr, imapAccountId: row.id, accountId: row.accountId },
+          'не удалось отправить предупреждение mail_sync_failed');
+      });
     }
   }
   return total;

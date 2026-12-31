@@ -3,6 +3,7 @@
 // сегодня; дивиденды — обороты денег за прошлый и текущий год. Сбой одного
 // чтения не роняет отчёт. В 1С одновременно не больше трёх запросов.
 
+import { i18n, t } from '@avateam/shared';
 import type { OnecKeyedBalance, OnecLiquidityRegister, OnecLoanBalance, OnecMoneyMovement } from '../integrations/onec.js';
 import { errorText, openReader, RefreshGuard, SnapshotCache } from './fact-cache.js';
 import { mapLimited } from './map-limited.js';
@@ -13,8 +14,8 @@ const lg = log('finance-liquidity');
 const CONCURRENCY = 3;
 const REGISTERS: readonly OnecLiquidityRegister[] = ['payroll', 'taxes', 'accountable', 'inventory'];
 const TITLE: Record<OnecLiquidityRegister | 'loans' | 'dividends', string> = {
-  payroll: 'Расчёты с персоналом', taxes: 'Расчёты по налогам', accountable: 'Подотчётные суммы', inventory: 'Запасы',
-  loans: 'Кредиты и займы', dividends: 'Движение денег для дивидендов',
+  payroll: i18n('Расчёты с персоналом'), taxes: i18n('Расчёты по налогам'), accountable: i18n('Подотчётные суммы'), inventory: i18n('Запасы'),
+  loans: i18n('Кредиты и займы'), dividends: i18n('Движение денег для дивидендов'),
 };
 
 export interface LiquiditySnapshot {
@@ -51,7 +52,7 @@ export async function liquidityFact(
   const { value, problems, fresh } = await cache.get(accountId, now, async (problems) => {
     const attempt = async <T>(what: keyof typeof TITLE, read: () => Promise<T>): Promise<T | null> => {
       try { return await read(); } catch (e) {
-        problems.push(`${TITLE[what]} из 1С не получены: ${errorText(e)}`);
+        problems.push(t('{v0} из 1С не получены: {v1}', { v0: t(TITLE[what]), v1: errorText(e) }));
         return null;
       }
     };

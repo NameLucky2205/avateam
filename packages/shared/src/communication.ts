@@ -39,8 +39,8 @@ export interface CommunicationCallDetails {
   providerLogTruncated?: boolean;
   providerCheckedAt?: string | null;
   recordingAvailable?: boolean;
-  /** Запись разговора: «не велась», «ещё не получена», «получена», «не удалось получить» — не подменяют друг друга. */
-  recording?: 'none' | 'pending' | 'stored' | 'failed';
+  /** Запись разговора: «не велась», «ещё не получена», «получена», «не удалось получить», «удалена по сроку». */
+  recording?: 'none' | 'pending' | 'stored' | 'failed' | 'expired';
   /** Сотрудник, начавший звонок из карточки. */
   initiatedBy?: { id: number; name: string } | null;
   enrichmentStatus?: 'available' | 'not_configured' | 'unavailable';

@@ -12,7 +12,7 @@ import { log } from '../../logger.js';
 import { botApi, BotApiError } from './bot-api.js';
 import {
   botToken, createBot, deleteBot, getBot, markConnected, markDisconnected, markError, replaceToken, restoreSecretHash,
-  secretHashOf, setSecretHash, type BotRouting, type ChannelBot,
+  restoreTokenSnapshot, secretHashOf, setSecretHash, tokenSnapshotOf, type BotRouting, type ChannelBot,
 } from './store.js';
 import type { BotChannel } from './updates.js';
 
@@ -154,18 +154,48 @@ export async function removeBot(id: number, baseUrl: string): Promise<void> {
 }
 
 /**
- * Заменить токен того же бота (после /revoke в BotFather или перевыпуска в MAX).
+ * Заменить токен того же бота (после /revoke в BotFather или перевыпуска в MAX/Wazzup).
  * Бот остаётся той же строкой: старые обращения отвечают через него, как раньше.
- * Подключённый бот переподключается новым токеном.
+ * Подключённый бот переподключается новым токеном; при сбое переподключения
+ * прежний токен и идентичность возвращаются в БД.
  */
 export async function changeToken(id: number, token: string, baseUrl: string): Promise<ChannelBot> {
+  return exclusive(id, () => changeTokenLocked(id, token, baseUrl));
+}
+
+async function changeTokenLocked(id: number, token: string, baseUrl: string): Promise<ChannelBot> {
   const { channel } = await tokenOf(id);
+  const current = await getBot(id);
+  if (!current) throw fail(404, 'Бот не найден');
+  const ours = webhookUrl(webhookBaseFor(channel, baseUrl), id);
+  if (current.connected && !/^https:\/\//.test(ours)) {
+    throw fail(400, 'Адрес сервера должен начинаться с https://: платформы не шлют события по http');
+  }
   const identity = await botApi[channel].me(token);
-  if (!(await replaceToken(id, token, identity))) {
+  let allowExternalIdUpdate = false;
+  if (channel === 'whatsapp') {
+    // Всегда проверяем текущий вебхук ключа Wazzup независимо от пересечения channelId:
+    // ключ мог быть уже привязан к другой системе, и connect(..., true) перехватил бы её вебхук.
+    const foreign = (await botApi.whatsapp.webhookUrls(token)).filter((url) => withoutQuery(url) !== ours);
+    if (foreign.length) {
+      throw fail(409, 'Это токен другого бота. Чтобы подключить другого бота, добавьте его отдельно.');
+    }
+    allowExternalIdUpdate = true;
+  }
+  const previousSnapshot = await tokenSnapshotOf(id);
+  if (!previousSnapshot) throw fail(404, 'Бот не найден');
+  if (!(await replaceToken(id, token, identity, { allowExternalIdUpdate }))) {
     throw fail(409, 'Это токен другого бота. Чтобы подключить другого бота, добавьте его отдельно.');
   }
   const bot = (await getBot(id))!;
-  return bot.connected ? connectBot(id, baseUrl, true) : bot;
+  if (!bot.connected) return bot;
+  try {
+    return await connectLocked(id, baseUrl, true);
+  } catch (error: unknown) {
+    await restoreTokenSnapshot(id, previousSnapshot)
+      .catch((restoreError: unknown) => lg.error({ err: restoreError, botId: id }, 'не удалось вернуть прежний токен бота'));
+    throw error;
+  }
 }
 
 /** Отправить текст пользователю через конкретного бота; via — номер отправки (Wazzup). */

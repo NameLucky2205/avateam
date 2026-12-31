@@ -81,7 +81,7 @@ const goalStats = computed<{ done: number; total: number } | null>(() => {
         class="flex min-w-0 flex-1 flex-col items-center gap-1"
         :title="t('{v0}: закрыто {v1} из {v2} {v3}', { v0: r.name, v1: r.done, v2: r.planned, v3: velocity.unit })"
       >
-        <span class="text-[11px] tabular-nums text-muted-foreground">{{ r.done }}</span>
+        <span class="text-xs tabular-nums text-muted-foreground">{{ r.done }}</span>
         <div class="flex min-h-0 w-full flex-1 items-end">
           <div
             class="relative w-full"
@@ -101,7 +101,7 @@ const goalStats = computed<{ done: number; total: number } | null>(() => {
       <span
         v-for="r in ordered"
         :key="r.boardId"
-        class="min-w-0 flex-1 truncate text-center text-[11px] text-muted-foreground"
+        class="min-w-0 flex-1 truncate text-center text-xs text-muted-foreground"
       >{{ r.name }}</span>
     </div>
   </section>

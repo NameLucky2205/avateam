@@ -4,14 +4,17 @@ const accountStats = vi.fn();
 vi.mock('../api', () => ({ api: { mail: { accountStats: () => accountStats() } } }));
 vi.mock('../auth', async () => {
   const { ref } = await import('vue');
-  return { token: ref('t') };
+  return { token: ref<string | null>('t'), currentUser: ref<{ id: number } | null>({ id: 1 }) };
 });
 
+import { currentUser, token } from '../auth';
 import { mailUnread, startMailUnread, stopMailUnread } from './unread-badge';
 
 describe('startMailUnread', () => {
   beforeEach(() => {
     vi.useFakeTimers();
+    token.value = 't';
+    currentUser.value = { id: 1 } as never;
     accountStats.mockReset();
     accountStats.mockResolvedValue({ all: { unread: 3 } });
   });
@@ -37,5 +40,31 @@ describe('startMailUnread', () => {
     startMailUnread();
     await Promise.resolve();
     expect(accountStats).toHaveBeenCalledTimes(2);
+  });
+
+  it('отбрасывает запоздавший ответ accountStats() после stopMailUnread() (#503)', async () => {
+    let resolveStale!: (v: { all: { unread: number } }) => void;
+    accountStats.mockReturnValueOnce(new Promise((resolve) => { resolveStale = resolve; }));
+
+    startMailUnread();
+    stopMailUnread();
+    resolveStale({ all: { unread: 42 } });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(mailUnread.value).toBe(0);
+  });
+
+  it('отбрасывает запоздавший ответ accountStats() после смены пользователя/токена (#503)', async () => {
+    let resolveOldUser!: (v: { all: { unread: number } }) => void;
+    accountStats.mockReturnValueOnce(new Promise((resolve) => { resolveOldUser = resolve; }));
+
+    startMailUnread();
+    token.value = 'token-user-2';
+    currentUser.value = { id: 2 } as never;
+
+    resolveOldUser({ all: { unread: 99 } });
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(mailUnread.value).toBe(0);
   });
 });

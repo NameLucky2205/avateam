@@ -18,6 +18,7 @@ const state = vi.hoisted(() => ({
   autoReply: vi.fn(),
   route: vi.fn(),
   sentStatusAsked: 0,
+  sentHeaders: new Map<string, unknown>(),
 }));
 
 vi.mock('imapflow', () => ({
@@ -54,7 +55,7 @@ vi.mock('mailparser', () => ({ simpleParser: async () => ({
   cc: { value: [{ address: 'boss@client.test', name: '' }] },
   bcc: { value: [{ address: 'archive@owner.test', name: '' }] },
   subject: 'Re: Вопрос по счёту', text: 'Ответ из Outlook', html: false,
-  date: new Date(), headers: new Map(), attachments: [],
+  date: new Date(), headers: state.sentHeaders, attachments: [],
 }) }));
 
 vi.mock('../src/db.js', () => {
@@ -107,6 +108,7 @@ beforeEach(() => {
   state.parent = { id: 5, threadId: '<root@client.test>' };
   state.rulesQueried = 0;
   state.sentStatusAsked = 0;
+  state.sentHeaders = new Map();
   state.autoReply.mockClear();
   state.route.mockClear();
 });
@@ -177,5 +179,15 @@ describe('«Отправленные» сервера → «Отправленн
     expect(result.lastUid).toBe(0);
     expect(result.sent).toMatchObject({ status: 'error', lastUid: 3, discoveredFolder: null });
     expect(result.sent?.error).toContain('обрыв связи');
+  });
+
+  it('помечает auto_submitted=true для автоответов из серверной папки «Отправленные» (#568)', async () => {
+    await syncAccount(row());
+    expect(state.inserts[0]?.args[16]).toBe(false);
+
+    state.inserts.length = 0;
+    state.sentHeaders = new Map([['auto-submitted', 'auto-replied']]);
+    await syncAccount(row());
+    expect(state.inserts[0]?.args[16]).toBe(true);
   });
 });

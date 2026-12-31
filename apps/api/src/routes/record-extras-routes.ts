@@ -39,6 +39,7 @@ import { imagePointSchema, listImageComments } from '../files/attachment-points.
 import { resolveWikiImage } from '../files/wiki-images.js';
 import { exportRecord, exportRecordZip, exportFilename } from '../record-export.js';
 import { resolveWikiAttachment } from '../files/wiki-attachments.js';
+import { AiUnavailableError } from '../ai/provider.js';
 import { createApiRouter, recordObjectTypeKey, wrap } from './shared.js';
 
 export const recordExtrasRouter = createApiRouter();
@@ -480,12 +481,14 @@ function inboundLogQuery(req: Request): InboundLogQuery {
 
 recordExtrasRouter.get('/inbound/log', wrap(async (req, res) => {
   const limit = Number(req.query.limit) || 100;
+  res.setHeader('Cache-Control', 'private, no-store');
   res.json(await listInboundLog(viewerOf(req), inboundLogQuery(req), limit));
 }));
 
 // Сколько входящих всего и по каналам: счётчики журнала считались по
 // загруженной странице и упирались в её размер (жучок №112).
 recordExtrasRouter.get('/inbound/log/counts', wrap(async (req, res) => {
+  res.setHeader('Cache-Control', 'private, no-store');
   res.json(await countInboundLog(viewerOf(req), inboundLogQuery(req)));
 }));
 
@@ -675,10 +678,20 @@ recordExtrasRouter.post('/actions/:id/pin', wrap(async (req, res) => {
   res.json(await pinComment(Number(req.params.id), pinned, viewerOf(req)));
 }));
 
-// ИИ-черновик ответа по контексту записи (НЕ сохраняется в ленту). Офлайн-безопасно.
+// ИИ-черновик ответа по контексту записи (НЕ сохраняется в ленту).
 recordExtrasRouter.post('/records/:id/ai-draft', wrap(async (req, res) => {
   const { prompt } = aiDraftSchema.parse(req.body);
-  res.json(await aiDraftForRecord(Number(req.params.id), viewerOf(req), prompt));
+  try {
+    res.json(await aiDraftForRecord(Number(req.params.id), viewerOf(req), prompt));
+  } catch (err) {
+    if (!(err instanceof AiUnavailableError) && !(err instanceof Error && err.name === 'AiUnavailableError')) throw err;
+    const rawStatus = (err as { status?: unknown }).status;
+    const rawDetail = (err as { detail?: unknown }).detail;
+    const status = typeof rawStatus === 'number' ? rawStatus : 503;
+    const detail = typeof rawDetail === 'string' ? rawDetail : err.message;
+    log('ai').error({ detail, recordId: Number(req.params.id) }, 'ИИ-шлюз не ответил на запрос черновика');
+    res.status(status).json({ error: err.message });
+  }
 }));
 
 // Реакции на действие/комментарий ленты (toggle текущего пользователя).

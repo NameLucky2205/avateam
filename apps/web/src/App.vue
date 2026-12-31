@@ -70,10 +70,10 @@ import { currentLocale, intlLocale, LOCALE_CHANGED_EVENT, t } from './i18n';
 import LanguageSwitcher from './components/LanguageSwitcher.vue';
 import { setAccent } from './color-scheme';
 import { loadUiPrefs, saveUiPrefs } from './ui-prefs';
-import { parseRecordId, pushRecordPath, pushHomePath } from './records/record-link';
+import { parseRecordId, pushRecordPath, pushHomePath, homePath, recordPath } from './records/record-link';
 import {
   readHash, writeHash, dropSectionHash, dropOtherSectionsHash, prepareHeaderNavigation,
-  readDeepLinkRecordId, isStandaloneRecordLink,
+  transitionViewHash, readDeepLinkRecordId, isStandaloneRecordLink,
 } from './records/view-hash';
 import { setTabTitle } from './tab-title';
 import { navOrder, navHidden, navCatalog, navLast, dropGroup, rememberNavLast, applyServerNavPrefs } from './nav-prefs';
@@ -82,7 +82,10 @@ import { applyServerBoardPrefs } from './dev/board-prefs-store';
 import { defaultFilterIdFor, systemFiltersFor, type DefaultFilterRoleContext, type FilterConditions, type SystemFilter } from './filters';
 import { cn } from '@/lib/utils';
 import { createLatestGuard } from '@/lib/latest';
+import { humanizeError } from '@/lib/human-error';
 import { confirmAction } from '@/lib/action-help';
+import { clearRecent } from './recent';
+import { Banner } from '@/components/ui/banner';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   DropdownMenu, DropdownMenuTrigger, DropdownMenuContent,
@@ -107,7 +110,7 @@ import MailFolders from './mail/MailFolders.vue';
 import ChronicleFilters from './chronicle/ChronicleFilters.vue';
 import OverviewNav from './overview/OverviewNav.vue';
 import { useOverview } from './overview/use-overview';
-import NotificationBell from './NotificationBell.vue';
+import NotificationBell, { type NotificationScreen } from './NotificationBell.vue';
 import { RAIL_WIDTH_SPEC } from './lib/rail-width';
 import { useResizableWidth } from './composables/useResizableWidth';
 
@@ -131,11 +134,44 @@ function applySavedDensity(): void {
 }
 applySavedDensity();
 
-/** Разрешён ли SPA-переход между разделами (позволяет редакторам Вики/БЗ перехватить уход с несохранённым текстом). */
-function allowNavigate(): boolean {
-  const ev = new CustomEvent('avateam:before-navigate', { cancelable: true });
+type BeforeNavigateGuard = () => Promise<boolean>;
+interface BeforeNavigateDetail {
+  waitFor(guard: Promise<boolean> | BeforeNavigateGuard): void;
+}
+
+let navigateGuardPending = false;
+
+/**
+ * Проверяет, разрешён ли SPA-переход между разделами (позволяет редакторам Вики/БЗ
+ * перехватить уход с несохранённым текстом через единый GlobalConfirmDialog).
+ * Если ни один редактор не требует подтверждения — возвращает синхронный boolean,
+ * чтобы обычные переходы не вводили лишний микротаск.
+ */
+function checkBeforeNavigate(): boolean | Promise<boolean> {
+  if (navigateGuardPending) return false;
+  const guards: BeforeNavigateGuard[] = [];
+  const ev = new CustomEvent<BeforeNavigateDetail>('avateam:before-navigate', {
+    cancelable: true,
+    detail: {
+      waitFor(guard) {
+        guards.push(typeof guard === 'function' ? guard : () => guard);
+      },
+    },
+  });
   window.dispatchEvent(ev);
-  return !ev.defaultPrevented;
+  if (ev.defaultPrevented) return false;
+  if (guards.length === 0) return true;
+  navigateGuardPending = true;
+  return (async () => {
+    try {
+      for (const guard of guards) {
+        if (!(await guard())) return false;
+      }
+      return true;
+    } finally {
+      navigateGuardPending = false;
+    }
+  })();
 }
 const teamFilter = ref<number | null>(null);
 const active = ref<string>('task');
@@ -151,9 +187,13 @@ const cmdOpen = ref(false);
  */
 const wikiOpen = ref<{ id: number; at: number } | null>(null);
 
-function openWikiPage(id: number, space: 'wiki' | 'helpdesk' = 'wiki'): void {
+async function openWikiPage(id: number, space: 'wiki' | 'helpdesk' = 'wiki'): Promise<void> {
   if (!isStaffSession.value) return;
-  if (special.value !== 'knowledge' && !allowNavigate()) return;
+  if (special.value !== 'knowledge') {
+    const allowed = checkBeforeNavigate();
+    if (allowed === false) return;
+    if (allowed !== true && !(await allowed)) return;
+  }
   if (!knowledgeAccess.value || knowledgeSpaces.value.length === 0) void loadKnowledgeAccess();
   dropGlobalCard();
   writeHash('view', 'knowledge', { push: true });
@@ -186,12 +226,28 @@ function openDocumentTemplates(): void {
  */
 const navBarRef = ref<HTMLElement | null>(null);
 const hiddenGroupKeys = ref<string[]>([]);
+const openNavMenuKey = ref<NavGroupKey | null>(null);
+const overflowMenuOpen = ref(false);
+const avatarMenuOpen = ref(false);
+const notifBellRef = ref<InstanceType<typeof NotificationBell> | null>(null);
+
+function dismissHeaderPopovers(): void {
+  openNavMenuKey.value = null;
+  overflowMenuOpen.value = false;
+  avatarMenuOpen.value = false;
+  notifBellRef.value?.close();
+}
 
 /** Группы, уехавшие за край панели, — в порядке самой панели. */
 const hiddenGroups = computed(() => {
   const set = new Set(hiddenGroupKeys.value);
   return navGroups.value.filter((g) => set.has(g.key));
 });
+
+/** Сумма непрочитанных счётчиков по всем скрытым в «Ещё» группам. */
+const hiddenGroupsBadge = computed(() =>
+  hiddenGroups.value.reduce((sum, g) => sum + groupBadge(g), 0),
+);
 
 function measureNavOverflow(): void {
   const bar = navBarRef.value;
@@ -284,10 +340,10 @@ function toggleHelpDrawer(topic?: string | null): void {
   }
   helpOpen.value = !helpOpen.value;
 }
-function expandHelpToFullScreen(slug: string): void {
+async function expandHelpToFullScreen(slug: string): Promise<void> {
   helpOpen.value = false;
   helpTopic.value = slug;
-  selectSpecial('help');
+  if (!(await selectSpecial('help'))) return;
   if (special.value !== 'help') return;
   dropOtherSectionsHash('help');
   writeHash('topic', slug);
@@ -326,6 +382,9 @@ function toggleAiAsk(): void {
 }
 watch(aiAskOpen, (open) => {
   if (open && special.value === 'assistant') aiAskOpen.value = false;
+});
+watch([cmdOpen, helpOpen, aiAskOpen], ([cmd, help, ai]) => {
+  if (cmd || help || ai) dismissHeaderPopovers();
 });
 
 /**
@@ -377,7 +436,7 @@ useActivityPresence(() => ({ view: special.value || active.value, recordId: glob
  */
 async function openMailMessage(payload: { messageId: number; reply: boolean }): Promise<void> {
   closeGlobalCard();
-  selectSpecial('mail');
+  if (!(await selectSpecial('mail'))) return;
   await nextTick();
   try {
     await useMail().openMessageById(payload.messageId, { reply: payload.reply });
@@ -423,7 +482,16 @@ function openRecord(
     if (typeKey) switchSectionForRecord(typeKey);
     else void syncSectionToRecord(id, ticket);
   }
-  if (!fromUrl) pushRecordPath(id);
+  if (!fromUrl) {
+    pushRecordPath(id);
+  } else if (parseRecordId() !== id) {
+    // Нормализуем standalone deep-link (/?rec=123, /#rec=123) к /record/<id>,
+    // чтобы обновление страницы (F5) не теряло открытую карточку.
+    writeHash('rec', null);
+    const hash = window.location.hash;
+    window.history.replaceState({ record: id }, '', `${recordPath(id)}${hash && hash !== '#' ? hash : ''}`);
+    window.dispatchEvent(new Event('avateam:navigation'));
+  }
   // Пока запись не загрузилась, в заголовке хотя бы её номер: это уже адрес,
   // по которому вкладку можно узнать.
   setTabTitle(`#${id}`);
@@ -523,6 +591,7 @@ function closeGlobalCard(fromUrl = false): void {
    */
   writeHash('rec', null);
   if (prevScreen) {
+    suppressNextHistoryPush();
     special.value = prevScreen.special === 'finance' && !canFinance.value ? '' : prevScreen.special;
     active.value = prevScreen.active;
     view.value = prevScreen.view;
@@ -670,22 +739,27 @@ function onKnowledgeVisibilityChange(): void {
   if (document.visibilityState === 'visible') void loadKnowledgeAccess();
 }
 
-function openKnowledge(): void {
-  if (!canOpenKnowledge.value || special.value === 'knowledge') return;
-  selectSpecial('knowledge');
-  if (currentScreenKey() !== 'knowledge') return;
+async function openKnowledge(): Promise<boolean> {
+  if (!canOpenKnowledge.value || special.value === 'knowledge') return false;
+  if (!(await selectSpecial('knowledge'))) return false;
+  if (currentScreenKey() !== 'knowledge') return false;
   dropGlobalCard();
   writeHash('view', 'knowledge', { push: true });
   dropOtherSectionsHash('knowledge');
   writeHash('rec', null);
+  return true;
 }
 
-function returnToTickets(): void {
+async function returnToTickets(): Promise<void> {
   if (active.value === 'ticket') {
-    if (special.value !== '' && !allowNavigate()) return;
+    if (special.value !== '') {
+      const allowed = checkBeforeNavigate();
+      if (allowed === false) return;
+      if (allowed !== true && !(await allowed)) return;
+    }
     special.value = '';
   } else {
-    void selectType('ticket');
+    await selectType('ticket');
   }
 }
 
@@ -929,7 +1003,7 @@ async function loadViews(typeKey: string): Promise<void> {
   } catch (e) {
     if (viewsRequestFor !== typeKey) return;
     savedViews.value = [];
-    viewsError.value = e instanceof Error ? e.message : t('Не удалось загрузить фильтры');
+    viewsError.value = humanizeError(e).message;
   }
 }
 
@@ -1104,7 +1178,7 @@ async function removeSavedFilter(sv: SavedView): Promise<void> {
     }
     toast.success(t('Фильтр «{v0}» удалён', { v0: sv.name }));
   } catch (e) {
-    error.value = (e as Error).message;
+    error.value = humanizeError(e).message;
   }
 }
 
@@ -1118,7 +1192,7 @@ async function openNavKey(key: string): Promise<boolean> {
   if ((VIEW_SPECIALS as readonly string[]).includes(key)) {
     const target = key as ViewSpecial;
     if (!canAccessSpecial(target)) return false;
-    selectSpecial(target);
+    await selectSpecial(target);
     return special.value === target;
   }
   return false;
@@ -1126,23 +1200,26 @@ async function openNavKey(key: string): Promise<boolean> {
 
 /** Открыть первый реально доступный раздел (никогда не застревая на закрытом `type:task`). */
 async function openFallbackScreen(): Promise<void> {
+  suppressNextHistoryPush();
   const candidate = pickFallbackNavKey({
     accessibleTabs: accessibleTabs.value,
     navGroups: navGroups.value,
     permissionRoleKey: currentUser.value?.permissionRoleKey,
   });
   if (await openNavKey(candidate)) return;
-  selectSpecial('about');
+  suppressNextHistoryPush();
+  await selectSpecial('about');
 }
 
 /** Плавный откат при переходе на несуществующий раздел (#view=type:unknown и др.). */
 async function fallbackFromUnknownSection(): Promise<void> {
+  suppressNextHistoryPush();
   error.value = '';
   viewsError.value = '';
   toast.info(t('Раздел не найден — открыт стартовый экран'));
   const pinned = homeScreen.value ? resolveHomeScreen(homeScreen.value, VIEW_SPECIALS) : null;
   if (pinned?.kind === 'special' && canAccessSpecial(pinned.key as ViewSpecial)) {
-    selectSpecial(pinned.key as ViewSpecial);
+    await selectSpecial(pinned.key as ViewSpecial);
     if (special.value === pinned.key) return;
   } else if (pinned?.kind === 'type' && types.value.some((t) => t.key === pinned.key)) {
     await selectType(pinned.key);
@@ -1152,13 +1229,15 @@ async function fallbackFromUnknownSection(): Promise<void> {
 }
 
 // ── выбор модуля ──
-async function selectType(key: string): Promise<void> {
+async function selectType(key: string): Promise<boolean> {
   if ((typesLoaded.value || types.value.length > 0) && !types.value.some((t) => t.key === key)) {
     await fallbackFromUnknownSection();
-    return;
+    return false;
   }
   if (!sectionChangeForRecord && (special.value !== '' || active.value !== key)) {
-    if (!allowNavigate()) return;
+    const allowed = checkBeforeNavigate();
+    if (allowed === false) return false;
+    if (allowed !== true && !(await allowed)) return false;
   }
   active.value = key;
   special.value = '';
@@ -1166,16 +1245,21 @@ async function selectType(key: string): Promise<void> {
   filterExplicitlySelected.value = false;
   activeFilterId.value = defaultFilterForType(key); // пресет раздела по умолчанию с учётом роли
   queueCounts.value = null;
+  if (error.value) {
+    if (!typesLoaded.value) void retryBootstrap();
+    else error.value = '';
+  }
   await loadViews(key);
+  return true;
 }
 // Только заголовок черновика в памяти. Заполнять и подтверждать задачу
 // пользователь будет в обычной форме списка задач.
 const taskDraftTitle = ref('');
 const canOpenTasks = computed(() => types.value.some(t => t.key === 'task'));
-function prepareTask(title: string) {
+async function prepareTask(title: string): Promise<void> {
   if (!canOpenTasks.value) return;
   taskDraftTitle.value = title;
-  void selectType('task');
+  if (!(await selectType('task'))) return;
   view.value = 'list';
 }
 watch([active, special, view], () => {
@@ -1191,7 +1275,7 @@ watch([active, special, view], () => {
  * пересчёта и показываем список, где цифра плитки и есть содержимое.
  */
 async function onDashboardNavigate(p: { type: string; filter?: string }): Promise<void> {
-  await selectType(p.type);
+  if (!(await selectType(p.type))) return;
   await nextTick();
   if (p.filter && systemFilters.value.some((f) => f.id === p.filter)) {
     filterExplicitlySelected.value = true;
@@ -1199,10 +1283,14 @@ async function onDashboardNavigate(p: { type: string; filter?: string }): Promis
     if (p.type === 'task') view.value = 'list';
   }
 }
-function selectSpecial(v: ViewSpecial): void {
+async function selectSpecial(v: ViewSpecial): Promise<boolean> {
   if (v === 'knowledge') {
-    if (!isStaffSession.value) return;
-    if (!sectionChangeForRecord && special.value !== v && !allowNavigate()) return;
+    if (!isStaffSession.value) return false;
+    if (!sectionChangeForRecord && special.value !== v) {
+      const allowed = checkBeforeNavigate();
+      if (allowed === false) return false;
+      if (allowed !== true && !(await allowed)) return false;
+    }
     const isKnowledgeHash = readHash('view') === 'knowledge';
     const raw = isKnowledgeHash ? readHash('article') : null;
     const id = raw && /^\d+$/.test(raw) ? Number(raw) : null;
@@ -1211,7 +1299,11 @@ function selectSpecial(v: ViewSpecial): void {
     knowledgeSpace.value = rawSpace === 'wiki' || rawSpace === 'helpdesk' ? rawSpace : null;
     if (!sectionChangeForRecord) dropGlobalCard();
     special.value = v;
-    return;
+    if (error.value) {
+      if (!typesLoaded.value) void retryBootstrap();
+      else error.value = '';
+    }
+    return true;
   }
   /*
    * «Админ» — только владельцу и администратору.
@@ -1220,15 +1312,24 @@ function selectSpecial(v: ViewSpecial): void {
    * заголовок «Администрирование платформы», вкладки, пустые списки и ошибки
    * доступа вместо данных. Сервер данные не отдаёт, а вид обещал обратное.
    */
-  if ((v === 'admin' || v === 'ui-kit') && !canConfigure.value) return;
+  if ((v === 'admin' || v === 'ui-kit') && !canConfigure.value) return false;
   // «Корзина» — не раздел из настроек видимости, а личный инструмент рядом со
   // сменой пароля: списком разделов её не закрывают, иначе пункт в меню есть,
   // а экран по нему не открывается.
   // «О программе» — тоже не раздел: версии и их состав нужны каждому.
-  if (v !== 'trash' && v !== 'about' && v !== 'help' && v !== 'ui-kit' && !sectionOpen(v)) return;
-  if (!sectionChangeForRecord && special.value !== v && !allowNavigate()) return;
+  if (v !== 'trash' && v !== 'about' && v !== 'help' && v !== 'ui-kit' && !sectionOpen(v)) return false;
+  if (!sectionChangeForRecord && special.value !== v) {
+    const allowed = checkBeforeNavigate();
+    if (allowed === false) return false;
+    if (allowed !== true && !(await allowed)) return false;
+  }
   if (!sectionChangeForRecord) dropGlobalCard();
   special.value = v;
+  if (error.value) {
+    if (!typesLoaded.value) void retryBootstrap();
+    else error.value = '';
+  }
+  return true;
 }
 
 // ── восстановление открытого раздела после обновления страницы ──
@@ -1244,9 +1345,38 @@ const HOME_KEY = 'avateam.home';
 // Ширина карточки-панели в «Разработке»: тянется за левый край и помнится.
 const CARD_WIDTH_KEY = 'avateam.dev.card-width';
 const CARD_WIDTH_MIN = 480;
+const CARD_WIDTH_DEFAULT = 800;
 const cardWidth = ref<number>(
-  (() => { const n = Number(localStorage.getItem(CARD_WIDTH_KEY)); return Number.isFinite(n) && n >= CARD_WIDTH_MIN ? n : 800; })()
+  (() => { const n = Number(localStorage.getItem(CARD_WIDTH_KEY)); return Number.isFinite(n) && n >= CARD_WIDTH_MIN ? n : CARD_WIDTH_DEFAULT; })()
 );
+function currentCardWidthMax(): number {
+  return typeof window !== 'undefined' ? Math.max(CARD_WIDTH_MIN, Math.round(window.innerWidth * 0.95)) : 1200;
+}
+function onCardResizeKey(e: KeyboardEvent): void {
+  const step = e.shiftKey ? 48 : 16;
+  const max = currentCardWidthMax();
+  if (e.key === 'ArrowLeft') {
+    cardWidth.value = Math.min(max, cardWidth.value + step);
+  } else if (e.key === 'ArrowRight') {
+    cardWidth.value = Math.max(CARD_WIDTH_MIN, cardWidth.value - step);
+  } else if (e.key === 'Home') {
+    cardWidth.value = CARD_WIDTH_DEFAULT;
+  } else if (e.key === 'End') {
+    cardWidth.value = max;
+  } else {
+    return;
+  }
+  e.preventDefault();
+  try {
+    localStorage.setItem(CARD_WIDTH_KEY, String(cardWidth.value));
+  } catch { /* ignore */ }
+}
+function resetCardWidth(): void {
+  cardWidth.value = CARD_WIDTH_DEFAULT;
+  try {
+    localStorage.setItem(CARD_WIDTH_KEY, String(cardWidth.value));
+  } catch { /* ignore */ }
+}
 
 /** Ключ текущего раздела для закрепа/порядка. */
 function currentScreenKey(): string {
@@ -1264,7 +1394,7 @@ interface NavTab {
   /** Основа типа записи — по ней встаёт в группу тип, которого нет в NAV_GROUPS. */
   base?: string;
   isActive: () => boolean;
-  open: () => void;
+  open: () => void | Promise<boolean | void>;
   hidden?: () => boolean;
   /** Число на кнопке раздела: непрочитанные письма. 0 — не рисуем. */
   badge?: () => number;
@@ -1281,7 +1411,7 @@ const accessibleTabs = computed<NavTab[]>(() => {
     ...types.value.map((t): NavTab => ({
       key: `type:${t.key}`, label: t.name, icon: typeIcon(t), base: t.base,
       isActive: () => !special.value && active.value === t.key,
-      open: () => { void selectType(t.key); },
+      open: () => selectType(t.key),
     })),
     { key: 'knowledge', label: t('База знаний'), icon: glassIconForKey('knowledge'), isActive: () => special.value === 'knowledge', open: openKnowledge, hidden: () => !canOpenKnowledge.value },
     { key: 'channels', label: t('Каналы'), icon: glassIconForKey('channels'), isActive: () => special.value === 'channels', open: () => selectSpecial('channels'), hidden: () => !sectionOpen('channels') },
@@ -1469,6 +1599,36 @@ function openAdminScreen(screen: 'bugs' | 'requests' | 'users'): void {
   adminTab.value = screen;
   selectSpecial('admin');
 }
+
+/** Маршрутизация кликов по уведомлениям без записи (A1-04). */
+function onNotificationScreen(screen: NotificationScreen): void {
+  if (screen === 'bugs' || screen === 'bug-mine') {
+    if (canConfigure.value && sectionOpen('admin')) {
+      openAdminScreen('bugs');
+      return;
+    }
+    // Неадмин кликнул по bug_fixed/bug_comment: открываем диалог багрепортов сразу на «Мои репорты».
+    bugScreenshot.value = null;
+    bugDiagnostics.value = collectDiagnostics(special.value || active.value);
+    bugDialogInitialTab.value = 'mine';
+    bugDialogOpen.value = true;
+    return;
+  }
+  if (screen === 'requests') {
+    if (canConfigure.value && sectionOpen('admin')) openAdminScreen('requests');
+    return;
+  }
+  if (screen === 'mail') {
+    if (sectionOpen('mail')) selectSpecial('mail');
+    return;
+  }
+  if (screen === 'my-mcp') {
+    if (sectionOpen('settings')) {
+      writeHash('s', 'my-mcp');
+      selectSpecial('settings');
+    }
+  }
+}
 watch(globalDetailOpen, (v) => { if (!v) devFullCard.value = false; });
 // Другая задача — снова обычная карточка. Признак жил до закрытия панели, и
 // человек, однажды нажавший «Полная карточка», дальше открывал в полном виде
@@ -1520,6 +1680,7 @@ function startCardResize(e: PointerEvent): void {
  * затем диалог с превью и описанием. Отправка и диагностика — в BugReportDialog.
  */
 const bugDialogOpen = ref(false);
+const bugDialogInitialTab = ref<'new' | 'mine' | 'external'>('new');
 const bugScreenshot = ref<string | null>(null);
 const bugDiagnostics = ref<BugDiagnostics>(collectDiagnostics(''));
 const bugCapturing = ref(false);
@@ -1528,6 +1689,7 @@ async function openBugReport(opts: { extra?: Record<string, unknown>; beforeOpen
   if (bugCapturing.value) return;
   bugCapturing.value = true;
   try {
+    bugDialogInitialTab.value = 'new';
     bugDiagnostics.value = { ...collectDiagnostics(special.value || active.value), ...opts.extra };
     const shot = await captureScreenshot();
     bugScreenshot.value = shot.dataUrl;
@@ -1598,27 +1760,27 @@ function setHomeScreen(): void {
 }
 
 /** Логотип ведёт «домой»: в закреплённый стартовый раздел, без закрепа — в «Задачи» или первый доступный раздел. */
-function goHome(): void {
+async function goHome(): Promise<void> {
   const home = resolveHomeScreen(homeScreen.value, VIEW_SPECIALS);
   const canOpenPinnedSpecial =
     home.kind === 'special' && canAccessSpecial(home.key as ViewSpecial);
   if (canOpenPinnedSpecial) {
     const before = currentScreenKey();
-    selectSpecial(home.key as ViewSpecial);
-    if (before !== home.key && currentScreenKey() === before) return;
+    const ok = await selectSpecial(home.key as ViewSpecial);
+    if (!ok || (before !== home.key && currentScreenKey() === before)) return;
     dropGlobalCard();
     return;
   }
   const targetKey = home.kind === 'type' ? home.key : 'task';
   if (!typesLoaded.value || types.value.some((t) => t.key === targetKey)) {
     const before = currentScreenKey();
-    void selectType(targetKey);
-    if (before !== `type:${targetKey}` && currentScreenKey() === before) return;
+    const ok = await selectType(targetKey);
+    if (!ok || (before !== `type:${targetKey}` && currentScreenKey() === before)) return;
     dropGlobalCard();
     return;
   }
   dropGlobalCard();
-  void openFallbackScreen();
+  await openFallbackScreen();
 }
 
 const financeCheckDone = ref(currentUser.value?.canFinance !== undefined);
@@ -1632,6 +1794,7 @@ function canAccessSpecial(v: ViewSpecial): boolean {
 }
 
 function denySectionAccess(target: ViewSpecial): void {
+  suppressNextHistoryPush();
   toast.warning(t('У вас нет доступа к этому разделу'), { id: 'section-access-denied' });
   dropSectionHash(target);
   writeHash('tab', null);
@@ -1667,11 +1830,15 @@ function checkPendingDeniedFinanceHash(): void {
 // После входа восстанавливаем только по-прежнему актуальную ссылку или закреп.
 watch(canFinance, (allowed) => {
   if (!allowed) {
-    if (special.value === 'finance') special.value = '';
+    if (special.value === 'finance') {
+      suppressNextHistoryPush();
+      special.value = '';
+    }
     return;
   }
   if ((readHash('view') || localStorage.getItem(HOME_KEY)) === 'finance'
     && urlDeepLinkRecordId() == null && !globalDetailOpen.value && !openingRecord.value) {
+    suppressNextHistoryPush();
     selectSpecial('finance');
   }
 });
@@ -1684,6 +1851,7 @@ watch(() => currentUser.value?.canFinance, (val) => {
 });
 
 function applyViewHash(): void {
+  suppressNextHistoryPush();
   // Без hash (первый вход, новая вкладка) открываем раздел, выбранный
   // стартовым, — а не всегда «Задачи».
   const fromHash = readHash('view');
@@ -1748,20 +1916,30 @@ function openRecordFromHash(): void {
 // Срез задач у «Разработки» свой (по умолчанию все задачи доски).
 watch(special, (value) => setTaskScopeArea(value === 'dev' ? 'dev' : 'default'), { immediate: true, flush: 'sync' });
 
+// Флаг подавления pushState для восстановления URL, редиректов и откатов.
+let suppressHistoryPush = false;
+let justPushedHomeForSection = false;
+
+function suppressNextHistoryPush(): void {
+  suppressHistoryPush = true;
+  void nextTick(() => { suppressHistoryPush = false; });
+}
+
 watch([special, active], ([nowSpecial, nowActive], [wasSpecial, wasActive]) => {
   const sectionChanged = nowSpecial !== wasSpecial || nowActive !== wasActive;
-  // Ключи покинутого раздела уходят из адреса (доска «Разработки», день
-  // календаря…): иначе «&board=5» ехал в адрес сделок (жучок №152). Кроме
-  // смены раздела самой карточкой: из письма открыли контакт — ветка письма
-  // должна дождаться возврата из карточки.
-  if (!sectionChangeForRecord && wasSpecial && wasSpecial !== nowSpecial) dropSectionHash(wasSpecial);
+  const targetView = nowSpecial ? nowSpecial : `type:${nowActive}`;
   if (!sectionChangeForRecord && wasSpecial === 'help' && nowSpecial !== 'help') helpTopic.value = null;
-  // Сбрасываем tab= при смене раздела, чтобы вкладки контактов/карточек не утекали в обращения и др.
-  if (!sectionChangeForRecord && sectionChanged) writeHash('tab', null);
   if (!sectionChangeForRecord && nowSpecial !== 'channels') channelWindow.value = undefined;
-  // Пишем только свой ключ: рядом в том же hash список хранит открытую запись,
-  // и затирать её при смене раздела нельзя.
-  writeHash('view', nowSpecial ? nowSpecial : `type:${nowActive}`);
+  const shouldPush = sectionChanged && !sectionChangeForRecord && !suppressHistoryPush && !justPushedHomeForSection;
+  if (sectionChanged) justPushedHomeForSection = false;
+  // Записываем view, очистку ключей покинутого раздела и tab одним шагом истории:
+  // при пользовательском переходе пушим историю, чтобы «Назад/Вперёд» браузера
+  // возвращали на прежний экран целиком (A1-01).
+  transitionViewHash(targetView, {
+    dropSection: !sectionChangeForRecord && wasSpecial && wasSpecial !== nowSpecial ? wasSpecial : null,
+    dropTab: !sectionChangeForRecord && sectionChanged,
+    push: shouldPush,
+  });
 });
 
 /**
@@ -1777,6 +1955,10 @@ function dropGlobalCard(): void {
   prevScreen = null;
   writeHash('tab', null);
   syncSectionTitle();
+  if (window.location.pathname !== homePath()) {
+    justPushedHomeForSection = true;
+    void nextTick(() => { justPushedHomeForSection = false; });
+  }
   pushHomePath();
 }
 
@@ -1798,15 +1980,17 @@ watch([special, active], ([nowSpecial, nowActive], [wasSpecial, wasActive]) => {
  * Клик по разделу в шапке — всегда уход из карточки, даже в раздел самой
  * записи: из карточки задачи «Задача» ведёт к списку задач, а не никуда.
  */
-function openNavTab(t: NavTab): void {
+async function openNavTab(t: NavTab): Promise<void> {
   const before = currentScreenKey();
-  t.open();
-  if (before !== t.key && currentScreenKey() === before) return;
+  const hadRecordPath = globalDetailOpen.value && window.location.pathname !== homePath();
+  const res = await t.open();
+  if (res === false || (before !== t.key && currentScreenKey() === before)) return;
+  if (currentScreenKey() !== t.key) return;
   dropGlobalCard();
-  writeHash('tab', null);
+  justPushedHomeForSection = false;
   // Шапкой идут «с чистого листа»: ключи остальных разделов (в том числе
   // сохранённые на время карточки) из адреса уходят (жучок №152).
-  prepareHeaderNavigation(t.key);
+  prepareHeaderNavigation(t.key, { replace: hadRecordPath });
 }
 
 /*
@@ -1839,13 +2023,13 @@ watch(special, (v) => {
   if (v !== 'assistant') assistantChatId.value = null;
   else aiAskOpen.value = false;
 });
-function openAssistantFull(chatId: number | null): void {
+async function openAssistantFull(chatId: number | null): Promise<void> {
   aiAskOpen.value = false;
+  if (!(await selectSpecial('assistant'))) return;
   assistantChatId.value = chatId;
   assistantOpenSeq.value += 1;
   dropGlobalCard();
   dropOtherSectionsHash('assistant');
-  selectSpecial('assistant');
 }
 
 /** Нажатие на группу — в её последний открытый раздел, без похода в список. */
@@ -1954,9 +2138,13 @@ const isListSurface = computed(
  * приходит разом, а повторный запрос фильтров нужен только если раздел
  * оказался другим.
  */
+const loadingTypes = ref(false);
+const loadTypesGuard = createLatestGuard();
+
 async function loadTypes(): Promise<void> {
+  const ticket = loadTypesGuard.begin();
+  loadingTypes.value = true;
   try {
-    error.value = '';
     /*
      * Фильтры из стартового ответа — только если раздел за это время не сменился.
      *
@@ -1969,6 +2157,8 @@ async function loadTypes(): Promise<void> {
     const requested = active.value;
     viewsRequestFor = requested;
     const boot = await api.bootstrap(requested);
+    if (!loadTypesGuard.isCurrent(ticket)) return;
+    error.value = '';
     types.value = boot.objectTypes;
     teams.value = boot.teams;
     typesLoaded.value = true;
@@ -1989,6 +2179,7 @@ async function loadTypes(): Promise<void> {
           await openFallbackScreen();
         }
       } else if (types.value[0]) {
+        suppressNextHistoryPush();
         active.value = types.value[0].key;
       }
     } else if (viewsRequestFor === requested && active.value === requested) {
@@ -1996,7 +2187,37 @@ async function loadTypes(): Promise<void> {
       viewsError.value = '';
     }
   } catch (e) {
-    error.value = (e as Error).message;
+    if (!loadTypesGuard.isCurrent(ticket)) return;
+    if (!currentUser.value) {
+      error.value = '';
+      return;
+    }
+    error.value = humanizeError(e).message;
+  } finally {
+    if (loadTypesGuard.isCurrent(ticket)) loadingTypes.value = false;
+  }
+}
+
+async function retryBootstrap(): Promise<void> {
+  if (loadingTypes.value || !currentUser.value) return;
+  await loadTypes();
+  if (!error.value && currentUser.value) {
+    void refreshMe().finally(() => {
+      financeCheckDone.value = true;
+      checkPendingDeniedFinanceHash();
+      if (currentUser.value && special.value && !canAccessSpecial(special.value)) {
+        void openFallbackScreen();
+      }
+    });
+    if (projects.value.length === 0) void loadProjects();
+    if (isStaffSession.value && !knowledgeAccess.value) void loadKnowledgeAccess();
+    if (sectionOpen('mail')) startMailUnread();
+  }
+}
+
+function onNetworkOnline(): void {
+  if (error.value && !typesLoaded.value && currentUser.value) {
+    void retryBootstrap();
   }
 }
 
@@ -2005,12 +2226,17 @@ async function onLogout(): Promise<void> {
   helpOpen.value = false;
   helpTopic.value = null;
   helpDrawerMounted.value = false;
+  loadTypesGuard.invalidate();
+  loadingTypes.value = false;
+  error.value = '';
+  clearRecent();
   await logout();
   types.value = [];
   typesLoaded.value = false;
   teams.value = [];
   teamFilter.value = null;
   savedViews.value = [];
+  suppressNextHistoryPush();
   special.value = '';
   active.value = 'task';
   filterExplicitlySelected.value = false;
@@ -2018,6 +2244,7 @@ async function onLogout(): Promise<void> {
 
 watch(currentUser, (u, prev) => {
   if (u && !prev) {
+    error.value = '';
     if (u.permissionRoleId === undefined) void refreshMe();
     void loadTypes();
   }
@@ -2081,7 +2308,16 @@ function onHashChange(): void {
   }
   const hashRec = urlDeepLinkRecordId();
   const curRec = globalDetailOpen.value ? globalDetailId.value : null;
-  if ((hashView && hashView !== currentScreenKey()) || hashRec !== curRec) {
+  let kbChanged = false;
+  if (hashView === 'knowledge') {
+    const rawSpace = readHash('space');
+    const nextSpace: KbSpace | null = rawSpace === 'wiki' || rawSpace === 'helpdesk' ? rawSpace : null;
+    const rawArticle = readHash('article');
+    const parsedArticle = rawArticle && /^\d+$/.test(rawArticle) ? Number(rawArticle) : null;
+    const nextArticle = parsedArticle != null && Number.isSafeInteger(parsedArticle) && parsedArticle > 0 ? parsedArticle : null;
+    kbChanged = nextSpace !== knowledgeSpace.value || nextArticle !== knowledgeArticleId.value;
+  }
+  if ((hashView && hashView !== currentScreenKey()) || hashRec !== curRec || kbChanged) {
     syncCardFromUrl();
   }
 }
@@ -2132,6 +2368,7 @@ onMounted(() => {
   window.addEventListener('avateam:navigation', onNavigationEvent);
   window.addEventListener(LOCALE_CHANGED_EVENT, onLocaleChanged);
   window.addEventListener('resize', measureNavOverflow);
+  window.addEventListener('online', onNetworkOnline);
   document.addEventListener('visibilitychange', onKnowledgeVisibilityChange);
   void nextTick(measureNavOverflow);
   handleCalendarRedirect();
@@ -2153,7 +2390,10 @@ watch([() => currentUser.value?.id, isStaffSession], ([, staff]) => {
   knowledgeAccess.value = null;
   knowledgeAccessError.value = '';
   if (staff) void loadKnowledgeAccess();
-  else if (currentUser.value && special.value === 'knowledge') special.value = '';
+  else if (currentUser.value && special.value === 'knowledge') {
+    suppressNextHistoryPush();
+    special.value = '';
+  }
 }, { immediate: true });
 watch(onTicketScreen, (open) => { if (open) void loadKnowledgeAccess(); });
 
@@ -2222,6 +2462,7 @@ onUnmounted(() => {
   window.removeEventListener('avateam:navigation', onNavigationEvent);
   window.removeEventListener(LOCALE_CHANGED_EVENT, onLocaleChanged);
   window.removeEventListener('resize', measureNavOverflow);
+  window.removeEventListener('online', onNetworkOnline);
   stopMailUnread();
 });
 
@@ -2240,6 +2481,10 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
   <LoginView v-if="!currentUser" />
 
   <div v-else class="app-shell flex flex-col overflow-hidden bg-background" :class="mobileRail || special === 'settings' ? 'h-dvh' : 'h-screen'">
+    <a
+      href="#main-content"
+      class="sr-only focus:not-sr-only focus:fixed focus:left-2 focus:top-2 focus:z-[var(--z-toast,100)] focus:rounded-lg focus:border focus:border-border focus:bg-surface-card focus:px-3 focus:py-2 focus:text-sm focus:font-medium focus:text-foreground focus:shadow-modal focus:outline-none focus-visible:focus-ring"
+    >{{ t('Перейти к основному содержимому') }}</a>
     <!-- Тонкая оптическая линия V5-B по верхней кромке окна — связывает вход и рабочую систему -->
     <div class="app-brand-edge h-[2px] w-full shrink-0" aria-hidden="true" />
     <!-- ВЕРХНЯЯ ПАНЕЛЬ МОДУЛЕЙ (горизонтальная навигация, как в Planfix/TeamWox) -->
@@ -2248,7 +2493,7 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
         type="button"
         variant="ghost"
         size="sm"
-        class="h-auto shrink-0 gap-2 rounded-md border-0 p-0 pr-0.5 text-sm font-extrabold tracking-tight text-foreground hover:bg-transparent active:bg-transparent sm:pr-1.5 sm:text-base max-[420px]:[&_.ds-logo-wordmark]:hidden"
+        class="h-8 min-h-8 min-w-8 shrink-0 gap-2 rounded-md border-0 p-0 pr-0.5 text-sm font-extrabold tracking-tight text-foreground hover:bg-transparent active:bg-transparent sm:pr-1.5 sm:text-base [&_svg.ds-logo]:size-6 max-[420px]:[&_.ds-logo-wordmark]:hidden"
         :title="t('На стартовый раздел')"
         :aria-label="t('Team ERP — на стартовый раздел')"
         @click="goHome"
@@ -2261,8 +2506,7 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
       <nav
         ref="navBarRef"
         :aria-label="t('Разделы')"
-        class="flex min-w-0 flex-1 items-center gap-0.5 overflow-x-auto py-1 -my-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-        @scroll="measureNavOverflow"
+        class="flex min-w-0 flex-1 items-center gap-0.5 overflow-hidden py-1 -my-1"
       >
         <div
           v-for="g in navGroups"
@@ -2300,7 +2544,12 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
               :title="t('Непрочитанных писем: {v0}', { v0: groupBadge(g) })"
             >{{ groupBadge(g) > 99 ? '99+' : groupBadge(g) }}</span>
           </Button>
-          <DropdownMenu v-if="g.items.length > 1" :modal="false">
+          <DropdownMenu
+            v-if="g.items.length > 1"
+            :open="openNavMenuKey === g.key"
+            :modal="false"
+            @update:open="(v) => { openNavMenuKey = v ? g.key : (openNavMenuKey === g.key ? null : openNavMenuKey); }"
+          >
             <DropdownMenuTrigger as-child>
               <Button
                 type="button"
@@ -2342,7 +2591,7 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
 
       <!-- Группы, не поместившиеся в строку (узкое окно). Без этой кнопки они
            выглядели бы отсутствующими: полосы прокрутки не видно. -->
-      <DropdownMenu v-if="hiddenGroups.length" :modal="false">
+      <DropdownMenu v-if="hiddenGroups.length" v-model:open="overflowMenuOpen" :modal="false">
         <DropdownMenuTrigger as-child>
           <Button
             type="button"
@@ -2350,9 +2599,14 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
             size="sm"
             :selected="Boolean(activeOverflowTab)"
             class="ml-0.5 shrink-0 gap-1 px-2 text-xs sm:ml-1"
-            :aria-label="t('Ещё разделы ({v0})', { v0: hiddenGroups.length }) + (activeOverflowTab ? t(', открыт раздел «{v0}»', { v0: activeOverflowTab.label }) : '')"
+            :aria-label="t('Ещё разделы ({v0})', { v0: hiddenGroups.length }) + (hiddenGroupsBadge > 0 ? t(', непрочитанных: {v0}', { v0: hiddenGroupsBadge }) : '') + (activeOverflowTab ? t(', открыт раздел «{v0}»', { v0: activeOverflowTab.label }) : '')"
             :title="t('Ещё разделы: {v0}', { v0: hiddenGroups.map((g) => groupLabel(g)).join(', ') })"
-          > {{ t('Ещё') }} {{ hiddenGroups.length }}
+          >
+            {{ t('Ещё') }} {{ hiddenGroups.length }}
+            <span
+              v-if="hiddenGroupsBadge > 0"
+              class="inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-xs font-semibold leading-none tabular-nums text-destructive-foreground"
+            >{{ hiddenGroupsBadge > 99 ? '99+' : hiddenGroupsBadge }}</span>
             <ChevronDown class="size-3.5" />
           </Button>
         </DropdownMenuTrigger>
@@ -2367,8 +2621,13 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
               :class="t.isActive() ? 'bg-[var(--v5b-selected-bg)] text-text-accent' : ''"
               @select="openNavTab(t)"
             >
-              <GlassIcon :name="t.icon" :size="18" /> {{ t.label }}
-              <Check v-if="t.isActive()" class="ml-auto size-4" aria-hidden="true" />
+              <GlassIcon :name="t.icon" :size="18" />
+              <span class="flex-1 truncate">{{ t.label }}</span>
+              <span
+                v-if="(t.badge?.() ?? 0) > 0"
+                class="inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-destructive px-1.5 text-xs font-semibold leading-none tabular-nums text-destructive-foreground"
+              >{{ (t.badge?.() ?? 0) > 99 ? '99+' : t.badge?.() }}</span>
+              <Check v-if="t.isActive()" class="size-4 shrink-0" aria-hidden="true" />
             </DropdownMenuItem>
           </template>
         </DropdownMenuContent>
@@ -2466,9 +2725,11 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
              (22.11.2026): три кнопки по 40 px отнимали место у разделов, а
              пользуются ими редко. Недавние показывает и поиск (⌘K). -->
         <NotificationBell
+          ref="notifBellRef"
+          :can-chronicle="sectionOpen('chronicle')"
           @open="openRecordById"
           @open-all="selectSpecial('chronicle')"
-          @open-screen="openAdminScreen"
+          @open-screen="onNotificationScreen"
         />
 
         <Button
@@ -2476,33 +2737,70 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
           type="button"
           variant="ghost"
           size="icon-sm"
-          class="hidden shrink-0 rounded-full text-lg sm:inline-flex"
+          class="hidden shrink-0 rounded-full sm:inline-flex"
           :style="{ backgroundColor: decorations.theme.color + '20' }"
-          :title="decorations.theme.title + t(' · Настроить для себя')"
+          :title="t(decorations.theme.title) + t(' · Настроить для себя')"
           :aria-label="t('Праздничное оформление')"
           @click="holidayDialogOpen = true"
-        >{{ decorations.theme.icon }}</Button>
+        >
+          <GlassIcon name="sparkles" :size="20" />
+        </Button>
 
         <!-- пользователь.
              Не модальное (GitLab #144): модальное меню закрывало от мыши и от
              дерева доступности всю страницу — «Настройки доски» под открытым
              меню не нажималась, первый клик только закрывал меню. Теперь клик
              мимо меню закрывает его и сразу срабатывает там, куда нажали. -->
-        <DropdownMenu :modal="false">
-          <DropdownMenuTrigger :aria-label="t('Меню пользователя')" :title="t('Меню пользователя')" class="relative shrink-0 rounded-full outline-none focus-visible:focus-ring">
-            <UserAvatar :user-id="currentUser.id" :name="currentUser.name" :avatar-url="currentUser.avatarUrl" :avatar-version="currentUser.avatarVersion" class="size-8 cursor-pointer" />
-            <!-- Есть непросмотренное в «Что нового» (одни исправления окно само не открывают). -->
-            <span
-              v-if="whatsNew.hasUnseen.value"
-              class="absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-background bg-primary"
-              :title="t('Есть что нового')"
-            ><span class="sr-only">{{ t('Есть что нового') }}</span></span>
+        <DropdownMenu v-model:open="avatarMenuOpen" :modal="false">
+          <DropdownMenuTrigger as-child :aria-label="t('Меню пользователя')">
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-sm"
+              :aria-label="t('Меню пользователя')"
+              :title="t('Меню пользователя')"
+              class="relative ml-1 shrink-0 rounded-full p-0 hover:bg-transparent active:bg-transparent"
+            >
+              <UserAvatar :user-id="currentUser.id" :name="currentUser.name" :avatar-url="currentUser.avatarUrl" :avatar-version="currentUser.avatarVersion" class="size-8 cursor-pointer" />
+              <!-- Есть непросмотренное в «Что нового» (одни исправления окно само не открывают). -->
+              <span
+                v-if="whatsNew.hasUnseen.value"
+                class="pointer-events-none absolute -right-0.5 -top-0.5 size-2.5 rounded-full border-2 border-background bg-primary"
+                :title="t('Есть что нового')"
+              ><span class="sr-only">{{ t('Есть что нового') }}</span></span>
+            </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" class="w-64" @close-auto-focus="onAvatarMenuCloseAutoFocus">
             <DropdownMenuLabel>
               <div class="truncate font-medium text-foreground">{{ currentUser.name }}</div>
               <div class="truncate text-xs font-normal text-muted-foreground">{{ currentUser.role }}</div>
             </DropdownMenuLabel>
+            <template v-if="showWorkspace">
+              <DropdownMenuSeparator class="md:hidden" />
+              <DropdownMenuLabel class="text-xs font-medium text-muted-foreground md:hidden">
+                {{ teamFilterDisabled ? t('Команда (не применяется здесь)') : t('Команда') }}
+              </DropdownMenuLabel>
+              <DropdownMenuItem
+                :disabled="teamFilterDisabled"
+                :class="cn('md:hidden', teamFilter == null ? 'bg-[var(--v5b-selected-bg)] text-text-accent' : '')"
+                @select="setTeamFilter('all')"
+              >
+                <GlassIcon name="users" :size="18" />
+                <span class="flex-1 truncate">{{ t('Все команды') }}</span>
+                <Check v-if="teamFilter == null" class="size-4 shrink-0" aria-hidden="true" />
+              </DropdownMenuItem>
+              <DropdownMenuItem
+                v-for="t in teams"
+                :key="`mobile-team-${t.id}`"
+                :disabled="teamFilterDisabled"
+                :class="cn('md:hidden', teamFilter === t.id ? 'bg-[var(--v5b-selected-bg)] text-text-accent' : '')"
+                @select="setTeamFilter(String(t.id))"
+              >
+                <GlassIcon name="users" :size="18" />
+                <span class="flex-1 truncate">{{ t.name }}</span>
+                <Check v-if="teamFilter === t.id" class="size-4 shrink-0" aria-hidden="true" />
+              </DropdownMenuItem>
+            </template>
             <DropdownMenuSeparator />
             <DropdownMenuItem @select="profileOpen = true">
               <GlassIcon name="users" :size="18" /> <span class="flex-1">{{ t('Мой профиль') }}</span>
@@ -2598,7 +2896,7 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
       </div>
 
       <TaskFilterPanel v-else-if="showLeftRail" v-model:open="mobileFiltersOpen" :mobile="mobileRail" :title="filterTitle" :task-scope="mobileTasks">
-      <aside class="flex shrink-0 flex-col transition-[width] duration-150" :class="mobileRail ? '' : 'overflow-y-auto border-r border-border bg-sidebar'" :style="mobileRail ? undefined : { width: overviewCompactRail ? '52px' : `${railWidth}px` }">
+      <aside :aria-label="filterTitle" class="flex shrink-0 flex-col transition-[width] duration-150" :class="mobileRail ? '' : 'overflow-y-auto border-r border-border bg-sidebar'" :style="mobileRail ? undefined : { width: overviewCompactRail ? '52px' : `${railWidth}px` }">
         <div v-if="!mobileRail && special !== 'overview'" class="flex items-center justify-end px-2 pt-2">
           <Button
             type="button"
@@ -2618,7 +2916,7 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
            счётчиками) фильтры не показываем: на экране оказывались два
            «Сегодня» и два «Все» с разными числами, и понять, какое из них
            отвечает на вопрос «сколько у меня на сегодня», было нельзя. -->
-      <nav v-if="!special" class="flex-1 space-y-0.5 overflow-y-auto px-2.5 py-1">
+      <nav v-if="!special" :aria-label="filterTitle" class="flex-1 space-y-0.5 overflow-y-auto px-2.5 py-1">
         <div class="px-2 pb-1.5 pt-2 text-[12px] font-medium text-muted-foreground">{{ t('Фильтры') }}</div>
         <Button
           v-for="f in systemFilters" :key="f.id"
@@ -2704,7 +3002,7 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
       </div>
       <!-- Панель управления дашбордом «Обзор» -->
       <div v-else-if="special === 'overview'" class="min-h-0 flex-1 overflow-y-auto" :class="overviewCompactRail ? 'px-1 py-2' : 'px-2.5 py-2'">
-        <OverviewNav />
+        <OverviewNav :compact="mobileRail ? false : null" />
       </div>
       </aside>
       </TaskFilterPanel>
@@ -2715,6 +3013,8 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
         role="separator"
         aria-orientation="vertical"
         :aria-label="t('Ширина панели')"
+        :aria-valuemin="RAIL_WIDTH_SPEC.min"
+        :aria-valuemax="RAIL_WIDTH_SPEC.max"
         :aria-valuenow="railWidth"
         tabindex="0"
         :title="t('Потяните, чтобы изменить ширину; двойной щелчок — как было')"
@@ -2757,7 +3057,12 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
 
       <!-- Открытая по ссылке запись занимает всю рабочую область: перекрывать
            ею чужой список неправильно — это отдельный экран, а не окно. -->
-      <main v-if="showGlobalDetailPanel" class="min-h-0 flex-1 overflow-hidden bg-card">
+      <main
+        v-if="showGlobalDetailPanel"
+        :id="showGlobalDetailPanel ? 'main-content' : undefined"
+        tabindex="-1"
+        class="min-h-0 flex-1 overflow-hidden bg-card outline-none"
+      >
         <RecordDetailPanel
           :record-id="globalDetailId!"
           @close="closeGlobalCard()"
@@ -2770,11 +3075,32 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
       <main
         v-if="!showGlobalDetailPanel || preserveUnderGlobalCard"
         v-show="!showGlobalDetailPanel"
-        :class="mainAreaClass"
+        :id="!showGlobalDetailPanel ? 'main-content' : undefined"
+        tabindex="-1"
+        :class="cn(mainAreaClass, 'outline-none')"
         @pointerdown="onMainPointerDown"
       >
         <EditionBanner @open-license="writeHash('s', 'edition'); selectSpecial('settings')" />
-        <div v-if="error" class="rounded-md border border-[var(--tone-danger-border)] bg-[var(--tone-danger-bg)] px-3 py-2 text-sm text-[var(--tone-danger-fg)]">{{ error }}</div>
+        <Banner
+          v-if="error"
+          tone="danger"
+          data-test="app-bootstrap-error"
+          :class="isListSurface || special === 'documents' || special === 'help' || special === 'ui-kit' ? 'm-4' : 'mb-3'"
+        >
+          {{ error }}
+          <template #actions>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              data-test="app-bootstrap-retry"
+              :disabled="loadingTypes"
+              @click="retryBootstrap"
+            >
+              {{ t('Повторить') }}
+            </Button>
+          </template>
+        </Banner>
         <OverviewDashboard v-else-if="special === 'overview'" :team-id="teamFilter" :team-name="teams.find(t => t.id === teamFilter)?.name" @open-record="(id) => openRecord(id, '')" @navigate="onDashboardNavigate" @open-calendar="openOverviewCalendar" @open-channels="openOverviewChannels" />
         <ChronicleView v-else-if="special === 'chronicle'" :team-id="teamFilter" @open-record="(id) => openRecord(id, '')" />
         <AiAssistantView
@@ -2879,9 +3205,18 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
              выделение текста на время перетаскивания отключено. -->
         <div
           v-if="!devFullCard"
-          class="panel-resize-handle relative z-10 flex w-2.5 shrink-0 cursor-col-resize items-center justify-center"
-          :title="t('Потяните, чтобы изменить ширину')"
+          role="separator"
+          aria-orientation="vertical"
+          :aria-label="t('Ширина карточки задачи')"
+          :aria-valuemin="CARD_WIDTH_MIN"
+          :aria-valuemax="currentCardWidthMax()"
+          :aria-valuenow="cardWidth"
+          tabindex="0"
+          class="panel-resize-handle relative z-10 flex w-2.5 shrink-0 cursor-col-resize items-center justify-center focus-visible:bg-primary/30 focus-visible:outline-none"
+          :title="t('Потяните или используйте стрелки ←/→, чтобы изменить ширину; двойной щелчок — как было')"
           @pointerdown="startCardResize"
+          @dblclick="resetCardWidth"
+          @keydown="onCardResizeKey"
         >
           <!-- невидимый вынос на 6px влево: за ручку легко схватиться -->
           <span class="absolute -left-1.5 top-0 h-full w-1.5" @pointerdown.stop="startCardResize"></span>
@@ -2916,33 +3251,49 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
     <DialogContent class="w-[min(30rem,calc(100vw-2rem))] max-w-none">
       <DialogHeader><DialogTitle>{{ t('Сохранить фильтр') }}</DialogTitle></DialogHeader>
       <form class="flex flex-col gap-3" @submit.prevent="submitSaveFilter">
-        <Input v-model="saveName" :placeholder="t('Название фильтра')" autofocus />
+        <Input v-model="saveName" :placeholder="t('Название фильтра')" :aria-label="t('Название фильтра')" autofocus />
 
         <div class="grid gap-2.5 pt-1 text-sm">
-          <label class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
+          <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
             <span class="text-muted-foreground">{{ t('Статус') }}</span>
-            <select v-model="draft.statusState" class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2">
-              <option value="open">{{ t('Открытые') }}</option>
-              <option value="done">{{ t('Завершённые') }}</option>
-              <option value="all">{{ t('Любые') }}</option>
-            </select>
-          </label>
-          <label class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
+            <Select
+              :model-value="draft.statusState ?? 'open'"
+              @update:model-value="(v) => { if (v != null) draft.statusState = String(v) as FilterConditions['statusState']; }"
+            >
+              <SelectTrigger :aria-label="t('Статус')" class="w-full min-w-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="open">{{ t('Открытые') }}</SelectItem>
+                <SelectItem value="done">{{ t('Завершённые') }}</SelectItem>
+                <SelectItem value="all">{{ t('Любые') }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+          <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
             <span class="text-muted-foreground">{{ t('Срок') }}</span>
-            <select v-model="draft.due" class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2">
-              <option :value="undefined">{{ t('любой') }}</option>
-              <option value="overdue">{{ t('просрочено') }}</option>
-              <option value="today">{{ t('сегодня') }}</option>
-              <option value="week">{{ t('на неделе') }}</option>
-              <option value="none">{{ t('без срока') }}</option>
-            </select>
-          </label>
+            <Select
+              :model-value="draft.due ?? 'any'"
+              @update:model-value="(v) => { draft.due = v === 'any' || v == null ? undefined : String(v) as FilterConditions['due']; }"
+            >
+              <SelectTrigger :aria-label="t('Срок')" class="w-full min-w-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="any">{{ t('любой') }}</SelectItem>
+                <SelectItem value="overdue">{{ t('просрочено') }}</SelectItem>
+                <SelectItem value="today">{{ t('сегодня') }}</SelectItem>
+                <SelectItem value="week">{{ t('на неделе') }}</SelectItem>
+                <SelectItem value="none">{{ t('без срока') }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-start gap-2">
             <span class="pt-2 text-muted-foreground">{{ t('Проект') }}</span>
             <div class="min-w-0">
               <!-- Проектов сотни, поэтому не список, а поиск по буквам с выбором
                    нескольких: выпадающий перечень целиком просматривать нельзя. -->
-              <Input v-model="projectQuery" :placeholder="t('начните вводить название')" class="h-9 w-full min-w-0" />
+              <Input v-model="projectQuery" :placeholder="t('начните вводить название')" :aria-label="t('Поиск проекта')" class="w-full min-w-0" />
               <div v-if="pickedProjects.length" class="mt-1.5 flex flex-wrap gap-1">
                 <Button
                   v-for="pr in pickedProjects" :key="pr.id"
@@ -2971,30 +3322,34 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
                   <Check class="size-3.5" :class="(draft.projectIds ?? []).includes(pr.id) ? 'opacity-100' : 'opacity-0'" />
                   <span class="min-w-0 flex-1 truncate">{{ pr.title }}</span>
                 </Button>
-                <p v-if="projectSearchError" class="px-2 py-2 text-xs text-destructive">{{ projectSearchError }}</p>
+                <p v-if="projectSearchError" role="alert" class="px-2 py-2 text-xs text-destructive">{{ projectSearchError }}</p>
                 <p v-else-if="!projectMatches.length" class="px-2 py-2 text-xs text-muted-foreground">{{ t('ничего не найдено') }}</p>
               </div>
             </div>
           </div>
-          <label class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
+          <div class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
             <span class="text-muted-foreground">{{ t('Исполнитель') }}</span>
-            <select
-              class="h-9 w-full min-w-0 rounded-md border border-input bg-background px-2"
-              :value="draft.unassigned ? 'none' : (draft.mine ? 'mine' : 'any')"
-              @change="(e: Event) => {
-                const v = (e.target as HTMLSelectElement).value;
-                draft.mine = v === 'mine' || undefined;
-                draft.unassigned = v === 'none' || undefined;
+            <Select
+              :model-value="draft.unassigned ? 'none' : (draft.mine ? 'mine' : 'any')"
+              @update:model-value="(v) => {
+                const s = String(v ?? 'any');
+                draft.mine = s === 'mine' || undefined;
+                draft.unassigned = s === 'none' || undefined;
               }"
             >
-              <option value="any">{{ t('любой') }}</option>
-              <option value="mine">{{ t('я') }}</option>
-              <option value="none">{{ t('без исполнителя') }}</option>
-            </select>
-          </label>
+              <SelectTrigger :aria-label="t('Исполнитель')" class="w-full min-w-0">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="any">{{ t('любой') }}</SelectItem>
+                <SelectItem value="mine">{{ t('я') }}</SelectItem>
+                <SelectItem value="none">{{ t('без исполнителя') }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <label class="grid grid-cols-[6rem_minmax(0,1fr)] items-center gap-2">
             <span class="text-muted-foreground">{{ t('В названии') }}</span>
-            <Input v-model="draft.search" :placeholder="t('слово в названии')" class="h-9 w-full min-w-0" />
+            <Input v-model="draft.search" :placeholder="t('слово в названии')" :aria-label="t('В названии')" class="w-full min-w-0" />
           </label>
           <p class="rounded-md bg-muted/50 px-2.5 py-1.5 text-xs text-muted-foreground"> {{ t('Будет сохранено:') }} {{ draftSummary }}
           </p>
@@ -3013,7 +3368,7 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
     v-model:open="cmdOpen"
     :types="types"
     :accessible-specials="accessiblePaletteSpecials"
-    @go-type="(k) => { dropGlobalCard(); void selectType(k); }"
+    @go-type="(k) => { void selectType(k).then((ok) => { if (ok) dropGlobalCard(); }); }"
     @go-special="(v) => selectSpecial(v)"
     @open-record="(id, typeKey) => openRecord(id, typeKey)"
     @open-wiki="openWikiPage"
@@ -3048,6 +3403,7 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
   <BugReportDialog
     v-if="currentUser"
     v-model:open="bugDialogOpen"
+    :initial-tab="bugDialogInitialTab"
     :screenshot="bugScreenshot"
     :diagnostics="bugDiagnostics"
   />
@@ -3058,7 +3414,7 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
     v-if="currentUser && special !== 'assistant'"
     v-model:open="aiAskOpen"
     :can-expand="sectionOpen('assistant')"
-    @open-record="(id) => openRecord(id, '', false, true)"
+    @open-record="(id) => { aiAskOpen = false; openRecord(id, '', false, true); }"
     @open-wiki="(id, space) => { aiAskOpen = false; openWikiPage(id, space); }"
     @expand="openAssistantFull"
   />
@@ -3073,12 +3429,8 @@ watch(navGroups, () => { void nextTick(measureNavOverflow); }, { deep: true });
 
 <style>
 .app-brand-edge {
-  background: linear-gradient(90deg, #5865f2, #0095c7 50%, #0ea366);
-  opacity: 0.78;
-}
-html.dark .app-brand-edge {
-  background: linear-gradient(90deg, #8f98ff, #6be4ff 50%, #6dffb0);
-  opacity: 0.82;
+  background: var(--v5b-gradient);
+  opacity: var(--v5b-edge-opacity);
 }
 html.hc .app-brand-edge {
   display: none;

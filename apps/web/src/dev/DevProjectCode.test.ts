@@ -314,4 +314,45 @@ describe('отметка «Сам продукт» (GitLab #386)', () => {
     expect(formProblem(form)).toContain('Продукт не входит');
     expect(sameInput(form, { ...form, isProductRoot: false })).toBe(false);
   });
+
+  it('при part="about" и part="code" сохраняются только поля соответствующего блока (#756)', async () => {
+    mocks.get.mockResolvedValue(settings({
+      kind: 'internal', isProduct: true, taskKey: 'QTA', parentId: null, isProductRoot: false,
+      codeMode: 'gitlab', repos: [OPTIONS[0]!],
+    }));
+    mocks.save.mockResolvedValue(settings({
+      kind: 'external', isProduct: false, taskKey: 'QTB', parentId: null, isProductRoot: false,
+      codeMode: 'gitlab', repos: [OPTIONS[0]!],
+    }));
+    await mount({ part: 'about' });
+    await chooseOption('project-kind', 'Внешний');
+    const keyInput = q<HTMLInputElement>('project-task-key')!;
+    keyInput.value = 'QTB';
+    keyInput.dispatchEvent(new Event('input'));
+    await nextTick();
+    q<HTMLFormElement>('project-code-settings')!.dispatchEvent(new Event('submit'));
+    await flush();
+    expect(mocks.save).toHaveBeenCalledWith(7, {
+      kind: 'external', isProduct: false, taskKey: 'QTB', parentId: null, isProductRoot: false,
+    });
+
+    app!.unmount();
+    app = null;
+    mocks.save.mockClear();
+    mocks.get.mockResolvedValue(settings({
+      kind: 'external', isProduct: false, taskKey: 'QTB', parentId: 5, isProductRoot: false,
+      codeMode: 'gitlab', repos: [OPTIONS[0]!],
+    }));
+    mocks.save.mockResolvedValue(settings({
+      kind: 'external', isProduct: false, taskKey: 'QTB', parentId: 5, isProductRoot: false,
+      codeMode: 'none', repos: [],
+    }));
+    await mount({ part: 'code' });
+    await setMode('none');
+    q<HTMLFormElement>('project-code-settings')!.dispatchEvent(new Event('submit'));
+    await flush();
+    expect(mocks.save).toHaveBeenCalledWith(7, {
+      codeMode: 'none', externalUrl: '', repoIds: [],
+    });
+  });
 });

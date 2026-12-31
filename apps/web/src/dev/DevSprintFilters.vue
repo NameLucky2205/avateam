@@ -37,16 +37,23 @@ function reset(): void {
   tag.value = '';
   git.value = 'all';
 }
-const ALL = { value: '' as const, label: t('Все') };
+const allOption = computed(() => ({ value: '' as const, label: t('Все') }));
 const named = (values: readonly string[]): Array<{ value: string; label: string }> => values.map((v) => ({ value: v, label: v }));
-const severityOptions = [ALL, ...TASK_SEVERITY_OPTIONS];
-const disciplineOptions = [ALL, ...TASK_DISCIPLINE_OPTIONS, { value: NO_DISCIPLINE, label: t('Без направления') }] as const;
+const severityOptions = computed(() => [
+  allOption.value,
+  ...TASK_SEVERITY_OPTIONS.map((opt) => ({ value: opt.value as TaskSeverity | '', label: t(opt.label) })),
+]);
+const disciplineOptions = computed(() => [
+  allOption.value,
+  ...TASK_DISCIPLINE_OPTIONS.map((opt) => ({ value: opt.value as TaskDiscipline | typeof NO_DISCIPLINE | '', label: t(opt.label) })),
+  { value: NO_DISCIPLINE as TaskDiscipline | typeof NO_DISCIPLINE | '', label: t('Без направления') },
+]);
 const gitOptions = computed(() => GIT_FILTERS.map((f) => ({ value: f.key, label: t(f.label) })));
 /** Отбор из сохранённого вида может указывать на значение, которого на доске уже нет, — его тоже показываем. */
 const withPicked = (values: readonly string[], picked: string): string[] => (picked && !values.includes(picked) ? [picked, ...values] : [...values]);
-const componentOptions = computed(() => [ALL, ...named(withPicked(props.components, component.value))]);
-const environmentOptions = computed(() => [ALL, ...named(withPicked(props.environments, environment.value))]);
-const tagOptions = computed(() => [ALL, ...named(withPicked(props.tags, tag.value))]);
+const componentOptions = computed(() => [allOption.value, ...named(withPicked(props.components, component.value))]);
+const environmentOptions = computed(() => [allOption.value, ...named(withPicked(props.environments, environment.value))]);
+const tagOptions = computed(() => [allOption.value, ...named(withPicked(props.tags, tag.value))]);
 </script>
 
 <template>

@@ -40,3 +40,93 @@ describe('проверка источников обращения при сох
     expect(save).not.toHaveBeenCalled();
   });
 });
+
+describe('обработка неактивных и недоступных сотрудников в правилах (#567)', () => {
+  beforeEach(() => { query.mockReset(); save.mockReset(); });
+
+  it('разрешает сохранить настройки и отключить правило, если деактивированный сотрудник своего аккаунта уже был в правиле', async () => {
+    query.mockImplementation(async (sql: string) => {
+      if (sql.includes('FROM users u')) {
+        return {
+          rows: [
+            { id: 10, name: 'Иван Архивный', isActiveOperator: false, isStaffUser: true },
+            { id: 11, name: 'Мария Активная', isActiveOperator: true, isStaffUser: true },
+          ],
+          rowCount: 2,
+        };
+      }
+      if (sql.includes('FROM account_settings')) {
+        return {
+          rows: [{
+            value: {
+              rules: [{ id: 'r1', name: 'Линия 1', enabled: true, operatorIds: [10, 11], responsibleId: 10 }],
+              operatorSkills: [],
+              warningMinutes: 15,
+            },
+          }],
+          rowCount: 1,
+        };
+      }
+      return { rows: [], rowCount: 0 };
+    });
+
+    // Смена warningMinutes без удаления деактивированного сотрудника из существующего правила не блокируется.
+    const savedWarn = await saveRoutingSettings(3, {
+      rules: [{ id: 'r1', name: 'Линия 1', enabled: true, operatorIds: [10, 11], responsibleId: 10 }],
+      warningMinutes: 30,
+    });
+    expect(savedWarn.warningMinutes).toBe(30);
+    expect(save).toHaveBeenCalledTimes(1);
+
+    // Отключение правила с деактивированным сотрудником также сохраняется.
+    const savedDisabled = await saveRoutingSettings(3, {
+      rules: [{ id: 'r1', name: 'Линия 1', enabled: false, operatorIds: [10], responsibleId: null }],
+      warningMinutes: 30,
+    });
+    expect(savedDisabled.rules[0]?.enabled).toBe(false);
+    expect(save).toHaveBeenCalledTimes(2);
+  });
+
+  it('отклоняет новое добавление неактивного сотрудника в активное правило с указанием правила и имени сотрудника', async () => {
+    query.mockImplementation(async (sql: string) => {
+      if (sql.includes('FROM users u')) {
+        return {
+          rows: [{ id: 10, name: 'Иван Архивный', isActiveOperator: false, isStaffUser: true }],
+          rowCount: 1,
+        };
+      }
+      if (sql.includes('FROM account_settings')) {
+        return { rows: [{ value: { rules: [], operatorSkills: [], warningMinutes: 15 } }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    });
+
+    await expect(saveRoutingSettings(3, {
+      rules: [{ id: 'r2', name: 'Ночная линия', enabled: true, operatorIds: [10] }],
+    })).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringMatching(/Ночная линия.*Иван Архивный/),
+    });
+    expect(save).not.toHaveBeenCalled();
+  });
+
+  it('всегда отклоняет пользователя другого аккаунта или не-сотрудника, даже в отключённом правиле', async () => {
+    query.mockImplementation(async (sql: string) => {
+      if (sql.includes('FROM users u')) {
+        return { rows: [], rowCount: 0 };
+      }
+      if (sql.includes('FROM account_settings')) {
+        return { rows: [{ value: { rules: [], operatorSkills: [], warningMinutes: 15 } }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    });
+
+    await expect(saveRoutingSettings(3, {
+      rules: [{ id: 'r3', name: 'Скрытое правило', enabled: false, operatorIds: [999] }],
+    })).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringMatching(/Скрытое правило.*#999/),
+    });
+    expect(save).not.toHaveBeenCalled();
+  });
+});

@@ -17,6 +17,13 @@ export interface ProjectOpenCount {
 
 interface ProjectStatus { status?: string | null; statusKey?: string | null }
 
+/** Проекты выбранного продукта; без ограничения — весь список (#665). */
+export function projectsInScope<T extends { projectId: number }>(
+  rows: readonly T[], projectIds?: ReadonlySet<number> | null,
+): T[] {
+  return projectIds ? rows.filter((r) => projectIds.has(r.projectId)) : [...rows];
+}
+
 /** При совпадении названий подсказываем, какой статус будет выбран. */
 export function projectStatusOptions(rows: readonly ProjectStatus[]) {
   const labels = new Map(rows.map(r => [r.statusKey ?? null, r.status ?? t('Без статуса')]));
@@ -54,7 +61,10 @@ export function projectsEmptyText(
       + t('Переключатель «с завершёнными» здесь ничего не добавит — попросите владельца проекта открыть к нему доступ.');
   }
   if (!withFinished) {
-    return t('Проектов с открытыми задачами нет. Завершённых — {v0}: включите «с завершёнными», чтобы их увидеть.', { v0: finishedProjectCount(rows) });
+    const finished = finishedProjectCount(rows);
+    if (finished > 0) {
+      return t('Проектов с открытыми задачами нет. Завершённых — {v0}: включите «с завершёнными», чтобы их увидеть.', { v0: finished });
+    }
   }
   return t('Проектов нет.');
 }

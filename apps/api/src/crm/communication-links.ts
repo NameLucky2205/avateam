@@ -45,8 +45,8 @@ export interface LinkHistoryEntry {
 
 const sourceColumn = (kind: LinkSourceKind): 'message_id' | 'action_id' => (kind === 'email' ? 'message_id' : 'action_id');
 const USER_NAME = `COALESCE(NULLIF(btrim(COALESCE(u.name,'') || ' ' || COALESCE(u.surname,'')), ''), u.login)`;
-/** Действия обращения, которые считаются общением с клиентом. */
-const TALK_ACTION = `a.channel IS NOT NULL AND a.type IN ('message','call')`;
+/** Действия обращения, которые считаются общением с клиентом (без мягко удалённых, #488). */
+const TALK_ACTION = `a.channel IS NOT NULL AND a.type IN ('message','call') AND NOT a.is_deleted`;
 
 async function insertHistory(
   db: Db, acc: number, linkId: number, from: number | null, decision: LinkDecision, by: number | null,
@@ -205,6 +205,7 @@ async function sourceContact(contactId: number, viewer: Viewer, source: LinkSour
     `WITH related AS (
        SELECT $1::bigint AS id
        UNION SELECT r.id FROM records r WHERE r.counterparty_id = $1 AND r.deleted_at IS NULL
+       UNION SELECT r.id FROM records r WHERE r.contact_id = $1 AND r.deleted_at IS NULL
        UNION SELECT CASE WHEN l.from_id = $1 THEN l.to_id ELSE l.from_id END
          FROM record_links l WHERE l.from_id = $1 OR l.to_id = $1
      )

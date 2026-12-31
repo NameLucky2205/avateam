@@ -1,3 +1,4 @@
+import { t } from '@avateam/shared';
 import { pool, type Db } from '../db.js';
 import { saveAccountSetting } from '../account-settings-audit.js';
 import { OPERATOR_SQL } from './operators.js';
@@ -33,8 +34,92 @@ export async function saveRoutingSettings(accountId: number, raw: unknown): Prom
   const ids = [...new Set([...settings.operatorSkills.map((person) => person.userId),
     ...settings.rules.flatMap((rule) => [...rule.operatorIds, ...(rule.responsibleId ? [rule.responsibleId] : [])])])];
   if (ids.length) {
-    const valid = await pool.query(`SELECT u.id FROM users u WHERE u.account_id=$1 AND u.id=ANY($2::bigint[]) AND ${OPERATOR_SQL}`, [accountId, ids]);
-    if (valid.rowCount !== ids.length) throw Object.assign(new Error('В правилах выберите активных сотрудников своего аккаунта'), { status: 400 });
+    const res = await pool.query<{
+      id: number | string;
+      name: string | null;
+      isActiveOperator: boolean;
+      isStaffUser: boolean;
+    }>(
+      `SELECT u.id,
+              COALESCE(NULLIF(btrim(COALESCE(u.name,'') || ' ' || COALESCE(u.surname,'')), ''), u.login) AS name,
+              (${OPERATOR_SQL}) AS "isActiveOperator",
+              (u.kind = 'staff' AND u.is_staff AND u.type = 'user') AS "isStaffUser"
+         FROM users u
+        WHERE u.account_id=$1 AND u.id=ANY($2::bigint[])`,
+      [accountId, ids],
+    );
+    const usersById = new Map(res.rows.map((row) => [Number(row.id), row]));
+    const hasNonActive = ids.some((id) => !usersById.get(id)?.isActiveOperator);
+    if (hasNonActive) {
+      // Деактивированный сотрудник своего аккаунта в уже сохранённом или отключённом правиле
+      // не должен блокировать сохранение остальных настроек (например, warningMinutes или
+      // отключение правила, #567). Новое добавление неактивного или чужого/недоступного
+      // пользователя отклоняется с указанием конкретного правила и сотрудника.
+      const existing = await getRoutingSettings(pool, accountId);
+      const existingRuleById = new Map(existing.rules.map((r) => [r.id, r]));
+      const existingSkillUserIds = new Set(existing.operatorSkills.map((p) => p.userId));
+      const labelOf = (id: number): string => {
+        const u = usersById.get(id);
+        return u?.name ? `${u.name} (#${id})` : `#${id}`;
+      };
+
+      for (const rule of settings.rules) {
+        const prev = existingRuleById.get(rule.id);
+        for (const uid of rule.operatorIds) {
+          const u = usersById.get(uid);
+          if (u?.isActiveOperator) continue;
+          if (!u || !u.isStaffUser) {
+            throw Object.assign(
+              new Error(t('В правиле «{rule}» указан недоступный сотрудник {user}', { rule: rule.name, user: labelOf(uid) })),
+              { status: 400 },
+            );
+          }
+          const preserved = !rule.enabled || Boolean(prev?.operatorIds.includes(uid));
+          if (!preserved) {
+            throw Object.assign(
+              new Error(t('В правиле «{rule}» указан неактивный сотрудник {user} — уберите его или отключите правило', { rule: rule.name, user: labelOf(uid) })),
+              { status: 400 },
+            );
+          }
+        }
+        if (rule.responsibleId != null) {
+          const uid = rule.responsibleId;
+          const u = usersById.get(uid);
+          if (!u?.isActiveOperator) {
+            if (!u || !u.isStaffUser) {
+              throw Object.assign(
+                new Error(t('В правиле «{rule}» указан недоступный ответственный {user}', { rule: rule.name, user: labelOf(uid) })),
+                { status: 400 },
+              );
+            }
+            const preserved = !rule.enabled || prev?.responsibleId === uid;
+            if (!preserved) {
+              throw Object.assign(
+                new Error(t('В правиле «{rule}» указан неактивный ответственный {user} — выберите другого или отключите правило', { rule: rule.name, user: labelOf(uid) })),
+                { status: 400 },
+              );
+            }
+          }
+        }
+      }
+
+      for (const person of settings.operatorSkills) {
+        const u = usersById.get(person.userId);
+        if (u?.isActiveOperator) continue;
+        if (!u || !u.isStaffUser) {
+          throw Object.assign(
+            new Error(t('В настройках операторов указан недоступный сотрудник {user}', { user: labelOf(person.userId) })),
+            { status: 400 },
+          );
+        }
+        if (!existingSkillUserIds.has(person.userId)) {
+          throw Object.assign(
+            new Error(t('В настройках операторов указан неактивный сотрудник {user}', { user: labelOf(person.userId) })),
+            { status: 400 },
+          );
+        }
+      }
+    }
   }
   const clients = [...new Set(settings.rules.flatMap((rule) => rule.clientIds))];
   if (clients.length) {

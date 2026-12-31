@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, defineComponent, h, nextTick, type App } from 'vue';
+import { createApp, defineComponent, h, nextTick, ref, type App } from 'vue';
 import type { QaQueueItem, QaQueueResult } from '../api';
 
 const mocks = vi.hoisted(() => ({
@@ -239,5 +239,67 @@ describe('DevQaQueueView (#429)', () => {
     expect(mocks.toastSuccess).toHaveBeenCalledWith('Задача AVA-501 возвращена в работу');
     expect(changed).toBe(1);
     expect(mocks.list).toHaveBeenCalledTimes(2);
+  });
+
+  it('#740: показывает сводку с сервера, предупреждение об усечении и фильтрует продукт на сервере по productId', async () => {
+    mocks.list.mockResolvedValueOnce({
+      ...sampleResult(),
+      summary: { total: 301, overdue: 45, byEnv: { prod: 10, staging: 100, test: 50, none: 141 } },
+      total: 301,
+      limit: 300,
+      truncated: true,
+    });
+    const productBItem = sampleItem(999, { title: 'QA-TEST продукта B', projectId: 8, projectName: 'Портал' });
+    mocks.list.mockResolvedValueOnce({
+      items: [productBItem],
+      summary: { total: 1, overdue: 1, byEnv: { prod: 0, staging: 1, test: 0, none: 0 } },
+      projects: [{ id: 8, name: 'Портал' }],
+      releases: [],
+      total: 1,
+      limit: 300,
+      truncated: false,
+    });
+
+    const activeProductId = ref<number | null>(null);
+    app = createApp({
+      render: () => h(DevQaQueueView, {
+        projectId: null,
+        productId: activeProductId.value,
+      }),
+    });
+    app.mount(host);
+    await flush();
+
+    // Счётчик «Всего на проверке» берётся с сервера (301), а не по усечённым items (2), и виден баннер усечения.
+    expect(mocks.list).toHaveBeenNthCalledWith(1, { projectId: null, releaseId: null });
+    expect(host.querySelector('[data-test="qa-summary-total"]')?.textContent?.trim()).toBe('301');
+    expect(host.querySelector('[data-test="qa-summary-overdue"]')?.textContent?.trim()).toBe('45');
+    expect(host.querySelector('[data-test="qa-truncated"]')?.textContent)
+      .toContain('Показаны первые 2 из 301');
+
+    // Выбор продукта B в полосе продуктов отправляет productId на сервер и показывает задачу продукта B.
+    activeProductId.value = 55;
+    await flush();
+
+    expect(mocks.list).toHaveBeenNthCalledWith(2, { projectId: null, productId: 55, releaseId: null });
+    expect(host.querySelector('[data-test="qa-summary-total"]')?.textContent?.trim()).toBe('1');
+    expect(host.querySelector('[data-test="qa-truncated"]')).toBeNull();
+    expect(host.querySelector('[data-test="qa-row-999"]')?.textContent).toContain('QA-TEST продукта B');
+  });
+
+  it('#740: для группы без productId (внешние / без продукта) отправляет projectIds на сервер', async () => {
+    mocks.list.mockResolvedValueOnce(sampleResult());
+    const ids = new Set([7, 8]);
+    app = createApp({
+      render: () => h(DevQaQueueView, {
+        projectId: null,
+        productId: null,
+        projectIds: ids,
+      }),
+    });
+    app.mount(host);
+    await flush();
+
+    expect(mocks.list).toHaveBeenCalledWith({ projectId: null, projectIds: ids, releaseId: null });
   });
 });

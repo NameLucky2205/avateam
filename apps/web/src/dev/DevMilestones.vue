@@ -24,6 +24,8 @@ type Child = Awaited<ReturnType<typeof api.recordChildren>>[number];
 const props = defineProps<{
   board: Board;
   cards: BoardCard[];
+  /** Полный (неотфильтрованный) список карточек доски: подзадачи не становятся вехами при фильтре (#757). */
+  allCards?: BoardCard[];
   /** Получены ли карточки: «Вех нет» говорим только про загруженную доску. */
   state?: 'loading' | 'error' | 'ready';
   /** Доступные доски для переноса хвоста при закрытии релиза. */
@@ -42,8 +44,11 @@ const emit = defineEmits<{
   (e: 'closed'): void;
 }>();
 
-const milestones = computed<Milestone[]>(() => milestonesOf(props.cards));
+const milestones = computed<Milestone[]>(() => milestonesOf(props.cards, undefined, props.allCards));
 const total = computed(() => boardMilestoneProgress(milestones.value));
+const hasAnyMilestones = computed(() => (
+  props.allCards ? milestonesOf(props.allCards).length > 0 : milestones.value.length > 0
+));
 const canAdd = computed(() => !props.board.closedAt);
 /** Релиз продукта закрывают в его карточке: там это может и ответственный (GitLab #392). */
 const canCloseRelease = computed(() => !props.board.release && !props.board.closedAt && props.board.canManage !== false);
@@ -132,7 +137,7 @@ function progressLabel(m: Milestone): string {
       <p class="min-w-0 flex-1 basis-60 text-muted-foreground">{{ t('Вехи релиза «') }}{{ board.release.version ? `${board.name} · ${board.release.version}` : board.name }}{{ t('». Ход, все задачи и закрытие — в его карточке.') }}</p>
       <Button type="button" size="sm" variant="outline" data-test="milestones-open-release" @click="emit('open-release')">{{ t('Карточка релиза') }}</Button>
     </div>
-    <DevReleaseCard v-else-if="board.projectIsProduct" class="shrink-0" :board="board" :cards="cards" @changed="emit('release-changed')" />
+    <DevReleaseCard v-else-if="board.projectIsProduct" class="shrink-0" :board="board" :cards="allCards ?? cards" @changed="emit('release-changed')" />
 
     <!-- Сводка доски: ход всех вех сразу -->
     <section
@@ -163,7 +168,7 @@ function progressLabel(m: Milestone): string {
       </div>
     </section>
 
-    <p v-if="state === 'ready' && !milestones.length" class="px-2 py-6 text-center text-sm text-muted-foreground"> {{ t('Вех пока нет. Добавьте на доску задачу — она станет вехой, а её подзадачи — задачами вехи.') }} </p>
+    <p v-if="state === 'ready' && !milestones.length" class="px-2 py-6 text-center text-sm text-muted-foreground"> {{ hasAnyMilestones ? t('Под этот отбор ничего не подходит.') : t('Вех пока нет. Добавьте на доску задачу — она станет вехой, а её подзадачи — задачами вехи.') }} </p>
 
     <ul class="flex flex-col gap-2">
       <li
@@ -197,10 +202,10 @@ function progressLabel(m: Milestone): string {
                 :class="m.complete ? 'text-muted-foreground line-through' : ''"
                 @click="emit('open-record', m.card.id)"
               ><span class="truncate">{{ m.card.title }}</span></Button>
-              <span class="rounded bg-muted px-1.5 py-px text-[11px] text-muted-foreground">{{ m.card.statusName ?? '—' }}</span>
+              <span class="rounded bg-muted px-1.5 py-px text-xs text-muted-foreground">{{ m.card.statusName ?? '—' }}</span>
               <span
                 v-if="m.card.dueAt"
-                class="inline-flex items-center gap-1 text-[11px]"
+                class="inline-flex items-center gap-1 text-xs"
                 :class="m.overdue ? 'font-medium text-status-danger-fg' : 'text-muted-foreground'"
               >
                 <CalendarClock class="size-3" />
@@ -241,8 +246,8 @@ function progressLabel(m: Milestone): string {
                 <CheckCircle2 v-if="ch.statusActive === false" class="size-4 shrink-0 text-status-success-fg" />
                 <Circle v-else class="size-4 shrink-0 text-muted-foreground" />
                 <span class="min-w-0 flex-1 truncate" :class="ch.statusActive === false ? 'text-muted-foreground line-through' : ''">{{ ch.title }}</span>
-                <span class="shrink-0 text-[11px] text-muted-foreground">{{ ch.statusName ?? '' }}</span>
-                <span v-if="ch.assignees.length" class="hidden shrink-0 truncate text-[11px] text-muted-foreground sm:inline">
+                <span class="shrink-0 text-xs text-muted-foreground">{{ ch.statusName ?? '' }}</span>
+                <span v-if="ch.assignees.length" class="hidden shrink-0 truncate text-xs text-muted-foreground sm:inline">
                   {{ ch.assignees.map((a) => a.name).join(', ') }}
                 </span>
               </Button>

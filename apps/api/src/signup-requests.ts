@@ -3,11 +3,12 @@
 // отклоняет. Публичная часть работает БЕЗ аккаунт-контекста (bypass — заявка
 // подаётся до входа), админская — в контексте аккаунта администратора (pool).
 
-import { pool, bypassQuery, bypassConnect } from './db.js';
+import { pool, tx, bypassQuery, bypassConnect, type Db } from './db.js';
 import { accountId } from './metamodel.js';
 import { hashPassword } from './auth/password.js';
 import { notifyMany } from './notifications.js';
 import {
+  assertMayCreateWithRole,
   createUserWithHash,
   type AdminUser,
   type UserKind,
@@ -16,6 +17,11 @@ import {
 import { t } from '@avateam/shared';
 
 const PASSWORD_MIN_LEN = 10;
+const PASSWORD_MAX_LEN = 256;
+const LOGIN_MAX_LEN = 120;
+const NAME_MAX_LEN = 120;
+const EMAIL_MAX_LEN = 254;
+const COMMENT_MAX_LEN = 1000;
 const LIST_LIMIT = 200;
 
 function httpError(status: number, message: string): Error {
@@ -69,11 +75,32 @@ async function signupAccountId(): Promise<number> {
 export async function createSignupRequest(input: SignupRequestInput): Promise<void> {
   const login = input.login.trim();
   const name = input.name.trim();
+  const surname = (input.surname ?? '').trim();
+  const email = input.email?.trim() || null;
+  const comment = input.comment?.trim() || null;
   if (login.length < 2) throw httpError(400, 'Логин слишком короткий');
+  if (login.length > LOGIN_MAX_LEN) {
+    throw httpError(400, t('{v0}: не длиннее {v1} символов', { v0: 'Логин', v1: LOGIN_MAX_LEN }));
+  }
   if (input.password.length < PASSWORD_MIN_LEN) {
     throw httpError(400, t('Пароль должен быть не короче {v0} символов', { v0: PASSWORD_MIN_LEN }));
   }
+  if (input.password.length > PASSWORD_MAX_LEN) {
+    throw httpError(400, t('{v0}: не длиннее {v1} символов', { v0: 'Пароль', v1: PASSWORD_MAX_LEN }));
+  }
   if (name.length === 0) throw httpError(400, 'Не указано имя');
+  if (name.length > NAME_MAX_LEN) {
+    throw httpError(400, t('{v0}: не длиннее {v1} символов', { v0: 'Имя', v1: NAME_MAX_LEN }));
+  }
+  if (surname.length > NAME_MAX_LEN) {
+    throw httpError(400, t('{v0}: не длиннее {v1} символов', { v0: 'Фамилия', v1: NAME_MAX_LEN }));
+  }
+  if (email && email.length > EMAIL_MAX_LEN) {
+    throw httpError(400, t('{v0}: не длиннее {v1} символов', { v0: 'E-mail', v1: EMAIL_MAX_LEN }));
+  }
+  if (comment && comment.length > COMMENT_MAX_LEN) {
+    throw httpError(400, t('{v0}: не длиннее {v1} символов', { v0: 'Комментарий', v1: COMMENT_MAX_LEN }));
+  }
 
   // Логин глобально уникален без учёта регистра: вход ищет по lower(login).
   if ((await bypassQuery('SELECT 1 FROM users WHERE lower(login) = lower($1) LIMIT 1', [login])).rowCount) {
@@ -86,12 +113,7 @@ export async function createSignupRequest(input: SignupRequestInput): Promise<vo
     await bypassQuery(
       `INSERT INTO signup_requests (account_id, login, password_hash, name, surname, email, comment)
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
-      [
-        acc, login, passwordHash, name,
-        (input.surname ?? '').trim(),
-        input.email?.trim() || null,
-        input.comment?.trim() || null,
-      ]
+      [acc, login, passwordHash, name, surname, email, comment]
     );
   } catch (e) {
     // 23505 — частичный уникальный индекс pending-заявок по логину.
@@ -159,16 +181,17 @@ interface PendingRow {
   status: SignupRequestStatus;
 }
 
-/** Заявка по id в аккаунте админа; не pending → понятная 409 вместо тихого повтора. */
-async function pendingRequest(id: number): Promise<PendingRow> {
-  const acc = await accountId();
-  const row = (await pool.query(
+/** Заблокировать pending-заявку в транзакции; не pending → понятная 409 вместо гонки (#651). */
+async function lockPendingRequest(c: Db, id: number, acc: number): Promise<PendingRow> {
+  const row = (await c.query(
     `SELECT id, login, password_hash, name, surname, email, status
-       FROM signup_requests WHERE id = $1 AND account_id = $2`,
+       FROM signup_requests
+      WHERE id = $1 AND account_id = $2
+        FOR UPDATE`,
     [id, acc]
   )).rows[0] as PendingRow | undefined;
-  if (!row) throw httpError(404, 'Заявка не найдена');
-  if (row.status !== 'pending') throw httpError(409, 'Заявка уже рассмотрена');
+  if (!row) throw httpError(404, t('Заявка не найдена'));
+  if (row.status !== 'pending') throw httpError(409, t('Заявка уже рассмотрена'));
   return row;
 }
 
@@ -178,33 +201,46 @@ export interface ApproveSignupInput {
 }
 
 /**
- * Одобрить: создать пользователя с назначенной ролью и отметить заявку.
- * Создание и отметка не в одной транзакции (createUserWithHash ведёт свою);
- * если отметка сорвётся, заявка останется pending при созданном пользователе —
- * повторное одобрение упрётся в «логин существует», админ увидит причину.
+ * Одобрить заявку атомарно в одной транзакции: блокируем строку FOR UPDATE,
+ * создаём пользователя на том же соединении и переводим статус в approved с
+ * проверкой `AND status = 'pending'` (#651). При гонке с reject/approve второй
+ * запрос получает 409 «Заявка уже рассмотрена», а откат транзакции не оставляет
+ * осиротевшего пользователя.
  */
 export async function approveSignupRequest(
   id: number,
   input: ApproveSignupInput,
-  decidedBy: number
+  decidedBy: number,
+  actorRole: UserRole
 ): Promise<AdminUser> {
-  const row = await pendingRequest(id);
-  const user = await createUserWithHash({
-    login: row.login,
-    passwordHash: row.password_hash,
-    name: row.name,
-    surname: row.surname,
-    email: row.email ?? undefined,
-    role: input.role,
-    kind: input.kind,
+  assertMayCreateWithRole(actorRole, input.role);
+  const acc = await accountId();
+  return tx(async (c) => {
+    const row = await lockPendingRequest(c, id, acc);
+    const user = await createUserWithHash(
+      {
+        login: row.login,
+        passwordHash: row.password_hash,
+        name: row.name,
+        surname: row.surname,
+        email: row.email ?? undefined,
+        role: input.role,
+        kind: input.kind,
+      },
+      { client: c },
+    );
+    const updated = await c.query(
+      `UPDATE signup_requests
+          SET status = 'approved', decided_by = $2, decided_at = now(), created_user_id = $3
+        WHERE id = $1 AND account_id = $4 AND status = 'pending'
+        RETURNING id`,
+      [id, decidedBy, user.id, acc]
+    );
+    if ((updated.rowCount ?? updated.rows?.length ?? 0) === 0) {
+      throw httpError(409, t('Заявка уже рассмотрена'));
+    }
+    return user;
   });
-  await pool.query(
-    `UPDATE signup_requests
-        SET status = 'approved', decided_by = $2, decided_at = now(), created_user_id = $3
-      WHERE id = $1`,
-    [id, decidedBy, user.id]
-  );
-  return user;
 }
 
 export async function rejectSignupRequest(
@@ -212,19 +248,23 @@ export async function rejectSignupRequest(
   reason: string | undefined,
   decidedBy: number
 ): Promise<SignupRequest> {
-  await pendingRequest(id);
-  const row = (await pool.query(
-    `UPDATE signup_requests
-        SET status = 'rejected', decided_by = $2, decided_at = now(), reject_reason = $3
-      WHERE id = $1
-      RETURNING id, login, name, surname, email, comment, status,
-                reject_reason AS "rejectReason",
-                created_at AS "createdAt", decided_at AS "decidedAt"`,
-    [id, decidedBy, reason?.trim() || null]
-  )).rows[0] as SignupRequest & { createdAt: Date; decidedAt: Date | null };
-  return {
-    ...row,
-    createdAt: row.createdAt.toISOString(),
-    decidedAt: row.decidedAt ? row.decidedAt.toISOString() : null,
-  };
+  const acc = await accountId();
+  return tx(async (c) => {
+    await lockPendingRequest(c, id, acc);
+    const row = (await c.query(
+      `UPDATE signup_requests
+          SET status = 'rejected', decided_by = $2, decided_at = now(), reject_reason = $3
+        WHERE id = $1 AND account_id = $4 AND status = 'pending'
+        RETURNING id, login, name, surname, email, comment, status,
+                  reject_reason AS "rejectReason",
+                  created_at AS "createdAt", decided_at AS "decidedAt"`,
+      [id, decidedBy, reason?.trim() || null, acc]
+    )).rows[0] as (SignupRequest & { createdAt: Date; decidedAt: Date | null }) | undefined;
+    if (!row) throw httpError(409, t('Заявка уже рассмотрена'));
+    return {
+      ...row,
+      createdAt: row.createdAt.toISOString(),
+      decidedAt: row.decidedAt ? row.decidedAt.toISOString() : null,
+    };
+  });
 }

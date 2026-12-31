@@ -14,7 +14,7 @@ import { CalendarDays, MapPin, Link2, ExternalLink } from '@/components/icons';
 import type { CalendarEvent } from '../api';
 import { calendarEventDayKey } from './calendar-layout';
 import { calendarTimeZone } from './calendar-timezone';
-import { t } from '@/i18n';
+import { intlLocale, t } from '@/i18n';
 
 const props = defineProps<{
   open: boolean;
@@ -38,14 +38,15 @@ function when(): string {
   if (!ev) return '';
   const start = new Date(ev.startAt);
   const timeZone = calendarTimeZone.value;
-  if (ev.allDay) return t('{v0}, весь день', { v0: start.toLocaleDateString('ru', { timeZone, day: 'numeric', month: 'long' }) });
-  const from = start.toLocaleString('ru', { ...DATE_FMT, timeZone });
+  const loc = intlLocale();
+  if (ev.allDay) return t('{v0}, весь день', { v0: start.toLocaleDateString(loc, { timeZone, day: 'numeric', month: 'long' }) });
+  const from = start.toLocaleString(loc, { ...DATE_FMT, timeZone });
   if (!ev.endAt) return from;
   const end = new Date(ev.endAt);
   const sameDay = calendarEventDayKey(ev.startAt, timeZone) === calendarEventDayKey(ev.endAt, timeZone);
   return sameDay
-    ? `${from} — ${end.toLocaleTimeString('ru', { timeZone, hour: '2-digit', minute: '2-digit' })}`
-    : `${from} — ${end.toLocaleString('ru', { ...DATE_FMT, timeZone })}`;
+    ? `${from} — ${end.toLocaleTimeString(loc, { timeZone, hour: '2-digit', minute: '2-digit' })}`
+    : `${from} — ${end.toLocaleString(loc, { ...DATE_FMT, timeZone })}`;
 }
 
 /** Ссылка на созвон, если она в «месте»: там обычно и лежит адрес встречи. */
@@ -73,7 +74,7 @@ const meetingLink = computed<string | null>(() => {
       <div class="flex flex-col gap-3 text-sm">
         <div class="flex items-start gap-2">
           <CalendarDays class="mt-0.5 size-4 shrink-0 text-muted-foreground" />
-          <span>{{ when() }}<span class="mt-1 block text-[11px] text-muted-foreground">{{ calendarTimeZone }}</span></span>
+          <span>{{ when() }}<span class="mt-1 block text-xs text-muted-foreground">{{ calendarTimeZone }}</span></span>
         </div>
         <div v-if="event.location" class="flex items-start gap-2">
           <MapPin class="mt-0.5 size-4 shrink-0 text-muted-foreground" />

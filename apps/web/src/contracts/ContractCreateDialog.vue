@@ -6,7 +6,7 @@
 // словесному коду, а не по тексту.
 import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import {
-  CONTRACT_STUB_WARNING, isValidInn, requisiteError,
+  contractStubWarning, isValidInn, requisiteError,
   type ContractBankLookup, type ContractCreateRequest, type ContractCreateResult, type ContractFormInfo,
   type ContractKindKey, type ContractPartyLookup,
 } from '@avateam/shared';
@@ -28,6 +28,8 @@ const props = defineProps<{
   counterpartyId?: number | null;
   counterpartyTitle?: string | null;
   counterpartyInn?: string | null;
+  counterpartyKpp?: string | null;
+  counterpartySigner?: string | null;
   /** Сделка, к которой привяжется договор. */
   dealId?: number | null;
 }>();
@@ -47,6 +49,7 @@ const UNVERIFIED_LABEL = t('Создать без проверки по ЕГРЮ
 
 type LookupState = 'idle' | 'loading' | 'found' | 'not_found' | 'unavailable' | 'error';
 type BankState = 'idle' | 'loading' | 'found' | 'not_found' | 'unavailable' | 'error';
+type ContractPartyLookupWithCard = ContractPartyLookup & { savedSigner?: string | null };
 
 const form = ref<ContractFormInfo | null>(null);
 const formLoading = ref(false);
@@ -59,13 +62,13 @@ const kppChoice = computed<string>({
   get: () => kpp.value || UNSET_KPP,
   set: (v) => { kpp.value = v === UNSET_KPP ? '' : v; },
 });
-const candidates = ref<ContractPartyLookup[]>([]);
+const candidates = ref<ContractPartyLookupWithCard[]>([]);
 const kppCandidates = computed(() => candidates.value.filter((item) => Boolean(item.kpp)));
 const lookup = ref<LookupState>('idle');
 const lookupMessage = ref('');
 const signer = ref('');
 /** Человек правил «в лице кого» сам — новая подсказка из ЕГРЮЛ его текст не затирает. */
-let signerTouched = false;
+const signerTouched = ref(false);
 const bic = ref('');
 const bank = ref<ContractBankLookup | null>(null);
 const bankState = ref<BankState>('idle');
@@ -103,15 +106,21 @@ function localToday(): string {
 }
 
 const innValue = computed(() => inn.value.trim());
+/** КПП из карточки передаём только если это 9 цифр — некорректный КПП карточки не должен приводить к 400. */
+const validPropKpp = computed(() => {
+  const value = props.counterpartyKpp?.trim() ?? '';
+  return /^\d{9}$/.test(value) ? value : '';
+});
 /** ИНН известен из карточки — править его здесь нельзя: сервер откажет «в карточке другой ИНН». */
 const innLocked = computed(() => !!props.counterpartyId && !!props.counterpartyInn && isValidInn(props.counterpartyInn.trim()));
 const innProblem = computed(() => (innValue.value.length >= 10 && !isValidInn(innValue.value) ? requisiteError('inn', innValue.value) : null));
 const kindInfo = computed(() => form.value?.kinds.find((item) => item.key === kind.value) ?? null);
 const dadataOff = computed(() => form.value?.dadata === false);
-const party = computed<ContractPartyLookup | null>(() => {
+const party = computed<ContractPartyLookupWithCard | null>(() => {
   if (candidates.value.length === 1) return candidates.value[0]!;
   return candidates.value.find((item) => item.kpp === kpp.value) ?? null;
 });
+const savedCardSigner = computed(() => party.value?.savedSigner?.trim() || props.counterpartySigner?.trim() || '');
 const partyLevel = computed(() => (serverBlocked.value ? 'block' : party.value?.policy.level ?? null));
 const needsInactiveConfirm = computed(() => !serverBlocked.value && (party.value?.policy.level === 'confirm' || (!!serverAsksInactive.value && !!party.value)));
 /** Проверить по ЕГРЮЛ нельзя: DaData не настроена или сейчас не отвечает. */
@@ -203,10 +212,13 @@ async function lookupParty(): Promise<void> {
   if (!isValidInn(value) || dadataOff.value) { lookup.value = 'idle'; return; }
   const request = new AbortController(); partyController = request;
   lookup.value = 'loading';
+  const initialKpp = validPropKpp.value || null;
   try {
-    const found = await contractsApi.party(value, null, request.signal);
+    const found = props.counterpartyId
+      ? await contractsApi.party(value, initialKpp, request.signal, props.counterpartyId)
+      : await contractsApi.party(value, initialKpp, request.signal);
     if (mine !== partyNo) return;
-    candidates.value = found;
+    candidates.value = found as ContractPartyLookupWithCard[];
     lookup.value = found.length ? 'found' : 'not_found';
   } catch (caught) {
     if (mine !== partyNo) return;
@@ -251,9 +263,12 @@ function onBicInput(): void {
   if (/^\d{9}$/.test(bicValue.value)) bicTimer = setTimeout(() => { void lookupBank(); }, 300);
 }
 
-function onSignerInput(): void { signerTouched = true; }
+function onSignerInput(): void { signerTouched.value = true; }
 watch(party, (next) => {
-  if (!signerTouched) signer.value = next?.signerSuggestion ?? '';
+  if (!signerTouched.value) {
+    const saved = next?.savedSigner?.trim() || props.counterpartySigner?.trim() || '';
+    signer.value = saved || (next?.signerSuggestion ?? '');
+  }
   // В образце NDA доступ имеет сам руководитель — подставляем его в пустую первую строку; правится как угодно.
   const first = persons.value[0];
   if (next?.ceoName && first && !first.name && persons.value.length === 1) first.name = next.ceoName;
@@ -266,8 +281,8 @@ watch(() => props.open, async (open) => {
   if (!open) return;
   kind.value = 'partner';
   inn.value = props.counterpartyInn?.trim() ?? '';
-  kpp.value = ''; candidates.value = []; lookup.value = 'idle'; lookupMessage.value = '';
-  signer.value = ''; signerTouched = false;
+  kpp.value = validPropKpp.value; candidates.value = []; lookup.value = 'idle'; lookupMessage.value = '';
+  signer.value = props.counterpartySigner?.trim() ?? ''; signerTouched.value = false;
   bic.value = ''; bank.value = null; bankState.value = 'idle'; bankMessage.value = ''; account.value = '';
   docDate.value = localToday(); validUntil.value = '';
   persons.value = [{ name: '', email: '' }]; relatedNumber.value = ''; relatedDate.value = '';
@@ -283,11 +298,15 @@ async function create(): Promise<void> {
   if (busy.value || blockReason.value) return;
   const body: ContractCreateRequest = { kind: kind.value, inn: innValue.value };
   if (candidates.value.length > 1 && kpp.value) body.kpp = kpp.value;
+  else if (validPropKpp.value) body.kpp = validPropKpp.value;
   if (props.counterpartyId) body.counterpartyId = props.counterpartyId;
   if (props.dealId) body.dealId = props.dealId;
   if (docDate.value) body.docDate = docDate.value;
   if (validUntil.value) body.validUntil = validUntil.value;
-  if (signer.value.trim()) body.signer = signer.value.trim();
+  // Для существующей карточки отправляем подписанта только если пользователь
+  // правил поле вручную — автоподсказка из ЕГРЮЛ не должна перезаписывать
+  // сохранённого подписанта карточки (#551).
+  if (signer.value.trim() && (!props.counterpartyId || signerTouched.value)) body.signer = signer.value.trim();
   if (isNda.value) {
     body.accessPersons = filledPersons.value;
     if (relatedNumber.value.trim() && relatedDate.value) { body.relatedNumber = relatedNumber.value.trim(); body.relatedDate = relatedDate.value; }
@@ -403,13 +422,13 @@ const branchLabel = (item: ContractPartyLookup): string =>
               :class="kind === item.key ? 'border-primary bg-primary/5' : 'border-border'">
               <input v-model="kind" type="radio" name="contract-kind" :value="item.key" class="mt-1 accent-primary">
               <span class="min-w-0">
-                <span class="block font-medium">{{ item.label }}</span>
+                <span class="block font-medium">{{ t(item.label) }}</span>
                 <span class="block text-xs text-muted-foreground">{{ t('будет присвоен №') }} {{ item.nextNumber }}</span>
               </span>
             </label>
           </div>
           <Banner v-if="kindInfo?.stub" tone="warning" data-test="stub-warning">
-            {{ CONTRACT_STUB_WARNING }}
+            {{ contractStubWarning() }}
           </Banner>
         </fieldset>
 
@@ -484,7 +503,8 @@ const branchLabel = (item: ContractPartyLookup): string =>
 
         <label class="grid gap-1">{{ t('В лице кого (родительный падеж)') }} <Input v-model="signer" name="signer" maxlength="300" :disabled="busy" :placeholder="t('Генерального директора Иванова Ивана Ивановича, действующего на основании Устава')"
             @input="onSignerInput" />
-          <span v-if="party?.signerSuggestion" class="text-xs text-muted-foreground">{{ t('Проверьте падеж: подсказка собрана автоматически из ЕГРЮЛ.') }}</span>
+          <span v-if="!signerTouched && savedCardSigner" class="text-xs text-muted-foreground">{{ t('Подписант взят из карточки контрагента. Измените поле, если нужен другой.') }}</span>
+          <span v-else-if="party?.signerSuggestion" class="text-xs text-muted-foreground">{{ t('Проверьте падеж: подсказка собрана автоматически из ЕГРЮЛ.') }}</span>
           <span v-else class="text-xs text-muted-foreground">{{ t('Укажите должность и ФИО подписанта в родительном падеже.') }}</span>
           <span v-if="signerProblem" class="text-xs text-destructive" role="alert">{{ signerProblem }}</span>
         </label>
@@ -505,12 +525,13 @@ const branchLabel = (item: ContractPartyLookup): string =>
           <p v-if="bank" class="rounded-md border px-3 py-2 text-xs" data-test="bank-card">
             <span class="block font-medium">{{ bank.name }}</span>
             <span class="block text-muted-foreground">{{ t('Корр. счёт:') }} {{ bank.correspondentAccount ?? '—' }} · {{ bank.city ?? t('город не указан') }}</span>
+            <span v-if="!bank.correspondentAccount" class="mt-1 block text-status-warning-fg">{{ t('У банка в справочнике не указан корр. счёт — при смене БИК прежний корр. счёт карточки будет очищен.') }}</span>
             <span v-if="!bank.active" class="mt-1 block text-status-warning-fg">{{ t('Банк значится недействующим (отозвана лицензия или ликвидирован) — проверьте реквизиты.') }}</span>
           </p>
           <p v-if="bankState === 'not_found'" class="text-xs text-destructive" role="alert">{{ bankMessage }}</p>
           <p v-if="bankState === 'unavailable' || bankState === 'error'" class="text-xs text-status-warning-fg" role="status">
-            {{ bankMessage }} {{ t('БИК и счёт сохранятся как введены; название банка и корр. счёт, если они не подставятся, впишите в карточке контрагента.') }} </p>
-          <p v-if="dadataOff && bicValue" class="text-xs text-status-warning-fg" role="status"> {{ t('Справочник банков не подключён: название банка и корр. счёт впишите в карточке контрагента.') }} </p>
+            {{ bankMessage }} {{ t('БИК и счёт сохранятся как введены; при смене БИК прежние название банка и корр. счёт будут очищены, заполните их в карточке контрагента.') }} </p>
+          <p v-if="dadataOff && bicValue" class="text-xs text-status-warning-fg" role="status"> {{ t('Справочник банков не подключён: при смене БИК прежние название банка и корр. счёт будут очищены, заполните их в карточке контрагента.') }} </p>
           <p v-if="!bicValue && !accountValue" class="text-xs text-muted-foreground"> {{ t('Без банка реквизиты контрагента в договоре останутся пустыми (если их нет в его карточке).') }} </p>
         </fieldset>
 

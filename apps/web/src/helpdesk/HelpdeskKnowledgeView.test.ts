@@ -169,4 +169,41 @@ describe('HelpdeskKnowledgeView (#305 единый вход и переключ�
 
     expect(devWikiProps.last).toMatchObject({ space: 'helpdesk', initialPageId: 42, hashMode: 'knowledge' });
   });
+
+  it('рендерит управление доступом через Popover и чекбоксы с явным aria-label', async () => {
+    const spaces: KbSpaceInfo[] = [
+      { key: 'helpdesk', label: 'Поддержка', canRead: true, canManage: true },
+    ];
+    host = document.createElement('div');
+    document.body.append(host);
+    app = createApp({
+      render: () => h(HelpdeskKnowledgeView, {
+        spaces,
+        access: { canRead: true, canManage: true, teamIds: [1] },
+        accessError: '',
+        initialSpace: 'helpdesk',
+        initialPageId: null,
+        teams: [
+          { id: 1, name: 'Первая линия', membersCount: 3 } as never,
+          { id: 2, name: 'Инженеры', membersCount: 5 } as never,
+        ],
+        canReturnToTickets: false,
+      }),
+    });
+    app.mount(host);
+    await flush();
+
+    expect(host.querySelector('details')).toBeNull();
+    const trigger = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.includes('Доступ к базе знаний'),
+    );
+    expect(trigger).not.toBeUndefined();
+    trigger!.click();
+    await flush();
+
+    const checkboxes = [...document.body.querySelectorAll<HTMLElement>('[role="checkbox"]')];
+    expect(checkboxes).toHaveLength(2);
+    expect(checkboxes[0]?.getAttribute('aria-label')).toContain('Первая линия');
+    expect(checkboxes[1]?.getAttribute('aria-label')).toContain('Инженеры');
+  });
 });

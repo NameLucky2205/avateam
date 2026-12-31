@@ -70,6 +70,12 @@ export const WIKI_DELETE_DENIED =
   'Удалить страницу вики может её автор или администратор';
 export const WIKI_MOVE_OUT_DENIED =
   'Страница лежит в папке с доступом только выбранным: вынести её оттуда может автор страницы или администратор';
+export const WIKI_MOVE_ACCESS_SCOPE_DENIED =
+  'Перенести страницу в другую закрытую папку может её автор или администратор';
+export const WIKI_PRIVATE_PROJECT_TEMPLATE_DENIED =
+  'Шаблон принадлежит закрытому проекту: создать статью вне этого проекта может только создатель проекта с явным подтверждением';
+export const WIKI_PRIVATE_PROJECT_MOVE_DENIED =
+  'Перенести страницу из закрытого проекта может только создатель проекта';
 export const WIKI_ACCESS_HELPDESK =
   'Доступ к базе знаний поддержки настраивается командами поддержки, а не списком на странице';
 export const WIKI_COMMENT_EDIT_DENIED = 'Изменить комментарий может только тот, кто его написал';
@@ -105,6 +111,20 @@ export interface WikiPageFacts {
   editGrant?: boolean;
   /** Страница внутри ветки, закрытой списком (сама закрыта или папка выше). */
   listed?: boolean;
+  /** IDs всех предков страницы (строго выше неё), закрытых списком доступа (access_mode = 'restricted'). */
+  restrictedAncestorIds?: readonly number[];
+  /** Сама страница имеет собственный access_mode = 'restricted'. */
+  ownRestricted?: boolean;
+}
+
+/** Факты о целевом родителе при переносе страницы (#779). */
+export interface WikiMoveTargetFacts {
+  /** Целевой родитель находится в ветке, закрытой списком доступа. */
+  listed: boolean;
+  /** IDs всех закрытых списком узлов на пути целевого родителя (включая самого родителя). */
+  restrictedBranchIds: readonly number[];
+  /** Целевой родитель совпадает с текущим родителем страницы (перестановка среди соседей). */
+  sameParent?: boolean;
 }
 
 export type WikiSpace = 'wiki' | 'helpdesk';
@@ -171,15 +191,88 @@ export function wikiDeleteVerdict(actor: WikiActor, page: WikiPageFacts | null):
 }
 
 /**
- * Перенести страницу под другого родителя. Вынос из ветки, закрытой списком,
- * в открытое место делает страницу видимой всем — это решение её автора или
- * администратора, а не каждого, кому выдана правка. targetListed — новый
- * родитель сам внутри закрытой списком ветки.
+ * Перенести страницу под другого родителя (#779).
+ *
+ * Редактор по списку может переносить чужую страницу только внутри того же
+ * набора закрытых списком предков (или переставлять среди текущих соседей).
+ * Вынос за пределы любого закрытого предка — в том числе в другую закрытую
+ * папку с иным списком доступа — и перенос чужой страницы в новую закрытую
+ * папку меняют аудиторию и доступны только автору страницы или администратору.
  */
-export function wikiMoveVerdict(actor: WikiActor, page: WikiPageFacts, targetListed: boolean): Verdict {
-  if (page.listed !== true || targetListed) return OK;
-  if (isManagerRole(actor.role) || (page.createdBy != null && page.createdBy === actor.userId)) return OK;
-  return { ok: false, status: 403, error: WIKI_MOVE_OUT_DENIED };
+export function wikiMoveVerdict(
+  actor: WikiActor,
+  page: WikiPageFacts,
+  target: boolean | WikiMoveTargetFacts,
+): Verdict {
+  const canManageAccess = isManagerRole(actor.role) || (page.createdBy != null && page.createdBy === actor.userId);
+  if (canManageAccess) return OK;
+
+  if (typeof target === 'boolean') {
+    if (page.listed !== true || target) return OK;
+    return { ok: false, status: 403, error: WIKI_MOVE_OUT_DENIED };
+  }
+
+  // Перестановка среди текущих соседей родителя не меняет.
+  if (target.sameParent === true) return OK;
+
+  // Собственно закрытую списком страницу переносить к другому родителю может
+  // только автор или администратор: владелец новой закрытой папки получил бы
+  // доступ ко всей ветке (wiki_pass.own).
+  if (page.ownRestricted === true) {
+    return { ok: false, status: 403, error: WIKI_MOVE_OUT_DENIED };
+  }
+
+  const sourceAncestors = page.restrictedAncestorIds ?? [];
+  const targetBranch = target.restrictedBranchIds;
+
+  if (sourceAncestors.length > 0) {
+    if (!sourceAncestors.every((id) => targetBranch.includes(id))) {
+      return { ok: false, status: 403, error: WIKI_MOVE_OUT_DENIED };
+    }
+  } else if (page.listed === true && !target.listed) {
+    return { ok: false, status: 403, error: WIKI_MOVE_OUT_DENIED };
+  }
+
+  if (targetBranch.some((id) => !sourceAncestors.includes(id))) {
+    return { ok: false, status: 403, error: WIKI_MOVE_ACCESS_SCOPE_DENIED };
+  }
+
+  return OK;
+}
+
+/**
+ * Итоговый флаг admin_only при создании статьи из шаблона (#762):
+ * для корня копии учитываются как собственный флаг шаблона, так и
+ * унаследованное ограничение любого его предка; для подстраниц — их
+ * собственный флаг (ограничение корня наследуется деревом).
+ */
+export function templateCopyAdminOnly(
+  isRoot: boolean,
+  ownAdminOnly: boolean,
+  inheritedRestricted: boolean,
+): boolean {
+  return ownAdminOnly || (isRoot && inheritedRestricted);
+}
+
+/**
+ * Проверка расширения проектной видимости при создании статьи из шаблона (#763):
+ * если целевое место теряет ограничение одного или нескольких закрытых проектов
+ * шаблона, операция разрешена только создателю каждого такого проекта и только
+ * при явном подтверждении (confirmScopeExpansion = true).
+ */
+export function wikiTemplateProjectScopeVerdict(
+  actor: WikiActor,
+  lostRestrictedProjectOwnerIds: readonly (number | null)[],
+  confirmScopeExpansion: boolean,
+): Verdict {
+  if (lostRestrictedProjectOwnerIds.length === 0) return OK;
+  const ownsAll = lostRestrictedProjectOwnerIds.every(
+    (ownerId) => ownerId != null && ownerId === actor.userId,
+  );
+  if (!ownsAll || !confirmScopeExpansion) {
+    return { ok: false, status: 403, error: WIKI_PRIVATE_PROJECT_TEMPLATE_DENIED };
+  }
+  return OK;
 }
 
 /**

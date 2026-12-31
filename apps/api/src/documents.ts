@@ -2,6 +2,7 @@
 // Merge-движок БЕЗОПАСНЫЙ: подстановка {{path}} по whitelist'у путей записи, без eval
 // и без доступа к произвольным свойствам (как философия formula-движка).
 
+import { t } from '@avateam/shared';
 import { pool } from './db.js';
 import { accountId } from './metamodel.js';
 import { getRecord, isRecordAuditor, recordVisibleTo, type Viewer } from './records.js';
@@ -227,14 +228,32 @@ export async function generateDocument(
 ): Promise<GeneratedDocument> {
   const acc = await accountId();
   const rec = await getRecord(recordId, viewer);
-  if (!rec) bad('Запись не найдена', 404);
-  await assertDocumentRight(recordId, String((rec as { objectTypeKey?: unknown }).objectTypeKey ?? ''), viewer, 'edit');
+  if (!rec) bad(t('Запись не найдена'), 404);
+  const typeKey = String((rec as { objectTypeKey?: unknown }).objectTypeKey ?? '');
+  await assertDocumentRight(recordId, typeKey, viewer, 'edit');
   const tpl = (await pool.query(
-    `SELECT name, body, format FROM document_templates WHERE id=$1 AND account_id=$2`,
-    [templateId, acc]
-  )).rows[0] as { name: string; body: string; format: DocFormat | 'docx' } | undefined;
-  if (!tpl) bad('Шаблон не найден', 404);
-  if (tpl.format === 'docx') bad(WORD_TEMPLATE_HERE);
+    `SELECT t.name, t.body, t.format
+       FROM document_templates t
+       LEFT JOIN object_types ot ON ot.id = t.object_type_id AND ot.account_id = t.account_id
+      WHERE t.id=$1 AND t.account_id=$2
+        AND t.is_active = true
+        AND ${NOT_WORD}
+        AND (t.object_type_id IS NULL OR ot.key=$3)`,
+    [templateId, acc, typeKey]
+  )).rows[0] as { name: string; body: string; format: DocFormat } | undefined;
+  if (!tpl) {
+    const existing = (await pool.query(
+      `SELECT t.format, t.is_active AS "isActive", ot.key AS "objectTypeKey"
+         FROM document_templates t
+         LEFT JOIN object_types ot ON ot.id = t.object_type_id AND ot.account_id = t.account_id
+        WHERE t.id=$1 AND t.account_id=$2`,
+      [templateId, acc]
+    )).rows[0] as { format: DocFormat | 'docx'; isActive: boolean; objectTypeKey: string | null } | undefined;
+    if (!existing) bad(t('Шаблон не найден'), 404);
+    if (existing.format === 'docx') bad(WORD_TEMPLATE_HERE, 400);
+    if (!existing.isActive) bad(t('Шаблон выключен — генерация по нему недоступна'), 400);
+    bad(t('Шаблон предназначен для другого типа записей'), 400);
+  }
 
   const content = renderTemplate(tpl.body, rec as Record<string, unknown>);
   const name = `${tpl.name} — ${(rec as { title?: string }).title || `#${recordId}`}`;

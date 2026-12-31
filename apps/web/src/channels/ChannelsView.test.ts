@@ -5,6 +5,52 @@ import { createApp, h, nextTick, type App } from 'vue';
 const { request } = vi.hoisted(() => ({ request: vi.fn() }));
 vi.mock('../http', () => ({ req: request }));
 vi.mock('@/auth', async () => ({ currentUser: (await import('vue')).ref({ id: 1, role: 'owner' }) }));
+vi.mock('@/components/ui/select', async () => {
+  const { defineComponent, h: render, inject, provide, computed } = await import('vue');
+  const KEY = Symbol('select');
+  return {
+    Select: defineComponent({
+      props: { modelValue: String, disabled: Boolean },
+      emits: ['update:modelValue'],
+      setup(props, { emit, slots }) {
+        provide(KEY, {
+          value: computed(() => props.modelValue ?? ''),
+          select: (v: string) => emit('update:modelValue', v),
+        });
+        return () => render('div', { 'data-ui-select': '' }, slots.default?.());
+      },
+    }),
+    SelectTrigger: defineComponent({
+      setup(_props, { attrs, slots }) {
+        return () => render('button', { type: 'button', ...attrs }, slots.default?.());
+      },
+    }),
+    SelectValue: defineComponent({
+      props: { placeholder: String },
+      setup(props) {
+        const ctx = inject<{ value: { value: string } }>(KEY);
+        return () => render('span', ctx?.value.value || props.placeholder || '');
+      },
+    }),
+    SelectContent: defineComponent({
+      setup(_props, { slots }) {
+        return () => render('div', { 'data-ui-select-content': '' }, slots.default?.());
+      },
+    }),
+    SelectItem: defineComponent({
+      props: { value: { type: String, required: true }, disabled: Boolean },
+      setup(props, { slots }) {
+        const ctx = inject<{ select: (v: string) => void }>(KEY);
+        return () => render('button', {
+          type: 'button',
+          'data-select-option': props.value,
+          disabled: props.disabled,
+          onClick: () => ctx?.select(props.value),
+        }, slots.default?.());
+      },
+    }),
+  };
+});
 
 import ChannelsView from './ChannelsView.vue';
 
@@ -89,9 +135,9 @@ describe('единый журнал помогает не оставлять к�
     });
     const dates = [...host.querySelectorAll<HTMLInputElement>('input[type="date"]')];
     expect(dates.map((item) => item.value)).toEqual(['2026-10-13', '2026-10-19']);
-    const select = host.querySelector<HTMLSelectElement>('select[aria-label="Период"]')!;
-    select.value = 'all';
-    select.dispatchEvent(new Event('change'));
+    expect(host.querySelectorAll('select')).toHaveLength(0);
+    const periodSelect = host.querySelector<HTMLElement>('[aria-label="Период"]')!.closest('[data-ui-select]')!;
+    periodSelect.querySelector<HTMLButtonElement>('[data-select-option="all"]')!.click();
     await flush();
     expect(String(queueCalls().at(-1)![0])).not.toContain('from=');
   });
@@ -177,13 +223,14 @@ describe('единый журнал помогает не оставлять к�
   it('задаёт период одним выбором и подставляет даты, а не оставляет пустые поля', async () => {
     vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-11-22T10:00:00'));
     mount(); await flush();
-    const period = host!.querySelector<HTMLSelectElement>('select[aria-label="Период"]')!;
+    expect(host!.querySelectorAll('select')).toHaveLength(0);
+    const period = host!.querySelector<HTMLElement>('[aria-label="Период"]')!.closest('[data-ui-select]')!;
     expect(host!.querySelector('input[type="date"]')).toBeNull();
-    period.value = 'week'; period.dispatchEvent(new Event('change', { bubbles: true })); await flush();
+    period.querySelector<HTMLButtonElement>('[data-select-option="week"]')!.click(); await flush();
     const query = new URL(String(queueCalls().at(-1)![0]), 'https://erp.test').searchParams;
     expect(new Date(query.get('from')!).getTime()).toBe(new Date('2026-11-16T00:00:00').getTime());
     expect(new Date(query.get('to')!).getTime()).toBe(new Date('2026-11-22T23:59:59.999').getTime());
-    period.value = 'custom'; period.dispatchEvent(new Event('change', { bubbles: true })); await flush();
+    period.querySelector<HTMLButtonElement>('[data-select-option="custom"]')!.click(); await flush();
     const dates = [...host!.querySelectorAll<HTMLInputElement>('input[type="date"]')].map((input) => input.value);
     expect(dates).toEqual(['2026-11-16', '2026-11-22']);
   });

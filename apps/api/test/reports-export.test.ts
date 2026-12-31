@@ -1,6 +1,12 @@
 import { describe, it, expect } from 'vitest';
-import { reportToRows, reportToCsv, reportToHtml, reportToText } from '../src/reports-export.js';
-import type { ReportResult } from '../src/reports.js';
+import {
+  reportToRows,
+  reportToCsv,
+  reportToHtml,
+  reportToText,
+  reportTruncationNotice,
+} from '../src/reports-export.js';
+import type { ReportFormulaColumn, ReportResult } from '../src/reports.js';
 
 /**
  * Выгрузка отчёта. Раскладка одна и для файла, и для письма — иначе появилось
@@ -123,5 +129,119 @@ describe('письмо', () => {
     expect(text.split('\n')[0]).toBe('Задачи');
     expect(text).toContain('Количество');
     expect(text).toContain('x\t2\t1\t3');
+  });
+});
+
+describe('#742 — вычисляемые колонки сводной (config.formulas) в CSV и письмах', () => {
+  const formulas: ReportFormulaColumn[] = [
+    { name: 'QA_CALC_X2', expr: 'total * 2' },
+    { name: 'Доля %', expr: 'ROUND(total / grand * 100, 1)' },
+  ];
+
+  it('reportToRows и reportToCsv выводят вычисляемые колонки перед «Итого» как на экране и в печати', () => {
+    expect(reportToRows(pivot, titles, id, formulas)).toEqual([
+      ['Статус', 'а', 'б', 'QA_CALC_X2', 'Доля %', 'Итого'],
+      ['x', '2', '1', '6', '75', '3'],
+      ['y', '1', '', '2', '25', '1'],
+      ['Итого', '3', '1', '', '', '4'],
+    ]);
+
+    const csvLines = reportToCsv(pivot, titles, formulas).split('\r\n');
+    expect(csvLines).toEqual([
+      'Статус;а;б;QA_CALC_X2;Доля %;Итого',
+      'x;2;1;6;75;3',
+      'y;1;;2;25;1',
+      'Итого;3;1;;;4',
+    ]);
+  });
+
+  it('reportToHtml и reportToText включают вычисляемые колонки и прочерк в подвале', () => {
+    const html = reportToHtml(pivot, titles, 'Сводная', formulas);
+    expect(html).toContain('QA_CALC_X2');
+    expect(html).toContain('Доля %');
+    expect(html).toContain('>6<');
+    expect(html).toContain('>75<');
+
+    const text = reportToText(pivot, titles, 'Сводная', formulas);
+    expect(text).toContain('Статус\tа\tб\tQA_CALC_X2\tДоля %\tИтого');
+    expect(text).toContain('x\t2\t1\t6\t75\t3');
+    expect(text).toContain('Итого\t3\t1\t—\t—\t4');
+  });
+
+  it('ошибочная формула, деление на ноль и HTML в названии колонки обрабатываются безопасно', () => {
+    const edgeFormulas: ReportFormulaColumn[] = [
+      { name: '<b>Деление</b>', expr: 'total / 0' },
+      { name: 'Неизвестная', expr: 'c99 + 1' },
+    ];
+    expect(reportToRows(pivot, titles, id, edgeFormulas)).toEqual([
+      ['Статус', 'а', 'б', '<b>Деление</b>', 'Неизвестная', 'Итого'],
+      ['x', '2', '1', '', '', '3'],
+      ['y', '1', '', '', '', '1'],
+      ['Итого', '3', '1', '', '', '4'],
+    ]);
+    const html = reportToHtml(pivot, titles, 'Сводная', edgeFormulas);
+    expect(html).not.toContain('<b>Деление</b>');
+    expect(html).toContain('&lt;b&gt;Деление&lt;/b&gt;');
+  });
+
+  it('нейтрализует CSV formula injection в метках и именах вычисляемых колонок, сохраняя отрицательные числа', () => {
+    const dangerous: ReportResult = {
+      ...pivot,
+      pivot: {
+        ...pivot.pivot!,
+        rows: [
+          { key: '=CMD|1', label: '=CMD|1', color: null, values: [-12.5, 1], total: -11.5 },
+        ],
+        grandTotal: -11.5,
+      },
+    };
+    const csv = reportToCsv(dangerous, titles, [{ name: '+SUM(A1)', expr: 'c1' }]);
+    const lines = csv.split('\r\n');
+    expect(lines[0]).toBe("Статус;а;б;'+SUM(A1);Итого");
+    expect(lines[1]).toBe("'=CMD|1;-12,5;1;-12,5;-11,5");
+  });
+});
+
+describe('#543 — явное предупреждение об усечении в CSV и письмах', () => {
+  it('для усечённого плоского отчёта добавляет пояснение в CSV, HTML и текст письма', () => {
+    const truncatedFlat: ReportResult = {
+      ...flat,
+      groupCount: 85,
+      truncated: true,
+    };
+    const notice = reportTruncationNotice(truncatedFlat);
+    expect(notice).toContain('2 из 85');
+    expect(notice).toContain('Итог посчитан по всем данным');
+
+    const csvLines = reportToCsv(truncatedFlat, { rowsTitle: 'Статус' }).split('\r\n');
+    expect(csvLines[csvLines.length - 1]).toContain('2 из 85');
+
+    const html = reportToHtml(truncatedFlat, { rowsTitle: 'Статус' }, 'Отчёт');
+    expect(html).toContain('2 из 85');
+    expect(html).toContain('Итог посчитан по всем данным');
+
+    const text = reportToText(truncatedFlat, { rowsTitle: 'Статус' }, 'Отчёт');
+    expect(text).toContain('2 из 85');
+  });
+
+  it('для усечённой сводной сообщает и про строки, и про колонки', () => {
+    const truncatedPivot: ReportResult = {
+      ...pivot,
+      pivot: {
+        ...pivot.pivot!,
+        truncatedRows: 15,
+        truncatedColumns: 8,
+      },
+    };
+    const csv = reportToCsv(truncatedPivot, titles);
+    expect(csv).toContain('строк: показаны 2 из 17');
+    expect(csv).toContain('колонок: показаны 2 из 10');
+    expect(reportToHtml(truncatedPivot, titles, 'Сводная')).toContain('колонок: показаны 2 из 10');
+    expect(reportToText(truncatedPivot, titles, 'Сводная')).toContain('строк: показаны 2 из 17');
+  });
+
+  it('для неусечённого отчёта лишние строки/предупреждения не добавляются', () => {
+    expect(reportTruncationNotice(flat)).toBeNull();
+    expect(reportTruncationNotice(pivot)).toBeNull();
   });
 });

@@ -12,7 +12,7 @@ import { confirmAction } from '@/lib/action-help';
 //
 // RBAC соблюдается сам собой: запрос идёт с Bearer-токеном текущей сессии, и
 // сервер строит Viewer из ТОГО ЖЕ req.auth, что и все остальные маршруты.
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { api, type AiChatListItem } from '../api';
 import AiConversation from './AiConversation.vue';
 import { chatUpdatedAt } from './chat-time';
@@ -42,6 +42,7 @@ const openProxy = computed({
 
 const chatId = ref<number | null>(null);
 const conversation = ref<InstanceType<typeof AiConversation> | null>(null);
+const panelBodyRef = ref<HTMLElement | null>(null);
 const chats = ref<AiChatListItem[]>([]);
 /*
  * История спрятана по умолчанию: пришли задать вопрос, а не листать архив.
@@ -88,6 +89,34 @@ async function removeChat(chat: AiChatListItem): Promise<void> {
 
 const activeTitle = computed(() => chats.value.find((c) => c.id === chatId.value)?.title ?? t('Новый разговор'));
 
+function hasBlockingOverlay(): boolean {
+  // Не перехватываем Escape у подтверждения удаления или открытого интерактивного меню/поповера
+  // (исключаем пассивные Tooltip-обёртки, чтобы наведение на кнопку не блокировало Escape).
+  if (document.querySelector('[role="alertdialog"], [role="menu"][data-state="open"], [role="listbox"][data-state="open"], [data-slot="popover-content"][data-state="open"]')) return true;
+  const dialogs = [...document.querySelectorAll<HTMLElement>('[role="dialog"]')];
+  const ownDialog = panelBodyRef.value?.closest<HTMLElement>('[role="dialog"]') ?? null;
+  const topDialog = dialogs[dialogs.length - 1] ?? null;
+  return Boolean(topDialog && ownDialog && topDialog !== ownDialog);
+}
+
+function onSheetEscape(e: KeyboardEvent): void {
+  if (hasBlockingOverlay()) {
+    e.preventDefault();
+    return;
+  }
+  openProxy.value = false;
+}
+
+function onWindowKeydown(e: KeyboardEvent): void {
+  if (!props.open || e.key !== 'Escape' || e.defaultPrevented || e.isComposing) return;
+  if (hasBlockingOverlay()) return;
+  e.preventDefault();
+  openProxy.value = false;
+}
+
+onMounted(() => window.addEventListener('keydown', onWindowKeydown));
+onBeforeUnmount(() => window.removeEventListener('keydown', onWindowKeydown));
+
 watch(() => props.open, (isOpen) => { if (isOpen) void loadChats(); });
 </script>
 
@@ -99,6 +128,7 @@ watch(() => props.open, (isOpen) => { if (isOpen) void loadChats(); });
       overlay-class="bg-transparent backdrop-blur-0"
       :description="t('ИИ-ассистент: поиск и действия по вашим данным')"
       :show-close="false"
+      @escape-key-down="onSheetEscape"
     >
       <SheetTitle class="sr-only">{{ t('Ассистент') }}</SheetTitle>
 
@@ -144,13 +174,13 @@ watch(() => props.open, (isOpen) => { if (isOpen) void loadChats(); });
         </Button>
       </header>
 
-      <div class="flex min-h-0 flex-1">
+      <div ref="panelBodyRef" class="relative flex min-h-0 flex-1">
         <!-- История: слева, как список писем — свежий сверху. -->
         <aside
           v-if="showHistory"
-          class="flex w-56 shrink-0 flex-col border-r border-border bg-muted/20 p-2"
+          class="flex w-56 shrink-0 flex-col border-r border-border bg-muted/20 p-2 max-sm:absolute max-sm:inset-0 max-sm:z-10 max-sm:w-full max-sm:bg-surface-modal"
         >
-          <p class="px-1 pb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Разговоры') }} </p>
+          <p class="px-1 pb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Разговоры') }} </p>
           <p v-if="!chats.length" class="px-1 py-3 text-xs text-muted-foreground"> {{ t('Пока пусто. Первый вопрос сам заведёт разговор.') }} </p>
           <div class="min-h-0 flex-1 space-y-0.5 overflow-y-auto">
             <div v-for="c in chats" :key="c.id" class="group/chat relative">
@@ -165,14 +195,14 @@ watch(() => props.open, (isOpen) => { if (isOpen) void loadChats(); });
                 @click="openChat(c.id)"
               >
                 <span class="block truncate">{{ c.title }}</span>
-                <span class="mt-0.5 block text-[10px] text-muted-foreground">{{ chatUpdatedAt(c.updatedAt) }}</span>
-                <span v-if="c.hasReply === false" class="mt-0.5 block text-[10px] text-status-warning-fg">{{ t('Ответ не получен') }}</span>
+                <span class="mt-0.5 block text-xs text-muted-foreground">{{ chatUpdatedAt(c.updatedAt) }}</span>
+                <span v-if="c.hasReply === false" class="mt-0.5 block text-xs text-status-warning-fg">{{ t('Ответ не получен') }}</span>
               </Button>
               <Button
                 type="button"
                 variant="destructive-soft"
                 size="icon-xs"
-                class="absolute right-1 top-1/2 size-6 -translate-y-1/2 rounded opacity-0 transition-opacity focus-visible:opacity-100 group-hover/chat:opacity-100 motion-safe:active:-translate-y-1/2 [&_svg:not(.v5b-glass-icon)]:size-3"
+                class="absolute right-1 top-1/2 size-6 -translate-y-1/2 rounded opacity-0 transition-opacity focus-visible:opacity-100 group-hover/chat:opacity-100 max-md:opacity-100 motion-safe:active:-translate-y-1/2 [&_svg:not(.v5b-glass-icon)]:size-3"
                 :title="t('Удалить разговор')"
                 :aria-label="t('Удалить разговор')"
                 @click.stop="removeChat(c)"

@@ -83,6 +83,13 @@ const { busy, run: save } = useSingleFlight(async () => {
       : (e instanceof Error ? e.message : t('Не удалось сохранить проверку. Попробуйте ещё раз.'));
   }
 });
+watch(() => props.review, (next) => {
+  if (!dirty.value && !conflict.value) {
+    base.value = next;
+    status.value = next?.status ?? 'open';
+    comment.value = next?.comment ?? '';
+  }
+});
 watch(() => dirty.value || busy.value || reading.value, value => emit('editing', value), { flush: 'sync' });
 </script>
 

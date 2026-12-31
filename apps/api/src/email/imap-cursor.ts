@@ -25,7 +25,8 @@ export const FIRST_SYNC_CAP = 50;
  */
 export function resolveCursor(
   saved: { lastUid: number; uidValidity: number | null },
-  box: { uidNext: number; uidValidity: number | null }
+  box: { uidNext: number; uidValidity: number | null },
+  opts?: { fullRestart?: boolean },
 ): { sinceUid: number; restarted: boolean } {
   const changedValidity = saved.uidValidity != null
     && box.uidValidity != null
@@ -35,7 +36,9 @@ export function resolveCursor(
 
   // Начинаем не с нуля: тянуть всю историю переехавшего ящика незачем, нужны
   // свежие письма — та же граница, что и при первом подключении.
-  return { sinceUid: firstSyncStart(box.uidNext), restarted: true };
+  // В режиме delete_on_fetch при сбросе курсора начинаем с 0 (забираем всю папку),
+  // иначе старые письма останутся на сервере навсегда (#648).
+  return { sinceUid: opts?.fullRestart ? 0 : firstSyncStart(box.uidNext), restarted: true };
 }
 
 /** UID, после которого начинается первый забор папки: последние FIRST_SYNC_CAP писем. */

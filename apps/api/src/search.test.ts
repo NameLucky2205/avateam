@@ -1,8 +1,9 @@
-import { afterAll, describe, it, expect } from 'vitest';
+import { afterAll, beforeAll, describe, it, expect } from 'vitest';
 import { pool } from './db.js';
 import { accountId } from './metamodel.js';
 import { searchRecords } from './search.js';
 import type { Viewer } from './records.js';
+import { testActorId } from '../test/task-fixture.js';
 
 // TASK-71: tsvector+GIN вместо ILIKE (0107_fulltext_search) — живая БД, тот же
 // подход, что в permissions.test.ts/records-rbac.test.ts: своя MARK-помеченная
@@ -55,9 +56,11 @@ async function addAction(recordId: number, text: string): Promise<void> {
   );
 }
 
-// role='owner' не читает userId ни в одном ветвлении searchRecords (RBAC-скоуп
-// применяется только для 'member') — значение здесь чисто заполнитель.
-const OWNER: Viewer = { userId: 0, role: 'owner', isStaff: true };
+let OWNER: Viewer;
+
+beforeAll(async () => {
+  OWNER = { userId: await testActorId(), role: 'owner', isStaff: true };
+}, 60000);
 
 // Тесты бьют в живую базу и сами создают песочницу (тип объекта, пользователи,
 // записи с лентой). В одиночку самый тяжёлый укладывается в 4 секунды, но в

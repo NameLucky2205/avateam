@@ -5,6 +5,7 @@ import { toast } from '@/components/ui/sonner';
 import { computed, onMounted, ref } from 'vue';
 import { api, type TeamMember, type TeamRow } from '../api';
 import { cn } from '@/lib/utils';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -30,10 +31,12 @@ function message(e: unknown): string {
 }
 
 const selectedTeam = computed(() => teams.value.find((t) => t.id === selectedId.value) ?? null);
-// пользователи, которых ещё нет в выбранной команде
+// активные сотрудники (без клиентов и отключённых), которых ещё нет в выбранной команде
 const addableUsers = computed(() => {
   const inTeam = new Set(members.value.map((m) => m.id));
-  return users.value.filter((u) => u.type === 'user' && !inTeam.has(u.id));
+  return users.value.filter(
+    (u) => u.type === 'user' && u.kind !== 'client' && (u.status == null || u.status === 'active') && !inTeam.has(u.id),
+  );
 });
 
 // прокси значения селекта добавления участника для reka Select (строка; '' = ничего)
@@ -113,10 +116,21 @@ async function addMember(): Promise<void> {
   } catch (e) { toast.error(message(e)); }
 }
 
-async function removeMember(userId: number): Promise<void> {
+async function removeMember(member: TeamMember): Promise<void> {
   if (selectedId.value == null) return;
+  const teamName = selectedTeam.value?.name ? ` «${selectedTeam.value.name}»` : '';
+  const ok = await confirmAction(
+    tr('Убрать «{v0}» из команды{v1}?', { v0: member.name, v1: teamName }),
+    {
+      effect: tr('Сотрудник потеряет доступ к записям, ограниченным этой командой.'),
+      scope: tr('Участие «{v0}» в выбранной команде.', { v0: member.name }),
+      undo: tr('Участника можно снова добавить в команду в любой момент.'),
+    },
+    { destructive: true, confirmLabel: tr('Убрать') },
+  );
+  if (!ok) return;
   try {
-    await api.removeTeamMember(selectedId.value, userId);
+    await api.removeTeamMember(selectedId.value, member.id);
     await Promise.all([loadMembers(), loadTeams()]);
   } catch (e) { toast.error(message(e)); }
 }
@@ -132,7 +146,7 @@ onMounted(loadTeams);
 </script>
 
 <template>
-  <div v-if="error" class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{{ error }}</div>
+  <Banner v-if="error" tone="danger">{{ error }}</Banner>
 
   <div v-else class="grid items-start gap-4 md:grid-cols-[300px_1fr]">
     <!-- список команд -->
@@ -160,9 +174,10 @@ onMounted(loadTeams);
         </ul>
 
         <div class="flex gap-2 border-t pt-3">
-          <Input v-model="newTeamName" :placeholder="tr('Новая команда')" class="h-9" @keyup.enter="createTeam" />
-          <Button size="sm" class="shrink-0" :disabled="!newTeamName.trim()" @click="createTeam">
-            <Plus class="size-4" /> {{ tr('Создать') }} </Button>
+          <Input v-model="newTeamName" :aria-label="tr('Название новой команды')" :placeholder="tr('Новая команда')" class="h-9" @keyup.enter="createTeam" />
+          <Button size="default" class="shrink-0" :disabled="!newTeamName.trim()" @click="createTeam">
+            <Plus class="size-4" /> {{ tr('Создать') }}
+          </Button>
         </div>
       </CardContent>
     </Card>
@@ -192,15 +207,17 @@ onMounted(loadTeams);
                 <SelectItem v-for="u in addableUsers" :key="u.id" :value="String(u.id)">{{ u.name }}</SelectItem>
               </SelectContent>
             </Select>
-            <Button size="sm" class="shrink-0" :disabled="!addUserId" @click="addMember">
-              <UserPlus class="size-4" /> {{ tr('Добавить') }} </Button>
+            <Button size="default" class="shrink-0" :disabled="!addUserId" @click="addMember">
+              <UserPlus class="size-4" /> {{ tr('Добавить') }}
+            </Button>
           </div>
 
           <ul class="flex flex-col divide-y">
             <li v-for="m in members" :key="m.id" class="flex items-center gap-2 py-2.5">
               <span class="flex-1 text-sm text-foreground">{{ m.name }}</span>
-              <Button variant="ghost" size="sm" class="text-muted-foreground hover:text-destructive" @click="removeMember(m.id)">
-                <X class="size-4" /> {{ tr('Убрать') }} </Button>
+              <Button variant="ghost" size="sm" class="text-muted-foreground hover:text-destructive" @click="removeMember(m)">
+                <X class="size-4" /> {{ tr('Убрать') }}
+              </Button>
             </li>
             <li v-if="!members.length" class="py-8 text-center text-sm text-muted-foreground">{{ tr('В команде пока никого') }}</li>
           </ul>

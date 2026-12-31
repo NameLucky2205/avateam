@@ -78,7 +78,11 @@ onMounted(load);
           <Label for="mfa-code">{{ enabled ? t('Код приложения или резервный код') : t('Код из приложения') }}</Label>
           <Input id="mfa-code" v-model="code" autocomplete="one-time-code" maxlength="64" required :disabled="busy" />
         </div>
-        <Button type="submit" :disabled="busy || !password">{{ busy ? t('Проверка…') : enabled ? t('Отключить двухфакторный вход') : secret ? t('Подтвердить и получить резервные коды') : t('Подключить приложение') }}</Button>
+        <Button
+          type="submit"
+          :variant="enabled ? 'destructive' : 'default'"
+          :disabled="busy || !password || ((secret || enabled) && !code.trim())"
+        >{{ busy ? t('Проверка…') : enabled ? t('Отключить двухфакторный вход') : secret ? t('Подтвердить и получить резервные коды') : t('Подключить приложение') }}</Button>
       </form>
     </template>
   </section>

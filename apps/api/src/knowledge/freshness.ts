@@ -1,5 +1,6 @@
 // База знаний · этап 5 (GitLab #309): владение статьями, проверка актуальности,
 // фоновые напоминания владельцам и панель «Здоровье базы».
+import { t } from '@avateam/shared';
 import { pool, runWithAccount, tx, type Db } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { canReadHelpdeskKnowledge, helpdeskTeamAccessSql } from '../helpdesk/knowledge-access.js';
@@ -16,6 +17,7 @@ import {
   assertWikiEditable,
   assertWikiReadable,
   assertWikiStaff,
+  editGrantWikiIdsSql,
   wikiVisibleSql,
 } from '../dev/wiki-access.js';
 import { canEditWiki, type WikiSpace } from '../dev/wiki-rights.js';
@@ -30,6 +32,7 @@ export const MIN_REVIEW_INTERVAL_DAYS = 7;
 export const MAX_REVIEW_INTERVAL_DAYS = 730;
 /** Через сколько дней после просрочки `review_due` статья переходит в `stale`. */
 export const STALE_GRACE_DAYS = 30;
+const DAY_MS = 86_400_000;
 export const MAX_BULK_ASSIGN_PAGES = 500;
 export const KB_FRESHNESS_INTERVAL_MS = 6 * 60 * 60_000;
 
@@ -125,6 +128,19 @@ function toIso(v: Date | string): string {
   return v instanceof Date ? v.toISOString() : new Date(v).toISOString();
 }
 
+function deriveFreshnessStatus(
+  verifiedAt: Date | string | null,
+  reviewDueAt: Date | null,
+  nowMs: number,
+): KbFreshnessStatus {
+  const baseStatus: KbFreshnessStatus = verifiedAt != null ? 'verified' : 'unverified';
+  if (reviewDueAt == null) return baseStatus;
+  const dueMs = reviewDueAt.getTime();
+  if (dueMs > nowMs) return baseStatus;
+  if (dueMs <= nowMs - STALE_GRACE_DAYS * DAY_MS) return 'stale';
+  return 'review_due';
+}
+
 async function assertStaffUserInAccount(
   acc: number,
   userId: number,
@@ -137,7 +153,7 @@ async function assertStaffUserInAccount(
     [acc, userId],
   )).rows[0];
   if (!row) {
-    throw httpError(400, 'Владельцем статьи можно назначить только активного сотрудника аккаунта');
+    throw httpError(400, t('Владельцем статьи можно назначить только активного сотрудника аккаунта'));
   }
   return { id: Number(row.id), name: row.name };
 }
@@ -168,7 +184,7 @@ async function readPageFreshness(acc: number, pageId: number, db: Db = pool): Pr
       WHERE p.account_id = $1 AND p.id = $2`,
     [acc, pageId],
   )).rows[0];
-  if (!row) throw httpError(404, 'Страница не найдена');
+  if (!row) throw httpError(404, t('Страница не найдена'));
   return {
     pageId: Number(row.pageId),
     ownerId: row.ownerId == null ? null : Number(row.ownerId),
@@ -198,20 +214,31 @@ export async function updatePageOwnership(
     const current = (await client.query<{
       verifiedAt: Date | string | null;
       reviewDueAt: Date | string | null;
-      reviewIntervalDays: number | null;
+      reviewIntervalDays: number | string | null;
+      freshnessStatus?: KbFreshnessStatus;
     }>(
-      `SELECT verified_at AS "verifiedAt", review_due_at AS "reviewDueAt", review_interval_days AS "reviewIntervalDays"
+      `SELECT verified_at AS "verifiedAt",
+              review_due_at AS "reviewDueAt",
+              review_interval_days AS "reviewIntervalDays",
+              freshness_status AS "freshnessStatus"
          FROM dev_wiki_pages WHERE id = $1 AND account_id = $2 FOR UPDATE`,
       [pageId, acc],
     )).rows[0];
-    if (!current) throw httpError(404, 'Страница не найдена');
+    if (!current) throw httpError(404, t('Страница не найдена'));
 
     if (input.ownerId != null) {
       await assertStaffUserInAccount(acc, input.ownerId, client);
     }
 
+    const currentInterval = current.reviewIntervalDays == null ? null : Number(current.reviewIntervalDays);
+    const currentDue = current.reviewDueAt != null ? new Date(current.reviewDueAt) : null;
+    const currentStatus: KbFreshnessStatus = current.freshnessStatus
+      ?? (current.verifiedAt != null ? 'verified' : 'unverified');
+
     const sets: string[] = [];
     const params: unknown[] = [pageId, acc];
+    let dueUpdated = false;
+    let nextDueAt: Date | null = currentDue;
 
     if (input.ownerId !== undefined) {
       params.push(input.ownerId);
@@ -222,13 +249,30 @@ export async function updatePageOwnership(
       sets.push(`review_interval_days = $${params.length}::integer`);
     }
     if (input.reviewDueAt !== undefined) {
-      params.push(input.reviewDueAt == null ? null : new Date(input.reviewDueAt));
+      nextDueAt = input.reviewDueAt == null ? null : new Date(input.reviewDueAt);
+      params.push(nextDueAt);
       sets.push(`review_due_at = $${params.length}::timestamptz`);
-    } else if (input.reviewIntervalDays !== undefined && input.reviewIntervalDays !== null) {
-      const base = current.verifiedAt ? new Date(current.verifiedAt) : new Date();
-      const nextDue = new Date(base.getTime() + input.reviewIntervalDays * 86_400_000);
-      params.push(nextDue);
-      sets.push(`review_due_at = $${params.length}::timestamptz`);
+      dueUpdated = true;
+    } else if (input.reviewIntervalDays !== undefined) {
+      if (input.reviewIntervalDays === null) {
+        // #594: выбор «Без срока пересмотра» сбрасывает плановую дату проверки.
+        nextDueAt = null;
+        params.push(null);
+        sets.push(`review_due_at = $${params.length}::timestamptz`);
+        dueUpdated = true;
+      } else if (input.reviewIntervalDays !== currentInterval || currentDue === null) {
+        // #595: пересчитываем срок только при фактической смене периода (или если срока ещё не было),
+        // чтобы смена владельца непроверенной статьи не отодвигала дедлайн от текущей даты.
+        const base = current.verifiedAt != null
+          ? new Date(current.verifiedAt)
+          : (currentDue != null && currentInterval != null
+            ? new Date(currentDue.getTime() - currentInterval * DAY_MS)
+            : new Date());
+        nextDueAt = new Date(base.getTime() + input.reviewIntervalDays * DAY_MS);
+        params.push(nextDueAt);
+        sets.push(`review_due_at = $${params.length}::timestamptz`);
+        dueUpdated = true;
+      }
     }
     if (input.freshnessStatus !== undefined) {
       params.push(input.freshnessStatus);
@@ -237,10 +281,25 @@ export async function updatePageOwnership(
         sets.push('verified_at = COALESCE(verified_at, now())');
         sets.push('freshness_reminded_at = NULL');
       }
+    } else if (dueUpdated) {
+      // #594 & #596: при изменении или сбросе срока пересчитываем статус актуальности
+      // и сбрасываем отметку напоминания, если статья перестала быть просроченной.
+      const derived = deriveFreshnessStatus(current.verifiedAt, nextDueAt, Date.now());
+      if (derived !== currentStatus) {
+        params.push(derived);
+        sets.push(`freshness_status = $${params.length}`);
+      }
+      if (
+        derived === 'verified'
+        || derived === 'unverified'
+        || (currentStatus === 'stale' && derived === 'review_due')
+      ) {
+        sets.push('freshness_reminded_at = NULL');
+      }
     }
 
     if (sets.length === 0) {
-      throw httpError(400, 'Нечего менять');
+      throw httpError(400, t('Нечего менять'));
     }
 
     await client.query(
@@ -267,7 +326,7 @@ export async function verifyPageFreshness(
   assertWikiStaff(viewer);
   const facts = await assertWikiReadable(pageId, viewer);
   if (!canEditWiki(viewer, facts)) {
-    throw httpError(403, 'Подтвердить актуальность статьи может её владелец, автор или администратор');
+    throw httpError(403, t('Подтвердить актуальность статьи может её владелец, автор или администратор'));
   }
   const acc = await accountId();
 
@@ -282,7 +341,7 @@ export async function verifyPageFreshness(
         FOR UPDATE`,
       [pageId, acc],
     )).rows[0];
-    if (!row) throw httpError(404, 'Страница не найдена');
+    if (!row) throw httpError(404, t('Страница не найдена'));
 
     const intervalDays = input.reviewIntervalDays ?? row.reviewIntervalDays ?? DEFAULT_REVIEW_INTERVAL_DAYS;
     const ownerId = row.ownerId == null ? viewer.userId : Number(row.ownerId);
@@ -324,11 +383,11 @@ export async function bulkAssignPageOwner(
 ): Promise<BulkAssignOwnerResult> {
   assertWikiStaff(viewer);
   if (!isManagerRole(viewer.role)) {
-    throw httpError(403, 'Массовое назначение владельцев статей доступно только администратору');
+    throw httpError(403, t('Массовое назначение владельцев статей доступно только администратору'));
   }
   const uniqueIds = [...new Set(input.pageIds)];
   if (!uniqueIds.length) {
-    throw httpError(400, 'Выберите хотя бы одну страницу');
+    throw httpError(400, t('Выберите хотя бы одну страницу'));
   }
   const acc = await accountId();
 
@@ -361,6 +420,42 @@ export async function bulkAssignPageOwner(
   });
 }
 
+function normalizeRecipientRole(role: string | null | undefined): Viewer['role'] {
+  if (role === 'owner' || role === 'admin') return role;
+  return 'member';
+}
+
+/**
+ * Возвращает подмножество `pageIds`, к которым у активного сотрудника `candidate`
+ * сохранился доступ на чтение (admin_only, списки доступа, приватные проекты и
+ * команды базы знаний поддержки).
+ */
+async function readablePageIdsForRecipient(
+  acc: number,
+  pageIds: readonly number[],
+  candidate: Pick<Viewer, 'userId' | 'role'>,
+  db: Db,
+): Promise<Set<number>> {
+  const uniqueIds = [...new Set(pageIds)];
+  if (!uniqueIds.length) return new Set();
+  const manager = isManagerRole(candidate.role);
+  const spaceCheck = manager
+    ? `p.space IN ('wiki', 'helpdesk')`
+    : `(p.space = 'wiki' OR (p.space = 'helpdesk' AND ${helpdeskTeamAccessSql('$1', '$3::bigint')}))`;
+  const params: unknown[] = manager ? [acc, uniqueIds] : [acc, uniqueIds, candidate.userId];
+  const { rows } = await db.query<{ id: number | string }>(
+    `SELECT p.id
+       FROM dev_wiki_pages p
+      WHERE p.account_id = $1
+        AND p.id = ANY($2::bigint[])
+        AND p.archived_at IS NULL
+        AND ${spaceCheck}
+        AND ${wikiVisibleSql('p.id', '$1', candidate)}`,
+    params,
+  );
+  return new Set(rows.map((r) => Number(r.id)));
+}
+
 /**
  * Обработать просроченные проверки актуальности в одном аккаунте:
  *  - переводит статьи `review_due_at <= now()` в `review_due` (или `stale` после STALE_GRACE_DAYS);
@@ -371,6 +466,21 @@ export async function sweepKbFreshnessForAccount(
   acc: number,
 ): Promise<{ markedReviewDue: number; markedStale: number; remindersSent: number }> {
   return tx(async (client) => {
+    // #596: если срок пересмотра уже перенесён в будущее, выводим статью из просроченного статуса.
+    await client.query(
+      `UPDATE dev_wiki_pages
+          SET freshness_status = CASE WHEN verified_at IS NOT NULL THEN 'verified' ELSE 'unverified' END,
+              freshness_reminded_at = NULL
+        WHERE account_id = $1
+          AND archived_at IS NULL
+          AND is_template = false
+          AND kind = 'page'
+          AND review_due_at IS NOT NULL
+          AND review_due_at > now()
+          AND freshness_status IN ('review_due', 'stale')`,
+      [acc],
+    );
+
     const dueRes = await client.query<{ id: number | string }>(
       `UPDATE dev_wiki_pages
           SET freshness_status = 'review_due'
@@ -405,40 +515,78 @@ export async function sweepKbFreshnessForAccount(
       title: string;
       freshnessStatus: 'review_due' | 'stale';
       recipientId: number | string | null;
+      recipientRole: string | null;
     }>(
-      `SELECT id, title, freshness_status AS "freshnessStatus",
-              COALESCE(owner_id, created_by) AS "recipientId"
-         FROM dev_wiki_pages
-        WHERE account_id = $1
-          AND archived_at IS NULL
-          AND is_template = false
-          AND kind = 'page'
-          AND freshness_status IN ('review_due', 'stale')
-          AND COALESCE(owner_id, created_by) IS NOT NULL
+      `SELECT p.id, p.title, p.freshness_status AS "freshnessStatus",
+              COALESCE(ou.id, cu.id) AS "recipientId",
+              CASE WHEN ou.id IS NOT NULL THEN ou.role ELSE cu.role END AS "recipientRole"
+         FROM dev_wiki_pages p
+         LEFT JOIN users ou
+           ON ou.id = p.owner_id
+          AND ou.account_id = p.account_id
+          AND ou.status = 'active'
+          AND ou.is_staff = true
+         LEFT JOIN users cu
+           ON cu.id = p.created_by
+          AND cu.account_id = p.account_id
+          AND cu.status = 'active'
+          AND cu.is_staff = true
+        WHERE p.account_id = $1
+          AND p.archived_at IS NULL
+          AND p.is_template = false
+          AND p.kind = 'page'
+          AND p.freshness_status IN ('review_due', 'stale')
+          AND (p.review_due_at IS NULL OR p.review_due_at <= now())
+          AND COALESCE(ou.id, cu.id) IS NOT NULL
           AND (
-            freshness_reminded_at IS NULL
+            p.freshness_reminded_at IS NULL
             OR (
-              freshness_status = 'stale'
-              AND review_due_at IS NOT NULL
-              AND freshness_reminded_at < review_due_at + make_interval(days => $2::int)
+              p.freshness_status = 'stale'
+              AND p.review_due_at IS NOT NULL
+              AND p.freshness_reminded_at < p.review_due_at + make_interval(days => $2::int)
             )
           )
-        ORDER BY review_due_at ASC NULLS LAST, id ASC
+        ORDER BY p.review_due_at ASC NULLS LAST, p.id ASC
         LIMIT 200
-        FOR UPDATE SKIP LOCKED`,
+        FOR UPDATE OF p SKIP LOCKED`,
       [acc, STALE_GRACE_DAYS],
     )).rows;
+
+    const pagesByRecipient = new Map<number, { role: Viewer['role']; pageIds: number[] }>();
+    for (const row of toNotify) {
+      const recipientId = row.recipientId == null ? null : Number(row.recipientId);
+      if (recipientId == null || !Number.isSafeInteger(recipientId) || recipientId <= 0) continue;
+      const pageId = Number(row.id);
+      const entry = pagesByRecipient.get(recipientId);
+      if (entry) {
+        entry.pageIds.push(pageId);
+      } else {
+        pagesByRecipient.set(recipientId, {
+          role: normalizeRecipientRole(row.recipientRole),
+          pageIds: [pageId],
+        });
+      }
+    }
+
+    const readableByRecipient = new Map<number, Set<number>>();
+    for (const [recipientId, entry] of pagesByRecipient) {
+      readableByRecipient.set(
+        recipientId,
+        await readablePageIdsForRecipient(acc, entry.pageIds, { userId: recipientId, role: entry.role }, client),
+      );
+    }
 
     let remindersSent = 0;
     const remindedIds: number[] = [];
     for (const row of toNotify) {
+      const pageId = Number(row.id);
       const recipientId = row.recipientId == null ? null : Number(row.recipientId);
-      if (recipientId == null) continue;
+      if (recipientId == null || !readableByRecipient.get(recipientId)?.has(pageId)) continue;
       const text = row.freshnessStatus === 'stale'
-        ? `Статья базы знаний «${row.title}» устарела — проверьте актуальность`
-        : `Пора проверить актуальность статьи базы знаний «${row.title}»`;
+        ? t('Статья базы знаний «{v0}» устарела — проверьте актуальность', { v0: row.title })
+        : t('Пора проверить актуальность статьи базы знаний «{v0}»', { v0: row.title });
       await notifyMany(acc, [recipientId], 'kb_review_due', text, null, client);
-      remindedIds.push(Number(row.id));
+      remindedIds.push(pageId);
       remindersSent += 1;
     }
 
@@ -472,6 +620,7 @@ export async function runKbFreshnessTick(queryFn: Db['query']): Promise<KbFreshn
         AND kind = 'page'
         AND (
           (review_due_at IS NOT NULL AND review_due_at <= now())
+          OR (freshness_status IN ('review_due', 'stale') AND review_due_at IS NOT NULL AND review_due_at > now())
           OR (freshness_status IN ('review_due', 'stale') AND freshness_reminded_at IS NULL)
         )`,
   );
@@ -557,7 +706,7 @@ export async function getKbHealth(
   let effectiveSpaces: WikiSpace[] = ['wiki'];
   if (requestedSpace === 'helpdesk') {
     if (!manager && !(await canReadHelpdeskKnowledge(viewer, acc))) {
-      throw httpError(403, 'Нет доступа к базе знаний поддержки');
+      throw httpError(403, t('Нет доступа к базе знаний поддержки'));
     }
     effectiveSpaces = ['helpdesk'];
   } else if (requestedSpace === 'all') {
@@ -597,7 +746,8 @@ export async function getKbHealth(
                  AND (l.from_page_id = p.id OR l.to_page_id = p.id)
             ) AS "hasAnyLink",
             ($3::boolean OR (p.space = 'wiki' AND (p.created_by IS NOT DISTINCT FROM $2::bigint
-              OR p.owner_id IS NOT DISTINCT FROM $2::bigint))) AS "canEdit"
+              OR p.owner_id IS NOT DISTINCT FROM $2::bigint
+              ${manager ? '' : `OR p.id IN ${editGrantWikiIdsSql('$1', viewer)}`}))) AS "canEdit"
        FROM dev_wiki_pages p
        LEFT JOIN users ou ON ou.id = p.owner_id
        LEFT JOIN LATERAL (

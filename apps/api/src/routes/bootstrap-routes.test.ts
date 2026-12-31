@@ -262,11 +262,12 @@ describe('RBAC filtering on /api/bootstrap, /api/object-types and /api/auth/me',
     expect(ok.body.key).toBe('deal');
   });
 
-  it('GET /api/auth/me exposes permissionRoleId, permissionRoleKey and permissionRoleName', async () => {
+  it('GET /api/auth/me exposes accountId, permissionRoleId, permissionRoleKey and permissionRoleName', async () => {
     const res = await getJson('/api/auth/me');
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({
       id: 10,
+      accountId: 1,
       role: 'member',
       permissionRoleId: 5,
       permissionRoleKey: 'dev-role',

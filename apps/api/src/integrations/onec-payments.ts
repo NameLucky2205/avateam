@@ -10,7 +10,7 @@ const ISO_BY_NUMERIC: Record<string, string> = {
 export function currencyIsoByRef(rows: Array<{ Ref_Key: string; Code: string }>): Map<string, string> {
   const map = new Map<string, string>();
   for (const row of rows) {
-    const iso = ISO_BY_NUMERIC[row.Code.padStart(3, '0')];
+    const iso = ISO_BY_NUMERIC[row.Code.trim().padStart(3, '0')];
     if (iso) map.set(row.Ref_Key.toLowerCase(), iso);
   }
   return map;

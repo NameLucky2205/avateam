@@ -22,4 +22,15 @@ describe('раздел «Каналы» закрывает и ботов', () =>
     expect(sectionOfApiPath('/wiki-files/abc')).toBe('dev');
     expect(sectionOfApiPath('/projects/analytics')).toBe('dev');
   });
+
+  it('распознаёт маршруты разделов независимо от регистра (#587)', () => {
+    expect(sectionOfApiPath('/Calendar/events')).toBe('calendar');
+    expect(sectionOfApiPath('/CALENDAR/accounts')).toBe('calendar');
+    expect(sectionOfApiPath('/Calendar')).toBe('calendar');
+    expect(sectionOfApiPath('/Mail/threads?limit=10')).toBe('mail');
+    expect(sectionOfApiPath('/Projects/Analytics')).toBe('dev');
+    expect(sectionOfApiPath('/Document-Templates/3')).toBe('documents');
+    expect(sectionOfApiPath('/Mailboxes')).toBeNull();
+    expect(sectionOfApiPath('/CalendarEvents')).toBeNull();
+  });
 });

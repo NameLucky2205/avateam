@@ -117,6 +117,10 @@ const emailLabels = new Map<string, string>([
   ['bug_comment', i18n('Комментарии к сообщениям об ошибках')], ['mail_sync_failed', i18n('Ошибки синхронизации почты')],
   ['signup_request', i18n('Заявки на регистрацию')], ['api_key', i18n('Истекающие ключи MCP')],
   ['contract_renewal', i18n('Продление договоров')], ['deal_stagnation', i18n('Сделки без движения')],
+  ['kb_ack_requested', i18n('Ознакомление со статьёй БЗ')],
+  ['kb_review_due', i18n('Проверка статьи БЗ')],
+  ['kb_article_requested', i18n('Запрос статьи в БЗ')],
+  ['kb_article_outdated', i18n('Статья БЗ устарела')],
   ...DEV_NOTIFICATION_TYPES.map((item): [string, string] => [item.type, item.label]),
 ]);
 

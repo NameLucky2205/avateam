@@ -233,4 +233,62 @@ describe('ideas service (видимость, права, голосование 
 
     await expect(decideDevIdea(5, { decision: 'accepted' }, STAFF)).rejects.toMatchObject({ status: 409 });
   });
+
+  it('updateDevIdea не трогает решение и причину при правке текста и возвращает 409 при попытке перезаписать принятое решение (#738)', async () => {
+    // 1. Правка текста (без status) у уже отложенного замысла сохраняет только текстовые поля.
+    poolQueryMock
+      .mockResolvedValueOnce({ rows: [{ id: '5', project_id: '77', title: 'Старое', problem: '', status: 'postponed', epic_record_id: null }] })
+      .mockResolvedValueOnce({ rows: [] });
+
+    await expect(updateDevIdea(5, { title: 'Новое название', problem: 'Уточнили' }, STAFF)).resolves.toEqual({ ok: true });
+    const textUpdateSql = String(poolQueryMock.mock.calls[1]?.[0] ?? '');
+    expect(textUpdateSql).toContain('title = $3');
+    expect(textUpdateSql).toContain('problem = $4');
+    expect(textUpdateSql).not.toContain('status =');
+    expect(textUpdateSql).not.toContain('decision_reason');
+    expect(textUpdateSql).not.toContain('decided_by');
+    expect(textUpdateSql).not.toContain('decided_at');
+    expect(txMock).not.toHaveBeenCalled();
+
+    // 2. Попытка передать status поверх уже postponed/rejected замысла отклоняется 409 без UPDATE.
+    poolQueryMock.mockReset();
+    poolQueryMock.mockResolvedValueOnce({
+      rows: [{ id: '5', project_id: '77', title: 'Идея', problem: '', status: 'rejected', epic_record_id: null }],
+    });
+    await expect(updateDevIdea(5, { title: 'Новое', status: 'discussing' }, STAFF)).rejects.toMatchObject({ status: 409 });
+    expect(poolQueryMock).toHaveBeenCalledTimes(1);
+
+    // 3. Гонка: на момент readIdeaTarget замысел был discussing, но коллега успел перевести его в postponed до блокировки.
+    poolQueryMock.mockReset();
+    poolQueryMock.mockResolvedValueOnce({
+      rows: [{ id: '5', project_id: '77', title: 'Идея', problem: '', status: 'discussing', epic_record_id: null }],
+    });
+    const raceClientQuery = vi.fn()
+      .mockResolvedValueOnce({ rows: [] }) // pg_advisory_xact_lock
+      .mockResolvedValueOnce({ rows: [{ status: 'postponed' }] }); // SELECT status ... FOR UPDATE
+    txMock.mockImplementationOnce(async (fn: (c: { query: typeof raceClientQuery }) => Promise<unknown>) =>
+      fn({ query: raceClientQuery }),
+    );
+    await expect(updateDevIdea(5, { title: 'Новое', status: 'ready' }, STAFF)).rejects.toMatchObject({ status: 409 });
+    expect(raceClientQuery).toHaveBeenCalledTimes(2);
+    expect(raceClientQuery.mock.calls[0]?.[0]).toContain('pg_advisory_xact_lock');
+    expect(raceClientQuery.mock.calls[1]?.[0]).toContain('FOR UPDATE');
+
+    // 4. Явная смена рабочего статуса (discussing → ready) под блокировкой проходит и не трогает decision_reason.
+    poolQueryMock.mockReset();
+    poolQueryMock.mockResolvedValueOnce({
+      rows: [{ id: '5', project_id: '77', title: 'Идея', problem: '', status: 'discussing', epic_record_id: null }],
+    });
+    const okClientQuery = vi.fn()
+      .mockResolvedValueOnce({ rows: [] }) // pg_advisory_xact_lock
+      .mockResolvedValueOnce({ rows: [{ status: 'discussing' }] }) // SELECT status ... FOR UPDATE
+      .mockResolvedValueOnce({ rows: [] }); // UPDATE dev_ideas
+    txMock.mockImplementationOnce(async (fn: (c: { query: typeof okClientQuery }) => Promise<unknown>) =>
+      fn({ query: okClientQuery }),
+    );
+    await expect(updateDevIdea(5, { status: 'ready' }, STAFF)).resolves.toEqual({ ok: true });
+    const statusUpdateSql = String(okClientQuery.mock.calls[2]?.[0] ?? '');
+    expect(statusUpdateSql).toContain('status = $3');
+    expect(statusUpdateSql).not.toContain('decision_reason');
+  });
 });

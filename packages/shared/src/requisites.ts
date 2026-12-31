@@ -11,6 +11,7 @@
  */
 
 import { t } from './i18n/core.js';
+import { stripPhoneExtension } from './phone.js';
 
 /** Контрольная сумма ИНН (10 цифр — организация, 12 — ИП и физлицо). */
 export function isValidInn(value: string): boolean {
@@ -38,20 +39,22 @@ export function isEmail(value: string): boolean {
   return EMAIL_RE.test(value.trim());
 }
 
-/** Добавочный номер пишут словами: «доб. 123», «вн. 45», «ext 7». */
-const PHONE_EXTENSION = /(?:доб|доп|вн|ext)\.?/giu;
+/** Добавочный номер пишут словами или знаком: «доб. 123», «вн. 45», «ext 7», «x123», «#123». */
+const PHONE_EXTENSION =
+  /(^|[^A-Za-zА-Яа-яЁё])(?:(?:доб(?:авочный)?|доп(?:олнительный)?|вн(?:утр(?:енний)?)?|ext(?:ension)?)\.?|x\.?(?=[\s:=#.(-]*\d))(?=$|[^A-Za-zА-Яа-яЁё])/giu;
 const PHONE_MIN_DIGITS = 5;
 
 /**
  * Телефон: цифры и знаки записи номера, можно несколько через запятую и
- * добавочный словами. Буквы — значит в поле не номер («abc», «звонить Ивану»).
+ * добавочный словами или через x / #. Буквы — значит в поле не номер («abc», «звонить Ивану»).
  */
 export function phoneError(raw: string): string | null {
   const value = raw.trim();
   if (!value) return null;
-  const rest = value.replace(PHONE_EXTENSION, '');
+  const rest = value.replace(PHONE_EXTENSION, '$1');
   if (/\p{L}/u.test(rest)) return t('Телефон: только цифры, пробелы, скобки, «+» и «-»');
-  if (rest.replace(/\D/g, '').length < PHONE_MIN_DIGITS) return t('Телефон: слишком мало цифр — укажите номер полностью');
+  const mainDigits = value.split(/[,;/\n]/).map(stripPhoneExtension).join('').replace(/\D/g, '');
+  if (mainDigits.length < PHONE_MIN_DIGITS) return t('Телефон: слишком мало цифр — укажите номер полностью');
   return null;
 }
 

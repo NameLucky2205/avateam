@@ -27,7 +27,7 @@ function showFullGlossary(): void {
         :data-test="`term-hint-${term}`"
         :aria-label="t('Что значит «{v0}»', { v0: entry.term })"
         :title="t('Что значит «{v0}»', { v0: entry.term })"
-        class="size-5 shrink-0 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
+        class="size-6 shrink-0 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
       >
         <Info class="size-3.5" aria-hidden="true" />
       </Button>

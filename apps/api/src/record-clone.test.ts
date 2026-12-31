@@ -101,6 +101,17 @@ describe('копия не наследует отметки, паспорт и �
     expect(data).toEqual({ priority: 1, _dev: true, _weeekDescription: '<p>описание</p>' });
   });
 
+  it('при наличии актуальной страницы record_pages устаревшие импортированные описания не копируются в data (#542)', () => {
+    const data = cloneableData({
+      priority: 2,
+      _dev: true,
+      _weeekDescription: '<p>старый weeek</p>',
+      _planfixDescription: '<p>старый planfix</p>',
+      _backlogDescription: '<p>старый backlog</p>',
+    }, { hasRecordPage: true });
+    expect(data).toEqual({ priority: 2, _dev: true });
+  });
+
   it('исходные данные не меняются', () => {
     const src = { checklist: [{ text: 'A', done: true }], _planfixId: 1 };
     cloneableData(src);

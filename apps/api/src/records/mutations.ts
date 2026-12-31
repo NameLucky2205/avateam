@@ -9,6 +9,7 @@ import { teamForNewRecord } from '../teams.js';
 import { can, assertCanEditFields } from '../permissions.js';
 import { notifyMany } from '../notifications.js';
 import { afterTicketCounterparty, syncContactTickets } from '../helpdesk/client.js';
+import { assertMayHandleTicket } from '../helpdesk/rights.js';
 import { applyTicketDeadline } from '../helpdesk/sla.js';
 import { t, type RecordCreate, type RecordUpdate } from '@avateam/shared';
 import { stripCalcKeys, computeCalcForRecord } from '../calc.js';
@@ -32,6 +33,7 @@ import {
   resolveOrgSlaTimeZone,
 } from '../dev/severity-sla.js';
 import { cloneableData, cloneScheduleAndPeople, type CloneSource } from '../record-clone.js';
+import { copyRecordPageInTx, hasRecordPage } from '../record-page/model.js';
 import { datesTimeZone } from '../user-timezone.js';
 import { assertDealRules } from '../crm/deal-rules.js';
 import { assertMeetingCrmDates, assertMeetingCrmEditor, syncCalendarFromMeetingRecord } from '../crm/meetings.js';
@@ -187,10 +189,13 @@ async function createRecordInPermissionContext(rawInput: RecordCreate, actorId: 
      */
     const toNotify = [...new Set(input.assigneeIds ?? [])].filter((uid) => uid !== actorId);
     if (toNotify.length && !gitLab?.silent) {
-      await notifyMany(
-        acc, toNotify, 'assigned',
-        t('Вам поставили задачу: «{title}»', { title: input.title ?? t('без названия') }), recId, c
-      );
+      const title = effectiveInput.title?.trim() || t('без названия');
+      const notice = ot.key === 'task'
+        ? t('Вам поставили задачу: «{title}»', { title })
+        : ot.name?.trim()
+          ? t('Вас назначили ответственным ({type}): «{title}»', { type: ot.name.trim(), title })
+          : t('Вас назначили ответственным: «{title}»', { title });
+      await notifyMany(acc, toNotify, 'assigned', notice, recId, c);
     }
 
     // Обращение: срок SLA — по уровню клиента и рабочему времени (helpdesk/sla.ts).
@@ -267,7 +272,7 @@ async function moveRecordInPermissionContext(
          FROM records r
          JOIN object_types ot ON ot.id = r.object_type_id
          LEFT JOIN statuses s ON s.id = r.status_id
-        WHERE r.id=$1 AND r.account_id=$2`,
+        WHERE r.id=$1 AND r.account_id=$2 AND r.deleted_at IS NULL FOR NO KEY UPDATE OF r`,
       [id, acc]
     )).rows[0] as { id: number; object_type_id: number; data: Record<string, unknown> | null; from_key: string; status_key: string | null } | undefined;
     if (!cur) throw Object.assign(new Error('Запись не найдена'), { status: 404 });
@@ -306,10 +311,14 @@ async function moveRecordInPermissionContext(
       }
     }
 
-    // Статус: явный opts.statusKey → иначе совпадение ключа в целевом наборе → иначе начальный.
-    const targetStatus = opts.statusKey
+    // Статус: явный opts.statusKey обязан существовать в целевом наборе (#474),
+    // иначе совпадение ключа в целевом наборе → иначе начальный.
+    const targetStatus = opts.statusKey !== undefined
       ? statusByKey(targetOt, opts.statusKey)
       : (statusByKey(targetOt, cur.status_key ?? '') ?? initialStatus(targetOt));
+    if (opts.statusKey !== undefined && !targetStatus) {
+      throw Object.assign(new Error(t('Неизвестный статус')), { status: 400 });
+    }
 
     // Данные сохраняем; calc-поля пересчитываем под целевой тип (у него свои calc-определения).
     const carried = stripCalcKeys(targetOt, (cur.data ?? {}) as Record<string, unknown>);
@@ -447,6 +456,9 @@ async function updateRecordInPermissionContext(
   const checkDeadlines = (actorId != null || expectedDueAt !== undefined) && head?.typeKey === 'task'
     && (patch.dueAt !== undefined || patch.parentId !== undefined || patchHasSeverity);
   await tx(async (c) => {
+    // Всегда берём FOR NO KEY UPDATE на строке записи (GitLab #727): в READ COMMITTED
+    // параллельные PATCH разных полей JSONB data (и воркер recomputeRecordCalc)
+    // иначе читают устаревший снимок и молча затирают изменения друг друга.
     const cur = (await c.query(
       `SELECT r.data, r.title AS "oldTitle", ot.key AS "objectTypeKey",
               r.due_at AS "oldDueAt", r.start_at AS "oldStartAt",
@@ -455,7 +467,7 @@ async function updateRecordInPermissionContext(
               s.key AS "statusKey", s.active AS "statusActive", s.outcome AS "statusOutcome"
          FROM records r JOIN object_types ot ON ot.id = r.object_type_id
          LEFT JOIN statuses s ON s.id=r.status_id
-        WHERE r.id=$1${checkDeadlines || expectedDueAt !== undefined || expectedGitLabDeadline !== undefined ? ' FOR NO KEY UPDATE OF r' : ''}`,
+        WHERE r.id=$1 FOR NO KEY UPDATE OF r`,
       [id]
     )).rows[0];
     if (!cur) throw Object.assign(new Error('Запись не найдена'), { status: 404 });
@@ -526,10 +538,13 @@ async function updateRecordInPermissionContext(
           throw Object.assign(new Error('Задача не может быть подзадачей самой себя'), { status: 400 });
         }
         const loop = (await c.query(
-          `WITH RECURSIVE up AS (
-             SELECT id, parent_id FROM records WHERE id = $1
+          `WITH RECURSIVE up(id, parent_id, path) AS (
+             SELECT id, parent_id, ARRAY[id] FROM records WHERE id = $1
              UNION ALL
-             SELECT r.id, r.parent_id FROM records r JOIN up ON r.id = up.parent_id
+             SELECT r.id, r.parent_id, up.path || r.id
+               FROM records r
+               JOIN up ON r.id = up.parent_id
+              WHERE NOT (r.id = ANY(up.path))
            )
            SELECT 1 FROM up WHERE id = $2 LIMIT 1`,
           [parentId, id]
@@ -545,11 +560,17 @@ async function updateRecordInPermissionContext(
         // создании). Тот же родитель, присланный формой повторно, — не перенос.
         if (cur.oldParentId == null || Number(cur.oldParentId) !== parentId) {
           await assertMayChangeTask(parentId, actorId);
+          if (actorId != null) {
+            await assertMayHandleTicket(parentId, { userId: actorId, role: await roleOfActor(actorId) });
+          }
         }
       }
       // Вынуть подзадачу из родителя — тоже правка его состава (GitLab #129).
       if (cur.oldParentId != null && Number(cur.oldParentId) !== parentId) {
         await assertMayChangeTask(Number(cur.oldParentId), actorId);
+        if (actorId != null) {
+          await assertMayHandleTicket(Number(cur.oldParentId), { userId: actorId, role: await roleOfActor(actorId) });
+        }
       }
       sets.push(`parent_id=$${vals.push(parentId)}`);
     }
@@ -560,6 +581,16 @@ async function updateRecordInPermissionContext(
     if (patch.data !== undefined) {
       let merged = { ...(cur.data ?? {}), ...(userPatchData ?? {}) };
       changedFields.push(...Object.keys(userPatchData ?? {}));
+      if (cur.objectTypeKey === 'task' && userPatchData && 'discipline' in userPatchData) {
+        const prevDiscipline = (cur.data as Record<string, unknown> | null)?.discipline ?? null;
+        const nextDiscipline = userPatchData.discipline ?? null;
+        // Ручное изменение или снятие направления снимает метку автопереноса из тегов (#781),
+        // даже если форма передала весь объект data со старым _disciplineSource.
+        if (JSON.stringify(prevDiscipline) !== JSON.stringify(nextDiscipline)) {
+          delete merged._disciplineSource;
+          delete merged._disciplineFromTags;
+        }
+      }
       if (cur.objectTypeKey === 'task' && userPatchData && 'severity' in userPatchData) {
         const prevSev = normalizeSlaSeverity((cur.data as Record<string, unknown> | null)?.severity);
         const nextSev = normalizeSlaSeverity(userPatchData.severity);
@@ -718,13 +749,15 @@ async function cloneRecordInPermissionContext(id: number, actorId: number | null
     data?: Record<string, unknown> | null;
   };
   const projectId = s.objectTypeKey === 'project' ? s.projectId : await projectForRecordClone(id, s);
+  const sourceHasPage = await hasRecordPage(id);
   const now = new Date();
-  const input: RecordCreate = {
+  const input: CreationRecord = {
     objectTypeKey: s.objectTypeKey,
     title: `${s.title || 'Без названия'} (копия)`,
     // Чек-лист без отметок и без паспорта исходной (_planfixId, _commits…) —
-    // GitLab #83, record-clone.ts.
-    data: cloneableData(s.data ?? null),
+    // GitLab #83, record-clone.ts. Если у источника есть страница record_pages,
+    // копируем её ниже и не тянем устаревшее импортированное описание (#542).
+    data: cloneableData(s.data ?? null, { hasRecordPage: sourceHasPage }),
     // Срок, начало и исполнители — как у исходной (жучок №207: без них копия
     // задачи упиралась в правило «срок и исполнитель обязательны»). Прошедший
     // срок становится сегодняшним: копия не рождается просроченной (GitLab #83).
@@ -739,6 +772,18 @@ async function cloneRecordInPermissionContext(id: number, actorId: number | null
     ...(s.counterpartyId != null ? { counterpartyId: s.counterpartyId } : {}),
     ...(s.parentId != null ? { parentId: s.parentId } : {}),
     ...(s.objectTypeKey === 'project' ? { projectVisibility: { mode: 'private' as const, userIds: [] } } : {}),
+    [finishRecordCreation]: async (c, recId) => {
+      const acc = await accountId();
+      const copied = await copyRecordPageInTx(c, acc, id, recId, actorId);
+      if (copied && !sourceHasPage) {
+        await c.query(
+          `UPDATE records
+              SET data = data - '_weeekDescription' - '_planfixDescription' - '_backlogDescription'
+            WHERE id = $1 AND account_id = $2`,
+          [recId, acc],
+        );
+      }
+    },
   };
   const created = await createRecord(input, actorId);
   return getRecord(created.id, viewer);

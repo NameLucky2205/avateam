@@ -12,6 +12,9 @@ const query = vi.hoisted(() => vi.fn());
 vi.mock('../db.js', () => ({ pool: { query } }));
 vi.mock('../metamodel.js', () => ({ accountId: async () => 1 }));
 vi.mock('../records.js', () => ({ recordReadScopeSql: () => '' }));
+vi.mock('../records/scope.js', () => ({
+  withRecordActor: async (_actorId: number | null | undefined, fn: () => Promise<unknown>) => fn(),
+}));
 vi.mock('../dev/project-access.js', () => ({ readScopeOf: async () => ({ hiddenIds: [] }) }));
 vi.mock('../task-view-scope.js', () => ({
   resolveTaskViewScope: async () => ({ mode: 'all', userId: null }),

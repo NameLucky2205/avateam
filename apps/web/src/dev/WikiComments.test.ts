@@ -6,10 +6,11 @@ import WikiComments from './WikiComments.vue';
 import { toast } from '@/components/ui/sonner';
 
 const mocks = vi.hoisted(() => ({
-  wikiComments: vi.fn(), addWikiComment: vi.fn(), editWikiComment: vi.fn(), deleteWikiComment: vi.fn(),
+  wikiComments: vi.fn(), addWikiComment: vi.fn(), editWikiComment: vi.fn(), deleteWikiComment: vi.fn(), confirmAction: vi.fn(),
 }));
 vi.mock('../api', () => ({ api: { boards: mocks } }));
 vi.mock('@/components/ui/sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock('@/lib/action-help', () => ({ confirmAction: mocks.confirmAction }));
 
 let app: App; let host: HTMLDivElement;
 const flush = async () => { for (let i = 0; i < 4; i += 1) { await new Promise((r) => setTimeout(r, 0)); await nextTick(); } };
@@ -82,19 +83,25 @@ describe('комментарии к странице вики', () => {
     expect(q('[data-test="wiki-comment-edit"]')).toBeNull();
   });
 
-  it('удаление — со вторым нажатием; отказ сервера показывается, комментарий остаётся', async () => {
+  it('удаление — через confirmAction; отказ сервера показывается, комментарий остаётся', async () => {
     mocks.wikiComments.mockResolvedValue([own]);
     mocks.deleteWikiComment.mockRejectedValueOnce(new Error('Комментарий не найден')).mockResolvedValueOnce({ ok: true });
     await mount(); await expand();
 
-    byText('Удалить')!.click(); await nextTick();
+    // Отказ в диалоге подтверждения не удаляет комментарий
+    mocks.confirmAction.mockResolvedValueOnce(false);
+    byText('Удалить')!.click(); await flush();
     expect(mocks.deleteWikiComment).not.toHaveBeenCalled();
-    byText('Да, удалить')!.click(); await flush();
+
+    // Подтверждение с ошибкой сервера оставляет комментарий
+    mocks.confirmAction.mockResolvedValueOnce(true);
+    byText('Удалить')!.click(); await flush();
     expect(toast.error).toHaveBeenCalledWith('Комментарий не найден');
     expect(host.querySelectorAll('[data-test="wiki-comment"]')).toHaveLength(1);
 
-    byText('Удалить')!.click(); await nextTick();
-    byText('Да, удалить')!.click(); await flush();
+    // Повторное подтверждение удаляет комментарий
+    mocks.confirmAction.mockResolvedValueOnce(true);
+    byText('Удалить')!.click(); await flush();
     expect(mocks.deleteWikiComment).toHaveBeenLastCalledWith(2);
     expect(host.querySelectorAll('[data-test="wiki-comment"]')).toHaveLength(0);
     expect(host.textContent).toContain('Комментариев пока нет');

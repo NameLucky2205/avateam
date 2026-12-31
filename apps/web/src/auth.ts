@@ -6,6 +6,7 @@ import type { AvatarProfile } from './profile/user-avatar-state';
 import type { OwnProfile } from './profile/user-profile-api';
 import { setEditionContext, resetEditionContext } from './edition';
 import { applyServerLocaleConfig, getLocaleMutationSeq, localeHeader } from './i18n';
+import { clearRecent, purgeOtherRecentScopes, setRecentScope, type RecentScope } from './recent';
 import type { AvatarDisplaySize, EditionContext, Locale } from '@avateam/shared';
 import { t as tr } from '@/i18n';
 
@@ -20,6 +21,8 @@ export type Role = 'owner' | 'admin' | 'member';
 
 export interface AuthUser {
   id: number;
+  /** Идентификатор аккаунта (тенанта), если сервер передаёт его в профиле сессии. */
+  accountId?: number;
   login: string;
   name: string;
   role: Role;
@@ -68,25 +71,104 @@ function saveUser(user: AuthUser): void {
   localStorage.setItem(USER_KEY, JSON.stringify(withoutFinance(user)));
 }
 
-function readUser(): AuthUser | null {
+function parseStoredUser(raw: string | null): AuthUser | null {
+  if (!raw) return null;
   try {
-    const raw = localStorage.getItem(USER_KEY);
-    const user = raw ? (JSON.parse(raw) as AuthUser) : null;
+    const user = JSON.parse(raw) as AuthUser | null;
+    if (!user || typeof user !== 'object' || typeof user.id !== 'number') return null;
     // В старых версиях решение сервера сохранялось вместе с профилем.
-    return user ? withoutFinance(user) : null;
+    return withoutFinance(user);
   } catch {
     return null;
   }
 }
 
-export const token = ref<string | null>(localStorage.getItem(TOKEN_KEY));
+function readUser(): AuthUser | null {
+  try {
+    return parseStoredUser(localStorage.getItem(USER_KEY));
+  } catch {
+    return null;
+  }
+}
+
+function readToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export const token = ref<string | null>(readToken());
 export const currentUser = ref<AuthUser | null>(readUser());
 let profileRevision = 0;
 
 function rememberOwnAvatar(user: AuthUser): void {
   rememberUserAvatar({ userId: user.id, avatarUrl: user.avatarUrl ?? null, avatarVersion: user.avatarVersion ?? 0 });
 }
+function recentScopeOf(user: AuthUser): RecentScope {
+  return { accountId: user.accountId ?? null, userId: user.id };
+}
+function sameRecentOwner(a: AuthUser | null, b: AuthUser | null): boolean {
+  return !!a && !!b && a.id === b.id && (a.accountId ?? null) === (b.accountId ?? null);
+}
 if (currentUser.value) rememberOwnAvatar(currentUser.value);
+if (token.value && currentUser.value) setRecentScope(recentScopeOf(currentUser.value));
+else clearRecent();
+
+function syncAuthFromStorage(event: StorageEvent): void {
+  if (event.storageArea && event.storageArea !== localStorage) return;
+  if (event.key !== null && event.key !== TOKEN_KEY && event.key !== USER_KEY) return;
+
+  const previousUser = currentUser.value;
+  const previousToken = token.value;
+  const nextToken = event.key === null ? null : event.key === TOKEN_KEY ? event.newValue : readToken();
+  const nextUser = event.key === null ? null : event.key === USER_KEY ? parseStoredUser(event.newValue) : readUser();
+
+  if (!nextToken || !nextUser) {
+    profileRevision++;
+    resetUserAvatars();
+    resetEditionContext();
+    clearRecent(previousUser ? recentScopeOf(previousUser) : null, { purgeAll: false });
+    token.value = null;
+    currentUser.value = null;
+    return;
+  }
+
+  const nextScope = recentScopeOf(nextUser);
+  const sameOwner = sameRecentOwner(previousUser, nextUser);
+  const sameSession = sameOwner && previousToken === nextToken;
+  if (!sameOwner) {
+    profileRevision++;
+    resetUserAvatars();
+    resetEditionContext();
+    clearRecent(previousUser ? recentScopeOf(previousUser) : null, { purgeAll: false, keepScope: nextScope });
+    token.value = nextToken;
+    currentUser.value = nextUser;
+    rememberOwnAvatar(nextUser);
+    setRecentScope(nextScope);
+    return;
+  }
+
+  token.value = nextToken;
+  currentUser.value = sameSession && previousUser
+    ? {
+        ...nextUser,
+        ...(previousUser.canFinance !== undefined ? { canFinance: previousUser.canFinance } : {}),
+        ...(previousUser.edition !== undefined ? { edition: previousUser.edition } : {}),
+      }
+    : nextUser;
+  if (!sameSession) {
+    profileRevision++;
+    resetEditionContext();
+  }
+  rememberOwnAvatar(currentUser.value);
+  setRecentScope(nextScope);
+}
+
+if (typeof window !== 'undefined' && typeof window.addEventListener === 'function') {
+  window.addEventListener('storage', syncAuthFromStorage);
+}
 
 /** Фото меняется отдельно от полей карточки и сразу обновляет меню пользователя. */
 export function applyAvatarChange(profile: AvatarProfile): void {
@@ -132,21 +214,31 @@ export function authHeader(): Record<string, string> {
 }
 
 function setSession(t: string, user: AuthUser): void {
+  const previousUser = currentUser.value;
+  const nextScope = recentScopeOf(user);
   profileRevision++;
   resetUserAvatars();
+  if (previousUser && !sameRecentOwner(previousUser, user)) {
+    clearRecent(recentScopeOf(previousUser), { purgeAll: true, keepScope: nextScope });
+  } else {
+    purgeOtherRecentScopes(nextScope);
+  }
   token.value = t;
   currentUser.value = user;
-  localStorage.setItem(TOKEN_KEY, t);
   saveUser(user);
+  localStorage.setItem(TOKEN_KEY, t);
   rememberOwnAvatar(user);
+  setRecentScope(nextScope);
   if (user.edition) setEditionContext(user.edition);
 }
 
 /** Сбросить локальную сессию (logout/401). Не ходит на сервер. */
 export function clearAuth(): void {
+  const previousUser = currentUser.value;
   profileRevision++;
   resetUserAvatars();
   resetEditionContext();
+  clearRecent(previousUser ? recentScopeOf(previousUser) : null);
   token.value = null;
   currentUser.value = null;
   localStorage.removeItem(TOKEN_KEY);
@@ -233,6 +325,11 @@ export async function refreshMe(): Promise<void> {
     currentUser.value = user;
     saveUser(user);
     rememberOwnAvatar(user);
+    const nextScope = recentScopeOf(user);
+    if (current && !sameRecentOwner(current, user)) {
+      clearRecent(recentScopeOf(current), { purgeAll: true, keepScope: nextScope });
+    }
+    setRecentScope(nextScope);
     if (user.edition) setEditionContext(user.edition);
     await applyServerLocaleConfig({
       ...(user.locale !== undefined ? { userLocale: user.locale } : {}),

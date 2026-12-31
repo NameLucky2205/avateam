@@ -28,11 +28,22 @@ interface LinkRow {
 
 const store = vi.hoisted(() => ({
   pages: new Map<number, PageRow>(),
-  records: new Map<number, { id: number; accountId: number; deletedAt: string | null }>(),
+  records: new Map<number, { id: number; accountId: number; deletedAt: string | null; typeKey?: string }>(),
   links: [] as LinkRow[],
   visibleRecordsForUser: new Set<string>(),
   deniedWikiForUser: new Set<string>(),
   helpdeskAllowedUsers: new Set<number>(),
+  canEdit: true,
+  taskChangeError: null as string | null,
+  ticketHandleError: null as string | null,
+}));
+
+const mockCan = vi.hoisted(() => vi.fn(async () => store.canEdit));
+const mockAssertMayChangeTask = vi.hoisted(() => vi.fn(async () => {
+  if (store.taskChangeError) throw Object.assign(new Error(store.taskChangeError), { status: 403 });
+}));
+const mockAssertMayHandleTicket = vi.hoisted(() => vi.fn(async () => {
+  if (store.ticketHandleError) throw Object.assign(new Error(store.ticketHandleError), { status: 403 });
 }));
 
 const mockRecordVisibleTo = vi.hoisted(() =>
@@ -46,6 +57,15 @@ const mockRecordVisibleTo = vi.hoisted(() =>
 
 const mockQuery = vi.hoisted(() => vi.fn(async (sql: string, params: unknown[] = []) => {
   const s = sql.replace(/\s+/g, ' ').trim();
+
+  // SELECT record object type key (assertCanEditRecordForWikiLink)
+  if (s.includes('SELECT ot.key FROM records r JOIN object_types ot ON ot.id = r.object_type_id')) {
+    const recId = Number(params[0]);
+    const acc = Number(params[1]);
+    const rec = store.records.get(recId);
+    if (!rec || rec.accountId !== acc || rec.deletedAt != null) return { rows: [], rowCount: 0 };
+    return { rows: [{ key: rec.typeKey ?? 'task' }], rowCount: 1 };
+  }
 
   // wikiPageFacts (WITH RECURSIVE up)
   if (s.includes('WITH RECURSIVE up AS') && s.includes('FROM dev_wiki_pages p WHERE p.id = $1')) {
@@ -249,6 +269,23 @@ vi.mock('../records.js', async (importOriginal) => {
   return {
     ...actual,
     recordVisibleTo: mockRecordVisibleTo,
+    assertMayChangeTask: mockAssertMayChangeTask,
+  };
+});
+
+vi.mock('../permissions.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../permissions.js')>();
+  return {
+    ...actual,
+    can: mockCan,
+  };
+});
+
+vi.mock('../helpdesk/rights.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../helpdesk/rights.js')>();
+  return {
+    ...actual,
+    assertMayHandleTicket: mockAssertMayHandleTicket,
   };
 });
 
@@ -289,8 +326,14 @@ beforeEach(() => {
   store.visibleRecordsForUser.clear();
   store.deniedWikiForUser.clear();
   store.helpdeskAllowedUsers.clear();
+  store.canEdit = true;
+  store.taskChangeError = null;
+  store.ticketHandleError = null;
   mockQuery.mockClear();
   mockRecordVisibleTo.mockClear();
+  mockCan.mockClear();
+  mockAssertMayChangeTask.mockClear();
+  mockAssertMayHandleTicket.mockClear();
 });
 
 describe('extractWikiReferences (GitLab #306)', () => {
@@ -478,5 +521,51 @@ describe('HTTP маршруты backlinks и wiki-mentions', () => {
 
     const delMissing = await fetch(`${base}/api/records/900/wiki-mentions/30`, { method: 'DELETE' });
     expect(delMissing.status).toBe(404);
+  });
+
+  it('POST и DELETE /records/:id/wiki-mentions проверяют can(edit), assertMayChangeTask и assertMayHandleTicket (#520)', async () => {
+    seedPage({ id: 40, title: 'Статья' });
+    store.records.set(950, { id: 950, accountId: 7, deletedAt: null, typeKey: 'ticket' });
+    store.visibleRecordsForUser.add('950:2');
+
+    // Создаём ручную связь под админом, чтобы проверить отказ на DELETE тоже.
+    await addManualRecordWikiLink(950, 40, ADMIN);
+
+    const memberHeaders = { 'content-type': 'application/json', 'x-role': 'member', 'x-user': '2' };
+
+    // 1. Запрет редактирования типа (can(..., 'edit') = false) → 403 на POST и DELETE.
+    store.canEdit = false;
+    expect((await fetch(`${base}/api/records/950/wiki-mentions`, {
+      method: 'POST', headers: memberHeaders, body: JSON.stringify({ pageId: 40 }),
+    })).status).toBe(403);
+    expect((await fetch(`${base}/api/records/950/wiki-mentions/40`, {
+      method: 'DELETE', headers: memberHeaders,
+    })).status).toBe(403);
+    expect(mockCan).toHaveBeenCalledWith('ticket', 'member', 'edit');
+
+    // 2. Отказ assertMayChangeTask (наблюдатель-аудитор или чужая задача) → 403 на POST и DELETE.
+    store.canEdit = true;
+    store.taskChangeError = 'Роль «наблюдатель» на этой записи — доступно только чтение';
+    expect((await fetch(`${base}/api/records/950/wiki-mentions`, {
+      method: 'POST', headers: memberHeaders, body: JSON.stringify({ pageId: 40 }),
+    })).status).toBe(403);
+    expect((await fetch(`${base}/api/records/950/wiki-mentions/40`, {
+      method: 'DELETE', headers: memberHeaders,
+    })).status).toBe(403);
+    expect(mockAssertMayChangeTask).toHaveBeenCalledWith(950, 2);
+
+    // 3. Отказ assertMayHandleTicket (обращение ведёт другой оператор) → 403 на POST и DELETE.
+    store.taskChangeError = null;
+    store.ticketHandleError = 'Обращение ведёт другой сотрудник';
+    expect((await fetch(`${base}/api/records/950/wiki-mentions`, {
+      method: 'POST', headers: memberHeaders, body: JSON.stringify({ pageId: 40 }),
+    })).status).toBe(403);
+    expect((await fetch(`${base}/api/records/950/wiki-mentions/40`, {
+      method: 'DELETE', headers: memberHeaders,
+    })).status).toBe(403);
+    expect(mockAssertMayHandleTicket).toHaveBeenCalledWith(950, { userId: 2, role: 'member' });
+
+    // Связь осталась нетронутой.
+    expect(await listRecordWikiMentions(950, ADMIN)).toHaveLength(1);
   });
 });

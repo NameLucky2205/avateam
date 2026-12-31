@@ -58,11 +58,24 @@ describe('«Обзор»: календарь независим от /api/overvi
     expect(root.querySelector('[data-stub="KpiCard"], #ov-kpi')).toBeNull();
   });
 
-  it('упавший обзор не прячет календарь', async () => {
-    overview.mockRejectedValue(new Error('HTTP 502'));
+  it('упавший обзор не прячет календарь, не показывает «Нет данных для обзора» и даёт кнопку «Повторить» (#655)', async () => {
+    overview
+      .mockRejectedValueOnce(new Error('Внутренняя ошибка сервера (500)'))
+      .mockResolvedValueOnce(DATA);
     const root = await mount();
-    expect(root.textContent).toContain('HTTP 502');
+    const alert = root.querySelector('[role="alert"]');
+    expect(alert?.textContent).toContain('Внутренняя ошибка сервера (500)');
+    expect(root.textContent).not.toContain('Нет данных для обзора');
     expect(root.querySelector('[data-stub="CalendarWidget"]')).not.toBeNull();
+
+    const retryBtn = alert?.querySelector<HTMLButtonElement>('button');
+    expect(retryBtn?.textContent).toContain('Повторить');
+    retryBtn!.click();
+    await flush();
+
+    expect(overview).toHaveBeenCalledTimes(2);
+    expect(root.querySelector('[role="alert"]')).toBeNull();
+    expect(root.querySelector('#ov-kpi')).not.toBeNull();
   });
 
   it('с данными порядок секций прежний: показатели → мой день → календарь → графики', async () => {

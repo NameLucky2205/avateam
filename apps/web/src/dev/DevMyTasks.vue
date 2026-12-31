@@ -134,7 +134,7 @@ defineExpose({ reload: () => load(offset.value) });
   <section class="flex flex-col gap-2" data-test="my-tasks">
     <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs">
       <template v-if="!quietEmpty || total > 0 || loadError">
-        <h2 class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <h2 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           {{ title }}<span v-if="!loading && !loadError"> · {{ total }}</span>
         </h2>
         <span v-if="hint" class="text-muted-foreground">{{ hint }}</span>
@@ -182,9 +182,9 @@ defineExpose({ reload: () => load(offset.value) });
     <template v-else>
       <DevBlockedMoveDialog v-if="mine" ref="blockerDialog" />
       <Card v-for="g in groups" :key="g.key" class="@container overflow-hidden">
-        <h3 class="flex items-center gap-2 border-b border-border/60 bg-muted/50 px-4 py-2 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">
+        <h3 class="flex items-center gap-2 border-b border-border/60 bg-muted/50 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           <span
-            class="grid size-4 shrink-0 place-items-center rounded text-[8px] font-bold text-white"
+            class="grid size-5 shrink-0 place-items-center rounded text-xs font-bold leading-none text-white"
             :style="{ backgroundColor: avatarColor(g.project) }"
           >{{ g.project.slice(0, 1).toUpperCase() }}</span>
           <span class="min-w-0 truncate">{{ g.project }} · {{ g.board }}</span>

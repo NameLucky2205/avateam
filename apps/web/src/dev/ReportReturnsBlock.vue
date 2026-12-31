@@ -16,7 +16,7 @@ const sprints = computed(() => props.main.mode === 'sprints');
 <template>
   <ReportBlock :title="t('Возвраты с проверки')" :hint="sprints ? t('раз за спринт') : t('раз за неделю')" data-test="report-returns">
     <ReportBars
-      :bars="returnBars(main)" what="возвратов" :empty="t('За {v0} с проверки ничего не возвращали.', { v0: spanText(main.mode, main.periods.length) })"
+      :bars="returnBars(main)" :what="t('возвратов')" :empty="t('За {v0} с проверки ничего не возвращали.', { v0: spanText(main.mode, main.periods.length) })"
       @pick="(b) => emit('pick', { title: t('{v0}: возвращали с проверки', { v0: b.title }), ids: b.ids })"
     />
     <div

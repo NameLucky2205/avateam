@@ -101,6 +101,8 @@ export interface MoneyDetailsQuery extends MoneyPeriod {
 }
 export interface MoneyPayment {
   date: string; month: string; document: string; party: string; partyKind: string | null; account: string; item: string; amount: number;
+  counterpartyId?: number | null;
+  caseId?: number | null;
 }
 export interface MoneyDetails { payments: MoneyPayment[]; count: number; total: number; truncated: boolean; error: string | null }
 /** Ячейка плана денег: статья ДДС, раздел expense — выплата; amount null — стереть. */
@@ -143,7 +145,11 @@ export interface LiquidityReport {
 export type DebtSide = 'receivable' | 'payable';
 export type DebtGroup = 'customers' | 'suppliers' | 'other';
 /** byAge — до 30 дней, 31–90, 91–365, старше года; вместе — amount. */
-export interface DebtRow { side: DebtSide; group: DebtGroup; ref: string | null; title: string; amount: number; byAge: number[] }
+export interface DebtRow {
+  side: DebtSide; group: DebtGroup; ref: string | null; title: string; amount: number; byAge: number[];
+  counterpartyId?: number | null;
+  caseId?: number | null;
+}
 export interface DebtTotal { amount: number; byAge: number[]; byGroup: Record<DebtGroup, number>; count: number }
 export interface DebtsReport {
   today: string; asOf: string | null; receivable: DebtTotal; payable: DebtTotal; rows: DebtRow[];
@@ -157,6 +163,8 @@ export interface CalendarItem {
   undated: boolean;
   /** У контрагента аванс без зачёта: возможно, оплата уже пришла. */
   prepaid: boolean;
+  counterpartyId?: number | null;
+  caseId?: number | null;
 }
 export interface CalendarWeek {
   from: string; to: string; income: number; outcome: number;

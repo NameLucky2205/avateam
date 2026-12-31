@@ -4,7 +4,7 @@
 //   • computeCalcValues — пакетное вычисление набора calc-полей с учётом
 //     взаимных зависимостей (топосорт) и приведением к output.
 
-import type { FormulaValue, FormulaScope } from './types.js';
+import type { FormulaEvalOptions, FormulaValue, FormulaScope } from './types.js';
 import { parse } from './parser.js';
 import { evaluateNode } from './interpreter.js';
 import { coerceOutput } from './coerce.js';
@@ -16,9 +16,13 @@ import { topoSortCalc, type CalcDef } from './toposort.js';
  *   • Неизвестный идентификатор → null (лениво).
  *   • Деление на ноль / нечисловая арифметика → null.
  */
-export function evaluateFormula(formula: string, scope: FormulaScope): FormulaValue {
+export function evaluateFormula(
+  formula: string,
+  scope: FormulaScope,
+  options?: FormulaEvalOptions
+): FormulaValue {
   const ast = parse(formula); // может бросить FormulaError
-  return evaluateNode(ast, scope);
+  return evaluateNode(ast, scope, options);
 }
 
 export interface CalcFieldDef extends CalcDef {
@@ -36,11 +40,19 @@ export interface CalcFieldDef extends CalcDef {
  */
 export function computeCalcValues(
   defs: readonly CalcFieldDef[],
-  baseScope: FormulaScope
+  baseScope: FormulaScope,
+  options?: FormulaEvalOptions
 ): Record<string, FormulaValue> {
   const byKey = new Map<string, CalcFieldDef>(defs.map((d) => [d.key, d]));
   const { order, cycle } = topoSortCalc(defs);
   const cyclic = new Set(cycle ?? []);
+
+  // Фиксируем момент «сейчас» на весь пакетный расчёт, чтобы соседние поля
+  // одной записи видели одинаковый TODAY()/NOW() даже на границе полуночи.
+  const evalOptions: FormulaEvalOptions = {
+    timeZone: options?.timeZone,
+    now: options?.now ?? new Date(),
+  };
 
   // Иммутабельность входа: работаем с поверхностной копией scope.
   const workingScope: FormulaScope = { ...baseScope };
@@ -52,7 +64,7 @@ export function computeCalcValues(
       result[key] = null;
       continue;
     }
-    const value = cyclic.has(key) ? null : safeEvaluate(def.formula, workingScope);
+    const value = cyclic.has(key) ? null : safeEvaluate(def.formula, workingScope, evalOptions);
     const coerced = coerceOutput(value, def.output);
     result[key] = coerced;
     workingScope[key] = coerced; // предшественник виден зависимым полям
@@ -67,9 +79,13 @@ export function computeCalcValues(
 }
 
 /** Вычисляет формулу, гася любые ошибки в null (для пакетного режима). */
-function safeEvaluate(formula: string, scope: FormulaScope): FormulaValue {
+function safeEvaluate(
+  formula: string,
+  scope: FormulaScope,
+  options?: FormulaEvalOptions
+): FormulaValue {
   try {
-    return evaluateFormula(formula, scope);
+    return evaluateFormula(formula, scope, options);
   } catch {
     return null;
   }

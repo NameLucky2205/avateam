@@ -1,8 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { CalendarInvitationDraft } from '../api';
 import {
-  calendarEventDayKey, calendarEventDayKeys, calendarRange, combineMeetingDate, eventMinutesOnDay, eventTimeOnDay, exclusiveAllDayEnd, formatEventTime,
-  groupCalendarEventsByDay, invitationFields, localDateParts, monthDays, moveEventToDay, shiftCalendarDate,
+  CALENDAR_HOUR_HEIGHT, CALENDAR_MIN_EVENT_HEIGHT, calendarDaysDiff, calendarEventDayKey, calendarEventDayKeys,
+  calendarRange, combineMeetingDate, eventMinutesOnDay, eventTimeOnDay, exclusiveAllDayEnd, formatEventTime,
+  groupCalendarEventsByDay, invitationFields, layoutTimedBlocks, localDateParts, monthDays, moveEventToDay,
+  recordCivilDate, shiftCalendarDate, shiftEventByDrag,
 } from './calendar-layout';
 import type { CalendarEvent } from '../api';
 
@@ -205,5 +207,186 @@ describe('событие через полночь — в обоих днях (G
     const groups = groupCalendarEventsByDay([meeting], ZONE, only21);
     expect(groups.map((g) => g.key)).toEqual(['2026-9-21']);
     expect(groups[0]!.date.getDate()).toBe(21);
+  });
+});
+
+describe('перетаскивание продолжения многодневной встречи (GitLab #702)', () => {
+  const ZONE = 'Asia/Yakutsk';
+  // Пн 19.01.2026 10:00 — Ср 21.01.2026 12:00 по Якутску (UTC+9).
+  const multiDay: Pick<CalendarEvent, 'startAt' | 'endAt' | 'allDay'> = {
+    startAt: '2026-01-19T01:00:00.000Z',
+    endAt: '2026-01-21T03:00:00.000Z',
+    allDay: false,
+  };
+  const mon = new Date(2026, 0, 19, 12);
+  const tue = new Date(2026, 0, 20, 12);
+  const wed = new Date(2026, 0, 21, 12);
+
+  it('calendarDaysDiff считает разницу в календарных днях без сбоев DST', () => {
+    expect(calendarDaysDiff(mon, wed)).toBe(2);
+    expect(calendarDaysDiff(wed, mon)).toBe(-2);
+    expect(calendarDaysDiff(tue, tue)).toBe(0);
+    // Переход на летнее/зимнее время в разных браузерных поясах не ломает разницу.
+    expect(calendarDaysDiff(new Date(2026, 2, 28, 0), new Date(2026, 2, 30, 0))).toBe(2);
+  });
+
+  it('отпускание продолжения на том же дне не меняет встречу', () => {
+    expect(shiftEventByDrag(multiDay, tue, tue, ZONE)).toBeNull();
+    expect(shiftEventByDrag(multiDay, wed, wed, ZONE)).toBeNull();
+  });
+
+  it('перенос со вторника на среду сдвигает всю встречу на +1 день (старт во вторник, конец в четверг)', () => {
+    const shifted = shiftEventByDrag(multiDay, tue, wed, ZONE);
+    expect(shifted).not.toBeNull();
+    expect(shifted!.startAt.toISOString()).toBe('2026-01-20T01:00:00.000Z');
+    expect(shifted!.endAt!.toISOString()).toBe('2026-01-22T03:00:00.000Z');
+  });
+
+  it('перенос со среды на понедельник сдвигает всю встречу на −2 дня (старт в субботу)', () => {
+    const shifted = shiftEventByDrag(multiDay, wed, mon, ZONE);
+    expect(shifted).not.toBeNull();
+    expect(shifted!.startAt.toISOString()).toBe('2026-01-17T01:00:00.000Z');
+    expect(shifted!.endAt!.toISOString()).toBe('2026-01-19T03:00:00.000Z');
+  });
+
+  it('встреча через полночь сдвигается корректно при взятии за второй день', () => {
+    const overnight: Pick<CalendarEvent, 'startAt' | 'endAt' | 'allDay'> = {
+      startAt: '2026-01-19T14:30:00.000Z', // 19.01 23:30 Якутск
+      endAt: '2026-01-19T15:30:00.000Z',   // 20.01 00:30 Якутск
+      allDay: false,
+    };
+    expect(shiftEventByDrag(overnight, tue, tue, ZONE)).toBeNull();
+    const shifted = shiftEventByDrag(overnight, tue, wed, ZONE);
+    expect(shifted!.startAt.toISOString()).toBe('2026-01-20T14:30:00.000Z');
+    expect(shifted!.endAt!.toISOString()).toBe('2026-01-20T15:30:00.000Z');
+  });
+
+  it('многодневное allDay-событие сохраняет точные границы суток при переносе через DST', () => {
+    const allDayDst: Pick<CalendarEvent, 'startAt' | 'endAt' | 'allDay'> = {
+      startAt: '2026-03-27T23:00:00.000Z', // 28.03 00:00 Europe/Berlin (CET)
+      endAt: '2026-03-29T22:00:00.000Z',   // 30.03 00:00 Europe/Berlin (CEST)
+      allDay: true,
+    };
+    const shifted = shiftEventByDrag(allDayDst, new Date(2026, 2, 29, 12), new Date(2026, 2, 30, 12), 'Europe/Berlin');
+    expect(shifted).not.toBeNull();
+    expect(localDateParts(shifted!.startAt, 'Europe/Berlin')).toEqual({ date: '2026-03-29', time: '00:00' });
+    expect(localDateParts(shifted!.endAt!, 'Europe/Berlin')).toEqual({ date: '2026-03-31', time: '00:00' });
+  });
+
+  it('без sourceDay работает как перенос начала прямо на целевой день', () => {
+    expect(shiftEventByDrag(multiDay, null, mon, ZONE)).toBeNull();
+    const shifted = shiftEventByDrag(multiDay, null, wed, ZONE);
+    expect(shifted!.startAt.toISOString()).toBe('2026-01-21T01:00:00.000Z');
+  });
+
+  it('перетаскивание задачи без времени (allDay=true, source=task) сохраняет 23:59 локального пояса, а не сбрасывает в полночь', () => {
+    // 2026-12-15 23:59:00 Asia/Yakutsk (UTC+9) = 2026-12-15T14:59:00.000Z
+    const dateOnlyTask: Pick<CalendarEvent, 'startAt' | 'endAt' | 'allDay' | 'source'> = {
+      source: 'task',
+      startAt: '2026-12-15T14:59:00.000Z',
+      endAt: null,
+      allDay: true,
+    };
+    const dec15 = new Date(2026, 11, 15, 12);
+    const dec16 = new Date(2026, 11, 16, 12);
+
+    expect(shiftEventByDrag(dateOnlyTask, dec15, dec15, ZONE)).toBeNull();
+    const shifted = shiftEventByDrag(dateOnlyTask, dec15, dec16, ZONE);
+    expect(shifted).not.toBeNull();
+    expect(shifted!.startAt.toISOString()).toBe('2026-12-16T14:59:00.000Z');
+    expect(shifted!.endAt).toBeNull();
+    expect(localDateParts(shifted!.startAt, ZONE)).toEqual({ date: '2026-12-16', time: '23:59' });
+
+    // Для allDay-встречи (source='meeting') по-прежнему ставится полночь 00:00.
+    const allDayMeeting: Pick<CalendarEvent, 'startAt' | 'endAt' | 'allDay' | 'source'> = {
+      source: 'meeting',
+      startAt: '2026-12-14T15:00:00.000Z',
+      endAt: '2026-12-15T15:00:00.000Z',
+      allDay: true,
+    };
+    const shiftedMeeting = shiftEventByDrag(allDayMeeting, dec15, dec16, ZONE);
+    expect(localDateParts(shiftedMeeting!.startAt, ZONE)).toEqual({ date: '2026-12-16', time: '00:00' });
+    expect(localDateParts(shiftedMeeting!.endAt!, ZONE)).toEqual({ date: '2026-12-17', time: '00:00' });
+  });
+});
+
+describe('раскладка коротких встреч без визуального перекрытия (GitLab #701)', () => {
+  it('короткие встречи 10:00–10:15 и 10:25–10:40 раскладываются в две колонки', () => {
+    const laid = layoutTimedBlocks([
+      { item: 'a', startMin: 10 * 60, endMin: 10 * 60 + 15 },
+      { item: 'b', startMin: 10 * 60 + 25, endMin: 10 * 60 + 40 },
+    ], { hourHeight: CALENDAR_HOUR_HEIGHT, minHeightPx: CALENDAR_MIN_EVENT_HEIGHT });
+
+    expect(laid).toHaveLength(2);
+    expect(laid[0]).toMatchObject({ item: 'a', column: 0, columns: 2, height: 24 });
+    expect(laid[1]).toMatchObject({ item: 'b', column: 1, columns: 2, height: 24 });
+    // Подтверждаем, что без разнесения по колонкам блоки визуально пересекались бы.
+    expect(laid[0]!.top + laid[0]!.height).toBeGreaterThan(laid[1]!.top);
+  });
+
+  it('граница 32 vs 33 минуты при HOUR_HEIGHT=44 и minHeight=24px совпадает с геометрией', () => {
+    // 32 минуты: top1 + 24 = 464 > top2 = 463.47 → разные колонки
+    const overlap32 = layoutTimedBlocks([
+      { item: 'a', startMin: 600, endMin: 615 },
+      { item: 'b', startMin: 632, endMin: 647 },
+    ]);
+    expect(overlap32.map((b) => [b.column, b.columns])).toEqual([[0, 2], [1, 2]]);
+
+    // 33 минуты: top1 + 24 = 464 < top2 = 464.2 → обе на полную ширину
+    const clear33 = layoutTimedBlocks([
+      { item: 'a', startMin: 600, endMin: 615 },
+      { item: 'b', startMin: 633, endMin: 648 },
+    ]);
+    expect(clear33.map((b) => [b.column, b.columns])).toEqual([[0, 1], [0, 1]]);
+  });
+
+  it('цепочка из трёх коротких встреч переиспользует освободившуюся колонку без наложения', () => {
+    const chain = layoutTimedBlocks([
+      { item: 'a', startMin: 600, endMin: 615 }, // 10:00 (440..464)
+      { item: 'b', startMin: 625, endMin: 640 }, // 10:25 (458.3..482.3)
+      { item: 'c', startMin: 650, endMin: 665 }, // 10:50 (476.7..500.7)
+    ]);
+    expect(chain.map((b) => [b.item, b.column, b.columns])).toEqual([
+      ['a', 0, 2],
+      ['b', 1, 2],
+      ['c', 0, 2],
+    ]);
+    expect(chain[0]!.top + chain[0]!.height).toBeLessThanOrEqual(chain[2]!.top);
+  });
+
+  it('часовые встречи стык в стык (10:00–11:00 и 11:00–12:00) не дробятся на колонки', () => {
+    const hourly = layoutTimedBlocks([
+      { item: 'a', startMin: 600, endMin: 660 },
+      { item: 'b', startMin: 660, endMin: 720 },
+    ]);
+    expect(hourly.map((b) => [b.column, b.columns])).toEqual([[0, 1], [0, 1]]);
+  });
+});
+
+describe('гражданская дата записи в поясе организации (GitLab #679)', () => {
+  it('нормализованные сервером 00:00 и 23:59 Якутска дают один день 2026-12-15 независимо от пояса браузера', () => {
+    const start = recordCivilDate('2026-12-14T15:00:00.000Z', 'Asia/Yakutsk')!;
+    const due = recordCivilDate('2026-12-15T14:59:00.000Z', 'Asia/Yakutsk')!;
+    expect(localDateParts(start).date).toBe('2026-12-15');
+    expect(localDateParts(due).date).toBe('2026-12-15');
+  });
+
+  it('голая дата YYYY-MM-DD не сдвигается на день назад ни в одном поясе, включая America/Los_Angeles', () => {
+    for (const tz of ['Asia/Yakutsk', 'Europe/Moscow', 'UTC', 'America/Los_Angeles', 'Asia/Vladivostok']) {
+      expect(localDateParts(recordCivilDate('2026-12-15', tz)!).date).toBe('2026-12-15');
+    }
+  });
+
+  it('полночь UTC в поясе организации Asia/Yakutsk / Europe/Moscow / UTC остаётся 2026-12-15', () => {
+    for (const tz of ['Asia/Yakutsk', 'Europe/Moscow', 'UTC']) {
+      expect(localDateParts(recordCivilDate('2026-12-15T00:00:00.000Z', tz)!).date).toBe('2026-12-15');
+    }
+  });
+
+  it('отвергает пустые и несуществующие даты', () => {
+    expect(recordCivilDate(null, 'Asia/Yakutsk')).toBeNull();
+    expect(recordCivilDate('', 'Asia/Yakutsk')).toBeNull();
+    expect(recordCivilDate('2026-02-31', 'Asia/Yakutsk')).toBeNull();
+    expect(recordCivilDate('not-a-date', 'Asia/Yakutsk')).toBeNull();
   });
 });

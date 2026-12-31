@@ -5,7 +5,9 @@ vi.mock('../db.js', () => ({ pool: { query: vi.fn() }, tx: vi.fn() }));
 vi.mock('../metamodel.js', () => ({ accountId: async () => 1 }));
 vi.mock('../primary-account.js', () => ({ primaryAccountId: async () => 1 }));
 vi.mock('../dev/project-access.js', () => ({ readScopeOf: async () => ({}) }));
-vi.mock('../records.js', () => ({ recordReadScopeSql: () => 'AND TRUE' }));
+vi.mock('../records.js', () => ({ recordReadScopeSql: () => 'AND TRUE', isRecordAuditor: async () => false }));
+vi.mock('../permissions.js', () => ({ can: vi.fn(async () => true) }));
+vi.mock('../helpdesk/rights.js', () => ({ assertMayHandleTicket: vi.fn(async () => undefined) }));
 vi.mock('./rostelecom.js', () => ({ rostelecomConfig: () => null }));
 
 const { createCallBack, callOriginFor } = await import('./call-back.js');
@@ -15,20 +17,26 @@ const staff = { userId: 5, role: 'member', isStaff: true } as never;
 
 function world() {
   const state = { now: new Date('2026-11-23T10:00:00.000Z'), email: 'anna@example.test' as string | null, sameEmail: 1,
-    readable: true, phoneBelongs: true, recentMinute: 0, recentDay: 0, origins: [] as unknown[][],
+    readable: true, objectTypeKey: 'ticket', canEdit: true, mayHandleTicket: true, phoneBelongs: true, auditor: false,
+    recentMinute: 0, recentDay: 0, origins: [] as unknown[][],
     directory: { users: [{ extension: '101', login: 'anna', displayName: 'Анна', email: 'Anna@Example.test' }], groups: [] as Array<{ extension: string; name: string }> } };
   const db: Db = { query: (async (sql: string, params: unknown[] = []) => {
+    if (sql.includes('FROM record_assignees')) return { rows: state.auditor ? [{ ok: 1 }] : [] };
     if (sql.includes('FROM users')) return { rows: state.email ? [{ email: state.email, same: state.sameEmail }] : [] };
     if (sql.includes('FROM phone_call_origins')) return { rows: [{ minute: state.recentMinute, day: state.recentDay }] };
     if (sql.includes('INSERT INTO phone_call_origins')) { state.origins.push(params); return { rows: [] }; }
     if (sql.includes('phone_keys')) return { rows: state.phoneBelongs ? [{ ok: 1 }] : [] };
-    if (sql.includes('FROM records r')) return { rows: state.readable ? [{ ok: 1 }] : [] };
+    if (sql.includes('FROM records r')) return { rows: state.readable ? [{ objectTypeKey: state.objectTypeKey }] : [] };
     throw new Error(`Неожиданный запрос: ${sql.slice(0, 60)}`);
   }) as Db['query'] };
   const usersInfo = vi.fn(async () => state.directory);
   const callBack = vi.fn(async (): Promise<{ sessionId: string | null }> => ({ sessionId: 'cb-1' }));
   const service = createCallBack({ config: () => config, accountId: async () => 1, primaryAccountId: async () => 1, db,
-    createClient: () => ({ usersInfo, callBack }), now: () => state.now });
+    createClient: () => ({ usersInfo, callBack }), now: () => state.now,
+    canEditRecordType: async () => state.canEdit,
+    assertMayHandleTicket: async () => {
+      if (!state.mayHandleTicket) throw Object.assign(new Error('Обращение ведёт другой оператор'), { status: 403 });
+    } });
   return { state, service, usersInfo, callBack };
 }
 const refusal = async (work: Promise<unknown>) => work.then(() => null, (e: { status?: number; message: string }) => ({ status: e.status, message: e.message }));
@@ -41,6 +49,12 @@ describe('звонок клиенту из карточки', () => {
     expect(await w.service.start(staff, { recordId: 30, phone: '+7 (999) 123-45-67' })).toEqual({ sessionId: 'cb-1', extension: '101' });
     expect(w.callBack).toHaveBeenCalledWith({ phone: '79991234567', extension: '101' });
     expect(w.state.origins).toEqual([[1, 'pbx.example', 'cb-1', 5, 30, '101', '79991234567']]);
+  });
+
+  it('номер с добавочным («доб. 123», «ext. 45», «#123») нормализуется к основному номеру и проходит проверку (#731)', async () => {
+    expect(await w.service.start(staff, { recordId: 30, phone: '+7 (495) 000-01-63 доб. 123' })).toEqual({ sessionId: 'cb-1', extension: '101' });
+    expect(w.callBack).toHaveBeenCalledWith({ phone: '74950000163', extension: '101' });
+    expect(w.state.origins[0]).toEqual([1, 'pbx.example', 'cb-1', 5, 30, '101', '74950000163']);
   });
 
   it('нет добавочного в АТС — 409 с причиной, АТС не тревожим', async () => {
@@ -65,10 +79,11 @@ describe('звонок клиенту из карточки', () => {
     expect(await w.service.availability(staff)).toEqual({ available: true, extension: '101', reason: null });
   });
 
-  it('наблюдатель (аудитор) звонить не может', async () => {
-    const auditor = { userId: 5, role: 'auditor', isStaff: true } as never;
-    expect(await refusal(w.service.start(auditor, { recordId: 30, phone: '79991234567' }))).toMatchObject({ status: 403 });
-    expect(await w.service.availability(auditor)).toMatchObject({ available: false });
+  it('наблюдатель записи (record_assignees.role = auditor) звонить не может даже с ролью member или owner (#574)', async () => {
+    w.state.auditor = true;
+    expect(await refusal(w.service.start(staff, { recordId: 30, phone: '79991234567' }))).toMatchObject({ status: 403 });
+    expect(await refusal(w.service.start({ userId: 5, role: 'owner', isStaff: true } as never, { recordId: 30, phone: '79991234567' }))).toMatchObject({ status: 403 });
+    expect(await w.service.availability(staff, 30)).toMatchObject({ available: false });
     expect(w.callBack).not.toHaveBeenCalled();
   });
 
@@ -96,9 +111,22 @@ describe('звонок клиенту из карточки', () => {
     expect(await w.service.availability({ userId: 9, role: 'member', isStaff: false } as never)).toMatchObject({ available: false });
   });
 
-  it('запись, которую сотрудник не видит, — отказ', async () => {
+  it('запись, которую сотрудник не видит, — отказ 404 даже для наблюдателя (без оракула существования)', async () => {
     w.state.readable = false;
+    w.state.auditor = true;
     expect(await refusal(w.service.start(staff, { recordId: 30, phone: '79991234567' }))).toMatchObject({ status: 404 });
+    expect(await w.service.availability(staff, 30)).toEqual({ available: false, extension: null, reason: null });
+    expect(w.callBack).not.toHaveBeenCalled();
+  });
+
+  it('без права редактирования типа или на чужом обращении — 403, АТС не тревожим', async () => {
+    w.state.canEdit = false;
+    expect(await refusal(w.service.start(staff, { recordId: 30, phone: '79991234567' }))).toMatchObject({ status: 403 });
+    expect(await w.service.availability(staff, 30)).toMatchObject({ available: false });
+
+    w.state.canEdit = true;
+    w.state.mayHandleTicket = false;
+    expect(await refusal(w.service.start(staff, { recordId: 30, phone: '79991234567' }))).toMatchObject({ status: 403 });
     expect(w.callBack).not.toHaveBeenCalled();
   });
 

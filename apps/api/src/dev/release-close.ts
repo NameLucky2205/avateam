@@ -2,16 +2,17 @@
 // решениями по каждой незакрытой задаче (#427) и автопостановкой задачи
 // на доску релиза при заполнении поля «Релиз» (GitLab #342, #386, #427).
 
-import { withoutEmoji, t as tr } from '@avateam/shared';
+import { sprintDropReasonByKey, withoutEmoji, t as tr, type SprintDropReasonKey } from '@avateam/shared';
 import { pool, tx, type Db } from '../db.js';
 import { accountId } from '../metamodel.js';
+import { runWithActorPermissions } from '../permission-context.js';
 import { can, visibleDataSql } from '../permissions.js';
 import { TASK_PROJECT_SQL } from '../project-progress.js';
 import { NOT_DUPLICATE_SQL, RECORD_OPEN_SQL } from '../record-open.js';
-import { recordReadScopeSql, type Viewer } from '../records.js';
+import { isRecordAuditor, recordReadScopeSql, type Viewer } from '../records.js';
 import { displayNameSql } from '../user-name.js';
-import { notHiddenSql, readScopeForRecords, readScopeOf, type ReadScope } from './project-access.js';
-import { assertBoardAccess, canChangeCardSql, type BoardKind, type BoardResult } from './boards.js';
+import { notHiddenSql, projectVisibilitySql, readScopeForRecords, readScopeOf, type ReadScope } from './project-access.js';
+import { assertBoardAccess, assertBoardManage, assertSafeProjectDetach, canChangeCardSql, type BoardKind, type BoardResult } from './boards.js';
 import { lowerRuSql } from './release-sync.js';
 import {
   assertMayDropReleaseTasks,
@@ -21,8 +22,10 @@ import {
   dropTaskFromRelease,
   lockReleaseTasks,
   markCarried,
+  MAX_RELEASE_REASON,
   moveLinkedTasksOnReleaseClose,
   validateReleaseDecisions,
+  type ReleaseCloseDecisionAction,
   type ReleaseCloseDecisionInput,
   type ReleaseCloseDecisionRecord,
   type ReleaseCloseDecisionsSnapshot,
@@ -63,8 +66,38 @@ export interface ReleaseOpenTask {
   canChange?: boolean;
 }
 export interface ReleaseTargetOption { id: number; name: string; kind: BoardKind; projectId: number | null; projectName: string | null }
+export interface ReleaseCloseDefaultDecision {
+  action: ReleaseCloseDecisionAction;
+  dropReason?: SprintDropReasonKey;
+  dropNote?: string;
+  targetReleaseId?: number | null;
+  targetBoardId?: number | null;
+  closeChildren?: boolean;
+}
+
+/** Проверить общее правило для открытых задач без индивидуального решения в decisions (#660). */
+export function validateDefaultReleaseDecision(
+  input: ReleaseCloseDefaultDecision | null | undefined,
+): ReleaseCloseDefaultDecision | null {
+  if (!input) return null;
+  if (input.action === 'drop') {
+    const reason = sprintDropReasonByKey(input.dropReason);
+    if (!reason) throw Object.assign(new Error('Укажите, почему задачу не делаем'), { status: 400 });
+    const note = input.dropNote?.trim().slice(0, MAX_RELEASE_REASON);
+    return {
+      ...input,
+      dropReason: reason.key,
+      ...(note ? { dropNote: note } : { dropNote: undefined }),
+    };
+  }
+  return input;
+}
+
 export interface ReleaseClosePreview {
-  boardId: number; boardName: string; openCount: number; openTasks: ReleaseOpenTask[]; targetOptions: ReleaseTargetOption[];
+  boardId: number; boardName: string; openCount: number; openTasks: ReleaseOpenTask[];
+  /** true, если открытых карточек доски больше лимита предпросмотра (200) (#660). */
+  openTasksTruncated?: boolean;
+  targetOptions: ReleaseTargetOption[];
   /** Доска — релиз продукта: закрывая её, нужно сказать, куда уйдут незакрытые задачи проектов (GitLab #386, #427). null — обычная доска вех. */
   release: {
     id: number; version: string | null;
@@ -72,6 +105,8 @@ export interface ReleaseClosePreview {
     openVisible: number;
     /** Все видимые незакрытые задачи релиза (связанные, на доске и подзадачи вех) для решения по каждой (#427). */
     openTasks?: ReleaseOpenTask[];
+    /** true, если видимых незакрытых задач релиза больше лимита предпросмотра (200) (#660). */
+    openTasksTruncated?: boolean;
     /** Другие незакрытые релизы продукта. */
     targets: Array<{ id: number; boardId: number; name: string; version: string | null }>;
   } | null;
@@ -84,6 +119,8 @@ export interface ReleaseCloseOptions {
   carryoverReleaseId?: number | null;
   /** Решения по отдельным незакрытым задачам (GitLab #427). Необязательно: без него работает прежнее общее правило. */
   decisions?: readonly ReleaseCloseDecisionInput[];
+  /** Общее правило для всех открытых задач без индивидуального решения в decisions (#660). */
+  defaultDecision?: ReleaseCloseDefaultDecision | null;
   forceLeaveOpen?: boolean;
   goalAchieved?: boolean | null;
 }
@@ -150,7 +187,7 @@ interface OpenCardRow {
   openChildren: number;
   canChange: boolean;
 }
-interface CarryoverBoardTarget { boardId: number; boardName: string; boardKind: BoardKind; columnId: number }
+interface CarryoverBoardTarget { boardId: number; boardName: string; boardKind: BoardKind; projectId: number | null; columnId: number }
 
 async function loadBoardHead(db: Db, acc: number, boardId: number): Promise<BoardHeadRow> {
   const row = (await db.query<BoardHeadRow>(
@@ -259,18 +296,35 @@ async function resolveCarryoverTarget(
   sourceProjectId: number | null,
   opts: Pick<ReleaseCloseOptions, 'carryoverBoardId' | 'carryToBoardId' | 'carryoverRelease'>,
   viewer?: Viewer,
+  check?: { canEditTask?: boolean; allowedBoardIds?: ReadonlyMap<number, unknown> },
 ): Promise<CarryoverBoardTarget | null> {
   const explicitId = opts.carryoverBoardId ?? opts.carryToBoardId ?? null;
   const releaseName = typeof opts.carryoverRelease === 'string' ? withoutEmoji(opts.carryoverRelease) : '';
+  const allowedBoardIds = check?.allowedBoardIds;
 
-  let targetRow: { id: number | string; name: string; kind: BoardKind; closedAt: Date | string | null } | undefined;
+  let targetRow: {
+    id: number | string;
+    name: string;
+    kind: BoardKind;
+    projectId: number | string | null;
+    closedAt: Date | string | null;
+  } | undefined;
   if (explicitId != null) {
     if (explicitId === sourceBoardId) {
       throw Object.assign(new Error('Нельзя перенести задачи в тот же релиз'), { status: 400 });
     }
     if (viewer) await assertBoardAccess(explicitId, viewer);
-    targetRow = (await pool.query<{ id: number | string; name: string; kind: BoardKind; closedAt: Date | string | null }>(
-      `SELECT id, name, kind, closed_at AS "closedAt"
+    if (allowedBoardIds && !allowedBoardIds.has(explicitId)) {
+      throw Object.assign(new Error('Релиз для переноса не найден или уже закрыт'), { status: 400 });
+    }
+    targetRow = (await pool.query<{
+      id: number | string;
+      name: string;
+      kind: BoardKind;
+      projectId: number | string | null;
+      closedAt: Date | string | null;
+    }>(
+      `SELECT id, name, kind, project_id AS "projectId", closed_at AS "closedAt"
          FROM boards WHERE id = $1 AND account_id = $2 AND archived_at IS NULL`,
       [explicitId, acc],
     )).rows[0];
@@ -283,8 +337,17 @@ async function resolveCarryoverTarget(
       const visibility = await readScopeOf(viewer);
       scope = `AND ${notHiddenSql('b.project_id', visibility.hiddenIds ?? [], params)}`;
     }
-    targetRow = (await pool.query<{ id: number | string; name: string; kind: BoardKind; closedAt: Date | string | null }>(
-      `SELECT b.id, b.name, b.kind, b.closed_at AS "closedAt"
+    if (allowedBoardIds) {
+      scope += ` AND b.id = ANY($${params.push([...allowedBoardIds.keys()])}::bigint[])`;
+    }
+    targetRow = (await pool.query<{
+      id: number | string;
+      name: string;
+      kind: BoardKind;
+      projectId: number | string | null;
+      closedAt: Date | string | null;
+    }>(
+      `SELECT b.id, b.name, b.kind, b.project_id AS "projectId", b.closed_at AS "closedAt"
          FROM boards b
         WHERE b.account_id = $1
           AND b.id <> $2
@@ -302,11 +365,26 @@ async function resolveCarryoverTarget(
     if (!targetRow) {
       throw Object.assign(new Error(tr('Целевой релиз или доска «{v0}» не найдены', { v0: releaseName })), { status: 400 });
     }
+    if (viewer) await assertBoardAccess(Number(targetRow.id), viewer);
   } else {
     return null;
   }
 
   const targetBoardId = Number(targetRow.id);
+  const targetProjectId = targetRow.projectId == null ? null : Number(targetRow.projectId);
+  if (viewer) {
+    const canEdit = check?.canEditTask ?? await can('task', viewer.role, 'edit');
+    if (!canEdit) {
+      throw Object.assign(new Error('Недостаточно прав: редактирование записей этого типа запрещено'), { status: 403 });
+    }
+    if (targetProjectId != null && await isRecordAuditor(targetProjectId, viewer.userId)) {
+      throw Object.assign(new Error('Роль «наблюдатель» на проекте — доступно только чтение'), { status: 403 });
+    }
+    if (sourceProjectId == null || targetProjectId !== sourceProjectId) {
+      await assertBoardManage(targetBoardId, viewer);
+    }
+  }
+
   const col = (await pool.query<{ id: number | string }>(
     `SELECT id FROM board_columns
       WHERE board_id = $1 AND account_id = $2
@@ -320,6 +398,7 @@ async function resolveCarryoverTarget(
     boardId: targetBoardId,
     boardName: targetRow.name,
     boardKind: targetRow.kind,
+    projectId: targetProjectId,
     columnId: Number(col.id),
   };
 }
@@ -376,11 +455,15 @@ async function resolveNextRelease(own: ReleaseHead | null, opts: ReleaseCloseOpt
   return next;
 }
 
-/** Все видимые незакрытые задачи продукта в составе релиза — для окна закрытия (#427). */
-async function loadVisibleOpenReleaseTasks(acc: number, release: ReleaseHead, viewer: Viewer): Promise<ReleaseOpenTask[]> {
+/** Все видимые незакрытые задачи продукта в составе релиза — для окна закрытия (#427, #660). */
+async function loadVisibleOpenReleaseTasks(
+  acc: number,
+  release: ReleaseHead,
+  viewer: Viewer,
+): Promise<{ tasks: ReleaseOpenTask[]; truncated: boolean }> {
   const pairs = await compositionOf([release], acc);
   const recordIds = [...new Set(pairs.map((p) => p.recordId))];
-  if (!recordIds.length) return [];
+  if (!recordIds.length) return { tasks: [], truncated: false };
   const params: unknown[] = [acc, recordIds, release.id];
   const scope = recordReadScopeSql(viewer, params, await readScopeForRecords(viewer, recordIds));
   const canChangeExpr = canChangeCardSql(viewer, params);
@@ -425,32 +508,37 @@ async function loadVisibleOpenReleaseTasks(acc: number, release: ReleaseHead, vi
        ) kids ON TRUE
       WHERE ${RECORD_OPEN_SQL} AND ${NOT_DUPLICATE_SQL} ${scope}
       ORDER BY r.id
-      LIMIT ${MAX_PREVIEW_OPEN_TASKS}`,
+      LIMIT ${MAX_PREVIEW_OPEN_TASKS + 1}`,
     params,
   );
-  if (!rows.length) return [];
-  const ids = rows.map((r) => Number(r.id));
+  if (!rows.length) return { tasks: [], truncated: false };
+  const truncated = rows.length > MAX_PREVIEW_OPEN_TASKS;
+  const page = truncated ? rows.slice(0, MAX_PREVIEW_OPEN_TASKS) : rows;
+  const ids = page.map((r) => Number(r.id));
   const [keys, titles] = await Promise.all([
     projectKeysOfRecords(ids, acc),
-    visibleProjectTitles(viewer, rows.map((r) => (r.projectId == null ? null : Number(r.projectId)))),
+    visibleProjectTitles(viewer, page.map((r) => (r.projectId == null ? null : Number(r.projectId)))),
   ]);
   const keyOf = taskKeyFormatter(keys);
-  return rows.map((r) => {
-    const id = Number(r.id);
-    const pid = r.projectId == null ? null : Number(r.projectId);
-    return {
-      id,
-      key: keyOf(id),
-      title: r.title,
-      statusKey: r.statusKey,
-      statusName: r.statusName ?? null,
-      projectName: pid != null ? titles.get(pid) ?? null : null,
-      assigneeName: r.assigneeName ?? null,
-      viaBoard: r.viaBoard === true,
-      openChildren: Number(r.openChildren ?? 0),
-      canChange: canEditTask && r.canChange === true,
-    };
-  });
+  return {
+    truncated,
+    tasks: page.map((r) => {
+      const id = Number(r.id);
+      const pid = r.projectId == null ? null : Number(r.projectId);
+      return {
+        id,
+        key: keyOf(id),
+        title: r.title,
+        statusKey: r.statusKey,
+        statusName: r.statusName ?? null,
+        projectName: pid != null ? titles.get(pid) ?? null : null,
+        assigneeName: r.assigneeName ?? null,
+        viaBoard: r.viaBoard === true,
+        openChildren: Number(r.openChildren ?? 0),
+        canChange: canEditTask && r.canChange === true,
+      };
+    }),
+  };
 }
 
 async function formatBoardOpenTasks(
@@ -488,32 +576,46 @@ async function formatBoardOpenTasks(
 
 /** Предпросмотр закрытия релиза: открытые задачи и варианты досок для переноса. */
 export async function previewReleaseClose(boardId: number, viewer?: Viewer): Promise<ReleaseClosePreview> {
-  const acc = await accountId();
-  if (viewer) await assertMayClose(pool, boardId, await boardManageRefusal(boardId, viewer), viewer);
-  const board = await loadBoardHead(pool, acc, boardId);
-  const { open } = await loadBoardCardsForRelease(pool, acc, boardId, viewer);
-  const [targetOptions, openTasks, release] = await Promise.all([
-    listTargetOptions(acc, boardId, board.projectId == null ? null : Number(board.projectId), viewer),
-    formatBoardOpenTasks(acc, open, viewer),
-    viewer ? readReleases(viewer, { boardIds: [boardId] }).then((list) => list[0]) : Promise.resolve(undefined),
-  ]);
-  const [targets, releaseOpenTasks] = release && viewer
-    ? await Promise.all([carryTargets(release, viewer), loadVisibleOpenReleaseTasks(acc, release, viewer)])
-    : [[], []];
-  return {
-    boardId: Number(board.id),
-    boardName: board.name,
-    openCount: open.length,
-    openTasks,
-    targetOptions,
-    release: release && viewer ? {
-      id: release.id,
-      version: release.version,
-      openVisible: release.total - release.closed,
-      openTasks: releaseOpenTasks,
-      targets: targets.map(({ id, boardId: board_, name, version }) => ({ id, boardId: board_, name, version })),
-    } : null,
+  const run = async (): Promise<ReleaseClosePreview> => {
+    const acc = await accountId();
+    if (viewer) await assertMayClose(pool, boardId, await boardManageRefusal(boardId, viewer), viewer);
+    const board = await loadBoardHead(pool, acc, boardId);
+    const { open } = await loadBoardCardsForRelease(pool, acc, boardId, viewer);
+    const [targetOptions, openTasks, release] = await Promise.all([
+      listTargetOptions(acc, boardId, board.projectId == null ? null : Number(board.projectId), viewer),
+      formatBoardOpenTasks(acc, open, viewer),
+      viewer ? readReleases(viewer, { boardIds: [boardId] }).then((list) => list[0]) : Promise.resolve(undefined),
+    ]);
+    const [targets, releaseOpenTasks] = release && viewer
+      ? await Promise.all([carryTargets(release, viewer), loadVisibleOpenReleaseTasks(acc, release, viewer)])
+      : [[], { tasks: [], truncated: false }];
+    const effectiveTargetOptions: ReleaseTargetOption[] = release && viewer
+      ? targets.map((t) => ({
+          id: t.boardId,
+          name: t.name,
+          kind: 'milestones',
+          projectId: t.productId,
+          projectName: t.productName,
+        }))
+      : targetOptions;
+    return {
+      boardId: Number(board.id),
+      boardName: board.name,
+      openCount: open.length,
+      openTasks,
+      openTasksTruncated: open.length > MAX_PREVIEW_OPEN_TASKS,
+      targetOptions: effectiveTargetOptions,
+      release: release && viewer ? {
+        id: release.id,
+        version: release.version,
+        openVisible: release.total - release.closed,
+        openTasks: releaseOpenTasks.tasks,
+        openTasksTruncated: releaseOpenTasks.truncated,
+        targets: targets.map(({ id, boardId: board_, name, version }) => ({ id, boardId: board_, name, version })),
+      } : null,
+    };
   };
+  return viewer ? runWithActorPermissions(viewer.userId, run) : run();
 }
 
 const releaseLabel = (r: Pick<ReleaseHead, 'name' | 'version'>): string =>
@@ -524,6 +626,7 @@ async function moveBoardCardToTarget(
   acc: number,
   sourceBoardId: number,
   sourceBoardName: string,
+  sourceProjectId: number | null,
   taskId: number,
   dest: CarryoverBoardTarget,
   nextReleaseName: string,
@@ -534,6 +637,24 @@ async function moveBoardCardToTarget(
     [taskId, acc],
   )).rows[0];
   if (!recRow) return false;
+
+  if (sourceProjectId !== dest.projectId) {
+    await assertSafeProjectDetach(c, sourceBoardId, taskId, dest.projectId);
+    if (sourceProjectId !== null) {
+      // Задачи с project_id IS NULL могут наследовать приватность только от исходной доски:
+      // закрепляем исходный закрытый проект на записи до снятия с доски (как detachFromBoard / applyBoardPatch).
+      await c.query(
+        `UPDATE records r SET project_id = b.project_id, updated_at = now()
+           FROM record_locations l JOIN boards b ON b.id = l.board_id
+          WHERE r.id = $2 AND l.record_id = r.id AND l.board_id = $3
+            AND b.account_id = $1 AND r.account_id = $1
+            AND r.project_id IS NULL AND b.project_id IS NOT NULL
+            AND b.project_id IS DISTINCT FROM $4::bigint
+            AND NOT (${projectVisibilitySql('b.project_id', 'NULL')})`,
+        [acc, taskId, sourceBoardId, dest.projectId],
+      );
+    }
+  }
 
   const srcLoc = (await c.query<{ isPrimary: boolean }>(
     `DELETE FROM record_locations WHERE record_id = $1 AND board_id = $2 AND account_id = $3
@@ -611,6 +732,18 @@ export async function closeReleaseBoard(
   opts: ReleaseCloseOptions = {},
   viewer?: Viewer,
 ): Promise<BoardResult> {
+  if (viewer) {
+    return runWithActorPermissions(viewer.userId, () => closeReleaseBoardInContext(boardId, actorId, opts, viewer));
+  }
+  return closeReleaseBoardInContext(boardId, actorId, opts, viewer);
+}
+
+async function closeReleaseBoardInContext(
+  boardId: number,
+  actorId: number,
+  opts: ReleaseCloseOptions = {},
+  viewer?: Viewer,
+): Promise<BoardResult> {
   const acc = await accountId();
   const refusal = viewer ? await boardManageRefusal(boardId, viewer) : null;
   const board = await loadBoardHead(pool, acc, boardId);
@@ -620,49 +753,80 @@ export async function closeReleaseBoard(
   const release = await releaseToClose(acc, boardId, viewer);
   await assertMayClose(pool, boardId, refusal, viewer);
 
-  const hasDecisions = opts.decisions !== undefined;
+  const hasDecisions = opts.decisions !== undefined || opts.defaultDecision != null;
   const decisionMap = validateReleaseDecisions(opts.decisions);
+  const defaultDecision = validateDefaultReleaseDecision(opts.defaultDecision);
+  const canEditTask = viewer ? await can('task', viewer.role, 'edit') : true;
   if (viewer && decisionMap.size > 0) {
     await assertMayDropReleaseTasks(opts.decisions, viewer);
   }
+  if (viewer && defaultDecision?.action === 'drop' && !canEditTask) {
+    throw Object.assign(new Error('Недостаточно прав: редактирование записей этого типа запрещено'), { status: 403 });
+  }
 
   const projectId = board.projectId == null ? null : Number(board.projectId);
-  const target = await resolveCarryoverTarget(acc, boardId, projectId, opts, viewer);
   const visibility = viewer ? await readScopeOf(viewer) : undefined;
 
   // Целевые релизы продукта (если закрывается релиз продукта).
   const releaseTargets = release && viewer ? await carryTargets(release, viewer) : [];
   const targetRelById = new Map(releaseTargets.map((r) => [r.id, r]));
+  const targetRelByBoardId = new Map(releaseTargets.map((r) => [r.boardId, r]));
+  const allowedReleaseBoardIds = release ? targetRelByBoardId : undefined;
+  const target = await resolveCarryoverTarget(acc, boardId, projectId, opts, viewer, {
+    canEditTask,
+    allowedBoardIds: allowedReleaseBoardIds,
+  });
   const nextRelease = release && viewer
     ? (hasDecisions && opts.carryoverReleaseId === undefined
         ? null
         : await resolveNextRelease(release, opts, viewer))
     : null;
 
-  // Валидируем целевые релизы и доски для каждого решения next_release до транзакции.
+  // Валидируем целевые релизы и доски для каждого решения next_release (в т.ч. defaultDecision) до транзакции.
   const boardTargetsById = new Map<number, CarryoverBoardTarget>();
   if (target) boardTargetsById.set(target.boardId, target);
   const ensureBoardTarget = async (destBoardId: number): Promise<CarryoverBoardTarget> => {
     const existing = boardTargetsById.get(destBoardId);
     if (existing) return existing;
-    const resolved = await resolveCarryoverTarget(acc, boardId, projectId, { carryoverBoardId: destBoardId }, viewer);
+    const resolved = await resolveCarryoverTarget(
+      acc,
+      boardId,
+      projectId,
+      { carryoverBoardId: destBoardId },
+      viewer,
+      { canEditTask, allowedBoardIds: allowedReleaseBoardIds },
+    );
     if (!resolved) throw Object.assign(new Error('Доска для переноса не найдена'), { status: 400 });
     boardTargetsById.set(resolved.boardId, resolved);
     return resolved;
   };
   if (nextRelease) await ensureBoardTarget(nextRelease.boardId);
 
-  for (const d of decisionMap.values()) {
-    if (d.action !== 'next_release') continue;
+  const validateNextReleaseDecision = async (
+    d: Pick<ReleaseCloseDecisionInput, 'action' | 'targetReleaseId' | 'targetBoardId'>,
+  ): Promise<void> => {
+    if (d.action !== 'next_release') return;
     if (release) {
-      const destRelId = d.targetReleaseId ?? nextRelease?.id ?? null;
-      if (destRelId !== null) {
-        const destRel = targetRelById.get(destRelId);
+      if (d.targetBoardId != null) {
+        await ensureBoardTarget(d.targetBoardId);
+        // #491: для релиза продукта перенос допустим только на открытый релиз того же продукта
+        // (до транзакции, без зависимости от существования скрытых задач).
+        if (!targetRelByBoardId.has(d.targetBoardId)) {
+          throw Object.assign(new Error('Релиз для переноса не найден или уже закрыт'), { status: 400 });
+        }
+      }
+      if (d.targetReleaseId != null) {
+        const destRel = targetRelById.get(d.targetReleaseId);
         if (!destRel) throw Object.assign(new Error('Релиз для переноса не найден или уже закрыт'), { status: 400 });
+        if (d.targetBoardId != null && d.targetBoardId !== destRel.boardId) {
+          throw Object.assign(new Error('Релиз для переноса не найден или уже закрыт'), { status: 400 });
+        }
         await ensureBoardTarget(destRel.boardId);
       } else if (d.targetBoardId != null) {
-        await ensureBoardTarget(d.targetBoardId);
-      } else if (!target) {
+        // Уже проверено выше через ensureBoardTarget и проверку принадлежности открытому релизу продукта.
+      } else if (nextRelease) {
+        await ensureBoardTarget(nextRelease.boardId);
+      } else if (!target || !targetRelByBoardId.has(target.boardId)) {
         throw Object.assign(new Error('Выберите следующий релиз для переноса задачи'), { status: 400 });
       }
     } else if (d.targetBoardId != null) {
@@ -670,10 +834,24 @@ export async function closeReleaseBoard(
     } else if (!target) {
       throw Object.assign(new Error('Выберите доску для переноса задачи'), { status: 400 });
     }
+  };
+
+  for (const d of decisionMap.values()) {
+    await validateNextReleaseDecision(d);
+  }
+  if (defaultDecision) {
+    await validateNextReleaseDecision(defaultDecision);
   }
 
+  const effectiveDecisionFor = (taskId: number): ReleaseCloseDecisionInput | null => {
+    const explicit = decisionMap.get(taskId);
+    if (explicit) return explicit;
+    if (!defaultDecision) return null;
+    return { recordId: taskId, ...defaultDecision };
+  };
+
   const destBoardForCard = (taskId: number): CarryoverBoardTarget | null => {
-    const d = decisionMap.get(taskId);
+    const d = effectiveDecisionFor(taskId);
     if (d) {
       if (d.action !== 'next_release') return null;
       if (d.targetBoardId != null) return boardTargetsById.get(d.targetBoardId) ?? null;
@@ -687,7 +865,7 @@ export async function closeReleaseBoard(
       return target;
     }
     if (target) return target;
-    if (hasDecisions && release && nextRelease) return boardTargetsById.get(nextRelease.boardId) ?? null;
+    if (!opts.forceLeaveOpen && hasDecisions && release && nextRelease) return boardTargetsById.get(nextRelease.boardId) ?? null;
     return null;
   };
 
@@ -696,7 +874,7 @@ export async function closeReleaseBoard(
     if (!cards.length || opts.forceLeaveOpen) return;
     const unplaced = cards.filter((card) => {
       const id = Number(card.id);
-      const d = decisionMap.get(id);
+      const d = effectiveDecisionFor(id);
       if (d) return d.action === 'next_release' && destBoardForCard(id) === null;
       return destBoardForCard(id) === null;
     });
@@ -747,11 +925,24 @@ export async function closeReleaseBoard(
 
     // Все задачи релиза — сразу и по порядку номеров, до первой правки: иначе закрытие и
     // перенос задачи в другой релиз запрут друг друга или поставят её в два релиза.
-    if (release) await lockReleaseTasks(c, [boardId]);
-    if (decisionMap.size > 0) {
+    if (release) {
+      await lockReleaseTasks(c, [boardId]);
+      if (decisionMap.size > 0) {
+        await c.query(
+          'SELECT id FROM records WHERE account_id = $1 AND id = ANY($2::bigint[]) ORDER BY id FOR UPDATE',
+          [acc, [...decisionMap.keys()]],
+        );
+      }
+    } else if (defaultDecision || decisionMap.size > 0) {
       await c.query(
-        'SELECT id FROM records WHERE account_id = $1 AND id = ANY($2::bigint[]) ORDER BY id FOR UPDATE',
-        [acc, [...decisionMap.keys()]],
+        `SELECT r.id FROM records r
+          WHERE r.account_id = $1
+            AND (
+              ($2::boolean AND r.id IN (SELECT l.record_id FROM record_locations l WHERE l.account_id = $1 AND l.board_id = $3))
+              OR r.id = ANY($4::bigint[])
+            )
+          ORDER BY r.id FOR UPDATE`,
+        [acc, defaultDecision != null, boardId, [...decisionMap.keys()]],
       );
     }
 
@@ -775,6 +966,9 @@ export async function closeReleaseBoard(
       isCancelled: boolean;
       isDuplicate: boolean;
       isDeleted: boolean;
+      onReleaseBoard: boolean;
+      isVisible: boolean;
+      canChange: boolean;
     }
     const compTasks: CompTask[] = [];
     const linkedSet = new Set<number>();
@@ -790,6 +984,10 @@ export async function closeReleaseBoard(
       for (const lr of linkedRows.rows) linkedSet.add(Number(lr.record_id));
       const compIds = [...new Set([...compPairs.map((p) => p.recordId), ...linkedSet])];
       if (compIds.length > 0) {
+        const compParams: unknown[] = [acc, compIds, boardId];
+        const compScope = viewer ? recordReadScopeSql(viewer, compParams, visibility) : '';
+        const compVisibleExpr = compScope.trim() ? `(TRUE ${compScope})` : 'TRUE';
+        const compCanChangeExpr = viewer ? canChangeCardSql(viewer, compParams) : 'TRUE';
         const { rows: compMeta } = await c.query<{
           id: string;
           title: string;
@@ -798,18 +996,27 @@ export async function closeReleaseBoard(
           isCancelled: boolean;
           isDuplicate: boolean;
           isDeleted: boolean;
+          onReleaseBoard: boolean;
+          isVisible: boolean;
+          canChange: boolean;
         }>(
           `SELECT r.id, r.title, r.parent_id AS "parentId",
                   ${RECORD_OPEN_SQL} AS "isOpen",
                   COALESCE(s.key = 'cancelled', false) AS "isCancelled",
                   NOT ${NOT_DUPLICATE_SQL} AS "isDuplicate",
-                  r.deleted_at IS NOT NULL AS "isDeleted"
+                  r.deleted_at IS NOT NULL AS "isDeleted",
+                  EXISTS (
+                    SELECT 1 FROM record_locations rl
+                     WHERE rl.account_id = $1 AND rl.board_id = $3 AND rl.record_id = r.id
+                  ) AS "onReleaseBoard",
+                  (${compVisibleExpr}) AS "isVisible",
+                  (${compCanChangeExpr}) AS "canChange"
              FROM records r
-             JOIN object_types ot ON ot.id = r.object_type_id AND ot.key = 'task'
+             JOIN object_types t ON t.id = r.object_type_id AND t.key = 'task'
              LEFT JOIN statuses s ON s.id = r.status_id
             WHERE r.account_id = $1 AND r.id = ANY($2::bigint[])
             ORDER BY r.id`,
-          [acc, compIds],
+          compParams,
         );
         for (const r of compMeta) {
           compTasks.push({
@@ -820,6 +1027,9 @@ export async function closeReleaseBoard(
             isCancelled: r.isCancelled === true,
             isDuplicate: r.isDuplicate === true,
             isDeleted: r.isDeleted === true,
+            onReleaseBoard: r.onReleaseBoard === true,
+            isVisible: r.isVisible === true,
+            canChange: canEditTask && r.isVisible === true && r.canChange === true,
           });
         }
         const compSet = new Set(compPairs.map((p) => p.recordId));
@@ -839,8 +1049,12 @@ export async function closeReleaseBoard(
     // Шаг 1: открытые карточки на самой доске релиза.
     for (const task of open) {
       const taskId = Number(task.id);
-      const d = decisionMap.get(taskId);
+      const explicit = decisionMap.get(taskId);
+      const d = explicit ?? (defaultDecision ? { recordId: taskId, ...defaultDecision } : undefined);
       if (d?.action === 'drop') {
+        if (!explicit && viewer && !task.canChange) {
+          throw Object.assign(new Error(tr('Нет права менять задачу «{v0}»', { v0: task.title })), { status: 403 });
+        }
         await dropTaskFromRelease(c, acc, release?.id ?? null, board.name, d, actorId, viewer);
         snapshotDecisions.push({
           recordId: taskId,
@@ -864,14 +1078,16 @@ export async function closeReleaseBoard(
       const dest = destBoardForCard(taskId);
       if (dest) {
         const nextName = explicitCarryName || dest.boardName;
-        const moved = await moveBoardCardToTarget(c, acc, boardId, board.name, taskId, dest, nextName, actorId);
+        const moved = await moveBoardCardToTarget(c, acc, boardId, board.name, projectId, taskId, dest, nextName, actorId);
         if (moved) {
           carriedCount += 1;
           movedCardToBoard.set(taskId, dest.boardId);
           let destRelId: number | null = null;
           let destRelName: string | null = null;
           if (release) {
-            const receiverRelId = d?.targetReleaseId ?? await releaseOfBoard(acc, dest.boardId, c) ?? nextRelease?.id ?? null;
+            const boardRel = targetRelByBoardId.get(dest.boardId) ?? null;
+            const receiverRelId = d?.targetReleaseId
+              ?? (d?.targetBoardId != null ? (boardRel?.id ?? null) : (boardRel?.id ?? nextRelease?.id ?? null));
             destRelId = receiverRelId;
             const relObj = receiverRelId != null ? targetRelById.get(receiverRelId) ?? null : null;
             destRelName = relObj ? releaseLabel(relObj) : null;
@@ -891,27 +1107,38 @@ export async function closeReleaseBoard(
           });
           recordedIds.add(taskId);
         }
+      } else if (opts.forceLeaveOpen) {
+        // #491: карточка явно оставлена открытой на закрытой доске — шаг 2 не должен логировать возврат в бэклог.
+        recordedIds.add(taskId);
       }
     }
 
     // Шаг 2: остальные незакрытые задачи релиза продукта (связи dev_release_tasks и подзадачи вех).
     if (release) {
-      const releaseBoardToId = new Map<number, number | null>();
-      const releaseIdOfBoard = async (bId: number): Promise<number | null> => {
-        if (releaseBoardToId.has(bId)) return releaseBoardToId.get(bId)!;
-        const id = await releaseOfBoard(acc, bId, c);
-        releaseBoardToId.set(bId, id);
-        return id;
-      };
-
+      const applyDefaultToHidden = opts.carryoverReleaseId === undefined && defaultDecision?.action !== 'drop';
       for (const task of compTasks) {
         if (recordedIds.has(task.id) || task.isDeleted || task.isDuplicate || !task.isOpen) continue;
-        const d = decisionMap.get(task.id);
+        // Скрытые задачи не могут адресоваться индивидуально через decisions[] (HIGH-1).
+        const explicit = task.isVisible ? decisionMap.get(task.id) : undefined;
+        // #491: открытая карточка на закрываемой доске, оставленная при forceLeaveOpen: true (в т.ч. скрытая),
+        // не должна получать ложный возврат в бэклог или привязку к следующему релизу.
+        if (opts.forceLeaveOpen && task.onReleaseBoard && !explicit) {
+          recordedIds.add(task.id);
+          continue;
+        }
+        // #660: массовое правило defaultDecision с action='drop' действует только на видимые задачи с правом правки.
+        const d: ReleaseCloseDecisionInput | undefined = explicit
+          ?? (defaultDecision && (task.isVisible || applyDefaultToHidden)
+            ? { recordId: task.id, ...defaultDecision }
+            : undefined);
         const parentMovedBoard = task.parentId != null ? movedCardToBoard.get(task.parentId) ?? null : null;
-        const parentDestRelId = parentMovedBoard != null ? await releaseIdOfBoard(parentMovedBoard) : null;
+        const parentDestRelId = parentMovedBoard != null ? (targetRelByBoardId.get(parentMovedBoard)?.id ?? null) : null;
         const effectiveAction = d?.action ?? (parentDestRelId != null || nextRelease != null ? 'next_release' : 'backlog');
 
         if (effectiveAction === 'drop') {
+          if (!explicit && viewer && !task.canChange) {
+            throw Object.assign(new Error(tr('Нет права менять задачу «{v0}»', { v0: task.title })), { status: 403 });
+          }
           await dropTaskFromRelease(c, acc, release.id, board.name, d!, actorId, viewer);
           snapshotDecisions.push({
             recordId: task.id,
@@ -937,22 +1164,31 @@ export async function closeReleaseBoard(
           }
           snapshotDecisions.push({ recordId: task.id, title: task.title, action: 'backlog' });
         } else {
-          const destRelId = d?.targetReleaseId ?? (parentDestRelId ?? nextRelease?.id ?? null);
-          const destRel = destRelId != null ? targetRelById.get(destRelId) ?? null : null;
-          if (destRelId !== null) {
-            if (linkedSet.has(task.id)) {
-              await moveLinkedTasksOnReleaseClose(c, acc, release.id, destRelId, [task.id], actorId);
-            } else if (parentDestRelId === destRelId) {
-              await markCarried(c, release.id, destRelId, [task.id], actorId);
-            } else {
-              await attachSubtaskToNextRelease(c, acc, release.id, destRelId, [task.id], actorId);
-            }
+          // #491: учитываем d.targetBoardId среди открытых релизов того же продукта.
+          const boardDestRelId = d?.targetBoardId != null
+            ? (targetRelByBoardId.get(d.targetBoardId)?.id ?? null)
+            : null;
+          if (d?.targetBoardId != null && d.targetReleaseId == null && boardDestRelId === null) {
+            throw Object.assign(new Error('Релиз для переноса не найден или уже закрыт'), { status: 400 });
+          }
+          const fallbackTargetRelId = target ? (targetRelByBoardId.get(target.boardId)?.id ?? null) : null;
+          const destRelId = d?.targetReleaseId ?? boardDestRelId ?? parentDestRelId ?? nextRelease?.id ?? fallbackTargetRelId;
+          if (destRelId === null) {
+            throw Object.assign(new Error('Выберите следующий релиз для переноса задачи'), { status: 400 });
+          }
+          const destRel = targetRelById.get(destRelId) ?? null;
+          if (linkedSet.has(task.id)) {
+            await moveLinkedTasksOnReleaseClose(c, acc, release.id, destRelId, [task.id], actorId);
+          } else if (parentDestRelId === destRelId) {
+            await markCarried(c, release.id, destRelId, [task.id], actorId);
+          } else {
+            await attachSubtaskToNextRelease(c, acc, release.id, destRelId, [task.id], actorId);
           }
           snapshotDecisions.push({
             recordId: task.id,
             title: task.title,
             action: 'next_release',
-            ...(destRelId != null ? { targetReleaseId: destRelId } : {}),
+            targetReleaseId: destRelId,
             ...(destRel ? { targetReleaseName: releaseLabel(destRel), targetBoardId: destRel.boardId } : {}),
           });
         }
@@ -1031,6 +1267,7 @@ export async function closeReleaseBoard(
         { ...release, closedAt: result.closedAt },
         actorId,
         viewer,
+        { overwriteDraft: false },
       );
     } catch (err) {
       releaseCloseLg.warn({ err, releaseId: release.id }, 'не удалось сформировать черновик «Что нового» и задачи БЗ');

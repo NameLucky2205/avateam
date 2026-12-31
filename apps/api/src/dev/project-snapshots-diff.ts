@@ -173,6 +173,20 @@ function formatSignedDays(delta: number | null): string {
   return ` (${delta > 0 ? `+${delta}` : String(delta)} дн.)`;
 }
 
+/** Оставляет в плане только доступные зрителю задачи и пересчитывает счётчики (#523). */
+export function filterPlanTasksByAllowedIds(
+  plan: ProjectPlanState,
+  allowedIds: ReadonlySet<number>,
+): ProjectPlanState {
+  const tasks = plan.tasks.filter((t) => allowedIds.has(t.id));
+  return {
+    ...plan,
+    tasks,
+    taskCount: tasks.length,
+    doneCount: tasks.filter((t) => t.done).length,
+  };
+}
+
 /** Сравнить два состояния плана проекта: снимок А против снимка Б или «плана сейчас». */
 export function diffProjectPlans(before: ProjectPlanState, after: ProjectPlanState): ProjectPlansDiff {
   const dueBeforeDay = calendarDayKey(before.plannedDueAt);

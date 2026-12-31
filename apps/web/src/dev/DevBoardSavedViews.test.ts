@@ -189,9 +189,8 @@ describe('#154: DevBoardSavedViews', () => {
     nameInput.value = 'Срочные баги';
     nameInput.dispatchEvent(new Event('input', { bubbles: true }));
 
-    const sharedBox = q<HTMLInputElement>('[data-test="board-view-shared-checkbox"]')!;
-    sharedBox.checked = true;
-    sharedBox.dispatchEvent(new Event('change', { bubbles: true }));
+    const sharedBox = q<HTMLButtonElement>('[data-test="board-view-shared-checkbox"]')!;
+    sharedBox.click();
     await flush();
 
     q<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
@@ -307,6 +306,54 @@ describe('#154: DevBoardSavedViews', () => {
 
     expect(mocks.create).toHaveBeenCalledWith(7, {
       name: 'QA saastest',
+      filters: currentFilters,
+      isShared: false,
+    });
+  });
+
+  it('#599: сохраняет и применяет фильтр «Без направления» (discipline: none)', async () => {
+    expect(normalizeBoardViewFilters({ discipline: 'none' }).discipline).toBe('none');
+    expect(normalizeBoardViewFilters({ discipline: ' NONE ' as BoardViewFilters['discipline'] }).discipline).toBe('none');
+    expect(normalizeBoardViewFilters({ discipline: 'Frontend' as BoardViewFilters['discipline'] }).discipline).toBe('frontend');
+    expect(normalizeBoardViewFilters({ discipline: 'unknown' as BoardViewFilters['discipline'] }).discipline).toBeUndefined();
+
+    mocks.list.mockResolvedValueOnce([
+      {
+        id: 41, name: 'Без направления', objectTypeKey: 'board:7', scope: 'board:7',
+        isShared: false, ownerId: 10, canDelete: true,
+        conditions: { assigneeId: null, priority: null, discipline: 'none', search: '', groupBy: null, hideEmpty: false },
+        view: 'board',
+      },
+    ]);
+    mocks.create.mockResolvedValueOnce({
+      id: 42, name: 'Неразобранные', objectTypeKey: 'board:7', scope: 'board:7',
+      isShared: false, ownerId: 10, canDelete: true,
+      conditions: { assigneeId: null, priority: null, discipline: 'none', search: '', groupBy: null, hideEmpty: false },
+      view: 'board',
+    });
+
+    const currentFilters: Partial<BoardViewFilters> = {
+      assigneeId: null, priority: null, discipline: 'none', search: '', groupBy: null, hideEmpty: false,
+    };
+    await mountComponent(7, currentFilters);
+
+    q<HTMLButtonElement>('[data-test="board-view-select-41"]')!.click();
+    await flush();
+    expect(applied).toEqual([
+      { assigneeId: null, priority: null, discipline: 'none', search: '', groupBy: null, hideEmpty: false },
+    ]);
+
+    q<HTMLButtonElement>('[data-test="board-views-open-save"]')!.click();
+    await flush();
+    const nameInput = q<HTMLInputElement>('[data-test="board-view-name-input"]')!;
+    nameInput.value = 'Неразобранные';
+    nameInput.dispatchEvent(new Event('input', { bubbles: true }));
+    await flush();
+    q<HTMLFormElement>('form')!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await flush();
+
+    expect(mocks.create).toHaveBeenCalledWith(7, {
+      name: 'Неразобранные',
       filters: currentFilters,
       isShared: false,
     });

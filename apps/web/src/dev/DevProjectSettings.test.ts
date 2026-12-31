@@ -126,6 +126,41 @@ describe('разделы', () => {
     expect(q('project-kind')).toBeNull();
   });
 
+  it('сохранение описания после правки блока «Тип, вложенность и ключ задач» не откатывает изменения соседнего блока (#756)', async () => {
+    m.boards.saveProjectCode
+      .mockResolvedValueOnce({ ...CODE, kind: 'external', isProduct: false, taskKey: 'QTB', parentId: null, canManage: true })
+      .mockResolvedValueOnce({ ...CODE, kind: 'external', isProduct: false, taskKey: 'QTB', parentId: null, summary: 'Новое описание', canManage: true });
+    await mount();
+
+    // 1. Открываем форму описания в DevProjectHeader и меняем текст, не сохраняя.
+    await click(q('project-header-edit'));
+    const summaryInput = q<HTMLTextAreaElement>('project-header-summary-input')!;
+    summaryInput.value = 'Новое описание';
+    summaryInput.dispatchEvent(new Event('input'));
+    await nextTick();
+
+    // 2. В соседнем блоке DevProjectCode меняем тип и ключ задач и сохраняем.
+    await chooseOption(q<HTMLButtonElement>('project-kind')!, 'Внешний');
+    const keyInput = q<HTMLInputElement>('project-task-key')!;
+    keyInput.value = 'QTB';
+    keyInput.dispatchEvent(new Event('input'));
+    await nextTick();
+    q<HTMLFormElement>('project-code-settings')!.dispatchEvent(new Event('submit'));
+    await flush();
+
+    // 3. Возвращаемся к описанию и сохраняем его.
+    q<HTMLFormElement>('project-header-form')!.dispatchEvent(new Event('submit'));
+    await flush();
+
+    expect(m.boards.saveProjectCode).toHaveBeenCalledTimes(2);
+    expect(m.boards.saveProjectCode.mock.calls[0]).toEqual([7, {
+      kind: 'external', isProduct: false, taskKey: 'QTB', parentId: null,
+    }]);
+    expect(m.boards.saveProjectCode.mock.calls[1]).toEqual([7, {
+      summary: 'Новое описание', customer: '',
+    }]);
+  });
+
   it('проект не загрузился — ошибка с «Повторить», а не пустые формы', async () => {
     m.boards.projectDetail.mockRejectedValueOnce(new Error('Проект не найден'));
     await mount();

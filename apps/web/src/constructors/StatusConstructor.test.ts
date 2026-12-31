@@ -198,4 +198,31 @@ describe('StatusConstructor — секция «Переходы статусов
     expect(delCall).toBeDefined();
     expect(section.querySelector('[data-test="transitions-count"]')?.textContent?.trim()).toBe('2');
   });
+
+  it('показывает баннер ошибки с повтором вместо ложного «Граф не задан» при сбое загрузки переходов', async () => {
+    let failTransitions = true;
+    mocks.req.mockImplementation(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET';
+      if (url === '/api/object-types/contract' && method === 'GET') return CONTRACT_META;
+      if (url === '/api/object-types/contract/transitions' && method === 'GET') {
+        if (failTransitions) throw new Error('Сервер переходов недоступен');
+        return { hasGraph: true, transitions: transitionsList };
+      }
+      throw new Error(`Unexpected request: ${method} ${url}`);
+    });
+
+    await mountConstructor('contract');
+
+    const section = host!.querySelector('[data-test="status-transitions-section"]')!;
+    expect(section.querySelector('[data-test="transitions-error"]')?.textContent).toContain('Сервер переходов недоступен');
+    expect(section.textContent).not.toContain('Граф не задан');
+    expect(section.textContent).not.toContain('Переходы не ограничены');
+
+    failTransitions = false;
+    section.querySelector<HTMLButtonElement>('[data-test="transitions-error"] button')!.click();
+    await flush();
+
+    expect(section.querySelector('[data-test="transitions-error"]')).toBeNull();
+    expect(section.querySelector('[data-test="transitions-count"]')?.textContent?.trim()).toBe('2');
+  });
 });

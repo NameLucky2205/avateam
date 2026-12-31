@@ -205,7 +205,7 @@ async function aggregateFunnel(
        FROM visible v
        LEFT JOIN LATERAL (
          SELECT ra.user_id AS owner_id FROM record_assignees ra
-          WHERE ra.record_id = v.id AND ra.role = 'assignee' ORDER BY ra.user_id LIMIT 1) own_u ON true
+          WHERE ra.record_id = v.id AND ra.role = 'assignee' ORDER BY ra.assigned_seq ASC, ra.user_id ASC LIMIT 1) own_u ON true
        LEFT JOIN users u ON u.id = own_u.owner_id
       GROUP BY 1, 2
       ORDER BY sum DESC, count DESC${topOwners ? ' LIMIT 10' : ''}`,

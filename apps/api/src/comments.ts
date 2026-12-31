@@ -9,6 +9,7 @@ import type pg from 'pg';
 import { tx } from './db.js';
 import { accountId } from './metamodel.js';
 import { getRecord, linkMentionedRecords, recordVisibleTo, type Viewer } from './records.js';
+import { withRecordActor } from './records/scope.js';
 import { sanitizeCommentHtml, extractMentions, htmlToPlainText } from './comments/rich-text.js';
 import type { Role } from './auth/sessions.js';
 import { t } from '@avateam/shared';
@@ -78,6 +79,12 @@ async function assertRecordVisible(recordId: number, viewer: Viewer): Promise<vo
 export async function editComment(
   actionId: number, text: string, viewer: Viewer, rawHtml?: string | null
 ): Promise<any | null> {
+  return withRecordActor(viewer.userId, () => editCommentInPermissionContext(actionId, text, viewer, rawHtml));
+}
+
+async function editCommentInPermissionContext(
+  actionId: number, text: string, viewer: Viewer, rawHtml?: string | null
+): Promise<any | null> {
   const acc = await accountId();
   const actorId = viewer.userId;
   let recordId = 0;
@@ -98,19 +105,22 @@ export async function editComment(
     }].slice(-50);
     const html = sanitizeCommentHtml(rawHtml);
     const plainText = html ? (htmlToPlainText(html) || text) : text;
-    if (html) {
-      await linkMentionedRecords(c, acc, recordId,
-        extractMentions(html).filter((m) => m.kind === 'record').map((m) => m.id));
-    }
+    const mentionedRecords = html
+      ? await linkMentionedRecords(
+          c, acc, recordId,
+          extractMentions(html).filter((m) => m.kind === 'record').map((m) => m.id),
+          viewer,
+        )
+      : [];
     // Без разметки прежнее оформление снимаем: иначе лента показывала бы старый
     // оформленный вариант вместо исправленного.
     await c.query(
       `UPDATE record_actions
           SET text=$1, edited_at=now(), edit_history=$2,
-              payload = CASE WHEN $4::text IS NULL THEN COALESCE(payload, '{}'::jsonb) - 'html'
-                             ELSE COALESCE(payload, '{}'::jsonb) || jsonb_build_object('html', $4::text) END
+              payload = CASE WHEN $4::text IS NULL THEN COALESCE(payload, '{}'::jsonb) - 'html' - 'records'
+                             ELSE COALESCE(payload, '{}'::jsonb) || jsonb_build_object('html', $4::text, 'records', $5::jsonb) END
         WHERE id=$3`,
-      [plainText, JSON.stringify(nextHistory), actionId, html || null]
+      [plainText, JSON.stringify(nextHistory), actionId, html || null, JSON.stringify(mentionedRecords)]
     );
   });
   return getRecord(recordId, viewer);

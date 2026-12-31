@@ -3,7 +3,7 @@ import { pool, tx } from './db.js';
 import { accountId } from './metamodel.js';
 import { assertBoardAccess } from './dev/boards.js';
 import type { Viewer } from './records/scope.js';
-import { t } from '@avateam/shared';
+import { TASK_DISCIPLINES, t } from '@avateam/shared';
 
 // «Планировщики» Planfix и сохранённые виды досок «Разработки» (GitLab #154):
 // - обычные фильтры списков: scope IS NULL, личные (user_id = viewer.userId);
@@ -13,6 +13,8 @@ import { t } from '@avateam/shared';
 
 const BOARD_SCOPE_RE = /^board:([1-9]\d{0,15})$/;
 
+const BOARD_DISCIPLINES = [...TASK_DISCIPLINES, 'none'] as const;
+
 // Фильтры других типов записей имеют свою структуру. Эти ограничения действуют только на досках.
 const personId = z.number().int().positive().max(Number.MAX_SAFE_INTEGER);
 const boardConditions = z.object({
@@ -21,6 +23,7 @@ const boardConditions = z.object({
   blocker: z.enum(['all', 'blocked', 'blocking']).optional(),
   git: z.enum(['all', 'pipeline-failed', 'on-test', 'on-prod', 'has-mr']).optional(),
   overdue: z.boolean().optional(),
+  discipline: z.enum(BOARD_DISCIPLINES).nullable().optional(),
 }).passthrough();
 
 async function requireBoard(boardId: number, viewer?: Viewer): Promise<void> {

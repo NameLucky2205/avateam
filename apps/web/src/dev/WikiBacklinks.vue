@@ -82,7 +82,7 @@ watch(() => props.pageId, (pageId) => {
           <span class="truncate font-medium text-foreground">{{ item.title }}</span>
           <span
             v-if="item.space !== space"
-            class="shrink-0 rounded bg-muted px-1 py-0.5 text-[10px] text-muted-foreground"
+            class="shrink-0 rounded bg-muted px-1 py-0.5 text-xs text-muted-foreground"
           >{{ item.space === 'helpdesk' ? t('Поддержка') : t('Компания') }}</span>
         </Button>
       </li>

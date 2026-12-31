@@ -124,9 +124,13 @@ export async function resolveRef(ref: TaskRef): Promise<number | null> {
     return (r.rows[0]?.id as number | undefined) ?? null;
   }
   if (ref.backlogId) {
+    // Те же ограничения, что и для #id: только живые задачи (без корзины и других типов, #581).
     const r = await pool.query(
-      `SELECT id FROM records WHERE account_id = $1 AND data->>'_backlogId' = $2 ORDER BY id LIMIT 1`,
-      [acc, ref.backlogId]
+      `SELECT r.id FROM records r JOIN object_types ot ON ot.id = r.object_type_id
+        WHERE r.account_id = $1 AND r.data->>'_backlogId' = $2
+          AND ot.key = 'task' AND r.deleted_at IS NULL
+        ORDER BY r.id LIMIT 1`,
+      [acc, ref.backlogId],
     );
     return (r.rows[0]?.id as number | undefined) ?? null;
   }
@@ -247,6 +251,7 @@ export interface GitEventContext {
  */
 export async function moveForward(recordId: number, want: string | null, actor: number, fact?: CodeFact | null): Promise<string | null> {
   if (!want) return null;
+  const acc = await accountId();
   const row = (await pool.query<{
     cur_key: string | null;
     cur_pos: number | null;
@@ -263,8 +268,8 @@ export async function moveForward(recordId: number, want: string | null, actor: 
        LEFT JOIN statuses ws ON ws.status_set_id = ot.status_set_id
                             AND ws.key = $2
                             AND COALESCE(ws.archived, false) = false
-      WHERE r.id = $1`,
-    [recordId, want],
+      WHERE r.id = $1 AND r.account_id = $3 AND r.deleted_at IS NULL`,
+    [recordId, want, acc],
   )).rows[0];
   if (!row || !row.want_key) return null;
   const current = row.cur_key != null

@@ -19,25 +19,26 @@ const props = defineProps<{
 const emit = defineEmits<{ (e: 'update:modelValue', v: ReportFilter | undefined): void }>();
 
 // ---- whitelist top-level полей с человекочитаемыми подписями ----
+type FieldKind = 'text' | 'number' | 'date' | 'multilist';
 interface FieldOption {
   value: string;
   label: string;
-  numeric: boolean; // влияет на приведение значения к Number
+  kind: FieldKind;
 }
 const TOP_LEVEL_FIELDS: FieldOption[] = [
-  { value: 'title', label: t('Название'), numeric: false },
-  { value: 'status', label: t('Статус (ключ)'), numeric: false },
-  { value: 'statusKey', label: t('Статус (statusKey)'), numeric: false },
-  { value: 'teamId', label: t('Команда'), numeric: true },
-  { value: 'authorId', label: t('Автор'), numeric: true },
-  { value: 'projectId', label: t('Проект'), numeric: true },
-  { value: 'counterpartyId', label: t('Контрагент'), numeric: true },
-  { value: 'parentId', label: t('Родитель'), numeric: true },
-  { value: 'createdAt', label: t('Создано'), numeric: false },
-  { value: 'updatedAt', label: t('Обновлено'), numeric: false },
-  { value: 'startAt', label: t('Старт'), numeric: false },
-  { value: 'dueAt', label: t('Срок'), numeric: false },
-  { value: 'id', label: 'ID', numeric: true },
+  { value: 'title', label: t('Название'), kind: 'text' },
+  { value: 'status', label: t('Статус (ключ)'), kind: 'text' },
+  { value: 'statusKey', label: t('Статус (statusKey)'), kind: 'text' },
+  { value: 'teamId', label: t('Команда'), kind: 'number' },
+  { value: 'authorId', label: t('Автор'), kind: 'number' },
+  { value: 'projectId', label: t('Проект'), kind: 'number' },
+  { value: 'counterpartyId', label: t('Контрагент'), kind: 'number' },
+  { value: 'parentId', label: t('Родитель'), kind: 'number' },
+  { value: 'createdAt', label: t('Создано'), kind: 'date' },
+  { value: 'updatedAt', label: t('Обновлено'), kind: 'date' },
+  { value: 'startAt', label: t('Старт'), kind: 'date' },
+  { value: 'dueAt', label: t('Срок'), kind: 'date' },
+  { value: 'id', label: 'ID', kind: 'number' },
 ];
 
 // ---- операторы с русскими подписями ----
@@ -60,16 +61,28 @@ const OPERATORS: OpOption[] = [
   { value: 'is_null', label: t('пусто'), arity: 'none' },
   { value: 'not_null', label: t('не пусто'), arity: 'none' },
 ];
-// числовые операторы — для них значение приводим к Number даже у текстовых полей
+// числовые операторы — для них значение приводим к Number (кроме дат и multilist)
 const NUMERIC_OPS = new Set<ReportFilterOp>(['gt', 'gte', 'lt', 'lte']);
+const TEXT_OPS = new Set<ReportFilterOp>(['contains', 'startswith']);
+const MULTILIST_OPS = new Set<ReportFilterOp>(['eq', 'ne', 'contains', 'startswith', 'in', 'is_null', 'not_null']);
+const DATE_INPUT_OPS = new Set<ReportFilterOp>(['eq', 'ne', 'gt', 'gte', 'lt', 'lte', 'between']);
+const DATE_ONLY_RE = /^\d{4}-\d{2}-\d{2}$/;
 const NUMERIC_FIELD_TYPES = new Set(['number', 'money']);
+const DATE_FIELD_TYPES = new Set(['date', 'datetime']);
+
+function kindOfFieldType(type: string): FieldKind {
+  if (NUMERIC_FIELD_TYPES.has(type)) return 'number';
+  if (DATE_FIELD_TYPES.has(type)) return 'date';
+  if (type === 'multilist') return 'multilist';
+  return 'text';
+}
 
 // поля типа объекта как опции data.<key>
 const dataFieldOptions = computed<FieldOption[]>(() =>
   props.fields.map((f) => ({
     value: `data.${f.key}`,
     label: t('{v0} (поле)', { v0: f.name }),
-    numeric: NUMERIC_FIELD_TYPES.has(f.type),
+    kind: kindOfFieldType(f.type),
   })),
 );
 const allFieldOptions = computed<FieldOption[]>(() => [...TOP_LEVEL_FIELDS, ...dataFieldOptions.value]);
@@ -80,19 +93,32 @@ function fieldOption(field: string): FieldOption | undefined {
 function opOption(op: ReportFilterOp): OpOption {
   return OPERATORS.find((o) => o.value === op) ?? OPERATORS[0]!;
 }
+function operatorsFor(field: string): OpOption[] {
+  if (fieldOption(field)?.kind === 'multilist') {
+    return OPERATORS.filter((o) => MULTILIST_OPS.has(o.value));
+  }
+  return OPERATORS;
+}
 
 const items = computed<ReportFilterItem[]>(() => props.modelValue?.items ?? []);
+
+function isEmptyBound(v: unknown): boolean {
+  return v == null || (typeof v === 'string' && v.trim() === '');
+}
 
 /**
  * Условие без значения отчётом не применяется (см. dropIncompleteConditions на
  * сервере). Помечаем такие строки, иначе непонятно, почему цифра не меняется.
  */
 function isIncomplete(item: ReportFilterItem): boolean {
-  if (opOption(item.op).arity === 'none') return false;
+  const arity = opOption(item.op).arity;
+  if (arity === 'none') return false;
   const v = item.value as unknown;
-  if (v == null) return true;
-  if (typeof v === 'string') return v.trim() === '';
-  if (Array.isArray(v)) return v.length === 0;
+  if (arity === 'two') {
+    return !Array.isArray(v) || v.length !== 2 || isEmptyBound(v[0]) || isEmptyBound(v[1]);
+  }
+  if (isEmptyBound(v)) return true;
+  if (Array.isArray(v)) return v.length === 0 || v.every(isEmptyBound);
   return false;
 }
 const logic = computed<ReportFilterLogic>(() => props.modelValue?.logic ?? 'AND');
@@ -124,9 +150,12 @@ function patchItem(index: number, patch: Partial<ReportFilterItem>): void {
   emitFilter(logic.value, next);
 }
 
-// ---- смена поля: сбрасываем значение под текущую арность ----
+// ---- смена поля: подгоняем оператор (например, multilist) и сбрасываем значение ----
 function onFieldChange(index: number, field: string): void {
-  patchItem(index, { field, value: defaultValueForArity(opOption(items.value[index]!.op).arity) });
+  const currentOp = items.value[index]!.op;
+  const allowed = operatorsFor(field);
+  const nextOp = allowed.some((o) => o.value === currentOp) ? currentOp : allowed[0]!.value;
+  patchItem(index, { field, op: nextOp, value: defaultValueForArity(opOption(nextOp).arity) });
 }
 
 // ---- смена оператора: подгоняем форму значения под новую арность ----
@@ -141,9 +170,17 @@ function defaultValueForArity(arity: OpOption['arity']): unknown {
   return '';
 }
 
-// нужно ли числовое приведение для значения условия
+// нужно ли числовое приведение для значения условия (текстовые операторы contains/startswith и даты не приводим)
 function isNumericItem(it: ReportFilterItem): boolean {
-  return NUMERIC_OPS.has(it.op) || (fieldOption(it.field)?.numeric ?? false);
+  if (TEXT_OPS.has(it.op)) return false;
+  const kind = fieldOption(it.field)?.kind;
+  if (kind === 'date' || kind === 'multilist') return false;
+  return kind === 'number' || NUMERIC_OPS.has(it.op);
+}
+function inputTypeFor(it: ReportFilterItem, rawValue: string): 'date' | 'text' {
+  if (fieldOption(it.field)?.kind !== 'date') return 'text';
+  if (!DATE_INPUT_OPS.has(it.op)) return 'text';
+  return rawValue === '' || DATE_ONLY_RE.test(rawValue) ? 'date' : 'text';
 }
 function coerce(raw: string, numeric: boolean): string | number {
   if (!numeric) return raw;
@@ -249,13 +286,14 @@ function arityOf(it: ReportFilterItem): OpOption['arity'] {
             >
               <SelectTrigger class="h-8 w-28 shrink-0 text-xs"><SelectValue /></SelectTrigger>
               <SelectContent>
-                <SelectItem v-for="o in OPERATORS" :key="o.value" :value="o.value">{{ o.label }}</SelectItem>
+                <SelectItem v-for="o in operatorsFor(it.field)" :key="o.value" :value="o.value">{{ o.label }}</SelectItem>
               </SelectContent>
             </Select>
 
             <!-- значение: один инпут -->
             <Input
               v-if="arityOf(it) === 'one'"
+              :type="inputTypeFor(it, singleValue(it))"
               class="h-8 min-w-0 flex-1 text-xs"
               :model-value="singleValue(it)"
               :placeholder="t('значение')"
@@ -272,6 +310,7 @@ function arityOf(it: ReportFilterItem): OpOption['arity'] {
             <!-- значение: between (два инпута) -->
             <template v-else-if="arityOf(it) === 'two'">
               <Input
+                :type="inputTypeFor(it, betweenValue(it, 0))"
                 class="h-8 min-w-0 flex-1 text-xs"
                 :model-value="betweenValue(it, 0)"
                 :placeholder="t('от')"
@@ -279,6 +318,7 @@ function arityOf(it: ReportFilterItem): OpOption['arity'] {
               />
               <span class="shrink-0 text-xs text-muted-foreground">—</span>
               <Input
+                :type="inputTypeFor(it, betweenValue(it, 1))"
                 class="h-8 min-w-0 flex-1 text-xs"
                 :model-value="betweenValue(it, 1)"
                 :placeholder="t('до')"

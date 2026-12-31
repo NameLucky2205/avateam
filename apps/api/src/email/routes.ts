@@ -16,7 +16,7 @@ import {
   listLabels, createLabel, updateLabel, deleteLabel, assignLabel,
   suggestContacts,
   type MailFolderKey,
-  retrySend, stopSend, markFolderRead, ownMailboxId,
+  retrySend, stopSend, markFolderRead, ownMailboxId, SIGNATURE_MAX_LEN,
 } from './model.js';
 import { addDraftAttachment, removeDraftAttachment } from './compose-attachments.js';
 import { MAIL_ATTACHMENT_MAX_BYTES } from './attachment-limits.js';
@@ -49,7 +49,7 @@ import { pool } from '../db.js';
 import { createMeeting } from '../calendar/model.js';
 import { acceptCalendarSuggestion } from '../calendar/suggestions.js';
 import { parseMailFilter, parseListCursor } from './mail-query-filter.js';
-import { listRules, createRule, updateRule, deleteRule, applyRule } from './rules.js';
+import { listRules, getRule, createRule, updateRule, deleteRule, applyRule } from './rules.js';
 import { ruleSchema } from './rule-schema.js';
 import { setMessagesCategory } from './classify.js';
 import {
@@ -76,6 +76,13 @@ const wrap =
     fn(req, res).catch(next);
   };
 
+
+/** Положительный целый id из адреса; иначе — «не найдено», а не ошибка базы. */
+function positiveId(raw: string | undefined): number | null {
+  if (!raw || !/^[1-9][0-9]*$/.test(raw)) return null;
+  const n = Number(raw);
+  return Number.isSafeInteger(n) && n > 0 ? n : null;
+}
 
 // Папки (для валидации query.folder). 'starred' — виртуальная, но допустима в чтении.
 const FOLDER_KEYS: readonly MailFolderKey[] = ['inbox', 'sent', 'drafts', 'starred', 'archive', 'trash', 'outbox', 'spam'];
@@ -171,7 +178,7 @@ const assignLabelSchema = z.object({
 // валидируются здесь; финальная нормализация (clamp, trim, лимиты) — в model.ts.
 const settingsSchema = z.object({
   displayName: z.string().max(200).optional(),
-  signature: z.string().max(2000).optional(),
+  signature: z.string().max(SIGNATURE_MAX_LEN).optional(),
   density: z.enum(['comfortable', 'compact']).optional(),
   readingPane: z.enum(['right', 'bottom', 'off']).optional(),
   threadView: z.boolean().optional(),
@@ -244,7 +251,9 @@ emailRouter.get('/mail/category-counts', wrap(async (req, res) => {
 // Скачать вложение письма (только из своего ящика). Содержимое лежит в файловом
 // хранилище по storage_key; отдаём как вложение с корректным именем.
 emailRouter.get('/mail/attachments/:id/download', wrap(async (req, res) => {
-  const att = await attachmentForViewer(viewerOf(req), Number(req.params.id));
+  const id = positiveId(req.params.id);
+  if (id == null) { res.status(404).json({ error: t('Вложение не найдено') }); return; }
+  const att = await attachmentForViewer(viewerOf(req), id);
   if (!att) { res.status(404).json({ error: t('Вложение не найдено') }); return; }
   let buf: Buffer;
   try {
@@ -322,14 +331,36 @@ emailRouter.get('/mail/rules', wrap(async (req, res) => {
   res.json(await listRules(req.auth!.userId));
 }));
 
+/**
+ * Область применения правила к уже полученным письмам: правило одного ящика
+ * всегда ограничено своим imapAccountId и не может расширяться на другие ящики (#471).
+ */
+async function resolveRuleApplyScope(
+  viewer: ReturnType<typeof viewerOf>,
+  ruleAccountId: number | null | undefined,
+  existingAccount: MailScopeInput | undefined,
+  applyToExisting: boolean,
+) {
+  if (applyToExisting && ruleAccountId != null && existingAccount != null && existingAccount !== ruleAccountId) {
+    throw Object.assign(
+      new Error(t('Правило привязано к конкретному ящику и не может применяться к другому ящику')),
+      { status: 400 },
+    );
+  }
+  const targetAccount: MailScopeInput = ruleAccountId != null
+    ? ruleAccountId
+    : (existingAccount ?? null);
+  const scope = await resolveScope(viewer, targetAccount);
+  // resolveScope falls back to all for read queries; a write must never broaden.
+  if (targetAccount != null && scope.kind === 'all') {
+    throw Object.assign(new Error(t('Почтовый ящик не найден')), { status: 404 });
+  }
+  return scope;
+}
+
 emailRouter.post('/mail/rules', wrap(async (req, res) => {
   const input = ruleSchema.parse(req.body);
-  const scope = await resolveScope(viewerOf(req), input.existingAccount ?? null);
-  // resolveScope falls back to all for read queries; a write must never broaden.
-  if (input.existingAccount != null && scope.kind === 'all') {
-    res.status(404).json({ error: t('Почтовый ящик не найден') });
-    return;
-  }
+  const scope = await resolveRuleApplyScope(viewerOf(req), input.imapAccountId, input.existingAccount, input.applyToExisting);
   const rule = await createRule(req.auth!.userId, input);
   // Заводя правило, человек ждёт, что разберётся и накопившееся, а не только
   // будущее: иначе полка остаётся замусоренной, и правило кажется нерабочим.
@@ -338,18 +369,22 @@ emailRouter.post('/mail/rules', wrap(async (req, res) => {
 }));
 
 emailRouter.patch('/mail/rules/:id', wrap(async (req, res) => {
-  const id = Number(req.params.id);
-  if (!Number.isSafeInteger(id) || id <= 0) {
+  const id = positiveId(req.params.id);
+  if (id == null) {
     res.status(404).json({ error: t('Правило не найдено') });
     return;
   }
   const input = ruleSchema.parse(req.body);
-  const scope = await resolveScope(viewerOf(req), input.existingAccount ?? null);
-  // resolveScope falls back to all for read queries; a write must never broaden.
-  if (input.existingAccount != null && scope.kind === 'all') {
-    res.status(404).json({ error: t('Почтовый ящик не найден') });
-    return;
+  let effectiveAccountId = input.imapAccountId;
+  if (effectiveAccountId === undefined && input.applyToExisting) {
+    const current = await getRule(req.auth!.userId, id);
+    if (!current) {
+      res.status(404).json({ error: t('Правило не найдено') });
+      return;
+    }
+    effectiveAccountId = current.imapAccountId ?? null;
   }
+  const scope = await resolveRuleApplyScope(viewerOf(req), effectiveAccountId, input.existingAccount, input.applyToExisting);
   const rule = await updateRule(req.auth!.userId, id, input);
   if (!rule) {
     res.status(404).json({ error: t('Правило не найдено') });
@@ -360,8 +395,8 @@ emailRouter.patch('/mail/rules/:id', wrap(async (req, res) => {
 }));
 
 emailRouter.delete('/mail/rules/:id', wrap(async (req, res) => {
-  const id = Number(req.params.id);
-  if (!Number.isInteger(id) || id <= 0) {
+  const id = positiveId(req.params.id);
+  if (id == null) {
     res.status(404).json({ error: t('Правило не найдено') });
     return;
   }
@@ -381,8 +416,7 @@ emailRouter.delete('/mail/rules/:id', wrap(async (req, res) => {
  * текст ошибки с кодом 500.
  */
 function filterIdOf(raw: string | undefined): number | null {
-  const n = Number(raw);
-  return Number.isInteger(n) && n > 0 ? n : null;
+  return positiveId(raw);
 }
 // Именованный набор условий отбора. Фильтры личные: чужой не отдаём и не меняем.
 
@@ -428,7 +462,8 @@ emailRouter.delete('/mail/filters/:id', wrap(async (req, res) => {
 // null — признаков встречи в письме нет.
 emailRouter.get('/mail/messages/:id/meeting', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  const id = Number(req.params.id);
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Письмо не найдено') });
   const msg = await getMessage(viewer, id);
   if (!msg) return res.status(404).json({ error: t('Письмо не найдено') });
 
@@ -456,8 +491,10 @@ emailRouter.get('/mail/messages/:id/meeting', wrap(async (req, res) => {
 // описание места — иначе к началу встречи их придётся искать в почте заново.
 emailRouter.post('/mail/messages/:id/meeting', wrap(async (req, res) => {
   const viewer = viewerOf(req);
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Письмо не найдено') });
   const input = meetingAddSchema.parse(req.body);
-  const msg = await getMessage(viewer, Number(req.params.id));
+  const msg = await getMessage(viewer, id);
   if (!msg) return res.status(404).json({ error: t('Письмо не найдено') });
 
   const info = await meetingOf(msg, viewer.userId);
@@ -577,12 +614,16 @@ emailRouter.post('/mail/reclassify', wrap(async (req, res) => {
 
 // «Отправить сейчас» для письма из «Исходящих» (ручной перезапуск ретраев).
 emailRouter.post('/mail/messages/:id/retry', wrap(async (req, res) => {
-  res.json(await retrySend(viewerOf(req), Number(req.params.id)));
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Письмо не найдено') });
+  res.json(await retrySend(viewerOf(req), id));
 }));
 
 // «Остановить»: письмо из «Исходящих» обратно в «Черновики», пока не ушло.
 emailRouter.post('/mail/messages/:id/stop', wrap(async (req, res) => {
-  res.json(await stopSend(viewerOf(req), Number(req.params.id)));
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Письмо не найдено') });
+  res.json(await stopSend(viewerOf(req), id));
 }));
 
 emailRouter.post('/mail/batch', wrap(async (req, res) => {
@@ -601,22 +642,30 @@ emailRouter.post('/mail/labels', wrap(async (req, res) => {
 }));
 
 emailRouter.patch('/mail/labels/:id', wrap(async (req, res) => {
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Метка не найдена') });
   const patch = labelPatchSchema.parse(req.body);
-  res.json(await updateLabel(viewerOf(req), Number(req.params.id), patch));
+  res.json(await updateLabel(viewerOf(req), id, patch));
 }));
 
 emailRouter.delete('/mail/labels/:id', wrap(async (req, res) => {
-  res.json(await deleteLabel(viewerOf(req), Number(req.params.id)));
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Метка не найдена') });
+  res.json(await deleteLabel(viewerOf(req), id));
 }));
 
 // Назначить/снять метку конкретному письму.
 emailRouter.post('/mail/messages/:id/label', wrap(async (req, res) => {
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Письмо не найдено') });
   const { labelId, on } = assignLabelSchema.parse(req.body);
-  res.json(await assignLabel(viewerOf(req), Number(req.params.id), labelId, on));
+  res.json(await assignLabel(viewerOf(req), id, labelId, on));
 }));
 
 emailRouter.get('/mail/messages/:id', wrap(async (req, res) => {
-  const message = await getMessage(viewerOf(req), Number(req.params.id));
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Письмо не найдено') });
+  const message = await getMessage(viewerOf(req), id);
   if (!message) return res.status(404).json({ error: t('Письмо не найдено') });
   res.json(message);
 }));
@@ -636,12 +685,6 @@ emailRouter.post('/mail/drafts', wrap(async (req, res) => {
   const input = draftSchema.parse(req.body);
   res.json(await saveDraft(viewerOf(req), input));
 }));
-
-/** Положительный целый id из адреса; иначе — «не найдено», а не ошибка базы. */
-function positiveId(raw: string | undefined): number | null {
-  const n = Number(raw);
-  return Number.isSafeInteger(n) && n > 0 ? n : null;
-}
 
 // Файл к черновику письма («Прикрепить файл» в окне письма). Тело — сырые
 // байты, как у вложений записи: один файл, multipart не нужен. Предел запроса
@@ -702,27 +745,37 @@ emailRouter.post('/mail/next-steps/lookup', wrap(async (req, res) => {
 }));
 
 emailRouter.post('/mail/messages/:id/convert', wrap(async (req, res) => {
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Письмо не найдено') });
   const input = convertSchema.parse(req.body);
-  res.status(201).json(await convertMessage(viewerOf(req), Number(req.params.id), input));
+  res.status(201).json(await convertMessage(viewerOf(req), id, input));
 }));
 
 emailRouter.post('/mail/messages/:id/read', wrap(async (req, res) => {
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Письмо не найдено') });
   const { read } = readSchema.parse(req.body);
-  res.json(await markRead(viewerOf(req), Number(req.params.id), read));
+  res.json(await markRead(viewerOf(req), id, read));
 }));
 
 emailRouter.post('/mail/messages/:id/star', wrap(async (req, res) => {
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Письмо не найдено') });
   const { starred } = starSchema.parse(req.body);
-  res.json(await setStar(viewerOf(req), Number(req.params.id), starred));
+  res.json(await setStar(viewerOf(req), id, starred));
 }));
 
 emailRouter.post('/mail/messages/:id/move', wrap(async (req, res) => {
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Письмо не найдено') });
   const { folder } = moveSchema.parse(req.body);
-  res.json(await moveTo(viewerOf(req), Number(req.params.id), folder));
+  res.json(await moveTo(viewerOf(req), id, folder));
 }));
 
 emailRouter.delete('/mail/messages/:id', wrap(async (req, res) => {
-  res.json(await removeMessage(viewerOf(req), Number(req.params.id)));
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Письмо не найдено') });
+  res.json(await removeMessage(viewerOf(req), id));
 }));
 
 // ─── Внешние адреса сотрудников (отправка через свой SMTP) ────────────────────
@@ -751,11 +804,15 @@ emailRouter.post('/mail/external-accounts', wrap(async (req, res) => {
 }));
 
 emailRouter.patch('/mail/external-accounts/:id', wrap(async (req, res) => {
-  res.json(await updateExternalAccount(viewerOf(req), Number(req.params.id), extAccountSchema.parse(req.body)));
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Адрес не найден') });
+  res.json(await updateExternalAccount(viewerOf(req), id, extAccountSchema.parse(req.body)));
 }));
 
 emailRouter.delete('/mail/external-accounts/:id', wrap(async (req, res) => {
-  res.json(await deleteExternalAccount(viewerOf(req), Number(req.params.id)));
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Адрес не найден') });
+  res.json(await deleteExternalAccount(viewerOf(req), id));
 }));
 
 // Проверка SMTP-соединения. Можно передать id существующего адреса — тогда при
@@ -791,13 +848,16 @@ emailRouter.post('/mail/imap-accounts', wrap(async (req, res) => {
 }));
 
 emailRouter.patch('/mail/imap-accounts/:id', wrap(async (req, res) => {
-  res.json(await updateImapAccount(viewerOf(req), Number(req.params.id), imapAccountSchema.parse(req.body)));
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('IMAP-ящик не найден') });
+  res.json(await updateImapAccount(viewerOf(req), id, imapAccountSchema.parse(req.body)));
 }));
 
 // «Рабочий ящик»: переписка с клиентами видна команде в карточке контрагента.
 emailRouter.put('/mail/imap-accounts/:id/team-feed', wrap(async (req, res) => {
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('IMAP-ящик не найден') });
   const { teamFeed } = z.object({ teamFeed: z.boolean() }).parse(req.body);
-  const id = z.coerce.number().int().positive().safe().parse(req.params.id);
   const agent = req.headers['user-agent'];
   res.json(await setMailboxTeamFeed(viewerOf(req), id, teamFeed, {
     login: req.auth?.login, ip: clientIp(req), userAgent: typeof agent === 'string' ? agent : null,
@@ -805,7 +865,9 @@ emailRouter.put('/mail/imap-accounts/:id/team-feed', wrap(async (req, res) => {
 }));
 
 emailRouter.delete('/mail/imap-accounts/:id', wrap(async (req, res) => {
-  res.json(await deleteImapAccount(viewerOf(req), Number(req.params.id)));
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('IMAP-ящик не найден') });
+  res.json(await deleteImapAccount(viewerOf(req), id));
 }));
 
 // Проверка IMAP-соединения по введённым данным (пустой пароль + id → сохранённый,
@@ -826,7 +888,7 @@ emailRouter.post('/mail/imap-accounts/test', wrap(async (req, res) => {
         && norm(body.imapUser) === norm(row.imapUser);
       if (!same) {
         throw Object.assign(
-          new Error('Сервер или логин изменены — введите пароль, чтобы проверить новое подключение'),
+          new Error(t('Сервер или логин изменены — введите пароль, чтобы проверить новое подключение')),
           { status: 400 },
         );
       }
@@ -851,7 +913,9 @@ emailRouter.post('/mail/imap-accounts/test', wrap(async (req, res) => {
 
 // Ручной прогон синхронизации одного ящика («Синхронизировать сейчас»).
 emailRouter.post('/mail/imap-accounts/:id/sync', wrap(async (req, res) => {
-  const row = await syncRowOf(viewerOf(req), Number(req.params.id));
+  const id = positiveId(req.params.id);
+  if (id == null) { res.status(404).json({ error: t('IMAP-ящик не найден') }); return; }
+  const row = await syncRowOf(viewerOf(req), id);
   if (!row) { res.status(404).json({ error: t('IMAP-ящик не найден') }); return; }
   // Под блокировкой ящика: параллельный проход того же ящика → 409 (M4).
   const { inserted } = await syncAccountLocked(row);
@@ -891,8 +955,8 @@ emailRouter.get('/mail/mailboxes', wrap(async (req, res) => {
 }));
 
 emailRouter.get('/mail/mailboxes/:id/folders', wrap(async (req, res) => {
-  const id = Number(req.params.id);
-  if (!Number.isSafeInteger(id) || id <= 0) {
+  const id = positiveId(req.params.id);
+  if (id == null) {
     res.status(404).json({ error: t('Ящик не найден') });
     return;
   }
@@ -909,11 +973,15 @@ emailRouter.post('/mail/mailboxes', wrap(async (req, res) => {
 }));
 
 emailRouter.put('/mail/mailboxes/:id', wrap(async (req, res) => {
-  res.json(await updateMailbox(viewerOf(req), Number(req.params.id), mailboxSchema.parse(req.body)));
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Ящик не найден') });
+  res.json(await updateMailbox(viewerOf(req), id, mailboxSchema.parse(req.body)));
 }));
 
 emailRouter.delete('/mail/mailboxes/:id', wrap(async (req, res) => {
-  res.json(await deleteMailbox(viewerOf(req), Number(req.params.id)));
+  const id = positiveId(req.params.id);
+  if (id == null) return res.status(404).json({ error: t('Ящик не найден') });
+  res.json(await deleteMailbox(viewerOf(req), id));
 }));
 
 emailRouter.post('/mail/mailboxes/test', wrap(async (req, res) => {
@@ -928,7 +996,7 @@ const OAUTH_PROVIDERS: readonly OAuthProviderKey[] = ['google', 'microsoft', 'ya
 
 function parseOAuthProvider(raw: string): OAuthProviderKey {
   if ((OAUTH_PROVIDERS as readonly string[]).includes(raw)) return raw as OAuthProviderKey;
-  throw Object.assign(new Error('Неизвестный провайдер'), { status: 400 });
+  throw Object.assign(new Error(t('Неизвестный провайдер')), { status: 400 });
 }
 
 // Какие провайдеры настроены (для показа/скрытия кнопок в UI).
@@ -945,7 +1013,9 @@ emailRouter.post('/mail/oauth/:provider/start', wrap(async (req, res) => {
 
 // Синхронизация ящика (id = id IMAP-якоря) — переиспользуем IMAP-движок.
 emailRouter.post('/mail/mailboxes/:id/sync', wrap(async (req, res) => {
-  const row = await syncRowOf(viewerOf(req), Number(req.params.id));
+  const id = positiveId(req.params.id);
+  if (id == null) { res.status(404).json({ error: t('Ящик не найден') }); return; }
+  const row = await syncRowOf(viewerOf(req), id);
   if (!row) { res.status(404).json({ error: t('Ящик не найден') }); return; }
   const isFirstSync = row.lastSyncAt == null;
   const { inserted } = await syncAccountLocked(row);

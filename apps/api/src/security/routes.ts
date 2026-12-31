@@ -1,21 +1,8 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { isIP } from 'node:net';
 import { pool } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { t } from '@avateam/shared';
-
-/** Валиден ли IP или CIDR (IPv4/IPv6 + опциональный /prefix в допустимом диапазоне). */
-function isValidCidr(value: string): boolean {
-  const slash = value.indexOf('/');
-  if (slash === -1) return isIP(value) !== 0;
-  const addr = value.slice(0, slash);
-  const prefix = value.slice(slash + 1);
-  const fam = isIP(addr);
-  if (fam === 0) return false;
-  if (!/^\d{1,3}$/.test(prefix)) return false;
-  const p = Number(prefix);
-  return p >= 0 && p <= (fam === 4 ? 32 : 128);
-}
+import { isValidCidr } from './login-guard.js';
 
 // Роутер управления безопасностью входа: журнал аудита и IP-allowlist.
 // Оркестратор монтирует его под requireAuth + requireRole('owner','admin'),
@@ -74,16 +61,26 @@ securityRouter.get('/security/audit', wrap(async (req, res) => {
   const login = typeof req.query.login === 'string' ? req.query.login.trim() : '';
   const limit = clampLimit(req.query.limit);
 
-  // Фильтр по аккаунту ИЛИ по логину: неуспешные попытки часто без account_id,
-  // поэтому при заданном login отдаём и их (видимость атак по логину аккаунта).
-  const rows = (await pool.query(
-    `SELECT id, login, ip, event, user_agent AS "userAgent", details, created_at AS "createdAt"
-       FROM auth_audit
-      WHERE (account_id = $1 OR ($2 <> '' AND login = $2))
-      ORDER BY created_at DESC, id DESC
-      LIMIT $3`,
-    [acc, login, limit]
-  )).rows as AuditRow[];
+  // Строгая изоляция аккаунта: никогда не отдаём чужие строки с account_id IS NULL.
+  // При заданном login сужаем выборку по lower(login) через AND (использует auth_audit_account_login_time).
+  const rows = (login
+    ? await pool.query(
+      `SELECT id, login, ip, event, user_agent AS "userAgent", details, created_at AS "createdAt"
+         FROM auth_audit
+        WHERE account_id = $1 AND lower(login) = lower($2)
+        ORDER BY created_at DESC, id DESC
+        LIMIT $3`,
+      [acc, login, limit],
+    )
+    : await pool.query(
+      `SELECT id, login, ip, event, user_agent AS "userAgent", details, created_at AS "createdAt"
+         FROM auth_audit
+        WHERE account_id = $1
+        ORDER BY created_at DESC, id DESC
+        LIMIT $2`,
+      [acc, limit],
+    )
+  ).rows as AuditRow[];
   res.json(rows);
 }));
 

@@ -1,5 +1,6 @@
-import { shallowRef } from 'vue';
+import { shallowRef, watch } from 'vue';
 import type { MailAccountScope, MailFolderKey, MailRuleApplication } from '../api';
+import { currentUser, token } from '../auth';
 
 export interface RulePromptContext {
   pattern: string;
@@ -35,3 +36,9 @@ export function createRulePrompt() {
 }
 
 export const mailRulePrompt = createRulePrompt();
+
+// Выход или смена пользователя закрывают ожидающий диалог применения правила,
+// чтобы контекст прежней сессии не утекал к следующему пользователю (#503).
+watch([token, () => currentUser?.value?.id], () => {
+  mailRulePrompt.finish(null);
+}, { flush: 'sync' });

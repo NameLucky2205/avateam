@@ -10,7 +10,13 @@ export const permissionRolesApi = {
   list: () => req<NamedPermissionRole[]>('/api/permission-roles'),
   create: (name: string, kind: NamedPermissionRole['kind']) => req<NamedPermissionRole>('/api/permission-roles', { method: 'POST', body: JSON.stringify({ name, kind }) }),
   save: (role: NamedPermissionRole) => req<{ ok: true }>('/api/permission-roles/' + role.id, { method: 'PUT',
-    body: JSON.stringify({ name: role.name, active: role.active, rules: role.rules }) }),
+    body: JSON.stringify({
+      name: role.name,
+      active: role.active,
+      rules: role.rules.map(({ objectTypeId, canView, canCreate, canEdit, canDelete, rowScope }) => ({
+        objectTypeId, canView, canCreate, canEdit, canDelete, rowScope,
+      })),
+    }) }),
   users: () => req<PermissionRoleUser[]>('/api/permission-role-users'),
   assign: (userId: number, roleId: number | null) => req<{ ok: true }>('/api/permission-role-users/' + userId, { method: 'PUT', body: JSON.stringify({ roleId }) }),
   audit: () => req<PermissionAuditItem[]>('/api/permission-audit?limit=50'),

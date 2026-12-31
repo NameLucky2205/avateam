@@ -34,6 +34,22 @@ import { t } from '@/i18n';
 const props = defineProps<{ contactId: number; history: ContactHistory | null; recordFeed?: boolean }>();
 const emit = defineEmits<{ 'open-mail': [payload: { messageId: number; reply: boolean }]; 'open-record': [id: number] }>();
 
+const RECORD_TYPE_LABELS: Readonly<Record<string, string>> = {
+  deal: t('Сделка'),
+  contract: t('Договор'),
+  ticket: t('Обращение'),
+  task: t('Задача'),
+  project: t('Проект'),
+  contact: t('Контакт'),
+  counterparty: t('Контрагент'),
+  company: t('Компания'),
+  lead: t('Лид'),
+};
+function recordTypeLabel(key: string): string {
+  const label = RECORD_TYPE_LABELS[key];
+  return label ? t(label) : key;
+}
+
 const channel = ref<FeedChannel>('talk');
 const userId = ref<number | null>(null);
 const items = computed(() => props.history?.items ?? []);
@@ -144,8 +160,14 @@ async function download(file: ContactMailFile): Promise<void> {
             <div class="min-w-0 flex-1">
               <template v-if="it.kind === 'record'">
                 <div class="flex flex-wrap items-center gap-2">
-                  <Badge variant="secondary" class="font-normal">{{ it.objectTypeKey }}</Badge>
-                  <span class="font-medium">{{ it.title || t('(без названия)') }}</span>
+                  <Badge variant="secondary" class="font-normal">{{ recordTypeLabel(it.objectTypeKey) }}</Badge>
+                  <Button
+                    type="button"
+                    variant="link"
+                    size="xs"
+                    class="h-auto min-h-6 justify-start whitespace-normal p-0 text-left text-sm font-medium text-foreground hover:text-primary"
+                    @click="emit('open-record', it.id)"
+                  >{{ it.title || t('(без названия)') }}</Button>
                   <span v-if="it.statusName" class="text-xs text-muted-foreground">· {{ it.statusName }}</span>
                 </div>
               </template>

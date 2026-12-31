@@ -11,9 +11,15 @@
 // Зависимости направлены наружу: calc.ts → { metamodel, shared/formula, data-tags/model }.
 // Модель Data Tags про calc НЕ знает (нет обратного импорта) — цикла нет.
 
-import { pool, tx } from './db.js';
-import { getObjectTypeByKey, type ObjectType } from './metamodel.js';
-import { computeCalcValues, extractIdentifiers, isRetiredField, type FormulaValue } from '@avateam/shared';
+import { tx, type Db } from './db.js';
+import { accountTimezone, getObjectTypeByKey, type ObjectType } from './metamodel.js';
+import {
+  computeCalcValues,
+  extractIdentifiers,
+  isRetiredField,
+  type FormulaEvalOptions,
+  type FormulaValue,
+} from '@avateam/shared';
 import { getSummariesForRecord } from './data-tags/model.js';
 
 interface CalcDef {
@@ -81,6 +87,13 @@ function buildScope(
   return { ...data, dataTag: aggregates };
 }
 
+export interface ComputeCalcOptions extends FormulaEvalOptions {
+  /** Выполнить чтение агрегатов меток на текущем соединении транзакции (защита от pool self-deadlock). */
+  db?: Db;
+  /** Предзагруженные агрегаты меток записи (чтобы не делать повторный запрос). */
+  dataTagSummaries?: Record<string, Record<string, number>>;
+}
+
 /**
  * Вычислить calc-поля для записи на этапе записи (create/update). Если формулы
  * ссылаются на dataTag.* и есть recordId — подгружает агрегаты меток (иначе лишний
@@ -90,15 +103,19 @@ function buildScope(
 export async function computeCalcForRecord(
   ot: ObjectType,
   data: Record<string, unknown>,
-  recordId: number | null
+  recordId: number | null,
+  options?: ComputeCalcOptions
 ): Promise<Record<string, FormulaValue>> {
   const defs = calcDefsOf(ot);
   if (!defs.length) return {};
   let aggregates: Record<string, Record<string, number>> = {};
-  if (recordId != null && referencesDataTag(defs)) {
-    aggregates = await getSummariesForRecord(recordId);
+  if (options?.dataTagSummaries !== undefined) {
+    aggregates = options.dataTagSummaries;
+  } else if (recordId != null && referencesDataTag(defs)) {
+    aggregates = await getSummariesForRecord(recordId, options?.db);
   }
-  return computeCalcValues(defs, buildScope(data, aggregates));
+  const timeZone = options?.timeZone ?? await accountTimezone();
+  return computeCalcValues(defs, buildScope(data, aggregates), { now: options?.now, timeZone });
 }
 
 /**
@@ -106,7 +123,12 @@ export async function computeCalcForRecord(
  * это производное обновление). Используется воркером при изменении строк меток
  * (агрегат-зависимые формулы) и доступен для точечного пересчёта.
  */
-export async function recomputeRecordCalc(recordId: number): Promise<void> {
+export async function recomputeRecordCalc(
+  recordId: number,
+  options?: FormulaEvalOptions
+): Promise<void> {
+  // Часовой пояс читаем ДО tx(), чтобы внутри транзакции не брать второе соединение из пула.
+  const timeZone = options?.timeZone ?? await accountTimezone();
   // Транзакция + FOR UPDATE на строке записи: между чтением data, вычислением и
   // записью никакой другой апдейт records.data (HTTP-патч/параллельный воркер) не
   // вклинится — иначе устаревший снимок перезаписал бы свежие данные.
@@ -124,8 +146,8 @@ export async function recomputeRecordCalc(recordId: number): Promise<void> {
     if (!defs.length) return;
 
     const data = row.data ?? {};
-    const aggregates = referencesDataTag(defs) ? await getSummariesForRecord(recordId) : {};
-    const calc = computeCalcValues(defs, buildScope(data, aggregates));
+    const aggregates = referencesDataTag(defs) ? await getSummariesForRecord(recordId, c) : {};
+    const calc = computeCalcValues(defs, buildScope(data, aggregates), { ...options, timeZone });
 
     // Применяем только при реальном изменении (calc-значения — примитивы FormulaValue,
     // поэтому строгое сравнение корректно). Избегаем лишних UPDATE/updated_at.

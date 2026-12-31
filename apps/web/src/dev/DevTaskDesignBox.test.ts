@@ -147,4 +147,149 @@ describe('DevTaskDesignBox (#430)', () => {
     expect(el.querySelector<HTMLButtonElement>('[data-test="design-save-btn"]')?.disabled).toBe(true);
     expect(mocks.update).not.toHaveBeenCalled();
   });
+
+  it('при скрытой задаче дизайна не отправляет designTaskId: null при смене ссылки Figma (#746)', async () => {
+    const hiddenSpec = {
+      recordId: 700,
+      designTaskId: null,
+      designTask: {
+        id: 0,
+        key: 'Скрыто',
+        title: 'Скрытая задача дизайна',
+        statusName: null,
+        statusKey: null,
+        closed: false,
+        hidden: true,
+      },
+      figmaUrl: 'https://www.figma.com/design/old/Frame',
+      approvedBy: null,
+      approvedByName: null,
+      approvedAt: null,
+      warning: null,
+      canEdit: true,
+      canApprove: true,
+    };
+    mocks.get.mockResolvedValue(hiddenSpec);
+    mocks.update.mockResolvedValue({
+      ...hiddenSpec,
+      figmaUrl: 'https://www.figma.com/design/new/Frame',
+    });
+
+    const el = await mountBox(700);
+    el.querySelector<HTMLButtonElement>('[data-test="design-edit-btn"]')?.click();
+    await flush();
+
+    expect(el.querySelector('[data-test="design-task-hidden-edit"]')?.textContent)
+      .toContain('Скрытая задача дизайна');
+    expect(el.querySelector('[data-test="design-task-search"]')).toBeNull();
+
+    const input = el.querySelector<HTMLInputElement>('[data-test="design-figma-input"]')!;
+    input.value = 'https://www.figma.com/design/new/Frame';
+    input.dispatchEvent(new Event('input'));
+    await flush();
+
+    el.querySelector('form')?.dispatchEvent(new Event('submit'));
+    await flush();
+
+    expect(mocks.update).toHaveBeenCalledTimes(1);
+    const [recId, payload] = mocks.update.mock.calls[0]!;
+    expect(recId).toBe(700);
+    expect(payload).toEqual({ figmaUrl: 'https://www.figma.com/design/new/Frame' });
+    expect('designTaskId' in payload).toBe(false);
+  });
+
+  it('отбрасывает устаревший ответ поиска задач дизайна при новом вводе, ошибке и очистке поля (#758)', async () => {
+    vi.useFakeTimers();
+    try {
+      mocks.get.mockResolvedValue({
+        recordId: 700,
+        designTaskId: null,
+        designTask: null,
+        figmaUrl: null,
+        approvedBy: null,
+        approvedByName: null,
+        approvedAt: null,
+        warning: null,
+        canEdit: true,
+        canApprove: true,
+      });
+
+      let resolveOld!: (hits: Array<{ id: number; title: string }>) => void;
+      let resolveNew!: (hits: Array<{ id: number; title: string }>) => void;
+      let rejectStale!: (err: Error) => void;
+      mocks.search
+        .mockImplementationOnce(() => new Promise((r) => { resolveOld = r; }))
+        .mockImplementationOnce(() => new Promise((r) => { resolveNew = r; }))
+        .mockImplementationOnce(() => new Promise((_, rej) => { rejectStale = rej; }))
+        .mockImplementationOnce(() => Promise.resolve([{ id: 303, title: 'QA-TEST Свежий после ошибки' }]));
+
+      host = document.createElement('div');
+      document.body.append(host);
+      app = createApp({ setup: () => () => h(DevTaskDesignBox, { recordId: 700, mayEdit: true }) });
+      app.mount(host);
+      await vi.runAllTimersAsync();
+      await nextTick();
+
+      host.querySelector<HTMLButtonElement>('[data-test="design-edit-btn"]')?.click();
+      await nextTick();
+
+      const search = host.querySelector<HTMLInputElement>('[data-test="design-task-search"]')!;
+
+      // 1. Вводим старый запрос — запрос уходит
+      search.value = 'QA-TEST-old';
+      search.dispatchEvent(new Event('input'));
+      await vi.advanceTimersByTimeAsync(250);
+      expect(mocks.search).toHaveBeenCalledWith('QA-TEST-old');
+
+      // 2. Вводим новый запрос — ответ на новый приходит раньше старого
+      search.value = 'QA-TEST-new';
+      search.dispatchEvent(new Event('input'));
+      await vi.advanceTimersByTimeAsync(250);
+      expect(mocks.search).toHaveBeenCalledWith('QA-TEST-new');
+
+      resolveNew([{ id: 202, title: 'QA-TEST Актуальный результат' }]);
+      await Promise.resolve();
+      await nextTick();
+      expect(host.textContent).toContain('QA-TEST Актуальный результат');
+
+      // 3. Приходит запоздавший ответ на старый запрос — не должен перетереть актуальный
+      resolveOld([{ id: 101, title: 'QA-TEST Старый результат' }]);
+      await Promise.resolve();
+      await nextTick();
+      expect(host.textContent).toContain('QA-TEST Актуальный результат');
+      expect(host.textContent).not.toContain('QA-TEST Старый результат');
+
+      // 4. Запоздавшая ошибка предыдущего запроса не очищает актуальные результаты
+      search.value = 'QA-TEST-fail';
+      search.dispatchEvent(new Event('input'));
+      await vi.advanceTimersByTimeAsync(250);
+      search.value = 'QA-TEST-ok';
+      search.dispatchEvent(new Event('input'));
+      await vi.advanceTimersByTimeAsync(250);
+      await nextTick();
+      expect(host.textContent).toContain('QA-TEST Свежий после ошибки');
+
+      rejectStale(new Error('HTTP 500'));
+      await Promise.resolve();
+      await nextTick();
+      expect(host.textContent).toContain('QA-TEST Свежий после ошибки');
+
+      // 5. Очистка поля сбрасывает список и игнорирует запоздавший ответ
+      let resolveAfterClear!: (hits: Array<{ id: number; title: string }>) => void;
+      mocks.search.mockImplementationOnce(() => new Promise((r) => { resolveAfterClear = r; }));
+      search.value = 'QA-TEST-clear';
+      search.dispatchEvent(new Event('input'));
+      await vi.advanceTimersByTimeAsync(250);
+      search.value = '';
+      search.dispatchEvent(new Event('input'));
+      await nextTick();
+
+      resolveAfterClear([{ id: 404, title: 'QA-TEST После очистки' }]);
+      await Promise.resolve();
+      await nextTick();
+      expect(host.textContent).not.toContain('QA-TEST После очистки');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

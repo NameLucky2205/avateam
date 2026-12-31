@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   assertWikiEditable: vi.fn(),
   assertWikiReadable: vi.fn(),
   assertWikiStaff: vi.fn(),
+  wikiVisibleSql: vi.fn(),
 }));
 
 vi.mock('../db.js', () => ({
@@ -51,7 +52,8 @@ vi.mock('../dev/wiki-access.js', () => ({
   assertWikiEditable: mocks.assertWikiEditable,
   assertWikiReadable: mocks.assertWikiReadable,
   assertWikiStaff: mocks.assertWikiStaff,
-  wikiVisibleSql: () => 'TRUE',
+  editGrantWikiIdsSql: () => '(SELECT page_id FROM dev_wiki_access WHERE level = \'edit\')',
+  wikiVisibleSql: mocks.wikiVisibleSql,
 }));
 
 import {
@@ -77,6 +79,7 @@ beforeEach(() => {
   mocks.assertWikiEditable.mockResolvedValue({ createdBy: 1, ownerId: 1, space: 'wiki', restricted: false });
   mocks.assertWikiReadable.mockResolvedValue({ createdBy: 1, ownerId: 1, space: 'wiki', restricted: false });
   mocks.assertWikiStaff.mockReturnValue(undefined);
+  mocks.wikiVisibleSql.mockReturnValue('TRUE');
 });
 
 describe('knowledge/freshness (#309)', () => {
@@ -107,6 +110,170 @@ describe('knowledge/freshness (#309)', () => {
     expect(String(updateCall?.[0])).toContain('owner_id =');
     expect(String(updateCall?.[0])).toContain('review_interval_days =');
     expect(String(updateCall?.[0])).toContain('review_due_at =');
+  });
+
+  it('#594: выбор «Без срока пересмотра» (reviewIntervalDays: null) очищает review_due_at, выводит статью из просрочки и сбрасывает напоминание', async () => {
+    mocks.txQuery
+      .mockResolvedValueOnce({
+        rows: [{
+          verifiedAt: '2026-01-01T00:00:00.000Z',
+          reviewDueAt: '2026-04-01T00:00:00.000Z',
+          reviewIntervalDays: 90,
+          freshnessStatus: 'stale',
+        }],
+      })
+      .mockResolvedValueOnce({ rowCount: 1 })
+      .mockResolvedValueOnce({
+        rows: [{
+          pageId: 33,
+          ownerId: 5,
+          ownerName: 'Анна Смирнова',
+          freshnessStatus: 'verified',
+          verifiedAt: '2026-01-01T00:00:00.000Z',
+          reviewDueAt: null,
+          reviewIntervalDays: null,
+          viewCount: 12,
+          lastViewedAt: null,
+        }],
+      });
+
+    const info = await updatePageOwnership(33, { reviewIntervalDays: null }, ADMIN);
+    expect(info.reviewIntervalDays).toBeNull();
+    expect(info.reviewDueAt).toBeNull();
+    expect(info.freshnessStatus).toBe('verified');
+
+    const updateCall = mocks.txQuery.mock.calls[1];
+    const sql = String(updateCall?.[0]);
+    const params = updateCall?.[1] as unknown[];
+    expect(sql).toContain('review_interval_days =');
+    expect(sql).toContain('review_due_at =');
+    expect(sql).toContain('freshness_status =');
+    expect(sql).toContain('freshness_reminded_at = NULL');
+    expect(params).toContain(null);
+    expect(params).toContain('verified');
+  });
+
+  it('#595: смена владельца непроверенной статьи при неизменном reviewIntervalDays не сдвигает review_due_at', async () => {
+    const existingDue = '2026-05-01T00:00:00.000Z';
+    mocks.txQuery
+      .mockResolvedValueOnce({
+        rows: [{
+          verifiedAt: null,
+          reviewDueAt: existingDue,
+          reviewIntervalDays: 90,
+          freshnessStatus: 'unverified',
+        }],
+      })
+      .mockResolvedValueOnce({ rows: [{ id: 7, name: 'Иван Петров' }] })
+      .mockResolvedValueOnce({ rowCount: 1 })
+      .mockResolvedValueOnce({
+        rows: [{
+          pageId: 33,
+          ownerId: 7,
+          ownerName: 'Иван Петров',
+          freshnessStatus: 'unverified',
+          verifiedAt: null,
+          reviewDueAt: existingDue,
+          reviewIntervalDays: 90,
+          viewCount: 3,
+          lastViewedAt: null,
+        }],
+      });
+
+    const info = await updatePageOwnership(33, { ownerId: 7, reviewIntervalDays: 90 }, ADMIN);
+    expect(info.ownerId).toBe(7);
+    expect(info.reviewDueAt).toBe(existingDue);
+
+    const updateCall = mocks.txQuery.mock.calls[2];
+    const sql = String(updateCall?.[0]);
+    expect(sql).toContain('owner_id =');
+    expect(sql).not.toContain('review_due_at =');
+  });
+
+  it('#595: изменение периода проверки у непроверенной статьи пересчитывает срок от исходной точки расписания, а не от текущей даты', async () => {
+    const now = Date.now();
+    const dayMs = 86_400_000;
+    // Исходно: срок был 10 дней назад при периоде 30 дней => базовая точка 40 дней назад.
+    const oldDue = new Date(now - 10 * dayMs);
+    mocks.txQuery
+      .mockResolvedValueOnce({
+        rows: [{
+          verifiedAt: null,
+          reviewDueAt: oldDue.toISOString(),
+          reviewIntervalDays: 30,
+          freshnessStatus: 'review_due',
+        }],
+      })
+      .mockResolvedValueOnce({ rowCount: 1 })
+      .mockResolvedValueOnce({
+        rows: [{
+          pageId: 33,
+          ownerId: 5,
+          ownerName: 'Анна Смирнова',
+          freshnessStatus: 'unverified',
+          verifiedAt: null,
+          reviewDueAt: new Date(now + 50 * dayMs).toISOString(),
+          reviewIntervalDays: 90,
+          viewCount: 3,
+          lastViewedAt: null,
+        }],
+      });
+
+    await updatePageOwnership(33, { reviewIntervalDays: 90 }, ADMIN);
+
+    const updateCall = mocks.txQuery.mock.calls[1];
+    const sql = String(updateCall?.[0]);
+    const params = updateCall?.[1] as unknown[];
+    const nextDue = params.find((p): p is Date => p instanceof Date);
+    expect(nextDue).toBeDefined();
+    // Базовая точка (now - 40d) + 90d = now + 50d (а не now + 90d!).
+    const diffDaysFromNow = (nextDue!.getTime() - now) / dayMs;
+    expect(diffDaysFromNow).toBeGreaterThan(49.5);
+    expect(diffDaysFromNow).toBeLessThan(50.5);
+    expect(sql).toContain('freshness_status =');
+    expect(sql).toContain('freshness_reminded_at = NULL');
+    expect(params).toContain('unverified');
+  });
+
+  it('#596: увеличение reviewIntervalDays переносит review_due_at в будущее и выводит статью из stale в verified со сбросом напоминания', async () => {
+    const now = Date.now();
+    const dayMs = 86_400_000;
+    const verifiedAt = new Date(now - 70 * dayMs).toISOString();
+    const oldDueAt = new Date(now - 40 * dayMs).toISOString();
+    mocks.txQuery
+      .mockResolvedValueOnce({
+        rows: [{
+          verifiedAt,
+          reviewDueAt: oldDueAt,
+          reviewIntervalDays: 30,
+          freshnessStatus: 'stale',
+        }],
+      })
+      .mockResolvedValueOnce({ rowCount: 1 })
+      .mockResolvedValueOnce({
+        rows: [{
+          pageId: 33,
+          ownerId: 5,
+          ownerName: 'Анна Смирнова',
+          freshnessStatus: 'verified',
+          verifiedAt,
+          reviewDueAt: new Date(now + 110 * dayMs).toISOString(),
+          reviewIntervalDays: 180,
+          viewCount: 15,
+          lastViewedAt: null,
+        }],
+      });
+
+    const info = await updatePageOwnership(33, { reviewIntervalDays: 180 }, ADMIN);
+    expect(info.freshnessStatus).toBe('verified');
+
+    const updateCall = mocks.txQuery.mock.calls[1];
+    const sql = String(updateCall?.[0]);
+    const params = updateCall?.[1] as unknown[];
+    expect(sql).toContain('review_due_at =');
+    expect(sql).toContain('freshness_status =');
+    expect(sql).toContain('freshness_reminded_at = NULL');
+    expect(params).toContain('verified');
   });
 
   it('verifyPageFreshness подтверждает актуальность, сбрасывает напоминание и закрывает открытые замечания', async () => {
@@ -160,17 +327,20 @@ describe('knowledge/freshness (#309)', () => {
     });
   });
 
-  it('runKbFreshnessTick переводит просроченные статьи и уведомляет владельцев через notifyMany', async () => {
+  it('runKbFreshnessTick восстанавливает будущие сроки (#596), переводит просроченные и уведомляет активных владельцев (#592)', async () => {
     const crossQuery = vi.fn().mockResolvedValueOnce({ rows: [{ accountId: 1 }] });
     mocks.txQuery
+      .mockResolvedValueOnce({ rowCount: 1 }) // heal review_due/stale with future review_due_at (#596)
       .mockResolvedValueOnce({ rows: [{ id: 101 }], rowCount: 1 }) // marked review_due
       .mockResolvedValueOnce({ rows: [{ id: 102 }], rowCount: 1 }) // marked stale
       .mockResolvedValueOnce({
         rows: [
-          { id: 101, title: 'Регламент деплоя', freshnessStatus: 'review_due', recipientId: 5 },
-          { id: 102, title: 'Старый гайд', freshnessStatus: 'stale', recipientId: 6 },
+          { id: 101, title: 'Регламент деплоя', freshnessStatus: 'review_due', recipientId: 5, recipientRole: 'member' },
+          { id: 102, title: 'Старый гайд', freshnessStatus: 'stale', recipientId: 6, recipientRole: 'admin' },
         ],
       })
+      .mockResolvedValueOnce({ rows: [{ id: 101 }] }) // readablePageIdsForRecipient(user 5)
+      .mockResolvedValueOnce({ rows: [{ id: 102 }] }) // readablePageIdsForRecipient(user 6)
       .mockResolvedValueOnce({ rowCount: 2 }); // set freshness_reminded_at
 
     const res = await runKbFreshnessTick(crossQuery);
@@ -180,6 +350,25 @@ describe('knowledge/freshness (#309)', () => {
       markedStale: 1,
       remindersSent: 2,
     });
+    const healSql = String(mocks.txQuery.mock.calls[0]?.[0] ?? '');
+    expect(healSql).toContain('review_due_at > now()');
+    expect(healSql).toContain('freshness_reminded_at = NULL');
+
+    const notifySql = String(mocks.txQuery.mock.calls[3]?.[0] ?? '');
+    expect(notifySql).toContain("ou.status = 'active'");
+    expect(notifySql).toContain('ou.is_staff = true');
+    expect(notifySql).toContain('AS "recipientRole"');
+    expect(notifySql).toContain('FOR UPDATE OF p SKIP LOCKED');
+
+    const memberVisibilitySql = String(mocks.txQuery.mock.calls[4]?.[0] ?? '');
+    expect(memberVisibilitySql).toContain('helpdesk.knowledge.access');
+    expect(mocks.txQuery.mock.calls[4]?.[1]).toEqual([1, [101], 5]);
+    const adminVisibilitySql = String(mocks.txQuery.mock.calls[5]?.[0] ?? '');
+    expect(adminVisibilitySql).not.toContain('helpdesk.knowledge.access');
+    expect(mocks.txQuery.mock.calls[5]?.[1]).toEqual([1, [102]]);
+    expect(mocks.wikiVisibleSql).toHaveBeenCalledWith('p.id', '$1', { userId: 5, role: 'member' });
+    expect(mocks.wikiVisibleSql).toHaveBeenCalledWith('p.id', '$1', { userId: 6, role: 'admin' });
+
     expect(mocks.notifyMany).toHaveBeenCalledTimes(2);
     expect(mocks.notifyMany).toHaveBeenNthCalledWith(
       1, 1, [5], 'kb_review_due', expect.stringContaining('Пора проверить'), null, expect.anything(),
@@ -187,6 +376,39 @@ describe('knowledge/freshness (#309)', () => {
     expect(mocks.notifyMany).toHaveBeenNthCalledWith(
       2, 1, [6], 'kb_review_due', expect.stringContaining('устарела'), null, expect.anything(),
     );
+  });
+
+  it('runKbFreshnessTick не уведомляет владельца/автора, у которого отозван доступ к странице', async () => {
+    const crossQuery = vi.fn().mockResolvedValueOnce({ rows: [{ accountId: 1 }] });
+    mocks.txQuery
+      .mockResolvedValueOnce({ rowCount: 0 }) // heal
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 }) // review_due
+      .mockResolvedValueOnce({ rows: [], rowCount: 0 }) // stale
+      .mockResolvedValueOnce({
+        rows: [
+          { id: 201, title: 'Закрытый секрет', freshnessStatus: 'review_due', recipientId: 5, recipientRole: 'member' },
+          { id: 202, title: 'Открытая статья', freshnessStatus: 'stale', recipientId: 5, recipientRole: 'member' },
+          { id: 203, title: 'Чужой приватный проект', freshnessStatus: 'stale', recipientId: 6, recipientRole: 'admin' },
+        ],
+      })
+      // У user 5 доступ сохранился только к 202 (201 стала admin_only/restricted/helpdesk),
+      // у admin 6 доступа к 203 нет (чужой приватный проект).
+      .mockResolvedValueOnce({ rows: [{ id: 202 }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rowCount: 1 }); // set freshness_reminded_at только для [202]
+
+    const res = await runKbFreshnessTick(crossQuery);
+    expect(res).toEqual({
+      accountsChecked: 1,
+      markedReviewDue: 0,
+      markedStale: 0,
+      remindersSent: 1,
+    });
+    expect(mocks.notifyMany).toHaveBeenCalledTimes(1);
+    expect(mocks.notifyMany).toHaveBeenCalledWith(
+      1, [5], 'kb_review_due', expect.stringContaining('Открытая статья'), null, expect.anything(),
+    );
+    expect(mocks.txQuery.mock.calls[6]?.[1]).toEqual([1, [202]]);
   });
 
   it('buildWikiSearchSql повышает verified (* 1.25) и понижает stale (* 0.65)', () => {
@@ -243,6 +465,13 @@ describe('knowledge/freshness (#309)', () => {
     expect(report.openOutdatedFeedback.map((p) => p.id)).toEqual([10]);
     expect(report.openOutdatedFeedback[0]?.lastOutdatedComment).toBe('Ссылки сломались');
     expect(report.canBulkAssign).toBe(true);
+  });
+
+  it('getKbHealth включает явные права edit из dev_wiki_access в выражение canEdit для участника', async () => {
+    mocks.query.mockResolvedValueOnce({ rows: [] });
+    await getKbHealth(MEMBER, { space: 'wiki' });
+    const sql = String(mocks.query.mock.calls[0]?.[0] ?? '');
+    expect(sql).toContain("dev_wiki_access WHERE level = 'edit'");
   });
 });
 

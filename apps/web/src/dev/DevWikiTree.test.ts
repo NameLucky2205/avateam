@@ -215,4 +215,23 @@ describe('DevWikiTree: создание папки в текущем разде�
     expect(host.textContent).toContain('Создайте папку базы знаний');
     expect(host.textContent).not.toContain('Создайте папку проекта');
   });
+
+  it('#516: дерево сворачивается на узких экранах (max-sm) и без supportLayout', async () => {
+    localStorage.clear();
+    host = document.createElement('div');
+    document.body.append(host);
+    app = createApp({
+      render: () => h(DevWikiTree, {
+        pages: PAGES, selectedId: null, defaultParentId: null, loading: false, error: '', supportLayout: false,
+      }),
+    });
+    app.mount(host);
+    await nextTick();
+
+    const aside = host.querySelector<HTMLElement>('[data-test="wiki-tree"]')!;
+    expect(aside.className).toContain('max-sm:w-full');
+    expect(aside.className).toContain('max-sm:max-h-36');
+    expect(aside.className).toContain('max-sm:border-b');
+    expect(aside.className).toContain('max-sm:border-r-0');
+  });
 });

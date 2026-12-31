@@ -1,20 +1,24 @@
 // @vitest-environment happy-dom
 // Жучок №239: «+ Добавить связь» в карточке задачи только включала выбор
 // родителя — у задачи с родителем кнопка не делала ничего видимого.
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, type App } from 'vue';
 import DevTaskPanel from './DevTaskPanel.vue';
 
-vi.mock('../api', () => ({ api: {
-  record: vi.fn().mockResolvedValue({ id: 60656, title: 'Задача', data: {}, actions: [], assignees: [], statusKey: 'new', placements: [], parentId: 60001, parentTitle: 'Родитель' }),
-  recordChildren: vi.fn().mockResolvedValue([]), recordAttachments: vi.fn().mockResolvedValue([]),
-  recordChanges: vi.fn().mockResolvedValue([]), recordTokens: vi.fn().mockResolvedValue(null),
-  recordGit: vi.fn().mockResolvedValue(null),
-  recordLinks: vi.fn().mockResolvedValue([
-    { id: 11, fromId: 60656, toId: 60700, kind: 'depends', otherId: 60700, dir: 'out', otherTitle: 'Блокер', otherTypeKey: 'task', otherStatusKey: 'new', otherStatusName: 'Новая' },
-  ]),
-  users: vi.fn().mockResolvedValue([]), boards: { list: vi.fn().mockResolvedValue([]) },
-} }));
+const apiMocks = vi.hoisted(() => ({
+  record: vi.fn(),
+  recordChildren: vi.fn(),
+  recordAttachments: vi.fn(),
+  recordChanges: vi.fn(),
+  recordTokens: vi.fn(),
+  recordGit: vi.fn(),
+  recordLinks: vi.fn(),
+  deleteLink: vi.fn(),
+  users: vi.fn(),
+  boards: { list: vi.fn() },
+}));
+
+vi.mock('../api', () => ({ api: apiMocks }));
 vi.mock('../auth', () => ({ currentUser: { value: { id: 1, role: 'admin' } } }));
 vi.mock('../tags', () => ({ tagStyle: () => ({}) }));
 vi.mock('../time/TimeSpentCard.vue', () => ({ default: { template: '<div />' } }));
@@ -30,6 +34,21 @@ vi.mock('@/components/ui/sonner', () => ({ toast: { error: vi.fn(), success: vi.
 
 let app: App; let host: HTMLDivElement;
 const flush = async () => { await new Promise((r) => setTimeout(r, 0)); await nextTick(); };
+beforeEach(() => {
+  vi.clearAllMocks();
+  apiMocks.record.mockResolvedValue({ id: 60656, title: 'Задача', data: {}, actions: [], assignees: [], statusKey: 'new', placements: [], parentId: 60001, parentTitle: 'Родитель' });
+  apiMocks.recordChildren.mockResolvedValue([]);
+  apiMocks.recordAttachments.mockResolvedValue([]);
+  apiMocks.recordChanges.mockResolvedValue([]);
+  apiMocks.recordTokens.mockResolvedValue(null);
+  apiMocks.recordGit.mockResolvedValue(null);
+  apiMocks.recordLinks.mockResolvedValue([
+    { id: 11, fromId: 60656, toId: 60700, kind: 'depends', otherId: 60700, dir: 'out', otherTitle: 'Блокер', otherTypeKey: 'task', otherStatusKey: 'new', otherStatusName: 'Новая' },
+  ]);
+  apiMocks.deleteLink.mockResolvedValue([]);
+  apiMocks.users.mockResolvedValue([]);
+  apiMocks.boards.list.mockResolvedValue([]);
+});
 afterEach(() => { app?.unmount(); host?.remove(); });
 
 describe('связи в карточке разработки', () => {
@@ -84,5 +103,40 @@ describe('связи в карточке разработки', () => {
     host.querySelector<HTMLButtonElement>('[data-test="fake-editor-open-record"]')!.click();
     await nextTick();
     expect(opened).toEqual([777]);
+  });
+
+  it('удаление входящей связи в DevTaskPanel перечитывает связи текущей задачи, не подменяя их связями источника (#749)', async () => {
+    const incomingAB = {
+      id: 10, fromId: 60100, toId: 60656, kind: 'blocks', otherId: 60100, dir: 'in',
+      otherTitle: 'Источник A', otherTypeKey: 'task', otherStatusKey: 'new', otherStatusName: 'Новая',
+    };
+    const outgoingBD = {
+      id: 11, fromId: 60656, toId: 60700, kind: 'depends', otherId: 60700, dir: 'out',
+      otherTitle: 'Собственная D', otherTypeKey: 'task', otherStatusKey: 'new', otherStatusName: 'Новая',
+    };
+    const foreignAC = {
+      id: 12, fromId: 60100, toId: 60800, kind: 'rel', otherId: 60800, dir: 'out',
+      otherTitle: 'Чужая C', otherTypeKey: 'task', otherStatusKey: 'new', otherStatusName: 'Новая',
+    };
+
+    apiMocks.recordLinks
+      .mockResolvedValueOnce([incomingAB, outgoingBD])
+      .mockResolvedValueOnce([outgoingBD]);
+    apiMocks.deleteLink.mockResolvedValueOnce([foreignAC]);
+
+    host = document.createElement('div'); document.body.append(host);
+    app = createApp(DevTaskPanel, { recordId: 60656 }); app.mount(host); await flush();
+
+    const block = host.querySelector('[data-block="links"]')!;
+    const removeButtons = [...block.querySelectorAll<HTMLButtonElement>('button[aria-label="Удалить связь"]')];
+    expect(removeButtons).toHaveLength(2);
+    removeButtons[0]!.click();
+    await flush();
+
+    expect(apiMocks.deleteLink).toHaveBeenCalledWith(10);
+    expect(apiMocks.recordLinks).toHaveBeenLastCalledWith(60656);
+    expect(block.textContent).toContain('Собственная D');
+    expect(block.textContent).not.toContain('Чужая C');
+    expect(host.querySelector<HTMLButtonElement>('[data-test="header-links-pill"]')?.textContent?.trim()).toBe('Связи: 1');
   });
 });

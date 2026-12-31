@@ -1,4 +1,5 @@
 import { randomBytes, scrypt as scryptCb, timingSafeEqual, type ScryptOptions } from 'node:crypto';
+import { t } from '@avateam/shared';
 
 // scrypt — устойчивый к перебору KDF из стандартной библиотеки Node (без внешних
 // зависимостей). Формат хранения: `scrypt$N$r$p$saltHex$hashHex`. Параметры зашиты
@@ -12,6 +13,8 @@ const R = 8;
 const P = 1;
 const KEYLEN = 32;
 const SALT_BYTES = 16;
+/** Максимальная длина пароля до scrypt — защита от CPU/память DoS на сверхдлинных строках. */
+export const MAX_PASSWORD_LENGTH = 256;
 // scrypt требует ≈128*N*r байт памяти: при N=2^16, r=8 это ≈64 МиБ — больше дефолтного
 // maxmem Node (32 МиБ), из-за чего scrypt бросил бы «memory limit exceeded». Поднимаем
 // лимит с запасом. Передаём maxmem и в verify: старые хеши с меньшим N так тоже проходят.
@@ -31,6 +34,12 @@ export const DUMMY_PASSWORD_HASH = `scrypt$${N}$${R}$${P}$${'00'.repeat(SALT_BYT
 
 /** Захешировать пароль. Возвращает самодостаточную строку для password_hash. */
 export async function hashPassword(plain: string): Promise<string> {
+  if (plain.length > MAX_PASSWORD_LENGTH) {
+    throw Object.assign(
+      new Error(t('{v0}: не длиннее {v1} символов', { v0: t('Пароль'), v1: MAX_PASSWORD_LENGTH })),
+      { status: 400 },
+    );
+  }
   const salt = randomBytes(SALT_BYTES);
   const derived = await scrypt(plain, salt, KEYLEN, { N, r: R, p: P, maxmem: MAXMEM });
   return `scrypt$${N}$${R}$${P}$${salt.toString('hex')}$${derived.toString('hex')}`;
@@ -41,7 +50,7 @@ export async function hashPassword(plain: string): Promise<string> {
  * формат хеша или пустой хеш → false. Сравнение через timingSafeEqual.
  */
 export async function verifyPassword(plain: string, stored: string | null | undefined): Promise<boolean> {
-  if (!stored) return false;
+  if (!stored || plain.length > MAX_PASSWORD_LENGTH) return false;
   const parts = stored.split('$');
   if (parts.length !== 6 || parts[0] !== 'scrypt') return false;
   const n = Number(parts[1]), r = Number(parts[2]), p = Number(parts[3]);

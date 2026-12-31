@@ -63,7 +63,7 @@ const ICONS = { done: CheckCircle2, todo: Circle, call: Phone, meet: Users2, dat
         size="xs"
         data-test="board-legend-toggle"
         :aria-expanded="true"
-        class="h-auto gap-1 px-0 py-0 text-xs font-medium text-foreground/80 hover:bg-transparent hover:text-foreground active:bg-transparent [&_svg:not(.v5b-glass-icon)]:size-3.5"
+        class="h-auto min-h-6 gap-1 px-0 py-0 text-xs font-medium text-foreground/80 hover:bg-transparent hover:text-foreground active:bg-transparent [&_svg:not(.v5b-glass-icon)]:size-3.5"
         @click="toggle"
       >
         <ChevronDown class="size-3.5" aria-hidden="true" />
@@ -132,7 +132,7 @@ const ICONS = { done: CheckCircle2, todo: Circle, call: Phone, meet: Users2, dat
           size="xs"
           data-test="board-legend-details-toggle"
           :aria-expanded="details"
-          class="h-auto gap-1 rounded px-1 py-0 text-xs font-medium text-foreground/80 hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
+          class="h-auto min-h-6 gap-1 rounded px-1 py-0 text-xs font-medium text-foreground/80 hover:bg-muted hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
           @click="toggleDetails"
         >
           <ChevronDown v-if="details" class="size-3.5" aria-hidden="true" />

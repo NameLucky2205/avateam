@@ -182,18 +182,50 @@ export function dropOtherSectionsHash(keep: string): void {
 }
 
 /**
- * Шапка открывает главную документооборота. «Назад» возвращает туда,
- * откуда ушли, в том числе в реестр. Записываем новый адрес за один шаг,
- * чтобы очистка ключей через replaceState не затёрла предыдущий экран.
+ * Переход между верхнеуровневыми разделами за один шаг истории: убирает ключи
+ * покинутого раздела и `tab`, записывает `view`. При `push: true` добавляет
+ * запись в историю, оставляя прежний адрес (вместе с доской, фильтром и т.д.)
+ * нетронутым для кнопок «Назад» и «Вперёд» браузера.
  */
-export function prepareHeaderNavigation(target: string): void {
+export function transitionViewHash(
+  targetView: string,
+  options?: { dropSection?: string | null; dropTab?: boolean; push?: boolean },
+): void {
+  const map = parts();
+  const prevView = map.get('view') ?? null;
+  if (options?.dropSection) {
+    const keys = SECTION_HASH_KEYS[options.dropSection];
+    if (keys) {
+      for (const key of keys) map.delete(key);
+    }
+  }
+  if (options?.dropTab) map.delete('tab');
+  map.set('view', targetView);
+  const shouldPush = Boolean(options?.push && prevView && prevView !== targetView);
+  write(map, shouldPush);
+}
+
+/**
+ * Переход по шапке между разделами. «Назад» возвращает ровно туда, откуда ушли
+ * (включая реестр документооборота и ключи прежнего раздела). Записываем новый
+ * адрес одним шагом истории, чтобы очистка ключей не затирала предыдущий экран.
+ */
+export function prepareHeaderNavigation(target: string, options?: { replace?: boolean }): void {
   const map = parts();
   const from = map.get('view');
-  if (from !== target && (from === 'documents' || target === 'documents')) {
-    removeSectionKeys(map, target === 'documents' ? null : target);
+  const keep = target === 'documents' ? null : target;
+  if (from && from !== target) {
+    removeSectionKeys(map, keep);
+    map.delete('tab');
     map.set('view', target);
-    write(map, true);
-  } else if (removeSectionKeys(map, target)) {
-    write(map);
+    write(map, !options?.replace);
+  } else {
+    let changed = removeSectionKeys(map, keep);
+    changed = map.delete('tab') || changed;
+    if (from !== target) {
+      map.set('view', target);
+      changed = true;
+    }
+    if (changed) write(map);
   }
 }

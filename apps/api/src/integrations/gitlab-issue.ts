@@ -7,6 +7,7 @@
 //   • защита от петель: события от erp-sync или с маркером <!-- erp-origin --> пропускаем;
 //   • приоритет мапится ТОЛЬКО из явной метки Приоритет::P0–P3 / P0–P3 — без метки
 //     задача попадает во входящие без выдуманного приоритета.
+import { createHash } from 'node:crypto';
 import { normalizeTaskSeverity } from '@avateam/shared';
 import { z } from 'zod';
 import { pool } from '../db.js';
@@ -16,7 +17,7 @@ import { accountId, accountTimezone } from '../metamodel.js';
 import { normalizeRecordDate } from '../record-dates.js';
 import { addComment, setStatus, updateRecordWithoutResult } from '../records.js';
 import { createGitLabTask } from '../records/mutations.js';
-import { saveRecordPage } from '../record-page/model.js';
+import { sanitizePageHtml, saveRecordPage } from '../record-page/model.js';
 import { linkDuplicateRecord, resolveOriginalRecordId } from '../links.js';
 import { log } from '../logger.js';
 import { actorOf, esc, integrationActor, type GitEventContext } from './gitlab.js';
@@ -217,6 +218,48 @@ export interface SyncGitLabIssueDeps {
   wakeSnoozedOnAuthorReply: (acc: number, recordId: number) => Promise<boolean>;
 }
 
+export interface TaskPageEditCheckRow {
+  content: string | null;
+  updatedAt: Date | string | null;
+  linkCreatedAt: Date | string | null;
+  pageSyncedHash: string | null;
+  hasErpPageEdit: boolean;
+}
+
+/** SHA-256 от очищенного HTML страницы задачи — сверка правок в ERP без зависимости от updated_at ссылки (#583). */
+export function hashIssuePageHtml(html: string): string {
+  return createHash('sha256').update(sanitizePageHtml(html)).digest('hex');
+}
+
+function toMs(value: Date | string | null | undefined): number | null {
+  if (value == null) return null;
+  const ms = value instanceof Date ? value.getTime() : Date.parse(value);
+  return Number.isFinite(ms) ? ms : null;
+}
+
+/**
+ * Определяет, редактировали ли описание задачи вручную в ERP (#583):
+ *  1) явная правка страницы из ERP (`record_actions` с `source = 'erp'`) всегда защищает страницу;
+ *  2) при наличии `pageSyncedHash` в `records.data._gitlabIssue` сверяем содержимое напрямую —
+ *     касания `git_issue_links.updated_at` (метки/сроки) и смена автора в GitLab не сбивают проверку;
+ *  3) для старых записей без `pageSyncedHash` доверяем только первичному окну создания ссылки,
+ *     иначе считаем страницу правленной (защита от перезаписи ручных правок).
+ */
+export function detectTaskPageEditedInErp(row: TaskPageEditCheckRow | null | undefined): boolean {
+  if (!row) return false;
+  const updatedMs = toMs(row.updatedAt);
+  if (updatedMs == null) return false;
+  if (row.hasErpPageEdit) return true;
+  if (row.pageSyncedHash) {
+    return hashIssuePageHtml(row.content ?? '') !== row.pageSyncedHash;
+  }
+  const linkCreatedMs = toMs(row.linkCreatedAt);
+  if (linkCreatedMs != null && updatedMs <= linkCreatedMs + 1000) {
+    return false;
+  }
+  return true;
+}
+
 /** Безопасный HTML страницы задачи ERP на основе описания GitLab issue. */
 export function renderIssuePageHtml(input: {
   repoPath: string;
@@ -384,39 +427,34 @@ const defaultDeps: SyncGitLabIssueDeps = {
     await setStatus(id, statusKey, actorId, opts);
   },
   async saveTaskPage(recordId, html, actorId) {
-    await saveRecordPage(recordId, html, actorId);
+    await saveRecordPage(recordId, html, actorId, {
+      source: 'gitlab',
+      gitlabSyncedHash: hashIssuePageHtml(html),
+    });
   },
-  async isTaskPageEditedInErp(recordId, actorId) {
+  async isTaskPageEditedInErp(recordId) {
     const acc = await accountId();
-    const { rows } = await pool.query<{
-      updatedBy: number | null;
-      updatedAt: Date | null;
-      linkCreatedAt: Date | null;
-      linkUpdatedAt: Date | null;
-    }>(
-      `SELECT p.updated_by AS "updatedBy",
+    const { rows } = await pool.query<TaskPageEditCheckRow>(
+      `SELECT p.content,
               p.updated_at AS "updatedAt",
               l.created_at AS "linkCreatedAt",
-              l.updated_at AS "linkUpdatedAt"
+              r.data->'_gitlabIssue'->>'pageSyncedHash' AS "pageSyncedHash",
+              EXISTS (
+                SELECT 1 FROM record_actions a
+                 WHERE a.record_id = p.record_id
+                   AND a.type = 'system'
+                   AND a.payload->>'kind' = 'page'
+                   AND a.payload->>'source' = 'erp'
+              ) AS "hasErpPageEdit"
          FROM record_pages p
+         JOIN records r ON r.id = p.record_id AND r.account_id = p.account_id
          LEFT JOIN git_issue_links l
            ON l.account_id = p.account_id AND l.record_id = p.record_id
         WHERE p.account_id = $1 AND p.record_id = $2
         LIMIT 1`,
       [acc, recordId],
     );
-    const row = rows[0];
-    if (!row || !row.updatedAt) return false;
-    // Если страница не менялась с момента первичного импорта, её ещё не правили в ERP.
-    if (row.linkCreatedAt && row.updatedAt.getTime() <= row.linkCreatedAt.getTime() + 1000) {
-      return false;
-    }
-    const syncRef = row.linkUpdatedAt ?? row.linkCreatedAt;
-    if (syncRef && row.updatedAt.getTime() > syncRef.getTime() + 1000) {
-      return true;
-    }
-    const botId = await integrationActor();
-    return row.updatedBy != null && row.updatedBy !== actorId && row.updatedBy !== botId;
+    return detectTaskPageEditedInErp(rows[0]);
   },
   async addTaskComment(recordId, text, actorId) {
     await addComment(recordId, text, actorId, { system: true });
@@ -575,6 +613,11 @@ export async function syncGitLabIssue(
       ...(parsedArea ? { area: parsedArea, ...(!existingModule ? { module: parsedArea } : {}) } : {}),
     };
 
+    // Страницу задачи проверяем до записи _gitlabIssue, чтобы сохранить или обновить pageSyncedHash (#583).
+    const pageEditedInErp = input.descriptionChanged === true
+      ? await deps.isTaskPageEditedInErp(existing.recordId, actorId)
+      : null;
+
     // Заголовок обновляем только при явном changes.title из вебхука GitLab (#325):
     // правка меток/статуса/backfill не должна перетирать заголовок, отредактированный в ERP.
     // Метки тоже заменяют весь _gitlabIssue. Сверяем срок и его версию под
@@ -583,10 +626,18 @@ export async function syncGitLabIssue(
     for (let attempt = 0; ; attempt++) {
       const deadline = await reconcileDeadline(input, snapshot, deps);
       const issue = snapshot.data._gitlabIssue as Record<string, unknown> | undefined;
+      // pageSyncedHash обновляется атомарно внутри saveTaskPage после фактической записи страницы,
+      // чтобы сбой saveTaskPage не опережал содержимое record_pages и не блокировал ретрай.
+      const prevPageSyncedHash = typeof issue?.pageSyncedHash === 'string' ? issue.pageSyncedHash : undefined;
+      const nextMeta = {
+        ...meta,
+        ...(prevPageSyncedHash ? { pageSyncedHash: prevPageSyncedHash } : {}),
+        ...(deadline.state ? { deadline: deadline.state } : {}),
+      };
       try {
         await deps.updateTaskRecord(existing.recordId, {
           ...(input.titleChanged === true ? { title } : {}),
-          data: { ...nextData, _gitlabIssue: deadline.state ? { ...meta, deadline: deadline.state } : meta },
+          data: { ...nextData, _gitlabIssue: nextMeta },
           expectedDueAt: snapshot.dueAt ?? null,
           expectedGitLabDeadline: issue?.deadline ?? null,
           ...(deadline.dueAt !== undefined ? { dueAt: deadline.dueAt } : {}),
@@ -602,8 +653,7 @@ export async function syncGitLabIssue(
     // Страницу задачи трогаем только при явном changes.description из вебхука GitLab (#325).
     // Если описание уже правили в ERP после импорта — сохраняем правки ERP и пишем заметку в ленту.
     if (input.descriptionChanged === true) {
-      const editedInErp = await deps.isTaskPageEditedInErp(existing.recordId, actorId);
-      if (editedInErp) {
+      if (pageEditedInErp) {
         const ref = input.webUrl?.trim() || `${repoPath}#${input.iid}`;
         await deps.addTaskComment(
           existing.recordId,
@@ -657,12 +707,16 @@ export async function syncGitLabIssue(
   }
 
   const deadline = await reconcileDeadline(input, null, deps);
-  if (deadline.state) meta.deadline = deadline.state;
+  const createMeta: Record<string, unknown> = {
+    ...meta,
+    pageSyncedHash: hashIssuePageHtml(pageHtml),
+    ...(deadline.state ? { deadline: deadline.state } : {}),
+  };
   const initialStatusKey = action === 'close' || (input.state ?? '').toLowerCase() === 'closed' ? 'done' : 'new';
   const sourceTag = opts.sourceTag?.trim() || null;
   const createData: Record<string, unknown> = {
     _dev: true,
-    _gitlabIssue: meta,
+    _gitlabIssue: createMeta,
     ...(effectivePriority != null ? { priority: effectivePriority } : {}),
     ...(taskSeverity ? { severity: taskSeverity } : {}),
     ...(parsedArea ? { area: parsedArea, module: parsedArea } : {}),

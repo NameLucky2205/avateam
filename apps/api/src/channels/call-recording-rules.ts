@@ -5,8 +5,8 @@
 // паузой, а после предела попыток честно становится «не удалось получить».
 
 export type RecordingStatus = 'pending' | 'stored' | 'failed';
-/** Что видит человек: «не велась» и «ещё не получена» — разные состояния. */
-export type RecordingState = 'none' | RecordingStatus;
+/** Что видит человек: «не велась», «ещё не получена» и «удалена по сроку» — разные состояния. */
+export type RecordingState = 'none' | RecordingStatus | 'expired';
 
 export const MAX_RECORDING_ATTEMPTS = 6;
 /** Час разговора в mp3 — около 30 МБ; больше этого АТС не отдаёт одним файлом. */
@@ -27,7 +27,7 @@ export function afterFailedAttempt(attemptsBefore: number, now: Date): AttemptOu
 
 /** Состояние для ленты: по признаку АТС «запись велась» и тому, что уже получено. */
 export function recordingStateOf(recordingAvailable: boolean, status: unknown): RecordingState {
-  if (status === 'stored' || status === 'failed' || status === 'pending') return status;
+  if (status === 'stored' || status === 'failed' || status === 'pending' || status === 'expired') return status;
   return recordingAvailable ? 'pending' : 'none';
 }
 

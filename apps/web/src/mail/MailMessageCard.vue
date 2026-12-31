@@ -492,6 +492,7 @@ function openContact(): void {
               @select="emit('shelve', { email: message.from.email, category: c.value })"
             >{{ t(c.label) }}</DropdownMenuItem>
             <DropdownMenuSeparator v-if="labels.length" />
+            <DropdownMenuLabel v-if="labels.length" class="text-xs font-normal text-muted-foreground"> {{ t('Всегда ставить метку') }} </DropdownMenuLabel>
             <DropdownMenuItem v-for="l in labels" :key="`rule-label-${l.id}`" @select="emit('labelRule', { email: message.from.email, labelId: l.id })">{{ l.name }}</DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

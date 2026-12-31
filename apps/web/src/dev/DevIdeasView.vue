@@ -143,7 +143,7 @@ async function onSaveIdea(payload: CreateIdeaPayload): Promise<void> {
         successCriteria: payload.successCriteria,
         sourceLabel: payload.sourceLabel,
         estimateHint: payload.estimateHint,
-        ...(payload.status !== undefined ? { status: payload.status } : {}),
+        ...(payload.status !== undefined && payload.status !== editingIdea.value.status ? { status: payload.status } : {}),
       });
       toast.success(t('Замысел обновлён'));
     } else {
@@ -310,7 +310,7 @@ async function submitDecision(): Promise<void> {
       <template v-else>
         <!-- Таблица 1: Обсуждаем -->
         <section v-if="discussingItems.length" class="overflow-hidden rounded-xl border border-border bg-card" data-test="ideas-group-discussing">
-          <div class="grid grid-cols-[minmax(0,1fr)_8.5rem_4.5rem_5.5rem_7.5rem] items-center gap-3 bg-muted/50 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground max-md:grid-cols-[minmax(0,1fr)_auto]">
+          <div class="grid grid-cols-[minmax(0,1fr)_8.5rem_4.5rem_5.5rem_7.5rem] items-center gap-3 bg-muted/50 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground max-md:grid-cols-[minmax(0,1fr)_auto]">
             <span>{{ t('Обсуждаем ·') }} {{ discussingItems.length }}</span>
             <span class="max-md:hidden">{{ t('Откуда') }}</span>
             <span class="max-md:hidden">{{ t('Голоса') }}</span>
@@ -345,7 +345,7 @@ async function submitDecision(): Promise<void> {
 
         <!-- Таблица 2: Решено делать -->
         <section v-if="acceptedItems.length" class="overflow-hidden rounded-xl border border-border bg-card" data-test="ideas-group-accepted">
-          <div class="grid grid-cols-[minmax(0,1fr)_11rem_9rem_6.5rem] items-center gap-3 bg-muted/50 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground max-md:grid-cols-[minmax(0,1fr)_auto]">
+          <div class="grid grid-cols-[minmax(0,1fr)_11rem_9rem_6.5rem] items-center gap-3 bg-muted/50 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground max-md:grid-cols-[minmax(0,1fr)_auto]">
             <span>{{ t('Решено делать ·') }} {{ acceptedItems.length }}</span>
             <span class="max-md:hidden">{{ t('Ход') }}</span>
             <span class="max-md:hidden">{{ t('Релиз') }}</span>
@@ -399,7 +399,7 @@ async function submitDecision(): Promise<void> {
 
         <!-- Таблица 3: Отложено и не делаем -->
         <section v-if="closedItems.length" class="overflow-hidden rounded-xl border border-border bg-card" data-test="ideas-group-closed">
-          <div class="grid grid-cols-[minmax(0,1fr)_16rem_7rem] items-center gap-3 bg-muted/50 px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground max-md:grid-cols-[minmax(0,1fr)_auto]">
+          <div class="grid grid-cols-[minmax(0,1fr)_16rem_7rem] items-center gap-3 bg-muted/50 px-4 py-2.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground max-md:grid-cols-[minmax(0,1fr)_auto]">
             <span>{{ t('Отложено и не делаем ·') }} {{ closedItems.length }}</span>
             <span class="max-md:hidden">{{ t('Почему') }}</span>
             <span />
@@ -430,7 +430,7 @@ async function submitDecision(): Promise<void> {
       <!-- Карточка 1: Паспорт замысла -->
       <section class="overflow-hidden rounded-xl border border-border bg-card">
         <div class="flex items-center justify-between gap-2 bg-muted/50 px-4 py-2.5">
-          <h3 class="min-w-0 truncate text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <h3 class="min-w-0 truncate text-xs font-semibold uppercase tracking-wider text-muted-foreground">
             {{ selected.title }}
           </h3>
           <Button type="button" size="xs" variant="ghost" class="h-6 px-2 text-xs [&_svg:not(.v5b-glass-icon)]:size-3" @click="openEdit(selected)">
@@ -467,7 +467,7 @@ async function submitDecision(): Promise<void> {
       <!-- Карточка 2: Варианты и голосование -->
       <section class="overflow-hidden rounded-xl border border-border bg-card">
         <div class="flex items-center justify-between gap-2 bg-muted/50 px-4 py-2.5">
-          <span class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{{ t('Варианты') }}</span>
+          <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{{ t('Варианты') }}</span>
           <div class="flex items-center gap-2">
             <span class="text-xs text-muted-foreground">{{ pluralVotes(selected.votesTotal) }}</span>
             <Button
@@ -526,7 +526,8 @@ async function submitDecision(): Promise<void> {
       <!-- Карточка 3: Обсуждение и действия решения -->
       <section class="overflow-hidden rounded-xl border border-border bg-card">
         <div class="flex items-center justify-between gap-2 bg-muted/50 px-4 py-2.5">
-          <span class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('Обсуждение ·') }} {{ selected.commentsCount }}
+          <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            {{ t('Обсуждение ·') }} {{ selected.commentsCount }}
           </span>
           <Button
             v-if="selected.comments.length > 3"

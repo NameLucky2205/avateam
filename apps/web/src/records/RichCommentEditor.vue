@@ -294,6 +294,23 @@ function setText(text: string): void {
   editor.value?.commands.setContent(text ? `<p>${escapeHtml(text)}</p>` : '', { emitUpdate: true });
 }
 
+/**
+ * Дописать простой текст в конец черновика (например, вставка из Базы знаний),
+ * не сбрасывая ранее набранное форматирование, списки и узлы упоминаний (#668).
+ */
+function appendText(text: string): void {
+  const e = editor.value;
+  const trimmed = text.trim();
+  if (!e || !trimmed) return;
+  const blockHtml = `<p>${escapeHtml(trimmed)}</p>`;
+  const currentText = e.getText({ blockSeparator: '\n' }).trim();
+  if (!currentText) {
+    e.commands.setContent(blockHtml, { emitUpdate: true });
+    return;
+  }
+  e.commands.insertContentAt(e.state.doc.content.size, blockHtml);
+}
+
 /** Экранирование: подставляемый текст не должен превращаться в разметку. */
 function escapeHtml(raw: string): string {
   return raw
@@ -305,7 +322,7 @@ function focus(): void {
   editor.value?.commands.focus('end');
 }
 
-defineExpose({ read, clear, focus, setText, setHtml });
+defineExpose({ read, clear, focus, setText, setHtml, appendText });
 
 // Список людей приходит асинхронно; пересобирать редактор из-за этого не нужно —
 // подсказка читает props в момент запроса.

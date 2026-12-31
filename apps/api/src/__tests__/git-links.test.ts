@@ -1,6 +1,7 @@
 // Связи задачи с кодом на живой базе (GitLab #163, #167): ссылка строится из
 // настройки репозитория, один коммит — одна строка при любой длине хеша, старые
 // ссылки из data._commits переносятся миграцией 0242 без старого сервера.
+import type pg from 'pg';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -8,7 +9,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { bypassConnect, pool } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { attachCommit, detachCommit } from '../record-commits.js';
-import { linkCommit, recordGitLinks } from '../git/links.js';
+import { linkCommit, moveGitLinks, recordGitLinks } from '../git/links.js';
 import { ensureRepo, updateRepo } from '../git/repos.js';
 
 const MIG_DIR = join(dirname(fileURLToPath(import.meta.url)), '../../../../packages/db/migrations');
@@ -80,6 +81,210 @@ describe('git_links', () => {
       .rejects.toMatchObject({ status: 400 });
     await expect(attachCommit({ recordId, url: 'javascript:alert(1)', actorId: userId }))
       .rejects.toMatchObject({ status: 400 });
+  });
+});
+
+interface MovedLinkRow {
+  record_id: number;
+  repo_id: number;
+  kind: 'commit' | 'branch' | 'mr';
+  ref: string;
+  title: string;
+  author: string | null;
+  agent: string | null;
+  agent_user_id: number | null;
+  created_by: number | null;
+  source: string;
+  state: string | null;
+  target_branch: string | null;
+  head_sha: string | null;
+  landed_at: Date | string | null;
+  landed_event_id: number | string | null;
+  notified_at: Date | string | null;
+  missing: boolean;
+  legacy: unknown;
+  resolving: boolean;
+}
+
+async function withMoveTx<T>(
+  fn: (c: pg.PoolClient, acc: number, sourceId: number, targetId: number) => Promise<T>,
+): Promise<T> {
+  const acc = await accountId();
+  const c = await pool.connect();
+  try {
+    await c.query('BEGIN');
+    const createTask = async (suffix: string): Promise<number> => Number((await c.query<{ id: number }>(
+      `INSERT INTO records (account_id, object_type_id, title, author_id)
+       SELECT $1, ot.id, $2, $3 FROM object_types ot WHERE ot.account_id = $1 AND ot.key = 'task' RETURNING id`,
+      [acc, `${MARK} ${suffix}`, userId],
+    )).rows[0]!.id);
+    const sourceId = await createTask('move-src');
+    const targetId = await createTask('move-tgt');
+    return await fn(c, acc, sourceId, targetId);
+  } finally {
+    await c.query('ROLLBACK');
+    c.release();
+  }
+}
+
+describe('moveGitLinks (PostgreSQL #644, #645)', () => {
+  const SHA_A = '11223344556677889900aabbccddeeff00112233';
+  const SHA_B = 'ffeeddccbbaa99887766554433221100ffeeddcc';
+
+  it('сливает 7-значный и 40-значный SHA в обоих направлениях с повышением до 40 знаков и удалением дубля', SLOW, async () => {
+    await withMoveTx(async (c, acc, sourceId, targetId) => {
+      // Направление 1: в источнике 40 знаков, в цели 7 → цель повышается до 40.
+      await c.query(
+        `INSERT INTO git_links (account_id, record_id, repo_id, kind, ref, title, source, resolving)
+         VALUES ($1, $2, $4, 'commit', $5, 'Полный из источника', 'webhook', true),
+                ($1, $3, $4, 'commit', $6, 'Короткий в цели', 'manual', false)`,
+        [acc, sourceId, targetId, repoId, SHA_A, SHA_A.slice(0, 7)],
+      );
+      // Направление 2: в источнике 7 знаков, в цели 40 → цель сохраняет 40, дубль удаляется.
+      await c.query(
+        `INSERT INTO git_links (account_id, record_id, repo_id, kind, ref, title, source, resolving)
+         VALUES ($1, $2, $4, 'commit', $5, 'Короткий из источника', 'manual', true),
+                ($1, $3, $4, 'commit', $6, '', 'manual', false)`,
+        [acc, sourceId, targetId, repoId, SHA_B.slice(0, 7), SHA_B],
+      );
+
+      await moveGitLinks(c, sourceId, targetId);
+
+      const srcRows = (await c.query<MovedLinkRow>('SELECT * FROM git_links WHERE record_id = $1', [sourceId])).rows;
+      const tgtRows = (await c.query<MovedLinkRow>('SELECT * FROM git_links WHERE record_id = $1 ORDER BY ref', [targetId])).rows;
+      expect(srcRows).toHaveLength(0);
+      expect(tgtRows).toHaveLength(2);
+
+      const rowA = tgtRows.find((r) => r.ref === SHA_A);
+      const rowB = tgtRows.find((r) => r.ref === SHA_B);
+      expect(rowA).toMatchObject({
+        ref: SHA_A,
+        title: 'Короткий в цели',
+        source: 'webhook',
+        resolving: true,
+      });
+      expect(rowB).toMatchObject({
+        ref: SHA_B,
+        title: 'Короткий из источника',
+        resolving: true,
+      });
+    });
+  });
+
+  it('объединяет resolving = t.resolving OR s.resolving и сохраняет метаданные/метки времени при коллизии', SLOW, async () => {
+    await withMoveTx(async (c, acc, sourceId, targetId) => {
+      const earlierLanded = '2026-12-20T10:00:00.000Z';
+      const laterLanded = '2026-12-20T12:00:00.000Z';
+      const notifiedAt = '2026-12-20T09:00:00.000Z';
+      const tgtNotifiedAt = '2026-12-19T08:00:00.000Z';
+
+      // Коллизия 1: цель пустая (resolving=false, missing=true, более поздний landed_at),
+      // источник заполнен (resolving=true, webhook, метаданные, более ранний landed_at/event_id).
+      await c.query(
+        `INSERT INTO git_links (
+           account_id, record_id, repo_id, kind, ref, title, author, agent, agent_user_id, created_by,
+           source, landed_at, landed_event_id, notified_at, missing, legacy, resolving
+         ) VALUES
+           ($1, $2, $4, 'commit', $5, 'Fixes merge', 'dev-src', 'Claude', $6, $6,
+            'webhook', $7::timestamptz, 500, $8::timestamptz, false, '{"origin":"src"}'::jsonb, true),
+           ($1, $3, $4, 'commit', $5, '', NULL, NULL, NULL, NULL,
+            'manual', $9::timestamptz, 600, NULL, true, NULL, false)`,
+        [acc, sourceId, targetId, repoId, SHA_A, userId, earlierLanded, notifiedAt, laterLanded],
+      );
+
+      // Коллизия 2: у цели уже resolving=true и заполненные title/author/notified_at — не затираются.
+      await c.query(
+        `INSERT INTO git_links (
+           account_id, record_id, repo_id, kind, ref, title, author, source, landed_at, landed_event_id, notified_at, resolving
+         ) VALUES
+           ($1, $2, $4, 'commit', $5, 'Чужой заголовок', 'other-dev', 'manual', NULL, NULL, $7::timestamptz, false),
+           ($1, $3, $4, 'commit', $5, 'Заголовок цели', 'tgt-dev', 'agent', $6::timestamptz, 400, $8::timestamptz, true)`,
+        [acc, sourceId, targetId, repoId, SHA_B, earlierLanded, notifiedAt, tgtNotifiedAt],
+      );
+
+      await moveGitLinks(c, sourceId, targetId);
+
+      const srcRows = (await c.query<MovedLinkRow>('SELECT * FROM git_links WHERE record_id = $1', [sourceId])).rows;
+      const tgtRows = (await c.query<MovedLinkRow>('SELECT * FROM git_links WHERE record_id = $1 ORDER BY ref', [targetId])).rows;
+      expect(srcRows).toHaveLength(0);
+      expect(tgtRows).toHaveLength(2);
+
+      const rowA = tgtRows.find((r) => r.ref === SHA_A)!;
+      expect(rowA).toMatchObject({
+        resolving: true,
+        source: 'webhook',
+        title: 'Fixes merge',
+        author: 'dev-src',
+        agent: 'Claude',
+        missing: false,
+        legacy: { origin: 'src' },
+      });
+      expect(Number(rowA.agent_user_id)).toBe(userId);
+      expect(Number(rowA.created_by)).toBe(userId);
+      expect(Number(rowA.landed_event_id)).toBe(500);
+      expect(new Date(rowA.landed_at!).toISOString()).toBe(earlierLanded);
+      expect(new Date(rowA.notified_at!).toISOString()).toBe(notifiedAt);
+
+      const rowB = tgtRows.find((r) => r.ref === SHA_B)!;
+      expect(rowB).toMatchObject({
+        resolving: true,
+        source: 'agent',
+        title: 'Заголовок цели',
+        author: 'tgt-dev',
+      });
+      expect(Number(rowB.landed_event_id)).toBe(400);
+      expect(new Date(rowB.landed_at!).toISOString()).toBe(earlierLanded);
+      expect(new Date(rowB.notified_at!).toISOString()).toBe(tgtNotifiedAt);
+    });
+  });
+
+  it('сопоставляет MR строго по точному номеру (!1 и !12 не коллидируют) и не смешивает разные репозитории', SLOW, async () => {
+    await withMoveTx(async (c, acc, sourceId, targetId) => {
+      const otherRepoId = Number((await c.query<{ id: number }>(
+        `INSERT INTO git_repos (account_id, provider, base_url, project_path, title, origin)
+         VALUES ($1, 'gitlab', 'https://git.test.local', $2, 'other', 'manual') RETURNING id`,
+        [acc, `${MARK}/other-repo`],
+      )).rows[0]!.id);
+
+      await c.query(
+        `INSERT INTO git_links (
+           account_id, record_id, repo_id, kind, ref, title, source, state, target_branch, head_sha, resolving
+         ) VALUES
+           ($1, $2, $4, 'mr', '12', 'MR !12', 'webhook', 'opened', 'main', NULL, true),
+           ($1, $2, $4, 'mr', '1', 'MR !1 src', 'webhook', 'merged', 'main', $6, true),
+           ($1, $3, $4, 'mr', '1', 'MR !1 tgt', 'webhook', 'opened', NULL, NULL, false),
+           ($1, $2, $5, 'commit', $7, 'Другой репо', 'manual', NULL, NULL, NULL, true),
+           ($1, $3, $4, 'commit', $6, 'Основной репо', 'manual', NULL, NULL, NULL, false)`,
+        [acc, sourceId, targetId, repoId, otherRepoId, SHA_A, SHA_A.slice(0, 7)],
+      );
+
+      await moveGitLinks(c, sourceId, targetId);
+
+      const srcRows = (await c.query<MovedLinkRow>('SELECT * FROM git_links WHERE record_id = $1', [sourceId])).rows;
+      const tgtRows = (await c.query<MovedLinkRow>('SELECT * FROM git_links WHERE record_id = $1', [targetId])).rows;
+      expect(srcRows).toHaveLength(0);
+      expect(tgtRows).toHaveLength(4);
+
+      const mr1 = tgtRows.find((r) => r.kind === 'mr' && r.ref === '1');
+      const mr12 = tgtRows.find((r) => r.kind === 'mr' && r.ref === '12');
+      expect(mr1).toMatchObject({
+        title: 'MR !1 tgt',
+        state: 'merged',
+        target_branch: 'main',
+        head_sha: SHA_A,
+        resolving: true,
+      });
+      expect(mr12).toMatchObject({
+        title: 'MR !12',
+        state: 'opened',
+        resolving: true,
+      });
+
+      const mainCommit = tgtRows.find((r) => r.kind === 'commit' && Number(r.repo_id) === repoId);
+      const otherCommit = tgtRows.find((r) => r.kind === 'commit' && Number(r.repo_id) === otherRepoId);
+      expect(mainCommit).toMatchObject({ ref: SHA_A, resolving: false });
+      expect(otherCommit).toMatchObject({ ref: SHA_A.slice(0, 7), resolving: true });
+    });
   });
 });
 

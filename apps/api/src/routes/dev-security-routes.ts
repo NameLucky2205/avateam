@@ -3,6 +3,7 @@
 //   • GET  /api/dev/security/vulnerabilities/summary — сводка открытых опасных уязвимостей для релиза/проекта.
 import type { Request } from 'express';
 import { z } from 'zod';
+import { runWithActingRole } from '../auth/acting-role.js';
 import { viewerOf } from '../auth/middleware.js';
 import { pool, runWithAccount } from '../db.js';
 import {
@@ -12,6 +13,7 @@ import {
   type VulnIngestPayload,
 } from '../dev/security-vulns.js';
 import { authenticateApiKey, KEY_EXPIRED_MESSAGE } from '../mcp/auth.js';
+import { keyAllowsTool } from '../mcp/key-policy.js';
 import { runWithPermissionRole } from '../permission-context.js';
 import { inPrimaryAccount } from '../primary-account.js';
 import type { Viewer } from '../records.js';
@@ -115,11 +117,10 @@ async function primaryOwnerActor(): Promise<Viewer> {
 // Монтируется до requireAuth (после attachSession), чтобы принимать как сессию owner/admin,
 // так и MCP API-ключ или CI-токен DEV_SECURITY_INGEST_TOKEN.
 devSecurityIngestRouter.post('/dev/security/vulnerabilities/ingest', ingestLimiter, wrap(async (req, res) => {
-  const query = ingestQuerySchema.parse(req.query);
-  const body = ingestBodySchema.parse(req.body ?? {}) as VulnIngestPayload;
-
   // 1. Пользовательская сессия (owner/admin).
   if (req.auth) {
+    const query = ingestQuerySchema.parse(req.query);
+    const body = ingestBodySchema.parse(req.body ?? {}) as VulnIngestPayload;
     const auth = req.auth;
     const viewer = viewerOf(req);
     const result = await runWithAccount(auth.accountId, () =>
@@ -136,6 +137,8 @@ devSecurityIngestRouter.post('/dev/security/vulnerabilities/ingest', ingestLimit
 
   // 2. Выделенный CI-токен (DEV_SECURITY_INGEST_TOKEN).
   if (matchesCiIngestToken(req)) {
+    const query = ingestQuerySchema.parse(req.query);
+    const body = ingestBodySchema.parse(req.body ?? {}) as VulnIngestPayload;
     const result = await inPrimaryAccount(async () => {
       const actor = await primaryOwnerActor();
       return ingestSecurityVulnerabilities(body, actor, { authKind: 'ci_token', projectId: query.projectId });
@@ -156,9 +159,24 @@ devSecurityIngestRouter.post('/dev/security/vulnerabilities/ingest', ingestLimit
   }
 
   const keyAuth = apiKeyCheck.auth;
+  if (!keyAllowsTool(keyAuth.allowedTools, 'create_record')) {
+    res.status(403).json({ error: t('MCP-ключ не разрешает создание записей') });
+    return;
+  }
+  const query = ingestQuerySchema.parse(req.query);
+  const body = ingestBodySchema.parse(req.body ?? {}) as VulnIngestPayload;
   const result = await runWithAccount(keyAuth.accountId, () =>
     runWithPermissionRole(keyAuth.viewer.userId, () =>
-      ingestSecurityVulnerabilities(body, keyAuth.viewer, { authKind: 'mcp', projectId: query.projectId }),
+      runWithActingRole(keyAuth.viewer, async () => {
+        if (!sectionAllowed(await sectionsOfUser(keyAuth.viewer.userId), 'dev')) {
+          throw Object.assign(new Error(t('Раздел закрыт администратором')), { status: 403 });
+        }
+        return ingestSecurityVulnerabilities(body, keyAuth.viewer, {
+          authKind: 'mcp',
+          projectId: query.projectId,
+          allowedTools: keyAuth.allowedTools,
+        });
+      }),
     ),
   );
   res.status(result.created > 0 ? 201 : 200).json(result);

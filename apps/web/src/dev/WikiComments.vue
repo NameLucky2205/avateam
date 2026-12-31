@@ -7,6 +7,7 @@ import { computed, ref, watch } from 'vue';
 import { api, type WikiComment } from '../api';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/sonner';
+import { confirmAction } from '@/lib/action-help';
 import { ChevronDown, ChevronRight, MessageSquare } from '@/components/icons';
 import { t, intlLocale } from '@/i18n';
 
@@ -103,7 +104,15 @@ async function saveEdit(): Promise<void> {
 }
 
 async function remove(id: number): Promise<void> {
+  if (deletingId.value != null) return;
+  const ok = await confirmAction(t('Удалить комментарий?'), {
+    effect: t('Комментарий исчезнет из обсуждения страницы.'),
+    scope: t('Только выбранный комментарий.'),
+    undo: t('Восстановления нет.'),
+  }, { confirmLabel: t('Удалить'), destructive: true });
+  if (!ok) return;
   const pageId = props.pageId;
+  deletingId.value = id;
   try {
     await api.boards.deleteWikiComment(id);
     if (pageId === props.pageId) comments.value = comments.value.filter((c) => c.id !== id);
@@ -167,33 +176,16 @@ function label(action: string, c: WikiComment): string {
                   :aria-label="label(t('Изменить'), c)"
                   @click="startEdit(c)"
                 >{{ t('Изменить') }}</Button>
-                <template v-if="c.canDelete">
-                  <Button
-                    v-if="deletingId !== c.id"
-                    type="button"
-                    variant="link"
-                    size="xs"
-                    class="h-auto border-0 p-0 text-xs font-normal text-muted-foreground underline-offset-2 hover:text-destructive"
-                    :aria-label="label(t('Удалить'), c)"
-                    @click="deletingId = c.id"
-                  >{{ t('Удалить') }}</Button>
-                  <span v-else class="inline-flex gap-2">
-                    <Button
-                      type="button"
-                      variant="link"
-                      size="xs"
-                      class="h-auto border-0 p-0 text-xs font-normal text-destructive underline"
-                      @click="remove(c.id)"
-                    >{{ t('Да, удалить') }}</Button>
-                    <Button
-                      type="button"
-                      variant="link"
-                      size="xs"
-                      class="h-auto border-0 p-0 text-xs font-normal text-muted-foreground underline"
-                      @click="deletingId = null"
-                    >{{ t('Отмена') }}</Button>
-                  </span>
-                </template>
+                <Button
+                  v-if="c.canDelete"
+                  type="button"
+                  variant="link"
+                  size="xs"
+                  class="h-auto border-0 p-0 text-xs font-normal text-muted-foreground underline-offset-2 hover:text-destructive"
+                  :aria-label="label(t('Удалить'), c)"
+                  :disabled="deletingId === c.id"
+                  @click="remove(c.id)"
+                >{{ t('Удалить') }}</Button>
               </template>
             </div>
             <div v-if="editingId === c.id" class="mt-1 space-y-1">

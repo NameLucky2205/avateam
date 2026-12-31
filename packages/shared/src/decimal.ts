@@ -17,7 +17,7 @@
  * прошло проверку, то и посчитается в сумме.
  */
 
-import { getLocale, i18n, t } from './i18n/core.js';
+import { getLocale, i18n, t, type Locale } from './i18n/core.js';
 
 /** Целая часть — не длиннее 15 цифр: предел numericTextSql (amount-sql.ts). */
 export const DECIMAL_MAX_INT_DIGITS = 15;
@@ -40,19 +40,63 @@ export type DecimalParse =
 // \s в JS уже включает неразрывный (U+00A0), узкий неразрывный (U+202F) и
 // тонкий (U+2009) пробелы — ими разряды делит toLocaleString('ru-RU').
 const SPACES = /\s/g;
-const DECIMAL = /^-?(\d+)(?:[.,](\d+))?$/;
+const DIGIT_SPACE = /\d\s+\d/;
 // Типографский минус и тире перед числом — тот же минус (копируют из Word).
 const MINUS_LIKE = /^[−–—]/;
+const DIGITS_ONLY = /^(\d+)$/;
+const DOT_DECIMAL = /^(\d+)\.(\d+)$/;
+const COMMA_DECIMAL = /^(\d+),(\d+)$/;
+// Английская группировка тысяч (GitLab #755): formatDecimalPlain в локали en
+// пишет «1,234» и «1,234,567.89». Ведущий ноль («0,234») и оборванные группы
+// («5,25», «5,00») отклоняем, чтобы не искажать порядок числа молча.
+const EN_GROUPED_INT = /^([1-9]\d{0,2}(?:,\d{3})+)$/;
+const EN_GROUPED_DECIMAL = /^([1-9]\d{0,2}(?:,\d{3})+)\.(\d+)$/;
 
-function parseDecimalText(text: string): DecimalParse | null {
-  const s = text.replace(SPACES, '').replace(MINUS_LIKE, '-');
+function parseDecimalText(text: string, locale: Locale = getLocale()): DecimalParse | null {
+  const trimmed = text.trim().replace(MINUS_LIKE, '-');
+  if (trimmed === '') return null;
+  const hasDigitSpace = DIGIT_SPACE.test(trimmed);
+  const s = trimmed.replace(SPACES, '');
   if (s === '') return null;
-  const m = DECIMAL.exec(s);
-  if (!m) return { ok: false, error: 'format' };
-  const fractionDigits = m[2]?.length ?? 0;
-  if (m[1]!.length > DECIMAL_MAX_INT_DIGITS) return { ok: false, error: 'too_long' };
+  const sign = s.startsWith('-') ? '-' : '';
+  const body = sign ? s.slice(1) : s;
+
+  let intPart: string | null = null;
+  let fracPart = '';
+
+  if (DIGITS_ONLY.test(body)) {
+    intPart = body;
+  } else {
+    const dotMatch = DOT_DECIMAL.exec(body);
+    if (dotMatch) {
+      intPart = dotMatch[1]!;
+      fracPart = dotMatch[2]!;
+    } else if (locale === 'en' && !hasDigitSpace) {
+      const groupedDec = EN_GROUPED_DECIMAL.exec(body);
+      if (groupedDec) {
+        intPart = groupedDec[1]!.replace(/,/g, '');
+        fracPart = groupedDec[2]!;
+      } else {
+        const groupedInt = EN_GROUPED_INT.exec(body);
+        if (groupedInt) {
+          intPart = groupedInt[1]!.replace(/,/g, '');
+        }
+      }
+    } else {
+      const commaMatch = COMMA_DECIMAL.exec(body);
+      if (commaMatch) {
+        intPart = commaMatch[1]!;
+        fracPart = commaMatch[2]!;
+      }
+    }
+  }
+
+  if (intPart === null) return { ok: false, error: 'format' };
+  const fractionDigits = fracPart.length;
+  if (intPart.length > DECIMAL_MAX_INT_DIGITS) return { ok: false, error: 'too_long' };
   if (fractionDigits > DECIMAL_MAX_FRACTION_DIGITS) return { ok: false, error: 'fraction' };
-  return { ok: true, value: Number(s.replace(',', '.')), fractionDigits };
+  const value = Number(`${sign}${intPart}${fracPart ? `.${fracPart}` : ''}`);
+  return { ok: true, value: value === 0 ? 0 : value, fractionDigits };
 }
 
 /**
@@ -60,7 +104,7 @@ function parseDecimalText(text: string): DecimalParse | null {
  * проверяется так же, как его запись строкой: 1e21 или 0.1+0.2 с семнадцатью
  * знаками после точки базе не по зубам, как и та же строка.
  */
-export function parseDecimal(raw: unknown): DecimalParse | null {
+export function parseDecimal(raw: unknown, locale: Locale = getLocale()): DecimalParse | null {
   if (raw === null || raw === undefined) return null;
   if (typeof raw === 'number') {
     if (!Number.isFinite(raw)) return { ok: false, error: 'format' };
@@ -68,15 +112,15 @@ export function parseDecimal(raw: unknown): DecimalParse | null {
     const text = String(raw);
     // Крошечные дроби JS пишет экспонентой («1e-7») — это больше 6 знаков.
     if (/e/i.test(text)) return { ok: false, error: 'fraction' };
-    return parseDecimalText(text);
+    return parseDecimalText(text, locale);
   }
   if (typeof raw !== 'string') return { ok: false, error: 'format' };
-  return parseDecimalText(raw);
+  return parseDecimalText(raw, locale);
 }
 
 /** Число из значения поля или null, если это не число по общему правилу. Для сумм и показа. */
-export function decimalOrNull(raw: unknown): number | null {
-  const parsed = parseDecimal(raw);
+export function decimalOrNull(raw: unknown, locale: Locale = getLocale()): number | null {
+  const parsed = parseDecimal(raw, locale);
   return parsed?.ok ? parsed.value : null;
 }
 
@@ -121,11 +165,11 @@ export function numberFieldBounds(type: string, options: unknown): NumberFieldBo
 }
 
 /** «1000000000000» → «1 000 000 000 000» (ru) / «1,000,000,000,000» (en); не зависит от ICU. */
-export function formatDecimalPlain(n: number): string {
+export function formatDecimalPlain(n: number, locale: Locale = getLocale()): string {
   const [int, frac] = String(n).split('.');
   const sign = int!.startsWith('-') ? '-' : '';
   const digits = sign ? int!.slice(1) : int!;
-  const isEn = getLocale() === 'en';
+  const isEn = locale === 'en';
   const sep = isEn ? ',' : '\u00a0';
   const dec = isEn ? '.' : ',';
   const grouped = digits.replace(/\B(?=(\d{3})+(?!\d))/g, sep);
@@ -138,45 +182,45 @@ export const DECIMAL_HINT = i18n('цифры, пробелы между разр
  * Ошибка значения числового поля — один текст для формы и сервера. null —
  * значение годится или пусто (обязательность — отдельная проверка).
  */
-export function numberFieldError(field: NumberFieldLike, value: unknown): string | null {
+export function numberFieldError(field: NumberFieldLike, value: unknown, locale: Locale = getLocale()): string | null {
   if (field.type !== 'number' && field.type !== 'money') return null;
   if (value === '' || (typeof value === 'string' && value.trim() === '')) return null;
   const label = field.name || field.key;
   const bounds = numberFieldBounds(field.type, field.options);
-  const parsed = parseDecimal(value);
+  const parsed = parseDecimal(value, locale);
   if (parsed === null) return null;
   if (!parsed.ok) {
     if (parsed.error === 'too_long') {
       const negative = String(value).trim().replace(MINUS_LIKE, '-').startsWith('-');
       if (negative && bounds.min !== null) {
-        return t('Поле «{label}» не может быть меньше {min}', { label, min: formatDecimalPlain(bounds.min) });
+        return t('Поле «{label}» не может быть меньше {min}', { label, min: formatDecimalPlain(bounds.min, locale) }, locale);
       }
       return bounds.max !== null
-        ? t('Поле «{label}» не может быть больше {max}', { label, max: formatDecimalPlain(bounds.max) })
+        ? t('Поле «{label}» не может быть больше {max}', { label, max: formatDecimalPlain(bounds.max, locale) }, locale)
         : t('Поле «{label}»: слишком большое число — не больше {digits} цифр до запятой', {
             label,
             digits: DECIMAL_MAX_INT_DIGITS,
-          });
+          }, locale);
     }
     if (parsed.error === 'fraction') {
       return bounds.decimals === 0
-        ? t('Поле «{label}» должно быть целым числом', { label })
-        : t('Поле «{label}»: не больше {decimals} знаков после запятой', { label, decimals: bounds.decimals });
+        ? t('Поле «{label}» должно быть целым числом', { label }, locale)
+        : t('Поле «{label}»: не больше {decimals} знаков после запятой', { label, decimals: bounds.decimals }, locale);
     }
-    return t('Поле «{label}» должно быть числом: {hint}', { label, hint: t(DECIMAL_HINT) });
+    return t('Поле «{label}» должно быть числом: {hint}', { label, hint: t(DECIMAL_HINT, undefined, locale) }, locale);
   }
   const n = parsed.value;
-  if (bounds.integer && !Number.isInteger(n)) return t('Поле «{label}» должно быть целым числом', { label });
+  if (bounds.integer && !Number.isInteger(n)) return t('Поле «{label}» должно быть целым числом', { label }, locale);
   if (parsed.fractionDigits > bounds.decimals) {
     return bounds.decimals === 0
-      ? t('Поле «{label}» должно быть целым числом', { label })
-      : t('Поле «{label}»: не больше {decimals} знаков после запятой', { label, decimals: bounds.decimals });
+      ? t('Поле «{label}» должно быть целым числом', { label }, locale)
+      : t('Поле «{label}»: не больше {decimals} знаков после запятой', { label, decimals: bounds.decimals }, locale);
   }
   if (bounds.min !== null && n < bounds.min) {
-    return t('Поле «{label}» не может быть меньше {min}', { label, min: formatDecimalPlain(bounds.min) });
+    return t('Поле «{label}» не может быть меньше {min}', { label, min: formatDecimalPlain(bounds.min, locale) }, locale);
   }
   if (bounds.max !== null && n > bounds.max) {
-    return t('Поле «{label}» не может быть больше {max}', { label, max: formatDecimalPlain(bounds.max) });
+    return t('Поле «{label}» не может быть больше {max}', { label, max: formatDecimalPlain(bounds.max, locale) }, locale);
   }
   return null;
 }

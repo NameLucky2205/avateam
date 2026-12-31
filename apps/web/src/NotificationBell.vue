@@ -14,14 +14,23 @@ import {
 } from '@/components/icons';
 import { intlLocale, t } from '@/i18n';
 
+export type NotificationScreen = 'bugs' | 'bug-mine' | 'requests' | 'mail' | 'my-mcp';
+
+const props = withDefaults(defineProps<{
+  /** Доступен ли пользователю раздел «Хроника» (иначе скрываем кнопку «Вся хроника»). */
+  canChronicle?: boolean;
+}>(), {
+  canChronicle: true,
+});
+
 const emit = defineEmits<{
   (e: 'open', recordId: number): void;
   /**
-   * Уведомление без записи (багрепорт, заявка на регистрацию) — ведём туда, где
-   * его смотрят. Прежде клик по такому уведомлению не делал ничего: панель
-   * оставалась открытой, и человек щёлкал по строке ещё раз.
+   * Уведомление без записи (багрепорт, заявка на регистрацию, ошибка почты, ключ MCP) —
+   * ведём туда, где его смотрят. Прежде клик по такому уведомлению не делал ничего:
+   * панель оставалась открытой, и человек щёлкал по строке ещё раз.
    */
-  (e: 'open-screen', screen: 'bugs' | 'requests'): void;
+  (e: 'open-screen', screen: NotificationScreen): void;
   (e: 'open-all'): void;
 }>();
 
@@ -51,10 +60,10 @@ const unread = ref(0);
 const open = ref(false);
 // Вкладка поповера: список уведомлений или сводка+настройки.
 type Tab = 'list' | 'settings';
-const TAB_OPTIONS: readonly SegmentedOption<Tab>[] = [
+const TAB_OPTIONS = computed<readonly SegmentedOption<Tab>[]>(() => [
   { value: 'list', label: t('Уведомления') },
   { value: 'settings', label: t('Настройки') },
-];
+]);
 const tab = ref<Tab>('list');
 let pollTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -74,9 +83,19 @@ const GLASS_BY_TYPE: Readonly<Record<string, GlassIconName>> = {
   ticket_new: 'inbox',
   client_message: 'comment',
   sla: 'history',
+  sla_breached: 'flame',
+  sla_escalation: 'flame',
+  sla_warning: 'alarm',
   api_key: 'key',
   contract_renewal: 'docs',
   deal_stagnation: 'sales',
+  product_release: 'sparkles',
+  dev_fix_released: 'circle-check',
+  kb_ack_requested: 'docs',
+  kb_article_outdated: 'docs',
+  kb_review_due: 'docs',
+  kb_article_requested: 'docs',
+  workflow: 'settings',
   task_returned: 'rotate-ccw',
   blocker_resolved: 'lock-open',
   decision_needed: 'circle-check',
@@ -94,11 +113,11 @@ interface NotificationGroup {
   label: string;
   items: Notification[];
 }
-const GROUP_LABEL: Record<GroupKey, string> = {
+const GROUP_LABEL = computed<Record<GroupKey, string>>(() => ({
   today: t('Сегодня'),
   yesterday: t('Вчера'),
   earlier: t('Ранее'),
-};
+}));
 const DAY_MS = 86_400_000;
 
 /** Начало текущих суток в локальном времени (мс). */
@@ -125,7 +144,7 @@ const groups = computed<NotificationGroup[]>(() => {
   const order: GroupKey[] = ['today', 'yesterday', 'earlier'];
   return order
     .filter((k) => buckets[k].length > 0)
-    .map((k) => ({ key: k, label: GROUP_LABEL[k], items: buckets[k] }));
+    .map((k) => ({ key: k, label: GROUP_LABEL.value[k], items: buckets[k] }));
 });
 
 // Относительное время с учётом активной локали («5 мин назад» / «5 minutes ago»), иначе дата/время.
@@ -231,11 +250,14 @@ async function markRead(ids: number[]): Promise<void> {
 }
 
 /** Экран, на котором смотрят уведомление без записи. */
-function screenFor(type: string): 'bugs' | 'requests' | null {
-  // bug_comment — тоже про репорт: без него щелчок по уведомлению о
-  // комментарии к репорту ничего не открывал (жучок №174).
-  if (type === 'bug_report' || type === 'bug_fixed' || type === 'bug_comment') return 'bugs';
+function screenFor(type: string): NotificationScreen | null {
+  if (type === 'bug_report') return 'bugs';
+  // bug_fixed и bug_comment приходят и обычным сотрудникам: для них
+  // App откроет окно «Мои репорты», а для админов — вкладку багов в админке.
+  if (type === 'bug_fixed' || type === 'bug_comment') return 'bug-mine';
   if (type === 'signup_request') return 'requests';
+  if (type === 'mail_sync_failed') return 'mail';
+  if (type === 'api_key') return 'my-mcp';
   return null;
 }
 
@@ -322,6 +344,10 @@ onUnmounted(() => {
   stopPolling();
   document.removeEventListener('visibilitychange', onVisibility);
 });
+
+defineExpose({
+  close: () => { open.value = false; },
+});
 </script>
 
 <template>
@@ -331,14 +357,14 @@ onUnmounted(() => {
         type="button"
         variant="ghost"
         size="icon-sm"
-        class="relative size-8 shrink-0 xl:size-9 motion-safe:hover:scale-[1.04] motion-safe:active:scale-[0.97]"
+        class="relative shrink-0 motion-safe:hover:scale-[1.04] motion-safe:active:scale-[0.97]"
         :title="unread > 0 ? t('Уведомлений: {v0}', { v0: unread }) : t('Уведомления')"
         :aria-label="t('Уведомления')"
       >
-        <GlassIcon name="bell" :size="24" />
+        <GlassIcon name="bell" :size="22" />
         <span
           v-if="unread > 0"
-          class="absolute -right-1 -top-1 grid h-5 min-w-5 place-items-center rounded-full bg-destructive px-1 text-xs font-semibold leading-none text-destructive-foreground ring-2 ring-surface-card"
+          class="pointer-events-none absolute -right-1 -top-1 inline-flex h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1 text-xs font-semibold leading-none tabular-nums text-destructive-foreground ring-2 ring-sidebar"
         >{{ badgeLabel }}</span>
         <!-- визуально скрытый live-регион: озвучивает изменение числа непрочитанных -->
         <span class="sr-only" aria-live="polite">
@@ -347,9 +373,12 @@ onUnmounted(() => {
       </Button>
     </PopoverTrigger>
 
-    <PopoverContent align="end" class="w-80 overflow-hidden p-0">
+    <PopoverContent
+      align="end"
+      :class="tab === 'settings' ? 'w-[min(28rem,calc(100vw-1rem))] overflow-hidden p-0' : 'w-[min(25rem,calc(100vw-1rem))] overflow-hidden p-0'"
+    >
       <div aria-hidden="true" class="notif-brand-edge h-[2px] w-full" />
-      <div class="flex items-center justify-between gap-2 border-b px-3 py-2">
+      <div class="flex flex-wrap items-center justify-between gap-2 border-b px-3 py-2">
         <SegmentedControl
           v-model="tab"
           :options="TAB_OPTIONS"
@@ -377,7 +406,7 @@ onUnmounted(() => {
       <div v-show="tab === 'list'" class="max-h-96 overflow-y-auto">
         <template v-for="g in groups" :key="g.key">
           <div
-            class="border-b bg-muted/40 px-3 py-1.5 text-[11px] font-medium text-muted-foreground"
+            class="border-b bg-muted/40 px-3 py-1.5 text-xs font-medium text-muted-foreground"
           >{{ g.label }}</div>
           <Button
             v-for="n in g.items" :key="n.id"
@@ -392,7 +421,7 @@ onUnmounted(() => {
             <span class="min-w-0 flex-1">
               <span class="block text-sm leading-snug text-foreground">{{ n.text }}</span>
               <span v-if="n.recordTitle" class="mt-0.5 block truncate text-xs text-muted-foreground">{{ n.recordTitle }}</span>
-              <span class="mt-0.5 block text-[11px] text-muted-foreground/80">{{ relativeTime(n.createdAt) }}</span>
+              <span class="mt-0.5 block text-xs text-muted-foreground/80">{{ relativeTime(n.createdAt) }}</span>
             </span>
             <span v-if="!n.read" class="mt-1.5 size-2 shrink-0 rounded-full bg-primary" aria-hidden="true"></span>
           </Button>
@@ -412,7 +441,7 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <div v-if="tab === 'list'" class="sticky bottom-0 border-t bg-popover">
+      <div v-if="tab === 'list' && props.canChronicle" class="sticky bottom-0 border-t bg-popover">
         <Button
           type="button"
           variant="ghost"
@@ -429,12 +458,8 @@ onUnmounted(() => {
 
 <style>
 .notif-brand-edge {
-  background: linear-gradient(90deg, #5865f2 0%, #0095c7 48%, #0ea366 100%);
-  opacity: 0.78;
-}
-html.dark .notif-brand-edge {
-  background: linear-gradient(90deg, #8f98ff 0%, #6be4ff 48%, #6dffb0 100%);
-  opacity: 0.85;
+  background: var(--v5b-gradient);
+  opacity: var(--v5b-edge-opacity);
 }
 html.hc .notif-brand-edge {
   background: var(--foreground);

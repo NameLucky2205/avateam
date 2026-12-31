@@ -1,4 +1,6 @@
 import { pool, tx, type Db } from '../db.js';
+import { emit } from '../events.js';
+import { logTrashAction } from '../records-trash-log.js';
 import { nextOutcomeHash, type MeetingDetailsInput } from './meeting-details.js';
 import { CalendarEventCache } from './event-cache.js';
 import { readScopeOf } from '../dev/project-access.js';
@@ -204,6 +206,75 @@ export async function createAccountWithConfig(
   return toAccount(row);
 }
 
+/**
+ * Создать или переподключить внешний календарь с произвольным config (OAuth-callback).
+ * При наличии реального matchEmail в транзакции обновляет существующее подключение того же
+ * пользователя и провайдера (токены, active=true, last_error=NULL, sync_revision+1),
+ * сохраняя его название и цвет и сбрасывая устаревшие снимки.
+ */
+export async function upsertAccountWithConfig(
+  viewer: Viewer,
+  params: {
+    provider: CalendarProviderKind;
+    name: string;
+    color?: string;
+    config: Record<string, unknown>;
+    matchEmail?: string | null;
+  }
+): Promise<CalendarAccount> {
+  const acc = await accountId();
+  const encrypted = JSON.stringify(encryptConfigSecrets(params.config));
+  const normalizedEmail = typeof params.matchEmail === 'string' ? params.matchEmail.trim() : '';
+  const matchEmail = normalizedEmail.includes('@') ? normalizedEmail : null;
+  const row = await tx(async (db) => {
+    if (matchEmail) {
+      const existing = (await db.query(
+        `SELECT id FROM calendar_accounts
+          WHERE account_id = $1 AND user_id = $2 AND provider = $3
+            AND lower(btrim(config->>'email')) = lower($4)
+          ORDER BY active DESC, id ASC
+          LIMIT 1 FOR UPDATE`,
+        [acc, viewer.userId, params.provider, matchEmail],
+      )).rows[0] as { id: number } | undefined;
+      if (existing) {
+        const updated = (await db.query(
+          `UPDATE calendar_accounts
+              SET config = (config || $4::jsonb) || CASE
+                    WHEN NULLIF(btrim(config->>'calendar_id'), '') IS NOT NULL
+                      THEN jsonb_build_object('calendar_id', COALESCE(config->'calendar_id', ($4::jsonb)->'calendar_id'))
+                    ELSE '{}'::jsonb
+                  END,
+                  active = true,
+                  last_error = NULL,
+                  sync_revision = sync_revision + 1
+            WHERE account_id = $1 AND user_id = $2 AND id = $3
+            RETURNING id, provider, name, color, active,
+                      last_sync_at AS "lastSyncAt", last_error AS "lastError", sync_revision`,
+          [acc, viewer.userId, existing.id, encrypted],
+        )).rows[0] as (AccountRow & { sync_revision: number }) | undefined;
+        if (updated) {
+          await db.query(
+            `DELETE FROM calendar_external_snapshots
+              WHERE account_id = $1 AND user_id = $2 AND calendar_account_id = $3 AND source_revision <> $4`,
+            [acc, viewer.userId, existing.id, updated.sync_revision],
+          );
+          return updated;
+        }
+      }
+    }
+    return (await db.query(
+      `INSERT INTO calendar_accounts (account_id, user_id, provider, name, color, config)
+       VALUES ($1, $2, $3, $4, $5, $6::jsonb)
+       RETURNING id, provider, name, color, active,
+                 last_sync_at AS "lastSyncAt", last_error AS "lastError"`,
+      [acc, viewer.userId, params.provider, params.name,
+       params.color && params.color.trim().length > 0 ? params.color.trim() : DEFAULT_ACCOUNT_COLOR,
+       encrypted],
+    )).rows[0] as AccountRow;
+  });
+  return toAccount(row);
+}
+
 /** Обновить подключение (имя/цвет/активность). Скоуп — владелец. */
 export async function updateAccount(
   viewer: Viewer, id: number, patch: CalendarAccountPatch
@@ -405,10 +476,30 @@ export async function deleteMeeting(viewer: Viewer, id: number): Promise<{ ok: t
   await assertMayDeleteMeeting(id, viewer);
   const acc = await accountId();
   await tx(async db => {
-    const result = await db.query(`DELETE FROM calendar_events WHERE account_id=$1 AND owner_user_id=$2 AND id=$3 AND calendar_account_id IS NULL RETURNING crm_record_id`, [acc,viewer.userId,id]);
+    const result = await db.query(
+      `DELETE FROM calendar_events WHERE account_id=$1 AND owner_user_id=$2 AND id=$3 AND calendar_account_id IS NULL RETURNING crm_record_id`,
+      [acc, viewer.userId, id],
+    );
     if (!result.rowCount) throw Object.assign(new Error('Встреча не найдена'), { status: 404 });
     const crmId = result.rows[0]?.crm_record_id;
-    if (crmId != null) await db.query('UPDATE records SET deleted_at=now(),updated_at=now() WHERE id=$1 AND account_id=$2', [crmId, acc]);
+    if (crmId != null) {
+      const recordId = Number(crmId);
+      const updated = await db.query(
+        'UPDATE records SET deleted_at=now(),updated_at=now() WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL',
+        [recordId, acc],
+      );
+      if (updated.rowCount) {
+        await logTrashAction(db, recordId, viewer.userId, 'deleted');
+        await emit(db, {
+          accountId: acc,
+          aggregateType: 'record',
+          aggregateId: recordId,
+          type: 'record.deleted',
+          payload: { recordId },
+          actorId: viewer.userId,
+        });
+      }
+    }
   });
   return { ok: true };
 }
@@ -425,12 +516,9 @@ export interface MeetingHit {
 const MEETING_SEARCH_LIMIT = 10;
 
 /**
- * Встречи владельца по названию и месту — для «Поиска везде».
- *
- * Палитра искала только записи и вики: встреча «QA-TEST … (событие)» на 20.10
- * не находилась вовсе (жучок №151). Встречи личные, поэтому ищем только свои —
- * как и показывает их календарь (fetchMeetingEvents). Внешние календари не
- * храним у себя, их здесь нет.
+ * Встречи пользователя (свои и те, куда он приглашён участником) по названию и
+ * месту — для «Поиска везде». Условие видимости совпадает с fetchMeetingEvents.
+ * Внешние календари не храним у себя, их здесь нет.
  */
 export async function searchMeetings(q: string, viewer: Viewer, limit = MEETING_SEARCH_LIMIT): Promise<MeetingHit[]> {
   const term = q.trim();
@@ -440,11 +528,21 @@ export async function searchMeetings(q: string, viewer: Viewer, limit = MEETING_
   const crmScope = recordReadScopeSql(viewer, params);
   const fields = await meetingFieldPolicy(viewer);
   const location = fields.location.canView ? 'location' : 'CASE WHEN crm_record_id IS NULL THEN location ELSE NULL END';
+  const accessSql = viewer.isStaff === true
+    ? `(owner_user_id = $2 OR EXISTS (
+          SELECT 1 FROM crm_meeting_participants p
+           WHERE p.account_id = calendar_events.account_id
+             AND p.meeting_id = calendar_events.id
+             AND p.user_id = $2
+        ))`
+    : 'owner_user_id = $2';
   const rows = (await pool.query(
     `SELECT id, title, start_at AS "startAt", all_day AS "allDay", ${location} AS location
        FROM calendar_events
-      WHERE account_id = $1 AND owner_user_id = $2 AND calendar_account_id IS NULL
-        AND (crm_record_id IS NULL OR EXISTS(SELECT 1 FROM records r WHERE r.id=calendar_events.crm_record_id AND r.deleted_at IS NULL ${crmScope}))
+      WHERE account_id = $1
+        AND ${accessSql}
+        AND calendar_account_id IS NULL
+        AND (crm_record_id IS NULL OR EXISTS(SELECT 1 FROM records r WHERE r.id=calendar_events.crm_record_id AND r.account_id=calendar_events.account_id AND r.deleted_at IS NULL AND r.delete_requested_at IS NULL ${crmScope}))
         ${fields.allDay.canView ? '' : 'AND crm_record_id IS NULL'}
         AND (title ILIKE $3 OR COALESCE(${location}, '') ILIKE $3)
       ORDER BY start_at DESC, id DESC

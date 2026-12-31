@@ -6,8 +6,10 @@ import { formatMoney } from '@/lib/format';
 import { api } from '../api';
 import type { AgentAnalyticsResult } from '../api/dev-agent-analytics';
 import { Bot, Coins, Loader2, RefreshCw } from '@/components/icons';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import DevSelect from './DevSelect.vue';
 import DevTag from './DevTag.vue';
 import PersonAvatar from './PersonAvatar.vue';
@@ -129,8 +131,7 @@ const metricBtn = 'h-auto min-h-7 min-w-7 border-0 rounded-md px-2 py-0.5 text-s
         <Button
           type="button"
           variant="ghost"
-          size="icon"
-          class="size-8"
+          size="icon-sm"
           :aria-label="t('Обновить аналитику агентов')"
           :disabled="loading"
           @click="load"
@@ -140,14 +141,12 @@ const metricBtn = 'h-auto min-h-7 min-w-7 border-0 rounded-md px-2 py-0.5 text-s
       </div>
     </div>
 
-    <p
-      v-if="error"
-      role="alert"
-      class="flex flex-wrap items-center gap-2 rounded-lg border border-status-danger-border bg-status-danger-bg px-4 py-3 text-sm text-status-danger-fg"
-    >
-      <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
-    </p>
+    <Banner v-if="error" tone="danger">
+      {{ error }}
+      <template #actions>
+        <Button type="button" size="sm" variant="destructive-soft" @click="load">{{ t('Повторить') }}</Button>
+      </template>
+    </Banner>
 
     <div v-else-if="loading && !data" class="flex items-center gap-2 p-6 text-sm text-muted-foreground">
       <Loader2 class="size-4 animate-spin" aria-hidden="true" /> {{ t('Считаем показатели работы агентов…') }} </div>
@@ -254,116 +253,113 @@ const metricBtn = 'h-auto min-h-7 min-w-7 border-0 rounded-md px-2 py-0.5 text-s
           <span>{{ t('По агентам (') }}{{ data.agents.length }})</span>
           <span class="font-normal normal-case">{{ t('нажмите на число для списка задач') }}</span>
         </div>
-        <div class="overflow-x-auto">
-          <table class="w-full min-w-[44rem] border-collapse text-left text-sm">
-            <thead>
-              <tr class="border-b border-border text-xs text-muted-foreground">
-                <th class="px-4 py-2.5 font-medium">{{ t('Агент') }}</th>
-                <th class="px-3 py-2.5 text-right font-medium">{{ t('Сделано') }}</th>
-                <th class="px-3 py-2.5 text-right font-medium">{{ t('С 1-го раза') }}</th>
-                <th class="px-3 py-2.5 text-right font-medium">{{ t('Возвраты') }}</th>
-                <th class="px-3 py-2.5 text-right font-medium">{{ t('Отклонено') }}</th>
-                <th class="px-3 py-2.5 text-right font-medium">{{ t('Токены (вход / выход)') }}</th>
-                <th class="px-4 py-2.5 text-right font-medium">{{ t('Стоимость') }}</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-border/60">
-              <tr
-                v-for="a in data.agents"
-                :key="a.agentId"
-                class="transition-colors hover:bg-row-hover"
-                :data-test="`agent-row-${a.agentKey}`"
-              >
-                <td class="px-4 py-2.5">
-                  <div class="flex items-center gap-2.5">
-                    <PersonAvatar :name="a.name" kind="agent" class="size-7 shrink-0 text-xs" />
-                    <div class="min-w-0">
-                      <p class="truncate font-medium text-foreground">{{ a.name }}</p>
-                      <p class="truncate text-xs text-muted-foreground">
-                        {{ a.agentKey }}<template v-if="a.model"> · {{ a.model }}</template>
-                      </p>
-                    </div>
+        <Table class="min-w-[44rem] text-left">
+          <TableHeader>
+            <TableRow class="hover:bg-transparent">
+              <TableHead class="px-4 py-2.5 text-xs font-medium">{{ t('Агент') }}</TableHead>
+              <TableHead class="px-3 py-2.5 text-right text-xs font-medium">{{ t('Сделано') }}</TableHead>
+              <TableHead class="px-3 py-2.5 text-right text-xs font-medium">{{ t('С 1-го раза') }}</TableHead>
+              <TableHead class="px-3 py-2.5 text-right text-xs font-medium">{{ t('Возвраты') }}</TableHead>
+              <TableHead class="px-3 py-2.5 text-right text-xs font-medium">{{ t('Отклонено') }}</TableHead>
+              <TableHead class="px-3 py-2.5 text-right text-xs font-medium">{{ t('Токены (вход / выход)') }}</TableHead>
+              <TableHead class="px-4 py-2.5 text-right text-xs font-medium">{{ t('Стоимость') }}</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            <TableRow
+              v-for="a in data.agents"
+              :key="a.agentId"
+              :data-test="`agent-row-${a.agentKey}`"
+            >
+              <TableCell class="px-4 py-2.5">
+                <div class="flex items-center gap-2.5">
+                  <PersonAvatar :name="a.name" kind="agent" class="size-7 shrink-0 text-xs" />
+                  <div class="min-w-0">
+                    <p class="truncate font-medium text-foreground">{{ a.name }}</p>
+                    <p class="truncate text-xs text-muted-foreground">
+                      {{ a.agentKey }}<template v-if="a.model"> · {{ a.model }}</template>
+                    </p>
                   </div>
-                </td>
-                <td class="px-3 py-2.5 text-right">
+                </div>
+              </TableCell>
+              <TableCell class="px-3 py-2.5 text-right">
+                <Button
+                  v-if="a.taskIds.done.length"
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  :class="metricBtn"
+                  :data-test="`agent-done-${a.agentKey}`"
+                  @click="openTasks(t('{v0}: сделано', { v0: a.name }), a.taskIds.done)"
+                >
+                  {{ a.doneCount }}
+                </Button>
+                <span v-else class="text-xs text-muted-foreground">0</span>
+              </TableCell>
+              <TableCell class="px-3 py-2.5 text-right">
+                <div class="inline-flex items-center justify-end gap-1.5">
                   <Button
-                    v-if="a.taskIds.done.length"
+                    v-if="a.taskIds.acceptedFirstTry.length"
                     type="button"
                     variant="ghost"
                     size="xs"
                     :class="metricBtn"
-                    :data-test="`agent-done-${a.agentKey}`"
-                    @click="openTasks(t('{v0}: сделано', { v0: a.name }), a.taskIds.done)"
+                    :data-test="`agent-first-try-${a.agentKey}`"
+                    @click="openTasks(t('{v0}: принято с 1-го раза', { v0: a.name }), a.taskIds.acceptedFirstTry)"
                   >
-                    {{ a.doneCount }}
+                    {{ a.acceptedFirstTryCount }}
                   </Button>
                   <span v-else class="text-xs text-muted-foreground">0</span>
-                </td>
-                <td class="px-3 py-2.5 text-right">
-                  <div class="inline-flex items-center justify-end gap-1.5">
-                    <Button
-                      v-if="a.taskIds.acceptedFirstTry.length"
-                      type="button"
-                      variant="ghost"
-                      size="xs"
-                      :class="metricBtn"
-                      :data-test="`agent-first-try-${a.agentKey}`"
-                      @click="openTasks(t('{v0}: принято с 1-го раза', { v0: a.name }), a.taskIds.acceptedFirstTry)"
-                    >
-                      {{ a.acceptedFirstTryCount }}
-                    </Button>
-                    <span v-else class="text-xs text-muted-foreground">0</span>
-                    <DevTag
-                      v-if="a.firstTryRatePct != null"
-                      small
-                      :tone="a.firstTryRatePct >= 80 ? 'success' : a.firstTryRatePct >= 50 ? 'warning' : 'danger'"
-                    >
-                      {{ a.firstTryRatePct }}%
-                    </DevTag>
-                  </div>
-                </td>
-                <td class="px-3 py-2.5 text-right">
-                  <Button
-                    v-if="a.taskIds.returned.length"
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    :class="metricBtn"
-                    :data-test="`agent-returned-${a.agentKey}`"
-                    @click="openTasks(t('{v0}: возвраты', { v0: a.name }), a.taskIds.returned)"
+                  <DevTag
+                    v-if="a.firstTryRatePct != null"
+                    small
+                    :tone="a.firstTryRatePct >= 80 ? 'success' : a.firstTryRatePct >= 50 ? 'warning' : 'danger'"
                   >
-                    {{ a.returnedCount }}
-                  </Button>
-                  <span v-else class="text-xs text-muted-foreground">0</span>
-                </td>
-                <td class="px-3 py-2.5 text-right">
-                  <Button
-                    v-if="a.taskIds.rejected.length"
-                    type="button"
-                    variant="ghost"
-                    size="xs"
-                    :class="metricBtn"
-                    :data-test="`agent-rejected-${a.agentKey}`"
-                    @click="openTasks(t('{v0}: отклонено в разборе', { v0: a.name }), a.taskIds.rejected)"
-                  >
-                    {{ a.rejectedCount }}
-                  </Button>
-                  <span v-else class="text-xs text-muted-foreground">0</span>
-                </td>
-                <td class="px-3 py-2.5 text-right tabular-nums">
-                  <p class="text-xs font-medium text-foreground">{{ formatTokens(a.totalTokens) }}</p>
-                  <p class="text-xs text-muted-foreground">
-                    {{ formatTokens(a.tokensIn) }} / {{ formatTokens(a.tokensOut) }}
-                  </p>
-                </td>
-                <td class="px-4 py-2.5 text-right tabular-nums">
-                  <p class="text-sm font-medium text-foreground">{{ formatRub(a.costRub) }}</p>
-                  <p class="text-xs text-muted-foreground">{{ formatUsd(a.costUsd) }}</p>
-                </td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
+                    {{ a.firstTryRatePct }}%
+                  </DevTag>
+                </div>
+              </TableCell>
+              <TableCell class="px-3 py-2.5 text-right">
+                <Button
+                  v-if="a.taskIds.returned.length"
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  :class="metricBtn"
+                  :data-test="`agent-returned-${a.agentKey}`"
+                  @click="openTasks(t('{v0}: возвраты', { v0: a.name }), a.taskIds.returned)"
+                >
+                  {{ a.returnedCount }}
+                </Button>
+                <span v-else class="text-xs text-muted-foreground">0</span>
+              </TableCell>
+              <TableCell class="px-3 py-2.5 text-right">
+                <Button
+                  v-if="a.taskIds.rejected.length"
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  :class="metricBtn"
+                  :data-test="`agent-rejected-${a.agentKey}`"
+                  @click="openTasks(t('{v0}: отклонено в разборе', { v0: a.name }), a.taskIds.rejected)"
+                >
+                  {{ a.rejectedCount }}
+                </Button>
+                <span v-else class="text-xs text-muted-foreground">0</span>
+              </TableCell>
+              <TableCell class="px-3 py-2.5 text-right tabular-nums">
+                <p class="text-xs font-medium text-foreground">{{ formatTokens(a.totalTokens) }}</p>
+                <p class="text-xs text-muted-foreground">
+                  {{ formatTokens(a.tokensIn) }} / {{ formatTokens(a.tokensOut) }}
+                </p>
+              </TableCell>
+              <TableCell class="px-4 py-2.5 text-right tabular-nums">
+                <p class="text-sm font-medium text-foreground">{{ formatRub(a.costRub) }}</p>
+                <p class="text-xs text-muted-foreground">{{ formatUsd(a.costUsd) }}</p>
+              </TableCell>
+            </TableRow>
+          </TableBody>
+        </Table>
       </Card>
 
       <!-- Вклад агентов по релизам -->
@@ -380,7 +376,14 @@ const metricBtn = 'h-auto min-h-7 min-w-7 border-0 rounded-md px-2 py-0.5 text-s
               <p class="truncate font-medium text-foreground">
                 {{ rel.name }}<template v-if="rel.version"> · {{ rel.version }}</template>
               </p>
-              <p class="text-xs text-muted-foreground"> {{ t('Выполнено агентами:') }} {{ rel.agentDoneTasks }} {{ t('из') }} {{ rel.doneTasks || rel.totalTasks }} {{ t('задач') }} </p>
+              <p class="text-xs text-muted-foreground">
+                <template v-if="rel.doneTasks > 0">
+                  {{ t('Выполнено агентами:') }} {{ rel.agentDoneTasks }} {{ t('из') }} {{ rel.doneTasks }} {{ t('задач') }}
+                </template>
+                <template v-else>
+                  {{ t('Вклад агентов:') }} {{ rel.agentTaskCount }} {{ t('из') }} {{ rel.totalTasks }} {{ t('задач') }}
+                </template>
+              </p>
             </div>
             <div class="flex flex-wrap items-center gap-2 text-xs tabular-nums">
               <DevTag tone="info">{{ t('Доля:') }} {{ rel.agentSharePct }}%</DevTag>

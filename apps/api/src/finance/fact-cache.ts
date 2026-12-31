@@ -3,7 +3,8 @@
 // нет: постоянный сбой не заставляет перечитывать всё на каждом открытии, а
 // временный скоро исправится сам. «Обновить из 1С» — не чаще раза в 30 секунд.
 
-import { formatOnecConfigError, onecReaderFor } from '../integrations/onec-documents.js';
+import { t } from '@avateam/shared';
+import { formatOnecConfigError, ONEC_NOT_CONFIGURED_MESSAGE, onecReaderFor } from '../integrations/onec-documents.js';
 import type { OnecReader } from '../integrations/onec.js';
 import type { MoneyReadOptions } from './money-fact.js';
 
@@ -11,11 +12,22 @@ const SNAPSHOT_TTL_MS = 5 * 60_000;
 const PARTIAL_TTL_MS = 30_000;
 const REFRESH_MIN_INTERVAL_MS = 30_000;
 
-export const errorText = (e: unknown): string => (e instanceof Error ? e.message : 'ошибка чтения 1С');
+export const errorText = (e: unknown): string => (e instanceof Error ? e.message : t('ошибка чтения 1С'));
+
+/** Локализовать ошибку конфигурации 1С, сохраняя точную формулировку в RU. */
+export function localizeOnecConfigError(error: unknown): string {
+  const formatted = formatOnecConfigError(error);
+  if (formatted === ONEC_NOT_CONFIGURED_MESSAGE) return t('Подключение к 1С не настроено');
+  const prefix = `${ONEC_NOT_CONFIGURED_MESSAGE}: `;
+  if (formatted.startsWith(prefix)) {
+    return t('Подключение к 1С не настроено: {v0}', { v0: formatted.slice(prefix.length) });
+  }
+  return t(formatted);
+}
 
 /** Клиент 1С аккаунта или текст, почему его нет. */
 export function openReader(accountId: number, opts: MoneyReadOptions): OnecReader | string {
-  try { return (opts.readerFor ?? onecReaderFor)(accountId); } catch (e) { return formatOnecConfigError(e); }
+  try { return (opts.readerFor ?? onecReaderFor)(accountId); } catch (e) { return localizeOnecConfigError(e); }
 }
 
 interface Entry<T> { at: number; value: T; problems: string[] }

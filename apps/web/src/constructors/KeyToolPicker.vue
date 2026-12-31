@@ -32,7 +32,7 @@ function toggleTool(name: string, on: boolean): void {
           type="button"
           variant="link"
           size="xs"
-          class="h-auto px-0 py-0 text-xs font-normal normal-case tracking-normal underline"
+          class="min-h-6 h-auto px-1 py-0.5 text-xs font-normal normal-case tracking-normal underline"
           :disabled="disabled"
           @click="toggleGroup(group)"
         >
@@ -41,7 +41,7 @@ function toggleTool(name: string, on: boolean): void {
       </legend>
       <label v-for="tool in group.tools" :key="tool.name" class="flex cursor-pointer items-start gap-2 text-sm">
         <Checkbox :model-value="isOn(tool.name)" :disabled="disabled" :aria-label="tool.name" @update:model-value="toggleTool(tool.name,$event===true)" />
-        <span class="min-w-0"><span class="block font-mono text-xs">{{ tool.name }}<span v-if="!tool.readOnly" class="ml-1 font-sans text-[10px] uppercase text-amber-700">{{ tr('изменяет') }}</span></span><span class="text-xs text-muted-foreground">{{ tool.description }}</span></span>
+        <span class="min-w-0"><span class="block font-mono text-xs">{{ tool.name }}<span v-if="!tool.readOnly" class="ml-1.5 font-sans text-xs font-medium text-status-warning-fg">{{ tr('изменяет') }}</span></span><span class="text-xs text-muted-foreground">{{ tool.description }}</span></span>
       </label>
     </fieldset>
   </div>

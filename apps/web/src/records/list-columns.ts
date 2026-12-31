@@ -222,8 +222,13 @@ export function saveColumnPrefs(typeKey: string, prefs: ColumnPrefs): void {
 
 // ─── Значения и сортировка ────────────────────────────────────────────────────
 
+export interface SortOptions {
+  /** Использовать название контрагента в колонке «Клиент», когда нет имени контакта (по умолчанию да, #775). */
+  clientFallbackToCounterparty?: boolean;
+}
+
 /** Значение колонки для сортировки: число, дата или строка. */
-export function sortValue(row: RecordFull, column: ListColumn): number | string {
+export function sortValue(row: RecordFull, column: ListColumn, opts?: SortOptions): number | string {
   if (column.kind === 'field') {
     const v = (row.data as Record<string, unknown>)[column.fieldKey ?? ''];
     if (v == null || v === '') return '';
@@ -240,7 +245,12 @@ export function sortValue(row: RecordFull, column: ListColumn): number | string 
     case 'team': return (row.teamName ?? '').toLowerCase();
     case 'due': return row.dueAt ? new Date(row.dueAt).getTime() : Number.POSITIVE_INFINITY;
     case 'created': return row.createdAt ? new Date(row.createdAt).getTime() : 0;
-    case 'client': return (row.contactName ?? '').toLowerCase();
+    case 'client': {
+      const contact = row.contactName?.trim();
+      if (contact) return contact.toLowerCase();
+      if (opts?.clientFallbackToCounterparty === false) return '';
+      return (row.counterpartyName?.trim() ?? '').toLowerCase();
+    }
     case 'answerBy': return row.slaDeadlineAt ? new Date(row.slaDeadlineAt).getTime() : Number.POSITIVE_INFINITY;
     case 'reaction': return reactionSeconds(row.createdAt, row.takenAt) ?? Number.POSITIVE_INFINITY;
     // Момент, с которого клиент ждёт: по возрастанию — дольше ждущие первыми.
@@ -284,7 +294,7 @@ function localeCollator(): Intl.Collator {
   return col;
 }
 
-export function sortRows(rows: readonly RecordFull[], column: ListColumn | null, dir: SortDir): RecordFull[] {
+export function sortRows(rows: readonly RecordFull[], column: ListColumn | null, dir: SortDir, opts?: SortOptions): RecordFull[] {
   if (!column) return [...rows];
   const sign = dir === 'asc' ? 1 : -1;
   const collator = localeCollator();
@@ -292,8 +302,8 @@ export function sortRows(rows: readonly RecordFull[], column: ListColumn | null,
     v === '' || v === Number.POSITIVE_INFINITY;
 
   return [...rows].sort((a, b) => {
-    const va = sortValue(a, column);
-    const vb = sortValue(b, column);
+    const va = sortValue(a, column, opts);
+    const vb = sortValue(b, column, opts);
     const ea = isEmpty(va);
     const eb = isEmpty(vb);
     if (ea !== eb) return ea ? 1 : -1;      // пустые — всегда вниз

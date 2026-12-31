@@ -5,11 +5,12 @@
 // собирается той же раскладкой, что и выгрузка (reports-export), — иначе
 // письмо и экран показывали бы разные числа.
 import { z } from 'zod';
-import { shiftDate } from '@avateam/shared';
+import { advanceSchedule, localDayOfMonth, shiftDate } from '@avateam/shared';
 import { pool, bypassQuery, runWithAccount } from './db.js';
 import { runWithActorPermissions, runWithPermissionRole } from './permission-context.js';
 import { can, viewableObjectTypeIds } from './permissions.js';
-import { accountId } from './metamodel.js';
+import { accountId, accountTimezone } from './metamodel.js';
+import { datesTimeZone } from './user-timezone.js';
 import { log } from './logger.js';
 import { runReport, visibleReportDefinitions, type ReportConfig } from './reports.js';
 import { resolveReportConfig } from './reports-resolve.js';
@@ -29,6 +30,8 @@ export type SubscriptionFreq = 'daily' | 'weekly' | 'monthly';
 export interface SubscriptionSchedule {
   freq: SubscriptionFreq;
   interval: number;
+  /** Исходное число месяца (1–31) для monthly: февраль не сбивает серию на 28-е. */
+  monthDay?: number;
 }
 
 export interface ReportSubscription {
@@ -51,9 +54,10 @@ export const subscriptionInputSchema = z.object({
   schedule: z.object({
     freq: z.enum(['daily', 'weekly', 'monthly']),
     interval: z.number().int().min(1).max(52),
+    monthDay: z.number().int().min(1).max(31).optional(),
   }),
   /** Первый запуск; по умолчанию — через один интервал от «сейчас». */
-  startAt: z.string().datetime().optional(),
+  startAt: z.string().datetime({ offset: true }).optional(),
 });
 export type SubscriptionInput = z.infer<typeof subscriptionInputSchema>;
 
@@ -106,6 +110,42 @@ export async function listSubscriptions(role: Role = 'member'): Promise<ReportSu
   return rows.filter((r) => visible.has(r.config)).map(toSub);
 }
 
+/**
+ * Зафиксировать исходное число месяца для monthly, если оно ещё не задано.
+ * Для daily/weekly поле monthDay не добавляем — расписание остаётся чистым.
+ */
+export function withSubscriptionMonthlyAnchor(
+  schedule: SubscriptionSchedule,
+  reference: Date,
+  timeZone: string,
+): SubscriptionSchedule {
+  if (schedule.freq !== 'monthly') {
+    return { freq: schedule.freq, interval: schedule.interval };
+  }
+  const monthDay = schedule.monthDay ?? localDayOfMonth(reference, timeZone);
+  return { freq: 'monthly', interval: schedule.interval, monthDay };
+}
+
+/**
+ * Вычислить следующий будущий запуск рассылки и расписание с сохранённым
+ * anchor-днём в часовом поясе аккаунта (GitLab #654, #653, #505).
+ */
+export function computeNextSubscriptionRun(
+  currentNextRunAt: Date,
+  schedule: SubscriptionSchedule,
+  timeZone: string,
+  now: Date = new Date(),
+): { nextRunAt: Date; schedule: SubscriptionSchedule } {
+  const anchored = withSubscriptionMonthlyAnchor(schedule, currentNextRunAt, timeZone);
+  const nextRunAt = advanceSchedule(currentNextRunAt, anchored.freq, anchored.interval, {
+    now,
+    timeZone,
+    anchorDay: anchored.monthDay,
+    minSteps: 1,
+  });
+  return { nextRunAt, schedule: anchored };
+}
+
 export async function createSubscription(
   input: SubscriptionInput, createdBy: number | null
 ): Promise<ReportSubscription> {
@@ -120,16 +160,27 @@ export async function createSubscription(
     throw Object.assign(new Error('Отчёт не найден'), { status: 404 });
   }
 
-  const start = input.startAt
-    ? new Date(input.startAt)
-    : shiftDate(new Date(), input.schedule.freq, input.schedule.interval);
+  const tz = await accountTimezone();
+  const now = new Date();
+  let start: Date;
+  let schedule: SubscriptionSchedule;
+  if (input.startAt) {
+    start = new Date(input.startAt);
+    schedule = withSubscriptionMonthlyAnchor(input.schedule, start, tz);
+  } else {
+    schedule = withSubscriptionMonthlyAnchor(input.schedule, now, tz);
+    start = shiftDate(now, schedule.freq, schedule.interval, {
+      timeZone: tz,
+      anchorDay: schedule.monthDay,
+    });
+  }
 
   const row = (await pool.query(
     `INSERT INTO report_subscriptions
        (account_id, report_id, recipients, schedule, next_run_at, created_by)
      VALUES ($1, $2, $3, $4, $5, $6)
      RETURNING id`,
-    [acc, input.reportId, input.recipients, JSON.stringify(input.schedule),
+    [acc, input.reportId, input.recipients, JSON.stringify(schedule),
      start.toISOString(), createdBy]
   )).rows[0] as { id: number };
 
@@ -145,9 +196,45 @@ export async function createSubscription(
 /** Включить/выключить подписку. Возвращает false, если её нет в аккаунте. */
 export async function setSubscriptionActive(id: number, active: boolean): Promise<boolean> {
   const acc = await accountId();
+  if (!active) {
+    const r = await pool.query(
+      'UPDATE report_subscriptions SET is_active = FALSE WHERE id = $1 AND account_id = $2',
+      [id, acc]
+    );
+    return (r.rowCount ?? 0) > 0;
+  }
+
+  const row = (await pool.query(
+    `SELECT is_active AS "isActive", schedule, next_run_at AS "nextRunAt"
+       FROM report_subscriptions
+      WHERE id = $1 AND account_id = $2`,
+    [id, acc]
+  )).rows[0] as { isActive: boolean; schedule: SubscriptionSchedule; nextRunAt: Date | string } | undefined;
+  if (!row) return false;
+
+  const now = new Date();
+  const currentNext = new Date(row.nextRunAt);
+  if (!row.isActive && currentNext.getTime() <= now.getTime()) {
+    const tz = await accountTimezone();
+    const anchored = withSubscriptionMonthlyAnchor(row.schedule, currentNext, tz);
+    const next = advanceSchedule(currentNext, anchored.freq, anchored.interval, {
+      now,
+      timeZone: tz,
+      anchorDay: anchored.monthDay,
+      minSteps: 0,
+    });
+    const r = await pool.query(
+      `UPDATE report_subscriptions
+          SET is_active = TRUE, next_run_at = $1, schedule = $2
+        WHERE id = $3 AND account_id = $4`,
+      [next.toISOString(), JSON.stringify(anchored), id, acc]
+    );
+    return (r.rowCount ?? 0) > 0;
+  }
+
   const r = await pool.query(
-    'UPDATE report_subscriptions SET is_active = $1 WHERE id = $2 AND account_id = $3',
-    [active, id, acc]
+    'UPDATE report_subscriptions SET is_active = TRUE WHERE id = $1 AND account_id = $2',
+    [id, acc]
   );
   return (r.rowCount ?? 0) > 0;
 }
@@ -220,14 +307,15 @@ export async function deliverSubscription(row: DueRow): Promise<void> {
         ? await can(effective.objectTypeKey, viewer.role, 'view')
         : (await viewableObjectTypeIds(viewer.role))?.length !== 0;
       if (!readable) throw Object.assign(new Error('У автора подписки нет прав на данные отчёта'), { status: 403 });
-      const result = await runReport(effective, viewer);
+      const timeZone = await datesTimeZone(viewer.userId);
+      const result = await runReport(effective, viewer, { timeZone });
       const titles = { rowsTitle: 'Значение', ...(config.dimension2 ? { columnsTitle: 'Колонки' } : {}) };
       const heading = current.report_name;
       await sendMessage({ userId: viewer.userId, role: viewer.role }, {
         to: current.recipients.join(', '),
         subject: `Отчёт: ${heading}`,
-        text: reportToText(result, titles, heading),
-        html: reportToHtml(result, titles, heading),
+        text: reportToText(result, titles, heading, effective.formulas, timeZone),
+        html: reportToHtml(result, titles, heading, effective.formulas, timeZone),
       });
     }));
   });
@@ -256,12 +344,18 @@ export async function tickReportSubscriptions(): Promise<void> {
     let sent = 0;
     for (const row of due) {
       await runWithAccount(row.account_id, async () => {
-        const next = shiftDate(new Date(row.next_run_at), row.schedule.freq, row.schedule.interval);
+        const tz = await accountTimezone();
+        const { nextRunAt: next, schedule: nextSchedule } = computeNextSubscriptionRun(
+          new Date(row.next_run_at),
+          row.schedule,
+          tz,
+          new Date(),
+        );
         const claimed = await pool.query(
           `UPDATE report_subscriptions
-              SET next_run_at = $1, last_run_at = now()
-            WHERE id = $2 AND is_active = TRUE AND next_run_at <= now()`,
-          [next.toISOString(), row.id]
+              SET next_run_at = $1, schedule = $2, last_run_at = now()
+            WHERE id = $3 AND is_active = TRUE AND next_run_at <= now()`,
+          [next.toISOString(), JSON.stringify(nextSchedule), row.id]
         );
         if (!claimed.rowCount) return; // захвачена другим тиком либо выключена
 

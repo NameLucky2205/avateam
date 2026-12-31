@@ -88,7 +88,9 @@ async function toProjectQueue(
       [recordId, viewer.userId, JSON.stringify({ kind: 'column_move', boardId: Number(r.boardId), columnId: Number(r.columnId) })],
     );
     if (r.statusKey && changeable.has(recordId)) {
-      await setStatusInTransaction(c, recordId, r.statusKey, viewer.userId, { role: viewer.role, comment });
+      await setStatusInTransaction(c, recordId, r.statusKey, viewer.userId, {
+        role: viewer.role, comment, skipReturnReason: true,
+      });
     }
   }
 }

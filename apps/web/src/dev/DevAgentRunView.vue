@@ -4,20 +4,24 @@
 // и правой панелью «Итог прогона» (что проверял, качество, расход и совет «Что поправить у агента»).
 import { computed, ref, watch } from 'vue';
 import { REJECT_REASONS, type RejectReasonKey } from '@avateam/shared';
-import { api } from '../api';
+import { api, type AcceptIntakePayload, type Board } from '../api';
 import type { AgentRunDetail, AgentRunFinding } from '../api/dev-agent-runs';
 import { toast } from '@/components/ui/sonner';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
-import { AlertTriangle, ArrowLeft, Bot, Check, ExternalLink, ListFilter, Loader2, RefreshCw } from '@/components/icons';
+import { ArrowLeft, Bot, Check, ExternalLink, ListFilter, Loader2, RefreshCw } from '@/components/icons';
 import DevSelect from './DevSelect.vue';
 import DevTag from './DevTag.vue';
+import { intakeBoards } from './board-prefs-store';
 import { severityTone, typeMark } from './dev-tones';
+import { backlogColumnId, suggestBoard } from './intake-rows';
 import { t } from '@/i18n';
 
 const props = defineProps<{
   runId: number;
+  boards?: readonly Board[];
 }>();
 
 const emit = defineEmits<{
@@ -41,7 +45,7 @@ const scopeRef = ref<HTMLElement | null>(null);
 const bulkRejectOpen = ref(false);
 const bulkRejectKey = ref<RejectReasonKey>('by_design');
 const bulkRejectNote = ref('');
-const rejectReasonOptions = REJECT_REASONS.map((r) => ({ value: r.key, label: r.label }));
+const rejectReasonOptions = computed(() => REJECT_REASONS.map((r) => ({ value: r.key, label: t(r.label) })));
 
 let loadSeq = 0;
 async function load(): Promise<void> {
@@ -158,11 +162,47 @@ function verdictBadge(f: AgentRunFinding): { label: string; tone: 'success' | 'i
   return { label: t('Отклонена: {v0}', { v0: f.rejectLabel || f.rejectReason || t('без причины') }), tone: 'neutral' };
 }
 
+const fetchedBoards = ref<Board[] | null>(null);
+
+function pickDefaultBoard(projectId: number | null, source: readonly Board[]): Board | null {
+  const openBoards = source.filter((b) => !b.closedAt);
+  if (!openBoards.length) return null;
+  const suggested = suggestBoard(projectId, openBoards, intakeBoards.value).board;
+  if (suggested) return suggested;
+  if (projectId == null) return null;
+  const own = openBoards.filter((b) => b.projectId === projectId);
+  if (!own.length) return null;
+  return own.find((b) => b.kind === 'standard' && b.columns.some((c) => c.stage === 'backlog'))
+    ?? own.find((b) => b.columns.some((c) => c.stage === 'backlog'))
+    ?? own.find((b) => b.kind === 'standard')
+    ?? own[0]
+    ?? null;
+}
+
+async function resolveAcceptPlacement(projectId: number | null): Promise<AcceptIntakePayload> {
+  const provided = props.boards ?? [];
+  let board = pickDefaultBoard(projectId, provided);
+  if (!board && projectId != null && typeof api.boards?.list === 'function') {
+    if (fetchedBoards.value === null) {
+      try {
+        fetchedBoards.value = await api.boards.list();
+      } catch {
+        fetchedBoards.value = [];
+      }
+    }
+    board = pickDefaultBoard(projectId, fetchedBoards.value);
+  }
+  if (!board) return {};
+  const columnId = backlogColumnId(board);
+  return columnId != null ? { boardId: board.id, columnId } : { boardId: board.id };
+}
+
 async function acceptOne(f: AgentRunFinding): Promise<void> {
   if (loading.value || busyRecordId.value != null || bulkBusy.value) return;
   busyRecordId.value = f.recordId;
   try {
-    await api.devIntake.accept(f.recordId, {});
+    const placement = await resolveAcceptPlacement(run.value?.projectId ?? null);
+    await api.devIntake.accept(f.recordId, placement);
     toast.success(t('Задача {v0} принята', { v0: f.key }));
     emit('changed');
     await load();
@@ -180,9 +220,10 @@ async function acceptAllPending(): Promise<void> {
   let failed = 0;
   const targets = [...pendingItems.value];
   try {
+    const placement = await resolveAcceptPlacement(run.value?.projectId ?? null);
     for (const f of targets) {
       try {
-        await api.devIntake.accept(f.recordId, {});
+        await api.devIntake.accept(f.recordId, placement);
         ok += 1;
       } catch {
         failed += 1;
@@ -268,12 +309,13 @@ function focusScope(): void {
     <div v-if="loading && !run" class="flex items-center gap-2 py-8 text-sm text-muted-foreground">
       <Loader2 class="size-4 animate-spin" /> {{ t('Загружаем прогон агента…') }} </div>
 
-    <p v-else-if="error" role="alert" class="flex flex-1 items-center gap-2 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-      <AlertTriangle class="size-4 shrink-0" />
-      <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
-      <Button type="button" size="sm" variant="ghost" @click="emit('back')">{{ t('К разбору') }}</Button>
-    </p>
+    <Banner v-else-if="error" tone="danger" class="flex-1">
+      {{ error }}
+      <template #actions>
+        <Button type="button" size="sm" variant="destructive-soft" @click="load">{{ t('Повторить') }}</Button>
+        <Button type="button" size="sm" variant="ghost" @click="emit('back')">{{ t('К разбору') }}</Button>
+      </template>
+    </Banner>
 
     <template v-else-if="run">
       <!-- Левая колонка: список находок прогона -->
@@ -322,7 +364,8 @@ function focusScope(): void {
         <div class="overflow-hidden rounded-xl border border-border bg-card">
           <template v-if="pendingItems.length">
             <div class="flex flex-wrap items-center justify-between gap-2 border-b border-border bg-muted/40 px-4 py-2">
-              <span class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('Ждут разбора ·') }} {{ pendingItems.length }}
+              <span class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                {{ t('Ждут разбора ·') }} {{ pendingItems.length }}
               </span>
               <div class="flex items-center gap-2">
                 <span class="text-xs text-muted-foreground max-sm:hidden">{{ t('разберите пачкой или по одной') }}</span>
@@ -336,7 +379,7 @@ function focusScope(): void {
               :data-test="`agent-run-finding-${f.recordId}`"
               class="flex items-center gap-3 border-b border-border px-4 py-3 text-sm"
             >
-              <div class="flex size-8 shrink-0 items-center justify-center rounded-md bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300">
+              <div class="flex size-8 shrink-0 items-center justify-center rounded-md bg-[var(--color-ai-subtle)] text-[var(--color-ai-text)]">
                 <Bot class="size-4" aria-hidden="true" />
               </div>
               <div class="min-w-0 flex-1">
@@ -368,7 +411,8 @@ function focusScope(): void {
           </template>
 
           <template v-if="triagedItems.length">
-            <div class="border-b border-border bg-muted/40 px-4 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('Разобраны ·') }} {{ triagedItems.length }}
+            <div class="border-b border-border bg-muted/40 px-4 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {{ t('Разобраны ·') }} {{ triagedItems.length }}
             </div>
             <div
               v-for="f in triagedItems"
@@ -376,7 +420,7 @@ function focusScope(): void {
               :data-test="`agent-run-finding-${f.recordId}`"
               class="flex flex-wrap items-center gap-3 border-b border-border px-4 py-3 text-sm last:border-b-0"
             >
-              <div class="flex size-8 shrink-0 items-center justify-center rounded-md bg-purple-100 text-purple-700 dark:bg-purple-950/60 dark:text-purple-300">
+              <div class="flex size-8 shrink-0 items-center justify-center rounded-md bg-[var(--color-ai-subtle)] text-[var(--color-ai-text)]">
                 <Bot class="size-4" aria-hidden="true" />
               </div>
               <div class="min-w-0 flex-1">
@@ -419,7 +463,7 @@ function focusScope(): void {
 
         <!-- Что проверял -->
         <section ref="scopeRef" class="flex flex-col gap-2">
-          <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{{ t('Что проверял') }}</div>
+          <div class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{{ t('Что проверял') }}</div>
           <div class="flex items-start gap-3">
             <a
               v-if="safeRecordingUrl"
@@ -447,7 +491,7 @@ function focusScope(): void {
 
         <!-- Качество прогона -->
         <section class="flex flex-col gap-2">
-          <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{{ t('Качество прогона') }}</div>
+          <div class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{{ t('Качество прогона') }}</div>
           <dl class="space-y-2 text-sm">
             <div class="grid grid-cols-[6.5rem_minmax(0,1fr)] gap-2">
               <dt class="text-muted-foreground">{{ t('Принято') }}</dt>
@@ -478,7 +522,7 @@ function focusScope(): void {
 
         <!-- Что поправить у агента -->
         <section v-if="run.quality.advice" class="flex flex-col gap-1.5" data-test="agent-run-advice">
-          <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{{ t('Что поправить у агента') }}</div>
+          <div class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{{ t('Что поправить у агента') }}</div>
           <div class="rounded-lg bg-status-warning-bg p-3 text-xs">
             <p class="font-medium text-status-warning-fg">{{ run.quality.advice.title }}</p>
             <p class="mt-1 text-muted-foreground">{{ run.quality.advice.body }}</p>

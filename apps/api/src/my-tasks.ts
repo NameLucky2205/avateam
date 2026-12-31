@@ -7,9 +7,9 @@
 // «Обзора»: я исполнитель, задача открыта (record-open.ts), просрочена — срок
 // раньше начала сегодняшнего дня в поясе организации (overdue.ts).
 
-import { zonedDayStart } from '@avateam/shared';
+import { isValidTimezone, zonedDateStart, zonedParts } from '@avateam/shared';
 import { searchRecordsByFilter, type Viewer } from './records.js';
-import { overdueBefore } from './overdue.js';
+import * as overdue from './overdue.js';
 import { formatLocalDateTime } from './local-dates.js';
 import { userTimezone } from './user-timezone.js';
 import type { FilterGroup, FilterItem } from './filter.js';
@@ -42,10 +42,24 @@ export interface MyTasksResult {
   data: MyTaskItem[];
 }
 
+/**
+ * Начало календарных суток через `days` дней от `todayStart` в `timeZone`.
+ * Учитывает 23- и 25-часовые сутки при переводе часов на летнее/зимнее время
+ * (#589); без валидного пояса сохраняет прежнее смещение на days * 24 ч.
+ */
+function addDaysBoundary(todayStart: Date, days: number, timeZone?: string): Date {
+  if (timeZone && isValidTimezone(timeZone)) {
+    const local = zonedParts(todayStart, timeZone);
+    const next = new Date(Date.UTC(local.year, local.month - 1, local.day + days));
+    return zonedDateStart(timeZone, next.getUTCFullYear(), next.getUTCMonth() + 1, next.getUTCDate());
+  }
+  return new Date(todayStart.getTime() + days * DAY_MS);
+}
+
 /** Условие отбора по сроку поверх «я исполнитель и задача открыта». */
-export function myTasksFilter(due: MyTasksDue, todayStart: Date): FilterGroup {
+export function myTasksFilter(due: MyTasksDue, todayStart: Date, timeZone?: string): FilterGroup {
   const open: FilterItem = { field: 'lifeState', op: 'eq', value: 'open' };
-  const at = (days: number): string => new Date(todayStart.getTime() + days * DAY_MS).toISOString();
+  const at = (days: number): string => addDaysBoundary(todayStart, days, timeZone).toISOString();
   const items: FilterItem[] = [open];
   if (due === 'overdue') {
     items.push({ field: 'dueAt', op: 'lt', value: todayStart.toISOString() });
@@ -67,14 +81,23 @@ const RULES: Readonly<Record<MyTasksDue, string>> = {
 export async function listMyTasks(
   viewer: Viewer, opts: { due: MyTasksDue; limit: number; now?: Date; timeZone?: string },
 ): Promise<MyTasksResult> {
-  const timeZone = opts.timeZone ?? await userTimezone(viewer.userId);
-  const todayStart = opts.timeZone
-    ? zonedDayStart(opts.now ?? new Date(), opts.timeZone)
-    : await overdueBefore(opts.now);
+  const now = opts.now ?? new Date();
+  const validExplicitZone = opts.timeZone && isValidTimezone(opts.timeZone) ? opts.timeZone : undefined;
+  const timeZone = validExplicitZone ?? await userTimezone(viewer.userId);
+  const filterZone = validExplicitZone
+    ?? ((opts.due === 'today' || opts.due === 'week') && typeof overdue.dayTimeZone === 'function'
+      ? await overdue.dayTimeZone()
+      : timeZone);
+  const todayStart = validExplicitZone
+    ? (() => {
+        const p = zonedParts(now, validExplicitZone);
+        return zonedDateStart(validExplicitZone, p.year, p.month, p.day);
+      })()
+    : await overdue.overdueBefore(opts.now);
   const res = await searchRecordsByFilter(viewer, {
     objectTypeKey: 'task',
     taskScope: 'mine',
-    filter: myTasksFilter(opts.due, todayStart),
+    filter: myTasksFilter(opts.due, todayStart, filterZone),
     sort: [{ field: 'dueAt', dir: 'asc' }],
     page: 1,
     limit: opts.limit,

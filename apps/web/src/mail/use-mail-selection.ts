@@ -20,6 +20,8 @@ export interface SelectionDeps {
   reloadList: () => Promise<void>;
   reloadFolders: () => Promise<void>;
   reloadLabels: () => Promise<void>;
+  /** Ключ сессии: не применять результаты массовых действий после выхода или смены пользователя (#503). */
+  sessionKey?: () => number;
 }
 
 /** Публичный интерфейс слайса выбора (часть MailStore). */
@@ -33,6 +35,7 @@ export interface SelectionSlice {
   toggleThreadSelected: (threadId: string) => void;
   toggleSelectAll: () => void;
   clearSelection: () => void;
+  resetSelection: () => void;
   /** Массовое действие над выбранными тредами (read/unread/star/.../move). */
   bulkAction: (action: MailBatchAction, folder?: MailFolderKey) => Promise<void>;
   /** Массовое назначение/снятие метки выбранным письмам. */
@@ -82,6 +85,11 @@ export function createSelectionSlice(deps: SelectionDeps): SelectionSlice {
     if (selectedThreadIds.value.size > 0) selectedThreadIds.value = new Set();
   }
 
+  function resetSelection(): void {
+    clearSelection();
+    bulkBusy.value = false;
+  }
+
   /** Сообщение-результат для тоста по виду массового действия. */
   function actionToast(action: MailBatchAction, count: number, folder?: MailFolderKey, permanent = false): string {
     const n = `${count} ${pluralThreads(count)}`;
@@ -110,27 +118,33 @@ export function createSelectionSlice(deps: SelectionDeps): SelectionSlice {
     const ids = collectMessageIds(deps.threads.value, selectedThreadIds.value);
     const count = selectedThreadIds.value.size;
     if (ids.length === 0) return;
+    const session = deps.sessionKey?.();
     const permanent = action === 'trash' && deps.activeFolder?.value === 'trash';
     if (permanent && !(await confirmPermanentDelete(count))) return;
+    if (session !== deps.sessionKey?.()) return;
     bulkBusy.value = true;
     try {
       await api.mail.batch(ids, action, folder);
+      if (session !== deps.sessionKey?.()) return;
       toast.success(actionToast(action, count, folder, permanent));
       clearSelection();
       await Promise.all([deps.reloadList(), deps.reloadFolders()]);
     } catch (e) {
+      if (session !== deps.sessionKey?.()) return;
       toast.error(e instanceof Error ? e.message : tr('Не удалось выполнить действие'));
     } finally {
-      bulkBusy.value = false;
+      if (session === deps.sessionKey?.()) bulkBusy.value = false;
     }
   }
 
   async function bulkAssignLabel(labelId: number, on: boolean): Promise<void> {
     const ids = collectMessageIds(deps.threads.value, selectedThreadIds.value);
     if (ids.length === 0) return;
+    const session = deps.sessionKey?.();
     bulkBusy.value = true;
     try {
       await Promise.all(ids.map((id) => api.mail.assignLabel(id, labelId, on)));
+      if (session !== deps.sessionKey?.()) return;
       /*
        * Метку сняли — выбор остаётся, список перечитывается СНАЧАЛА.
        *
@@ -142,29 +156,34 @@ export function createSelectionSlice(deps: SelectionDeps): SelectionSlice {
        * следующий щелчок снимает метку.
        */
       await Promise.all([deps.reloadList(), deps.reloadFolders(), deps.reloadLabels()]);
+      if (session !== deps.sessionKey?.()) return;
       toast.success(on ? tr('Метка назначена') : tr('Метка снята'));
     } catch (e) {
+      if (session !== deps.sessionKey?.()) return;
       toast.error(e instanceof Error ? e.message : tr('Не удалось изменить метку'));
     } finally {
-      bulkBusy.value = false;
+      if (session === deps.sessionKey?.()) bulkBusy.value = false;
     }
   }
 
   async function bulkSetShelf(category: string | null): Promise<void> {
     const ids = collectMessageIds(deps.threads.value, selectedThreadIds.value);
     if (ids.length === 0) return;
+    const session = deps.sessionKey?.();
     bulkBusy.value = true;
     try {
       const { moved } = await api.mail.setCategory(ids, category);
+      if (session !== deps.sessionKey?.()) return;
       toast.success(category === null
         ? tr('Полка определяется автоматически: {v0}', { v0: moved })
         : tr('Перенесено на полку: {v0}', { v0: moved }));
       clearSelection();
       await Promise.all([deps.reloadList(), deps.reloadFolders()]);
     } catch (e) {
+      if (session !== deps.sessionKey?.()) return;
       toast.error(e instanceof Error ? e.message : tr('Не удалось перенести на полку'));
     } finally {
-      bulkBusy.value = false;
+      if (session === deps.sessionKey?.()) bulkBusy.value = false;
     }
   }
 
@@ -175,47 +194,57 @@ export function createSelectionSlice(deps: SelectionDeps): SelectionSlice {
     thread: MailThread, action: MailBatchAction, folder?: MailFolderKey
   ): Promise<void> {
     if (thread.messageIds.length === 0) return;
+    const session = deps.sessionKey?.();
     const permanent = action === 'trash' && (deps.activeFolder?.value === 'trash' || thread.folder === 'trash');
     if (permanent && !(await confirmPermanentDelete(1))) return;
+    if (session !== deps.sessionKey?.()) return;
     bulkBusy.value = true;
     try {
       await api.mail.batch([...thread.messageIds], action, folder);
+      if (session !== deps.sessionKey?.()) return;
       toast.success(actionToast(action, 1, folder, permanent));
       await Promise.all([deps.reloadList(), deps.reloadFolders()]);
     } catch (e) {
+      if (session !== deps.sessionKey?.()) return;
       toast.error(e instanceof Error ? e.message : tr('Не удалось выполнить действие'));
     } finally {
-      bulkBusy.value = false;
+      if (session === deps.sessionKey?.()) bulkBusy.value = false;
     }
   }
 
   async function rowShelve(thread: MailThread, category: string | null): Promise<void> {
     if (thread.messageIds.length === 0) return;
+    const session = deps.sessionKey?.();
     bulkBusy.value = true;
     try {
       const { moved } = await api.mail.setCategory([...thread.messageIds], category);
+      if (session !== deps.sessionKey?.()) return;
       toast.success(category === null
         ? tr('Полка определяется автоматически: {v0}', { v0: moved })
         : tr('Перенесено на полку: {v0}', { v0: moved }));
       await Promise.all([deps.reloadList(), deps.reloadFolders()]);
     } catch (e) {
+      if (session !== deps.sessionKey?.()) return;
       toast.error(e instanceof Error ? e.message : tr('Не удалось перенести на полку'));
     } finally {
-      bulkBusy.value = false;
+      if (session === deps.sessionKey?.()) bulkBusy.value = false;
     }
   }
 
   async function rowAssignLabel(thread: MailThread, labelId: number): Promise<void> {
     if (thread.messageIds.length === 0) return;
+    const session = deps.sessionKey?.();
     bulkBusy.value = true;
     try {
       await Promise.all(thread.messageIds.map((id) => api.mail.assignLabel(id, labelId, true)));
+      if (session !== deps.sessionKey?.()) return;
       toast.success(tr('Метка назначена'));
       await deps.reloadList();
     } catch (e) {
+      if (session !== deps.sessionKey?.()) return;
       toast.error(e instanceof Error ? e.message : tr('Не удалось назначить метку'));
     } finally {
-      bulkBusy.value = false;
+      if (session === deps.sessionKey?.()) bulkBusy.value = false;
     }
   }
 
@@ -229,6 +258,7 @@ export function createSelectionSlice(deps: SelectionDeps): SelectionSlice {
     toggleThreadSelected,
     toggleSelectAll,
     clearSelection,
+    resetSelection,
     bulkAction,
     bulkAssignLabel,
     bulkSetShelf,

@@ -21,7 +21,6 @@ import DevTermHint from './DevTermHint.vue';
 import { projectKey, toggleKey } from './board-prefs';
 import { favProjects, setFavProjects } from './board-prefs-store';
 import type { DevScreen } from './board-start';
-import { PHONE_ROW } from './phone-row';
 import type { ProductScope, ProductStrip } from './product-scope';
 import type { SettingsSection } from './project-settings';
 import {
@@ -96,10 +95,10 @@ const products = computed(() => (data.value?.products ?? []).filter((p) => typeo
 const sections = computed(() => overviewSections(all.value, shown.value, data.value?.products ?? [], sort.value));
 const subtitle = computed(() => (data.value ? overviewSubtitle(data.value.products.length, all.value.filter((p) => !p.finished)) : ''));
 
-const FILTERS: ReadonlyArray<{ key: ProjectsFilter; label: string }> = [
+const FILTERS = computed<ReadonlyArray<{ key: ProjectsFilter; label: string }>>(() => [
   { key: 'all', label: t('Все') }, { key: 'mine', label: t('Мои') }, { key: 'external', label: t('Внешние') },
   { key: 'unsorted', label: t('Без продукта') }, { key: 'fav', label: t('Избранные') },
-];
+]);
 const countOf = (key: ProjectsFilter): number => base.value.filter((p) => matchesFilter(p, key, favIds.value)).length;
 const statuses = computed(() => {
   const names = [...new Set(all.value.map((p) => p.status).filter((s): s is string => !!s))].sort((a, b) => a.localeCompare(b, intlLocale()));
@@ -138,7 +137,7 @@ function toggleFav(id: number): void {
 }
 function onAssigned(): void { void load(); emit('changed'); }
 
-const VIEW_OPTIONS: ReadonlyArray<SegmentedOption<ViewMode>> = [
+const VIEW_OPTIONS = computed<ReadonlyArray<SegmentedOption<ViewMode>>>(() => [
   {
     value: 'summary',
     label: t('Сводка'),
@@ -151,11 +150,11 @@ const VIEW_OPTIONS: ReadonlyArray<SegmentedOption<ViewMode>> = [
     testId: 'view-analytics',
     title: t('Все проекты с задачами: люди, агенты, часы, токены, активность по неделям и карточка проекта рядом'),
   },
-];
+]);
 const pill = 'inline-flex h-7 cursor-pointer items-center rounded-full border px-2.5 text-[13px] transition-colors focus-visible:focus-ring';
 const pillOn = 'border-primary/40 bg-primary/10 text-primary';
 const pillOff = 'border-control bg-surface-card text-foreground hover:border-control-hover hover:bg-muted';
-const COLUMNS = [t('Проект'), t('Команда'), t('Разбор'), t('Бэклог'), t('Спринт сейчас'), t('Доля в релизе'), t('Состояние'), ''];
+const COLUMNS = computed(() => [t('Проект'), t('Команда'), t('Разбор'), t('Бэклог'), t('Спринт сейчас'), t('Доля в релизе'), t('Состояние'), '']);
 </script>
 
 <template>
@@ -205,7 +204,7 @@ const COLUMNS = [t('Проект'), t('Команда'), t('Разбор'), t('�
         </Card>
 
         <div class="flex flex-wrap items-center gap-2">
-          <div role="group" :aria-label="t('Какие проекты показать')" class="flex min-w-0 flex-wrap gap-2 max-md:w-full" :class="PHONE_ROW">
+          <div role="group" :aria-label="t('Какие проекты показать')" class="flex min-w-0 flex-wrap gap-2 max-md:w-full">
             <Button
               v-for="f in FILTERS"
               :key="f.key"
@@ -227,7 +226,7 @@ const COLUMNS = [t('Проект'), t('Команда'), t('Разбор'), t('�
                 class="h-7 w-full rounded-full border border-control bg-surface-card pl-8 pr-3 text-[13px] hover:border-control-hover focus-visible:focus-ring max-md:h-9"
               />
             </label>
-            <div class="flex min-w-0 flex-wrap items-center gap-2 max-md:w-full" :class="PHONE_ROW">
+            <div class="flex min-w-0 flex-wrap items-center gap-2 max-md:w-full">
               <DevSelect v-if="scopes.length > 2" :options="scopes" :model-value="scope" :aria-label="t('Продукт')" :class="[pill, 'w-auto max-w-48 gap-1', scope === 'all' ? pillOff : pillOn]" @update:model-value="(v) => emit('pick-scope', v ?? 'all')" />
               <DevSelect v-if="statuses.length > 2" v-model="status" :options="statuses" :aria-label="t('Статус проекта')" :class="[pill, 'w-auto max-w-48 gap-1', status === null ? pillOff : pillOn]" />
               <DevSelect v-model="sort" :options="SORTS.map((s) => ({ ...s, label: t(s.label) }))" :aria-label="t('Порядок строк')" :class="[pill, 'w-auto gap-1', pillOff]" data-test="projects-sort" />
@@ -240,10 +239,10 @@ const COLUMNS = [t('Проект'), t('Команда'), t('Разбор'), t('�
 
         <Card v-if="sections.length" class="@container shrink-0 overflow-hidden" data-test="projects-table">
           <div
-            class="[--cols:minmax(0,1fr)_4rem_3.5rem_3.5rem_8.5rem_8.5rem_8.5rem_7.5rem] @7xl:[--cols:minmax(0,1fr)_5rem_4rem_4rem_12.5rem_12.5rem_10rem_7.5rem]"
+            class="[--cols:minmax(0,1fr)_4.25rem_4rem_4.75rem_8.5rem_8.5rem_8.25rem_7.5rem] @7xl:[--cols:minmax(0,1fr)_5rem_4.5rem_5rem_12.5rem_12.5rem_10rem_7.5rem]"
           >
             <div class="hidden grid-cols-(--cols) gap-x-3 border-b border-border-card bg-muted/60 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground @5xl:grid" aria-hidden="true">
-              <span v-for="c in COLUMNS" :key="c" class="truncate">{{ c }}</span>
+              <span v-for="(c, i) in COLUMNS" :key="i" class="truncate">{{ c }}</span>
             </div>
             <section v-for="s in sections" :key="s.key" :aria-label="s.title ?? t('Проекты продуктов')" :data-test="`section-${s.key}`">
               <h2 v-if="s.title" class="border-y border-border-card bg-muted/60 px-4 py-2.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ s.title }}</h2>

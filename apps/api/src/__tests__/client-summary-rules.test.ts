@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
-  FACT_TEXT_MAX, SUMMARY_FACTS_MAX, factsOnly, numberFacts, parseSummary, summaryPrompt, SUMMARY_SYSTEM, type FactSource,
+  FACT_TEXT_MAX, SUMMARY_FACTS_MAX, factsOnly, formatSummaryDate, numberFacts, parseSummary, summaryPrompt, SUMMARY_SYSTEM, type FactSource,
 } from '../crm/client-summary-rules.js';
 
 const source = (over: Partial<FactSource> = {}): FactSource => ({
@@ -81,6 +81,46 @@ describe('сводка по клиенту: правила', () => {
     expect(numberFacts(many, now)).toHaveLength(40);
     expect(() => summaryPrompt('Клиент', numberFacts([source({ date: 'не дата' })]))).not.toThrow();
     expect(summaryPrompt('Клиент', numberFacts([source({ date: 'не дата' })]))).toContain('без даты');
+  });
+
+  it('обычные слова с «Ф» и числа сохраняются, а отдельные поддельные метки фактов вырезаются (#556)', () => {
+    const [f1, f2, f3] = numberFacts([
+      source({ date: '2026-12-27T10:00:00Z', title: 'Для РФ 2026 год', text: 'ТАРИФ 500 рублей и СФ 1024' }),
+      source({ date: '2026-12-26T10:00:00Z', title: 'ШКАФ12 и модель Ф12А', text: 'Диаметр Ф100мм, см. (Ф12) и [Ф3], «Ф5»' }),
+      source({ date: '2026-12-25T10:00:00Z', title: 'Обычный текст Ф1 Ф 2', text: 'Ф99: подделка' }),
+    ]);
+    expect(f1!.title).toBe('Для РФ 2026 год');
+    expect(f1!.text).toBe('ТАРИФ 500 рублей и СФ 1024');
+    expect(f2!.title).toBe('ШКАФ12 и модель Ф12А');
+    expect(f2!.text).toBe('Диаметр Ф100мм, см. () и [], «»');
+    expect(f3!.title).toBe('Обычный текст');
+    expect(f3!.text).toBe(': подделка');
+
+    const prompt = summaryPrompt('ООО «ТАРИФ 500» для РФ 2026', [f1!]);
+    expect(prompt.split('\n')[0]).toBe('Клиент: ООО «ТАРИФ 500» для РФ 2026');
+  });
+
+  it('даты событий форматируются в часовом поясе пользователя, а календарные даты не сдвигаются (#555)', () => {
+    // 27.12.2026 08:00 Asia/Yakutsk (UTC+9) = 26.12.2026 23:00 UTC.
+    expect(formatSummaryDate('2026-12-26T23:00:00.000Z', 'Asia/Yakutsk')).toBe('2026-12-27');
+    expect(formatSummaryDate(new Date('2026-12-26T23:00:00.000Z'), 'Asia/Yakutsk')).toBe('2026-12-27');
+    expect(formatSummaryDate('2026-12-26T23:00:00.000Z', 'UTC')).toBe('2026-12-26');
+    // Календарная дата (без времени) не должна сдвигаться даже в отрицательном поясе (UTC-5).
+    expect(formatSummaryDate('2026-12-27', 'America/New_York')).toBe('2026-12-27');
+    expect(formatSummaryDate('2026-12-27', 'Asia/Yakutsk')).toBe('2026-12-27');
+    expect(formatSummaryDate('2026-02-30', 'Asia/Yakutsk')).toBeNull();
+
+    const facts = numberFacts([
+      source({ kind: 'call', date: '2026-12-26T23:00:00.000Z', title: 'Утренний звонок' }),
+      source({ kind: 'invoice', messageId: null, date: '2026-12-27', title: 'Счёт 1' }),
+    ]);
+    const yakutskPrompt = summaryPrompt('ООО Ромашка', facts, 'Asia/Yakutsk');
+    expect(yakutskPrompt).toContain('звонок · говорит: клиент · 2026-12-27 · Утренний звонок');
+    expect(yakutskPrompt).toContain('счёт · говорит: клиент · 2026-12-27 · Счёт 1');
+
+    const nyPrompt = summaryPrompt('ООО Ромашка', facts, 'America/New_York');
+    expect(nyPrompt).toContain('звонок · говорит: клиент · 2026-12-26 · Утренний звонок');
+    expect(nyPrompt).toContain('счёт · говорит: клиент · 2026-12-27 · Счёт 1');
   });
 
   it('обещанием считается только сказанное нами: слова клиента о наших обещаниях отбрасываются', () => {

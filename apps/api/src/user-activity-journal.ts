@@ -71,7 +71,7 @@ const JOURNAL_CTE = `WITH target AS (
     SELECT 'session:'||s.id,'session','session_open',s.created_at,s.user_id,NULL,NULL,s.id,s.ip,s.user_agent,
       s.last_active_at,s.expires_at
     FROM sessions s JOIN target u ON u.id=s.user_id
-    WHERE s.account_id=$1 AND s.created_at>=$3 AND s.created_at<$4
+    WHERE s.account_id=$1 AND s.created_at>=$3 AND s.created_at<$4 AND s.expires_at>now()
     UNION ALL
     SELECT 'visit:'||v.id,'view',CASE WHEN v.record_id IS NULL THEN 'page_view' ELSE 'record_view' END,
       v.occurred_at,v.user_id,v.record_id,v.view_key,v.session_id,NULL,NULL,NULL,NULL

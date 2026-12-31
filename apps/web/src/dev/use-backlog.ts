@@ -28,9 +28,12 @@ export function useBacklog(opts: {
   const error = ref('');
   const busy = ref(false);
   const archived = ref<ArchivedBacklogItem[] | null>(null);
+  const archivedLoading = ref(false);
+  const archivedError = ref('');
   const quickInFlight = ref(0);
   let projectEpoch = 0;
   let loadCalls = 0;
+  let archivedSeq = 0;
   let quickOpCounter = 0;
   let quickDirty = false;
   const quickSeq = new Map<number, number>();
@@ -65,18 +68,30 @@ export function useBacklog(opts: {
 
   async function loadArchived(): Promise<void> {
     const project = opts.projectId.value;
+    const mine = ++archivedSeq;
+    archivedLoading.value = true;
+    archivedError.value = '';
     try {
       const next = (await api.devBacklog.archived(project)).items;
-      if (project === opts.projectId.value) archived.value = next;
+      if (mine === archivedSeq && project === opts.projectId.value) archived.value = next;
     } catch (e) {
-      toast.error(errorText(e, t('Не удалось загрузить архив')));
+      if (mine === archivedSeq && project === opts.projectId.value) {
+        const msg = errorText(e, t('Не удалось загрузить архив'));
+        archivedError.value = msg;
+        toast.error(msg);
+      }
+    } finally {
+      if (mine === archivedSeq) archivedLoading.value = false;
     }
   }
 
   watch(opts.projectId, () => {
     projectEpoch += 1;
+    archivedSeq += 1;
     data.value = null;
     archived.value = null;
+    archivedLoading.value = false;
+    archivedError.value = '';
     quickInFlight.value = 0;
     quickDirty = false;
     quickChains.clear();
@@ -427,7 +442,7 @@ export function useBacklog(opts: {
     create(() => api.devSprints.create(boardId, body), t('Спринт «{v0}» создан', { v0: body.name }), t('Не удалось создать спринт'));
 
   return {
-    data, loading, error, busy, archived, workBoards, quickInFlight,
+    data, loading, error, busy, archived, archivedLoading, archivedError, workBoards, quickInFlight,
     load, loadArchived, keyOf, boardOf, canManageBoard,
     setMilestone, setRelease, takeToSprint, removeFromSprint, startSprint, archive, restore, returnToIntake, reorder, setField,
     setEstimateMany, setEstimateQuick,

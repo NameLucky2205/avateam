@@ -3,10 +3,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { computed, createApp, defineComponent, h, nextTick, reactive, type App } from 'vue';
 import DevQuickCard from './DevQuickCard.vue';
 
-const { quickCard, upload } = vi.hoisted(() => ({ quickCard: vi.fn(), upload: vi.fn() }));
+const { quickCard, upload, toastError } = vi.hoisted(() => ({ quickCard: vi.fn(), upload: vi.fn(), toastError: vi.fn() }));
 vi.mock('../api', () => ({ api: { boards: { quickCard }, uploadRecordAttachment: upload } }));
 vi.mock('../auth', () => ({ currentUser: computed(() => scope.userId == null ? null : { id: scope.userId }) }));
-vi.mock('@/components/ui/sonner', () => ({ toast: { error: vi.fn() } }));
+vi.mock('@/components/ui/sonner', () => ({ toast: { error: toastError } }));
 vi.mock('./AssigneePicker.vue', () => ({ default: defineComponent({
   props: ['selected'], emits: ['toggle'],
   setup: (props, { emit }) => () => h('div', [
@@ -59,6 +59,7 @@ async function fill(): Promise<void> {
 beforeEach(() => {
   quickCard.mockReset().mockResolvedValue({ recordId: 1 });
   upload.mockReset();
+  toastError.mockReset();
   host = document.createElement('div'); document.body.append(host);
   Object.assign(scope, { userId: 7, projectId: 12, boardId: 3, columnId: 5 });
   localStorage.clear();
@@ -374,5 +375,110 @@ describe('срок в быстром создании', () => {
     title.value = 'Мысль'; title.dispatchEvent(new Event('input')); await nextTick();
     button('Создать').click(); await flush();
     expect(quickCard).toHaveBeenCalledWith(expect.objectContaining({ assigneeIds: [], dueAt: null }));
+  });
+});
+
+describe('вложения при сохранении и смене доски (#744, #745)', () => {
+  it('#745: сбой загрузки вложения после смены доски показывает toast.error тому же автору', async () => {
+    let finish!: (value: { recordId: number }) => void;
+    quickCard.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    upload.mockRejectedValueOnce(new Error('HTTP 500'));
+
+    await fill();
+    const paste = new Event('paste', { bubbles: true });
+    Object.defineProperty(paste, 'clipboardData', { value: { files: [new File(['secret'], 'broken.txt')] } });
+    host.querySelector('textarea')!.dispatchEvent(paste);
+    await flush();
+
+    button('Создать').click();
+    // Переключаем доску до ответа создания и загрузки файла
+    scope.boardId = 8;
+    await nextTick();
+    finish({ recordId: 99 });
+    await flush();
+
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(toastError).toHaveBeenCalledWith(expect.stringContaining('broken.txt'));
+  });
+
+  it('#745: при смене пользователя во время сбоя загрузки toast чужому пользователю не показывается', async () => {
+    let rejectUpload!: (err: Error) => void;
+    upload.mockImplementationOnce(() => new Promise((_, reject) => { rejectUpload = reject; }));
+
+    await fill();
+    const paste = new Event('paste', { bubbles: true });
+    Object.defineProperty(paste, 'clipboardData', { value: { files: [new File(['secret'], 'private.txt')] } });
+    host.querySelector('textarea')!.dispatchEvent(paste);
+    await flush();
+
+    button('Создать').click();
+    await flush();
+    scope.userId = 8;
+    await nextTick();
+    rejectUpload(new Error('HTTP 500'));
+    await flush();
+
+    expect(toastError).not.toHaveBeenCalled();
+  });
+
+  it('#744: вложение, убранное во время сохранения, не загружается в созданную задачу', async () => {
+    let finish!: (value: { recordId: number }) => void;
+    quickCard.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    upload.mockResolvedValue({});
+
+    await fill();
+    const paste = new Event('paste', { bubbles: true });
+    Object.defineProperty(paste, 'clipboardData', {
+      value: { files: [new File(['a'], 'secret-a.txt'), new File(['b'], 'ok-b.txt')] },
+    });
+    host.querySelector('textarea')!.dispatchEvent(paste);
+    await flush();
+
+    expect(host.querySelectorAll('li')).toHaveLength(2);
+    button('Создать').click();
+    await nextTick();
+
+    // Убираем файл A, пока запрос создания задачи ещё в полёте
+    const removeA = host.querySelector<HTMLButtonElement>('[aria-label="Убрать secret-a.txt"]')!;
+    expect(removeA).not.toBeNull();
+    removeA.click();
+    await nextTick();
+
+    finish({ recordId: 55 });
+    await flush();
+
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(upload).toHaveBeenCalledWith(55, expect.objectContaining({ name: 'ok-b.txt' }));
+  });
+
+  it('#744: вложение B, убранное пока загружается A, не отправляется, а кнопка удаления A заблокирована во время его загрузки', async () => {
+    let finishUploadA!: () => void;
+    upload
+      .mockImplementationOnce(() => new Promise<void>((resolve) => { finishUploadA = resolve; }))
+      .mockResolvedValueOnce({});
+
+    await fill();
+    const paste = new Event('paste', { bubbles: true });
+    Object.defineProperty(paste, 'clipboardData', {
+      value: { files: [new File(['a'], 'first.txt'), new File(['b'], 'second.txt')] },
+    });
+    host.querySelector('textarea')!.dispatchEvent(paste);
+    await flush();
+
+    button('Создать').click();
+    await flush();
+
+    const removeFirst = host.querySelector<HTMLButtonElement>('[aria-label="Убрать first.txt"]')!;
+    const removeSecond = host.querySelector<HTMLButtonElement>('[aria-label="Убрать second.txt"]')!;
+    expect(removeFirst.disabled).toBe(true);
+    expect(removeSecond.disabled).toBe(false);
+
+    removeSecond.click();
+    await nextTick();
+    finishUploadA();
+    await flush();
+
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(upload).toHaveBeenCalledWith(1, expect.objectContaining({ name: 'first.txt' }));
   });
 });

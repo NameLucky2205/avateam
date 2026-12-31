@@ -76,13 +76,13 @@ function detailsLabel(row: AuditRow): string {
   if (row.event.startsWith('mailbox_mirror_')) return mailboxAuditDetails(d);
   const from = typeof d.from === 'string' ? (ROLE_LABEL[d.from] ?? d.from) : '';
   const to = typeof d.to === 'string' ? (ROLE_LABEL[d.to] ?? d.to) : '';
-  const by = typeof d.by === 'string' ? d.by : '';
+  const by = typeof d.by === 'string' ? (d.by === 'система' ? t('система') : d.by) : '';
   if (!from && !to) return '';
   return `${from} → ${to}${by ? t(', изменил {v0}', { v0: by }) : ''}`;
 }
 
 const EVENT_CLASS: Record<string, string> = {
-  role_changed: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300',
+  role_changed: 'bg-status-warning-bg text-status-warning-fg',
   password_changed: 'bg-status-info-bg text-status-info-fg',
   password_change_failed: 'bg-status-danger-bg text-status-danger-fg',
   email_changed: 'bg-status-info-bg text-status-info-fg',
@@ -95,7 +95,7 @@ const EVENT_CLASS: Record<string, string> = {
   logout: 'bg-muted text-muted-foreground',
   session_revoked: 'bg-status-info-bg text-status-info-fg',
   sessions_revoked_others: 'bg-status-info-bg text-status-info-fg',
-  sessions_revoked_by_admin: 'bg-violet-100 text-violet-800 dark:bg-violet-950 dark:text-violet-300',
+  sessions_revoked_by_admin: 'bg-status-warning-bg text-status-warning-fg',
 };
 
 function message(e: unknown): string {
@@ -177,9 +177,9 @@ onMounted(load);
         <p class="mb-3 text-xs text-muted-foreground"> {{ t('Пустой список — вход с любого адреса. Как только добавлена первая активная запись, вход разрешён только с перечисленных IP/подсетей.') }} </p>
 
         <div class="mb-3 flex flex-wrap items-center gap-2">
-          <Input v-model="newCidr" :placeholder="t('203.0.113.5 или 10.0.0.0/24')" class="w-52" />
-          <Input v-model="newLabel" :placeholder="t('Метка (офис, VPN…)')" class="w-44" />
-          <Button size="sm" :disabled="busy" @click="addCidr"><Plus class="size-4" /> {{ t('Добавить') }}</Button>
+          <Input v-model="newCidr" :aria-label="t('IP-адрес или подсеть CIDR')" :placeholder="t('203.0.113.5 или 10.0.0.0/24')" class="w-52" />
+          <Input v-model="newLabel" :aria-label="t('Метка адреса')" :placeholder="t('Метка (офис, VPN…)')" class="w-44" />
+          <Button size="default" :disabled="busy" @click="addCidr"><Plus class="size-4" /> {{ t('Добавить') }}</Button>
         </div>
 
         <p v-if="allowlist.length === 0" class="text-sm text-muted-foreground"> {{ t('Записей нет — ограничение по IP выключено.') }} </p>
@@ -215,7 +215,7 @@ onMounted(load);
           <div
             class="grid grid-cols-[7.5rem_10rem_minmax(7rem,1fr)_8.5rem_minmax(9rem,13rem)]
                    items-center gap-x-3 border-b border-border bg-muted/50 px-3 py-1.5
-                   text-[11px] font-medium uppercase tracking-wide text-muted-foreground"
+                   text-xs font-medium uppercase tracking-wide text-muted-foreground"
           >
             <span>{{ t('Когда') }}</span><span>{{ t('Событие') }}</span><span>{{ t('Пользователь') }}</span><span>IP</span><span>{{ t('Устройство') }}</span>
           </div>

@@ -12,12 +12,15 @@
 // сотрудника, это не номер группы и такая почта у одного сотрудника. Вручную
 // добавочный не вводится: иначе можно было бы заставить звонить чужой телефон.
 
-import { phoneKey } from '@avateam/shared';
+import { phoneKey, t } from '@avateam/shared';
 import { pool, type Db } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { primaryAccountId } from '../primary-account.js';
 import { readScopeOf } from '../dev/project-access.js';
 import { recordReadScopeSql, type Viewer } from '../records.js';
+import { isRecordAuditor } from '../records/assignees.js';
+import { can } from '../permissions.js';
+import { assertMayHandleTicket } from '../helpdesk/rights.js';
 import { log } from '../logger.js';
 import { createRostelecomApiClient, type ProviderDirectory, type RostelecomApiConfig } from './rostelecom-client.js';
 import { rostelecomConfig } from './rostelecom.js';
@@ -35,6 +38,9 @@ export interface CallBackDependencies {
   db: Db;
   createClient(config: RostelecomApiConfig): Pick<ReturnType<typeof createRostelecomApiClient>, 'usersInfo' | 'callBack'>;
   now(): Date;
+  isRecordAuditor?(recordId: number, userId: number): Promise<boolean>;
+  canEditRecordType?(typeKey: string, role: Viewer['role']): Promise<boolean>;
+  assertMayHandleTicket?: typeof assertMayHandleTicket;
 }
 export interface CallBackAvailability { available: boolean; extension: string | null; reason: string | null }
 export interface CallBackInput { recordId: number; phone: string }
@@ -44,7 +50,7 @@ const PER_MINUTE = 5;
 const PER_DAY = 200;
 /** Только российские номера: кнопка не должна стать способом набрать через АТС платный зарубежный номер. */
 const RUSSIAN_NUMBER = /^7\d{10}$/;
-const mayCall = (viewer: Viewer): boolean => viewer.isStaff && String(viewer.role) !== 'auditor';
+const mayCall = (viewer: Viewer): boolean => viewer.isStaff;
 
 const refuse = (status: number, message: string): Error => Object.assign(new Error(message), { status });
 const NO_EXTENSION = 'В АТС нет добавочного номера с вашей почтой. Попросите администратора АТС указать вашу почту у абонента.';
@@ -53,6 +59,15 @@ const PBX_DOWN = 'АТС недоступна. Повторите попытку
 
 export function createCallBack(deps: CallBackDependencies) {
   let directory: { expiresAt: number; domain: string; value: ProviderDirectory } | null = null;
+
+  async function isAuditorOf(recordId: number, userId: number): Promise<boolean> {
+    if (deps.isRecordAuditor) return deps.isRecordAuditor(recordId, userId);
+    const res = await deps.db.query(
+      `SELECT 1 FROM record_assignees WHERE record_id=$1 AND user_id=$2 AND role='auditor'`,
+      [recordId, userId],
+    );
+    return res.rows.length > 0;
+  }
 
   async function context(): Promise<{ acc: number; config: RostelecomApiConfig } | null> {
     const config = deps.config(); if (!config) return null;
@@ -81,11 +96,37 @@ export function createCallBack(deps: CallBackDependencies) {
     return extension && /^\d{1,10}$/.test(extension) && !groups.has(extension) ? extension : null;
   }
 
+  const checkCanEditType = deps.canEditRecordType ?? ((typeKey: string, role: Viewer['role']) => can(typeKey, role, 'edit'));
+  const checkMayHandleTicket = deps.assertMayHandleTicket ?? assertMayHandleTicket;
+
+  async function findReadableRecord(recordId: number, acc: number, viewer: Viewer): Promise<{ objectTypeKey: string | null } | null> {
+    const params: unknown[] = [recordId, acc];
+    const scope = recordReadScopeSql(viewer, params, await readScopeOf(viewer));
+    const row = (await deps.db.query<{ objectTypeKey?: string | null }>(
+      `SELECT ot.key AS "objectTypeKey"
+         FROM records r
+         LEFT JOIN object_types ot ON ot.id = r.object_type_id
+        WHERE r.id=$1 AND r.account_id=$2 AND r.deleted_at IS NULL ${scope}`,
+      params,
+    )).rows[0];
+    return row ? { objectTypeKey: row.objectTypeKey ?? null } : null;
+  }
+
   /** Показывать ли кнопку «Позвонить». Ошибка АТС — это «сейчас нельзя», а не «нет добавочного». */
-  async function availability(viewer: Viewer): Promise<CallBackAvailability> {
+  async function availability(viewer: Viewer, recordId?: number): Promise<CallBackAvailability> {
     if (!mayCall(viewer)) return { available: false, extension: null, reason: 'Звонки доступны только сотрудникам с правом работы с обращениями' };
     const ctx = await context();
     if (!ctx) return { available: false, extension: null, reason: NOT_CONFIGURED };
+    if (recordId != null) {
+      const readable = await findReadableRecord(recordId, ctx.acc, viewer);
+      if (!readable) return { available: false, extension: null, reason: null };
+      if (await isAuditorOf(recordId, viewer.userId)) {
+        return { available: false, extension: null, reason: t('Роль «наблюдатель» на этой записи — доступно только чтение') };
+      }
+      if (readable.objectTypeKey && !(await checkCanEditType(readable.objectTypeKey, viewer.role))) {
+        return { available: false, extension: null, reason: t('Недостаточно прав: редактирование записей этого типа запрещено') };
+      }
+    }
     try {
       const extension = await extensionOf(ctx.acc, ctx.config, viewer);
       return extension ? { available: true, extension, reason: null } : { available: false, extension: null, reason: NO_EXTENSION };
@@ -103,10 +144,15 @@ export function createCallBack(deps: CallBackDependencies) {
     const phone = phoneKey(input.phone);
     if (!phone || !RUSSIAN_NUMBER.test(phone)) throw refuse(400, 'Номер не распознан: из карточки можно звонить на российские номера');
 
-    const params: unknown[] = [input.recordId, acc];
-    const scope = recordReadScopeSql(viewer, params, await readScopeOf(viewer));
-    const readable = (await deps.db.query(`SELECT 1 FROM records r WHERE r.id=$1 AND r.account_id=$2 AND r.deleted_at IS NULL ${scope}`, params)).rows.length > 0;
+    const readable = await findReadableRecord(input.recordId, acc, viewer);
     if (!readable) throw refuse(404, 'Запись не найдена');
+    if (await isAuditorOf(input.recordId, viewer.userId)) {
+      throw refuse(403, t('Роль «наблюдатель» на этой записи — доступно только чтение'));
+    }
+    if (readable.objectTypeKey && !(await checkCanEditType(readable.objectTypeKey, viewer.role))) {
+      throw refuse(403, t('Недостаточно прав: редактирование записей этого типа запрещено'));
+    }
+    await checkMayHandleTicket(input.recordId, { userId: viewer.userId, role: viewer.role });
     // Номер должен принадлежать записи, её контакту, организации или уже звучать в её звонках:
     // иначе кнопка стала бы способом набрать через АТС любой номер.
     const belongs = (await deps.db.query(
@@ -148,7 +194,7 @@ export function createCallBack(deps: CallBackDependencies) {
 }
 
 const service = createCallBack({ config: () => rostelecomConfig(), accountId, primaryAccountId, db: pool,
-  createClient: createRostelecomApiClient, now: () => new Date() });
+  createClient: createRostelecomApiClient, now: () => new Date(), isRecordAuditor });
 export const callBackAvailability = service.availability;
 export const startCallBack = service.start;
 

@@ -138,6 +138,38 @@ export function planDisciplineTransfer(rows: readonly TagRow[], mode: AmbiguousM
 const ON_DEV_BOARD = `EXISTS (SELECT 1 FROM record_locations l WHERE l.record_id = r.id AND l.account_id = r.account_id)`;
 const TASK = `r.account_id = $1 AND r.deleted_at IS NULL
   AND r.object_type_id IN (SELECT id FROM object_types WHERE account_id = $1 AND key = 'task')`;
+// Защита от стирания ручных правок, сделанных уже после переноса (#781):
+// перенос пишет напрямую в records без field_change, а ручная правка всегда
+// оставляет запись field_change по ключу 'discipline'. Если последнее изменение
+// поля discipline задало непустое значение (а не очистило его до переноса),
+// значит направление выбрал человек и отмена переноса не должна его трогать.
+const MANUAL_DISCIPLINE_CHANGE = `EXISTS (
+  SELECT 1
+    FROM (
+      SELECT ch->>'new' AS new_val
+        FROM record_actions ra
+        CROSS JOIN LATERAL jsonb_array_elements(
+          CASE WHEN jsonb_typeof(ra.payload->'changes') = 'array'
+               THEN ra.payload->'changes'
+               ELSE '[]'::jsonb
+          END
+        ) AS ch
+       WHERE ra.record_id = r.id
+         AND ra.type = 'field_change'
+         AND ch->>'key' = 'discipline'
+       ORDER BY ra.id DESC
+       LIMIT 1
+    ) latest_disc
+   WHERE NULLIF(btrim(COALESCE(latest_disc.new_val, '')), '') IS NOT NULL
+)`;
+const UNDO_ELIGIBLE = `${TASK}
+  AND r.data->>'_disciplineSource' = 'tags'
+  AND NULLIF(btrim(COALESCE(r.data->>'discipline', '')), '') IS NOT NULL
+  AND (
+    NULLIF(btrim(COALESCE(r.data->>'_disciplineFromTags', '')), '') IS NULL
+    OR lower(btrim(r.data->>'discipline')) = lower(btrim(r.data->>'_disciplineFromTags'))
+  )
+  AND NOT ${MANUAL_DISCIPLINE_CHANGE}`;
 
 export async function transferDisciplineFromTags(input: DisciplineTransferInput = {}): Promise<DisciplineTransferReport> {
   const dryRun = input.dryRun !== false;
@@ -147,7 +179,7 @@ export async function transferDisciplineFromTags(input: DisciplineTransferInput 
     if (undo) {
       const rows = (await client.query<{ id: string | number; discipline: string | null }>(
         `SELECT r.id, r.data->>'discipline' AS discipline FROM records r
-          WHERE ${TASK} AND r.data->>'_disciplineSource' = 'tags'${dryRun ? '' : ' FOR UPDATE OF r'}`, [acc])).rows;
+          WHERE ${UNDO_ELIGIBLE}${dryRun ? '' : ' FOR UPDATE OF r'}`, [acc])).rows;
       const byDiscipline = emptyCounts();
       for (const row of rows) {
         const d = normalizeTaskDiscipline(row.discipline);
@@ -155,9 +187,10 @@ export async function transferDisciplineFromTags(input: DisciplineTransferInput 
       }
       let changed = 0;
       if (!dryRun && rows.length) {
+        const ids = rows.map((row) => Number(row.id));
         changed = (await client.query(
-          `UPDATE records r SET data = r.data - 'discipline' - '_disciplineSource'
-            WHERE ${TASK} AND r.data->>'_disciplineSource' = 'tags'`, [acc])).rowCount ?? 0;
+          `UPDATE records r SET data = r.data - 'discipline' - '_disciplineSource' - '_disciplineFromTags'
+            WHERE r.account_id = $1 AND r.id = ANY($2::bigint[])`, [acc, ids])).rowCount ?? 0;
       }
       return {
         dryRun, undo, candidates: rows.length, byDiscipline, ambiguous: 0, ambiguousMode: 'skip', resolved: 0,
@@ -176,7 +209,11 @@ export async function transferDisciplineFromTags(input: DisciplineTransferInput 
     if (!dryRun && assign.length) {
       changed = (await client.query(
         `UPDATE records r
-            SET data = r.data || jsonb_build_object('discipline', x.discipline, '_disciplineSource', 'tags')
+            SET data = r.data || jsonb_build_object(
+              'discipline', x.discipline,
+              '_disciplineSource', 'tags',
+              '_disciplineFromTags', x.discipline
+            )
            FROM unnest($2::bigint[], $3::text[]) AS x(id, discipline)
           WHERE r.id = x.id AND r.account_id = $1
             AND NULLIF(btrim(COALESCE(r.data->>'discipline', '')), '') IS NULL`,

@@ -12,6 +12,10 @@ describe('звонок в ленте', () => {
   it('запись не велась — это не «ожидание»', () => {
     expect(callFeedFields({ type: 'call', userId: null, callRecordingAvailable: 'false', callRecordingStatus: null, callInitiatedBy: null }, true)).toEqual({ recording: 'none' });
   });
+  it('удалённая по сроку хранения запись (expired) отдаёт состояние expired независимо от recordingAvailable (#498)', () => {
+    expect(callFeedFields({ type: 'call', userId: null, callRecordingAvailable: 'false', callRecordingStatus: 'expired', callInitiatedBy: null }, true)).toEqual({ recording: 'expired' });
+    expect(callFeedFields({ type: 'call', userId: null, callRecordingAvailable: 'true', callRecordingStatus: 'expired', callInitiatedBy: null }, true)).toEqual({ recording: 'expired' });
+  });
   it('не звонок полей не получает, автор действия не подменяется', () => {
     expect(callFeedFields({ ...call, type: 'message' }, true)).toEqual({});
     expect(callFeedFields({ ...call, userId: 9 }, true)).toEqual({ recording: 'stored' });

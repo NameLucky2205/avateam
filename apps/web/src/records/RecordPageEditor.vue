@@ -47,7 +47,7 @@ import type { SlashAction } from './slash-commands';
 import CharacterCount from '@tiptap/extension-character-count';
 import Image from '@tiptap/extension-image';
 import FileHandler from '@tiptap/extension-file-handler';
-import { imageKeysIn, toDisplayHtml, toStorageHtml, orphanBlobs } from './page-images';
+import { imageKeysIn, toDisplayHtml, toStorageHtml } from './page-images';
 import { buildOutline, type HeadingRef, type OutlineItem } from './page-outline';
 import { EmbedNode } from './embed-node';
 import { isEmbeddable } from './embed-url';
@@ -171,45 +171,100 @@ let editRevision = 0;
 // при смене документа недосохранённое должно уйти прежнему, а не новому.
 let activeSource: PageSource | null = null;
 let lastLoadedHtml = '';
+let inFlightSave: Promise<boolean> | null = null;
+let inFlightSaveRevision = -1;
+let inFlightSaveSource: PageSource | null = null;
+let abandoned = false;
+let unmounted = false;
 
 watch(dirty, (val) => { emit('dirty-change', val); });
+
+function captureStorageHtml(e: Editor): string {
+  // В базу уходит канонический адрес: blob живёт только в этой вкладке, и
+  // сохранённая с ним страница у всех остальных была бы без картинок.
+  const shown = e.getHTML();
+  const { html, unresolved } = toStorageHtml(shown, blobToKey);
+  if (unresolved > 0) {
+    // Сервер такие <img> вырежет при очистке разметки. Молча потерять
+    // картинку хуже, чем сказать о ней вслух.
+    toast.warning(t('Не удалось сохранить картинок: {v0}. Вставьте их заново.', { v0: unresolved }));
+  }
+  return html;
+}
+
+async function flushDetached(src: PageSource, html: string): Promise<boolean> {
+  try {
+    await src.save(html);
+    return true;
+  } catch (err) {
+    toast.error(err instanceof Error ? err.message : t('Не удалось сохранить страницу'));
+    return false;
+  }
+}
+
+function queueDetachedFlushIfNeeded(e: Editor, src: PageSource): void {
+  if (abandoned || props.manualSave || !dirty.value) return;
+  if (inFlightSave && inFlightSaveSource === src) {
+    // Активный запрос ещё в полёте: если после его старта были новые правки
+    // (#690), фиксируем канонический HTML до уничтожения редактора и отзыва
+    // blob-ссылок и отправляем следом в ту же запись.
+    if (editRevision > inFlightSaveRevision) {
+      const pendingHtml = captureStorageHtml(e);
+      const prevFlight = inFlightSave;
+      void prevFlight.finally(() => {
+        void flushDetached(src, pendingHtml);
+      });
+    }
+    return;
+  }
+  const pendingHtml = captureStorageHtml(e);
+  void flushDetached(src, pendingHtml);
+}
 
 async function save(): Promise<boolean> {
   const e = editor.value;
   const src = activeSource;
-  if (!e || !src || saving.value) return false;
+  if (!e || !src || inFlightSave) return false;
   const revision = editRevision;
+  const html = captureStorageHtml(e);
   saving.value = true;
-  try {
-    // В базу уходит канонический адрес: blob живёт только в этой вкладке, и
-    // сохранённая с ним страница у всех остальных была бы без картинок.
-    // Разметку редактора (с blob-адресами) держим отдельно: по ней после
-    // сохранения решаем, какие адреса больше не нужны. Сверка с хранимой
-    // разметкой отзывала адреса ВСЕХ картинок — в ней blob уже заменены, и
-    // следующее сохранение теряло прежние картинки (жучок №244).
-    const shown = e.getHTML();
-    const { html, unresolved } = toStorageHtml(shown, blobToKey);
-    if (unresolved > 0) {
-      // Сервер такие <img> вырежет при очистке разметки. Молча потерять
-      // картинку хуже, чем сказать о ней вслух.
-      toast.warning(t('Не удалось сохранить картинок: {v0}. Вставьте их заново.', { v0: unresolved }));
+  inFlightSaveRevision = revision;
+  inFlightSaveSource = src;
+
+  let run: Promise<boolean> | null = null;
+  run = (async (): Promise<boolean> => {
+    try {
+      await Promise.resolve();
+      const res = await src.save(html);
+      if (editor.value === e && activeSource === src) {
+        lastLoadedHtml = html;
+        savedAt.value = res.updatedAt;
+        dirty.value = editRevision !== revision;
+        // Blob-ссылки не отзываем во время жизни редактора: Ctrl+Z / Ctrl+Y
+        // возвращают удалённую картинку с прежним blob-адресом (#691).
+        // Все ссылки отзываются при смене документа и при размонтировании.
+        emit('saved', res.updatedAt);
+      }
+      return true;
+    } catch (err) {
+      // Молчаливая потеря текста недопустима: человек должен знать, что не сохранилось.
+      toast.error(err instanceof Error ? err.message : t('Не удалось сохранить страницу'));
+      return false;
+    } finally {
+      if (inFlightSave === run) {
+        saving.value = false;
+        inFlightSave = null;
+        inFlightSaveRevision = -1;
+        inFlightSaveSource = null;
+        if (!props.manualSave && !unmounted && editor.value === e && activeSource === src && editRevision !== revision && saveTimer == null) {
+          queueSave();
+        }
+      }
     }
-    const res = await src.save(html);
-    if (editor.value !== e) return true;
-    lastLoadedHtml = html;
-    savedAt.value = res.updatedAt;
-    dirty.value = editRevision !== revision;
-    if (!dirty.value) releaseOrphanBlobs(shown);
-    emit('saved', res.updatedAt);
-    return true;
-  } catch (err) {
-    // Молчаливая потеря текста недопустима: человек должен знать, что не сохранилось.
-    toast.error(err instanceof Error ? err.message : t('Не удалось сохранить страницу'));
-    return false;
-  } finally {
-    saving.value = false;
-    if (!props.manualSave && editor.value === e && editRevision !== revision && saveTimer == null) queueSave();
-  }
+  })();
+
+  inFlightSave = run;
+  return run;
 }
 
 function queueSave(): void {
@@ -223,6 +278,7 @@ function queueSave(): void {
 
 function scheduleSave(): void {
   if (props.readonly) return;
+  abandoned = false;
   editRevision += 1;
   dirty.value = true;
   if (!props.manualSave) queueSave();
@@ -236,8 +292,7 @@ const unwatchLeave = watchPageLeave({
   isDirty: () => dirty.value,
   saveNow: () => {
     if (props.manualSave) return;
-    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-    void save();
+    void saveNow();
   },
   saveOnLeave: () => {
     if (props.manualSave) return false;
@@ -250,10 +305,30 @@ const unwatchLeave = watchPageLeave({
 });
 
 // SPA dirty-leave guard (TEAM-014): App.vue диспатчит cancelable-событие
-// 'avateam:before-navigate' перед сменой экрана/раздела.
+// 'avateam:before-navigate' перед сменой экрана/раздела и передаёт detail.waitFor
+// для асинхронного подтверждения через единый GlobalConfirmDialog (confirmAction).
+interface BeforeNavigateDetail {
+  waitFor?: (guard: Promise<boolean> | (() => Promise<boolean>)) => void;
+}
+
+function confirmLeaveWithoutSaving(): Promise<boolean> {
+  return confirmAction(
+    t('Уйти со страницы без сохранения?'),
+    {
+      effect: t('Несохранённые изменения в статье будут потеряны.'),
+      scope: t('Только текущий черновик статьи в редакторе.'),
+      undo: t('Нажмите «Отмена», чтобы остаться в редакторе и сохранить правки.'),
+    },
+    { confirmLabel: t('Уйти без сохранения'), destructive: true },
+  );
+}
+
 function onBeforeNavigate(event: Event): void {
   if (!dirty.value || event.defaultPrevented) return;
-  if (!window.confirm(t('Есть несохранённые изменения в статье. Уйти без сохранения?'))) {
+  const detail = (event as CustomEvent<BeforeNavigateDetail | null>).detail;
+  if (typeof detail?.waitFor === 'function') {
+    detail.waitFor(confirmLeaveWithoutSaving);
+  } else {
     event.preventDefault();
   }
 }
@@ -459,11 +534,13 @@ const uploading = ref(0);
 const fileInput = ref<HTMLInputElement | null>(null);
 
 /** Подтянуть содержимое картинок и подставить blob-адреса. */
-async function resolveImages(html: string): Promise<string> {
+async function resolveImages(html: string, expectedSeq = loadSeq): Promise<string> {
   const keys = imageKeysIn(html).filter((k) => !keyToBlob.has(k));
   await Promise.all(keys.map(async (key) => {
     try {
-      const url = URL.createObjectURL(await api.fileBlob(key));
+      const blob = await api.fileBlob(key);
+      if (unmounted || expectedSeq !== loadSeq || keyToBlob.has(key)) return;
+      const url = URL.createObjectURL(blob);
       keyToBlob.set(key, url);
       blobToKey.set(url, key);
     } catch {
@@ -474,14 +551,11 @@ async function resolveImages(html: string): Promise<string> {
   return toDisplayHtml(html, keyToBlob);
 }
 
-/** Отозвать ссылки на картинки, которых больше нет в документе. */
-function releaseOrphanBlobs(html: string): void {
-  for (const url of orphanBlobs(html, blobToKey)) {
-    URL.revokeObjectURL(url);
-    const key = blobToKey.get(url);
-    blobToKey.delete(url);
-    if (key) keyToBlob.delete(key);
-  }
+/** Отозвать все blob-ссылки текущего документа (при смене документа или размонтировании). */
+function releaseAllBlobs(): void {
+  for (const url of blobToKey.keys()) URL.revokeObjectURL(url);
+  blobToKey.clear();
+  keyToBlob.clear();
 }
 
 /**
@@ -566,17 +640,20 @@ async function insertImageFiles(files: readonly File[], { at, append }: { at?: n
         if (props.readonly || editor.value !== e || props.source.key !== src.key) return;
         const up = await src.uploadImage(file);
         if (props.readonly || editor.value !== e || props.source.key !== src.key) return;
-        const url = URL.createObjectURL(file);
+        const existingUrl = keyToBlob.get(up.key);
+        const url = existingUrl ?? URL.createObjectURL(file);
         const chain = e.chain().focus();
         const position = append ? e.state.doc.content.size : at;
         if (position != null) chain.insertContentAt(position, { type: 'image', attrs: { src: url, alt: up.filename } });
         else chain.setImage({ src: url, alt: up.filename });
         if (!chain.run()) {
-          URL.revokeObjectURL(url);
+          if (!existingUrl) URL.revokeObjectURL(url);
           throw new Error(t('Не удалось вставить картинку «{v0}»', { v0: up.filename }));
         }
-        keyToBlob.set(up.key, url);
-        blobToKey.set(url, up.key);
+        if (!existingUrl) {
+          keyToBlob.set(up.key, url);
+          blobToKey.set(url, up.key);
+        }
         scheduleSave();
       } catch (err) {
         toast.error(err instanceof Error ? err.message : t('Не удалось загрузить картинку'));
@@ -726,10 +803,13 @@ const parentPage = ref<{ content: string } | null>(null);
 async function loadParentHint(): Promise<void> {
   parentPage.value = null;
   const pid = props.parentId;
+  const seq = loadSeq;
   if (!pid) return;
   try {
     const page = await api.recordPage(pid);
-    if (page.content.trim()) parentPage.value = { content: page.content };
+    if (seq === loadSeq && props.parentId === pid && page.content.trim()) {
+      parentPage.value = { content: page.content };
+    }
   } catch {
     // Нет доступа к родителю или он удалён — подсказку просто не показываем.
   }
@@ -738,9 +818,19 @@ async function loadParentHint(): Promise<void> {
 async function copyFromParent(): Promise<void> {
   const e = editor.value;
   const src = parentPage.value?.content;
+  const seq = loadSeq;
   if (!e || !src) return;
-  if (!(await confirmAction(t('Вставить описание родительской записи в конец этой страницы?'), {'effect': t('Копия описания родителя добавится в конец страницы.'), 'scope': t('Только описание текущей записи; родитель не изменится.'), 'undo': t('Удалите вставленный фрагмент в редакторе.')}))) return;
-  e.chain().focus('end').insertContent(src).run();
+  if (!(await confirmAction(t('Вставить описание родительской записи в конец этой страницы?'), {
+    effect: t('Копия описания родителя добавится в конец страницы.'),
+    scope: t('Только описание текущей записи; родитель не изменится.'),
+    undo: t('Удалите вставленный фрагмент в редакторе.'),
+  }))) return;
+  if (editor.value !== e || seq !== loadSeq) return;
+  // Канонические адреса /api/files/... переводим в blob до вставки, иначе <img>
+  // без Authorization выглядят сломанными до переоткрытия карточки (#692).
+  const displayHtml = await resolveImages(src, seq);
+  if (editor.value !== e || seq !== loadSeq) return;
+  e.chain().focus('end').insertContent(displayHtml).run();
   scheduleSave();
 }
 
@@ -751,11 +841,44 @@ let loadSeq = 0;
 async function load(src: PageSource): Promise<void> {
   const seq = ++loadSeq;
   loading.value = true;
+  abandoned = false;
   // Недосохранённое в прежнем документе дописываем ему, а не новому (кроме ручного режима).
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
-  if (!props.manualSave && dirty.value) await save();
+  let awaitedSave = false;
+  let awaitedSaveRevision = -1;
+  let awaitedSaveOk = false;
+  if (!props.manualSave && dirty.value && editor.value && activeSource) {
+    if (inFlightSave && inFlightSaveSource === activeSource) {
+      queueDetachedFlushIfNeeded(editor.value, activeSource);
+    } else {
+      awaitedSave = true;
+      awaitedSaveRevision = editRevision;
+      awaitedSaveOk = await save();
+    }
+  }
+  // Пока шёл await save(), пользователь мог переключиться на следующую запись (A → B → C, #501):
+  // устаревший вызов load(B) не должен уничтожать редактор C и подменять activeSource.
+  if (seq !== loadSeq) return;
+  // За время await save() могли прийти новые правки (и finally мог снова взвести saveTimer):
+  // гасим таймер, чтобы он не сработал уже на следующем документе, и досылаем хвост в прежний.
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  if (
+    awaitedSave
+    && !props.manualSave
+    && dirty.value
+    && editor.value
+    && activeSource
+    && (awaitedSaveOk || editRevision !== awaitedSaveRevision)
+  ) {
+    queueDetachedFlushIfNeeded(editor.value, activeSource);
+  }
+  inFlightSave = null;
+  inFlightSaveRevision = -1;
+  inFlightSaveSource = null;
+  saving.value = false;
   editor.value?.destroy();
   editor.value = undefined;
+  releaseAllBlobs();
   activeSource = src;
   try {
     const page = await src.load();
@@ -765,24 +888,49 @@ async function load(src: PageSource): Promise<void> {
     dirty.value = false;
     // Картинки подтягиваем ДО сборки редактора: иначе он успеет показать
     // сломанные изображения и записать это состояние в историю отмены.
-    const html = await resolveImages(page.content);
+    const html = await resolveImages(page.content, seq);
     if (seq !== loadSeq) return;
     editor.value = buildEditor(html);
     refreshOutline();
     if (!page.content.trim()) void loadParentHint();
     else parentPage.value = null;
   } catch (err) {
-    toast.error(err instanceof Error ? err.message : t('Не удалось открыть страницу'));
+    if (seq === loadSeq) {
+      toast.error(err instanceof Error ? err.message : t('Не удалось открыть страницу'));
+    }
   } finally {
     if (seq === loadSeq) loading.value = false;
   }
 }
 
-/** Явное сохранение по кнопке «Сохранить» в режиме manualSave. */
+/** Явное сохранение (кнопка «Сохранить», уход со вкладки/закрытие карточки). */
 async function saveNow(): Promise<boolean> {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  if (inFlightSave) {
+    const revDuringFlight = inFlightSaveRevision;
+    const ok = await inFlightSave;
+    if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+    if (!dirty.value) return ok;
+    // Текущий запрос уже провалился для той же ревизии — не шлём тут же дубль.
+    if (!ok && editRevision === revDuringFlight) return false;
+  }
   if (!dirty.value) return true;
-  return save();
+  const ok = await save();
+  if (!ok) return false;
+  if (dirty.value) return saveNow();
+  return true;
+}
+
+/** Есть ли несохранённые правки или активный запрос сохранения. */
+function hasPendingChanges(): boolean {
+  return !abandoned && (dirty.value || saving.value || inFlightSave !== null);
+}
+
+/** Пользователь осознанно подтвердил уход без сохранения (#721). */
+function abandonUnsaved(): void {
+  abandoned = true;
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  dirty.value = false;
 }
 
 /** Отмена несохранённых правок без запросов на запись. */
@@ -790,11 +938,11 @@ async function discard(): Promise<void> {
   if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
   const e = editor.value;
   if (!e) { dirty.value = false; return; }
-  const displayHtml = await resolveImages(lastLoadedHtml);
-  if (editor.value !== e) return;
+  const seq = loadSeq;
+  const displayHtml = await resolveImages(lastLoadedHtml, seq);
+  if (editor.value !== e || seq !== loadSeq) return;
   e.commands.setContent(displayHtml, { emitUpdate: false });
   dirty.value = false;
-  releaseOrphanBlobs(e.getHTML());
   refreshOutline();
 }
 
@@ -806,7 +954,7 @@ function focus(): void {
   editor.value?.commands.focus('end');
 }
 
-defineExpose({ saveNow, discard, reload, focus, dirty, saving });
+defineExpose({ saveNow, discard, reload, focus, dirty, saving, hasPendingChanges, abandonUnsaved });
 
 watch(() => props.source.key, () => { void load(props.source); }, { immediate: true });
 // Список страниц обновился (создали, переименовали) — ссылки [[…]] пересчитываем
@@ -824,18 +972,20 @@ watch(() => props.readonly, (ro) => {
 });
 
 onBeforeUnmount(() => {
+  unmounted = true;
+  loadSeq += 1;
   unwatchLeave();
   // Несохранённое при закрытии дописываем: иначе последние секунды набора
   // пропадают, а человек уверен, что всё сохранилось само (кроме manualSave).
-  if (saveTimer) clearTimeout(saveTimer);
-  if (!props.manualSave && dirty.value) void save();
+  if (saveTimer) { clearTimeout(saveTimer); saveTimer = null; }
+  if (editor.value && activeSource) {
+    queueDetachedFlushIfNeeded(editor.value, activeSource);
+  }
   editor.value?.destroy();
   editor.value = undefined;
   // Каждый objectURL держит содержимое картинки в памяти вкладки до явного
   // отзыва. Без уборки переход между записями со скриншотами течёт мегабайтами.
-  for (const url of blobToKey.keys()) URL.revokeObjectURL(url);
-  blobToKey.clear();
-  keyToBlob.clear();
+  releaseAllBlobs();
 });
 
 /** Объём документа: слова и знаки — привычный ориентир при написании ТЗ. */
@@ -1049,7 +1199,7 @@ const status = computed(() =>
       <ToolbarGroup align="end" class="gap-1.5">
         <span class="pr-1 text-xs text-muted-foreground">{{ counter }}</span>
         <span class="pr-1 text-xs text-muted-foreground">{{ status }}</span>
-        <Button v-if="dirty && !manualSave" type="button" variant="ghost" size="xs" @click="save()">{{ t('Сохранить сейчас') }}</Button>
+        <Button v-if="dirty && !manualSave" type="button" variant="ghost" size="xs" @click="saveNow()">{{ t('Сохранить сейчас') }}</Button>
       </ToolbarGroup>
     </Toolbar>
 

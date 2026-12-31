@@ -535,6 +535,15 @@ export async function createDevIdea(input: CreateIdeaInput, viewer: Viewer): Pro
   });
 }
 
+function assertIdeaStatusMutable(status: IdeaStatus): void {
+  if (status === 'accepted') {
+    throw httpError(409, 'Статус замысла с созданным эпиком менять нельзя');
+  }
+  if (status === 'postponed' || status === 'rejected') {
+    throw httpError(409, tr('Статус замысла с принятым решением менять нельзя'));
+  }
+}
+
 /** Обновить описание, аудиторию, критерий успеха или рабочий статус замысла. */
 export async function updateDevIdea(ideaId: number, input: UpdateIdeaInput, viewer: Viewer): Promise<{ ok: true }> {
   assertStaff(viewer);
@@ -542,8 +551,8 @@ export async function updateDevIdea(ideaId: number, input: UpdateIdeaInput, view
     const acc = await accountId();
     const target = await readIdeaTarget(acc, viewer, ideaId);
     await assertMayChangeTask(target.projectId, viewer.userId);
-    if (input.status !== undefined && target.status === 'accepted') {
-      throw httpError(409, 'Статус замысла с созданным эпиком менять нельзя');
+    if (input.status !== undefined) {
+      assertIdeaStatusMutable(target.status);
     }
     const sets: string[] = ['updated_at = now()'];
     const params: unknown[] = [acc, ideaId];
@@ -564,9 +573,24 @@ export async function updateDevIdea(ideaId: number, input: UpdateIdeaInput, view
     if (input.estimateHint !== undefined) push('estimate_hint', input.estimateHint.trim().slice(0, 80));
     if (input.status !== undefined) {
       push('status', input.status);
-      if (target.status === 'postponed' || target.status === 'rejected') {
-        sets.push('decision_reason = NULL', 'decided_by = NULL', 'decided_at = NULL');
-      }
+      const lockKey = `${acc}:${ideaId}`;
+      await tx(async (client) => {
+        await client.query(`SELECT pg_advisory_xact_lock(hashtext('dev_idea_decide'), hashtext($1))`, [lockKey]);
+        const current = (await client.query<{ status: IdeaStatus }>(
+          `SELECT status
+             FROM dev_ideas
+            WHERE account_id = $1 AND id = $2
+            FOR UPDATE`,
+          [acc, ideaId],
+        )).rows[0];
+        if (!current) throw httpError(404, 'Замысел не найден');
+        assertIdeaStatusMutable(current.status);
+        await client.query(
+          `UPDATE dev_ideas SET ${sets.join(', ')} WHERE account_id = $1 AND id = $2`,
+          params,
+        );
+      });
+      return { ok: true };
     }
 
     await pool.query(

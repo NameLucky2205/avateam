@@ -226,7 +226,7 @@ const filterPill = 'h-7 max-w-full rounded-full px-2.5 text-[13px] font-normal s
     <template v-if="data">
       <!-- Блок «Только что вышло» -->
       <section v-if="recentCards.length" class="flex flex-col gap-2" :aria-label="t('Только что вышло')" data-test="versions-recent">
-        <h3 class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{{ t('Только что вышло') }}</h3>
+        <h3 class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{{ t('Только что вышло') }}</h3>
         <div class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           <Button
             v-for="card in recentCards"
@@ -307,7 +307,7 @@ const filterPill = 'h-7 max-w-full rounded-full px-2.5 text-[13px] font-normal s
       <div v-else class="overflow-x-auto rounded-xl border border-border bg-card" data-test="versions-table">
         <table class="w-full min-w-[54rem] border-collapse text-left text-[13px]">
           <thead>
-            <tr class="border-b border-border bg-muted/50 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <tr class="border-b border-border bg-muted/50 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
               <th class="w-[15rem] px-4 py-2.5">{{ t('Продукт') }}</th>
               <th class="w-[14rem] px-3 py-2.5">{{ t('На проде') }}</th>
               <th class="w-[15rem] px-3 py-2.5">{{ t('На тесте') }}</th>

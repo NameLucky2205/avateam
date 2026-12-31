@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { finishRecordCreation, type CreationRecord } from '../records/creation-hook.js';
 
 const mocks = vi.hoisted(() => ({
   query: vi.fn(),
@@ -171,11 +172,16 @@ describe('dev/incidents (#448)', () => {
     expect(updateCall[6]).toBeNull();
   });
 
-  it('spawnDevIncidentTask создаёт dev-задачу с _dev: true, пишет record_pages и чистит дубль при гонке', async () => {
+  it('spawnDevIncidentTask создаёт dev-задачу с _dev: true, пишет record_pages и откатывает дубль при гонке', async () => {
     mocks.query.mockResolvedValueOnce({ rows: [rawRow({ fixRecordId: null, postmortemRecordId: null })] });
-    mocks.createRecord.mockResolvedValueOnce({ id: 901 });
+    const txClientQuery = vi.fn()
+      .mockResolvedValueOnce({ rows: [{ linkedId: null }] }) // SELECT fix_record_id ... FOR UPDATE
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] }); // UPDATE dev_incidents
+    mocks.createRecord.mockImplementationOnce(async (input: CreationRecord) => {
+      await input[finishRecordCreation]?.({ query: txClientQuery } as never, 901);
+      return { id: 901 };
+    });
     mocks.query
-      .mockResolvedValueOnce({ rowCount: 1, rows: [{ id: 1 }] }) // атомарный UPDATE ... AND fix_record_id IS NULL
       .mockResolvedValueOnce({ rows: [rawRow({ fixRecordId: 901, postmortemRecordId: null, deploymentId: null })] })
       .mockResolvedValueOnce({ rows: [{ id: 901, title: 'Исправление сбоя: 502', statusName: 'Новая', statusActive: true }] });
     mocks.projectKeysOfRecords.mockResolvedValue(new Map([[901, 'ERP']]));
@@ -190,20 +196,95 @@ describe('dev/incidents (#448)', () => {
       }),
       5,
     );
+    expect(txClientQuery.mock.calls[0]?.[0]).toContain('FOR UPDATE');
+    expect(txClientQuery.mock.calls[1]?.[0]).toContain('UPDATE dev_incidents');
     expect(mocks.saveRecordPage).toHaveBeenCalledWith(901, expect.stringContaining('Сбой #1'), 5);
 
-    // Гонка: UPDATE вернул rowCount=0 → мягкое удаление осиротевшей задачи и 409.
+    // Гонка: внутри FOR UPDATE слот уже занят живой задачей 888 → 409 и откат транзакции без saveRecordPage.
+    mocks.saveRecordPage.mockClear();
     mocks.query.mockResolvedValueOnce({ rows: [rawRow({ fixRecordId: null, postmortemRecordId: null })] });
-    mocks.createRecord.mockResolvedValueOnce({ id: 902 });
-    mocks.query
-      .mockResolvedValueOnce({ rowCount: 0, rows: [] }) // гонка
-      .mockResolvedValueOnce({ rowCount: 1, rows: [] }); // soft-delete 902
+    const raceClientQuery = vi.fn()
+      .mockResolvedValueOnce({ rows: [{ linkedId: 888 }] }) // FOR UPDATE видит привязанную конкурентным запросом задачу
+      .mockResolvedValueOnce({ rows: [{ id: 888 }] }); // задача 888 живая (deleted_at IS NULL)
+    mocks.createRecord.mockImplementationOnce(async (input: CreationRecord) => {
+      await input[finishRecordCreation]?.({ query: raceClientQuery } as never, 902);
+      return { id: 902 };
+    });
 
     await expect(spawnDevIncidentTask(1, 'fix', undefined, staffViewer)).rejects.toMatchObject({ status: 409 });
-    expect(mocks.query).toHaveBeenLastCalledWith(
-      'UPDATE records SET deleted_at = now(), updated_at = now() WHERE id = $1 AND account_id = $2',
-      [902, 1],
-    );
+    expect(raceClientQuery).toHaveBeenCalledTimes(2);
+    expect(mocks.saveRecordPage).not.toHaveBeenCalled();
+  });
+
+  it('spawnDevIncidentTask позволяет создать новую задачу исправления/разбора после мягкого удаления прежней (#739)', async () => {
+    // Прежняя задача исправления 501 мягко удалена (deleted_at IS NOT NULL → SELECT ... deleted_at IS NULL возвращает []).
+    mocks.query
+      .mockResolvedValueOnce({ rows: [rawRow({ fixRecordId: 501, postmortemRecordId: null })] }) // readIncidentRow
+      .mockResolvedValueOnce({ rows: [] }); // pre-check isLiveTaskRecord(501) -> false
+    const txFixQuery = vi.fn()
+      .mockResolvedValueOnce({ rows: [{ linkedId: 501 }] }) // SELECT fix_record_id ... FOR UPDATE
+      .mockResolvedValueOnce({ rows: [] }) // isLiveTaskRecord(client, 501) -> false
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] }); // UPDATE dev_incidents SET fix_record_id = 903
+    mocks.createRecord.mockImplementationOnce(async (input: CreationRecord) => {
+      await input[finishRecordCreation]?.({ query: txFixQuery } as never, 903);
+      return { id: 903 };
+    });
+    mocks.query
+      .mockResolvedValueOnce({ rows: [rawRow({ fixRecordId: 903, postmortemRecordId: null, deploymentId: null })] })
+      .mockResolvedValueOnce({ rows: [{ id: 903, title: 'Исправление сбоя: 502', statusName: 'Новая', statusActive: true }] });
+    mocks.projectKeysOfRecords.mockResolvedValue(new Map([[903, 'ERP']]));
+
+    const spawnedFix = await spawnDevIncidentTask(1, 'fix', undefined, staffViewer);
+    expect(spawnedFix.taskId).toBe(903);
+    expect(spawnedFix.incident.fixRecordId).toBe(903);
+    expect(txFixQuery.mock.calls[1]?.[0]).toContain('deleted_at IS NULL');
+    expect(txFixQuery.mock.calls[2]?.[1]).toEqual([1, 1, 903]);
+
+    // Прежняя задача разбора 502 мягко удалена → тоже создаётся новая.
+    mocks.query
+      .mockResolvedValueOnce({ rows: [rawRow({ fixRecordId: 903, postmortemRecordId: 502 })] })
+      .mockResolvedValueOnce({ rows: [] }); // isLiveTaskRecord(502) -> false
+    const txPmQuery = vi.fn()
+      .mockResolvedValueOnce({ rows: [{ linkedId: 502 }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rowCount: 1, rows: [] });
+    mocks.createRecord.mockImplementationOnce(async (input: CreationRecord) => {
+      await input[finishRecordCreation]?.({ query: txPmQuery } as never, 904);
+      return { id: 904 };
+    });
+    mocks.query
+      .mockResolvedValueOnce({ rows: [rawRow({ fixRecordId: 903, postmortemRecordId: 904, deploymentId: null })] })
+      .mockResolvedValueOnce({
+        rows: [
+          { id: 903, title: 'Исправление сбоя: 502', statusName: 'Новая', statusActive: true },
+          { id: 904, title: 'Разбор сбоя: 502', statusName: 'Новая', statusActive: true },
+        ],
+      });
+    mocks.projectKeysOfRecords.mockResolvedValue(new Map([[903, 'ERP'], [904, 'ERP']]));
+
+    const spawnedPm = await spawnDevIncidentTask(1, 'postmortem', undefined, staffViewer);
+    expect(spawnedPm.taskId).toBe(904);
+    expect(spawnedPm.incident.postmortemRecordId).toBe(904);
+    expect(txPmQuery.mock.calls[2]?.[0]).toContain('postmortem_record_id');
+
+    // Если привязанная задача живая (deleted_at IS NULL), сразу возвращается 409 без вызова createRecord.
+    mocks.createRecord.mockClear();
+    mocks.query
+      .mockResolvedValueOnce({ rows: [rawRow({ fixRecordId: 903, postmortemRecordId: null })] })
+      .mockResolvedValueOnce({ rows: [{ id: 903 }] }); // isLiveTaskRecord(903) -> true
+    await expect(spawnDevIncidentTask(1, 'fix', undefined, staffViewer)).rejects.toMatchObject({ status: 409 });
+    expect(mocks.createRecord).not.toHaveBeenCalled();
+
+    // Если сбой удалили параллельно до FOR UPDATE → 404 без saveRecordPage.
+    mocks.saveRecordPage.mockClear();
+    mocks.query.mockResolvedValueOnce({ rows: [rawRow({ fixRecordId: null, postmortemRecordId: null })] });
+    const missingClientQuery = vi.fn().mockResolvedValueOnce({ rows: [] });
+    mocks.createRecord.mockImplementationOnce(async (input: CreationRecord) => {
+      await input[finishRecordCreation]?.({ query: missingClientQuery } as never, 905);
+      return { id: 905 };
+    });
+    await expect(spawnDevIncidentTask(1, 'fix', undefined, staffViewer)).rejects.toMatchObject({ status: 404 });
+    expect(mocks.saveRecordPage).not.toHaveBeenCalled();
   });
 
   it('deleteDevIncident запрещает чужому обычному участнику удалять чужой сбой', async () => {

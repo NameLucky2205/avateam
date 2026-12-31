@@ -183,21 +183,21 @@ function jumpToHeading(h: WikiHeadingItem): void {
         <!-- 3 KPI карточки -->
         <div class="grid gap-3 sm:grid-cols-3" data-test="wiki-release-kpis">
           <div class="rounded-xl border border-border bg-card px-4 py-3.5">
-            <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{{ t('Состояние') }}</div>
+            <div class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{{ t('Состояние') }}</div>
             <div class="mt-1 text-xl font-semibold text-foreground">{{ data.kpi.percent }}%</div>
             <div class="mt-0.5 text-xs text-muted-foreground">
               {{ data.kpi.pointsTotal > 0 ? t('{v0} из {v1} очков', { v0: data.kpi.pointsDone, v1: data.kpi.pointsTotal }) : t('{v0} из {v1} задач', { v0: data.kpi.closed, v1: data.kpi.total }) }}
             </div>
           </div>
           <div class="rounded-xl border border-border bg-card px-4 py-3.5">
-            <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{{ t('Срок') }}</div>
+            <div class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{{ t('Срок') }}</div>
             <div class="mt-1 text-xl font-semibold text-foreground">{{ shortWikiDate(data.kpi.endsOn) }}</div>
             <div class="mt-0.5 text-xs text-muted-foreground">
               {{ data.kpi.forecastDate ? t('прогноз {v0}', { v0: shortWikiDate(data.kpi.forecastDate) }) : t('срок релиза') }}
             </div>
           </div>
           <div class="rounded-xl border border-border bg-card px-4 py-3.5">
-            <div class="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">{{ t('На тесте') }}</div>
+            <div class="text-xs font-semibold uppercase tracking-wider text-muted-foreground">{{ t('На тесте') }}</div>
             <div class="mt-1 truncate text-xl font-semibold text-foreground">{{ data.kpi.testVersion || '—' }}</div>
             <div class="mt-0.5 text-xs text-muted-foreground">
               {{ data.kpi.testVersionAt ? t('с {v0}', { v0: shortWikiDate(data.kpi.testVersionAt) }) : t('выкладок на тест нет') }}

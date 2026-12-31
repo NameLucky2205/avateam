@@ -1,3 +1,4 @@
+import { t as tr } from '@avateam/shared';
 import type { Role } from '../auth/sessions.js';
 import { pool, tx } from '../db.js';
 import { auditPermissionChange } from '../permission-context.js';
@@ -91,7 +92,12 @@ export async function mcpAdminOverview(acc: number, role: Role) {
   // Удалённые команды и учётки больше нельзя выбрать или отправить на сохранение.
   const members = new Set(users.rows.filter(u => u.isStaff && u.role === 'member').map(u => u.id));
   const teamIds = new Set(teams.rows.map(t => t.id));
-  const tools = keyToolCatalog().map(t => ({ ...t, categories: toolCategories(t.name) }));
+  const tools = keyToolCatalog().map(entry => ({
+    ...entry,
+    groupName: tr(entry.groupName),
+    description: tr(entry.description),
+    categories: toolCategories(entry.name),
+  }));
   const names = new Set(tools.map(t => t.name));
   return {
     policy: {

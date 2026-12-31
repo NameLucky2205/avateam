@@ -7,10 +7,11 @@
 //   • нечисловой/непригодный результат арифметики → null;
 //   • строковые/датовые операции возвращают null при невалидном вводе.
 
-import type { FormulaValue } from './types.js';
+import { DEFAULT_TIMEZONE, isValidTimezone, zonedParts } from '../timezone.js';
+import { MAX_FORMULA_STRING_LEN, type FormulaEvalOptions, type FormulaValue } from './types.js';
 
-/** Сигнатура встроенной функции: получает уже вычисленные аргументы. */
-export type FormulaFn = (args: readonly FormulaValue[]) => FormulaValue;
+/** Сигнатура встроенной функции: получает уже вычисленные аргументы и контекст. */
+export type FormulaFn = (args: readonly FormulaValue[], context?: FormulaEvalOptions) => FormulaValue;
 
 // ─── Вспомогательные приведения ──────────────────────────────────────────────
 
@@ -53,6 +54,18 @@ function toTimestamp(value: FormulaValue): number | null {
 }
 
 const MS_PER_DAY = 86_400_000;
+
+function resolveFormulaTimeZone(timeZone: string | undefined): string {
+  const trimmed = timeZone?.trim();
+  if (trimmed && isValidTimezone(trimmed)) return trimmed;
+  return DEFAULT_TIMEZONE;
+}
+
+/** Календарная дата «сегодня» (YYYY-MM-DD) в заданном поясе (по умолчанию UTC). */
+function todayInTimeZone(now: Date, timeZone: string | undefined): string {
+  const p = zonedParts(now, resolveFormulaTimeZone(timeZone));
+  return `${String(p.year).padStart(4, '0')}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+}
 
 // ─── Реализации функций ──────────────────────────────────────────────────────
 
@@ -118,10 +131,20 @@ export const FUNCTIONS: Readonly<Record<string, FormulaFn>> = Object.freeze({
     }
     return null;
   },
-  CONCAT: (args) => args.map(toStringValue).join(''),
+  CONCAT: (args) => {
+    const parts: string[] = [];
+    let totalLen = 0;
+    for (const arg of args) {
+      const part = toStringValue(arg);
+      totalLen += part.length;
+      if (totalLen > MAX_FORMULA_STRING_LEN) return null;
+      parts.push(part);
+    }
+    return parts.join('');
+  },
   DAYS_BETWEEN: fnDaysBetween,
-  TODAY: () => new Date().toISOString().slice(0, 10),
-  NOW: () => new Date().toISOString(),
+  TODAY: (_args, ctx) => todayInTimeZone(ctx?.now ?? new Date(), ctx?.timeZone),
+  NOW: (_args, ctx) => (ctx?.now ?? new Date()).toISOString(),
 
   // ── Математика ──
   SUM: (args) => {
@@ -174,9 +197,17 @@ export const FUNCTIONS: Readonly<Record<string, FormulaFn>> = Object.freeze({
     return len === null ? s.slice(from) : s.slice(from, from + Math.max(0, Math.trunc(len)));
   },
   REPLACE: (args) => {
-    const s = toStringValue(args[0] ?? null); const search = toStringValue(args[1] ?? null);
+    if (args[0] === null || args[0] === undefined) return null;
+    const s = toStringValue(args[0]);
+    const search = toStringValue(args[1] ?? null);
     const repl = toStringValue(args[2] ?? null);
-    return search === '' ? s : s.split(search).join(repl);
+    if (search === '') return s.length > MAX_FORMULA_STRING_LEN ? null : s;
+    const parts = s.split(search);
+    const matches = parts.length - 1;
+    // Считаем итоговую длину ДО .join(repl), чтобы вложенные REPLACE не приводили к OOM.
+    const resultLen = s.length - matches * search.length + matches * repl.length;
+    if (resultLen > MAX_FORMULA_STRING_LEN) return null;
+    return parts.join(repl);
   },
   CONTAINS: (args) => toStringValue(args[0] ?? null).includes(toStringValue(args[1] ?? null)),
   ISBLANK: (args) => {

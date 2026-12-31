@@ -105,4 +105,34 @@ describe('UI-Kit v2.3 SegmentedControl', () => {
     expect(val.value).toBe('chat');
     expect(btns[1]?.getAttribute('aria-pressed')).toBe('true');
   });
+
+  it.each([
+    ['xs', 'h-7'],
+    ['sm', 'h-8'],
+    ['default', 'h-[var(--v5b-density-control-h,2.25rem)]'],
+  ] as const)('выдерживает единую высоту %s (%s), flex-nowrap и badge >= 12px', async (size, expectedHeight) => {
+    const val = ref<'day' | 'week' | 'month'>('day');
+    app = createApp({
+      render: () =>
+        h(SegmentedControl, {
+          modelValue: val.value,
+          'onUpdate:modelValue': (next: string | number) => { val.value = next as 'day' | 'week' | 'month'; },
+          options: OPTIONS,
+          size,
+        }),
+    });
+    app.mount(host);
+    await nextTick();
+
+    const group = host.querySelector<HTMLElement>('[role="radiogroup"]')!;
+    expect(group.classList.contains('flex-nowrap')).toBe(true);
+    expect(group.classList.contains('flex-wrap')).toBe(false);
+    expect(group.classList.contains(expectedHeight)).toBe(true);
+    for (const btn of group.querySelectorAll<HTMLButtonElement>('button')) {
+      expect(btn.classList.contains('h-full')).toBe(true);
+    }
+    const badge = group.querySelector<HTMLElement>('.tabular-nums')!;
+    expect(badge.classList.contains('text-xs')).toBe(true);
+    expect(badge.classList.contains('text-[11px]')).toBe(false);
+  });
 });

@@ -7,7 +7,9 @@ import { openPromptDialog } from '@/lib/confirm-dialog';
 import { dependentsScope } from './dependents-text';
 import { closeDebtWarning, contractDates, contractDayAt, DATE_RANGE_FIELDS, dateRangeProblem, decimalOrNull, isTaskReturnReason, isValidTimezone, taskReturnReasonLabel } from '@avateam/shared';
 import { workflowApi } from '@/documents/api';
-import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, watch } from 'vue';
+import { computed, defineAsyncComponent, nextTick, onMounted, onUnmounted, ref, unref, watch } from 'vue';
+import { createLatestGuard, type LatestGuard } from '@/lib/latest';
+import { compositeDraftKey, createCompositeSaveQueue } from './composite-save-queue';
 import { req } from '../http';
 import {
   api, type ButtonRow, type FieldRow, type ObjectType, type ObjectTypeTransition, type ContactHistory, type TimeSummary, type SearchHit,
@@ -73,8 +75,7 @@ import ActionFiles from './ActionFiles.vue';
 import { deliveryBadge } from './delivery';
 import { clientReplyChannel } from './client-reply';
 import { quickContactOf } from './ticket-contact';
-import { CURRENCY_SYMBOLS } from '@avateam/shared';
-import { defaultCurrency, formatMoney, intlLocale, t as tr } from '@/i18n';
+import { formatMoney, intlLocale, t as tr } from '@/i18n';
 // Страница записи тянет за собой таблицы и перетаскивание блоков — грузим её
 // отдельным куском, когда человек открыл соответствующий раздел.
 const RecordPageEditor = defineAsyncComponent(() => import('./RecordPageEditor.vue'));
@@ -100,6 +101,7 @@ import { currentUser } from '../auth';
 import { recordInboxAddress } from './record-inbox';
 import {
   isCompositeType, compositeSubfields, emptyCompositeValue, formatCalc, formatComposite,
+  formatMoneyFieldValue, moneyFieldCurrencySymbol,
   type CompositeSubfieldUi,
 } from './composite-fields';
 import RecordFilesTab from './RecordFilesTab.vue';
@@ -223,6 +225,23 @@ const sending = ref(false);
 
 // ── состояние ленты комментариев ──
 const composerRef = ref<InstanceType<typeof CommentComposer> | null>(null);
+const mobileComposerExpanded = ref(false);
+const showMobileComposerCollapsed = computed(() =>
+  narrowScreen.value && !mobileComposerExpanded.value && !replyTo.value && !sending.value,
+);
+function expandMobileComposer(): void {
+  mobileComposerExpanded.value = true;
+  void nextTick(() => {
+    if (replyChannel.value && ticketComposerTab.value === 'reply') {
+      const box = clientReplyRef.value as ({ focus?: () => void; $el?: HTMLElement | null } | null);
+      if (typeof box?.focus === 'function') box.focus();
+      else box?.$el?.querySelector<HTMLElement>('textarea, [contenteditable="true"]')?.focus();
+    } else composerRef.value?.focus();
+  });
+}
+function collapseMobileComposer(): void {
+  mobileComposerExpanded.value = false;
+}
 const replyTo = ref<RecordAction | null>(null);
 const isTicket = computed(() => record.value?.objectTypeKey === 'ticket');
 /** На обращениях вторичные мета-блоки шапки свёрнуты по умолчанию (TEAM-005). */
@@ -476,18 +495,42 @@ async function submitEscalateToDev(): Promise<void> {
   }
 }
 
-function insertKnowledgeIntoComposer(payload: { id: number; title: string; text: string; mode?: 'link' | 'quote' }): void {
+async function insertKnowledgeIntoComposer(payload: { id: number; title: string; text: string; mode?: 'link' | 'quote' }): Promise<void> {
+  const targetId = record.value?.id;
+  if (targetId == null) return;
   const isLink = payload.mode === 'link';
   const body = payload.text.trim();
   const snippet = isLink
     ? (body ? `${payload.title}: ${body}` : payload.title)
     : (body ? `${payload.title}\n${body}` : payload.title);
   // Никогда не отправляем ответ автоматически — только вставляем в черновик оператора.
+  if (!clientReplyRef.value && !composerRef.value && activeTab.value !== 'feed') {
+    if (hasUnsavedPageChanges() && !(await confirmLeavePageEditor())) return;
+    if (record.value?.id !== targetId || shownId.value !== targetId) return;
+    activeTab.value = 'feed';
+    await nextTick();
+    if (record.value?.id !== targetId || shownId.value !== targetId) return;
+  }
+  if (narrowScreen.value) {
+    mobileComposerExpanded.value = true;
+    await nextTick();
+    if (record.value?.id !== targetId || shownId.value !== targetId) return;
+  }
+  let inserted = false;
   if (replyChannel.value && ticketComposerTab.value === 'reply' && clientReplyRef.value) {
     clientReplyRef.value.insertText(snippet);
+    inserted = true;
   } else if (composerRef.value) {
     composerRef.value.insertText(snippet);
     composerRef.value.focus();
+    inserted = true;
+  } else if (replyChannel.value && clientReplyRef.value) {
+    clientReplyRef.value.insertText(snippet);
+    inserted = true;
+  }
+  if (!inserted) {
+    toast.error(tr('Нет доступного поля ответа'));
+    return;
   }
   if (!kbDockedViewport.value) kbDrawerOpen.value = false;
   toast.success(
@@ -519,7 +562,7 @@ function notifyAndDiscardDraftFiles(targetRecordId?: number): boolean {
   return true;
 }
 
-function requestClose(): void {
+function completeClose(): void {
   const hadDraftFiles = notifyAndDiscardDraftFiles();
   const hasDraftText = Boolean(composerRef.value?.hasDraftText?.() || clientReplyRef.value?.hasDraft?.());
   if (!hadDraftFiles && (hasDraftText || composerRef.value?.hasDraft?.())) {
@@ -530,6 +573,16 @@ function requestClose(): void {
   emit('close');
 }
 
+function requestClose(): void {
+  if (hasUnsavedPageChanges()) {
+    void confirmLeavePageEditor().then((ok) => {
+      if (ok) completeClose();
+    });
+    return;
+  }
+  completeClose();
+}
+
 function onPanelKeydown(e: KeyboardEvent): void {
   if (props.embedded || !record.value || !escClosesCard(e)) return;
   e.preventDefault();
@@ -538,7 +591,11 @@ function onPanelKeydown(e: KeyboardEvent): void {
 onMounted(() => window.addEventListener('keydown', onPanelKeydown));
 onUnmounted(() => {
   window.removeEventListener('keydown', onPanelKeydown);
+  shownId.value = null;
   clearInlineSaved();
+  dealsSumGuard.invalidate();
+  olderActionsGuard.invalidate();
+  recordSessionGuard.invalidate();
 });
 
 // Текущий пользователь как зритель ленты (id + роль) — для прав edit/delete/pin.
@@ -676,14 +733,20 @@ watch(isContact, async (contact) => {
 /** Сохранить сразу несколько полей одним запросом: это одно действие человека. */
 async function saveFields(values: Record<string, unknown>, what: string): Promise<void> {
   if (!record.value) return;
+  const targetId = record.value.id;
+  const sessionTicket = recordSessionGuard.peek();
   const filled = Object.fromEntries(
     Object.entries(values).filter(([, v]) => v != null && v !== ''),
   );
   if (!Object.keys(filled).length) return;
   try {
-    applyRecord(await api.updateRecord(record.value.id, { data: filled }));
+    const updated = await api.updateRecord(targetId, { data: filled });
+    if (!isActiveRecord(targetId, sessionTicket)) { emit('updated'); return; }
+    applyRecord(updated);
     toast.success(what);
-  } catch (e) { toast.error((e as Error).message); }
+  } catch (e) {
+    if (isActiveRecord(targetId, sessionTicket)) toast.error((e as Error).message);
+  }
 }
 
 /**
@@ -695,11 +758,17 @@ async function saveFields(values: Record<string, unknown>, what: string): Promis
  */
 async function onPickParty(raw: Record<string, unknown>): Promise<void> {
   if (!record.value || partyFilling.value || typeof raw.inn !== 'string') return;
+  const targetId = record.value.id;
+  const sessionTicket = recordSessionGuard.peek();
   partyFilling.value = true;
   try {
-    applyRecord(await api.enrichParty(record.value.id,raw.inn,typeof raw.kpp === 'string' && raw.kpp ? raw.kpp : undefined, typeof raw.ogrn === 'string' && raw.ogrn ? raw.ogrn : undefined));
+    const updated = await api.enrichParty(targetId,raw.inn,typeof raw.kpp === 'string' && raw.kpp ? raw.kpp : undefined, typeof raw.ogrn === 'string' && raw.ogrn ? raw.ogrn : undefined);
+    if (!isActiveRecord(targetId, sessionTicket)) { emit('updated'); return; }
+    applyRecord(updated);
     toast.success(tr('Получены полные данные DaData. Заполнены пустые поля.'));
-  } catch(e) { toast.error((e as Error).message); }
+  } catch(e) {
+    if (isActiveRecord(targetId, sessionTicket)) toast.error((e as Error).message);
+  }
   finally { partyFilling.value = false; }
 }
 
@@ -730,17 +799,21 @@ function onPickBank(raw: Record<string, unknown>): void {
  * было видно нигде.
  */
 const dealsSum = ref<{ count: number; sum: number | null } | null>(null);
+const dealsSumGuard = createLatestGuard();
 
 watch([() => record.value?.id, isContact], async ([id, contact]) => {
+  const ticket = dealsSumGuard.begin();
   dealsSum.value = null;
   if (!contact || typeof id !== 'number') return;
-  try { dealsSum.value = await api.contactDealsSum(id); } catch { dealsSum.value = null; }
+  try {
+    const sum = await api.contactDealsSum(id);
+    if (dealsSumGuard.isCurrent(ticket) && record.value?.id === id && shownId.value === id) {
+      dealsSum.value = sum;
+    }
+  } catch {
+    if (dealsSumGuard.isCurrent(ticket)) dealsSum.value = null;
+  }
 }, { immediate: true });
-
-const defaultCurrencySymbol = computed(() => {
-  const code = defaultCurrency();
-  return CURRENCY_SYMBOLS[code] ?? code;
-});
 
 /*
  * Выбор контрагента прямо в карточке.
@@ -786,8 +859,12 @@ const PARTY_FIELDS = [
   { key: 'bank_corr', label: tr('Корр. счёт') },
 ] as const;
 type PartyDraft = Record<(typeof PARTY_FIELDS)[number]['key'] | 'title' | 'kind', string>;
+// i18n-ignore: канонические значения поля kind для API и <SelectItem value="..."> (#773)
+const PARTY_KIND_COMPANY = 'Компания';
+// i18n-ignore: канонические значения поля kind для API и <SelectItem value="..."> (#773)
+const PARTY_KIND_IP = 'ИП';
 function emptyPartyDraft(): PartyDraft {
-  return { title: '', kind: tr('Компания'), phone: '', email: '', legal_name: '', inn: '', kpp: '', ogrn: '', ceo: '', ceo_post: '', signer: '', legal_address: '', bank_name: '', bank_bik: '', bank_account: '', bank_corr: '' };
+  return { title: '', kind: PARTY_KIND_COMPANY, phone: '', email: '', legal_name: '', inn: '', kpp: '', ogrn: '', ceo: '', ceo_post: '', signer: '', legal_address: '', bank_name: '', bank_bik: '', bank_account: '', bank_corr: '' };
 }
 const partyDialogOpen = ref(false);
 const partySaving = ref(false);
@@ -867,12 +944,17 @@ useVisiblePolling(pollTicket, 20_000, () => record.value?.objectTypeKey === 'tic
 async function useExistingParty(id: number): Promise<void> {
   const owner = record.value;
   if (!owner || isCounterparty.value || partySaving.value || partyFormOwnerId.value !== owner.id) return;
+  const sessionTicket = recordSessionGuard.peek();
   partySaving.value = true;
   try {
-    applyRecord(await api.updateRecord(owner.id, { counterpartyId: id }));
+    const updated = await api.updateRecord(owner.id, { counterpartyId: id });
+    if (!isActiveRecord(owner.id, sessionTicket)) { emit('updated'); return; }
+    applyRecord(updated);
     partyDialogOpen.value = false;
     toast.success(tr('Существующий контрагент привязан'));
-  } catch (error) { toast.error((error as Error).message); }
+  } catch (error) {
+    if (isActiveRecord(owner.id, sessionTicket)) toast.error((error as Error).message);
+  }
   finally { partySaving.value = false; }
 }
 
@@ -900,7 +982,7 @@ async function openPartyForm(mode: 'create' | 'edit'): Promise<void> {
       draft[field.key] = typeof value === 'string' ? value : '';
     }
     const kind = party.data?.kind;
-    draft.kind = kind === 'ИП' ? tr('ИП') : tr('Компания');
+    draft.kind = kind === PARTY_KIND_IP ? PARTY_KIND_IP : PARTY_KIND_COMPANY;
     partyEditingId.value = id;
     partyFormOwnerId.value = owner.id;
     partyDraft.value = draft;
@@ -912,6 +994,7 @@ async function openPartyForm(mode: 'create' | 'edit'): Promise<void> {
 async function savePartyForm(): Promise<void> {
   const owner = record.value;
   if (!owner || partyFormOwnerId.value !== owner.id || partySaving.value) return;
+  const sessionTicket = recordSessionGuard.peek();
   const draft = Object.fromEntries(Object.entries(partyDraft.value).map(([key, value]) => [key, value.trim()])) as PartyDraft;
   if (!draft.title) { toast.error(tr('Укажите название контрагента')); return; }
   const fieldError = Object.values(partyErrors.value)[0];
@@ -934,10 +1017,12 @@ async function savePartyForm(): Promise<void> {
           ...(titleChanged ? { title: draft.title } : {}),
           ...(Object.keys(data).length ? { data } : {}),
         });
+        if (!isActiveRecord(owner.id, sessionTicket)) { emit('updated'); return; }
         if (isCounterparty.value) applyRecord(updated);
         else {
           counterpartyCard.value = updated;
-          applyRecord(await api.record(owner.id));
+          const refreshed = await api.record(owner.id);
+          if (isActiveRecord(owner.id, sessionTicket)) applyRecord(refreshed);
         }
         toast.success(tr('Реквизиты контрагента сохранены'));
       }
@@ -949,17 +1034,23 @@ async function savePartyForm(): Promise<void> {
       );
       const created = await api.createRecord({ objectTypeKey: 'counterparty', title: draft.title, data });
       try {
-        applyRecord(await api.updateRecord(owner.id, { counterpartyId: created.id }));
+        const linked = await api.updateRecord(owner.id, { counterpartyId: created.id });
+        if (!isActiveRecord(owner.id, sessionTicket)) { emit('updated'); return; }
+        applyRecord(linked);
       } catch (error) {
-        toast.error(tr('Контрагент #{v0} создан, но не привязан: {v1}', { v0: created.id, v1: (error as Error).message }));
-        partyDialogOpen.value = false;
+        if (isActiveRecord(owner.id, sessionTicket)) {
+          toast.error(tr('Контрагент #{v0} создан, но не привязан: {v1}', { v0: created.id, v1: (error as Error).message }));
+          partyDialogOpen.value = false;
+        }
         return;
       }
       toast.success(tr('Контрагент создан и привязан'));
     }
     partyDialogOpen.value = false;
     emit('updated');
-  } catch (error) { toast.error((error as Error).message); }
+  } catch (error) {
+    if (isActiveRecord(owner.id, sessionTicket)) toast.error((error as Error).message);
+  }
   finally { partySaving.value = false; }
 }
 
@@ -1001,8 +1092,7 @@ const slippingCustomerPromises = computed(() =>
 );
 
 function pickCounterparty(): void {
-  activeTab.value = 'links';
-  counterpartyPicking.value = true;
+  switchTab('links', () => { counterpartyPicking.value = true; });
 }
 let counterpartySeq = 0;
 let counterpartyTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1022,13 +1112,19 @@ watch(counterpartyQuery, (q) => {
 
 async function setCounterparty(id: number | null): Promise<void> {
   if (!record.value) return;
+  const targetId = record.value.id;
+  const sessionTicket = recordSessionGuard.peek();
   try {
-    applyRecord(await api.updateRecord(record.value.id, { counterpartyId: id }));
+    const updated = await api.updateRecord(targetId, { counterpartyId: id });
+    if (!isActiveRecord(targetId, sessionTicket)) { emit('updated'); return; }
+    applyRecord(updated);
     counterpartyPicking.value = false;
     counterpartyQuery.value = '';
     counterpartyHits.value = [];
     toast.success(id == null ? tr('Контрагент снят') : tr('Контрагент назначен'));
-  } catch (e) { toast.error((e as Error).message); }
+  } catch (e) {
+    if (isActiveRecord(targetId, sessionTicket)) toast.error((e as Error).message);
+  }
 }
 
 /*
@@ -1059,13 +1155,19 @@ watch(projectQuery, (q) => {
 
 async function setProject(id: number | null): Promise<void> {
   if (!record.value) return;
+  const targetId = record.value.id;
+  const sessionTicket = recordSessionGuard.peek();
   try {
-    applyRecord(await api.updateRecord(record.value.id, { projectId: id }));
+    const updated = await api.updateRecord(targetId, { projectId: id });
+    if (!isActiveRecord(targetId, sessionTicket)) { emit('updated'); return; }
+    applyRecord(updated);
     projectPicking.value = false;
     projectQuery.value = '';
     projectHits.value = [];
     toast.success(id == null ? tr('Проект снят') : tr('Проект назначен'));
-  } catch (e) { toast.error((e as Error).message); }
+  } catch (e) {
+    if (isActiveRecord(targetId, sessionTicket)) toast.error((e as Error).message);
+  }
 }
 
 /** Номер задачи на доске (перенесён из Weeek); null — своего номера нет. */
@@ -1085,10 +1187,16 @@ const priorityValue = computed(() => {
 });
 async function setPriority(value: unknown): Promise<void> {
   if (!record.value || typeof value !== 'string' || value === priorityValue.value) return;
+  const targetId = record.value.id;
+  const sessionTicket = recordSessionGuard.peek();
   try {
-    applyRecord(await api.updateRecord(record.value.id, { data: { priority: value === 'none' ? null : Number(value) } }));
+    const updated = await api.updateRecord(targetId, { data: { priority: value === 'none' ? null : Number(value) } });
+    if (!isActiveRecord(targetId, sessionTicket)) { emit('updated'); return; }
+    applyRecord(updated);
     showInlineSaved();
-  } catch (e) { toast.error((e as Error).message); }
+  } catch (e) {
+    if (isActiveRecord(targetId, sessionTicket)) toast.error((e as Error).message);
+  }
 }
 const priorityLabel = computed<string | null>(() => {
   const p = Number((record.value?.data as Record<string, unknown> | undefined)?.priority);
@@ -1267,9 +1375,31 @@ const systemNaming = computed(() => ({
  * запись. Сравниваем с тем, что карточка сама собиралась показать.
  */
 const shownId = ref<number | null>(null);
+/** Счётчик поколения открытой записи: отсекает поздние ответы мутаций (#671). */
+const recordSessionGuard = createLatestGuard();
+const fieldSaveGuards = new Map<string, LatestGuard>();
+
+function fieldGuardFor(recordId: number, fieldKey: string): LatestGuard {
+  const key = `${recordId}:${fieldKey}`;
+  let guard = fieldSaveGuards.get(key);
+  if (!guard) {
+    guard = createLatestGuard();
+    fieldSaveGuards.set(key, guard);
+  }
+  return guard;
+}
+
+function isActiveRecord(targetId: number, sessionTicket?: number): boolean {
+  return shownId.value === targetId
+    && record.value?.id === targetId
+    && (sessionTicket === undefined || recordSessionGuard.isCurrent(sessionTicket));
+}
 
 async function loadRecord(id: number): Promise<void> {
   shownId.value = id;
+  recordSessionGuard.begin();
+  olderActionsGuard.invalidate();
+  loadingOlder.value = false;
   loadError.value = null;
   try {
     /*
@@ -1351,33 +1481,51 @@ async function loadRecord(id: number): Promise<void> {
 
 // ── догрузка более ранней ленты (карточки с тысячами комментариев) ──
 const loadingOlder = ref(false);
+const olderActionsGuard = createLatestGuard();
 async function loadOlderActions(): Promise<void> {
   const rec = record.value;
   if (!rec || loadingOlder.value) return;
+  const targetId = rec.id;
   const cursor = rec.actionsMeta?.oldestId;
   if (cursor == null) return;
+  const ticket = olderActionsGuard.begin();
   loadingOlder.value = true;
   try {
-    const page = await api.recordActions(rec.id, cursor);
-    const older = page.actions as RecordAction[];
+    const page = await api.recordActions(targetId, cursor);
+    if (!olderActionsGuard.isCurrent(ticket) || record.value?.id !== targetId || shownId.value !== targetId) return;
+    const current = record.value;
+    const existingIds = new Set(current.actions.map((a) => a.id));
+    const seenOlder = new Set<number>();
+    const older = (page.actions as RecordAction[]).filter((a) => {
+      if (existingIds.has(a.id) || seenOlder.has(a.id)) return false;
+      seenOlder.add(a.id);
+      return true;
+    });
+    const total = current.actionsMeta?.total ?? older.length + current.actions.length;
+    const loaded = Math.min(total, (current.actionsMeta?.loaded ?? current.actions.length) + older.length);
     record.value = {
-      ...rec,
-      actions: [...older, ...rec.actions],
+      ...current,
+      actions: [...older, ...current.actions],
       actionsMeta: {
-        total: rec.actionsMeta?.total ?? older.length + rec.actions.length,
-        loaded: (rec.actionsMeta?.loaded ?? rec.actions.length) + older.length,
+        total,
+        loaded,
         hasMore: page.hasMore,
         oldestId: page.oldestId ?? cursor,
       },
     };
   } catch (e) {
-    toast.error((e as Error).message);
+    if (olderActionsGuard.isCurrent(ticket) && record.value?.id === targetId && shownId.value === targetId) {
+      toast.error((e as Error).message);
+    }
   } finally {
-    loadingOlder.value = false;
+    if (olderActionsGuard.isCurrent(ticket)) loadingOlder.value = false;
   }
 }
 
 watch(() => props.recordId, async (id, prevId) => {
+  recordSessionGuard.begin();
+  olderActionsGuard.invalidate();
+  loadingOlder.value = false;
   if (prevId != null && id !== prevId) {
     notifyAndDiscardDraftFiles(prevId);
   }
@@ -1426,15 +1574,22 @@ watch(() => [record.value?.id, record.value?.objectTypeKey, revision.value] as c
  * незачем: это был второй круг из шести запросов после каждой мелкой правки —
  * поставил галочку в чек-листе, а карточка перезагрузилась вся.
  */
-function applyRecord(next: unknown): void {
+function applyRecord(next: unknown): boolean {
   const rec = next as FullRecord | null;
-  if (!rec || typeof rec !== 'object' || !('id' in rec)) return;
+  if (!rec || typeof rec !== 'object' || !('id' in rec)) return false;
+  if (shownId.value !== rec.id || record.value?.id !== rec.id) {
+    // Поздний ответ мутации по уже закрытой/переключённой записи (#671):
+    // список записей обновим, но открытую карточку чужой записью не затираем.
+    emit('updated');
+    return false;
+  }
   const prev = record.value;
   record.value = rec;
   titleDraft.value = titleDraftOf(rec);
   revision.value++;
   if (buttonsDependOnChange(prev, rec)) void refreshButtons(rec.id);
   emit('updated');
+  return true;
 }
 
 /*
@@ -1454,7 +1609,7 @@ async function refreshButtons(id: number): Promise<void> {
   const seq = ++buttonsSeq;
   try {
     const next = await api.recordButtons(id);
-    if (seq === buttonsSeq && record.value?.id === id) buttons.value = next;
+    if (seq === buttonsSeq && shownId.value === id && record.value?.id === id) buttons.value = next;
   } catch {
     // Прежние кнопки остаются: сервер всё равно проверит переход при нажатии.
   }
@@ -1475,6 +1630,8 @@ async function reload(): Promise<void> {
 // страницы вернёт прежнюю, а ссылка «поделиться» укажет не туда, — поэтому
 // наверх сообщаем ДО загрузки, а не после (жучок №212, switchCardTo).
 async function openFromGraph(id: number): Promise<void> {
+  if (!record.value || id === record.value.id) return;
+  if (hasUnsavedPageChanges() && !(await confirmLeavePageEditor())) return;
   if (!record.value || id === record.value.id) return;
   notifyAndDiscardDraftFiles(record.value.id);
   await switchTo(id);
@@ -1508,10 +1665,15 @@ async function saveTitle(): Promise<void> {
   const t = titleDraft.value.trim();
   if (!mayEdit.value || !record.value || t === record.value.title) return;
   if (!t && titleDraftOf(record.value) === '') return;
+  const targetId = record.value.id;
+  const sessionTicket = recordSessionGuard.peek();
   try {
-    applyRecord(await api.updateRecord(record.value.id, { title: t }));
-    showInlineSaved();
-  } catch (e) { toast.error((e as Error).message); }
+    const updated = await api.updateRecord(targetId, { title: t });
+    if (!isActiveRecord(targetId, sessionTicket)) { emit('updated'); return; }
+    if (applyRecord(updated)) showInlineSaved();
+  } catch (e) {
+    if (isActiveRecord(targetId, sessionTicket)) toast.error((e as Error).message);
+  }
 }
 
 const beginTransition = useTaskTransition((id) => record.value?.id === id && shownId.value === id);
@@ -1727,20 +1889,28 @@ async function deletionScope(id: number): Promise<string> {
 async function toggleDeletionRequest(on: boolean): Promise<void> {
   const rec = record.value;
   if (!rec || markingDeletion.value) return;
+  const targetId = rec.id;
+  const sessionTicket = recordSessionGuard.peek();
   markingDeletion.value = true;
-  const scope = on ? await deletionScope(rec.id) : '';
+  const scope = on ? await deletionScope(targetId) : '';
   markingDeletion.value = false;
+  if (!isActiveRecord(targetId, sessionTicket)) return;
   if (on && !(await confirmAction(tr('Поставить «{v0}» на удаление?', { v0: rec.title || `#${rec.id}` }), {
-    effect: tr('Запись получит пометку «На удаление»: видно, кто и когда попросил. Удалит её тот, у кого есть право удаления. Пока её не удалили, она работает как обычно.'),
+    effect: tr('Запись получит пометку «На удаление» и исчезнет из рабочих списков, воронки, отчётов и напоминаний. Она останется доступна по прямой ссылке и в фильтре «На удаление», пока её не удалит тот, у кого есть право удаления.'),
     scope,
     undo: tr('Пометку можно снять кнопкой «Снять пометку».'),
-  }))) return;
+  }, { destructive: true, confirmLabel: tr('Поставить на удаление') }))) return;
+  if (!isActiveRecord(targetId, sessionTicket)) return;
   markingDeletion.value = true;
   try {
-    applyRecord(await (on ? api.requestDeletion(rec.id) : api.cancelDeletionRequest(rec.id)));
+    const updated = await (on ? api.requestDeletion(targetId) : api.cancelDeletionRequest(targetId));
+    if (!isActiveRecord(targetId, sessionTicket)) { emit('updated'); return; }
+    applyRecord(updated);
     toast.success(on ? tr('Запись поставлена на удаление') : tr('Пометка «На удаление» снята'));
     emit('updated');
-  } catch (e) { toast.error((e as Error).message); }
+  } catch (e) {
+    if (isActiveRecord(targetId, sessionTicket)) toast.error((e as Error).message);
+  }
   finally { markingDeletion.value = false; }
 }
 const deleting = ref(false);
@@ -1757,7 +1927,7 @@ async function deleteRecord(): Promise<void> {
     ...RECORD_DELETE_HELP,
     effect: tr('Запись исчезнет из рабочих списков и досок и попадёт в Корзину. Подзадачи вместе с ней не удаляются.'),
     scope,
-  }))) return;
+  }, { destructive: true, confirmLabel: tr('Удалить') }))) return;
   deleting.value = true;
   try {
     await api.deleteRecord(rec.id);
@@ -1851,6 +2021,8 @@ function isFieldReadOnly(key: string): boolean {
 
 async function saveField(f: FieldRow, raw: unknown, input?: HTMLInputElement | HTMLTextAreaElement): Promise<void> {
   if (!record.value || isFieldReadOnly(f.key)) return;
+  const targetId = record.value.id;
+  const sessionTicket = recordSessionGuard.peek();
   const value = coerceFieldValue(f, raw);
   const prev = fieldValue(f.key);
   const numeric = f.type === 'number' || f.type === 'money';
@@ -1881,12 +2053,20 @@ async function saveField(f: FieldRow, raw: unknown, input?: HTMLInputElement | H
       return;
     }
   }
+  const fieldGuard = fieldGuardFor(targetId, f.key);
+  const saveTicket = fieldGuard.begin();
   try {
-    applyRecord(await api.updateRecord(record.value.id, { data: { [f.key]: value } }));
+    const updated = await api.updateRecord(targetId, { data: { [f.key]: value } });
+    if (!fieldGuard.isCurrent(saveTicket) || !isActiveRecord(targetId, sessionTicket)) {
+      emit('updated');
+      return;
+    }
+    if (!applyRecord(updated)) return;
     clearFieldError(f.key);
     lastFieldChange.value = { field: f, prev: prev ?? null };
     showInlineSaved();
   } catch (e) {
+    if (!fieldGuard.isCurrent(saveTicket) || !isActiveRecord(targetId, sessionTicket)) return;
     const message = (e as Error).message || tr('Поле «{v0}» не сохранено', { v0: f.name });
     setFieldError(f.key, message);
     toast.error(message);
@@ -1896,12 +2076,25 @@ async function saveField(f: FieldRow, raw: unknown, input?: HTMLInputElement | H
 async function undoLastFieldChange(): Promise<void> {
   const change = lastFieldChange.value;
   if (!record.value || !change) return;
+  const targetId = record.value.id;
+  const sessionTicket = recordSessionGuard.peek();
+  const fieldGuard = fieldGuardFor(targetId, change.field.key);
+  const saveTicket = fieldGuard.begin();
   try {
-    applyRecord(await api.updateRecord(record.value.id, { data: { [change.field.key]: change.prev } }));
+    const updated = await api.updateRecord(targetId, { data: { [change.field.key]: change.prev } });
+    if (!fieldGuard.isCurrent(saveTicket) || !isActiveRecord(targetId, sessionTicket)) {
+      emit('updated');
+      return;
+    }
+    if (!applyRecord(updated)) return;
     clearFieldError(change.field.key);
     lastFieldChange.value = null;
     toast.success(tr('Поле «{v0}» возвращено', { v0: change.field.name }));
-  } catch (e) { toast.error((e as Error).message); }
+  } catch (e) {
+    if (fieldGuard.isCurrent(saveTicket) && isActiveRecord(targetId, sessionTicket)) {
+      toast.error((e as Error).message);
+    }
+  }
 }
 watch(() => record.value?.id, () => {
   lastFieldChange.value = null;
@@ -1977,7 +2170,7 @@ function fieldText(f: FieldRow): string {
    * числами на соседних экранах.
    */
   const n = f.type === 'money' || f.type === 'number' ? decimalOrNull(v) : null;
-  if (f.type === 'money' && n !== null) return formatMoney(n);
+  if (f.type === 'money' && n !== null) return formatMoneyFieldValue(n, f.options);
   if (f.type === 'number' && n !== null) return n.toLocaleString(intlLocale());
   /*
    * Даты — по-человечески, а не сырой ISO.
@@ -2063,11 +2256,43 @@ const contactIdentity = computed<string>(() => {
 });
 
 // ── composite-поля (адрес/валюта/телефон/email/ФИО) ──
-// Текущее значение составного поля как объект подполей (или пустое значение типа).
+// Локальные черновики составных полей на время последовательной очереди PATCH (#670):
+// быстрый ввод двух подполей подряд сливается поверх актуального черновика, а не
+// устаревшего record.data, и отправляется по очереди без затирания первого подполя.
+const compositeDrafts = ref<Readonly<Record<string, Record<string, unknown>>>>({});
+const compositeQueue = createCompositeSaveQueue({
+  save: (recordId, fieldKey, value) => api.updateRecord(recordId, { data: { [fieldKey]: value } }),
+  onDraftChange: (key, draft) => {
+    if (draft) {
+      compositeDrafts.value = { ...compositeDrafts.value, [key]: draft };
+    } else if (key in compositeDrafts.value) {
+      const next = { ...compositeDrafts.value };
+      delete next[key];
+      compositeDrafts.value = next;
+    }
+  },
+  onSettled: (recordId, _fieldKey, updated) => {
+    if (isActiveRecord(recordId) && applyRecord(updated)) showInlineSaved();
+    else emit('updated');
+  },
+  onError: (recordId, _fieldKey, error) => {
+    if (isActiveRecord(recordId)) {
+      clearInlineSaved();
+      toast.error((error as Error).message);
+    }
+  },
+});
+
+// Текущее значение составного поля как объект подполей (черновик очереди или сохранённое).
 function compositeValue(f: FieldRow): Record<string, unknown> {
+  const rec = record.value;
+  if (rec) {
+    const draft = compositeDrafts.value[compositeDraftKey(rec.id, f.key)];
+    if (draft) return draft;
+  }
   const v = fieldValue(f.key);
   if (v && typeof v === 'object' && !Array.isArray(v)) return v as Record<string, unknown>;
-  return emptyCompositeValue(f.type) as Record<string, unknown>;
+  return emptyCompositeValue(f.type, f.options) as Record<string, unknown>;
 }
 
 function compositeSubValue(f: FieldRow, sub: CompositeSubfieldUi): string {
@@ -2076,20 +2301,15 @@ function compositeSubValue(f: FieldRow, sub: CompositeSubfieldUi): string {
   return typeof raw === 'number' ? String(raw) : String(raw);
 }
 
-// Сохранение одного подполя: собираем новый объект значения иммутабельно и шлём целиком.
+// Сохранение одного подполя: иммутабельно сливаем в черновик и ставим в очередь PATCH.
 async function saveCompositeSub(f: FieldRow, sub: CompositeSubfieldUi, raw: string): Promise<void> {
-  if (!record.value || isFieldReadOnly(f.key)) return;
-  const next: Record<string, unknown> = { ...compositeValue(f) };
+  const rec = record.value;
+  if (!rec || isFieldReadOnly(f.key)) return;
   const trimmed = raw.trim();
-  if (sub.kind === 'number') {
-    next[sub.key] = trimmed === '' ? undefined : Number(trimmed);
-  } else {
-    next[sub.key] = trimmed === '' ? undefined : trimmed;
-  }
-  try {
-    applyRecord(await api.updateRecord(record.value.id, { data: { [f.key]: next } }));
-    showInlineSaved();
-  } catch (e) { toast.error((e as Error).message); }
+  const parsed = sub.kind === 'number'
+    ? (trimmed === '' ? undefined : Number(trimmed))
+    : (trimmed === '' ? undefined : trimmed);
+  await compositeQueue.enqueue(rec.id, f.key, compositeValue(f), { [sub.key]: parsed });
 }
 
 function onCompositeSubChange(f: FieldRow, sub: CompositeSubfieldUi, e: Event): void {
@@ -2099,18 +2319,30 @@ function onCompositeSubChange(f: FieldRow, sub: CompositeSubfieldUi, e: Event): 
 // ── даты (правая панель) ──
 async function saveDue(v: string, input?: HTMLInputElement): Promise<void> {
   if (!record.value) return;
+  const targetId = record.value.id;
+  const sessionTicket = recordSessionGuard.peek();
   const prev = toDateInput(record.value.dueAt);
-  try { applyRecord(await api.updateRecord(record.value.id, { dueAt: dateOnlyInputValue(v) })); showInlineSaved(); }
-  catch (e) {
+  try {
+    const updated = await api.updateRecord(targetId, { dueAt: dateOnlyInputValue(v) });
+    if (!isActiveRecord(targetId, sessionTicket)) { emit('updated'); return; }
+    if (applyRecord(updated)) showInlineSaved();
+  } catch (e) {
+    if (!isActiveRecord(targetId, sessionTicket)) return;
     toast.error((e as Error).message);
     if (input) input.value = prev;
   }
 }
 async function saveStart(v: string, input?: HTMLInputElement): Promise<void> {
   if (!record.value) return;
+  const targetId = record.value.id;
+  const sessionTicket = recordSessionGuard.peek();
   const prev = toDateInput(record.value.startAt);
-  try { applyRecord(await api.updateRecord(record.value.id, { startAt: dateOnlyInputValue(v) })); showInlineSaved(); }
-  catch (e) {
+  try {
+    const updated = await api.updateRecord(targetId, { startAt: dateOnlyInputValue(v) });
+    if (!isActiveRecord(targetId, sessionTicket)) { emit('updated'); return; }
+    if (applyRecord(updated)) showInlineSaved();
+  } catch (e) {
+    if (!isActiveRecord(targetId, sessionTicket)) return;
     toast.error((e as Error).message);
     if (input) input.value = prev;
   }
@@ -2156,11 +2388,17 @@ const reminderInput = computed<string>(() => {
 
 async function saveReminder(v: string): Promise<void> {
   if (!record.value) return;
+  const targetId = record.value.id;
+  const sessionTicket = recordSessionGuard.peek();
   const reminderAt = dateTimeInputToIso(v);
   try {
-    applyRecord(await api.updateRecord(record.value.id, { data: { reminderAt, reminderFiredAt: null } }));
+    const updated = await api.updateRecord(targetId, { data: { reminderAt, reminderFiredAt: null } });
+    if (!isActiveRecord(targetId, sessionTicket)) { emit('updated'); return; }
+    applyRecord(updated);
     toast.success(reminderAt ? tr('Напоминание установлено') : tr('Напоминание убрано'));
-  } catch (e) { toast.error((e as Error).message); }
+  } catch (e) {
+    if (isActiveRecord(targetId, sessionTicket)) toast.error((e as Error).message);
+  }
 }
 
 async function clearReminder(): Promise<void> {
@@ -2206,23 +2444,33 @@ const queueTicket = computed(() => {
 
 async function addAssignee(userId: number): Promise<void> {
   if (!record.value) return;
+  const targetId = record.value.id;
+  const sessionTicket = recordSessionGuard.peek();
   try {
-    const next = await api.addAssignee(record.value.id, userId, 'assignee');
-    if (record.value) record.value = { ...record.value, assignees: next };
+    const next = await api.addAssignee(targetId, userId, 'assignee');
+    if (isActiveRecord(targetId, sessionTicket) && record.value) {
+      record.value = { ...record.value, assignees: next };
+      toast.success(tr('Исполнитель добавлен'));
+    }
     emit('updated');
-    toast.success(tr('Исполнитель добавлен'));
+  } catch (e) {
+    if (isActiveRecord(targetId, sessionTicket)) toast.error((e as Error).message);
   }
-  catch (e) { toast.error((e as Error).message); }
 }
 async function removeAssignee(userId: number): Promise<void> {
   if (!record.value) return;
+  const targetId = record.value.id;
+  const sessionTicket = recordSessionGuard.peek();
   try {
-    const next = await api.removeAssignee(record.value.id, userId, 'assignee');
-    if (record.value) record.value = { ...record.value, assignees: next };
+    const next = await api.removeAssignee(targetId, userId, 'assignee');
+    if (isActiveRecord(targetId, sessionTicket) && record.value) {
+      record.value = { ...record.value, assignees: next };
+      toast.success(tr('Исполнитель удалён'));
+    }
     emit('updated');
-    toast.success(tr('Исполнитель удалён'));
+  } catch (e) {
+    if (isActiveRecord(targetId, sessionTicket)) toast.error((e as Error).message);
   }
-  catch (e) { toast.error((e as Error).message); }
 }
 
 // ── наблюдатели ──
@@ -2237,29 +2485,42 @@ const observerPickExclude = computed(() => observerExclude(record.value?.assigne
 const OBSERVER_HINT = tr('Наблюдатель видит запись и получает уведомления о смене статуса и новых комментариях, но менять её не может.');
 async function addObserver(userId: number): Promise<void> {
   if (!record.value) return;
+  const targetId = record.value.id;
+  const sessionTicket = recordSessionGuard.peek();
   try {
-    const next = await api.addAssignee(record.value.id, userId, 'auditor');
-    if (record.value) record.value = { ...record.value, assignees: next };
+    const next = await api.addAssignee(targetId, userId, 'auditor');
+    if (isActiveRecord(targetId, sessionTicket) && record.value) {
+      record.value = { ...record.value, assignees: next };
+      toast.success(tr('Наблюдатель добавлен'));
+    }
     emit('updated');
-    toast.success(tr('Наблюдатель добавлен'));
+  } catch (e) {
+    if (isActiveRecord(targetId, sessionTicket)) toast.error((e as Error).message);
   }
-  catch (e) { toast.error((e as Error).message); }
 }
 async function removeObserver(userId: number): Promise<void> {
   if (!record.value) return;
+  const targetId = record.value.id;
+  const sessionTicket = recordSessionGuard.peek();
   try {
-    const next = await api.removeAssignee(record.value.id, userId, 'auditor');
-    if (record.value) record.value = { ...record.value, assignees: next };
+    const next = await api.removeAssignee(targetId, userId, 'auditor');
+    if (isActiveRecord(targetId, sessionTicket) && record.value) {
+      record.value = { ...record.value, assignees: next };
+      toast.success(tr('Наблюдатель убран'));
+    }
     emit('updated');
-    toast.success(tr('Наблюдатель убран'));
+  } catch (e) {
+    if (isActiveRecord(targetId, sessionTicket)) toast.error((e as Error).message);
   }
-  catch (e) { toast.error((e as Error).message); }
 }
 
 // ── комментарий + ИИ-черновик ──
 /** Обновляет ленту записи из ответа comment-мутации (без полного reload). */
-function applyActions(next: { actions: unknown[]; actionsMeta?: FullRecord['actionsMeta'] }): void {
-  if (!record.value) return;
+function applyActions(
+  targetId: number,
+  next: { actions: unknown[]; actionsMeta?: FullRecord['actionsMeta'] },
+): boolean {
+  if (record.value?.id !== targetId || shownId.value !== targetId) return false;
   record.value = {
     ...record.value,
     actions: next.actions as RecordAction[],
@@ -2268,11 +2529,13 @@ function applyActions(next: { actions: unknown[]; actionsMeta?: FullRecord['acti
   // Упоминание записи в комментарии заводит связь — «Связям» и «Структуре» перечитаться.
   revision.value++;
   emit('updated');
+  return true;
 }
 
 function startReply(action: RecordAction): void {
   replyTo.value = action;
   ticketComposerTab.value = 'note';
+  mobileComposerExpanded.value = true;
   void nextTick(() => composerRef.value?.focus());
 }
 function cancelReply(): void {
@@ -2281,50 +2544,78 @@ function cancelReply(): void {
 
 async function sendComment(payload: { text: string; html: string; isHidden: boolean; attachmentIds: number[] }): Promise<void> {
   if (!record.value) return;
+  const targetId = record.value.id;
   sending.value = true;
   try {
-    const res = await api.addComment(record.value.id, payload.text, {
+    const res = await api.addComment(targetId, payload.text, {
       parentActionId: replyTo.value?.id ?? null,
       isHidden: payload.isHidden,
       html: payload.html,
       attachmentIds: payload.attachmentIds,
     });
-    applyActions(res);
+    if (!applyActions(targetId, res)) return;
     composerRef.value?.sent();
     replyTo.value = null;
+    if (narrowScreen.value) mobileComposerExpanded.value = false;
     toast.success(tr('Комментарий добавлен'));
-  } catch (e) { toast.error((e as Error).message); }
+  } catch (e) {
+    if (record.value?.id === targetId && shownId.value === targetId) toast.error((e as Error).message);
+  }
   finally { sending.value = false; }
 }
 
+const editingCommentIds = ref<Set<number>>(new Set());
+
 async function editComment(payload: { actionId: number; text: string; html: string }): Promise<void> {
+  if (!record.value || editingCommentIds.value.has(payload.actionId)) return;
+  const targetId = record.value.id;
+  const next = new Set(editingCommentIds.value);
+  next.add(payload.actionId);
+  editingCommentIds.value = next;
   try {
     const res = await api.editComment(payload.actionId, payload.text, payload.html);
-    applyActions(res);
+    if (!applyActions(targetId, res)) return;
     toast.success(tr('Комментарий изменён'));
-  } catch (e) { toast.error((e as Error).message); }
+  } catch (e) {
+    if (record.value?.id === targetId && shownId.value === targetId) toast.error((e as Error).message);
+  } finally {
+    if (editingCommentIds.value.has(payload.actionId)) {
+      const cleaned = new Set(editingCommentIds.value);
+      cleaned.delete(payload.actionId);
+      editingCommentIds.value = cleaned;
+    }
+  }
 }
 
 async function deleteComment(actionId: number): Promise<void> {
+  if (!record.value) return;
+  const targetId = record.value.id;
   // Удаление срабатывало с первого нажатия, без вопроса (жучок №189).
   if (!(await confirmAction(tr('Удалить комментарий?'), {
     effect: tr('Текст комментария исчезнет из ленты. Если на него уже ответили, на его месте останется пометка «Комментарий удалён».'),
     scope: tr('Только этот комментарий; ответы на него остаются.'),
     undo: tr('Восстановить комментарий нельзя — напишите его заново.'),
-  }))) return;
+  }, { destructive: true, confirmLabel: tr('Удалить') }))) return;
+  if (record.value?.id !== targetId || shownId.value !== targetId) return;
   try {
     const res = await api.deleteComment(actionId);
-    applyActions(res);
+    if (!applyActions(targetId, res)) return;
     toast.success(tr('Комментарий удалён'));
-  } catch (e) { toast.error((e as Error).message); }
+  } catch (e) {
+    if (record.value?.id === targetId && shownId.value === targetId) toast.error((e as Error).message);
+  }
 }
 
 async function pinComment(payload: { actionId: number; pinned: boolean }): Promise<void> {
+  if (!record.value) return;
+  const targetId = record.value.id;
   try {
     const res = await api.pinComment(payload.actionId, payload.pinned);
-    applyActions(res);
+    if (!applyActions(targetId, res)) return;
     toast.success(payload.pinned ? tr('Комментарий закреплён') : tr('Комментарий откреплён'));
-  } catch (e) { toast.error((e as Error).message); }
+  } catch (e) {
+    if (record.value?.id === targetId && shownId.value === targetId) toast.error((e as Error).message);
+  }
 }
 
 const { busy: aiBusy, generate: generateAiDraft } = useReplyDraft(
@@ -2335,6 +2626,7 @@ const { busy: aiBusy, generate: generateAiDraft } = useReplyDraft(
 );
 function aiDraft(): void {
   if (replyChannel.value) ticketComposerTab.value = 'reply';
+  mobileComposerExpanded.value = true;
   void generateAiDraft();
 }
 
@@ -2349,10 +2641,13 @@ function reactedByMe(users: number[]): boolean {
 }
 
 async function react(a: RecordAction, emoji: string): Promise<void> {
+  const targetId = record.value?.id;
+  if (targetId == null) return;
+  const sessionTicket = recordSessionGuard.peek();
   try {
     const { reactions } = await api.reactToAction(a.id, emoji);
     // Локально обновляем payload действия (иммутабельно), без полного reload.
-    if (record.value) {
+    if (isActiveRecord(targetId, sessionTicket) && record.value) {
       record.value = {
         ...record.value,
         actions: record.value.actions.map((x) =>
@@ -2360,7 +2655,9 @@ async function react(a: RecordAction, emoji: string): Promise<void> {
         ),
       };
     }
-  } catch (e) { toast.error((e as Error).message); }
+  } catch (e) {
+    if (isActiveRecord(targetId, sessionTicket)) toast.error((e as Error).message);
+  }
 }
 
 /** Адаптер реакции из CommentItem (событие { action, emoji }). */
@@ -2390,10 +2687,16 @@ const checklistSaving = ref(false);
 /** Сохраняет новый массив чек-листа (иммутабельно) и перезагружает запись. */
 async function saveChecklist(next: ChecklistItem[]): Promise<void> {
   if (!record.value) return;
+  const targetId = record.value.id;
+  const sessionTicket = recordSessionGuard.peek();
   checklistSaving.value = true;
   try {
-    applyRecord(await api.updateRecord(record.value.id, { data: { checklist: next } }));
-  } catch (e) { toast.error((e as Error).message); }
+    const updated = await api.updateRecord(targetId, { data: { checklist: next } });
+    if (!isActiveRecord(targetId, sessionTicket)) { emit('updated'); return; }
+    applyRecord(updated);
+  } catch (e) {
+    if (isActiveRecord(targetId, sessionTicket)) toast.error((e as Error).message);
+  }
   finally { checklistSaving.value = false; }
 }
 
@@ -2478,6 +2781,71 @@ const KNOWN_SECTION_TABS: ReadonlySet<string> = new Set([
 ]);
 const savedTab = readHash('tab');
 const activeTab = ref(savedTab && KNOWN_SECTION_TABS.has(savedTab) ? savedTab : 'feed');
+interface PageEditorApi {
+  saveNow: () => Promise<boolean>;
+  abandonUnsaved?: () => void;
+  hasPendingChanges?: () => boolean;
+  dirty?: boolean;
+  saving?: boolean;
+}
+const pageEditorRef = ref<PageEditorApi | null>(null);
+let leavingPageEditor = false;
+
+function hasUnsavedPageChanges(): boolean {
+  const editor = pageEditorRef.value;
+  if (activeTab.value !== 'page' || !editor) return false;
+  return typeof editor.hasPendingChanges === 'function'
+    ? editor.hasPendingChanges()
+    : Boolean(unref(editor.dirty)) || Boolean(unref(editor.saving));
+}
+
+// Защита от молчаливой потери текста при уходе со вкладки «Описание» (#721, #690):
+// сначала дожидаемся/повторяем сохранение, а при ошибке спрашиваем подтверждение.
+async function confirmLeavePageEditor(): Promise<boolean> {
+  const editor = pageEditorRef.value;
+  if (!hasUnsavedPageChanges() || !editor) return true;
+  if (leavingPageEditor) return false;
+  leavingPageEditor = true;
+  try {
+    const saved = await editor.saveNow();
+    if (saved) return true;
+    const confirmed = await confirmAction(
+      tr('Уйти со страницы без сохранения?'),
+      {
+        effect: tr('Несохранённые изменения в описании будут потеряны.'),
+        scope: tr('Только несохранённый текст описания текущей записи.'),
+        undo: tr('Нажмите «Отмена», чтобы остаться в редакторе и повторить сохранение.'),
+      },
+      { confirmLabel: tr('Уйти без сохранения'), destructive: true },
+    );
+    if (confirmed) editor.abandonUnsaved?.();
+    return confirmed;
+  } finally {
+    leavingPageEditor = false;
+  }
+}
+
+function switchTab(next: string, onSwitched?: () => void): void {
+  if (next === activeTab.value) {
+    onSwitched?.();
+    return;
+  }
+  if (hasUnsavedPageChanges()) {
+    void confirmLeavePageEditor().then((ok) => {
+      if (!ok) return;
+      activeTab.value = next;
+      onSwitched?.();
+    });
+    return;
+  }
+  activeTab.value = next;
+  onSwitched?.();
+}
+
+function onTabUpdate(value: string | number): void {
+  switchTab(String(value));
+}
+
 const panelRootRef = ref<HTMLElement | null>(null);
 const headerRef = ref<HTMLElement | null>(null);
 /** Что показывает вкладка «Документы»: null — ещё грузится, false — показывать нечего. */
@@ -2609,9 +2977,11 @@ watch([activeTab, () => record.value?.id], () => {
 
 // ── быстрые действия (тулбар сверху, как зелёный ряд в Planfix) ──
 function addCommentAction(): void {
-  activeTab.value = 'feed';
-  ticketComposerTab.value = 'note';
-  void nextTick(() => composerRef.value?.focus());
+  switchTab('feed', () => {
+    ticketComposerTab.value = 'note';
+    mobileComposerExpanded.value = true;
+    void nextTick(() => composerRef.value?.focus());
+  });
 }
 const creatingChild = ref(false);
 const finishing = ref(false);
@@ -2647,8 +3017,46 @@ const closedParentWarning = computed<string | null>(() => {
   return closedParentNote(st ? st.active : null, children.value);
 });
 
-/** Завершающий статус типа: неактивный (закрытый) — по нему и «завершают». */
-const finalStatus = computed(() => (meta.value?.statuses ?? []).find((st) => !st.active) ?? null);
+/** Контакты контрагента для выбора подписанта в шаблонах договоров (DocumentsPanel). */
+const partyContacts = ref<Array<{ id: number; title: string }>>([]);
+let partyContactsSeq = 0;
+watch(
+  [() => record.value?.id, () => record.value?.counterpartyId, isCounterparty, activeTab],
+  async ([recId, partyId, isParty, tab]) => {
+    const seq = ++partyContactsSeq;
+    if (isParty || !recId || !partyId) {
+      partyContacts.value = [];
+      return;
+    }
+    if (tab !== 'documents') return;
+    if (typeof api.contactHistory !== 'function') {
+      partyContacts.value = [];
+      return;
+    }
+    try {
+      const res = await api.contactHistory(partyId);
+      if (seq !== partyContactsSeq) return;
+      partyContacts.value = (res?.records ?? [])
+        .filter((r) => r.objectTypeKey === 'contact')
+        .map((c) => ({ id: c.id, title: c.title }));
+    } catch {
+      if (seq === partyContactsSeq) partyContacts.value = [];
+    }
+  },
+  { immediate: true },
+);
+const documentsContacts = computed<Array<{ id: number; title: string }>>(() =>
+  isCounterparty.value
+    ? employees.value.map((c) => ({ id: c.id, title: c.title }))
+    : partyContacts.value,
+);
+
+/** Завершающий статус типа: неактивный (закрытый), неархивный и разрешённый графом переходов. */
+const finalStatus = computed(() => {
+  const candidates = pickableStatuses(meta.value?.statuses ?? [])
+    .filter((st) => !st.active && statusTransitionCheck(st.key).allowed);
+  return candidates.find((st) => st.outcome !== 'lost' && st.key !== 'lost') ?? candidates[0] ?? null;
+});
 
 const childrenQuestion = ref<{ message: string; resolve: (ok: boolean) => void } | null>(null);
 const childrenList = ref<HTMLElement | null>(null);
@@ -2663,8 +3071,9 @@ function answerChildrenQuestion(ok: boolean): void {
 }
 function showChildren(): void {
   answerChildrenQuestion(false);
-  activeTab.value = 'links';
-  void nextTick(() => childrenList.value?.focus());
+  switchTab('links', () => {
+    void nextTick(() => childrenList.value?.focus());
+  });
 }
 watch([shownId, () => currentUser.value?.id], () => answerChildrenQuestion(false));
 onUnmounted(() => answerChildrenQuestion(false));
@@ -2707,14 +3116,40 @@ async function deleteWithChildren(): Promise<void> {
   const rec = record.value;
   if (!rec || !children.value.length) return;
   const n = children.value.length;
-  if (!(await confirmAction(tr('Удалить «{v0}» и подзадач: {v1}?', { v0: rec.title, v1: n }), { ...RECORD_DELETE_HELP, scope: tr('Выбранная запись и перечисленные подзадачи. Восстанавливать их нужно отдельно.') }))) return;
+  if (!(await confirmAction(
+    tr('Удалить «{v0}» и подзадач: {v1}?', { v0: rec.title, v1: n }),
+    { ...RECORD_DELETE_HELP, scope: tr('Выбранная запись и перечисленные подзадачи. Восстанавливать их нужно отдельно.') },
+    { destructive: true, confirmLabel: tr('Удалить') },
+  ))) return;
   try {
     const ids = [...children.value.map((c) => c.id), rec.id];
-    await api.recordsBatch({ delete: ids });
-    for (const id of ids) markRecordPresenceDeleted(id);
-    toast.success(tr('Удалено записей: {v0}', { v0: n + 1 }));
-    emit('updated');
-    emit('close');
+    const res = await api.recordsBatch({ delete: ids });
+    const succeededIds = new Set<number>();
+    for (const r of res.results) {
+      if (r.ok && r.id != null) {
+        succeededIds.add(r.id);
+        markRecordPresenceDeleted(r.id);
+      }
+    }
+    const failedCount = res.failed ?? res.results.filter((r) => !r.ok).length;
+    const firstError = res.results.find((r) => !r.ok && r.error)?.error;
+    if (failedCount > 0) {
+      if (succeededIds.size > 0) {
+        toast.warning(tr('Удалено записей: {v0}, не удалось: {v1}', { v0: succeededIds.size, v1: failedCount }), {
+          description: firstError,
+        });
+      } else {
+        toast.error(firstError || tr('Не удалось удалить записи ({v0})', { v0: failedCount }));
+      }
+    } else {
+      toast.success(tr('Удалено записей: {v0}', { v0: succeededIds.size || ids.length }));
+    }
+    if (succeededIds.size > 0) emit('updated');
+    if (succeededIds.has(rec.id)) {
+      emit('close');
+    } else if (record.value?.id === rec.id) {
+      await loadChildren(rec.id);
+    }
   } catch (e) {
     toast.error(e instanceof Error ? e.message : tr('Не удалось удалить'));
   }
@@ -2771,7 +3206,7 @@ async function mergeInto(target: SearchHit): Promise<void> {
       ? tr('Лента, вложения, подзадачи и исполнители перейдут в целевую запись; текущая будет удалена.')
       : tr('Лента, вложения, подзадачи и исполнители перейдут в целевую запись; текущая останется и получит пометку «На удаление».'),
     scope: tr('Две выбранные записи и их связи.'), undo: tr('Автоматически разделить записи обратно нельзя.'),
-  }))) return;
+  }, { destructive: true, confirmLabel: tr('Объединить') }))) return;
   merging.value = true;
   try {
     const res = await api.mergeRecord(rec.id, target.id);
@@ -2877,7 +3312,7 @@ async function addSubtask(): Promise<void> {
 
 // «Редактировать» → открыть раздел «Детали» (там правятся статус/исполнители/даты/поля).
 function editRecord(): void {
-  activeTab.value = 'fields';
+  switchTab('fields');
 }
 /**
  * Выгрузить страницу записи файлом. Содержимое берём с сервера, а не из
@@ -2914,36 +3349,57 @@ watch(() => record.value?.id, cancelPrint);
 onUnmounted(cancelPrint);
 
 async function printRecord(): Promise<void> {
-  const task = record.value;
-  if (!task || printing.value) return;
-  if (!isTask.value) { window.print(); return; }
+  const rec = record.value;
+  if (!rec || printing.value) return;
 
   const generation = printGeneration;
-  const current = () => generation === printGeneration && record.value?.id === task.id && isTask.value;
+  const current = () => generation === printGeneration && record.value?.id === rec.id;
+  const taskMode = isTask.value;
   printing.value = true;
   try {
     const { taskPrintContent, taskPrintFields, printTask } = await import('./task-print');
     if (!current()) return;
-    const content = await taskPrintContent(task, api, current);
+    const content = await taskPrintContent(rec, api, current);
     if (!content || !current()) return;
-    if (meta.value?.key !== 'task') throw new Error(tr('Поля задачи ещё не загружены'));
-    const custom = cardFields.value.filter((f) => !isRedundantDateTwin(f, task));
+    if (meta.value?.key !== rec.objectTypeKey) {
+      throw new Error(taskMode ? tr('Поля задачи ещё не загружены') : tr('Поля записи ещё не загружены'));
+    }
+    const custom = cardFields.value.filter((f) => !isRedundantDateTwin(f, rec));
+    const formatPrintField = (f: FieldRow): string => {
+      if (isCompositeType(f.type)) return formatComposite(f.type, fieldValue(f.key), f.options);
+      const formatted = fieldText(f);
+      return formatted === '—' ? '' : formatted;
+    };
     printTask({
-      id: task.id, title: task.title, ...content, checklist: checklist.value, authorOf, people: peopleByLogin.value,
+      id: rec.id,
+      title: rec.title,
+      ...(taskMode ? {} : {
+        typeName: rec.objectTypeName || tr('Запись'),
+        includeChecklist: false,
+        showEmptyDescription: false,
+      }),
+      ...content,
+      checklist: taskMode ? checklist.value : [],
+      authorOf,
+      people: peopleByLogin.value,
       fields: [
-        [tr('Статус'), task.statusName], [tr('Приоритет'), priorityLabel.value],
-        [tr('Проект'), task.projectId != null ? task.projectName ?? '#' + task.projectId : null],
-        [tr('Родитель'), task.parentId != null ? task.parentTitle ?? '#' + task.parentId : null],
-        [tr('Контрагент'), task.counterpartyId != null ? task.counterpartyName ?? '#' + task.counterpartyId : null],
+        [tr('Статус'), rec.statusName], [tr('Приоритет'), priorityLabel.value],
+        [tr('Проект'), rec.projectId != null ? rec.projectName ?? '#' + rec.projectId : null],
+        [tr('Родитель'), rec.parentId != null ? rec.parentTitle ?? '#' + rec.parentId : null],
+        [tr('Контрагент'), rec.counterpartyId != null ? rec.counterpartyName ?? '#' + rec.counterpartyId : null],
         [tr('Постановщик'), authorLabel.value],
         [tr('Исполнители'), assigneesMain.value.map((a) => a.name).join(', ')],
         [tr('Наблюдатели'), observers.value.map((a) => a.name).join(', ')],
-        [tr('Команда'), task.teamName], [tr('Старт'), formatDate(task.startAt)], [tr('Срок'), formatDate(task.dueAt)],
-        ...taskPrintFields(custom, (f) => isCompositeType(f.type) ? formatComposite(f.type, fieldValue(f.key)) : fieldText(f)),
+        [tr('Команда'), rec.teamName], [tr('Старт'), formatDate(rec.startAt)], [tr('Срок'), formatDate(rec.dueAt)],
+        ...taskPrintFields(custom, formatPrintField),
       ],
     });
   } catch (e) {
-    if (current()) toast.error(e instanceof Error ? e.message : tr('Не удалось подготовить задачу к печати'));
+    if (current()) {
+      toast.error(e instanceof Error
+        ? e.message
+        : (taskMode ? tr('Не удалось подготовить задачу к печати') : tr('Не удалось подготовить запись к печати')));
+    }
   } finally {
     if (generation === printGeneration) printing.value = false;
   }
@@ -2977,6 +3433,7 @@ function pickFeedFilter(): void {
 let tabRestored = false;
 watch(() => props.recordId, () => {
   replyTo.value = null;
+  mobileComposerExpanded.value = false;
   feedFilter.value = 'comments';   // выбор уточняется после загрузки, см. pickFeedFilter
   if (tabRestored) activeTab.value = 'feed';
   tabRestored = true;
@@ -3002,11 +3459,11 @@ watch(() => props.recordId, () => {
     <div v-for="n in 5" :key="n" class="h-10 animate-pulse rounded bg-skeleton" />
   </div>
 
-  <div v-else-if="record" ref="panelRootRef" class="flex h-full min-h-0 flex-col bg-card">
+  <div v-else-if="record" ref="panelRootRef" class="flex h-full min-h-0 flex-col bg-card max-md:overflow-y-auto">
       <!-- ── Шапка ── -->
       <div
         ref="headerRef"
-        class="flex shrink-0 flex-col border-b max-md:max-h-[45dvh] max-md:overflow-y-auto max-md:p-3"
+        class="flex shrink-0 flex-col border-b max-md:p-3"
         :class="isTicket ? 'gap-1.5 px-4 py-2.5' : 'gap-2 p-5'"
       >
         <h2 class="sr-only">{{ tr('Запись #') }}{{ record.id }}</h2>
@@ -3201,8 +3658,8 @@ watch(() => props.recordId, () => {
           </div>
         </div>
         <div v-if="record.objectTypeKey === 'contract'" class="flex flex-wrap gap-3 text-xs">
-          <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="activeTab = 'feed'">{{ tr('Комментарии ·') }} {{ commentCount }}</Button>
-          <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="activeTab = 'files'">{{ tr('Файлы договора') }}</Button>
+          <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="switchTab('feed')">{{ tr('Комментарии ·') }} {{ commentCount }}</Button>
+          <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="switchTab('files')">{{ tr('Файлы договора') }}</Button>
         </div>
         <!-- Пометка «На удаление»: кто и когда попросил; снять может тот, кто правит запись. -->
         <Banner
@@ -3268,10 +3725,10 @@ watch(() => props.recordId, () => {
           </template>
           <p v-else class="mt-1 text-xs text-muted-foreground">{{ tr('Связь не указана — найдите или создайте контрагента.') }}</p>
           <div class="mt-2 flex flex-wrap gap-x-4 gap-y-1 border-t border-border/60 pt-2 text-xs">
-            <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="activeTab = 'feed'; feedFilter = 'all'">{{ tr('Все действия') }}</Button>
-            <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="activeTab = 'changes'">{{ tr('История изменений') }}</Button>
-            <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="activeTab = 'documents'">{{ tr('Документы') }}</Button>
-            <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" data-test="crm-collections-link" @click="activeTab = 'collections'">{{ tr('Взыскание') }}</Button>
+            <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="switchTab('feed', () => { feedFilter = 'all'; })">{{ tr('Все действия') }}</Button>
+            <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="switchTab('changes')">{{ tr('История изменений') }}</Button>
+            <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" @click="switchTab('documents')">{{ tr('Документы') }}</Button>
+            <Button type="button" variant="link" size="xs" class="h-6 px-0 font-normal" data-test="crm-collections-link" @click="switchTab('collections')">{{ tr('Взыскание') }}</Button>
           </div>
         </div>
         <!-- Установленная версия продукта и обещания заказчику (GitLab #418) -->
@@ -3626,17 +4083,17 @@ watch(() => props.recordId, () => {
     </Dialog>
 
       <!-- ── Тело: главная колонка + инфо-панель + правый цветной рейл разделов (Planfix) ── -->
-      <Tabs v-model="activeTab" orientation="vertical" class="flex min-h-0 flex-1">
+      <Tabs :model-value="activeTab" orientation="vertical" class="flex min-h-0 flex-1 max-md:flex-none max-md:overflow-visible" @update:model-value="onTabUpdate">
         <!-- main + панель свойств: в ряд на ≥md, стопкой на узких экранах (доступ к редактированию и на телефоне) -->
         <div class="relative flex min-h-0 min-w-0 flex-1 flex-col md:flex-row">
         <!-- Главная колонка -->
         <div class="flex min-h-0 min-w-0 flex-1 flex-col">
 
             <!-- Лента -->
-            <TabsContent value="feed" class="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden">
+            <TabsContent value="feed" class="flex min-h-0 flex-1 flex-col gap-0 overflow-hidden max-md:flex-none max-md:overflow-visible">
               <!-- очередь обращения: сколько ждёт и «Взять в работу» — над лентой, не уезжает при прокрутке -->
               <TicketQueueBar v-if="queueTicket" :ticket="queueTicket" :user-id="currentUser?.id ?? null" :can-take="mayChange && mayAddMembers" :support-line="currentSupportLine" @taken="reload" @spam="reload" />
-              <div class="flex shrink-0 items-center px-5 pt-3">
+              <div class="flex shrink-0 items-center px-5 pt-3 max-md:px-3">
                 <SegmentedControl
                   v-model="feedFilter"
                   :options="feedFilterOptions"
@@ -3646,7 +4103,7 @@ watch(() => props.recordId, () => {
                 />
               </div>
 
-              <div class="flex-1 overflow-y-auto px-5 py-4">
+              <div class="flex-1 overflow-y-auto px-5 py-4 max-md:flex-none max-md:overflow-visible max-md:px-3 max-md:py-3">
                 <DealNextAction
                   v-if="record.objectTypeKey === 'deal'"
                   :key="record.id"
@@ -3954,6 +4411,7 @@ watch(() => props.recordId, () => {
                         :users="mentionUsers"
                         :viewer="feedViewer"
                         :my-user-id="myUserId"
+                        :saving="editingCommentIds.has(p.id)"
                         @reply="startReply"
                         @edit="editComment"
                         @delete="deleteComment"
@@ -4147,6 +4605,7 @@ watch(() => props.recordId, () => {
                       :users="mentionUsers"
                       :viewer="feedViewer"
                       :my-user-id="myUserId"
+                      :saving="editingCommentIds.has(t.root.id)"
                       @reply="startReply"
                       @edit="editComment"
                       @delete="deleteComment"
@@ -4161,8 +4620,9 @@ watch(() => props.recordId, () => {
                         :author-name="authorOf(rep)"
                         :people="peopleByLogin"
                         :users="mentionUsers"
-                      :viewer="feedViewer"
+                        :viewer="feedViewer"
                         :my-user-id="myUserId"
+                        :saving="editingCommentIds.has(rep.id)"
                         reply
                         @reply="startReply"
                         @edit="editComment"
@@ -4193,8 +4653,32 @@ watch(() => props.recordId, () => {
                 </div>
               </div>
 
+              <!-- Компактная строка ввода на мобильном экране до фокуса (#499), чтобы лента не сжималась. -->
+              <div
+                v-if="showMobileComposerCollapsed && mayComment"
+                class="sticky bottom-0 z-10 flex shrink-0 items-center gap-2 border-t border-border bg-card/95 px-3 py-2 backdrop-blur"
+                data-test="mobile-composer-collapsed"
+              >
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  class="h-9 flex-1 justify-start text-left font-normal text-muted-foreground"
+                  data-test="mobile-composer-expand"
+                  @click="expandMobileComposer"
+                >
+                  <MessageSquare class="size-4 shrink-0" />
+                  <span class="truncate">{{ replyChannel ? tr('Написать ответ или заметку…') : tr('Написать комментарий…') }}</span>
+                </Button>
+              </div>
+
               <!-- единый переключаемый нижний композер для обращений с ответом клиенту -->
-              <div v-if="replyChannel && mayComment" class="shrink-0 border-t border-border bg-card" data-test="ticket-unified-composer">
+              <div
+                v-if="replyChannel && mayComment"
+                v-show="!showMobileComposerCollapsed"
+                class="shrink-0 border-t border-border bg-card"
+                data-test="ticket-unified-composer"
+              >
                 <div class="flex items-center gap-1 border-b border-border/80 bg-muted/40 px-3 pt-1.5" role="tablist" :aria-label="tr('Режим ответа')">
                   <Button
                     type="button"
@@ -4240,6 +4724,20 @@ watch(() => props.recordId, () => {
                     @click="kbDrawerOpen = !kbDrawerOpen"
                   >
                     <BookOpen class="size-3.5" /> {{ tr('База знаний') }} </Button>
+                  <Button
+                    v-if="narrowScreen"
+                    type="button"
+                    variant="ghost"
+                    size="icon-xs"
+                    class="mb-1 shrink-0 text-muted-foreground hover:text-foreground"
+                    :class="!(isTicket && helpdeskKbCanRead) ? 'ml-auto' : ''"
+                    :title="tr('Свернуть поле ввода')"
+                    :aria-label="tr('Свернуть поле ввода')"
+                    data-test="mobile-composer-collapse"
+                    @click="collapseMobileComposer"
+                  >
+                    <ChevronDown class="size-4" />
+                  </Button>
                 </div>
                 <ClientReplyBox
                   v-show="ticketComposerTab === 'reply'"
@@ -4269,10 +4767,23 @@ watch(() => props.recordId, () => {
                 />
               </div>
               <template v-else>
-                <p v-if="record.ticketReply?.reason && record.data?.channelKey !== 'phone'" class="border-t px-5 py-3 text-xs text-muted-foreground">{{ record.ticketReply.reason }}</p>
+                <p v-if="record.ticketReply?.reason && record.data?.channelKey !== 'phone'" class="border-t px-5 py-3 text-xs text-muted-foreground max-md:px-3">{{ record.ticketReply.reason }}</p>
                 <!-- ввод комментария; наблюдателю — только чтение (жучок №228) -->
-                <p v-if="!mayComment" class="border-t px-5 py-3 text-xs text-muted-foreground">{{ readOnlyReason ?? tr('Комментировать эту запись вам нельзя') }}</p>
-                <template v-else>
+                <p v-if="!mayComment" class="border-t px-5 py-3 text-xs text-muted-foreground max-md:px-3">{{ readOnlyReason ?? tr('Комментировать эту запись вам нельзя') }}</p>
+                <div v-else v-show="!showMobileComposerCollapsed" class="shrink-0" data-test="record-comment-composer-wrap">
+                  <div v-if="narrowScreen" class="flex items-center justify-end border-t border-border bg-muted/30 px-3 py-1">
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="xs"
+                      class="h-6 gap-1 px-1.5 text-xs text-muted-foreground hover:text-foreground"
+                      :aria-label="tr('Свернуть поле ввода')"
+                      data-test="mobile-composer-collapse"
+                      @click="collapseMobileComposer"
+                    >
+                      <ChevronDown class="size-3.5" /> {{ tr('Свернуть') }}
+                    </Button>
+                  </div>
                   <div v-if="isTicket && helpdeskKbCanRead" class="flex items-center justify-between border-t border-border bg-muted/30 px-4 py-1.5">
                     <span class="text-xs text-muted-foreground">{{ tr('Быстрый поиск инструкций для ответа') }}</span>
                     <Button
@@ -4301,23 +4812,23 @@ watch(() => props.recordId, () => {
                     @ai-draft="aiDraft"
                     @cancel-reply="cancelReply"
                   />
-                </template>
+                </div>
               </template>
             </TabsContent>
 
             <!-- Поля / Детали (как в Planfix: фильтр по полю + системные + кастомные) -->
-            <TabsContent v-if="isContact" value="crm-overview" class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            <TabsContent v-if="isContact" value="crm-overview" class="min-h-0 flex-1 overflow-y-auto px-5 py-4 max-md:flex-none max-md:overflow-visible max-md:px-3 max-md:py-3">
               <CompanyOverview v-if="isCounterparty" :key="record.id" :record-id="record.id" @open-record="openFromGraph" />
               <PersonOverview v-else :title="record.title" :data="record.data" :company-id="record.counterpartyId" :company-name="record.counterpartyName" :record-id="record.id" @open-record="openFromGraph" />
             </TabsContent>
-            <TabsContent value="fields" class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            <TabsContent value="fields" class="min-h-0 flex-1 overflow-y-auto px-5 py-4 max-md:flex-none max-md:overflow-visible max-md:px-3 max-md:py-3">
               <!-- Фильтр по полю -->
               <div class="sticky top-0 z-10 -mt-4 mb-3 flex flex-col gap-2 bg-card pt-4">
                 <div class="flex flex-wrap items-center gap-2 rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground" role="note">
                   <span class="min-w-0 flex-1">{{ tr('Изменения сохраняются сразу, как только вы выходите из поля.') }}</span>
                   <Button v-if="lastFieldChange" type="button" size="xs" variant="outline" @click="undoLastFieldChange"> {{ tr('Отменить: «') }}{{ lastFieldChange.field.name }}»
                   </Button>
-                  <Button type="button" variant="default" size="xs" @click="activeTab = 'feed'">{{ tr('Готово') }}</Button>
+                  <Button type="button" variant="default" size="xs" @click="switchTab('feed')">{{ tr('Готово') }}</Button>
                 </div>
                 <Input v-model="fieldFilter" :placeholder="tr('Фильтр по полю')" class="h-9" />
               </div>
@@ -4344,7 +4855,7 @@ watch(() => props.recordId, () => {
                       variant="ghost"
                       size="xs"
                       class="h-6 shrink-0 px-1.5 font-normal text-muted-foreground hover:text-foreground"
-                      @click="activeTab = 'links'; projectPicking = true"
+                      @click="switchTab('links', () => { projectPicking = true; })"
                     >{{ record.projectId != null ? tr('сменить') : tr('указать') }}</Button>
                   </div>
                 </div>
@@ -4468,7 +4979,7 @@ watch(() => props.recordId, () => {
                         :model-value="numberInputValue(fieldValue(f.key))"
                         @change="onFieldInputChange(f, $event)"
                       />
-                      <span v-if="f.type === 'money'" class="text-sm text-muted-foreground">{{ defaultCurrencySymbol }}</span>
+                      <span v-if="f.type === 'money'" class="text-sm text-muted-foreground">{{ moneyFieldCurrencySymbol(f.options) }}</span>
                     </div>
                     <!-- composite (адрес/валюта/телефон/email/ФИО): набор инпутов подполей -->
                     <div
@@ -4556,7 +5067,7 @@ watch(() => props.recordId, () => {
             </TabsContent>
 
             <!-- Чек-лист (только task) -->
-            <TabsContent v-if="isTask" value="checklist" class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            <TabsContent v-if="isTask" value="checklist" class="min-h-0 flex-1 overflow-y-auto px-5 py-4 max-md:flex-none max-md:overflow-visible max-md:px-3 max-md:py-3">
               <div class="flex flex-col gap-4">
                 <!-- прогресс -->
                 <div class="flex flex-col gap-2">
@@ -4643,9 +5154,10 @@ watch(() => props.recordId, () => {
             <!-- Связи -->
             <!-- Страница записи: развёрнутое описание. Своя прокрутка внутри
                  редактора, поэтому обёртка без overflow и отступов. -->
-            <TabsContent value="page" class="min-h-0 flex-1">
+            <TabsContent value="page" class="min-h-0 flex-1 max-md:min-h-[60dvh]">
               <RecordPageEditor
                 v-if="record && activeTab === 'page'"
+                ref="pageEditorRef"
                 :source="recordPageSource(record.id)"
                 :readonly="!mayEdit"
                 :users="mentionUsers"
@@ -4655,7 +5167,7 @@ watch(() => props.recordId, () => {
               />
             </TabsContent>
 
-            <TabsContent value="links" class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            <TabsContent value="links" class="min-h-0 flex-1 overflow-y-auto px-5 py-4 max-md:flex-none max-md:overflow-visible max-md:px-3 max-md:py-3">
               <!-- системные привязки (контрагент/проект/родитель) — read-only сводка -->
               <div class="mb-5 flex flex-col gap-2 rounded-lg border bg-muted/30 p-3 text-sm">
                 <!-- Контрагента можно назначить прямо здесь: у сделок и договоров
@@ -4773,16 +5285,16 @@ watch(() => props.recordId, () => {
                 class="mb-4" :project-id="record.id" :can-create="mayEdit"
               />
               <!-- зависимости/связи записей (управление) -->
-              <RecordLinks :record-id="record.id" :revision="revision" @open-record="openFromGraph" />
+              <RecordLinks :record-id="record.id" :revision="revision" @open-record="openFromGraph" @changed="revision++" />
             </TabsContent>
 
             <!-- Структура (Company-граф: родитель/дети/сделки/связанные) -->
-            <TabsContent value="structure" class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            <TabsContent value="structure" class="min-h-0 flex-1 overflow-y-auto px-5 py-4 max-md:flex-none max-md:overflow-visible max-md:px-3 max-md:py-3">
               <CompanyGraph :record-id="record.id" :revision="revision" @open="openFromGraph" />
             </TabsContent>
 
             <!-- Документы (генерация версий по шаблонам) -->
-            <TabsContent value="documents" class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            <TabsContent value="documents" class="min-h-0 flex-1 overflow-y-auto px-5 py-4 max-md:flex-none max-md:overflow-visible max-md:px-3 max-md:py-3">
               <!-- договоры по шаблонам .docx: формирование, редакции, сверка; права проверяет сервер -->
               <!-- Обе системы шаблонов показываются, только если для типа есть
                    шаблоны или уже есть документы; иначе — одно пояснение, где
@@ -4806,7 +5318,7 @@ watch(() => props.recordId, () => {
                 :key="`docx-${record.id}`"
                 :record-id="record.id"
                 :object-type-key="record.objectTypeKey"
-                :contacts="[]"
+                :contacts="documentsContacts"
                 :can-edit="currentUser?.isStaff !== false"
                 hide-when-unused
                 @availability="docsAvailability = { ...docsAvailability, docx: $event }"
@@ -4832,22 +5344,22 @@ watch(() => props.recordId, () => {
             </TabsContent>
 
             <!-- История изменений (аудит полей/статусов/перемещений) -->
-            <TabsContent value="changes" class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            <TabsContent value="changes" class="min-h-0 flex-1 overflow-y-auto px-5 py-4 max-md:flex-none max-md:overflow-visible max-md:px-3 max-md:py-3">
               <RecordHistory :record-id="record.id" :revision="revision" :date-keys="dateFieldKeys" />
             </TabsContent>
 
             <!-- Данные (строки «Меток данных» записи) -->
-            <TabsContent value="data" class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            <TabsContent value="data" class="min-h-0 flex-1 overflow-y-auto px-5 py-4 max-md:flex-none max-md:overflow-visible max-md:px-3 max-md:py-3">
               <DataTagEditor :record-id="record.id" :object-type-key="record.objectTypeKey" />
             </TabsContent>
 
             <!-- Время: тот же блок, что в панели «Разработки» -->
-            <TabsContent value="time" class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            <TabsContent value="time" class="min-h-0 flex-1 overflow-y-auto px-5 py-4 max-md:flex-none max-md:overflow-visible max-md:px-3 max-md:py-3">
               <TimeSpentCard :record-id="record.id" :people="users" :can-log="rights?.logTime !== false" @changed="onTimeChanged" />
             </TabsContent>
 
             <!-- Файлы (вложения, перенесённые из писем) -->
-            <TabsContent value="files" class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            <TabsContent value="files" class="min-h-0 flex-1 overflow-y-auto px-5 py-4 max-md:flex-none max-md:overflow-visible max-md:px-3 max-md:py-3">
               <RecordFilesTab
                 :record-id="record.id"
                 :object-type-key="record.objectTypeKey"
@@ -4858,7 +5370,7 @@ watch(() => props.recordId, () => {
             </TabsContent>
 
             <!-- Взыскание задолженности (CRM «Продажи»: сделки, договоры и контрагенты, TEAM-028) -->
-            <TabsContent v-if="showCounterpartySummary" value="collections" class="min-h-0 flex-1 overflow-y-auto px-5 py-4" data-test="crm-collections-tab">
+            <TabsContent v-if="showCounterpartySummary" value="collections" class="min-h-0 flex-1 overflow-y-auto px-5 py-4 max-md:flex-none max-md:overflow-visible max-md:px-3 max-md:py-3" data-test="crm-collections-tab">
               <div class="space-y-3">
                 <div>
                   <h3 class="text-sm font-semibold text-foreground">{{ tr('Взыскание и списание задолженности') }}</h3>
@@ -4915,14 +5427,14 @@ watch(() => props.recordId, () => {
             </TabsContent>
 
             <!-- Общение договора и сделки -->
-            <TabsContent v-if="isLinkTarget" value="talk" class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            <TabsContent v-if="isLinkTarget" value="talk" class="min-h-0 flex-1 overflow-y-auto px-5 py-4 max-md:flex-none max-md:overflow-visible max-md:px-3 max-md:py-3">
               <p v-if="talkError" class="mb-3 text-sm text-destructive" role="alert">{{ talkError }}</p>
               <p v-else-if="!talkFeed" class="py-8 text-center text-sm text-muted-foreground">{{ tr('Загружаем общение…') }}</p>
               <ContactFeed v-if="talkFeed" record-feed :contact-id="record.id" :history="talkFeed" @open-mail="emit('open-mail', $event)" @open-record="openFromGraph" />
             </TabsContent>
 
             <!-- История (только contact) -->
-            <TabsContent v-if="isContact" value="history" class="min-h-0 flex-1 overflow-y-auto px-5 py-4">
+            <TabsContent v-if="isContact" value="history" class="min-h-0 flex-1 overflow-y-auto px-5 py-4 max-md:flex-none max-md:overflow-visible max-md:px-3 max-md:py-3">
               <div v-if="isCounterparty && employees.length" class="mb-4 rounded-lg border p-3">
                 <p class="mb-2 font-medium">{{ tr('Контакты организации') }}</p>
                 <Button v-for="person in employees" :key="person.id" type="button" variant="link" size="sm" class="flex h-auto justify-start whitespace-normal px-0 py-1 text-left text-sm font-normal" @click="openFromGraph(person.id)">{{ person.title }}</Button>
@@ -4958,7 +5470,7 @@ watch(() => props.recordId, () => {
           @dblclick="propsPanel.reset"
           @keydown="propsPanel.onKey"
         ></div>
-        <aside v-show="activeTab === 'fields'" class="flex w-full shrink-0 flex-col gap-3.5 overflow-y-auto border-t px-5 pb-5 pt-3 text-sm max-md:max-h-[45%] md:w-[var(--props-w)] md:border-l md:border-t-0 md:pt-2" :style="{ '--props-w': `${propsPanel.width.value}px` }">
+        <aside v-show="activeTab === 'fields'" class="flex w-full shrink-0 flex-col gap-3.5 overflow-y-auto border-t px-5 pb-5 pt-3 text-sm max-md:overflow-visible max-md:px-3 md:w-[var(--props-w)] md:border-l md:border-t-0 md:pt-2" :style="{ '--props-w': `${propsPanel.width.value}px` }">
           <!-- статус -->
           <div class="flex flex-col gap-1.5">
             <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ tr('Статус') }}</span>
@@ -5142,7 +5654,7 @@ watch(() => props.recordId, () => {
 
         <!-- ── ПРАВЫЙ ЦВЕТНОЙ РЕЙЛ РАЗДЕЛОВ (как в Planfix) ── -->
         <TooltipProvider :delay-duration="200">
-        <TabsList class="flex h-auto w-12 shrink-0 flex-col items-center justify-start gap-1 self-stretch rounded-none border-l border-border bg-muted/40 p-1.5 max-md:overflow-y-auto">
+        <TabsList class="flex h-auto w-12 shrink-0 flex-col items-center justify-start gap-1 self-stretch rounded-none border-l border-border bg-muted/40 p-1.5 max-md:sticky max-md:top-0 max-md:max-h-dvh max-md:self-start max-md:overflow-y-auto">
           <Tooltip v-for="s in sectionTabs" :key="s.value">
             <TooltipTrigger as-child>
           <TabsTrigger

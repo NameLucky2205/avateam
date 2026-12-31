@@ -6,7 +6,7 @@
  * счета и оплаты из 1С, адреса клиентов из DaData.
  */
 import { computed, defineAsyncComponent, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { invoiceDueNote, type DocumentWorkflowKind, type WorkflowHomeQuery } from '@avateam/shared';
+import { invoiceDueNote, isValidTimezone, type DocumentWorkflowKind, type WorkflowHomeQuery } from '@avateam/shared';
 import { Button } from '@/components/ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { RefreshCw, Search, SlidersHorizontal, X } from '@/components/icons';
@@ -43,7 +43,7 @@ const emit = defineEmits<{ 'open-case': [id: number, selection: WorkflowHomeQuer
 const paging = useWorkflowPages((request, signal) => workflowApi.query(request, signal));
 const { page, loading, loadingMore, error: loadError, notice } = paging;
 const rows = page;
-const today = ref(localToday());
+const today = ref(localToday(new Date(), props.timeZone));
 const me = computed(() => currentUser.value?.id ?? null);
 const viewerIdentity = computed(() => `${currentUser.value?.id ?? ''}:${currentUser.value?.role ?? ''}`);
 const onec = useOnecStatus(() => { void load(); });
@@ -95,7 +95,7 @@ function writePref(key: string, value: string): void {
 
 async function load(): Promise<void> {
   clearTimeout(reloadTimer);
-  today.value = localToday();
+  today.value = localToday(new Date(), props.timeZone);
   await paging.load(queryRequest.value);
 }
 defineExpose({ reload: load });
@@ -447,10 +447,13 @@ function typing(target: EventTarget | null): boolean {
 }
 function onGlobalKey(event: KeyboardEvent): void {
   if (!root.value?.isConnected || root.value.offsetParent === null || event.metaKey || event.ctrlKey || event.altKey) return;
-  if (document.querySelector('[role="dialog"]')) return;
-  if (event.key === '/' && !typing(event.target)) { event.preventDefault(); searchInput.value?.focus(); }
-  else if ((event.key === 'f' || event.key === 'F' || event.key === 'а' || event.key === 'А') && !typing(event.target) && tab.value !== 'today') {
-    event.preventDefault(); filtersOpen.value = !filtersOpen.value;
+  if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
+  if (((event.code === 'Slash' && !event.shiftKey) || event.key === '/') && !typing(event.target)) {
+    event.preventDefault();
+    searchInput.value?.focus();
+  } else if ((event.code === 'KeyF' || event.key === 'f' || event.key === 'F' || event.key === 'а' || event.key === 'А') && !typing(event.target) && tab.value !== 'today') {
+    event.preventDefault();
+    filtersOpen.value = !filtersOpen.value;
   }
 }
 function moveTab(event: KeyboardEvent, index: number): void {
@@ -468,13 +471,17 @@ function flash(text: string): void {
 }
 function create(kind: DocumentWorkflowKind): void { createOpen.value = false; emit('create', kind); }
 
+const activeTimeZone = computed(() => (props.timeZone && isValidTimezone(props.timeZone) ? props.timeZone : undefined));
 const queryRequest = computed<WorkflowHomeQuery>(() => ({
   scope: props.canSeeAll ? 'all' : 'mine', tab: tab.value,
   filters: { ...filters.value } as WorkflowHomeQuery['filters'], search: query.value,
   sort: { ...currentSort.value } as WorkflowHomeQuery['sort'], group: groupKey.value as WorkflowHomeQuery['group'],
-  offset: 0, limit: 100, today: today.value, mode: view.value,
+  offset: 0, limit: 100, today: today.value,
+  ...(activeTimeZone.value ? { timeZone: activeTimeZone.value } : {}),
+  mode: view.value,
   viewFilters: allViews.value.slice(0, 50).map(item => ({ id: item.id, filters: item.filters as WorkflowHomeQuery['filters'] })),
 }));
+watch(activeTimeZone, zone => { today.value = localToday(new Date(), zone); });
 watch([queryRequest, viewerIdentity], ([, nextViewer], [, prevViewer]) => {
   exportController?.abort();
   focusIndex.value = -1;
@@ -787,7 +794,7 @@ function isMe(ids: number[]): boolean { return me.value != null && ids.includes(
                       <span v-else-if="column.key === 'due'" class="wh-due"><template v-if="row.nextDue"><span>{{ shortDate(row.nextDue, today) }}</span><span :class="payDueNote(row.nextDue, today, row.pay).tone">{{ payDueNote(row.nextDue, today, row.pay).text }}</span></template><span v-else class="wh-muted">—</span></span>
                       <span v-else-if="column.key === 'pay'" class="wh-pill" :class="PAY_TONE[row.pay]" :title="row.pay === 'closed' ? t(CLOSED_HINT) : undefined">{{ t(PAY_LABELS[row.pay]) }}</span>
                       <template v-else-if="column.key === 'mgr'"><span v-if="row.managers[0]" class="wh-who"><span class="wh-av" :class="{ me: isMe(row.managerIds) }">{{ isMe(row.managerIds) ? t('ВЫ') : initials(row.managers[0]) }}</span>{{ isMe(row.managerIds) ? t('Вы') : row.managers[0] }}<span v-if="row.managers.length > 1" class="wh-muted">+{{ row.managers.length - 1 }}</span></span><span v-else class="wh-muted">—</span></template>
-                      <template v-else-if="column.key === 'created'">{{ shortDate(row.c.createdAt, today) }}</template>
+                      <template v-else-if="column.key === 'created'">{{ shortDate(row.c.createdAt, today, activeTimeZone) }}</template>
                     </template>
                     <template v-else-if="row.type === 'invoice'">
                       <span v-if="column.key === 'num'" class="wh-cl"><span class="t1">№ {{ row.inv.number || '—' }}</span><span>{{ t('от') }} {{ shortDate(row.inv.issuedAt, today) }}</span></span>

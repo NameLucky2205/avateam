@@ -847,23 +847,7 @@
   --z-confirm: 80;
   --z-tooltip: 90;
   --z-toast: 100;
-
-  /* Семантические тона статусов (алиасы поверх токенов темы и @avateam/design-kit). */
-  --tone-neutral-bg: var(--surface-subtle);
-  --tone-neutral-fg: var(--text-secondary);
-  --tone-neutral-border: var(--border-subtle);
-  --tone-info-bg: var(--color-info-subtle);
-  --tone-info-fg: var(--color-info-text);
-  --tone-info-border: var(--status-info-border);
-  --tone-success-bg: var(--color-success-subtle);
-  --tone-success-fg: var(--color-success-text);
-  --tone-success-border: var(--status-success-border);
-  --tone-warning-bg: var(--color-warning-subtle);
-  --tone-warning-fg: var(--color-warning-text);
-  --tone-warning-border: var(--status-warning-border);
-  --tone-danger-bg: var(--color-danger-subtle);
-  --tone-danger-fg: var(--color-danger-text);
-  --tone-danger-border: var(--status-danger-border);
+  /* Семантические тона --tone-* задаются в @avateam/design-kit/tokens.css (Light, Dark, HC). */
 }
 
 .dark {

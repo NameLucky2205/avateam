@@ -8,6 +8,8 @@
 import { ref, computed, watch, nextTick, onMounted, onBeforeUnmount, defineAsyncComponent, type Component, type ComponentPublicInstance } from 'vue';
 import type { CapabilityKey } from '@avateam/shared';
 import { Button } from '@/components/ui/button';
+import { toast } from '@/components/ui/sonner';
+import { reqText } from '../http';
 import { useMediaQuery } from '../composables/useMediaQuery';
 import { currentUser } from '../auth';
 import CapabilityGate from '../edition/CapabilityGate.vue';
@@ -56,6 +58,7 @@ const DataQualityPanel = defineAsyncComponent(() => import('./panels/DataQuality
 // Журнал приложения нужен администратору изредка — не тянем его в общий бандл.
 const AppLogsPanel = defineAsyncComponent(() => import('./panels/AppLogsPanel.vue'));
 const GitReposPanel = defineAsyncComponent(() => import('./panels/GitReposPanel.vue'));
+const AiProvidersPanel = defineAsyncComponent(() => import('./panels/AiProvidersPanel.vue'));
 const EditionPanel = defineAsyncComponent(() => import('./panels/EditionPanel.vue'));
 
 /** Экран настроек: то, что показывается справа. */
@@ -164,6 +167,11 @@ const MCP = scr({
   // нельзя — приходилось выделять и копировать руками.
   hintLink: { href: '/api/docs', label: t('Открыть документацию API') },
   icon: KeyRound, component: McpAdminPanel, full: true,
+});
+const AI_PROVIDERS = scr({
+  key: 'ai-providers', label: t('ИИ'),
+  hint: t('Провайдеры моделей: YAR_ERP, Pantheon и внешние. Модель по умолчанию, проверка связи.'),
+  icon: Sparkles, component: AiProvidersPanel,
 });
 const AI_AGENTS = scr({
   key: 'ai-agents', label: t('ИИ-агенты'),
@@ -296,7 +304,7 @@ const PLATFORM_NAV: NavItem[] = [
   { key: 'channels', label: t('Каналы'), icon: Inbox, screen: CHANNELS },
   { key: 'automation', label: t('Автоматизация'), icon: Zap, children: [WORKFLOWS, PLANNERS] },
   { key: 'integrations', label: t('Интеграции'), icon: Plug, children: [WEBHOOKS, GIT_REPOS, MCP] },
-  { key: 'ai', label: 'Team ERP AI', icon: Sparkles, screen: AI_AGENTS },
+  { key: 'ai', label: 'Team ERP AI', icon: Sparkles, children: [AI_PROVIDERS, AI_AGENTS] },
   { key: 'data', label: t('Данные'), icon: Database, children: [DATA_QUALITY, DIRECTORIES, TAGS, DATA_TAGS, DOCUMENTS, EXPORT] },
   { key: 'security', label: t('Безопасность аккаунта'), icon: ShieldCheck, screen: SECURITY },
   { key: 'app-logs', label: t('Журнал приложения'), icon: ScrollText, screen: APP_LOGS },
@@ -503,6 +511,26 @@ function onNavClick(item: NavItem): void {
   expanded.value = next;
 }
 
+const openingHintLink = ref(false);
+
+async function openHintLink(link: { href: string; label: string }): Promise<void> {
+  if (openingHintLink.value) return;
+  openingHintLink.value = true;
+  try {
+    const html = await reqText(link.href);
+    const url = URL.createObjectURL(new Blob([html], { type: 'text/html;charset=utf-8' }));
+    const opened = window.open(url, '_blank', 'noopener,noreferrer');
+    if (!opened) {
+      toast.error(t('Браузер заблокировал открытие вкладки. Разрешите всплывающие окна для этого сайта.'));
+    }
+    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : t('Не удалось открыть документацию API'));
+  } finally {
+    openingHintLink.value = false;
+  }
+}
+
 const navBtn = 'h-auto w-full justify-start gap-2.5 px-3 py-2 text-left text-sm';
 </script>
 
@@ -637,13 +665,15 @@ const navBtn = 'h-auto w-full justify-start gap-2.5 px-3 py-2 text-left text-sm'
           </h2>
           <p class="mt-0.5 text-xs text-muted-foreground">
             {{ active.hint }}
-            <a
+            <Button
               v-if="active.hintLink"
-              :href="active.hintLink.href"
-              target="_blank"
-              rel="noopener"
-              class="text-primary hover:underline"
-            >{{ active.hintLink.label }}</a>
+              type="button"
+              variant="link"
+              size="xs"
+              class="inline h-auto min-h-6 px-1 py-0 align-baseline text-xs font-normal"
+              :disabled="openingHintLink"
+              @click="openHintLink(active.hintLink)"
+            >{{ active.hintLink.label }}</Button>
           </p>
         </header>
         <h2 v-else class="sr-only">{{ active.label }}</h2>
@@ -665,13 +695,15 @@ const navBtn = 'h-auto w-full justify-start gap-2.5 px-3 py-2 text-left text-sm'
           </h2>
           <p class="mt-0.5 text-xs text-muted-foreground">
             {{ active.hint }}
-            <a
+            <Button
               v-if="active.hintLink"
-              :href="active.hintLink.href"
-              target="_blank"
-              rel="noopener"
-              class="text-primary hover:underline"
-            >{{ active.hintLink.label }}</a>
+              type="button"
+              variant="link"
+              size="xs"
+              class="inline h-auto min-h-6 px-1 py-0 align-baseline text-xs font-normal"
+              :disabled="openingHintLink"
+              @click="openHintLink(active.hintLink)"
+            >{{ active.hintLink.label }}</Button>
           </p>
         </header>
         <CapabilityGate v-if="active.capability" :capability="active.capability">

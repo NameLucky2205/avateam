@@ -280,48 +280,89 @@ export async function updateTaskDesign(
     }
     await assertMayChangeTask(recordId, viewer.userId);
 
-    const acc = await accountId();
-    const existingRes = await pool.query<{ designTaskId: string | null; figmaUrl: string | null }>(
-      `SELECT design_task_id AS "designTaskId", figma_url AS "figmaUrl"
-         FROM dev_task_design
-        WHERE account_id = $1 AND record_id = $2`,
-      [acc, recordId],
-    );
-    const existing = existingRes.rows[0];
-    const prevDesignTaskId = existing?.designTaskId != null ? Number(existing.designTaskId) : null;
-    const prevFigmaUrl = existing?.figmaUrl ?? null;
-
-    const nextDesignTaskId = input.designTaskId === undefined ? prevDesignTaskId : input.designTaskId;
-    const nextFigmaUrl = input.figmaUrl === undefined ? prevFigmaUrl : normalizeFigmaUrl(input.figmaUrl);
-
-    if (nextDesignTaskId != null) {
-      if (nextDesignTaskId === recordId) {
-        throw httpError(400, 'Нельзя указать задачу в качестве собственного макета');
-      }
-      if (!(await recordVisibleTo(nextDesignTaskId, viewer))) {
-        throw httpError(404, 'Связанная задача дизайна не найдена');
-      }
+    if (input.designTaskId != null && input.designTaskId === recordId) {
+      throw httpError(400, 'Нельзя указать задачу в качестве собственного макета');
     }
 
-    // Если ссылка на макет сменилась на другую или все дизайн-привязки сняты,
-    // прежнее согласование сбрасывается, чтобы не вводить в заблуждение.
-    const figmaChanged = input.figmaUrl !== undefined && nextFigmaUrl !== prevFigmaUrl;
-    const emptied = nextDesignTaskId === null && nextFigmaUrl === null;
-    const resetApproval = figmaChanged || emptied;
+    const acc = await accountId();
+    const updateFigmaUrl = input.figmaUrl !== undefined;
+    const normalizedFigmaUrl = updateFigmaUrl ? normalizeFigmaUrl(input.figmaUrl) : null;
 
     await tx(async (c) => {
+      // Блокируем строку задачи, чтобы сериализовать конкурентные INSERT и UPDATE
+      // в dev_task_design (в том числе когда строки в dev_task_design ещё нет).
+      const lockedRecord = await c.query<{ id: string }>(
+        `SELECT id
+           FROM records
+          WHERE id = $1 AND account_id = $2 AND deleted_at IS NULL
+          FOR UPDATE`,
+        [recordId, acc],
+      );
+      if (!lockedRecord.rows[0]) {
+        throw httpError(404, 'Задача не найдена');
+      }
+
+      const existingRes = await c.query<{ designTaskId: string | null; figmaUrl: string | null }>(
+        `SELECT design_task_id AS "designTaskId", figma_url AS "figmaUrl"
+           FROM dev_task_design
+          WHERE account_id = $1 AND record_id = $2
+          FOR UPDATE`,
+        [acc, recordId],
+      );
+      const existing = existingRes.rows[0];
+      const prevDesignTaskId = existing?.designTaskId != null ? Number(existing.designTaskId) : null;
+      const prevFigmaUrl = existing?.figmaUrl ?? null;
+
+      // Если привязана живая, но скрытая от зрителя задача дизайна, клиент получил designTaskId: null
+      // и не должен случайно удалять или подменять эту связь при правке ссылки Figma (#746).
+      // Если прежняя задача дизайна уже мягко удалена (deleted_at IS NOT NULL), не блокируем
+      // отвязку (designTaskId: null) или замену на другую задачу.
+      let prevDesignTaskHidden = false;
+      if (prevDesignTaskId != null && input.designTaskId !== undefined) {
+        const liveRes = await c.query(
+          `SELECT 1
+             FROM records
+            WHERE id = $1 AND account_id = $2 AND deleted_at IS NULL`,
+          [prevDesignTaskId, acc],
+        );
+        if (liveRes.rows.length > 0 && !(await recordVisibleTo(prevDesignTaskId, viewer))) {
+          prevDesignTaskHidden = true;
+        }
+      }
+
+      if (prevDesignTaskHidden && input.designTaskId !== null) {
+        throw httpError(403, t('Нельзя изменить скрытую задачу дизайна — нет доступа к связанной задаче'));
+      }
+
+      const keepHiddenDesignTask = prevDesignTaskHidden && input.designTaskId === null;
+      const updateDesignTask = input.designTaskId !== undefined && !keepHiddenDesignTask;
+      const nextDesignTaskId = updateDesignTask ? input.designTaskId! : prevDesignTaskId;
+      const nextFigmaUrl = updateFigmaUrl ? normalizedFigmaUrl : prevFigmaUrl;
+
+      if (updateDesignTask && nextDesignTaskId != null && nextDesignTaskId !== prevDesignTaskId) {
+        if (!(await recordVisibleTo(nextDesignTaskId, viewer))) {
+          throw httpError(404, 'Связанная задача дизайна не найдена');
+        }
+      }
+
+      // Если ссылка на макет сменилась на другую или все дизайн-привязки сняты,
+      // прежнее согласование сбрасывается, чтобы не вводить в заблуждение.
+      const figmaChanged = updateFigmaUrl && nextFigmaUrl !== prevFigmaUrl;
+      const emptied = nextDesignTaskId === null && nextFigmaUrl === null;
+      const resetApproval = figmaChanged || emptied;
+
       await c.query(
         `INSERT INTO dev_task_design (
            record_id, account_id, design_task_id, figma_url, updated_by, updated_at
          ) VALUES ($1, $2, $3, $4, $5, now())
          ON CONFLICT (record_id) DO UPDATE SET
-           design_task_id = EXCLUDED.design_task_id,
-           figma_url      = EXCLUDED.figma_url,
+           design_task_id = CASE WHEN $7::boolean THEN EXCLUDED.design_task_id ELSE dev_task_design.design_task_id END,
+           figma_url      = CASE WHEN $8::boolean THEN EXCLUDED.figma_url ELSE dev_task_design.figma_url END,
            approved_by    = CASE WHEN $6::boolean THEN NULL ELSE dev_task_design.approved_by END,
            approved_at    = CASE WHEN $6::boolean THEN NULL ELSE dev_task_design.approved_at END,
            updated_by     = EXCLUDED.updated_by,
            updated_at     = now()`,
-        [recordId, acc, nextDesignTaskId, nextFigmaUrl, viewer.userId, resetApproval],
+        [recordId, acc, nextDesignTaskId, nextFigmaUrl, viewer.userId, resetApproval, updateDesignTask, updateFigmaUrl],
       );
     });
 

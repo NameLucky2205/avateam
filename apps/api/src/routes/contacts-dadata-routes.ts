@@ -4,6 +4,7 @@ import { viewerOf } from '../auth/middleware.js';
 import { getRecord, isRecordAuditor, recordVisibleTo, updateRecord } from '../records.js';
 import { can } from '../permissions.js';
 import { dadataApplyFieldsSchema } from '../security/bounded-array.js';
+import { makeLimiter } from '../security/rate-limit.js';
 import { getContactHistory, getContactDealsSum, contactGraph } from '../contacts.js';
 import { contactMailMessage, contactMailAttachment } from '../crm/team-mail.js';
 import { readStored } from '../files/storage.js';
@@ -160,14 +161,17 @@ contactsDadataRouter.get('/dadata/bank', wrap(async (req, res) => {
   res.json(await suggestBank(q));
 }));
 
+const MAX_SEARCH_QUERY_LEN = 200;
+const searchLimiter = makeLimiter(60_000, 120);
+
 // Сквозной поиск: записи (tsvector+GIN, ts_rank) и статьи вики за один запрос,
 // обе выдачи — с учётом RBAC-видимости. Записи и вики ищутся вместе: человек не
 // делит на «где-то в задачах» и «где-то в регламентах» — он просто помнит слово.
 // ?page=/&limit= — пагинация ЗАПИСЕЙ (по умолчанию 1/30, максимум 100 на
 // страницу), как у /api/records/search: CommandPalette догружает страницы при
 // >30 совпадениях. Вики отдаётся целиком — её выдача короткая.
-contactsDadataRouter.get('/search', wrap(async (req, res) => {
-  const q = req.query.q ? String(req.query.q) : '';
+contactsDadataRouter.get('/search', searchLimiter, wrap(async (req, res) => {
+  const q = req.query.q ? String(req.query.q).trim().slice(0, MAX_SEARCH_QUERY_LEN) : '';
   const viewer = viewerOf(req);
   const { page, limit } = searchPaginationSchema.parse(req.query);
   // Встречи календаря — первой страницей, как вики: выдача короткая (жучок №151).

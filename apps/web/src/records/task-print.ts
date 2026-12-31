@@ -26,7 +26,7 @@ export async function taskPrintContent(
 ) {
   const page = await source.recordPage(task.id);
   if (!current()) return null;
-  if (page.recordId !== task.id) throw new Error(t('Не удалось получить описание задачи'));
+  if (page.recordId !== task.id) throw new Error(t('Не удалось получить описание записи'));
 
   // Закреплённое сообщение может прийти и с карточкой, и на одной из старых страниц.
   const comments = new Map<number, RecordAction>();
@@ -54,9 +54,15 @@ export async function taskPrintContent(
   return { description: page.content, comments: [...comments.values()].sort((a, b) => a.id - b.id) };
 }
 
-interface TaskPrint {
+export interface TaskPrint {
   id: number;
   title: string;
+  /** Название типа записи в шапке («Договор», «Сделка», …). Без него — «Задача». */
+  typeName?: string;
+  /** Показывать секцию «Чек-лист» (есть только у задач; по умолчанию true). */
+  includeChecklist?: boolean;
+  /** Показывать секцию «Описание», даже если она пуста (по умолчанию true). */
+  showEmptyDescription?: boolean;
   fields: PrintField[];
   description: string;
   checklist: readonly { done: boolean; text: string }[];
@@ -111,7 +117,9 @@ function renderTask(doc: Document, task: TaskPrint): void {
     return node;
   };
   doc.documentElement.lang = 'ru';
-  doc.title = t('Задача №{v0}', { v0: task.id });
+  doc.title = task.typeName
+    ? t('{v0} №{v1}', { v0: task.typeName, v1: task.id })
+    : t('Задача №{v0}', { v0: task.id });
   put(doc.head, 'style', STYLE);
   const body = doc.body;
   put(body, 'div', doc.title, 'byline');
@@ -122,12 +130,17 @@ function renderTask(doc: Document, task: TaskPrint): void {
     put(line, 'strong', label + ' — ');
     line.append(value);
   }
-  put(body, 'h2', t('Описание'));
   const description = richText(task.description);
-  put(body, 'div', '', 'plain').append(description.textContent?.trim() ? description : '—');
-  put(body, 'h2', t('Чек-лист'));
-  if (!task.checklist.length) body.append('—');
-  for (const item of task.checklist) put(body, 'p', (item.done ? '☑ ' : '☐ ') + item.text, 'plain');
+  const hasDescription = Boolean(description.textContent?.trim());
+  if (hasDescription || task.showEmptyDescription !== false) {
+    put(body, 'h2', t('Описание'));
+    put(body, 'div', '', 'plain').append(hasDescription ? description : '—');
+  }
+  if (task.includeChecklist !== false) {
+    put(body, 'h2', t('Чек-лист'));
+    if (!task.checklist.length) body.append('—');
+    for (const item of task.checklist) put(body, 'p', (item.done ? '☑ ' : '☐ ') + item.text, 'plain');
+  }
   put(body, 'h2', t('Комментарии'));
   if (!task.comments.length) body.append('—');
   for (const action of task.comments) {
@@ -147,7 +160,9 @@ function renderTask(doc: Document, task: TaskPrint): void {
 /** Собственный документ печатается целиком, независимо от прокрутки и модальных окон. */
 export function printTask(task: TaskPrint): void {
   const frame = document.createElement('iframe');
-  frame.title = t('Печатная форма задачи');
+  frame.title = task.typeName
+    ? t('Печатная форма: {v0}', { v0: task.typeName })
+    : t('Печатная форма задачи');
   frame.tabIndex = -1;
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;border:0;pointer-events:none';

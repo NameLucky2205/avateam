@@ -12,7 +12,7 @@ import { recordVisibleTo } from '../../records.js';
 import { assertMayHandleTicket } from '../../helpdesk/rights.js';
 import { recordTypeKey, replyToClient } from './reply.js';
 import { addBot, changeToken, connectBot, disconnectBot, removeBot } from './service.js';
-import { getBot, listBots, updateBot } from './store.js';
+import { assertRouting, getBot, listBots, restoreTokenSnapshot, tokenSnapshotOf, updateBot } from './store.js';
 import { channelBotAssigneeIdsSchema } from '../../security/bounded-array.js';
 import { t } from '@avateam/shared';
 
@@ -89,12 +89,26 @@ channelBotsRouter.patch('/channel-bots/:id', admin, wrap(async (req, res) => {
   const id = idOf(req);
   const { token, ...patch } = patchSchema.parse(req.body);
   if (!(await getBot(id))) return res.status(404).json({ error: t('Бот не найден') });
+  const hasPatch = Object.keys(patch).length > 0;
+  // Проверяем все настройки маршрутизации ДО смены токена и переподключения вебхука (#724),
+  // чтобы ошибка 400 отклоняла запрос атомарно и не оставляла частично сохранённый токен.
+  if (hasPatch) await assertRouting(patch);
+  const previousSnapshot = token && hasPatch ? await tokenSnapshotOf(id) : null;
   if (token) {
     await changeToken(id, token, baseUrl(req));
     lg.info({ actorId: req.auth!.userId, botId: id }, 'токен бота заменён');
   }
-  const bot = Object.keys(patch).length ? await updateBot(id, patch) : await getBot(id);
-  return res.json(bot);
+  if (!hasPatch) return res.json(await getBot(id));
+  try {
+    const bot = await updateBot(id, patch);
+    return res.json(bot);
+  } catch (error: unknown) {
+    if (previousSnapshot) {
+      await restoreTokenSnapshot(id, previousSnapshot)
+        .catch((restoreError: unknown) => lg.error({ err: restoreError, botId: id }, 'не удалось откатить токен бота после сбоя обновления'));
+    }
+    throw error;
+  }
 }));
 
 channelBotsRouter.post('/channel-bots/:id/connect', admin, wrap(async (req, res) => {

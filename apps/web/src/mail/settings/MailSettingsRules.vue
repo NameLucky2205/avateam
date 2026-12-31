@@ -125,7 +125,9 @@ async function save(target: number | 'new', source: RuleForm): Promise<void> {
   if (problem) { toast.error(problem); return; }
   const payload = ruleFormPayload(source);
   const actions = ruleActionsText(payload, labelName);
-  const ruleMailbox = mailboxEmail(payload.imapAccountId);
+  const ruleMailbox = payload.imapAccountId != null
+    ? (mailboxEmail(payload.imapAccountId) ?? t('отключённый'))
+    : undefined;
   const application = await mailRulePrompt.ask({
     pattern: payload.pattern,
     target: actions,
@@ -136,11 +138,14 @@ async function save(target: number | 'new', source: RuleForm): Promise<void> {
     folderLabel: mail.activeFolderLabel.value, accounts: mail.mailAccounts.value,
   });
   if (!application) return;
+  const scopedApplication = application.applyToExisting && payload.imapAccountId != null
+    ? { ...application, existingAccount: payload.imapAccountId }
+    : application;
   busyId.value = target;
   try {
     const result = target === 'new'
-      ? await api.mail.createRule({ ...payload, ...application })
-      : await api.mail.updateRule(target, { ...payload, ...application });
+      ? await api.mail.createRule({ ...payload, ...scopedApplication })
+      : await api.mail.updateRule(target, { ...payload, ...scopedApplication });
     editingId.value = null;
     await Promise.all([load(), mail.loadThreads(), mail.loadFolders(), mail.loadLabels()]);
     toast.success(application.applyToExisting
@@ -170,9 +175,9 @@ watch(() => mail.labels.value.map((l) => l.id).join(','), () => { void load(); }
   <section class="space-y-3">
     <p class="text-xs text-muted-foreground"> {{ t('Правила разбирают новые входящие письма: кладут на полку, перекладывают в «Архив», «Спам» или «Корзину», помечают прочитанными. Условие — отправитель, домен, слово в теме, получатель или рассылка (List-Id). Правила, которые завёл ваш ИИ-агент, показаны здесь же и правятся так же. Старые письма меняются только при вашем выборе: область применения спрашивается перед сохранением.') }} </p>
     <ActionHelp
-      effect="Правила и метки сохраняются сразу. Кнопка «Сохранить» внизу относится к остальным настройкам."
-      scope="При сохранении выберите: только новые письма, текущая папка или весь ящик."
-      undo="Измените, выключите или удалите правило. Это не вернёт ранее разобранные письма: перенесите их вручную."
+      :effect="t('Правила и метки сохраняются сразу. Кнопка «Сохранить» внизу относится к остальным настройкам.')"
+      :scope="t('При сохранении выберите: только новые письма, текущая папка или весь ящик.')"
+      :undo="t('Измените, выключите или удалите правило. Это не вернёт ранее разобранные письма: перенесите их вручную.')"
     />
 
     <MailLabels />

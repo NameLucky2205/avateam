@@ -23,6 +23,23 @@ const lg = log('export');
 /** Потолок архива: дальше выгрузка превращается в перенос базы. */
 const ZIP_MAX_BYTES = 200 * 1024 * 1024;
 
+/*
+ * Та же очистка служебных заготовок и пустых комментариев из Planfix, что в
+ * ленте карточки (records/feed.ts): экспорт отдаёт те же имена авторов и тот же
+ * очищенный текст, который человек видит на экране (#541).
+ */
+const PLANFIX_PLACEHOLDER = String.raw`\{[a-z]+[0-9]*\}`;
+const EMPTY_BRACKETS = String.raw`\[[[:space:]]*\][[:space:]]*:?`;
+const cleanPlanfixSql = (expr: string): string => `btrim(
+  regexp_replace(
+    regexp_replace(
+      regexp_replace(${expr}, '${PLANFIX_PLACEHOLDER}', '', 'g'),
+      '${EMPTY_BRACKETS}', '', 'g'),
+    '[[:space:]]{3,}', E'\\n\\n', 'g')
+)`;
+const NOT_EMPTY_IMPORTED_COMMENT_SQL = ` AND NOT (COALESCE(a.payload ? '_planfix', false)
+  AND regexp_replace(translate(COALESCE(a.text, ''), chr(160) || chr(8203) || chr(8288) || chr(65279), ''), '[[:space:]]', '', 'g') = '')`;
+
 export interface ExportedRecord {
   exportedAt: string;
   record: Record<string, unknown>;
@@ -72,10 +89,21 @@ export async function exportRecord(id: number, viewer: Viewer): Promise<Exported
   )).rows as ExportedRecord['subtasks'];
 
   const comments = (await pool.query(
-    `SELECT a.id, ${displayNameSql('u')} AS author, a.text, a.created_at AS "createdAt"
-       FROM record_actions a JOIN users u ON u.id = a.author_id
+    `SELECT a.id,
+            COALESCE(
+              CASE WHEN a.payload ? '_planfix' THEN NULLIF(btrim(a.payload->>'author'), '') END,
+              ${displayNameSql('u')},
+              ''
+            ) AS author,
+            CASE
+              WHEN a.payload ? '_planfix' THEN ${cleanPlanfixSql('a.text')}
+              ELSE a.text
+            END AS text,
+            a.created_at AS "createdAt"
+       FROM record_actions a LEFT JOIN users u ON u.id = a.author_id
       WHERE a.record_id = $1 AND a.type = 'comment' AND a.text IS NOT NULL
         AND a.is_deleted = false ${viewer.isStaff ? '' : 'AND a.is_hidden = false'}
+        ${NOT_EMPTY_IMPORTED_COMMENT_SQL}
       ORDER BY a.created_at, a.id`,
     [id]
   )).rows as Array<{ id: number; author: string; text: string; createdAt: Date }>;

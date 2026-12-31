@@ -20,7 +20,14 @@ const threads: MailThread[] = Array.from({ length: 4 }, (_, i) => ({
   hasAttachments: false, isClient: false, preview: 'Текст письма', folder: 'inbox',
   contactId: null, contactName: null, labelIds: [], messageIds: [i + 1], mailboxEmail: null,
 }));
-const flush = async () => { await new Promise(resolve => setTimeout(resolve, 30)); await nextTick(); };
+// Сначала прокручиваем микрозадачи Vue (ContextMenuTrigger → Presence → DismissableLayer),
+// чтобы reka-ui успел запланировать setTimeout(..., 0) для слушателя pointerdown до таймера
+// теста — иначе под нагрузкой CI монтирование > 30 мс и таймер теста срабатывает раньше.
+const flush = async () => {
+  for (let i = 0; i < 4; i++) await nextTick();
+  await new Promise(resolve => setTimeout(resolve, 20));
+  for (let i = 0; i < 4; i++) await nextTick();
+};
 
 beforeEach(() => {
   vi.stubGlobal('ResizeObserver', class { observe() {} unobserve() {} disconnect() {} });

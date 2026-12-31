@@ -122,6 +122,9 @@ interface Pending {
 
 const pending = ref<Pending[]>([]);
 const preparingFiles = ref(0);
+/** Ключи вложений, ожидающих отправки в текущем сохранении; удаление снимает их с очереди (#744). */
+const pendingUploadKeys = new Set<number>();
+const uploadingKey = ref<number | null>(null);
 let draftGeneration = 0;
 let nextKey = 0;
 
@@ -170,6 +173,8 @@ async function take(files: readonly File[]): Promise<void> {
 }
 
 function dropPending(key: number): void {
+  if (uploadingKey.value === key) return;
+  pendingUploadKeys.delete(key);
   const gone = pending.value.find((p) => p.key === key);
   if (gone?.preview) URL.revokeObjectURL(gone.preview);
   pending.value = pending.value.filter((p) => p.key !== key);
@@ -203,7 +208,8 @@ onBeforeUnmount(() => { scopeVersion++; draftGeneration++; clearPending(); });
 async function save({ keepOpen = false }: { keepOpen?: boolean } = {}): Promise<void> {
   if (!ready.value || saving.value || preparingFiles.value || markup.value) return;
   localSaving.value = true;
-  const files = pending.value;
+  const files = [...pending.value];
+  for (const p of files) pendingUploadKeys.add(p.key);
   const scope = scopeVersion;
   const author = currentUser.value?.id;
   const version = editVersion;
@@ -244,23 +250,29 @@ async function save({ keepOpen = false }: { keepOpen?: boolean } = {}): Promise<
      */
     const failed: Pending[] = [];
     for (const p of files) {
+      // Убранный пользователем во время сохранения или WIP-подтверждения файл не отправляем (#744).
+      if (!pendingUploadKeys.delete(p.key)) continue;
       // Переключение доски не отменяет отправку файлов уже созданной задачи.
       // При выходе из аккаунта или смене пользователя отправку прекращаем.
       if (author == null || currentUser.value?.id !== author) return;
+      uploadingKey.value = p.key;
       try {
         await api.uploadRecordAttachment(recordId, p.file);
         if (p.preview) URL.revokeObjectURL(p.preview);
       } catch {
         failed.push(p);
+      } finally {
+        if (uploadingKey.value === p.key) uploadingKey.value = null;
       }
+    }
+    // Даже если пользователь успел переключить доску, сообщаем о недоехавших вложениях (#745).
+    if (failed.length > 0 && author != null && currentUser.value?.id === author) {
+      toast.error(t('Задача создана, но не приложилось: {v0}', { v0: failed.map((p) => p.name).join(', ') }));
     }
     // Файл, вставленный, пока задача сохранялась, в отправку не попал — он
     // остаётся в форме, а не пропадает вместе с заменой списка (аудит QA, L7).
     if (scope !== scopeVersion) return;
     pending.value = remainingAfterUpload(pending.value, files, failed);
-    if (failed.length > 0) {
-      toast.error(t('Задача создана, но не приложилось: {v0}', { v0: failed.map((p) => p.name).join(', ') }));
-    }
 
     emit('created', recordId);
     // Форму держим открытой на серии и пока в ней остались файлы — недоехавшие
@@ -269,6 +281,7 @@ async function save({ keepOpen = false }: { keepOpen?: boolean } = {}): Promise<
   } catch (e) {
     if (scope === scopeVersion) toast.error(e instanceof Error ? e.message : t('Не удалось создать задачу'));
   } finally {
+    for (const p of files) pendingUploadKeys.delete(p.key);
     finishSubmission(false);
     if (scope === scopeVersion) localSaving.value = false;
   }
@@ -338,6 +351,7 @@ defineExpose({ openForm: start });
             variant="ghost"
             size="icon-xs"
             class="size-6 shrink-0 rounded text-muted-foreground hover:bg-background hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
+            :disabled="uploadingKey === p.key"
             :aria-label="t('Убрать {v0}', { v0: p.name })"
             @click="dropPending(p.key)"
           >

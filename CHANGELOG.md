@@ -4,6 +4,31 @@ All notable changes to **AVATEAM (Team ERP) Community Edition** will be document
 
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.1.1] - 2026-12-31
+
+Comprehensive quality, security, and usability patch release resolving **255+ QA issues across all 16 modules**, introducing the account-scoped **AI Providers Registry**, and tightening RBAC, SSRF, CSV, and multi-tenant isolation.
+
+### Added
+
+- **Account-Scoped AI Providers Registry & Traces (`0001_baseline.sql`):** Configure multiple AI providers (`openai`, `anthropic`, `openai-compatible`, `pantheon`, `yar`) per account in Administration with AES-256-GCM encrypted API keys, SSRF outbound URL allowlist (`AI_PROVIDER_ALLOWLIST`), per-agent provider overrides, atomic `ai_action_proposals` confirmation, and structured AI execution traces.
+- **Plain-Text Full-Text Search for Record Pages (`record_pages`):** Indexed `plain_text` column for fast, accurate full-text search across long-form record documents alongside sanitized HTML rendering.
+- **Full EN i18n Parity:** Completed English translations across the AI Providers admin panel, notifications, mail composer, Gantt/Calendar views, and newly added QA dialogs.
+
+### Fixed
+
+- **Shell, Navigation, Notifications & Responsive UI:** Fixed popover viewport clipping ("Mark all read"), focus traps, modal Escape handling, sidebar/header overflow on narrow viewports (320–375 px), mobile mail composer wrapping, multi-tab state sync, and UI-Kit focus/disabled states across Light/Dark themes.
+- **Records, Tasks, Subtasks, Recurrence & Editor:** Unified project-visibility scoping across Gantt, boards, search, and links; fixed status transition graphs for custom and orphan statuses; stabilized recurring task generation, checklist reordering, optimistic concurrency checks, and rich-text paste/attachment handling.
+- **CRM, Deals, Counterparties & Contracts:** Fixed counterparty requisites validation (INN/KPP/BIK), contract lifecycle transitions, deal funnel stage filtering, meeting date/timezone handling, and branch-aware contract creation.
+- **Mail, Helpdesk, Calendar & Integrations:** Fixed replying to own sent messages, stale autocomplete race conditions on fast typing, Outlook `replmarker`/`[cid:...]` cleanup, RFC 5545/6868 ICS `CN` encoding and C0/DEL stripping, SLA pause/resume math, and webhook/channel delivery error handling.
+- **Reports, Dashboards, Formulas & CSV Import/Export:** Fixed `calc` formula recomputation and dependency ordering, CSV formula-injection neutralization with round-trip apostrophe handling, composite/date/checkbox CSV validation, and row-cap enforcement (`MAX_IMPORT_ROWS = 5000`).
+- **AI Assistant, 85 MCP Tools & Document Workflows:** Hardened atomic `/ai/act` action claims, agent model/temperature propagation, MCP `attach_file` size limits, atomic `triage_record`, QuickJS Code Mode sandbox bounds, atomic file storage writes, and hidden-field enforcement in document templates.
+
+### Security
+
+- **Fail-Closed RBAC & Multi-Tenant Isolation:** Enforced fail-closed `actor` checks across dashboards, overview drilldowns, audit logs (`account_id` + `lower(login)`), payments, and CSV assignee lookups (blocking email enumeration for non-admin/client callers).
+- **Auth & Identity Hardening:** Enforced global case-insensitive login/email uniqueness with `FOR UPDATE` + deterministic advisory locks, session revocation + security audit events on email changes, password length caps prior to `scrypt`, and strict IPv4/IPv6 CIDR validation in IP allowlists.
+- **Outbound SSRF & Sanitization Hygiene:** Enforced private-network SSRF protection for AI provider URLs with explicit server-side allowlist, stripped internal fixtures from public tests, and hardened `verify-clean.mjs` to catch regex-escaped production IPs.
+
 ## [1.1.0] - 2026-12-27
 
 Full bilingual **English + Russian (`EN / RU`)** localization across the entire **AVATEAM (Team ERP) Community Edition** platform, defaulting to English (`en`) and `$ USD` for Community Edition and the 60-second Docker Demo.
@@ -11,7 +36,7 @@ Full bilingual **English + Russian (`EN / RU`)** localization across the entire 
 ### Added
 
 - **Full Bilingual i18n Architecture (`@avateam/shared/i18n`):** Leaf i18n engine (`t`, `tc`, `tp`, `i18n`), locale-aware `formatMoney`, `formatDate`, `formatNumber`, and `compareLocaleStrings`, plus a lazy-loaded English catalog (`@avateam/shared/i18n/en`, 13,900+ verified keys across 37 domain shards) that adds zero critical-path bundle overhead for Russian instances.
-- **Live `EN / RU` Language Switcher:** Instant reactive language switching on the Login screen, User Avatar dropdown, and My Profile settings, persisted per user in PostgreSQL (`0367_user_locale.sql` -> `users.locale`) and synced with the API via `X-Locale` header and `AsyncLocalStorage` (`client-locale.ts`).
+- **Live `EN / RU` Language Switcher:** Instant reactive language switching on the Login screen, User Avatar dropdown, and My Profile settings, persisted per user in PostgreSQL (`0368_user_locale.sql` -> `users.locale`) and synced with the API via `X-Locale` header and `AsyncLocalStorage` (`client-locale.ts`).
 - **All 16 CE Modules, API, AI & 85 MCP Tools in English:** Complete English UI across Tasks, CRM/Deals, Unified Mail, Helpdesk, Dev Suite, Wiki, Calendar, Documents, Reports, Activity Log, AI Assistant (`MockAiProvider` + EN system prompts), Settings, Administration, UI-Kit (`@avateam/design-kit`), Zod validation errors, notifications, CSV exports, and English MCP tool descriptions (`docs/mcp-tools.md`).
 - **International English Seed & 60s Demo (`USD`):** `seed.mjs`, `seed-teams.mjs`, and `seed-demo.mjs` default to English object types, workflow stages, synthetic international companies/contacts/emails/tasks, and `$ USD` amounts when `AVATEAM_EDITION=community` or `AVATEAM_DEFAULT_LOCALE=en`.
 - **English F1 Help Center (`help/en/*.md`):** All 14 interactive F1 Help Center articles and all 14 embedded UI playgrounds translated to English with live locale switching.

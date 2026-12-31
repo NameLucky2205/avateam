@@ -29,6 +29,7 @@ beforeEach(() => {
   confirm.mockReset().mockResolvedValue(true);
   request.mockReset().mockImplementation(async (url:string,options?:{method?:string;body?:string}) => {
     if (url.startsWith('/api/mcp/action-log?')) return {items:[]};
+    if (url==='/api/mcp/skills') return [];
     if (url==='/api/mcp/key-tools') return catalog;
     if (url==='/api/mcp/keys' && options?.method==='POST') {
       const body=JSON.parse(options.body!);
@@ -110,11 +111,46 @@ describe('личный кабинет MCP', () => {
     expect(host.querySelector('input[type=password]')).toBeNull();
   });
 
+  it('переключает адрес MCP между обычным режимом и Code Mode, обновляет JSON-сниппет и показывает панель навыков', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', {
+      value: { writeText },
+      configurable: true,
+    });
+    await mount();
+
+    const urlInput = host.querySelector<HTMLInputElement>('[aria-label="Адрес MCP-сервера"]')!;
+    expect(urlInput.value).toBe(`${window.location.origin}/api/mcp`);
+    expect(host.textContent).toContain('Навыки Code Mode');
+    expect(host.textContent).toContain('"mcpServers"');
+
+    const codeBtn = findButton('Code Mode (−97% токенов)')!;
+    expect(codeBtn).toBeDefined();
+    codeBtn.click();
+    await flush();
+
+    expect(urlInput.value).toBe(`${window.location.origin}/api/mcp?mode=code`);
+    expect(codeBtn.getAttribute('aria-checked')).toBe('true');
+    expect(host.textContent).toContain(`${window.location.origin}/api/mcp?mode=code`);
+
+    const copyJsonBtn = [...host.querySelectorAll<HTMLButtonElement>('button')].find(
+      (b) => b.textContent?.includes('Копировать JSON'),
+    )!;
+    copyJsonBtn.click();
+    await flush();
+    expect(writeText).toHaveBeenCalledWith(expect.stringContaining('/api/mcp?mode=code'));
+
+    findButton('Обычный MCP')!.click();
+    await flush();
+    expect(urlInput.value).toBe(`${window.location.origin}/api/mcp`);
+  });
+
   it('режим общих правил администратора не загружает личные ключи и события', async () => {
     await mount(true);
     expect(request.mock.calls).toEqual([['/api/mcp/agent-rules']]);
     expect(host.textContent).toContain('Правила оформления для агентов');
     expect(host.textContent).not.toContain('Личные API-ключи');
+    expect(host.textContent).not.toContain('Навыки Code Mode');
   });
 
   it('участнику не выдаёт редактор общих правил даже при прямом открытии компонента', async () => {

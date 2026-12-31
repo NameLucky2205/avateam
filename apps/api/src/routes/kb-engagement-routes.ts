@@ -29,6 +29,7 @@ export const kbEngagementRouter = createApiRouter();
 const requestAckSchema = z.object({
   userIds: z.array(recordIdSchema).min(1, 'Выберите хотя бы одного сотрудника').max(MAX_ACK_USERS),
   note: z.string().trim().max(MAX_NOTE_LEN).optional(),
+  mode: z.enum(['add', 'new_revision']).optional(),
 }).strict();
 
 const ackBodySchema = z.object({

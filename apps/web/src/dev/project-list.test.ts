@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { projectStatusOptions, projectsForStatus, finishedProjectCount, performersEmptyText, projectsEmptyText, unsortedTitle } from './project-list';
+import { projectStatusOptions, projectsForStatus, projectsInScope, finishedProjectCount, performersEmptyText, projectsEmptyText, unsortedTitle } from './project-list';
 
 const row = (open: number) => ({ tasks: { open } });
 
@@ -19,6 +19,12 @@ describe('статус проекта в аналитике', () => {
     expect(projectsForStatus(items, null, true)).toEqual([items[2]]);
     expect(projectsForStatus(items, 'В ожидании', true)).toEqual([]);
   });
+  it('projectsInScope ограничивает список выбранным продуктом (#665)', () => {
+    const scoped = [{ projectId: 1, ...row(1) }, { projectId: 2, ...row(0) }];
+    expect(projectsInScope(scoped, new Set([1]))).toEqual([scoped[0]]);
+    expect(projectsInScope(scoped, null)).toEqual(scoped);
+    expect(projectsInScope(scoped, undefined)).toEqual(scoped);
+  });
 });
 
 describe('пустой список «Проекты» (GitLab #140)', () => {
@@ -31,6 +37,10 @@ describe('пустой список «Проекты» (GitLab #140)', () => {
 
   it('есть только завершённые — подсказываем включить и называем, сколько их', () => {
     expect(projectsEmptyText([row(0), row(0)], false, 0)).toContain('Завершённых — 2');
+  });
+
+  it('при нуле завершённых не советует включать «с завершёнными» (#665)', () => {
+    expect(projectsEmptyText([row(2)], false, 0)).toBe('Проектов нет.');
   });
 
   it('список не пуст — текста нет', () => {

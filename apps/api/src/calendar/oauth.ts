@@ -14,7 +14,7 @@ import {
   exchangeGoogleCode,
   isGoogleConfigured,
 } from './google.js';
-import { createAccountWithConfig, type CalendarAccount } from './model.js';
+import { upsertAccountWithConfig, type CalendarAccount } from './model.js';
 
 const STATE_TTL_MS = 10 * 60 * 1000; // 10 минут на завершение согласия
 
@@ -123,16 +123,19 @@ export async function handleGoogleCallback(code: string, state: string): Promise
     role: userRow.role,
     isStaff: userRow.isStaff !== false,
   };
-  return runWithAccount(Number(userRow.accountId), () => createAccountWithConfig(viewer, {
+  const email = tokens.email?.trim() || null;
+  const config: Record<string, unknown> = {
+    access_token: tokens.accessToken,
+    refresh_token: tokens.refreshToken,
+    expiry: tokens.expiry,
+    calendar_id: 'primary',
+  };
+  if (email) config.email = email;
+  return runWithAccount(Number(userRow.accountId), () => upsertAccountWithConfig(viewer, {
     provider: 'google',
-    name: tokens.email,
-    config: {
-      access_token: tokens.accessToken,
-      refresh_token: tokens.refreshToken,
-      expiry: tokens.expiry,
-      email: tokens.email,
-      calendar_id: 'primary',
-    },
+    name: email ?? 'Google Calendar',
+    config,
+    matchEmail: email,
   }));
 }
 

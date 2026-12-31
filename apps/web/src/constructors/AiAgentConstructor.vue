@@ -4,6 +4,7 @@ import { computed, onMounted, ref } from 'vue';
 import { api, type AiAgent, type AiAgentDetail, type AiRunResult } from '../api';
 import { cn } from '@/lib/utils';
 import { toast } from '@/components/ui/sonner';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
@@ -14,9 +15,10 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Plus, Trash2, Bot, Sparkles, Send, BookOpen, Loader2, Wrench } from '@/components/icons';
 import { t } from '@/i18n';
 
-// Провайдеры ИИ. «Мок» — офлайн-заглушка по умолчанию (ключ не нужен).
+// Провайдеры ИИ. Пустое значение в базе — провайдер по умолчанию; «Мок» — только офлайн-заглушка (#626).
 const PROVIDERS: { value: string; label: string }[] = [
-  { value: 'mock', label: t('Мок (по умолчанию)') },
+  { value: 'default', label: t('По умолчанию') },
+  { value: 'mock', label: t('Мок (офлайн-заглушка)') },
   { value: 'openai', label: 'OpenAI' },
   { value: 'anthropic', label: 'Anthropic' },
   { value: 'openai-compatible', label: t('OpenAI-совместимый') },
@@ -36,7 +38,7 @@ const loadingList = ref(false);
 const loadingDetail = ref(false);
 
 // --- форма настроек выбранного агента (локальная копия, иммутабельные правки) ---
-const form = ref({ name: '', systemPrompt: '', model: '', temperature: 0.7, provider: 'mock', toolsEnabled: false });
+const form = ref({ name: '', systemPrompt: '', model: '', temperature: 0.7, provider: 'default', toolsEnabled: false });
 const saving = ref(false);
 
 // --- база знаний: форма добавления источника ---
@@ -92,7 +94,7 @@ async function loadDetail(): Promise<void> {
       systemPrompt: d.systemPrompt,
       model: d.model ?? '',
       temperature: d.temperature,
-      provider: d.provider ?? 'mock',
+      provider: d.provider ?? 'default',
       toolsEnabled: d.toolsEnabled,
     };
   } catch (e) { toast.error(message(e)); }
@@ -149,7 +151,7 @@ async function saveSettings(): Promise<void> {
       systemPrompt: form.value.systemPrompt,
       model: form.value.model.trim() ? form.value.model.trim() : null,
       temperature: clampTemp(Number(form.value.temperature)),
-      provider: form.value.provider,
+      provider: form.value.provider === 'default' ? null : form.value.provider,
       toolsEnabled: form.value.toolsEnabled,
     });
     await Promise.all([loadAgents(), loadDetail()]);
@@ -174,6 +176,18 @@ async function addSource(): Promise<void> {
 }
 
 async function removeSource(id: number): Promise<void> {
+  const source = detail.value?.sources.find((s) => s.id === id);
+  const label = source?.title ? ` «${source.title}»` : '';
+  const ok = await confirmAction(
+    t('Удалить источник{v0} из базы знаний?', { v0: label }),
+    {
+      effect: t('Источник будет удалён из базы знаний этого ИИ-агента.'),
+      scope: t('Только выбранный источник; остальные источники и настройки агента не меняются.'),
+      undo: t('Восстановления нет; сохраните текст источника заранее.'),
+    },
+    { destructive: true, confirmLabel: t('Удалить') },
+  );
+  if (!ok) return;
   try {
     await api.deleteAiSource(id);
     await Promise.all([loadAgents(), loadDetail()]);
@@ -197,7 +211,7 @@ onMounted(loadAgents);
 </script>
 
 <template>
-  <div v-if="error" class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive">{{ error }}</div>
+  <Banner v-if="error" tone="danger">{{ error }}</Banner>
 
   <div v-else class="grid items-start gap-4 md:grid-cols-[300px_1fr]">
     <!-- список агентов -->
@@ -228,9 +242,10 @@ onMounted(loadAgents);
         </ul>
 
         <div class="flex gap-2 border-t pt-3">
-          <Input v-model="newAgentName" :placeholder="t('Новый агент')" class="h-9" @keyup.enter="createAgent" />
-          <Button size="sm" class="shrink-0" :disabled="!newAgentName.trim()" @click="createAgent">
-            <Plus class="size-4" /> {{ t('Создать') }} </Button>
+          <Input v-model="newAgentName" :aria-label="t('Название нового агента')" :placeholder="t('Новый агент')" class="h-9" @keyup.enter="createAgent" />
+          <Button size="default" class="shrink-0" :disabled="!newAgentName.trim()" @click="createAgent">
+            <Plus class="size-4" /> {{ t('Создать') }}
+          </Button>
         </div>
       </CardContent>
     </Card>
@@ -348,7 +363,7 @@ onMounted(loadAgents);
             <li v-if="!detail.sources.length" class="py-8 text-center text-sm text-muted-foreground"> {{ t('База знаний пуста. Добавьте первый источник ниже.') }} </li>
           </ul>
 
-          <div class="flex flex-col gap-2 rounded-lg border border-dashed border-border bg-muted/30 p-3">
+          <div class="flex flex-col gap-2 rounded-lg bg-surface-subtle p-3">
             <div class="flex flex-col gap-1.5">
               <Label>{{ t('Заголовок источника') }}</Label>
               <Input v-model="newSource.title" :placeholder="t('Например, Регламент возвратов')" />
@@ -400,10 +415,11 @@ onMounted(loadAgents);
             </Button>
           </div>
 
-          <div v-if="running" class="flex items-center gap-2 rounded-lg border bg-muted/40 px-4 py-6 text-sm text-muted-foreground">
-            <Loader2 class="size-4 animate-spin" /> {{ t('Агент думает…') }} </div>
+          <div v-if="running" class="flex items-center gap-2 rounded-lg bg-surface-subtle px-4 py-6 text-sm text-muted-foreground">
+            <Loader2 class="size-4 animate-spin" /> {{ t('Агент думает…') }}
+          </div>
 
-          <div v-else-if="runResult" class="flex flex-col gap-3 rounded-card border bg-card p-4 shadow-card">
+          <div v-else-if="runResult" class="flex flex-col gap-3 rounded-lg bg-surface-subtle p-4">
             <div class="flex items-center gap-2 text-xs font-medium text-muted-foreground">
               <Bot class="size-4 text-primary" /> {{ t('Ответ агента') }} </div>
             <p class="whitespace-pre-wrap text-sm leading-relaxed text-foreground">{{ runResult.text }}</p>

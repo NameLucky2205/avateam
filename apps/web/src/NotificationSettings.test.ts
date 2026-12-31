@@ -163,4 +163,29 @@ describe('матрица события и канала #41', () => {
     button('Сохранить расписание').click(); await flush();
     expect(api.saveNotificationPrefs).toHaveBeenLastCalledWith({ digestTime: '17:35', digestDays: [5] });
   });
+
+  it('показывает типы уведомлений базы знаний в матрице заранее без непрочитанных и сохраняет их каналы (#476)', async () => {
+    await mount();
+    const kbLabels = [
+      ['kb_ack_requested', 'Ознакомление со статьёй БЗ'],
+      ['kb_review_due', 'Проверка статьи БЗ'],
+      ['kb_article_requested', 'Запрос статьи в БЗ'],
+      ['kb_article_outdated', 'Статья БЗ устарела'],
+    ] as const;
+
+    for (const [, label] of kbLabels) {
+      expect(checkbox('В приложении', label)).not.toBeNull();
+      expect(checkbox('Telegram', label)).not.toBeNull();
+      expect(checkbox('Почта', label)).not.toBeNull();
+    }
+
+    checkbox('Почта', 'Ознакомление со статьёй БЗ').click(); await flush();
+    expect(prefs.channels?.kb_ack_requested).toEqual({ inApp: true, telegram: true, browser: false, email: true });
+
+    checkbox('Telegram', 'Проверка статьи БЗ').click(); await flush();
+    expect(prefs.channels?.kb_review_due).toEqual({ inApp: true, telegram: false, browser: false, email: false });
+
+    checkbox('В приложении', 'Запрос статьи в БЗ').click(); await flush();
+    expect(prefs.channels?.kb_article_requested).toEqual({ inApp: false, telegram: true, browser: false, email: false });
+  });
 });

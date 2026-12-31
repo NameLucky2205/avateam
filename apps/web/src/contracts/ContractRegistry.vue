@@ -3,7 +3,7 @@
 // и созданные здесь, и внесённые из архива. У архивной строки карточки нет:
 // она занимает номер, но открыть по ней нечего.
 import { computed, defineAsyncComponent, onBeforeUnmount, onMounted, ref, watch } from 'vue';
-import { CONTRACT_KIND_KEYS, CONTRACT_KINDS, type ContractKindKey, type ContractRegisterRow, type ContractRegisterStatus, type ContractTemplateRevision } from '@avateam/shared';
+import { CONTRACT_KIND_KEYS, contractKindLabel, type ContractKindKey, type ContractRegisterRow, type ContractRegisterStatus, type ContractTemplateRevision } from '@avateam/shared';
 import { ArrowLeft, Download, Plus, RefreshCw } from '@/components/icons';
 import { Badge } from '@/components/ui/badge';
 import { Banner } from '@/components/ui/banner';
@@ -115,7 +115,7 @@ defineExpose({ reload: () => load() });
 <template>
   <section class="flex h-full min-h-0 flex-col bg-background text-foreground" :aria-label="tr('Реестр договоров')">
     <header class="flex flex-wrap items-center gap-2 border-b bg-card px-4 py-3">
-      <Button v-if="props.backLabel" type="button" variant="ghost" size="sm" @click="emit('back')"><ArrowLeft class="size-4" />{{ props.backLabel }}</Button>
+      <Button v-if="props.backLabel" type="button" variant="ghost" size="sm" @click="emit('back')"><ArrowLeft class="size-4" />{{ tr(props.backLabel) }}</Button>
       <h1 class="mr-auto text-base font-semibold">{{ tr('Реестр договоров') }}</h1>
       <Button v-if="canCreate" type="button" variant="default" size="sm" @click="openCreate"><Plus class="size-4" />{{ tr('Создать договор') }}</Button>
     </header>
@@ -129,7 +129,7 @@ defineExpose({ reload: () => load() });
           </SelectTrigger>
           <SelectContent>
             <SelectItem :value="ALL">{{ tr('Все') }}</SelectItem>
-            <SelectItem v-for="key in CONTRACT_KIND_KEYS" :key="key" :value="key">{{ CONTRACT_KINDS[key].label }}</SelectItem>
+            <SelectItem v-for="key in CONTRACT_KIND_KEYS" :key="key" :value="key">{{ contractKindLabel(key) }}</SelectItem>
           </SelectContent>
         </Select>
       </div>
@@ -188,7 +188,7 @@ defineExpose({ reload: () => load() });
                 <span v-else :title="row.historical ? tr('Договор внесён из архива — карточки у него нет') : row.statusName">{{ row.number }}</span>
               </td>
               <td class="whitespace-nowrap p-2 tabular-nums">{{ dateText(row.docDate) }}</td>
-              <td class="p-2">{{ row.kindLabel }}</td>
+              <td class="p-2">{{ tr(row.kindLabel) }}</td>
               <td class="p-2">
                 <Button v-if="row.party.id != null" type="button" variant="link" size="xs" class="h-auto min-h-6 justify-start whitespace-normal break-words border-0 p-0 text-left text-sm font-normal"
                   @click.stop="emit('open-record', row.party.id)">{{ row.party.title ?? `#${row.party.id}` }}</Button>

@@ -4,7 +4,7 @@ const query = vi.hoisted(() => vi.fn(async () => ({ rowCount: 3 })));
 vi.mock('../src/db.js', () => ({ pool: { query } }));
 vi.mock('../src/metamodel.js', () => ({ accountId: async () => 7 }));
 
-import { applyRule, type MailRule } from '../src/email/rules.js';
+import { applyRule, previewRule, type MailRule } from '../src/email/rules.js';
 
 describe('применение правила к старым письмам', () => {
   it('ограничивает встроенную полку входящими письмами владельца', async () => {
@@ -58,5 +58,22 @@ describe('применение правила к старым письмам', (
     const [sql] = query.mock.lastCall as [string, unknown[]];
     expect(sql).toContain("m.is_starred AND m.folder NOT IN ('trash', 'spam')");
     expect(sql).not.toContain('m.folder =');
+  });
+
+  it('правило с imapAccountId всегда фильтрует по m.imap_account_id даже без options.scope (#471)', async () => {
+    const scopedRule: MailRule = {
+      id: 6, matchType: 'from_domain', pattern: 'promo.example', category: null, folder: 'trash', imapAccountId: 42,
+    };
+    await applyRule(11, scopedRule);
+    const [sql, args] = query.mock.lastCall as [string, unknown[]];
+    expect(sql).toContain('m.imap_account_id = $6');
+    expect(args).toEqual([7, null, 'promo.example', 11, 'inbox', 42, 'trash']);
+
+    query.mockResolvedValueOnce({ rows: [{ n: 2 }] } as never);
+    query.mockResolvedValueOnce({ rows: [] } as never);
+    await previewRule(11, scopedRule, { scope: { kind: 'all' } });
+    const [previewSql, previewArgs] = query.mock.lastCall as [string, unknown[]];
+    expect(previewSql).toContain('m.imap_account_id = $6');
+    expect(previewArgs).toEqual([7, null, 'promo.example', 11, 'inbox', 42]);
   });
 });

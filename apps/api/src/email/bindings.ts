@@ -1,7 +1,9 @@
 import express, { type NextFunction, type Request, type Response } from 'express';
-import { requireRole } from '../auth/middleware.js';
+import { requireRole, viewerOf } from '../auth/middleware.js';
 import { pool } from '../db.js';
 import { accountId } from '../metamodel.js';
+import { recordReadScopeSql, recordVisibleTo, type Viewer } from '../records.js';
+import { withRecordActor } from '../records/scope.js';
 import { t } from '@avateam/shared';
 
 /**
@@ -84,9 +86,16 @@ export interface CreateBindingInput {
 
 // ─── Нормализация и валидация ─────────────────────────────────────────────────
 
-/** Нормализовать адрес: trim + нижний регистр (единый ключ хранения и поиска). */
+/**
+ * Нормализовать адрес: извлечь чистый адрес из RFC 5322 вида `Name <user@host>`
+ * или `<user@host>`, затем trim + нижний регистр (единый ключ хранения и поиска).
+ */
 export function normalizeAddress(address: string): string {
-  return address.trim().toLowerCase();
+  const trimmed = address.trim();
+  const open = trimmed.lastIndexOf('<');
+  const close = open >= 0 ? trimmed.indexOf('>', open + 1) : -1;
+  const bare = open >= 0 && close > open ? trimmed.slice(open + 1, close) : trimmed;
+  return bare.trim().toLowerCase();
 }
 
 /** config привязки из JSONB БД: только известные поля, безопасное сужение unknown. */
@@ -100,7 +109,7 @@ function readConfig(raw: unknown): BindingConfig {
   if (Array.isArray(obj.allowedSenders)) {
     config.allowedSenders = obj.allowedSenders
       .filter((s): s is string => typeof s === 'string')
-      .map((s) => s.trim().toLowerCase())
+      .map((s) => normalizeAddress(s))
       .filter((s) => s.length > 0);
   }
   return config;
@@ -165,7 +174,7 @@ async function resolveTargetRecordId(
 ): Promise<number | null> {
   if (targetType === TARGET_RECORD) {
     const row = (await pool.query(
-      'SELECT id FROM records WHERE id=$1 AND account_id=$2',
+      'SELECT id FROM records WHERE id=$1 AND account_id=$2 AND deleted_at IS NULL',
       [targetId, acc]
     )).rows[0] as { id: number } | undefined;
     return row ? row.id : null;
@@ -173,7 +182,7 @@ async function resolveTargetRecordId(
   const row = (await pool.query(
     `SELECT r.id FROM records r
        JOIN object_types ot ON ot.id = r.object_type_id
-      WHERE r.id=$1 AND r.account_id=$2 AND ot.key=$3`,
+      WHERE r.id=$1 AND r.account_id=$2 AND r.deleted_at IS NULL AND ot.key=$3`,
     [targetId, acc, targetType]
   )).rows[0] as { id: number } | undefined;
   return row ? row.id : null;
@@ -181,35 +190,54 @@ async function resolveTargetRecordId(
 
 // ─── Модель (account-scoped) ──────────────────────────────────────────────────
 
-/** Все привязки текущего аккаунта (свежие сверху). */
-export async function listBindings(): Promise<EmailBinding[]> {
-  const acc = await accountId();
-  // Название целевой записи джойним здесь, чтобы список привязок не показывал
-  // голые номера и не ходил за каждой записью отдельным запросом.
-  const rows = (await pool.query(
-    `SELECT b.id, b.target_type AS "targetType", b.target_id AS "targetId",
-            b.address, b.config, b.is_active AS "isActive",
-            r.title AS "targetTitle"
-       FROM email_bindings b
-       LEFT JOIN records r ON r.id = b.target_id AND r.account_id = b.account_id
-      WHERE b.account_id=$1
-      ORDER BY b.id DESC`,
-    [acc]
-  )).rows as BindingDbRow[];
-  return rows.map(toBinding);
+/**
+ * Привязки текущего аккаунта (свежие сверху).
+ *
+ * При переданном viewer отдаются только привязки к неудалённым записям, на чтение
+ * которых у зрителя есть права (`recordReadScopeSql` + `r.deleted_at IS NULL`),
+ * чтобы GET /api/email-bindings не раскрывал названия и настройки привязок
+ * недоступных или удалённых записей (#637).
+ */
+export async function listBindings(viewer?: Viewer): Promise<EmailBinding[]> {
+  if (viewer && viewer.isStaff === false) {
+    throw Object.assign(new Error(t('Доступно сотрудникам')), { status: 403 });
+  }
+  const run = async (): Promise<EmailBinding[]> => {
+    const acc = await accountId();
+    const params: unknown[] = [acc];
+    const scope = viewer ? recordReadScopeSql(viewer, params) : '';
+    // Название целевой записи джойним здесь, чтобы список привязок не показывал
+    // голые номера и не ходил за каждой записью отдельным запросом.
+    const rows = (await pool.query(
+      `SELECT b.id, b.target_type AS "targetType", b.target_id AS "targetId",
+              b.address, b.config, b.is_active AS "isActive",
+              r.title AS "targetTitle"
+         FROM email_bindings b
+         JOIN records r ON r.id = b.target_id AND r.account_id = b.account_id
+                       AND r.deleted_at IS NULL
+        WHERE b.account_id=$1 ${scope}
+        ORDER BY b.id DESC`,
+      params
+    )).rows as BindingDbRow[];
+    return rows.map(toBinding);
+  };
+  return viewer ? withRecordActor(viewer.userId, run) : run();
 }
 
 /**
  * Создать привязку. Адрес нормализуется (trim+lower). Проверяется, что target
  * указывает на запись текущего аккаунта (иначе 404). Дубль адреса — 409.
  */
-export async function createBinding(input: CreateBindingInput): Promise<EmailBinding> {
+export async function createBinding(input: CreateBindingInput, viewer?: Viewer): Promise<EmailBinding> {
   const acc = await accountId();
   const address = normalizeAddress(input.address);
   if (!address) throw Object.assign(new Error('Нужен адрес привязки'), { status: 400 });
 
   const recordId = await resolveTargetRecordId(acc, input.targetType, input.targetId);
   if (recordId == null) throw Object.assign(new Error('Целевая запись не найдена'), { status: 404 });
+  if (viewer && !(await withRecordActor(viewer.userId, () => recordVisibleTo(recordId, viewer)))) {
+    throw Object.assign(new Error('Целевая запись не найдена'), { status: 404 });
+  }
 
   const exists = (await pool.query(
     'SELECT 1 FROM email_bindings WHERE account_id=$1 AND address=$2',
@@ -233,13 +261,16 @@ export async function createBinding(input: CreateBindingInput): Promise<EmailBin
  * целиком — частичное слияние настроек приёма запутало бы: непонятно, снял
  * человек галочку или просто не прислал её.
  */
-export async function updateBinding(id: number, patch: UpdateBindingInput): Promise<EmailBinding> {
+export async function updateBinding(id: number, patch: UpdateBindingInput, viewer?: Viewer): Promise<EmailBinding> {
   const acc = await accountId();
   const current = (await pool.query(
     `SELECT ${SELECT_COLS} FROM email_bindings WHERE id=$1 AND account_id=$2`,
     [id, acc]
   )).rows[0] as BindingDbRow | undefined;
   if (!current) throw Object.assign(new Error('Привязка не найдена'), { status: 404 });
+  if (viewer && !(await withRecordActor(viewer.userId, () => recordVisibleTo(Number(current.targetId), viewer)))) {
+    throw Object.assign(new Error('Привязка не найдена'), { status: 404 });
+  }
 
   const sets: string[] = [];
   const vals: unknown[] = [];
@@ -266,6 +297,9 @@ export async function updateBinding(id: number, patch: UpdateBindingInput): Prom
     const targetId = patch.targetId ?? current.targetId;
     const recordId = await resolveTargetRecordId(acc, targetType, targetId);
     if (recordId == null) throw Object.assign(new Error('Целевая запись не найдена'), { status: 404 });
+    if (viewer && !(await withRecordActor(viewer.userId, () => recordVisibleTo(recordId, viewer)))) {
+      throw Object.assign(new Error('Целевая запись не найдена'), { status: 404 });
+    }
     push('target_type', targetType);
     push('target_id', targetId);
   }
@@ -318,6 +352,53 @@ export interface ResolvedBinding {
   autoReply?: AutoReplyConfig;
 }
 
+/** Результат проверки email-привязки: найдена, отклонена белым списком или не привязана (#638). */
+export type BindingResolution =
+  | { status: 'matched'; binding: ResolvedBinding }
+  | { status: 'rejected'; bindingId: number; address: string }
+  | { status: 'none' };
+
+/**
+ * Проверить email-привязку с различением отсутствия привязки и отказа по белому
+ * списку (allowedSenders). Это позволяет вызывающему не откатываться к fallback
+ * по тегу [#N] в теме, если адрес защищён активной привязкой (#638).
+ */
+export async function resolveBindingDecision(
+  address: string, sender?: string
+): Promise<BindingResolution> {
+  const acc = await accountId();
+  const normalized = normalizeAddress(address);
+  if (!normalized) return { status: 'none' };
+
+  const row = (await pool.query(
+    `SELECT id, target_type AS "targetType", target_id AS "targetId", config
+       FROM email_bindings
+      WHERE account_id=$1 AND address=$2 AND is_active = TRUE
+      LIMIT 1`,
+    [acc, normalized]
+  )).rows[0] as { id: number; targetType: string; targetId: number; config: unknown } | undefined;
+  if (!row) return { status: 'none' };
+
+  const config = readConfig(row.config);
+  const recordId = await resolveTargetRecordId(acc, row.targetType, row.targetId);
+  if (recordId == null) return { status: 'none' };
+
+  if (!senderAllowed(config, sender)) {
+    return { status: 'rejected', bindingId: Number(row.id), address: normalized };
+  }
+
+  return {
+    status: 'matched',
+    binding: {
+      bindingId: Number(row.id),
+      address: normalized,
+      recordId,
+      asComment: config.createCommentsFromBody === true,
+      ...(config.autoReply ? { autoReply: config.autoReply } : {}),
+    },
+  };
+}
+
 /**
  * Резолвинг входящего адреса в recordId через активную привязку.
  * Адрес нормализуется (trim+lower). Сверяется принадлежность целевой записи
@@ -330,31 +411,8 @@ export interface ResolvedBinding {
 export async function resolveBinding(
   address: string, sender?: string
 ): Promise<ResolvedBinding | null> {
-  const acc = await accountId();
-  const normalized = normalizeAddress(address);
-  if (!normalized) return null;
-
-  const row = (await pool.query(
-    `SELECT id, target_type AS "targetType", target_id AS "targetId", config
-       FROM email_bindings
-      WHERE account_id=$1 AND address=$2 AND is_active = TRUE
-      LIMIT 1`,
-    [acc, normalized]
-  )).rows[0] as { id: number; targetType: string; targetId: number; config: unknown } | undefined;
-  if (!row) return null;
-
-  const config = readConfig(row.config);
-  if (!senderAllowed(config, sender)) return null;
-
-  const recordId = await resolveTargetRecordId(acc, row.targetType, row.targetId);
-  if (recordId == null) return null;
-  return {
-    bindingId: Number(row.id),
-    address: normalized,
-    recordId,
-    asComment: config.createCommentsFromBody === true,
-    ...(config.autoReply ? { autoReply: config.autoReply } : {}),
-  };
+  const decision = await resolveBindingDecision(address, sender);
+  return decision.status === 'matched' ? decision.binding : null;
 }
 
 /**
@@ -369,6 +427,30 @@ export async function mailboxIdForAddress(address: string): Promise<number | nul
     [acc, normalizeAddress(address)]
   )).rows[0] as { id: number } | undefined;
   return row ? Number(row.id) : null;
+}
+
+/**
+ * Проверить, разрешён ли отправитель активными привязками записи с непустым
+ * белым списком `allowedSenders` (#638). Если у записи нет активных привязок с
+ * белым списком — возвращает true; если есть — true только если отправитель
+ * допущен хотя бы одной из них.
+ */
+export async function isRecordBindingSenderAllowed(
+  recordId: number,
+  sender?: string,
+): Promise<boolean> {
+  const acc = await accountId();
+  const rows = (await pool.query(
+    `SELECT config
+       FROM email_bindings
+      WHERE account_id=$1 AND target_id=$2 AND is_active = TRUE`,
+    [acc, recordId],
+  )).rows as Array<{ config: unknown }>;
+  const restricted = rows
+    .map((r) => readConfig(r.config))
+    .filter((cfg) => (cfg.allowedSenders?.length ?? 0) > 0);
+  if (restricted.length === 0) return true;
+  return restricted.some((cfg) => senderAllowed(cfg, sender));
 }
 
 /**
@@ -421,9 +503,9 @@ const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) =>
 
 const onlyAdmins = requireRole('owner', 'admin');
 
-// Список привязок аккаунта (все авторизованные роли).
-bindingsRouter.get('/email-bindings', wrap(async (_req, res) => {
-  res.json(await listBindings());
+// Список привязок аккаунта: только привязки к видимым viewer записям (#637).
+bindingsRouter.get('/email-bindings', wrap(async (req, res) => {
+  res.json(await listBindings(viewerOf(req)));
 }));
 
 // Создать привязку (owner/admin).
@@ -444,7 +526,7 @@ bindingsRouter.post('/email-bindings', onlyAdmins, wrap(async (req, res) => {
     });
   }
 
-  const binding = await createBinding({ targetType, targetId, address, config });
+  const binding = await createBinding({ targetType, targetId, address, config }, viewerOf(req));
   res.status(201).json(binding);
 }));
 
@@ -476,7 +558,7 @@ bindingsRouter.patch('/email-bindings/:id', onlyAdmins, wrap(async (req, res) =>
     }
   }
 
-  res.json(await updateBinding(id, patch));
+  res.json(await updateBinding(id, patch, viewerOf(req)));
 }));
 
 // Удалить привязку (owner/admin).

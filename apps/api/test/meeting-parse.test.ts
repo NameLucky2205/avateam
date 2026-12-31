@@ -139,6 +139,36 @@ describe('письмо-приглашение: время', () => {
     expect(m!.startAt).toBeNull();
     expect(m!.joinUrl).toContain('telemost');
   });
+
+  it('«послезавтра в 15:00–16:00» распознаётся как +2 дня, а не как «завтра» (#642)', () => {
+    // 27.12.2026 09:00 Asia/Yakutsk (UTC+9) = 2026-12-27T00:00:00.000Z
+    const sentAt = '2026-12-27T00:00:00.000Z';
+    const info = parseMeetingFromEmail({
+      subject: 'Созвон по проекту',
+      text: 'Встреча послезавтра в 15:00–16:00, ссылка https://telemost.yandex.ru/j/7788',
+      sentAt,
+      timeZone: 'Asia/Yakutsk',
+    });
+    expect(info?.startAt).toBe('2026-12-29T06:00:00.000Z');
+    expect(info?.endAt).toBe('2026-12-29T07:00:00.000Z');
+  });
+
+  it('«послезавтра» корректно переходит через границу года, а «завтра» и «сегодня» дают +1 и +0 дней (#642)', () => {
+    const dec30 = new Date('2026-12-30T08:00:00.000Z');
+    expect(detectMeetingTime('Послезавтра в 10:30', dec30, 'UTC'))
+      .toEqual({ startAt: '2027-01-01T10:30:00.000Z', endAt: null });
+    expect(detectMeetingTime('Встреча завтра в 15:00', dec30, 'UTC'))
+      .toEqual({ startAt: '2026-12-31T15:00:00.000Z', endAt: null });
+    expect(detectMeetingTime('Встреча сегодня в 15:00', dec30, 'UTC'))
+      .toEqual({ startAt: '2026-12-30T15:00:00.000Z', endAt: null });
+  });
+
+  it('слово «завтрак» / «позавтракал» не ловится как «завтра» (#642)', () => {
+    const now = new Date('2026-12-27T08:00:00.000Z');
+    expect(detectMeetingTime('Завтрак в 09:00', now, 'UTC')).toEqual({ startAt: null, endAt: null });
+    expect(detectMeetingTime('Позавтракал в 09:00 и пришёл на работу', now, 'UTC')).toEqual({ startAt: null, endAt: null });
+    expect(detectMeetingTime('Обсудим завтрашнюю встречу в 15:00', now, 'UTC')).toEqual({ startAt: null, endAt: null });
+  });
 });
 
 describe('настоящее приглашение (.ics) уточняет письмо', () => {

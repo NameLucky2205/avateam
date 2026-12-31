@@ -229,10 +229,13 @@ async function onecContractsOf(rows: QueryResultRow[]): Promise<Map<number, NonN
   if (!withContract.length) return new Map();
   const column = (pick: (row: QueryResultRow) => unknown) => withContract.map(pick);
   const found = (await pool.query(`SELECT k.invoice_id,c.id,c.number,to_char(c.issued_at,'YYYY-MM-DD') AS issued_at,
-      c.record_id,c.manual_record_id,c.manual_linked_at
+      CASE WHEN r.id IS NOT NULL THEN c.record_id END AS record_id,
+      CASE WHEN c.manual_record_id IS NULL OR r.id IS NOT NULL THEN c.manual_record_id END AS manual_record_id,
+      CASE WHEN c.manual_record_id IS NULL OR r.id IS NOT NULL THEN c.manual_linked_at END AS manual_linked_at
     FROM unnest($1::bigint[],$2::bigint[],$3::text[],$4::text[],$5::text[]) AS k(invoice_id,account_id,provider,source_key,contract_id)
     JOIN document_workflow_external_documents c ON c.account_id=k.account_id AND c.provider=k.provider
-      AND c.source_key=k.source_key AND c.kind='contract' AND c.external_id=k.contract_id`,
+      AND c.source_key=k.source_key AND c.kind='contract' AND c.external_id=k.contract_id
+    LEFT JOIN records r ON r.id=c.record_id AND r.account_id=c.account_id AND r.deleted_at IS NULL`,
   [column(row => row.id), column(row => row.account_id), column(row => row.provider), column(row => row.source_key),
     column(row => row.external_contract_id)])).rows;
   return new Map(found.map(row => [Number(row.invoice_id), { id: Number(row.id), number: row.number ?? '', issuedAt: row.issued_at ?? null,

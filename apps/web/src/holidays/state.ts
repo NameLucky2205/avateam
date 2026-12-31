@@ -1,6 +1,7 @@
 import { computed, ref, shallowRef, watch, type Ref } from 'vue';
 import type { HolidayPreferences, HolidayState, HolidayTheme } from '@avateam/shared';
 import { req } from '../http';
+import { t } from '@/i18n';
 
 export const holidayState = shallowRef<HolidayState | null>(null);
 export const holidayError = ref('');
@@ -40,7 +41,7 @@ export async function refreshHolidays(): Promise<void> {
     if (request === generation) apply(next);
   } catch (error) {
     if (request === generation) {
-      holidayError.value = error instanceof Error ? error.message : 'Не удалось загрузить праздники';
+      holidayError.value = error instanceof Error ? error.message : t('Не удалось загрузить праздники');
     }
   } finally {
     if (request === generation) reading = false;
@@ -55,7 +56,7 @@ function apply(next: HolidayState) {
 }
 
 async function save(path: string, data: unknown): Promise<void> {
-  if (holidaySaving.value) throw new Error('Дождитесь сохранения');
+  if (holidaySaving.value) throw new Error(t('Дождитесь сохранения'));
   // Предыдущий GET может вернуться уже после успешного PUT или смены пользователя.
   const request = ++generation;
   reading = false;

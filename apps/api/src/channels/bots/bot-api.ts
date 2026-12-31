@@ -220,9 +220,9 @@ const whatsapp: BotClient = {
     const list = await wz(token, 'GET', '/v3/channels');
     const numbers = (Array.isArray(list) ? list : [])
       .filter((c): c is WazzupChannel => typeof c === 'object' && c !== null && (c as WazzupChannel).transport === 'whatsapp'
-        && typeof (c as WazzupChannel).channelId === 'string');
+        && typeof (c as WazzupChannel).channelId === 'string' && (c as WazzupChannel).channelId.trim().length > 0);
     if (!numbers.length) throw new BotApiError('В интеграции Wazzup нет номеров WhatsApp. Подключите номер в личном кабинете Wazzup.');
-    const ids = numbers.map((c) => c.channelId).sort();
+    const ids = [...new Set(numbers.map((c) => c.channelId.trim()))].sort();
     const phones = numbers.map((c) => String(c.plainId)).sort();
     return { externalId: ids.join(','), username: phones.join(', '), title: `WhatsApp ${phones.join(', ')}` };
   },

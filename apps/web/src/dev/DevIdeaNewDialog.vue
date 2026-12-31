@@ -79,6 +79,7 @@ function submit(): void {
   const cleanOptions = options.value
     .map((o) => ({ title: o.title.trim(), details: o.details.trim(), estimateHint: o.estimateHint.trim() }))
     .filter((o) => o.title.length > 0);
+  const includeStatus = !props.editing || (!isDecided.value && status.value !== props.editing.status);
   emit('save', {
     projectId: props.projectId,
     title: title.value.trim(),
@@ -89,7 +90,7 @@ function submit(): void {
     successCriteria: successCriteria.value.trim(),
     sourceLabel: sourceLabel.value.trim(),
     estimateHint: estimateHint.value.trim(),
-    ...(isDecided.value ? {} : { status: status.value }),
+    ...(includeStatus ? { status: status.value } : {}),
     ...(props.editing ? {} : { options: cleanOptions }),
   });
 }

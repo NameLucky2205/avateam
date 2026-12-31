@@ -77,11 +77,13 @@ watch(() => props.recordId, () => {
 }, { immediate: true });
 
 function toInputs(list: readonly DocToUpdateItem[]): DocToUpdateInput[] {
-  return list.map((item) => ({
-    wikiPageId: item.wikiVisible ? item.wikiPageId : null,
-    title: item.title,
-    updated: item.updated,
-  }));
+  return list
+    .filter((item) => item.wikiVisible !== false)
+    .map((item) => ({
+      wikiPageId: item.wikiPageId,
+      title: item.title,
+      updated: item.updated,
+    }));
 }
 
 async function persist(next: DocToUpdateInput[], okText?: string): Promise<void> {
@@ -114,15 +116,15 @@ async function toggleNeedsDocs(checked: boolean | 'indeterminate'): Promise<void
 }
 
 async function toggleUpdated(item: DocToUpdateItem, checked: boolean | 'indeterminate'): Promise<void> {
-  const next = items.value.map((d) => ({
-    wikiPageId: d.wikiVisible ? d.wikiPageId : null,
-    title: d.title,
-    updated: d.id === item.id ? checked === true : d.updated,
-  }));
+  if (item.wikiVisible === false) return;
+  const next = toInputs(
+    items.value.map((d) => (d.id === item.id ? { ...d, updated: checked === true } : d)),
+  );
   await persist(next);
 }
 
 async function removeItem(item: DocToUpdateItem): Promise<void> {
+  if (item.wikiVisible === false) return;
   const next = toInputs(items.value.filter((d) => d.id !== item.id));
   await persist(next);
 }
@@ -218,7 +220,7 @@ async function addCustomDoc(): Promise<void> {
         >
           <Checkbox
             :model-value="item.updated"
-            :disabled="!canEditDocs || saving"
+            :disabled="!canEditDocs || saving || !item.wikiVisible"
             :aria-label="t('Отметить «{v0}» как обновлённую', { v0: item.title })"
             @update:model-value="(v) => toggleUpdated(item, v)"
           />
@@ -250,9 +252,10 @@ async function addCustomDoc(): Promise<void> {
             type="button"
             variant="ghost"
             size="icon-xs"
-            class="size-6 shrink-0 rounded text-muted-foreground hover:bg-muted hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
+            class="size-6 shrink-0 rounded text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] [&_svg:not(.v5b-glass-icon)]:size-3.5"
             :aria-label="t('Убрать «{v0}»', { v0: item.title })"
-            :disabled="saving"
+            :title="!item.wikiVisible ? t('Нет доступа к странице вики') : undefined"
+            :disabled="saving || !item.wikiVisible"
             @click="removeItem(item)"
           >
             <Trash2 class="size-3.5" aria-hidden="true" />

@@ -21,7 +21,7 @@ function share(done: number, total: number): number {
         <span class="font-semibold">{{ block.name }}</span>
         <span v-if="block.closedAt" class="text-xs text-muted-foreground">{{ t('— спринт закрыт') }}</span>
         <span class="flex-1"></span>
-        <span class="text-[11px] text-muted-foreground">{{ t('состояние на момент открытия страницы') }}</span>
+        <span class="text-xs text-muted-foreground">{{ t('состояние на момент открытия страницы') }}</span>
       </template>
       <span v-else class="inline-flex items-center gap-1.5 text-muted-foreground">
         <AlertTriangle class="size-3.5" /> {{ t('Доска удалена — блок больше ничего не показывает') }} </span>

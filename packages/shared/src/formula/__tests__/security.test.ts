@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { evaluateFormula, extractIdentifiers, FormulaError } from '../index';
+import { evaluateFormula, extractIdentifiers, FormulaError, MAX_FORMULA_STRING_LEN } from '../index';
 
 // Главный инвариант: НИЧЕГО не исполняется в JS-рантайме.
 // Любой опасный ввод даёт либо FormulaError, либо безопасный null.
@@ -80,5 +80,44 @@ describe('security — патологическая вложенность от�
   it('слишком глубокие скобки → FormulaError', () => {
     const deep = '('.repeat(200) + '1' + ')'.repeat(200);
     expect(() => evaluateFormula(deep, {})).toThrow(FormulaError);
+  });
+});
+
+describe('security — ограничение длины строк (защита от string-bomb OOM)', () => {
+  it('вложенный REPLACE не может выделить > MAX_FORMULA_STRING_LEN символов и возвращает null', () => {
+    // 10 → 100 → 1_000 → 10_000 → 100_000 (уже > 10_000 → null) → далее остаётся null.
+    let expr = "'aaaaaaaaaa'";
+    for (let i = 0; i < 12; i++) {
+      expr = `REPLACE(${expr}, 'a', 'aaaaaaaaaa')`;
+    }
+    const result = evaluateFormula(expr, {});
+    expect(result).toBeNull();
+  });
+
+  it('REPLACE пропускает ровно MAX_FORMULA_STRING_LEN символов и режет MAX_FORMULA_STRING_LEN + 1', () => {
+    const exact = evaluateFormula("REPLACE(s, 'a', r)", {
+      s: 'a'.repeat(100),
+      r: 'b'.repeat(MAX_FORMULA_STRING_LEN / 100),
+    });
+    expect(typeof exact).toBe('string');
+    expect((exact as string).length).toBe(MAX_FORMULA_STRING_LEN);
+
+    const overflow = evaluateFormula("REPLACE(s, 'a', r)", {
+      s: 'a'.repeat(100) + 'x',
+      r: 'b'.repeat(MAX_FORMULA_STRING_LEN / 100),
+    });
+    expect(overflow).toBeNull();
+
+    // search === '' при слишком длинной входной строке тоже режется.
+    expect(evaluateFormula("REPLACE(s, '', 'x')", { s: 'a'.repeat(MAX_FORMULA_STRING_LEN + 1) })).toBeNull();
+  });
+
+  it('CONCAT и строковый "+" ограничивают длину результата MAX_FORMULA_STRING_LEN', () => {
+    const half = 'x'.repeat(MAX_FORMULA_STRING_LEN / 2);
+    expect((evaluateFormula('CONCAT(a, b)', { a: half, b: half }) as string).length).toBe(MAX_FORMULA_STRING_LEN);
+    expect(evaluateFormula("CONCAT(a, b, '!')", { a: half, b: half })).toBeNull();
+
+    expect((evaluateFormula('a + b', { a: half, b: half }) as string).length).toBe(MAX_FORMULA_STRING_LEN);
+    expect(evaluateFormula("a + b + '!'", { a: half, b: half })).toBeNull();
   });
 });

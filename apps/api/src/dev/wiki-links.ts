@@ -11,12 +11,15 @@
  * страницы, чтобы не раскрывать существование закрытых статей.
  */
 import { z } from 'zod';
+import { t } from '@avateam/shared';
 import { pool, type Db } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { decodeHtmlEntities } from '../html-entities.js';
 import { helpdeskTeamAccessSql } from '../helpdesk/knowledge-access.js';
+import { assertMayHandleTicket } from '../helpdesk/rights.js';
+import { can } from '../permissions.js';
 import { isManagerRole } from '../record-rights.js';
-import { recordVisibleTo, type Viewer } from '../records.js';
+import { assertMayChangeTask, recordVisibleTo, type Viewer } from '../records.js';
 import { assertWikiReadable, assertWikiStaff, wikiVisibleSql } from './wiki-access.js';
 import type { WikiSpace } from './wiki-rights.js';
 import type { WikiBlockInput } from './wiki.js';
@@ -285,6 +288,29 @@ export async function listRecordWikiMentions(recordId: number, viewer: Viewer): 
   return mapBacklinkRows(rows);
 }
 
+/** Проверка права редактирования записи перед изменением ручных привязок вики (#520). */
+async function assertCanEditRecordForWikiLink(recordId: number, viewer: Viewer): Promise<number> {
+  if (!(await recordVisibleTo(recordId, viewer))) {
+    throw Object.assign(new Error('Запись не найдена'), { status: 404 });
+  }
+  const acc = await accountId();
+  const typeRow = (await pool.query<{ key: string }>(
+    `SELECT ot.key
+       FROM records r JOIN object_types ot ON ot.id = r.object_type_id
+      WHERE r.id = $1 AND r.account_id = $2 AND r.deleted_at IS NULL`,
+    [recordId, acc],
+  )).rows[0];
+  if (!typeRow) {
+    throw Object.assign(new Error('Запись не найдена'), { status: 404 });
+  }
+  if (!(await can(typeRow.key, viewer.role, 'edit'))) {
+    throw Object.assign(new Error(t('Недостаточно прав: редактирование записей этого типа запрещено')), { status: 403 });
+  }
+  await assertMayChangeTask(recordId, viewer.userId);
+  await assertMayHandleTicket(recordId, { userId: viewer.userId, role: viewer.role });
+  return acc;
+}
+
 /** Привязать статью вики к записи вручную (`kind = 'manual'`). */
 export async function addManualRecordWikiLink(
   recordId: number,
@@ -292,11 +318,8 @@ export async function addManualRecordWikiLink(
   viewer: Viewer,
 ): Promise<WikiBacklink> {
   assertWikiStaff(viewer);
-  if (!(await recordVisibleTo(recordId, viewer))) {
-    throw Object.assign(new Error('Запись не найдена'), { status: 404 });
-  }
+  const acc = await assertCanEditRecordForWikiLink(recordId, viewer);
   await assertWikiReadable(pageId, viewer);
-  const acc = await accountId();
 
   await pool.query(
     `INSERT INTO dev_wiki_links (account_id, from_page_id, to_record_id, kind)
@@ -326,11 +349,8 @@ export async function removeManualRecordWikiLink(
   viewer: Viewer,
 ): Promise<boolean> {
   assertWikiStaff(viewer);
-  if (!(await recordVisibleTo(recordId, viewer))) {
-    throw Object.assign(new Error('Запись не найдена'), { status: 404 });
-  }
+  const acc = await assertCanEditRecordForWikiLink(recordId, viewer);
   await assertWikiReadable(pageId, viewer);
-  const acc = await accountId();
 
   const res = await pool.query(
     `DELETE FROM dev_wiki_links

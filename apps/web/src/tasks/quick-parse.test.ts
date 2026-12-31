@@ -107,6 +107,22 @@ describe('parseQuickAdd - weekdays', () => {
     expect(result.title).toBe('Звонок');
     expect(result.dueAt).toBe('2026-07-07');
   });
+
+  it('"во вторник" parses cleanly without leaving dangling "во" in the title', () => {
+    // Wed 24 -> nearest Tue = 30 Jun
+    const result = parseQuickAdd('Созвон во вторник', NOW);
+
+    expect(result.title).toBe('Созвон');
+    expect(result.dueAt).toBe('2026-06-30');
+  });
+
+  it('"в следующую пятницу" parses cleanly without leaving dangling "в" in the title', () => {
+    // Wed 24 -> nearest Fri = 26 Jun; next Fri = 3 Jul
+    const result = parseQuickAdd('Демо в следующую пятницу', NOW);
+
+    expect(result.title).toBe('Демо');
+    expect(result.dueAt).toBe('2026-07-03');
+  });
 });
 
 describe('parseQuickAdd - parts of day', () => {
@@ -360,6 +376,70 @@ describe('parseQuickAdd - tags', () => {
     // Assert
     expect(result.title).toBe('Багфикс');
     expect(result.tags).toEqual(['work', 'urgent_2']);
+  });
+
+  it('keeps hyphenated tags intact without leaving a tail in the title (#615)', () => {
+    const res = parseQuickAdd('Проверить релиз завтра 15:00 #QA-TEST !важно', NOW);
+    expect(res.title).toBe('Проверить релиз');
+    expect(res.tags).toEqual(['QA-TEST']);
+    expect(res.priority).toBe(1);
+    expect(localParts(res.dueAt as string)).toMatchObject({ year: 2026, month: 6, day: 25, hour: 15, minute: 0 });
+
+    const multi = parseQuickAdd('Исправить #bug-fix и #срочно-проверка-2', NOW);
+    expect(multi.title).toBe('Исправить и');
+    expect(multi.tags).toEqual(['bug-fix', 'срочно-проверка-2']);
+
+    const start = parseQuickAdd('#QA-TEST', NOW);
+    expect(start.title).toBe('');
+    expect(start.tags).toEqual(['QA-TEST']);
+
+    const invalid = parseQuickAdd('Задача #- #-test #tail-', NOW);
+    expect(invalid.tags).toEqual([]);
+    expect(invalid.title).toBe('Задача #- #-test #tail-');
+  });
+
+  it('does not strip URL fragments or mid-word # as tags (#697)', () => {
+    const urlOnly = parseQuickAdd('QA-TEST открыть https://example.com/#docs', NOW);
+    expect(urlOnly.title).toBe('QA-TEST открыть https://example.com/#docs');
+    expect(urlOnly.tags).toEqual([]);
+    expect(urlOnly.dueAt).toBeNull();
+
+    const urlAndTag = parseQuickAdd('Открыть https://example.com/page?a=1#section-2 #work', NOW);
+    expect(urlAndTag.title).toBe('Открыть https://example.com/page?a=1#section-2');
+    expect(urlAndTag.tags).toEqual(['work']);
+
+    const midWord = parseQuickAdd('Обновить C#dev и foo#bar #real-tag', NOW);
+    expect(midWord.title).toBe('Обновить C#dev и foo#bar');
+    expect(midWord.tags).toEqual(['real-tag']);
+  });
+
+  it('treats #завтра and #вечером as tags rather than dates/times without leaving dangling # (#698)', () => {
+    const tomorrowTag = parseQuickAdd('QA-TEST проверить #завтра', NOW);
+    expect(tomorrowTag.title).toBe('QA-TEST проверить');
+    expect(tomorrowTag.tags).toEqual(['завтра']);
+    expect(tomorrowTag.dueAt).toBeNull();
+    expect(tomorrowTag.tokens).toEqual([{ text: '#завтра', kind: 'tag' }]);
+
+    const eveningTag = parseQuickAdd('QA-TEST проверить #вечером', NOW);
+    expect(eveningTag.title).toBe('QA-TEST проверить');
+    expect(eveningTag.tags).toEqual(['вечером']);
+    expect(eveningTag.dueAt).toBeNull();
+    expect(eveningTag.tokens).toEqual([{ text: '#вечером', kind: 'tag' }]);
+
+    const shortEveningTag = parseQuickAdd('QA-TEST проверить #вечер', NOW);
+    expect(shortEveningTag.title).toBe('QA-TEST проверить');
+    expect(shortEveningTag.tags).toEqual(['вечер']);
+    expect(shortEveningTag.dueAt).toBeNull();
+
+    const both = parseQuickAdd('QA-TEST проверить #завтра завтра в 18:00', NOW);
+    expect(both.title).toBe('QA-TEST проверить');
+    expect(both.tags).toEqual(['завтра']);
+    expect(localParts(both.dueAt as string)).toMatchObject({ year: 2026, month: 6, day: 25, hour: 18, minute: 0 });
+
+    const urlDayAnchor = parseQuickAdd('QA-TEST открыть https://example.com/#завтра', NOW);
+    expect(urlDayAnchor.title).toBe('QA-TEST открыть https://example.com/#завтра');
+    expect(urlDayAnchor.tags).toEqual([]);
+    expect(urlDayAnchor.dueAt).toBeNull();
   });
 });
 

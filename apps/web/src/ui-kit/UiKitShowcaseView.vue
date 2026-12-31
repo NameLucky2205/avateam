@@ -406,11 +406,11 @@ async function copyImport(importPath: string, exportsList: readonly string[]): P
               <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input v-model="manifestQuery" :placeholder="t('Фильтр по компонентам…')" :aria-label="t('Фильтр реестра компонентов')" class="h-8 pl-8 text-xs" />
             </div>
-            <div class="divide-y divide-border rounded-lg border border-border">
+            <div class="divide-y divide-border border-t border-border">
               <div
                 v-for="spec in filteredManifest"
                 :key="spec.id"
-                class="flex flex-wrap items-start gap-3 px-3 py-2.5 text-sm"
+                class="flex flex-wrap items-start gap-3 py-2.5 text-sm"
               >
                 <div class="min-w-0 flex-1 space-y-1">
                   <div class="flex flex-wrap items-center gap-2">
@@ -419,7 +419,7 @@ async function copyImport(importPath: string, exportsList: readonly string[]): P
                     <Badge v-if="spec.since === '2.3.0'" variant="soft-info">v2.3</Badge>
                   </div>
                   <p class="text-xs text-muted-foreground">{{ spec.summary }}</p>
-                  <p class="text-[11px] text-muted-foreground/90">
+                  <p class="text-xs text-muted-foreground/90">
                     <span class="font-medium text-foreground/80">A11y:</span> {{ spec.a11y }}
                   </p>
                 </div>
@@ -427,7 +427,7 @@ async function copyImport(importPath: string, exportsList: readonly string[]): P
                   type="button"
                   variant="outline"
                   size="xs"
-                  class="shrink-0 font-mono text-[11px] [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                  class="shrink-0 font-mono text-xs [&_svg:not(.v5b-glass-icon)]:size-3.5"
                   @click="copyImport(spec.importPath, spec.exports)"
                 >
                   <Copy class="size-3.5" /> {{ spec.importPath }}

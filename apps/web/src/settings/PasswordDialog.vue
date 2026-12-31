@@ -71,7 +71,7 @@ async function submit(): Promise<void> {
         <DialogDescription> {{ t('Эта вкладка останется в системе. Остальные входы — в «Настройки → Активные сессии».') }} </DialogDescription>
       </DialogHeader>
 
-      <form class="space-y-3" @submit.prevent="submit">
+      <form id="password-change-form" class="space-y-3" @submit.prevent="submit">
         <div class="space-y-1.5">
           <Label for="pw-current" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Текущий пароль') }} </Label>
           <Input id="pw-current" v-model="current" type="password" autocomplete="current-password" />
@@ -89,13 +89,15 @@ async function submit(): Promise<void> {
           <span> {{ t('Завершить другие сессии') }} <span class="block text-xs text-muted-foreground"> {{ t('На остальных устройствах придётся войти заново уже с новым паролем.') }} </span>
           </span>
         </label>
-        <p v-if="problem && (current || next || repeat)" class="text-xs text-destructive">{{ problem }}</p>
+        <p v-if="problem && (current || next || repeat)" role="alert" class="text-xs text-destructive">{{ problem }}</p>
       </form>
 
       <DialogFooter>
-        <Button variant="ghost" :disabled="busy" @click="emit('update:open', false)">{{ t('Отмена') }}</Button>
-        <Button :disabled="problem !== null || busy" @click="submit">
-          <Loader2 v-if="busy" class="size-4 animate-spin" /> {{ t('Сменить пароль') }} </Button>
+        <Button type="button" variant="ghost" :disabled="busy" @click="emit('update:open', false)">{{ t('Отмена') }}</Button>
+        <Button type="submit" form="password-change-form" :disabled="problem !== null || busy">
+          <Loader2 v-if="busy" class="size-4 animate-spin" />
+          {{ t('Сменить пароль') }}
+        </Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

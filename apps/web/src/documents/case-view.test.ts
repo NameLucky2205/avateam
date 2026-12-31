@@ -329,3 +329,15 @@ describe('«Сейчас нужно»: сверка экземпляра кли�
     expect(item({ documents: [doc], capabilities: { ...CAPABILITIES, canEdit: false } })).toBeUndefined();
   });
 });
+
+describe('#565 · поступление без доступного счёта в ленте', () => {
+  it('показывает сумму оплаты без номера счёта, когда invoiceNumber и invoiceId пустые', () => {
+    const feed = caseFeed(detail({
+      payments: [{ id: 10, number: '42', paidAt: '2026-10-09', amount: 3000, currency: 'RUB', invoiceNumber: null, invoiceId: null }],
+    }), null, { time: () => '10:00', day: () => '2026-10-09' });
+    const entry = feed.find(item => item.id === 'p10')!;
+    expect(entry.text.replace(/\u00A0/g, ' ')).toBe('Поступила оплата 3 000 ₽');
+    expect(entry.text).not.toContain('по счёту');
+    expect(entry.sub).toBe('п/п № 42');
+  });
+});

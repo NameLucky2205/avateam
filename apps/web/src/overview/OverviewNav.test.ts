@@ -41,7 +41,9 @@ describe('OverviewNav', () => {
     await nextTick();
 
     expect(localStorage.getItem('overview.navCompact')).toBe('1');
-    expect(el.querySelector('aside')?.dataset.compact).toBe('true');
+    expect(el.querySelector('aside')).toBeNull();
+    expect(el.querySelector<HTMLElement>('[data-compact]')?.dataset.compact).toBe('true');
+    expect(el.querySelectorAll('ul > li').length).toBeGreaterThan(0);
     expect(el.textContent).not.toContain('Показатели');
     const expandBtn = el.querySelector<HTMLButtonElement>('[data-test="overview-nav-toggle"]')!;
     expect(expandBtn.getAttribute('aria-expanded')).toBe('false');
@@ -50,7 +52,20 @@ describe('OverviewNav', () => {
     await nextTick();
 
     expect(localStorage.getItem('overview.navCompact')).toBe('0');
-    expect(el.querySelector('aside')?.dataset.compact).toBe('false');
+    expect(el.querySelector<HTMLElement>('[data-compact]')?.dataset.compact).toBe('false');
     expect(el.textContent).toContain('Показатели');
+  });
+
+  it('при compact=false всегда показывает полный список с подписями (для мобильного drawer)', async () => {
+    useOverview().setNavCompact(true);
+    host = document.createElement('div');
+    document.body.append(host);
+    app = createApp({ render: () => h(OverviewNav, { compact: false }) });
+    app.mount(host);
+    await nextTick();
+
+    expect(host.querySelector<HTMLElement>('[data-compact]')?.dataset.compact).toBe('false');
+    expect(host.textContent).toContain('Показатели');
+    expect(host.querySelector('[data-test="overview-nav-toggle"]')).toBeNull();
   });
 });

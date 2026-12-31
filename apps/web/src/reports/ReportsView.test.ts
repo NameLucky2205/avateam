@@ -3,13 +3,14 @@ import { createApp, nextTick } from 'vue';
 import { expect, it, vi } from 'vitest';
 import ReportsView from './ReportsView.vue';
 
-const { reports, deleteReport, confirmAction, toastSuccess } = vi.hoisted(() => ({
+const { reports, dashboards, deleteReport, confirmAction, toastSuccess } = vi.hoisted(() => ({
   reports: vi.fn(),
+  dashboards: vi.fn(),
   deleteReport: vi.fn(),
   confirmAction: vi.fn(),
   toastSuccess: vi.fn(),
 }));
-vi.mock('../api', () => ({ api: { reports, deleteReport, objectTypes: async () => [] } }));
+vi.mock('../api', () => ({ api: { reports, dashboards, deleteReport, objectTypes: async () => [] } }));
 vi.mock('@/lib/action-help', () => ({ confirmAction }));
 vi.mock('@/components/ui/sonner', () => ({ toast: { success: toastSuccess, error: vi.fn() } }));
 vi.mock('../auth', () => ({ currentUser: { value: null } }));
@@ -88,5 +89,37 @@ it('удаляет отчёт через единый структурный con
     expect(toastSuccess).toHaveBeenCalledWith('Отчёт удалён');
   } finally {
     app.unmount();
+  }
+});
+
+it('в диалоге «На дашборд» при ошибке 500 от GET /api/dashboards не показывает ложное «Дашбордов пока нет» (#684)', async () => {
+  const saved = {
+    id: 42,
+    name: 'Воронка продаж',
+    config: {
+      objectTypeKey: 'deal',
+      dimension: { kind: 'status' },
+      metric: { kind: 'count' },
+      chartType: 'bar',
+    },
+  };
+  reports.mockReset();
+  dashboards.mockReset();
+  reports.mockResolvedValueOnce([saved]);
+  dashboards.mockRejectedValueOnce(new Error('Внутренняя ошибка сервера (500)'));
+
+  const host = document.createElement('div');
+  document.body.appendChild(host);
+  const app = createApp(ReportsView);
+  app.mount(host);
+  try {
+    await vi.waitFor(() => expect(host.textContent).toContain('Воронка продаж'));
+    const addBtn = host.querySelector<HTMLButtonElement>('button[aria-label="Добавить на дашборд"]')!;
+    addBtn.click();
+    await vi.waitFor(() => expect(document.body.textContent).toContain('Внутренняя ошибка сервера (500)'));
+    expect(document.body.textContent).not.toContain('Дашбордов пока нет — создайте первый.');
+  } finally {
+    app.unmount();
+    host.remove();
   }
 });

@@ -8,15 +8,17 @@ import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Input } from '@/components/ui/input';
+import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
 import { Textarea } from '@/components/ui/textarea';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from '@/components/ui/sonner';
-import { Plus, Trash2, Copy, KeyRound, Plug, AlertTriangle, ScrollText, CalendarClock, Wrench } from '@/components/icons';
+import { Plus, Trash2, Copy, KeyRound, Plug, ScrollText, CalendarClock, Wrench } from '@/components/icons';
 import KeyTtlPicker from './KeyTtlPicker.vue';
 import KeyToolPicker from './KeyToolPicker.vue';
 import McpActionHistory from './McpActionHistory.vue';
+import McpSkillsPanel from './McpSkillsPanel.vue';
 import { currentKeyTools, defaultKeyTools, sameKeyTools, type KeyTool } from './key-tools';
 import {
   DEFAULT_KEY_TTL, expiryClass, expiryLabel, formatKeyDate, ttlBody,
@@ -49,7 +51,27 @@ interface CreatedApiKey {
 }
 
 const props = defineProps<{ rulesOnly?: boolean }>();
-const mcpUrl = computed(() => `${window.location.origin}/api/mcp`);
+const mcpMode = ref<'standard' | 'code'>('standard');
+const MCP_MODE_OPTIONS: ReadonlyArray<SegmentedOption<'standard' | 'code'>> = [
+  { value: 'standard', label: t('Обычный MCP') },
+  { value: 'code', label: t('Code Mode (−97% токенов)') },
+];
+const mcpUrl = computed(() => (
+  mcpMode.value === 'code'
+    ? `${window.location.origin}/api/mcp?mode=code`
+    : `${window.location.origin}/api/mcp`
+));
+const mcpClientJson = computed(() => JSON.stringify({
+  mcpServers: {
+    teamerp: {
+      type: 'http',
+      url: mcpUrl.value,
+      headers: {
+        Authorization: 'Bearer <TEAMERP_MCP_TOKEN>',
+      },
+    },
+  },
+}, null, 2));
 
 const keys = ref<ApiKeyInfo[]>([]);
 const historyKey = ref('all');
@@ -375,42 +397,71 @@ onMounted(() => {
     <div class="flex min-w-0 flex-col gap-4">
       <!-- URL эндпоинта -->
       <Card v-if="!denied">
-        <CardHeader class="flex flex-row items-center gap-2 space-y-0">
-          <Plug class="size-5 text-primary" />
-          <CardTitle class="text-base">{{ t('Адрес MCP-сервера') }}</CardTitle>
+        <CardHeader class="flex flex-row flex-wrap items-center justify-between gap-2 space-y-0">
+          <div class="flex items-center gap-2">
+            <Plug class="size-5 text-primary" />
+            <CardTitle class="text-base">{{ t('Адрес MCP-сервера') }}</CardTitle>
+          </div>
+          <SegmentedControl
+            v-model="mcpMode"
+            :options="MCP_MODE_OPTIONS"
+            mode="radio"
+            size="sm"
+            :aria-label="t('Режим подключения MCP')"
+          />
         </CardHeader>
-        <CardContent class="flex flex-col gap-2">
-          <p class="text-sm text-muted-foreground"> {{ t('Скопируйте этот адрес в настройки MCP вашего приложения.') }} </p>
+        <CardContent class="flex flex-col gap-3">
+          <p class="text-sm text-muted-foreground">
+            <template v-if="mcpMode === 'code'">
+              {{ t('Code Mode передаёт клиенту всего два компактных мета-инструмента и выполняет JavaScript-сценарии в изолированной песочнице QuickJS-WASM.') }}
+            </template>
+            <template v-else>
+              {{ t('Скопируйте этот адрес в настройки MCP вашего приложения.') }}
+            </template>
+          </p>
           <div class="flex items-center gap-2">
             <Input :model-value="mcpUrl" :aria-label="t('Адрес MCP-сервера')" readonly class="h-9 font-mono text-sm" />
-            <Button type="button" variant="outline" size="sm" class="shrink-0" @click="copyText(mcpUrl, 'URL')">
-              <Copy class="size-4" /> {{ t('Копировать') }} </Button>
+            <Button type="button" variant="outline" size="default" class="shrink-0" @click="copyText(mcpUrl, 'URL')">
+              <Copy class="size-4" /> {{ t('Копировать') }}
+            </Button>
+          </div>
+          <div class="space-y-1.5 rounded-md bg-surface-subtle p-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <span class="text-xs font-medium text-foreground">{{ t('Конфигурация MCP-клиента (JSON)') }}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                @click="copyText(mcpClientJson, t('JSON-конфигурация'))"
+              >
+                <Copy class="size-3.5" /> {{ t('Копировать JSON') }}
+              </Button>
+            </div>
+            <pre class="overflow-x-auto rounded-md bg-muted p-2.5 font-mono text-xs text-foreground">{{ mcpClientJson }}</pre>
           </div>
         </CardContent>
       </Card>
 
       <!-- Свежесозданный токен (один раз) -->
-      <Card v-if="freshToken" role="status" class="border-status-warning-border bg-status-warning-bg">
-        <CardHeader class="flex flex-row items-center gap-2 space-y-0">
-          <AlertTriangle class="size-5 text-status-warning-fg" />
-          <CardTitle class="text-base">{{ t('Токен ключа «') }}{{ freshToken.name }}»</CardTitle>
-        </CardHeader>
-        <CardContent class="flex flex-col gap-2">
-          <p class="text-sm text-status-warning-fg"> {{ t('Скопируйте токен сейчас — он показывается') }} <strong>{{ t('один раз') }}</strong> {{ t('и больше не будет доступен. Ключ действует до') }} {{ formatKeyDate(freshToken.expiresAt) }}{{ t('. Роль «') }}{{ roleLabel(freshToken.roleLimit) }}{{ t('», выбрано инструментов —') }} {{ freshToken.allowedTools.length }}.
+      <Banner v-if="freshToken" tone="warning" :title="`${t('Токен ключа «')}${freshToken.name}»`">
+        <div class="mt-1 flex flex-col gap-2">
+          <p class="text-sm">
+            {{ t('Скопируйте токен сейчас — он показывается') }} <strong>{{ t('один раз') }}</strong> {{ t('и больше не будет доступен. Ключ действует до') }} {{ formatKeyDate(freshToken.expiresAt) }}{{ t('. Роль «') }}{{ roleLabel(freshToken.roleLimit) }}{{ t('», выбрано инструментов —') }} {{ freshToken.allowedTools.length }}.
           </p>
           <div class="flex flex-wrap items-center gap-2">
             <Input :model-value="freshToken.token" :type="revealToken ? 'text' : 'password'" :aria-label="t('Одноразовый показ токена')" readonly autocomplete="off" class="h-9 min-w-[160px] flex-1 font-mono text-sm" />
-            <Button type="button" variant="outline" size="sm" :aria-pressed="revealToken" @click="revealToken = !revealToken">
+            <Button type="button" variant="outline" size="default" :aria-pressed="revealToken" @click="revealToken = !revealToken">
               {{ revealToken ? t('Скрыть токен') : t('Показать токен') }}
             </Button>
-            <Button type="button" variant="default" size="sm" class="shrink-0" @click="copyText(freshToken.token, t('Токен'))">
-              <Copy class="size-4" /> {{ t('Копировать') }} </Button>
+            <Button type="button" variant="default" size="default" class="shrink-0" @click="copyText(freshToken.token, t('Токен'))">
+              <Copy class="size-4" /> {{ t('Копировать') }}
+            </Button>
           </div>
           <div>
             <Button type="button" variant="ghost" size="sm" @click="dismissFresh">{{ t('Я сохранил токен') }}</Button>
           </div>
-        </CardContent>
-      </Card>
+        </div>
+      </Banner>
 
       <!-- Список ключей -->
       <Card>
@@ -436,8 +487,9 @@ onMounted(() => {
                 @keyup.enter="createKey"
               />
               <KeyTtlPicker v-model:choice="newKeyTtl" v-model:date="newKeyDate" id-prefix="mcp-new" :disabled="creating" />
-              <Button type="button" variant="default" size="sm" class="shrink-0" :disabled="!canCreateKey" @click="createKey">
-                <Plus class="size-4" /> {{ t('Создать ключ') }} </Button>
+              <Button type="button" variant="default" size="default" class="shrink-0" :disabled="!canCreateKey" @click="createKey">
+                <Plus class="size-4" /> {{ t('Создать ключ') }}
+              </Button>
             </div>
             <div class="flex flex-wrap items-center gap-2 text-sm">
               <span>{{ t('Роль нового ключа') }}</span>
@@ -518,11 +570,11 @@ onMounted(() => {
                 </ButtonGroup>
               </div>
               <!-- продление: срок считается от сегодняшнего дня -->
-              <div v-if="toolsAvailable && extendingId === k.id" class="flex flex-wrap items-center gap-2 rounded-md border bg-muted/30 p-2">
+              <div v-if="toolsAvailable && extendingId === k.id" class="flex flex-wrap items-center gap-2 rounded-md bg-muted/30 p-2">
                 <span class="text-xs text-muted-foreground">{{ t('Продлить с сегодняшнего дня на') }}</span>
                 <KeyTtlPicker v-model:choice="extendTtl" v-model:date="extendDate" :id-prefix="`mcp-ext-${k.id}`" :disabled="extending" />
-                <Button type="button" variant="default" size="sm" :disabled="!extendBody || extending" @click="extendKey(k)">{{ t('Продлить') }}</Button>
-                <Button type="button" variant="ghost" size="sm" :disabled="extending" @click="extendingId = null">{{ t('Отмена') }}</Button>
+                <Button type="button" variant="default" size="default" :disabled="!extendBody || extending" @click="extendKey(k)">{{ t('Продлить') }}</Button>
+                <Button type="button" variant="ghost" size="default" :disabled="extending" @click="extendingId = null">{{ t('Отмена') }}</Button>
               </div>
               <!-- инструменты выданного ключа: токен прежний, меняется только список -->
               <div
@@ -561,6 +613,8 @@ onMounted(() => {
           </Select>
         </template>
       </McpActionHistory>
+
+      <McpSkillsPanel v-if="toolsAvailable" :tools="keyTools" />
     </div>
 
     <Card v-if="!denied" class="min-w-0">

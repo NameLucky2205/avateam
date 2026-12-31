@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, nextTick, type App } from 'vue';
+import { setLocale } from '@/i18n';
 import FinancePlan from './FinancePlan.vue';
 import { emptyRow } from './bdr-view';
 import type { PlanControlReport } from '../api';
@@ -60,10 +61,11 @@ function sample(year: number, jan: number) {
     factMonths: [1], factAsOf: null, factError: null };
 }
 
-afterEach(() => {
+afterEach(async () => {
   app.unmount();
   resetConfirmDialogs();
   vi.resetAllMocks();
+  await setLocale('ru', { persistRemote: false });
 });
 
 it('план денег с неполным фактом сохраняет ввод и скрывает неподтверждённые итоги за год', async () => {
@@ -444,5 +446,124 @@ describe.each(['bdr', 'money'] as const)('план %s', (kind) => {
     await flush();
     expect(host.textContent).toContain('Подключение к 1С не настроено');
     expect(host.textContent).not.toContain('Загружаю статьи');
+  });
+
+  it('«Обновить из 1С» сбрасывает закэшированный список статей «Добавить статью» (#577)', async () => {
+    const { host } = await mount();
+    const firstList = [{ ref: 'old-1', code: '26.01', title: 'Старая статья' }];
+    const secondList = [
+      { ref: 'old-1', code: '26.01', title: 'Старая статья' },
+      { ref: 'new-2', code: '26.05', title: 'Новый субсчёт из 1С' },
+    ];
+    api.articles
+      .mockResolvedValueOnce(kind === 'money' ? { configured: true, items: firstList } : { configured: true, articles: firstList })
+      .mockResolvedValueOnce(kind === 'money' ? { configured: true, items: secondList } : { configured: true, articles: secondList });
+
+    button(host, 'Добавить статью').click();
+    await flush();
+    expect(api.articles).toHaveBeenCalledTimes(1);
+    expect(host.textContent).toContain('Старая статья');
+    expect(host.textContent).not.toContain('Новый субсчёт из 1С');
+
+    // Жмём «Обновить из 1С» -> кэш статей сбрасывается.
+    api.read.mockResolvedValueOnce(sample(year, 100));
+    button(host, 'Обновить из 1С').click();
+    await flush();
+    expect(api.read).toHaveBeenLastCalledWith(year, true);
+
+    button(host, 'Добавить статью').click();
+    await flush();
+    expect(api.articles).toHaveBeenCalledTimes(2);
+    expect(host.textContent).toContain('Новый субсчёт из 1С');
+  });
+
+  it('в EN-локали редактирует суммы >= 1000 без запятой при фокусе, принимает 6,000 и 1,234.56 и не искажает 5,00 в 5 (#771)', async () => {
+    await setLocale('en', { persistRemote: false });
+    const host = document.createElement('div');
+    api.read.mockImplementation(async (y: number) => sample(y, 5000));
+    app = createApp(FinancePlan, { kind });
+    app.mount(host);
+    await flush();
+    button(host, 'Plan').click();
+    await flush();
+    const cell = (i: number) => host.querySelectorAll<HTMLInputElement>('tbody input')[i]!;
+
+    // В режиме просмотра отображается локализованное 5,000
+    expect(cell(0).value).toBe('5,000');
+
+    // При фокусе подставляется неформатированное 5000 — удаление одного 0 даёт 500, а не 5
+    cell(0).dispatchEvent(new FocusEvent('focus'));
+    expect(cell(0).value).toBe('5000');
+    api.save.mockResolvedValueOnce({ amount: 500, version: 'v2' });
+    cell(0).value = '500';
+    cell(0).dispatchEvent(new Event('input'));
+    cell(0).dispatchEvent(new Event('change'));
+    cell(0).dispatchEvent(new FocusEvent('blur'));
+    await flush();
+    expect(api.save).toHaveBeenLastCalledWith(expect.objectContaining({ month: 1, amount: 500 }));
+    expect(cell(0).value).toBe('500');
+
+    // Ввод с запятыми-разделителями тысяч ("6,000" и "1,234.56") сохраняется без ошибки
+    api.save.mockResolvedValueOnce({ amount: 6000, version: 'v3' });
+    cell(0).value = '6,000';
+    cell(0).dispatchEvent(new Event('change'));
+    await flush();
+    expect(api.save).toHaveBeenLastCalledWith(expect.objectContaining({ month: 1, amount: 6000 }));
+    expect(cell(0).value).toBe('6,000');
+
+    api.save.mockResolvedValueOnce({ amount: 1234.56, version: 'v4' });
+    cell(1).value = '1,234.56';
+    cell(1).dispatchEvent(new Event('change'));
+    await flush();
+    expect(api.save).toHaveBeenLastCalledWith(expect.objectContaining({ month: 2, amount: 1234.56 }));
+    expect(cell(1).value).toBe('1,234.56');
+
+    // Фокус и blur без изменений на 1,234.56 не отправляют запрос и восстанавливают 1,234.56
+    const callsBefore = api.save.mock.calls.length;
+    cell(1).dispatchEvent(new FocusEvent('focus'));
+    expect(cell(1).value).toBe('1234.56');
+    cell(1).dispatchEvent(new FocusEvent('blur'));
+    await flush();
+    expect(api.save).toHaveBeenCalledTimes(callsBefore);
+    expect(cell(1).value).toBe('1,234.56');
+
+    // Оборванная группировка "5,00" отклоняется ошибкой и не сохраняется как 5
+    cell(0).value = '5,00';
+    cell(0).dispatchEvent(new Event('change'));
+    await flush();
+    expect(api.save).toHaveBeenCalledTimes(callsBefore);
+    expect(api.error).toHaveBeenCalled();
+    expect(cell(0).value).toBe('6,000');
+  }, 20_000);
+
+  it('в RU-локали редактирует суммы >= 1000 и дробные с запятой (1 234,56 и 10,5) без искажений (#771)', async () => {
+    const host = document.createElement('div');
+    api.read.mockImplementation(async (y: number) => sample(y, 1234.56));
+    app = createApp(FinancePlan, { kind });
+    app.mount(host);
+    await flush();
+    button(host, 'План').click();
+    await flush();
+    const cell = (i: number) => host.querySelectorAll<HTMLInputElement>('tbody input')[i]!;
+
+    expect(cell(0).value).toBe('1\u00a0234,56');
+    cell(0).dispatchEvent(new FocusEvent('focus'));
+    expect(cell(0).value).toBe('1234,56');
+
+    api.save.mockResolvedValueOnce({ amount: 10.5, version: 'v2' });
+    cell(0).value = '10,5';
+    cell(0).dispatchEvent(new Event('input'));
+    cell(0).dispatchEvent(new Event('change'));
+    cell(0).dispatchEvent(new FocusEvent('blur'));
+    await flush();
+    expect(api.save).toHaveBeenLastCalledWith(expect.objectContaining({ month: 1, amount: 10.5 }));
+    expect(cell(0).value).toBe('10,5');
+
+    api.save.mockResolvedValueOnce({ amount: 1234.56, version: 'v3' });
+    cell(1).value = '1 234,56';
+    cell(1).dispatchEvent(new Event('change'));
+    await flush();
+    expect(api.save).toHaveBeenLastCalledWith(expect.objectContaining({ month: 2, amount: 1234.56 }));
+    expect(cell(1).value).toBe('1\u00a0234,56');
   });
 });

@@ -181,3 +181,44 @@ export function missingFields(tags: readonly TemplateTag[], values: FieldValues)
     .filter((tag) => !tag.optional && !values.get(tag.key))
     .map((tag) => ({ key: tag.key, label: templateFieldByKey(tag.key)?.label ?? tag.key }));
 }
+
+function ownScalar(data: Readonly<Record<string, unknown>> | undefined, key: string): string | null {
+  return data && Object.hasOwn(data, key) ? scalar(data[key]) : null;
+}
+
+/**
+ * Поля, которые искажены или опустошены правами просмотра:
+ * - итоговое значение глазами смотрящего отличается от полной карточки (например,
+ *   составной `requisites` без скрытого `bank_account` или `legal_address`,
+ *   упавший на фактический `address`);
+ * - первичный `legal_address` заполнен в полной карточке и скрыт от смотрящего,
+ *   даже если запасной `address` совпал с ним дословно.
+ */
+export function detectHiddenFields(
+  source: TemplateSource,
+  full: TemplateSource,
+  values: FieldValues,
+  everything: FieldValues,
+): Set<string> {
+  const hidden = new Set<string>();
+  for (const [key, fullValue] of everything) {
+    if (fullValue != null && values.get(key) !== fullValue) hidden.add(key);
+  }
+  for (const group of ['party', 'our'] as const) {
+    if (ownScalar(full[group]?.data, 'legal_address') != null && ownScalar(source[group]?.data, 'legal_address') == null) {
+      hidden.add(`${group}.legal_address`);
+      hidden.add(`${group}.requisites`);
+    }
+  }
+  return hidden;
+}
+
+/** Скрытые правами поля очищаются до null, чтобы в предпросмотр и .docx не попали неполные реквизиты или чужой fallback. */
+export function redactHiddenValues(values: FieldValues, hidden: ReadonlySet<string>): FieldValues {
+  if (hidden.size === 0) return values;
+  const redacted = new Map(values);
+  for (const key of hidden) {
+    if (redacted.has(key)) redacted.set(key, null);
+  }
+  return redacted;
+}

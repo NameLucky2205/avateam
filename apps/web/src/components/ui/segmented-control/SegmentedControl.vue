@@ -36,10 +36,16 @@ const itemRole = computed(() => {
   return undefined;
 });
 
+const containerSizeClass = computed(() => {
+  if (props.size === 'xs') return 'h-7 p-[1px]';
+  if (props.size === 'default') return 'h-[var(--v5b-density-control-h,2.25rem)] p-0.5';
+  return 'h-8 p-0.5';
+});
+
 const sizeClass = computed(() => {
-  if (props.size === 'xs') return 'h-6 px-2 text-xs';
-  if (props.size === 'default') return 'h-8 px-3 text-sm';
-  return 'h-7 px-2.5 text-xs';
+  if (props.size === 'xs') return 'h-full px-2 text-xs';
+  if (props.size === 'default') return 'h-full px-3 text-sm';
+  return 'h-full px-2.5 text-xs';
 });
 
 const activeIndex = computed(() =>
@@ -110,7 +116,8 @@ function onKeydown(event: KeyboardEvent, currentIndex: number): void {
     :data-mode="mode"
     :data-size="size"
     :class="cn(
-      'inline-flex max-w-full flex-wrap items-center gap-0.5 rounded-lg border border-[var(--v5b-segment-track-border)] bg-[var(--v5b-segment-track-bg)] p-0.5',
+      'inline-flex max-w-full flex-nowrap items-center gap-0.5 rounded-lg border border-[var(--v5b-segment-track-border)] bg-[var(--v5b-segment-track-bg)]',
+      containerSizeClass,
       fullWidth ? 'w-full' : '',
       props.class,
     )"
@@ -143,7 +150,7 @@ function onKeydown(event: KeyboardEvent, currentIndex: number): void {
       <span class="truncate">{{ opt.label }}</span>
       <span
         v-if="opt.badge != null"
-        class="shrink-0 rounded-full bg-muted px-1.5 text-[11px] font-medium tabular-nums text-muted-foreground"
+        class="shrink-0 rounded-full bg-muted px-1.5 text-xs font-medium tabular-nums text-muted-foreground"
       >{{ opt.badge }}</span>
     </Button>
   </div>

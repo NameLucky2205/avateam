@@ -62,6 +62,12 @@ gitAdminRouter.post('/git/events/retry-failed', admin, wrap(async (_req, res) =>
 // Повторить событие: ошибка снята, попытки вернулись, обработка — сейчас.
 gitAdminRouter.post('/git/events/:id/retry', admin, wrap(async (req, res) => {
   const id = idParam(req);
-  if (!(await resetEvent(id))) return res.status(409).json({ error: t('Событие уже обработано или не найдено') });
-  res.json({ result: await processEvent(id, handleGitEvent) });
+  if (!(await resetEvent(id))) {
+    return res.status(409).json({ error: t('Событие уже обработано, сейчас обрабатывается или не найдено') });
+  }
+  const result = await processEvent(id, handleGitEvent);
+  if (result === 'skipped') {
+    return res.status(409).json({ error: t('Событие уже обработано, сейчас обрабатывается или не найдено') });
+  }
+  res.json({ result });
 }));

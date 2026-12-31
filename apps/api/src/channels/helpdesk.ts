@@ -9,7 +9,7 @@
 // Точные пороги времени задаются в статусах типа «Обращение» (time_limit_minutes).
 
 import type pg from 'pg';
-import { zonedParts } from '@avateam/shared';
+import { type SlaLevelKey, zonedParts } from '@avateam/shared';
 import { accountTimezone } from '../metamodel.js';
 import { contractDates } from '../crm/lifecycle.js';
 
@@ -83,7 +83,7 @@ async function hasContract(client: pg.PoolClient, acc: number, contactId: number
   });
 }
 
-export interface SlaResolution { level: 'Приоритетный' | 'Стандартный' | 'Базовый'; needsCompany: boolean; }
+export interface SlaResolution { level: SlaLevelKey; needsCompany: boolean; }
 
 /** Уровень SLA и требование юрлица для обращения контакта. */
 export async function resolveSla(client: pg.PoolClient, acc: number, contactId: number): Promise<SlaResolution> {

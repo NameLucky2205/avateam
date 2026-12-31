@@ -27,9 +27,18 @@ import { Label } from '@/components/ui/label';
 import { toast } from '@/components/ui/sonner';
 import { Plus, Pencil, Trash2, Tags } from '@/components/icons';
 import { isCompositeType, formatComposite, formatCalc } from './composite-fields';
+import {
+  toDataTagDateInput,
+  toDataTagDateTimeInput,
+  normalizeDataTagDateTimeValue,
+  formatDataTagDateValue,
+} from '../constructors/data-tags/data-tag-helpers';
 import { t as tr, intlLocale } from '@/i18n';
 
-const props = defineProps<{ recordId: number; objectTypeKey: string }>();
+const props = withDefaults(
+  defineProps<{ recordId: number; objectTypeKey: string; mayEdit?: boolean }>(),
+  { mayEdit: undefined },
+);
 
 // ── состояние загрузки ──
 const entries = ref<DataTagEntry[]>([]);
@@ -37,6 +46,14 @@ const summaries = ref<Record<string, Record<string, number>>>({});
 const allTags = ref<DataTag[]>([]);
 const loading = ref(false);
 const error = ref('');
+const serverCanEdit = ref<boolean | null>(null);
+
+/** Может ли пользователь изменять строки меток на этой записи (#504). */
+const canEdit = computed<boolean>(() => {
+  if (props.mayEdit === false) return false;
+  if (serverCanEdit.value !== null) return serverCanEdit.value;
+  return !loading.value;
+});
 
 /** Доступные метки для текущего типа объекта. */
 const availableTags = computed<DataTag[]>(() =>
@@ -74,7 +91,10 @@ const groups = computed<TagGroup[]>(() => {
     .filter((g): g is TagGroup => g != null);
 });
 
+let loadSeq = 0;
+
 async function load(recordId: number): Promise<void> {
+  const seq = ++loadSeq;
   loading.value = true;
   error.value = '';
   try {
@@ -82,19 +102,22 @@ async function load(recordId: number): Promise<void> {
       api.dataTags.forRecord(recordId),
       api.dataTags.list(),
     ]);
+    if (seq !== loadSeq || recordId !== props.recordId) return;
     entries.value = rec.entries;
     summaries.value = rec.summaries;
+    const recWithRights = rec as typeof rec & { canEdit?: boolean };
+    serverCanEdit.value = typeof recWithRights.canEdit === 'boolean' ? recWithRights.canEdit : null;
     allTags.value = tags;
   } catch (e) {
+    if (seq !== loadSeq || recordId !== props.recordId) return;
     error.value = e instanceof Error ? e.message : tr('Не удалось загрузить метки данных');
     entries.value = [];
     summaries.value = {};
+    serverCanEdit.value = false;
   } finally {
-    loading.value = false;
+    if (seq === loadSeq && recordId === props.recordId) loading.value = false;
   }
 }
-
-watch(() => props.recordId, (id) => { void load(id); }, { immediate: true });
 
 // ── форматирование значения подполя для read-only показа ──
 function formatFieldValue(field: DataTagField, value: unknown): string {
@@ -109,6 +132,9 @@ function formatFieldValue(field: DataTagField, value: unknown): string {
   if (value == null || value === '') return '—';
   if (typeof value === 'boolean') return value ? tr('Да') : tr('Нет');
   if (Array.isArray(value)) return value.map((v) => String(v)).join(', ') || '—';
+  if (field.type === 'date' || field.type === 'datetime') {
+    return formatDataTagDateValue(field.type, value, intlLocale());
+  }
   return String(value);
 }
 
@@ -134,6 +160,18 @@ const selectedTag = computed<DataTag | null>(() =>
   selectedTagId.value != null ? tagById.value.get(selectedTagId.value) ?? null : null,
 );
 
+watch(() => props.recordId, (id) => {
+  dialogOpen.value = false;
+  editingEntry.value = null;
+  selectedTagId.value = null;
+  formValues.value = {};
+  formError.value = '';
+  saving.value = false;
+  error.value = '';
+  serverCanEdit.value = null;
+  void load(id);
+}, { immediate: true });
+
 /** Редактируемые (не calc) подполя выбранной метки. */
 const editableFields = computed<DataTagField[]>(() =>
   (selectedTag.value?.fields ?? []).filter((f) => f.type !== 'calc'),
@@ -151,6 +189,7 @@ function fieldLabel(f: DataTagField): string {
 }
 
 function openAdd(): void {
+  if (!canEdit.value) return;
   editingEntry.value = null;
   selectedTagId.value = availableTags.value.length === 1 ? availableTags.value[0]!.id : null;
   formValues.value = {};
@@ -159,6 +198,7 @@ function openAdd(): void {
 }
 
 function openEdit(entry: DataTagEntry): void {
+  if (!canEdit.value) return;
   editingEntry.value = entry;
   selectedTagId.value = entry.dataTagId;
   formValues.value = { ...entry.values };
@@ -194,7 +234,12 @@ function onNumberInput(f: DataTagField, e: Event): void {
 }
 
 function onDateInput(f: DataTagField, e: Event): void {
-  const raw = (e.target as HTMLInputElement).value;
+  const raw = (e.target as HTMLInputElement).value.trim();
+  setFieldValue(f.key, raw === '' ? undefined : raw);
+}
+
+function onDateTimeInput(f: DataTagField, e: Event): void {
+  const raw = (e.target as HTMLInputElement).value.trim();
   setFieldValue(f.key, raw === '' ? undefined : raw);
 }
 
@@ -225,6 +270,7 @@ function firstMissingRequired(): DataTagField | null {
 }
 
 async function submit(): Promise<void> {
+  if (!canEdit.value) return;
   formError.value = '';
   const tag = selectedTag.value;
   if (!tag) { formError.value = tr('Выберите метку'); return; }
@@ -235,37 +281,60 @@ async function submit(): Promise<void> {
     return;
   }
 
+  const targetId = props.recordId;
+  const editTarget = editingEntry.value;
+  const payload: Record<string, unknown> = { ...formValues.value };
+  for (const f of editableFields.value) {
+    if (f.type !== 'datetime') continue;
+    const raw = payload[f.key];
+    if (raw == null || raw === '') continue;
+    const normalized = normalizeDataTagDateTimeValue(raw);
+    if (normalized === null) {
+      formError.value = tr('Укажите корректные дату и время для поля «{v0}»', { v0: fieldLabel(f) });
+      return;
+    }
+    payload[f.key] = normalized;
+  }
   saving.value = true;
   try {
-    if (editingEntry.value) {
-      await api.dataTags.updateEntry(props.recordId, editingEntry.value.id, formValues.value);
+    if (editTarget) {
+      await api.dataTags.updateEntry(targetId, editTarget.id, payload);
+      if (targetId !== props.recordId) return;
       toast.success(tr('Строка обновлена'));
     } else {
-      await api.dataTags.addEntry(props.recordId, tag.id, formValues.value);
+      await api.dataTags.addEntry(targetId, tag.id, payload);
+      if (targetId !== props.recordId) return;
       toast.success(tr('Строка добавлена'));
     }
     dialogOpen.value = false;
-    await load(props.recordId);
+    await load(targetId);
   } catch (e) {
-    formError.value = e instanceof Error ? e.message : tr('Не удалось сохранить строку');
+    if (targetId === props.recordId) {
+      formError.value = e instanceof Error ? e.message : tr('Не удалось сохранить строку');
+    }
   } finally {
-    saving.value = false;
+    if (targetId === props.recordId) saving.value = false;
   }
 }
 
 async function removeEntry(entry: DataTagEntry): Promise<void> {
+  if (!canEdit.value) return;
+  const targetId = props.recordId;
   const tag = tagById.value.get(entry.dataTagId);
   const confirmed = await confirmAction(tr('Удалить строку метки «{v0}»?', { v0: tag?.name ?? '' }), {
     effect: tr('Строка данных метки будет удалена.'), scope: tr('Только выбранная строка этой записи.'),
     undo: tr('Восстановления нет; сохраните нужные значения заранее.'),
-  });
-  if (!confirmed) return;
+  }, { destructive: true, confirmLabel: tr('Удалить') });
+  if (!confirmed || targetId !== props.recordId) return;
   try {
-    await api.dataTags.deleteEntry(props.recordId, entry.id);
+    await api.dataTags.deleteEntry(targetId, entry.id);
+    if (targetId !== props.recordId) return;
     toast.success(tr('Строка удалена'));
-    await load(props.recordId);
+    await load(targetId);
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : tr('Не удалось удалить строку'));
+    if (targetId === props.recordId) {
+      toast.error(e instanceof Error ? e.message : tr('Не удалось удалить строку'));
+    }
   }
 }
 </script>
@@ -277,6 +346,7 @@ async function removeEntry(entry: DataTagEntry): Promise<void> {
       <span class="flex items-center gap-1.5 text-sm font-medium">
         <Tags class="size-4 text-muted-foreground" /> {{ tr('Метки данных') }} </span>
       <Button
+        v-if="canEdit"
         type="button"
         variant="default"
         size="sm"
@@ -310,7 +380,8 @@ async function removeEntry(entry: DataTagEntry): Promise<void> {
         </span>
         <p class="text-sm font-medium text-foreground">{{ tr('Меток данных нет') }}</p>
         <p class="mt-1 text-xs text-muted-foreground">
-          <template v-if="availableTags.length"> {{ tr('Нажмите «Добавить», чтобы внести первую строку данных.') }} </template>
+          <template v-if="!canEdit"> {{ tr('Только просмотр.') }} </template>
+          <template v-else-if="availableTags.length"> {{ tr('Нажмите «Добавить», чтобы внести первую строку данных.') }} </template>
           <template v-else> {{ tr('Для этого типа объекта нет применимых меток.') }} </template>
         </p>
       </div>
@@ -345,7 +416,7 @@ async function removeEntry(entry: DataTagEntry): Promise<void> {
                 </template>
               </dl>
             </div>
-            <ButtonGroup :attached="false" :aria-label="tr('Действия со строкой')" class="shrink-0 gap-1">
+            <ButtonGroup v-if="canEdit" :attached="false" :aria-label="tr('Действия со строкой')" class="shrink-0 gap-1">
               <Button
                 type="button"
                 variant="ghost"
@@ -442,11 +513,22 @@ async function removeEntry(entry: DataTagEntry): Promise<void> {
 
               <!-- date -->
               <input
-                v-else-if="f.type === 'date' || f.type === 'datetime'"
+                v-else-if="f.type === 'date'"
                 type="date"
                 class="h-9 rounded-md border border-input bg-transparent px-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-ring"
-                :value="fieldStringValue(f)"
+                :value="toDataTagDateInput(formValues[f.key])"
+                @input="onDateInput(f, $event)"
                 @change="onDateInput(f, $event)"
+              />
+
+              <!-- datetime (#741) -->
+              <input
+                v-else-if="f.type === 'datetime'"
+                type="datetime-local"
+                class="h-9 rounded-md border border-input bg-transparent px-2 text-sm shadow-sm focus:outline-none focus:ring-2 focus:ring-ring"
+                :value="toDataTagDateTimeInput(formValues[f.key])"
+                @input="onDateTimeInput(f, $event)"
+                @change="onDateTimeInput(f, $event)"
               />
 
               <!-- number / money -->

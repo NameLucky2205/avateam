@@ -375,6 +375,12 @@ function ruleMessageWhere(userId: number, acc: number, rule: MailRule, options: 
   }
   const box = scopeCond(params, options.scope ?? { kind: 'all' });
   if (box) conditions.push(box);
+  // Правило конкретного ящика не имеет права затрагивать письма других ящиков
+  // даже при пустом или более широком options.scope (#471).
+  if (rule.imapAccountId != null) {
+    params.push(rule.imapAccountId);
+    conditions.push(`m.imap_account_id = $${params.length}`);
+  }
   return { params, conditions };
 }
 

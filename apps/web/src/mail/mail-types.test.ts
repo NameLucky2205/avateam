@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanMailPlainText, cleanMailPreview, initials, pluralLetters } from './mail-types';
+import { cleanMailPlainText, cleanMailPreview, initials, pluralLetters, replyAllRecipients, replyRecipients } from './mail-types';
 
 describe('mail-types: initials() (W2-03)', () => {
   it('срезает кавычки-ёлочки и знаки препинания на границах слов', () => {
@@ -58,5 +58,54 @@ describe('mail-types: очистка Outlook replmarker и [cid:...]', () => {
     expect(cleanMailPlainText(raw)).toBe('Добрый день!\n\nС уважением, Иван');
     expect(cleanMailPlainText('[cid:image001.png@01DC]')).toBe('[вложение]');
     expect(cleanMailPlainText('Обычное письмо\n  с отступом')).toBe('Обычное письмо\n  с отступом');
+  });
+});
+
+describe('mail-types: replyRecipients() и replyAllRecipients() (#753)', () => {
+  const me = 'me@example.com';
+
+  it('при ответе на входящее письмо подставляет отправителя', () => {
+    expect(replyRecipients({
+      direction: 'in',
+      from: { name: 'Клиент', email: 'client@partner.ru' },
+      to: [{ name: null, email: me }],
+    }, [me])).toBe('client@partner.ru');
+  });
+
+  it('при ответе на собственное отправленное письмо подставляет адресата из «Кому», а не свой from', () => {
+    expect(replyRecipients({
+      direction: 'out',
+      from: { name: 'Я', email: me },
+      to: [
+        { name: 'Клиент', email: 'client@partner.ru' },
+        { name: 'Коллега', email: 'boss@partner.ru' },
+        { name: null, email: 'ME@example.com' },
+        { name: null, email: 'client@partner.ru' },
+      ],
+    }, [me])).toBe('client@partner.ru, boss@partner.ru');
+  });
+
+  it('работает для собственного исходящего письма, даже если список ownEmails ещё пуст', () => {
+    expect(replyRecipients({
+      direction: 'out',
+      from: { name: 'Я', email: me },
+      to: [{ name: null, email: 'client@partner.ru' }, { name: null, email: me }],
+    }, [])).toBe('client@partner.ru');
+
+    expect(replyAllRecipients({
+      direction: 'out',
+      from: { name: 'Я', email: me },
+      to: [{ name: null, email: 'client@partner.ru' }],
+      cc: [{ name: null, email: 'acc@partner.ru' }, { name: null, email: me }],
+    }, [])).toEqual({ to: 'client@partner.ru', cc: 'acc@partner.ru' });
+  });
+
+  it('определяет собственное письмо по ownEmails/mailboxEmail даже при direction=in', () => {
+    expect(replyRecipients({
+      direction: 'in',
+      mailboxEmail: me,
+      from: { name: 'Я', email: me },
+      to: [{ name: 'Клиент', email: 'client@partner.ru' }],
+    }, [])).toBe('client@partner.ru');
   });
 });

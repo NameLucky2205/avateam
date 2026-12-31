@@ -241,7 +241,7 @@ function applyDate() {
     <DevGoalEditor v-if="editing && data" :key="goal ? goal.id + '-' + goal.revision : 'new'" :goal="goal" :projects="data.projects" @saved="savedGoal" @cancel="editing = false" />
     <div v-else-if="goal" class="flex flex-wrap items-center gap-3 rounded-lg border border-border p-3">
       <strong>{{ goal.title }}</strong>
-      <span class="inline-flex items-center gap-1.5">{{ goal.quarter }} · <PersonAvatar :name="goal.owner" class="size-5 shrink-0 text-[10px]" aria-hidden="true" /> {{ goal.owner }}</span>
+      <span class="inline-flex items-center gap-1.5">{{ goal.quarter }} · <PersonAvatar :name="goal.owner" class="size-5 shrink-0 text-xs" aria-hidden="true" /> {{ goal.owner }}</span>
       <span>{{ t(goalStates[goal.state]) }}</span>
       <span class="rounded-full border px-2 py-0.5 text-xs" :class="healthOption(goal.health)?.pillClass">{{ goal.health ? healthLabel(goal.health) : t('Нет оценки') }}</span>
       <span>{{ goal.percent == null ? '—' : goal.percent + '%' }} {{ t('по доступным проектам') }}</span>
@@ -491,7 +491,7 @@ function applyDate() {
           <p v-else-if="!team.length" class="text-xs text-muted-foreground">{{ t('Нет сотрудников с открытыми задачами') }}</p>
           <div v-for="u in team" :key="u.userId" class="mt-1.5 flex items-center justify-between gap-2 text-xs">
             <span class="flex min-w-0 items-center gap-1.5">
-              <PersonAvatar :name="u.name" class="size-5 shrink-0 text-[10px]" aria-hidden="true" />
+              <PersonAvatar :name="u.name" class="size-5 shrink-0 text-xs" aria-hidden="true" />
               <span class="truncate">{{ u.name }}</span>
             </span>
             <span class="shrink-0 tabular-nums" :class="u.overloaded ? 'text-destructive' : ''">{{ u.workloadUnits }} / {{ u.capacityUnits }} {{ u.capacity.mode === 'hours' ? t('ч') : t('зад.') }}</span>

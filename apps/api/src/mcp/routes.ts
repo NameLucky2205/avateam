@@ -6,7 +6,7 @@ import { CLIENT_LOCALE_HEADER, requestLocale, runWithLocale } from '../client-lo
 import { runWithAccount } from '../db.js';
 import { runWithPermissionRole } from '../permission-context.js';
 import { authenticateApiKey, KEY_EXPIRED_MESSAGE } from './auth.js';
-import { tools, findTool } from './tools.js';
+import { tools } from './tools.js';
 import { createApiKey, extendApiKey, keyIdOf, listApiKeys, revokeApiKey, updateApiKeyTools } from './keys.js';
 import { keyTtlSchema, ttlOf } from './key-expiry.js';
 import { keyAllowsTool, keyToolCatalog, MAX_KEY_TOOLS, READ_ONLY_KEY_TOOL_SET } from './key-policy.js';
@@ -20,23 +20,26 @@ import {
   RPC_METHOD_NOT_FOUND,
   RPC_UNAUTHORIZED,
 } from './errors.js';
-import {
-  extractIdempotencyKey,
-  isEffectiveDryRun,
-  runWithIdempotency,
-  toolSupportsDryRun,
-  withIdempotencySchema,
-} from './idempotency.js';
+import { withIdempotencySchema } from './idempotency.js';
 import {
   DEFAULT_LOG_LIMIT,
-  extractActionRecordId,
   listMcpActionLog,
   MAX_LOG_LIMIT,
   MCP_ACTION_STATUSES,
   parseAgentRunHeader,
-  recordMcpAction,
-  sanitizeActionSummary,
 } from './action-log.js';
+import { invokeMcpTool, type InvokeMcpToolOptions, type InvokeMcpToolResult } from './invoke-tool.js';
+import {
+  dispatchCodeModeToolCall,
+  getCodeModeInstructions,
+  getCodeModeToolDefs,
+  isCodeModeRequest,
+  registerCodeModeSkillBridge,
+} from './code-mode.js';
+import { createMcpSkillBridge, hasWriteKeyTool } from './code-skills.js';
+import { mcpSkillsRouter } from './skills-routes.js';
+
+export { invokeMcpTool, type InvokeMcpToolOptions, type InvokeMcpToolResult };
 import type { Viewer } from '../records.js';
 import { log } from '../logger.js';
 import { makeLimiter } from '../security/rate-limit.js';
@@ -59,6 +62,20 @@ import { getEditionPlugin } from '../edition/loader.js';
 
 export const mcpRouter: express.Router = express.Router();
 mcpRouter.use(mcpAdminRouter);
+mcpRouter.use(mcpSkillsRouter);
+
+// Подключаем сохранённые навыки (0367_mcp_code_skills) в песочницу Code Mode и search_tools.
+// Ключ только для чтения не получает право сохранять/перезаписывать навыки независимо от роли владельца ключа (#467).
+registerCodeModeSkillBridge((ctx) =>
+  createMcpSkillBridge({
+    acc: ctx.acc,
+    viewer: ctx.viewer,
+    allowedTools: ctx.allowedTools,
+    callTool: ctx.callTool,
+    dryRun: ctx.dryRun,
+    allowSave: hasWriteKeyTool(ctx.allowedTools),
+  }),
+);
 
 /** Дочерний логгер MCP-модуля. */
 const lg = log('mcp');
@@ -159,6 +176,7 @@ async function dispatch(
   apiKeyId: number | null,
   agentRunId: number | null,
   idempotencyHeader?: string | null,
+  codeMode = false,
 ): Promise<unknown> {
   switch (method) {
     case 'initialize': {
@@ -166,9 +184,15 @@ async function dispatch(
       // системный контекст модели. Отсюда любой подключённый агент — свой или
       // чужой — с первого вызова знает, как оформлять записи, и правила не
       // зависят от того, что у него написано в его собственном CLAUDE.md.
-      // Правила — если включены; памятка по почте (tool-guide.ts) — если ключу почта разрешена.
+      // Правила — если включены; памятка по почте (tool-guide.ts) — если ключу почта разрешена;
+      // памятка по Code Mode — если клиент подключился с ?mode=code или X-MCP-Mode: code.
+      const locale = requestLocale();
       const rules = await getAgentRules(acc);
-      const instructions = [rules.enabled ? rules.text : null, toolGuide(allowedTools)].filter(Boolean).join('\n\n');
+      const instructions = [
+        rules.enabled ? rules.text : null,
+        toolGuide(allowedTools),
+        codeMode ? getCodeModeInstructions(locale) : null,
+      ].filter(Boolean).join('\n\n');
       const requested = (params as { protocolVersion?: unknown } | null)?.protocolVersion;
       return {
         protocolVersion: PROTOCOL_VERSIONS.find(version => version === requested) ?? PROTOCOL_VERSIONS[0],
@@ -182,6 +206,16 @@ async function dispatch(
       return {};
 
     case 'tools/list': {
+      if (codeMode) {
+        const locale = requestLocale();
+        return {
+          tools: getCodeModeToolDefs(locale).map((tool) => ({
+            ...tool,
+            description: t(tool.description, undefined, locale),
+            inputSchema: localizeSchemaDescriptions(tool.inputSchema, locale),
+          })),
+        };
+      }
       const edition = getEditionPlugin();
       return {
         tools: tools
@@ -191,67 +225,36 @@ async function dispatch(
     }
 
     case 'tools/call': {
-      const startedAt = Date.now();
       const parsed = toolsCallParamsSchema.safeParse(params);
       if (!parsed.success) {
         throw Object.assign(new Error(t('Неверные параметры tools/call')), { rpcCode: RPC_INVALID_PARAMS });
       }
       const calledToolName = parsed.data.name;
       const rawArgs = parsed.data.arguments;
-      try {
-        if (!getEditionPlugin().isMcpToolAllowed(calledToolName)) {
-          throw Object.assign(
-            new Error(t('Инструмент доступен в коммерческой редакции AVATEAM')),
-            { status: 402, code: 'edition_capability_required' },
-          );
-        }
-        if (!keyAllowsTool(allowedTools, calledToolName)) {
-          throw Object.assign(new Error(t('Инструмент не разрешён для этого ключа')), { status: 403, code: 'tool_not_allowed' });
-        }
-        const tool = findTool(calledToolName);
-        if (!tool) {
-          throw Object.assign(new Error(t('Инструмент не найден: {tool}', { tool: calledToolName })), { rpcCode: RPC_METHOD_NOT_FOUND });
-        }
-        const { key, cleanArgs } = extractIdempotencyKey(rawArgs, idempotencyHeader);
-        const effectiveDryRun = isEffectiveDryRun(tool.name, cleanArgs, toolSupportsDryRun(tool.inputSchema));
-        const { output } = await runWithIdempotency({
+      if (codeMode) {
+        const output = await dispatchCodeModeToolCall({
+          toolName: calledToolName,
+          rawArgs,
+          viewer,
           acc,
-          userId: viewer.userId,
-          toolName: tool.name,
-          accessScope: String(apiKeyId) + ':' + viewer.role,
-          key,
-          cleanArgs,
-          isDryRun: effectiveDryRun,
-          readOnly: READ_ONLY_KEY_TOOL_SET.has(tool.name),
-          execute: () => tool.handler(cleanArgs, viewer),
-        });
-        const status = effectiveDryRun ? 'dry_run' : 'ok';
-        await recordMcpAction({
-          accountId: acc,
-          userId: viewer.userId,
+          allowedTools,
           apiKeyId,
           agentRunId,
-          toolName: tool.name,
-          recordId: extractActionRecordId(tool.name, cleanArgs, output),
-          status,
-          summary: sanitizeActionSummary(tool.name, cleanArgs, { status }),
-          durationMs: Date.now() - startedAt,
+          idempotencyHeader,
         });
         return toolCallResult(output);
-      } catch (callErr) {
-        await recordMcpAction({
-          accountId: acc,
-          userId: viewer.userId,
-          apiKeyId,
-          agentRunId,
-          toolName: calledToolName,
-          recordId: extractActionRecordId(calledToolName, rawArgs),
-          status: 'error',
-          summary: sanitizeActionSummary(calledToolName, rawArgs, { status: 'error', error: callErr }),
-          durationMs: Date.now() - startedAt,
-        });
-        throw callErr;
       }
+      const { output } = await invokeMcpTool({
+        toolName: calledToolName,
+        rawArgs,
+        viewer,
+        acc,
+        allowedTools,
+        apiKeyId,
+        agentRunId,
+        idempotencyHeader,
+      });
+      return toolCallResult(output);
     }
 
     default:
@@ -308,6 +311,7 @@ mcpRouter.post('/mcp', mcpLimiter, wrap(async (req, res) => {
 
   const idempotencyHeader = req.header('idempotency-key') ?? req.header('x-idempotency-key') ?? null;
   const agentRunId = parseAgentRunHeader(req.header('x-agent-run-id'));
+  const codeMode = isCodeModeRequest(req);
   const toolName = envelope.data.method === 'tools/call'
     && envelope.data.params
     && typeof envelope.data.params === 'object'
@@ -334,6 +338,7 @@ mcpRouter.post('/mcp', mcpLimiter, wrap(async (req, res) => {
             auth.apiKeyId ?? null,
             agentRunId,
             idempotencyHeader,
+            codeMode,
           ))));
     const result = await runWithLocale(effectiveLocale, runDispatch);
     res.status(200).json(ok(id, result));

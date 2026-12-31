@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { chat, runTool } = vi.hoisted(() => ({ chat: vi.fn(), runTool: vi.fn() }));
 vi.mock('../src/ai/provider.js', async original => ({ ...await original<object>(), getAiProvider: () => ({ chat }) }));
 vi.mock('../src/ai/chat-tools.js', async original => ({ ...await original<object>(), runChatTool: runTool }));
+vi.mock('../src/ai/assistant-invoke.js', async original => ({ ...await original<object>(), invokeAssistantTool: (name: string, args: Record<string, unknown>, viewer: unknown) => runTool(name, args, viewer) }));
 import { runAiAgent } from '../src/ai/agents.js';
 import { parseTextToolCalls } from '../src/ai/tool-calls.js';
 import { normalizeToolArguments } from '../src/ai/tool-arguments.js';

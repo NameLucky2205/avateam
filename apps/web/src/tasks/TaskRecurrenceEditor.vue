@@ -62,7 +62,7 @@ async function save(): Promise<void> {
     <template v-if="freq !== 'none'">
       <label class="block text-xs text-muted-foreground">{{ t('Каждый N-й период') }}<Input v-model.number="interval" type="number" min="1" max="1000" /></label>
       <div v-if="freq === 'weekly'" class="flex flex-wrap gap-1" :aria-label="t('Дни недели')"><Button v-for="day in DAYS" :key="day.id" type="button" variant="outline" size="xs" :selected="weekdays.includes(day.id)" :aria-pressed="weekdays.includes(day.id)" class="h-auto px-2 py-1 text-xs" @click="toggleDay(day.id)">{{ day.name }}</Button></div>
-      <label v-if="freq === 'monthly'" class="block text-xs text-muted-foreground">{{ t('Число месяца (пусто — как у исходного срока)') }}<Input v-model.number="monthDay" type="number" min="1" max="31" /></label>
+      <label v-if="freq === 'monthly'" class="block text-xs text-muted-foreground">{{ fromCompletion ? t('Число месяца (пусто — как у даты завершения)') : t('Число месяца (пусто — как у исходного срока)') }}<Input v-model.number="monthDay" type="number" min="1" max="31" /></label>
       <label class="flex items-center gap-2 text-xs"><input v-model="fromCompletion" type="checkbox" />{{ t('Отсчитывать период от даты завершения') }}</label>
       <label class="block text-xs text-muted-foreground">{{ t('Повторять до даты включительно') }}<Input v-model="until" type="date" /></label>
       <label class="block text-xs text-muted-foreground">{{ t('Всего появлений, включая эту задачу') }}<Input v-model.number="count" type="number" min="1" max="10000" :placeholder="t('Без ограничения')" /></label>

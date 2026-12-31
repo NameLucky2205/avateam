@@ -1,5 +1,6 @@
 // Приём уязвимостей зависимостей (OSV-Scanner / нормализованные находки) в задачи «Разбора»
 // и сводка открытых опасных уязвимостей для карточки релиза (GitLab #450).
+import { t } from '@avateam/shared';
 import { pool } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { hasPermissionRole, runWithActorPermissions } from '../permission-context.js';
@@ -327,8 +328,12 @@ export function parseVulnerabilityPayload(
   throw httpError(400, 'Ожидается массив findings или отчёт OSV-Scanner (results)');
 }
 
-/** RBAC: загрузка уязвимостей доступна только owner/admin (сессия или MCP-ключ) или CI-токену. */
-export function assertCanIngestVulnerabilities(viewer: Viewer, authKind: IngestAuthKind = 'session'): void {
+/** RBAC: загрузка уязвимостей доступна только owner/admin (сессия или MCP-ключ с правом create_record) или CI-токену. */
+export function assertCanIngestVulnerabilities(
+  viewer: Viewer,
+  authKind: IngestAuthKind = 'session',
+  allowedTools?: readonly string[],
+): void {
   if (authKind === 'ci_token') return;
   if (viewer.isStaff === false) {
     throw httpError(403, 'Загрузка уязвимостей доступна только администраторам и CI');
@@ -339,6 +344,9 @@ export function assertCanIngestVulnerabilities(viewer: Viewer, authKind: IngestA
   }
   if (viewer.role !== 'owner' && hasPermissionRole()) {
     throw httpError(403, 'Дополнительная роль не разрешает автоматический приём уязвимостей');
+  }
+  if (authKind === 'mcp' && (!allowedTools || !allowedTools.includes('create_record'))) {
+    throw httpError(403, t('MCP-ключ не разрешает создание записей'));
   }
 }
 
@@ -362,11 +370,11 @@ function buildVulnerabilityPageHtml(f: NormalizedVulnFinding, taskSeverity: 'P0'
 export async function ingestSecurityVulnerabilities(
   payload: VulnIngestPayload,
   viewer: Viewer,
-  opts: { authKind?: IngestAuthKind; projectId?: number } = {},
+  opts: { authKind?: IngestAuthKind; projectId?: number; allowedTools?: readonly string[] } = {},
 ): Promise<VulnIngestResult> {
   const authKind = opts.authKind ?? 'session';
   return runWithActorPermissions(viewer.userId, async () => {
-    assertCanIngestVulnerabilities(viewer, authKind);
+    assertCanIngestVulnerabilities(viewer, authKind, opts.allowedTools);
     const acc = await accountId();
     const parsed = parseVulnerabilityPayload(payload, opts.projectId);
 

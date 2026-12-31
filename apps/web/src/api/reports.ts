@@ -1,6 +1,6 @@
 import { req } from '../http';
 import { taskScopeParams } from '../tasks/task-view-scope';
-import { t } from '@/i18n';
+import { localeHeader, t } from '@/i18n';
 
 // --- конструктор отчётов (произвольная аналитика) ---
 export type ReportDimensionKind = 'status' | 'assignee' | 'object_type' | 'field' | 'date';
@@ -138,6 +138,8 @@ export interface ReportResult {
   /** Итог метрики по ВСЕЙ выборке, а не сумма показанных строк. */
   total: number;
   metricLabel: string;
+  /** Фактический вид агрегата после разрешения metricId на сервере. */
+  metricKind?: ReportMetricKind;
   /** Сколько всего групп в разрезе (строк до обрезки потолком). */
   groupCount?: number;
   /** Строк больше потолка: показаны не все. */
@@ -182,6 +184,7 @@ export const reportsApi = {
       headers: {
         'Content-Type': 'application/json',
         Authorization: `Bearer ${localStorage.getItem('avateam.token') ?? ''}`,
+        ...localeHeader(),
       },
       body: JSON.stringify({ config, ...(config.objectTypeKey == null || config.objectTypeKey === 'task' ? taskScopeParams() : {}), ...titles, ...range }),
     });

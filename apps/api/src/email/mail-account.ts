@@ -34,6 +34,7 @@ export interface Mailbox {
   outgoingPort: number;
   outgoingSsl: boolean;
   smtpUseIncoming: boolean; // SMTP использует данные входящего сервера
+  smtpUser: string;         // отдельный логин SMTP (или общий, если smtpUseIncoming=true)
   isDefault: boolean;
   authType: 'password' | 'oauth';
   oauthProvider: string | null; // google | microsoft | yandex (при auth_type=oauth)
@@ -94,7 +95,7 @@ interface Row {
   id: number; name: string; email: string;
   incomingHost: string; incomingPort: number; incomingSsl: boolean;
   folder: string; spamFolder: string | null; leaveCopies: boolean; enabled: boolean; smtpUseIncoming: boolean;
-  outgoingHost: string | null; outgoingPort: number | null; outgoingSsl: boolean | null;
+  outgoingHost: string | null; outgoingPort: number | null; outgoingSsl: boolean | null; smtpUser: string | null;
   isDefault: boolean | null; authType: 'password' | 'oauth'; oauthProvider: string | null;
   lastSyncAt: string | null; lastError: string | null;
   /**
@@ -122,6 +123,7 @@ const SELECT_MAILBOX = `
          i.smtp_use_incoming        AS "smtpUseIncoming",
          e.smtp_host                AS "outgoingHost",
          e.smtp_port                AS "outgoingPort",
+         e.smtp_user                AS "smtpUser",
          (COALESCE(e.use_ssl,false) OR COALESCE(e.use_tls,false)) AS "outgoingSsl",
          e.is_default               AS "isDefault",
          i.auth_type                AS "authType",
@@ -146,7 +148,7 @@ function toMailbox(r: Row): Mailbox {
     incomingHost: r.incomingHost, incomingPort: r.incomingPort, incomingSsl: r.incomingSsl,
     folder: r.folder, spamFolder: r.spamFolder, leaveCopies: r.leaveCopies, enabled: r.enabled,
     outgoingHost: r.outgoingHost ?? '', outgoingPort: r.outgoingPort ?? 465,
-    outgoingSsl: r.outgoingSsl ?? true, smtpUseIncoming: r.smtpUseIncoming,
+    outgoingSsl: r.outgoingSsl ?? true, smtpUseIncoming: r.smtpUseIncoming, smtpUser: r.smtpUser ?? '',
     isDefault: r.isDefault ?? false, authType: r.authType, oauthProvider: r.oauthProvider,
     lastSyncAt: r.lastSyncAt, lastError: r.lastError,
     lastSuccessAt: r.lastSuccessAt, lastInboundAt: r.lastInboundAt,
@@ -164,11 +166,15 @@ function smtpFlags(ssl: boolean, port: number): { useSsl: boolean; useTls: boole
 }
 
 /** Логин/пароль отправки: те же, что у приёма, либо отдельные. */
-function smtpCreds(input: MailboxInput): { user: string; pass: string | null } {
+function smtpCreds(input: MailboxInput): { user: string | null; pass: string | null } {
   if (input.smtpUseIncoming !== false) {
     return { user: input.email, pass: input.password != null && input.password.length > 0 ? input.password : null };
   }
-  return { user: (input.smtpUser ?? '').trim(), pass: input.smtpPass != null && input.smtpPass.length > 0 ? input.smtpPass : null };
+  const user = (input.smtpUser ?? '').trim();
+  return {
+    user: user.length > 0 ? user : null,
+    pass: input.smtpPass != null && input.smtpPass.length > 0 ? input.smtpPass : null,
+  };
 }
 
 export async function listMailboxes(viewer: MailboxViewer): Promise<Mailbox[]> {
@@ -220,7 +226,7 @@ export async function createMailbox(viewer: MailboxViewer, input: MailboxInput):
           use_ssl, use_tls, is_default, save_to_sent)
        VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,true) RETURNING id`,
       [acc, viewer.userId, input.name ?? '', input.email, input.outgoingHost, input.outgoingPort ?? 465,
-       creds.user, encryptSecret(creds.pass ?? ''), useSsl, useTls, !!input.isDefault]
+       creds.user ?? '', encryptSecret(creds.pass ?? ''), useSsl, useTls, !!input.isDefault]
     )).rows[0] as { id: number };
     const imap = (await c.query(
       `INSERT INTO email_imap_accounts
@@ -246,18 +252,133 @@ export async function updateMailbox(viewer: MailboxViewer, id: number, input: Ma
     await assertPublicHost(input.outgoingHost, { allowSyntheticTestDomain: true });
   }
   const acc = await accountId();
-  const { useSsl, useTls } = smtpFlags(input.outgoingSsl !== false, input.outgoingPort ?? 465);
+  const nextIncomingPort = input.incomingPort ?? 993;
+  const nextIncomingSsl = input.incomingSsl !== false;
+  const nextOutgoingPort = input.outgoingPort ?? 465;
+  const nextOutgoingSsl = input.outgoingSsl !== false;
+  const nextSmtpUseIncoming = input.smtpUseIncoming !== false;
+  const { useSsl, useTls } = smtpFlags(nextOutgoingSsl, nextOutgoingPort);
   const creds = smtpCreds(input);
+  const withPassword = input.password != null && input.password.length > 0;
+  const withSmtpPass = creds.pass != null;
+  const hasOutgoingHost = input.outgoingHost.trim().length > 0;
+
   await tx(async (c) => {
     const anchor = (await c.query(
-      `SELECT smtp_account_id AS "smtpId" FROM email_imap_accounts WHERE account_id=$1 AND user_id=$2 AND id=$3`,
+      `SELECT i.smtp_account_id AS "smtpId",
+              i.imap_pass AS "imapPass",
+              i.imap_host AS "imapHost",
+              i.imap_port AS "imapPort",
+              i.imap_user AS "imapUser",
+              i.use_ssl AS "imapSsl",
+              i.folder AS "folder",
+              i.spam_folder AS "spamFolder",
+              i.sent_folder AS "sentFolder",
+              i.smtp_use_incoming AS "smtpUseIncoming",
+              i.auth_type AS "authType",
+              e.smtp_host AS "smtpHost",
+              e.smtp_port AS "smtpPort",
+              e.smtp_user AS "smtpUser",
+              e.smtp_pass AS "smtpPass",
+              e.use_ssl AS "smtpUseSsl",
+              e.use_tls AS "smtpUseTls"
+         FROM email_imap_accounts i
+         LEFT JOIN email_external_accounts e ON e.id = i.smtp_account_id
+        WHERE i.account_id=$1 AND i.user_id=$2 AND i.id=$3`,
       [acc, viewer.userId, id]
-    )).rows[0] as { smtpId: number | null } | undefined;
+    )).rows[0] as {
+      smtpId: number | null;
+      imapPass?: string | null;
+      imapHost: string;
+      imapPort: number;
+      imapUser: string;
+      imapSsl?: boolean;
+      folder: string;
+      spamFolder: string | null;
+      sentFolder: string | null;
+      smtpUseIncoming?: boolean;
+      authType?: string | null;
+      smtpHost?: string | null;
+      smtpPort?: number | null;
+      smtpUser?: string | null;
+      smtpPass?: string | null;
+      smtpUseSsl?: boolean | null;
+      smtpUseTls?: boolean | null;
+    } | undefined;
     if (!anchor) throw Object.assign(new Error('Ящик не найден'), { status: 404 });
+
+    // Защита сохранённых паролей и OAuth-токенов (#285, #687): нельзя сменить
+    // сервер, порт, логин или понизить TLS без повторного ввода пароля — иначе
+    // сохранённый секрет уйдёт на подставной сервер или в открытом виде.
+    const hasStoredImapCred = Boolean(anchor.imapPass) || anchor.authType === 'oauth';
+    if (!withPassword && hasStoredImapCred) {
+      const incomingSame = sameTarget(
+        { host: input.incomingHost, port: nextIncomingPort, user: input.email },
+        { host: anchor.imapHost, port: Number(anchor.imapPort), user: anchor.imapUser },
+      );
+      const incomingTlsDowngraded = Boolean(anchor.imapSsl) && !nextIncomingSsl;
+      if (!incomingSame || incomingTlsDowngraded) {
+        throw Object.assign(new Error(RETYPE_PASSWORD), { status: 400 });
+      }
+    }
+
+    const prevSmtpHost = (anchor.smtpHost ?? '').trim();
+    const prevSmtpPort = Number(anchor.smtpPort ?? 0);
+    const prevSmtpUser = (anchor.smtpUser ?? '').trim();
+    const prevSmtpSsl = Boolean(anchor.smtpUseSsl) || Boolean(anchor.smtpUseTls);
+    const prevSmtpUseIncoming = anchor.smtpUseIncoming === true;
+    const outgoingTlsDowngraded = prevSmtpSsl && !nextOutgoingSsl;
+
+    if (hasOutgoingHost && !withSmtpPass) {
+      if (nextSmtpUseIncoming) {
+        const hasOutgoingSecret = Boolean(anchor.imapPass) || Boolean(anchor.smtpPass) || anchor.authType === 'oauth';
+        if (hasOutgoingSecret) {
+          // Переключение smtp_use_incoming false→true без пароля нельзя разрешать:
+          // иначе можно в два шага подменить smtp_host со своим dummy smtpPass,
+          // а затем включить smtpUseIncoming и увести сохранённый imap_pass.
+          const switchingToIncoming = anchor.smtpUseIncoming === false && Boolean(anchor.imapPass);
+          const storedSmtpUser = prevSmtpUseIncoming ? anchor.imapUser : prevSmtpUser;
+          const outgoingSame = prevSmtpHost.length > 0 && sameTarget(
+            { host: input.outgoingHost, port: nextOutgoingPort, user: input.email },
+            { host: prevSmtpHost, port: prevSmtpPort, user: storedSmtpUser },
+          );
+          if (switchingToIncoming || !outgoingSame || outgoingTlsDowngraded) {
+            throw Object.assign(new Error(RETYPE_PASSWORD), { status: 400 });
+          }
+        }
+      } else {
+        const hasStoredSmtpCred = Boolean(anchor.smtpPass) || anchor.authType === 'oauth'
+          || (prevSmtpUseIncoming && Boolean(anchor.imapPass));
+        if (hasStoredSmtpCred) {
+          // Пустой smtpUser при smtpUseIncoming=false означает «не менять логин» (#685).
+          const effectiveNextSmtpUser = creds.user ?? prevSmtpUser;
+          const storedSmtpUser = prevSmtpUseIncoming ? (prevSmtpUser || anchor.imapUser) : prevSmtpUser;
+          const outgoingSame = prevSmtpHost.length > 0 && sameTarget(
+            { host: input.outgoingHost, port: nextOutgoingPort, user: effectiveNextSmtpUser },
+            { host: prevSmtpHost, port: prevSmtpPort, user: storedSmtpUser },
+          );
+          if (!outgoingSame || outgoingTlsDowngraded) {
+            throw Object.assign(new Error(RETYPE_PASSWORD), { status: 400 });
+          }
+        }
+      }
+    }
 
     if (input.isDefault) {
       await c.query(`UPDATE email_external_accounts SET is_default=false WHERE account_id=$1 AND user_id=$2`, [acc, viewer.userId]);
     }
+
+    // При «Использовать данные сервера входящей почты» без ввода нового пароля
+    // копируем сохранённый imap_pass в smtp_pass только если целевой SMTP-сервер
+    // уже был задан, не изменился и TLS не понижен (#687, #285).
+    const canCopyImapPassToSmtp = nextSmtpUseIncoming
+      && hasOutgoingHost
+      && prevSmtpHost.length > 0
+      && prevSmtpUseIncoming
+      && anchor.imapPass != null;
+    const syncedSmtpPass = creds.pass != null
+      ? encryptSecret(creds.pass)
+      : (canCopyImapPassToSmtp ? anchor.imapPass! : null);
 
     // SMTP-запись: обновить существующую или создать, если её нет.
     let smtpId = anchor.smtpId;
@@ -268,9 +389,9 @@ export async function updateMailbox(viewer: MailboxViewer, id: number, input: Ma
       set('from_name', input.name ?? '');
       set('from_email', input.email);
       set('smtp_host', input.outgoingHost);
-      set('smtp_port', input.outgoingPort ?? 465);
-      set('smtp_user', creds.user);
-      if (creds.pass != null) set('smtp_pass', encryptSecret(creds.pass));
+      set('smtp_port', nextOutgoingPort);
+      if (creds.user != null) set('smtp_user', creds.user);
+      if (syncedSmtpPass != null) set('smtp_pass', syncedSmtpPass);
       set('use_ssl', useSsl);
       set('use_tls', useTls);
       set('is_default', !!input.isDefault);
@@ -281,29 +402,18 @@ export async function updateMailbox(viewer: MailboxViewer, id: number, input: Ma
            (account_id, user_id, from_name, from_email, smtp_host, smtp_port, smtp_user, smtp_pass,
             use_ssl, use_tls, is_default, save_to_sent)
          VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,true) RETURNING id`,
-        [acc, viewer.userId, input.name ?? '', input.email, input.outgoingHost, input.outgoingPort ?? 465,
-         creds.user, encryptSecret(creds.pass ?? ''), useSsl, useTls, !!input.isDefault]
+        [acc, viewer.userId, input.name ?? '', input.email, input.outgoingHost, nextOutgoingPort,
+         creds.user ?? '', syncedSmtpPass ?? encryptSecret(''), useSsl, useTls, !!input.isDefault]
       )).rows[0] as { id: number };
       smtpId = smtp.id;
     }
-
-    // IMAP-запись (якорь).
-    const before = (await c.query(
-      `SELECT imap_host AS "imapHost", imap_user AS "imapUser", folder, spam_folder AS "spamFolder",
-              sent_folder AS "sentFolder"
-         FROM email_imap_accounts WHERE account_id=$1 AND user_id=$2 AND id=$3`,
-      [acc, viewer.userId, id]
-    )).rows[0] as {
-      imapHost: string; imapUser: string; folder: string; spamFolder: string | null; sentFolder: string | null;
-    } | undefined;
 
     const iparams: unknown[] = [acc, viewer.userId, id];
     const isets: string[] = [];
     const iset = (col: string, v: unknown): void => { iparams.push(v); isets.push(`${col}=$${iparams.length}`); };
     iset('imap_host', input.incomingHost);
-    iset('imap_port', input.incomingPort ?? 993);
+    iset('imap_port', nextIncomingPort);
     iset('imap_user', input.email);
-    const withPassword = input.password != null && input.password.length > 0;
     if (withPassword) {
       iset('imap_pass', encryptSecret(input.password!));
       /*
@@ -327,10 +437,10 @@ export async function updateMailbox(viewer: MailboxViewer, id: number, input: Ma
      * никогда. Начинаем считать заново, иначе перенастройка выглядит
      * бесполезной — подключение есть, писем нет.
      */
-    const movedElsewhere = before != null && (
-      before.imapHost !== input.incomingHost
-      || before.imapUser !== input.email
-      || before.folder !== (input.folder ?? 'INBOX')
+    const movedElsewhere = (
+      anchor.imapHost !== input.incomingHost
+      || anchor.imapUser !== input.email
+      || anchor.folder !== (input.folder ?? 'INBOX')
     );
     if (movedElsewhere) {
       iset('last_uid', 0);
@@ -339,12 +449,12 @@ export async function updateMailbox(viewer: MailboxViewer, id: number, input: Ma
       iset('fail_streak', 0);
       iset('spam_last_uid', 0);
       iset('spam_uid_validity', null);
-    } else if (input.spamFolder !== undefined && before?.spamFolder !== input.spamFolder) {
+    } else if (input.spamFolder !== undefined && anchor.spamFolder !== input.spamFolder) {
       iset('spam_last_uid', 0);
       iset('spam_uid_validity', null);
     }
     // «Отправленные» — свой курсор: другой сервер или другая папка — с начала.
-    if (movedElsewhere || (input.sentFolder !== undefined && before?.sentFolder !== input.sentFolder)) {
+    if (movedElsewhere || (input.sentFolder !== undefined && anchor.sentFolder !== input.sentFolder)) {
       iset('sent_last_uid', 0);
       iset('sent_uid_validity', null);
       iset('sent_error', null);
@@ -353,12 +463,12 @@ export async function updateMailbox(viewer: MailboxViewer, id: number, input: Ma
     }
     if (input.sentFolder !== undefined) iset('sent_folder', input.sentFolder);
     if (input.appendSent !== undefined) iset('append_sent', input.appendSent);
-    iset('use_ssl', input.incomingSsl !== false);
+    iset('use_ssl', nextIncomingSsl);
     iset('folder', input.folder ?? 'INBOX');
     if (input.spamFolder !== undefined) iset('spam_folder', input.spamFolder);
     iset('enabled', input.enabled !== false);
     iset('delete_on_fetch', input.leaveCopies === false);
-    iset('smtp_use_incoming', input.smtpUseIncoming !== false);
+    iset('smtp_use_incoming', nextSmtpUseIncoming);
     iset('smtp_account_id', smtpId);
     await c.query(`UPDATE email_imap_accounts SET ${isets.join(', ')} WHERE account_id=$1 AND user_id=$2 AND id=$3`, iparams);
   });
@@ -392,9 +502,12 @@ interface SavedMailboxAuth {
   imapPort: number;
   imapUser: string;
   imapSsl: boolean;
+  smtpUseIncoming?: boolean | null;
   smtpHost: string | null;
   smtpPort: number | null;
   smtpUser: string | null;
+  smtpUseSsl?: boolean | null;
+  smtpUseTls?: boolean | null;
 }
 
 /** Куда ушёл бы секрет: сервер, порт и логин. Сравниваем без регистра и пробелов. */
@@ -412,7 +525,9 @@ async function savedMailboxAuth(acc: number, userId: number, id: number): Promis
     `SELECT i.auth_type AS "authType", i.oauth_provider AS "oauthProvider",
             i.imap_pass AS "imapPass", e.smtp_pass AS "smtpPass",
             i.imap_host AS "imapHost", i.imap_port AS "imapPort", i.imap_user AS "imapUser", i.use_ssl AS "imapSsl",
-            e.smtp_host AS "smtpHost", e.smtp_port AS "smtpPort", e.smtp_user AS "smtpUser"
+            i.smtp_use_incoming AS "smtpUseIncoming",
+            e.smtp_host AS "smtpHost", e.smtp_port AS "smtpPort", e.smtp_user AS "smtpUser",
+            e.use_ssl AS "smtpUseSsl", e.use_tls AS "smtpUseTls"
        FROM email_imap_accounts i LEFT JOIN email_external_accounts e ON e.id = i.smtp_account_id
       WHERE i.account_id=$1 AND i.user_id=$2 AND i.id=$3`,
     [acc, userId, id]
@@ -449,25 +564,48 @@ async function testOAuthMailbox(input: MailboxInput, id: number, saved: SavedMai
 
 /**
  * Сохранённые пароли для проверки. Подставляем, только если сервер, порт и логин
- * те же, что сохранены: иначе пароль ящика ушёл бы на хост из запроса (#285).
- * Изменили подключение — пусть введут пароль заново.
+ * те же, что сохранены, а TLS не понижен: иначе пароль ящика ушёл бы на хост из
+ * запроса или в открытом виде (#285, #687). Изменили подключение — пусть введут
+ * пароль заново.
  */
 function savedPasswords(
   input: MailboxInput, saved: SavedMailboxAuth, smtpUser: string, need: { imap: boolean; smtp: boolean },
-): { imap: string; smtp: string } {
-  const out = { imap: '', smtp: '' };
+): { imap: string; smtp: string; smtpUser?: string } {
+  const out: { imap: string; smtp: string; smtpUser?: string } = { imap: '', smtp: '' };
   const hasSmtp = input.outgoingHost.trim().length > 0;
   if (need.imap && saved.imapPass) {
     const asked = { host: input.incomingHost, port: input.incomingPort ?? 993, user: input.email };
-    const kept = { host: saved.imapHost, port: saved.imapPort, user: saved.imapUser };
-    if (!sameTarget(asked, kept)) throw Object.assign(new Error(RETYPE_PASSWORD), { status: 400 });
+    const kept = { host: saved.imapHost, port: Number(saved.imapPort), user: saved.imapUser };
+    const imapTlsDowngraded = Boolean(saved.imapSsl) && input.incomingSsl === false;
+    if (!sameTarget(asked, kept) || imapTlsDowngraded) {
+      throw Object.assign(new Error(RETYPE_PASSWORD), { status: 400 });
+    }
     out.imap = decryptSecret(saved.imapPass);
   }
-  if (need.smtp && hasSmtp && saved.smtpPass) {
-    const asked = { host: input.outgoingHost, port: input.outgoingPort ?? 465, user: smtpUser };
-    const kept = { host: saved.smtpHost ?? '', port: saved.smtpPort ?? 0, user: saved.smtpUser ?? '' };
-    if (!sameTarget(asked, kept)) throw Object.assign(new Error(RETYPE_PASSWORD), { status: 400 });
-    out.smtp = decryptSecret(saved.smtpPass);
+  if (need.smtp && hasSmtp) {
+    const prevSmtpSsl = Boolean(saved.smtpUseSsl) || Boolean(saved.smtpUseTls);
+    const nextSmtpSsl = input.outgoingSsl !== false;
+    const smtpTlsDowngraded = prevSmtpSsl && !nextSmtpSsl;
+    const savedSmtpHost = (saved.smtpHost ?? '').trim();
+    const useSavedIncomingForSmtp = input.smtpUseIncoming !== false
+      && Boolean(saved.imapPass)
+      && (saved.smtpUseIncoming === true || (saved.smtpUseIncoming !== false && !saved.smtpPass));
+    if (useSavedIncomingForSmtp) {
+      const asked = { host: input.outgoingHost, port: input.outgoingPort ?? 465, user: smtpUser || saved.imapUser };
+      const kept = { host: savedSmtpHost, port: Number(saved.smtpPort ?? 0), user: saved.imapUser };
+      if (!savedSmtpHost || !sameTarget(asked, kept) || smtpTlsDowngraded) {
+        throw Object.assign(new Error(RETYPE_PASSWORD), { status: 400 });
+      }
+      out.smtp = decryptSecret(saved.imapPass!);
+      out.smtpUser = saved.imapUser;
+    } else if (saved.smtpPass) {
+      const asked = { host: input.outgoingHost, port: input.outgoingPort ?? 465, user: smtpUser };
+      const kept = { host: savedSmtpHost, port: Number(saved.smtpPort ?? 0), user: saved.smtpUser ?? '' };
+      if (!savedSmtpHost || !sameTarget(asked, kept) || smtpTlsDowngraded) {
+        throw Object.assign(new Error(RETYPE_PASSWORD), { status: 400 });
+      }
+      out.smtp = decryptSecret(saved.smtpPass);
+    }
   }
   return out;
 }
@@ -482,11 +620,14 @@ export async function testMailbox(viewer: MailboxViewer, input: MailboxInput, id
   const saved = id != null ? await savedMailboxAuth(acc, viewer.userId, id) : undefined;
   if (saved?.authType === 'oauth' && id != null) return testOAuthMailbox(input, id, saved);
   // Проверка из строки списка отдельный логин SMTP не присылает — берём сохранённый.
-  const smtpUser = creds.user || (saved?.smtpUser ?? '');
+  let smtpUser = creds.user || (saved?.smtpUseIncoming === true ? saved.imapUser : (saved?.smtpUser ?? ''));
   if (saved && (!imapPass || !smtpPass)) {
     const kept = savedPasswords(input, saved, smtpUser, { imap: !imapPass, smtp: !smtpPass });
     if (!imapPass) imapPass = kept.imap;
-    if (!smtpPass) smtpPass = kept.smtp;
+    if (!smtpPass) {
+      smtpPass = kept.smtp;
+      if (kept.smtpUser) smtpUser = kept.smtpUser;
+    }
   }
   // IMAP
   try {

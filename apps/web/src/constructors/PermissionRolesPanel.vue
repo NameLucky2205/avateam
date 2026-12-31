@@ -20,19 +20,31 @@ const busy = ref(false);
 const error = ref('');
 const actions = [{ key: 'canView', name: t('Просмотр') }, { key: 'canCreate', name: t('Создание') }, { key: 'canEdit', name: t('Правка') }, { key: 'canDelete', name: t('Удаление') }] as const;
 
+function normalizeRule(objectTypeId: number, rule?: Partial<NamedPermissionRule>): NamedPermissionRule {
+  return {
+    objectTypeId,
+    canView: rule?.canView ?? false,
+    canCreate: rule?.canCreate ?? false,
+    canEdit: rule?.canEdit ?? false,
+    canDelete: rule?.canDelete ?? false,
+    rowScope: rule?.rowScope ?? 'own',
+  };
+}
 function choose(): void {
   const selected = roles.value.find((role) => role.id === selectedId.value);
-  draft.value = selected ? { ...selected, rules: types.value.map((type): NamedPermissionRule => ({
-    objectTypeId: type.id, canView: false, canCreate: false, canEdit: false, canDelete: false, rowScope: 'own',
-    ...selected.rules.find((rule) => rule.objectTypeId === type.id),
-  })) } : null;
+  draft.value = selected ? { ...selected, rules: types.value.map((type): NamedPermissionRule => normalizeRule(
+    type.id,
+    selected.rules.find((rule) => rule.objectTypeId === type.id),
+  )) } : null;
 }
 watch(selectedId, choose);
 const dirty = computed(() => {
   const selected = roles.value.find((role) => role.id === selectedId.value);
   if (!selected || !draft.value) return false;
-  return JSON.stringify({ ...selected, rules: draft.value.rules.map((rule) => selected.rules.find((item) => item.objectTypeId === rule.objectTypeId)
-    ?? { objectTypeId: rule.objectTypeId, canView: false, canCreate: false, canEdit: false, canDelete: false, rowScope: 'own' }) }) !== JSON.stringify(draft.value);
+  return JSON.stringify({ ...selected, rules: draft.value.rules.map((rule) => normalizeRule(
+    rule.objectTypeId,
+    selected.rules.find((item) => item.objectTypeId === rule.objectTypeId),
+  )) }) !== JSON.stringify(draft.value);
 });
 async function load(): Promise<void> {
   busy.value = true; error.value = '';

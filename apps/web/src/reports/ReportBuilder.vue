@@ -115,6 +115,17 @@ function cloneConfig(c: ReportConfig): ReportConfig {
   return next;
 }
 
+/** Конфиг для запросов run/drill/export/save: отбрасываем черновые формулы с пустым выражением. */
+function apiConfig(c: ReportConfig): ReportConfig {
+  const cloned = cloneConfig(c);
+  if (cloned.formulas) {
+    const ready = cloned.formulas.filter((f) => f.name.trim() !== '' && f.expr.trim() !== '');
+    if (ready.length > 0) cloned.formulas = ready;
+    else delete cloned.formulas;
+  }
+  return cloned;
+}
+
 // ---- состояние предпросмотра ----
 const result = ref<ReportResult | null>(null);
 const previousResult = ref<ReportResult | null>(null);
@@ -280,18 +291,100 @@ onMounted(async () => {
 });
 
 // ===== загрузка полей при смене типа объекта =====
+const fieldsLoading = ref(false);
+let fieldsGeneration = 0;
+
+/**
+ * При смене типа объекта очищаем ссылки на пользовательские поля прежнего типа
+ * (dimension.fieldKey, dimension2.fieldKey, metric.fieldKey, data.* в фильтре)
+ * и отвязываем сохранённую метрику другого типа (#725, #611).
+ */
+function reconcileConfigForObjectType(
+  objectTypeKey: string | null,
+  validFields: readonly FieldRow[],
+): void {
+  const cur = config.value;
+  const validKeys = new Set(validFields.map((f) => f.key));
+  let changed = false;
+  let next: ReportConfig = { ...cur };
+
+  if (next.metricId != null) {
+    const linked = savedMetrics.value.find((m) => m.id === next.metricId);
+    if (!linked || (linked.objectTypeKey != null && linked.objectTypeKey !== objectTypeKey)) {
+      const { metricId: _drop, ...withoutMetricId } = next;
+      next = { ...withoutMetricId, metric: { kind: 'count' } };
+      changed = true;
+    }
+  }
+
+  if (next.dimension.kind === 'field' && next.dimension.fieldKey && !validKeys.has(next.dimension.fieldKey)) {
+    next = { ...next, dimension: { ...next.dimension, fieldKey: null } };
+    changed = true;
+  }
+
+  if (next.dimension2?.kind === 'field' && next.dimension2.fieldKey && !validKeys.has(next.dimension2.fieldKey)) {
+    next = { ...next, dimension2: { ...next.dimension2, fieldKey: null } };
+    changed = true;
+  }
+
+  if (next.metricId == null && next.metric.kind !== 'count' && next.metric.fieldKey && !validKeys.has(next.metric.fieldKey)) {
+    next = { ...next, metric: { ...next.metric, fieldKey: null } };
+    changed = true;
+  }
+
+  if (next.filter?.items.length) {
+    const kept = next.filter.items.filter((it) => {
+      if (!it.field.startsWith('data.')) return true;
+      return validKeys.has(it.field.slice(5));
+    });
+    if (kept.length !== next.filter.items.length) {
+      if (kept.length > 0) {
+        next = { ...next, filter: { ...next.filter, items: kept } };
+      } else {
+        const { filter: _dropFilter, ...withoutFilter } = next;
+        next = withoutFilter;
+      }
+      changed = true;
+    }
+  }
+
+  if (changed) config.value = next;
+}
+
 watch(
   () => config.value.objectTypeKey,
-  async (key) => {
+  async (key, prevKey) => {
+    const switched = prevKey !== undefined && key !== prevKey;
+    const gen = ++fieldsGeneration;
     if (!key) {
       fields.value = [];
+      fieldsLoading.value = false;
+      if (switched) reconcileConfigForObjectType(null, []);
       return;
     }
+    if (switched && config.value.metricId != null) {
+      const linked = savedMetrics.value.find((m) => m.id === config.value.metricId);
+      if (!linked || (linked.objectTypeKey != null && linked.objectTypeKey !== key)) {
+        const { metricId: _drop, ...rest } = config.value;
+        config.value = { ...rest, metric: { kind: 'count' } };
+      }
+    }
+    fieldsLoading.value = true;
     try {
       const ot = await api.objectType(key);
-      fields.value = ot.fields ?? [];
+      if (gen !== fieldsGeneration) return;
+      const nextFields = ot.fields ?? [];
+      fields.value = nextFields;
+      if (switched) reconcileConfigForObjectType(key, nextFields);
     } catch {
+      if (gen !== fieldsGeneration) return;
       fields.value = [];
+      if (switched) reconcileConfigForObjectType(key, []);
+    } finally {
+      if (gen === fieldsGeneration) {
+        fieldsLoading.value = false;
+        schedulePreview();
+      }
     }
   },
   { immediate: true },
@@ -441,7 +534,9 @@ const formulas = computed<ReportFormulaColumn[]>(() => config.value.formulas ?? 
 
 /** Результаты — пересчитываются при любом изменении отчёта или формул. */
 const formulaResults = computed<FormulaColumnResult[]>(
-  () => evalFormulaColumns(config.value.formulas, result.value?.pivot),
+  () => evalFormulaColumns(config.value.formulas, result.value?.pivot, {
+    timeZone: organizationTimeZone.value ?? undefined,
+  }),
 );
 
 /** Подсказка по доступным именам: без построенного отчёта колонок ещё нет. */
@@ -484,17 +579,22 @@ function patchFormula(index: number, patch: Partial<ReportFormulaColumn>): void 
 const dimensionFieldKey = computed<string | undefined>({
   get: () => config.value.dimension.fieldKey ?? undefined,
   set: (v) => {
-    config.value = { ...config.value, dimension: { ...config.value.dimension, fieldKey: v ?? null } };
+    const next: ReportConfig = {
+      ...config.value,
+      dimension: { ...config.value.dimension, fieldKey: v ?? null },
+    };
+    config.value = normalizeTypeScope(dropConflictingColumns(next), false);
   },
 });
 
 const dateGranularity = computed<string>({
   get: () => config.value.dimension.dateGranularity ?? 'month',
   set: (v) => {
-    config.value = {
+    const next: ReportConfig = {
       ...config.value,
       dimension: { ...config.value.dimension, dateGranularity: v as ReportDateGranularity },
     };
+    config.value = normalizeTypeScope(dropConflictingColumns(next), false);
   },
 });
 
@@ -530,7 +630,7 @@ const exporting = ref(false);
 async function exportCsv(): Promise<void> {
   exporting.value = true;
   try {
-    const csv = await api.reportCsv(cloneConfig(config.value), {
+    const csv = await api.reportCsv(apiConfig(config.value), {
       rowsTitle: rowsTitle.value,
       ...(isPivot.value ? { columnsTitle: columnsTitle.value } : {}),
     });
@@ -622,6 +722,9 @@ const applicableMetrics = computed<ReportMetricDef[]>(() => {
 const linkedMetric = computed<ReportMetricDef | null>(
   () => savedMetrics.value.find((m) => m.id === config.value.metricId) ?? null,
 );
+const effectiveMetricKind = computed<ReportMetricKind>(
+  () => linkedMetric.value?.metric.kind ?? config.value.metric.kind,
+);
 
 /**
  * Поле для агрегата нужно, только когда метрику задают руками: у сохранённой
@@ -672,6 +775,17 @@ function schedulePreview(): void {
 }
 
 async function runPreview(): Promise<void> {
+  if (fieldsLoading.value) return;
+  if (config.value.dimension.kind === 'field' && !config.value.dimension.fieldKey) {
+    error.value = tr('Выберите поле для измерения (группировки).');
+    result.value = null;
+    return;
+  }
+  if (config.value.dimension2?.kind === 'field' && !config.value.dimension2.fieldKey) {
+    error.value = tr('Выберите поле для колонок сводной таблицы.');
+    result.value = null;
+    return;
+  }
   // валидация на границе: для sum/avg/min/max обязательно числовое поле
   if (needsMetricField.value && !config.value.metric.fieldKey) {
     error.value = tr('Выберите числовое поле для агрегатной метрики (Сумма / Среднее / Минимум / Максимум).');
@@ -686,12 +800,13 @@ async function runPreview(): Promise<void> {
   try {
     if (config.value.period?.preset !== 'all' && config.value.period && !organizationTimeZone.value) throw new Error(tr('Не удалось загрузить часовой пояс организации — откройте отчёт повторно'));
     const windows = reportWindows(config.value.period, organizationTimeZone.value ?? 'UTC');
-    const current = await api.runReport(cloneConfig(config.value), windows.current);
+    const payload = apiConfig(config.value);
+    const current = await api.runReport(payload, windows.current);
     if (generation !== previewGeneration) return;
     result.value = current;
     if (windows.previous) {
       try {
-        const previous = await api.runReport(cloneConfig(config.value), windows.previous);
+        const previous = await api.runReport(payload, windows.previous);
         if (generation === previewGeneration) previousResult.value = previous;
       } catch (error) {
         if (generation === previewGeneration) previousError.value = error instanceof Error ? error.message : tr('Предыдущий период недоступен');
@@ -890,7 +1005,7 @@ function printReport(): void {
     ? getComputedStyle(document.documentElement).getPropertyValue('--ds-color-blue-light-9').trim()
     : getComputedStyle(document.documentElement).getPropertyValue('--primary').trim();
   const primary = rawPrimary.replace(/[^#a-zA-Z0-9(),.%\s-]/g, '') || '#0077cd';
-  const showShare = config.value.metric.kind === 'count' || config.value.metric.kind === 'sum';
+  const showShare = effectiveMetricKind.value === 'count' || effectiveMetricKind.value === 'sum';
   const chartHtml = buildPrintChartHtml(res, config.value.chartType, showShare);
   const hasPivot = Boolean(res.pivot && res.pivot.columns.length > 0);
   const tableHtml = hasPivot && res.pivot
@@ -1052,7 +1167,7 @@ async function saveExistingDirectly(): Promise<void> {
   saving.value = true;
   error.value = '';
   try {
-    const updated = await updateSavedReport(id, name, cloneConfig(config.value));
+    const updated = await updateSavedReport(id, name, apiConfig(config.value));
     editingReportName.value = updated.name ?? name;
     markClean();
     toast.success(tr('Отчёт обновлён'));
@@ -1088,11 +1203,11 @@ async function confirmSave(): Promise<void> {
   saveError.value = '';
   try {
     if (saveMode.value === 'update' && editingReportId.value != null) {
-      const updated = await updateSavedReport(editingReportId.value, name, cloneConfig(config.value));
+      const updated = await updateSavedReport(editingReportId.value, name, apiConfig(config.value));
       editingReportName.value = updated.name ?? name;
       toast.success(tr('Отчёт обновлён'));
     } else {
-      await api.saveReport(name, cloneConfig(config.value));
+      await api.saveReport(name, apiConfig(config.value));
       toast.success(saveMode.value === 'copy' ? tr('Копия отчёта сохранена') : tr('Отчёт сохранён'));
     }
     markClean();
@@ -1618,6 +1733,8 @@ const flatTruncation = computed<string>(() => {
             :rows="result.rows"
             :type="config.chartType"
             :metric-label="result.metricLabel"
+            :total="result.total"
+            :agg="effectiveMetricKind"
             :rows-title="rowsTitle"
             drillable
             @drill="onDrill"
@@ -1657,7 +1774,7 @@ const flatTruncation = computed<string>(() => {
     <!-- ===== Записи под ячейкой сводной ===== -->
     <ReportDrillDialog
       v-model:open="drillOpen"
-      :config="config"
+      :config="apiConfig(config)"
       :request="drillRequest"
       @open-record="(id) => emit('open-record', id)"
     />

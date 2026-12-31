@@ -1,13 +1,14 @@
 <script setup lang="ts">
 // Журнал решений проекта (ADR) (GitLab #433): фильтрация по статусам, создание/замена/отмена,
 // привязка задач/релиза/вики и импорт из существующей страницы вики без потери содержимого.
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { api, type WikiPageMeta } from '../api';
 import type { DevDecisionItem, DevDecisionsCounts, DevDecisionStatus } from '../api/dev-decisions';
 import type { ReleaseListItem } from '../api/dev-product-releases';
 import {
   ArrowRightLeft, BookOpen, FileText, Link2, Loader2, Pencil, Plus, Upload, X,
 } from '@/components/icons';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -294,34 +295,63 @@ const linkSearching = ref(false);
 const linkHits = ref<Array<{ id: number; title: string }>>([]);
 const linkingId = ref<number | null>(null);
 
+let linkTimer: ReturnType<typeof setTimeout> | null = null;
+let linkSearchSeq = 0;
+
+function cancelLinkSearch(): void {
+  linkSearchSeq += 1;
+  if (linkTimer != null) {
+    clearTimeout(linkTimer);
+    linkTimer = null;
+  }
+  linkSearching.value = false;
+}
+
 function openLinkTasks(d: DevDecisionItem): void {
+  cancelLinkSearch();
   linkDecision.value = d;
   linkQuery.value = '';
   linkHits.value = [];
   linkOpen.value = true;
 }
 
-let linkTimer: ReturnType<typeof setTimeout> | null = null;
+watch(linkOpen, (open) => {
+  if (!open) {
+    cancelLinkSearch();
+    linkHits.value = [];
+  }
+});
+
+onBeforeUnmount(() => {
+  cancelLinkSearch();
+});
+
 function onLinkInput(): void {
-  if (linkTimer != null) clearTimeout(linkTimer);
+  cancelLinkSearch();
   const q = linkQuery.value.trim();
   if (q.length < 2 || !api.search) {
     linkHits.value = [];
     return;
   }
+  const seq = linkSearchSeq;
+  const decisionId = linkDecision.value?.id ?? null;
   linkTimer = setTimeout(async () => {
+    linkTimer = null;
+    if (seq !== linkSearchSeq || !linkOpen.value) return;
     linkSearching.value = true;
     try {
-      const linked = new Set(linkDecision.value?.records.map((r) => r.id) ?? []);
       const hits = await api.search(q);
+      if (seq !== linkSearchSeq || !linkOpen.value || linkDecision.value?.id !== decisionId) return;
+      const linked = new Set(linkDecision.value?.records.map((r) => r.id) ?? []);
       linkHits.value = hits
         .filter((h) => h.objectTypeKey === 'task' && !linked.has(h.id))
         .slice(0, 12)
         .map((h) => ({ id: h.id, title: h.title }));
     } catch {
+      if (seq !== linkSearchSeq) return;
       linkHits.value = [];
     } finally {
-      linkSearching.value = false;
+      if (seq === linkSearchSeq) linkSearching.value = false;
     }
   }, 200);
 }
@@ -419,10 +449,12 @@ async function submitImportWiki(): Promise<void> {
       </Button>
     </div>
 
-    <p v-if="error" role="alert" class="flex items-center gap-3 px-4 py-3 text-sm text-destructive">
-      <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
-    </p>
+    <Banner v-if="error" tone="danger" class="m-4">
+      {{ error }}
+      <template #actions>
+        <Button type="button" size="sm" variant="destructive-soft" @click="load">{{ t('Повторить') }}</Button>
+      </template>
+    </Banner>
     <div v-else-if="loading && !items.length" class="flex items-center gap-2 px-4 py-5 text-xs text-muted-foreground">
       <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> {{ t('Загружаем журнал решений…') }} </div>
     <p v-else-if="!items.length" class="px-4 py-5 text-sm text-muted-foreground" data-test="decisions-empty">
@@ -536,7 +568,7 @@ async function submitImportWiki(): Promise<void> {
               type="button"
               variant="ghost"
               size="icon-xs"
-              class="size-6 shrink-0 rounded-full text-muted-foreground hover:bg-destructive/10 hover:text-destructive motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
+              class="size-6 shrink-0 rounded-full text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
               :aria-label="t('Отвязать задачу {v0}', { v0: rec.key })"
               :title="t('Отвязать задачу')"
               @click="detachTask(d, rec.id)"
@@ -555,10 +587,10 @@ async function submitImportWiki(): Promise<void> {
           <DialogTitle>{{ editingId == null ? t('Новое решение проекта (ADR)') : t('Редактировать решение') }}</DialogTitle>
         </DialogHeader>
         <form class="grid gap-3 text-sm" @submit.prevent="submitForm">
-          <p v-if="formError" role="alert" class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger-fg">
-            {{ formError }}
-          </p>
-          <label class="grid gap-1 text-xs text-muted-foreground"> {{ t('Заголовок решения') }} <Input
+          <Banner v-if="formError" tone="danger">{{ formError }}</Banner>
+          <label class="grid gap-1 text-xs text-muted-foreground">
+            {{ t('Заголовок решения') }}
+            <Input
               v-model="form.title"
               maxlength="300"
               :placeholder="t('Например: Храним сессии в PostgreSQL вместо Redis')"
@@ -591,6 +623,7 @@ async function submitImportWiki(): Promise<void> {
                 v-model="form.releaseId"
                 :options="releaseOptions"
                 :aria-label="t('Связанный релиз')"
+                class="h-9"
                 data-test="decision-release-select"
               />
             </div>
@@ -600,6 +633,7 @@ async function submitImportWiki(): Promise<void> {
                 v-model="form.wikiPageId"
                 :options="wikiOptions"
                 :aria-label="t('Связанная страница вики')"
+                class="h-9"
                 data-test="decision-wiki-select"
               />
             </div>
@@ -621,15 +655,14 @@ async function submitImportWiki(): Promise<void> {
           <DialogTitle>{{ t('Изменить статус ADR-') }}{{ supersedeTarget?.number }}</DialogTitle>
         </DialogHeader>
         <div class="grid gap-3 text-sm">
-          <p v-if="supersedeError" role="alert" class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger-fg">
-            {{ supersedeError }}
-          </p>
+          <Banner v-if="supersedeError" tone="danger">{{ supersedeError }}</Banner>
           <div class="grid gap-1 text-xs text-muted-foreground">
             <span>{{ t('Действие') }}</span>
             <DevSelect
               v-model="supersedeMode"
               :options="SUPERSEDE_MODE_OPTIONS"
               :aria-label="t('Способ замены или отмены решения')"
+              class="h-9"
               data-test="decision-supersede-mode"
             />
           </div>
@@ -661,6 +694,7 @@ async function submitImportWiki(): Promise<void> {
               v-model="supersedeById"
               :options="supersedeExistingOptions"
               :aria-label="t('Выбор заменяющего решения')"
+              class="h-9"
               data-test="decision-supersede-existing"
             />
           </div>
@@ -719,16 +753,17 @@ async function submitImportWiki(): Promise<void> {
           <DialogTitle>{{ t('Импорт решений из вики') }}</DialogTitle>
         </DialogHeader>
         <div class="grid gap-3 text-sm">
-          <p class="text-xs text-muted-foreground"> {{ t('Заголовки и абзацы выбранной страницы будут разобраны в отдельные записи ADR без потери текста и со ссылкой на исходную страницу.') }} </p>
-          <p v-if="importError" role="alert" class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger-fg">
-            {{ importError }}
+          <p class="text-xs text-muted-foreground">
+            {{ t('Заголовки и абзацы выбранной страницы будут разобраны в отдельные записи ADR без потери текста и со ссылкой на исходную страницу.') }}
           </p>
+          <Banner v-if="importError" tone="danger">{{ importError }}</Banner>
           <div class="grid gap-1 text-xs text-muted-foreground">
             <span>{{ t('Страница вики') }}</span>
             <DevSelect
               v-model="importWikiPageId"
               :options="wikiOptions"
               :aria-label="t('Страница вики для импорта')"
+              class="h-9"
               data-test="decision-import-wiki-select"
             />
           </div>

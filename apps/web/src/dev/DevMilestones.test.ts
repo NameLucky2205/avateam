@@ -93,4 +93,28 @@ describe('экран вех', () => {
     await flush();
     expect(createRecord).not.toHaveBeenCalled();
   });
+
+  it('#757: скрытая фильтром родительская веха не превращает её подзадачу на доске в самостоятельную веху', async () => {
+    app.unmount();
+    const subtask = {
+      id: 102, parentId: 101, columnId: 13, rank: 2, title: 'Бета', statusActive: true,
+      statusName: 'Новая', dueAt: null, subtasks: 0, subtasksDone: 0,
+    } as unknown as BoardCard;
+    app = createApp({
+      render: () => h(DevMilestones, {
+        board,
+        cards: [subtask],
+        allCards: [milestone, subtask],
+        state: 'ready',
+        onOpenRecord: (id: number) => opened.push(id),
+        onChanged: () => { changed += 1; },
+      }),
+    });
+    app.mount(host);
+    await flush();
+
+    expect(host.textContent).not.toContain('Бета');
+    expect(host.textContent).not.toContain('Вехи:');
+    expect(host.textContent).toContain('Под этот отбор ничего не подходит.');
+  });
 });

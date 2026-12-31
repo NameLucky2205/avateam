@@ -101,7 +101,7 @@ async function download(format: 'xlsx' | 'csv'): Promise<void> {
         :size="compact ? 'icon-xs' : 'xs'"
         data-test="dev-export-trigger"
         class="shrink-0 gap-1 rounded-md text-xs font-normal text-muted-foreground hover:bg-transparent hover:text-muted-foreground active:bg-transparent enabled:hover:bg-muted enabled:hover:text-foreground enabled:active:bg-surface-selected disabled:pointer-events-auto disabled:cursor-default disabled:opacity-50 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-        :class="compact ? 'size-6 justify-center p-0' : 'h-auto px-2 py-1'"
+        :class="compact ? 'size-6 justify-center p-0' : 'h-8 px-2.5'"
         :disabled="unavailable"
         :title="filterError || resolvedLabel"
       >

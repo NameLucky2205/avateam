@@ -2,15 +2,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, shallowRef, type App } from 'vue';
 import type { MailMessageDetail } from '../api';
-const { convert, authUser } = vi.hoisted(() => ({
+const { convert, authUser, toastError } = vi.hoisted(() => ({
   convert: vi.fn(),
   authUser: { value: { id: 1 } as { id: number; sections?: string[] | null } },
+  toastError: vi.fn(),
 }));
 vi.mock('../api', () => ({ api: { mail: { convert }, users: vi.fn().mockResolvedValue([]) } }));
 vi.mock('../auth', () => ({ currentUser: authUser }));
 vi.mock('./use-mail', () => ({ useMail: () => ({ mailAccounts: { value: [] } }) }));
 vi.mock('./use-mail-settings', () => ({ useMailSettings: () => ({ settings: { value: { email: 'me@own.test' } } }) }));
-vi.mock('@/components/ui/sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('@/components/ui/sonner', () => ({ toast: { success: vi.fn(), error: toastError } }));
 vi.mock('@/components/ui/dialog', async () => {
   const { defineComponent, h } = await import('vue');
   const slot = defineComponent({ setup: (_, { slots }) => () => h('div', slots.default?.()) });
@@ -134,5 +135,49 @@ describe('создание сделки из письма', () => {
     // Без доступа к dev целевой тип откатывается с dev_task на обычную задачу.
     expect(host.textContent).not.toContain('Создать задачу разработки из письма');
     expect(host.textContent).toContain('Создать задачу из письма');
+  });
+
+  it.each([
+    { label: 'Задача', target: 'task', submitText: 'Создать задачу' },
+    { label: 'Лид', target: 'lead', submitText: 'Создать лид' },
+    { label: 'Обращение', target: 'ticket', submitText: 'Создать обращение' },
+  ])('скрытое поле «Сумма» после переключения со сделки на «$label» не блокирует создание (#674)', async ({ label, target, submitText }) => {
+    convert.mockResolvedValue({ recordId: 55, objectTypeKey: target, title: 'Запрос', contactId: 2, companyId: null, attachmentsCopied: 0 });
+    const message = { id: 11, direction: 'in', from: { name: 'Клиент', email: 'client@gmail.com' },
+      to: [], cc: [], subject: 'Запрос', attachments: [] } as unknown as MailMessageDetail;
+    host = document.createElement('div'); document.body.append(host);
+    app = createApp(ConvertMailDialog, { open: true, target: 'deal', message }); app.mount(host);
+    await flush();
+
+    // Вводим некорректную сумму в сделке и убеждаемся, что для сделки валидация срабатывает.
+    const amount = host.querySelector<HTMLInputElement>('#cm-amount')!;
+    amount.value = '100 руб.'; amount.dispatchEvent(new Event('input', { bubbles: true }));
+    const nextAction = host.querySelector<HTMLInputElement>('#cm-next-action')!;
+    nextAction.value = 'Позвонить'; nextAction.dispatchEvent(new Event('input', { bubbles: true }));
+    await flush();
+
+    const dealSubmit = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes('Создать сделку'))!;
+    dealSubmit.click();
+    await flush();
+    expect(toastError).toHaveBeenCalled();
+    expect(convert).not.toHaveBeenCalled();
+    toastError.mockClear();
+
+    // Переключаем тип записи на задачу / лид / обращение — поле «Сумма» скрывается и не должно мешать.
+    const targetTrigger = host.querySelector<HTMLButtonElement>('[data-test="convert-target-select"]')!;
+    targetTrigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await flush();
+    const opt = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')]
+      .find((o) => o.textContent?.trim() === label)!;
+    opt.dispatchEvent(new PointerEvent('pointermove', { bubbles: true }));
+    opt.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+    await flush();
+
+    expect(host.querySelector('#cm-amount')).toBeNull();
+    const submit = [...host.querySelectorAll<HTMLButtonElement>('button')].find((b) => b.textContent?.includes(submitText))!;
+    expect(submit.disabled).toBe(false);
+    await send(submit);
+    expect(toastError).not.toHaveBeenCalled();
+    expect(convert).toHaveBeenCalledWith(11, expect.objectContaining({ target, amount: null }));
   });
 });

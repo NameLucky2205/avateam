@@ -17,12 +17,15 @@ import type {
   DevIncidentsListResult,
 } from '../api/dev-incidents';
 import { AlertTriangle, ExternalLink, Loader2, Plus, Trash2, Wrench } from '@/components/icons';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/sonner';
 import { confirmAction } from '@/lib/action-help';
+import DevSelect from './DevSelect.vue';
 import ReportBlock from './ReportBlock.vue';
 import DevTag from './DevTag.vue';
 import { t, intlLocale } from '@/i18n';
@@ -90,6 +93,25 @@ const deploymentOptions = computed<DevIncidentDeployment[]>(() => {
   if (!current || deployments.value.some((d) => d.id === current.id)) return deployments.value;
   return [current, ...deployments.value];
 });
+
+const projectSelectOptions = computed<Array<{ value: string; label: string }>>(() => [
+  { value: '', label: t('Выберите проект…') },
+  ...availableProjects.value.map((p) => ({ value: String(p.id), label: p.name })),
+]);
+
+const severitySelectOptions: ReadonlyArray<{ value: DevIncidentSeverity; label: string }> =
+  DEV_INCIDENT_SEVERITIES.map((s) => ({ value: s, label: s }));
+
+const statusSelectOptions: ReadonlyArray<{ value: DevIncidentStatus; label: string }> =
+  DEV_INCIDENT_STATUSES.map((st) => ({ value: st, label: devIncidentStatusLabel(st) }));
+
+const deploymentSelectOptions = computed<Array<{ value: string; label: string }>>(() => [
+  { value: '', label: t('Не выбрана') },
+  ...deploymentOptions.value.map((d) => ({
+    value: String(d.id),
+    label: `${d.repoName} · ${d.environment} · ${d.sha.slice(0, 7)} (${formatDateTime(d.deployedAt)})`,
+  })),
+]);
 
 function toLocalDateTimeInput(iso: string | null): string {
   if (!iso) return '';
@@ -326,6 +348,15 @@ async function removeIncident(item: DevIncidentItem): Promise<void> {
 
 watch([() => props.projectId, statusFilter], () => { void load(); });
 onMounted(() => { void load(); });
+
+const statusFilterOptions = computed<ReadonlyArray<SegmentedOption<DevIncidentStatus | ''>>>(() => [
+  { value: '', label: t('Все'), testId: 'incident-filter-all' },
+  ...DEV_INCIDENT_STATUSES.map((st) => ({
+    value: st,
+    label: devIncidentStatusLabel(st),
+    testId: `incident-filter-${st}`,
+  })),
+]);
 </script>
 
 <template>
@@ -333,39 +364,21 @@ onMounted(() => { void load(); });
     <div class="space-y-4 px-4 pb-4 pt-3">
       <!-- Сводка и действия -->
       <div class="flex flex-wrap items-center justify-between gap-2">
-        <div class="flex flex-wrap items-center gap-1.5" role="group" :aria-label="t('Фильтр по статусу сбоя')">
-          <Button
-            type="button"
-            variant="outline"
-            size="xs"
-            :selected="statusFilter === ''"
-            :aria-pressed="statusFilter === ''"
-            data-test="incident-filter-all"
-            class="h-auto min-h-7 rounded-full px-2.5 text-xs shadow-none motion-safe:active:translate-y-0"
-            :class="statusFilter === '' ? 'font-medium' : 'font-normal text-muted-foreground hover:text-foreground'"
-            @click="statusFilter = ''"
-          >{{ t('Все') }}</Button>
-          <Button
-            v-for="st in DEV_INCIDENT_STATUSES"
-            :key="st"
-            type="button"
-            variant="outline"
-            size="xs"
-            :selected="statusFilter === st"
-            :aria-pressed="statusFilter === st"
-            :data-test="`incident-filter-${st}`"
-            class="h-auto min-h-7 rounded-full px-2.5 text-xs shadow-none motion-safe:active:translate-y-0"
-            :class="statusFilter === st ? 'font-medium' : 'font-normal text-muted-foreground hover:text-foreground'"
-            @click="statusFilter = st"
-          >{{ devIncidentStatusLabel(st) }}</Button>
-        </div>
+        <SegmentedControl
+          v-model="statusFilter"
+          :options="statusFilterOptions"
+          mode="radio"
+          size="sm"
+          :aria-label="t('Фильтр по статусу сбоя')"
+          class="overflow-x-auto"
+        />
 
         <Button
           v-if="data?.canManage"
           type="button"
           size="sm"
           variant="outline"
-          class="h-8 gap-1.5 text-xs [&_svg:not(.v5b-glass-icon)]:size-3.5"
+          class="gap-1.5 [&_svg:not(.v5b-glass-icon)]:size-3.5"
           data-test="incident-create-btn"
           @click="openCreate"
         >
@@ -379,23 +392,23 @@ onMounted(() => { void load(); });
         data-test="incidents-summary"
       >
         <div class="rounded-lg border border-border/70 bg-muted/30 px-3 py-2">
-          <p class="text-[11px] text-muted-foreground">{{ t('Всего сбоев') }}</p>
+          <p class="text-xs text-muted-foreground">{{ t('Всего сбоев') }}</p>
           <p class="mt-0.5 text-lg font-semibold tabular-nums">{{ data.summary.total }}</p>
         </div>
         <div class="rounded-lg border border-border/70 bg-muted/30 px-3 py-2">
-          <p class="text-[11px] text-muted-foreground">{{ t('Открыты / локализованы') }}</p>
+          <p class="text-xs text-muted-foreground">{{ t('Открыты / локализованы') }}</p>
           <p class="mt-0.5 text-lg font-semibold tabular-nums" :class="data.summary.open > 0 ? 'text-destructive' : ''">
             {{ data.summary.open + data.summary.mitigated }}
           </p>
         </div>
         <div class="rounded-lg border border-border/70 bg-muted/30 px-3 py-2">
-          <p class="text-[11px] text-muted-foreground">{{ t('Среднее время починки') }}</p>
+          <p class="text-xs text-muted-foreground">{{ t('Среднее время починки') }}</p>
           <p class="mt-0.5 text-lg font-semibold tabular-nums" data-test="incidents-avg-mttr">
             {{ formatMttrMinutes(data.summary.avgMttrMinutes) }}
           </p>
         </div>
         <div class="rounded-lg border border-border/70 bg-muted/30 px-3 py-2">
-          <p class="text-[11px] text-muted-foreground">{{ t('Медиана починки') }}</p>
+          <p class="text-xs text-muted-foreground">{{ t('Медиана починки') }}</p>
           <p class="mt-0.5 text-lg font-semibold tabular-nums" data-test="incidents-median-mttr">
             {{ formatMttrMinutes(data.summary.medianMttrMinutes) }}
           </p>
@@ -403,9 +416,12 @@ onMounted(() => { void load(); });
       </div>
 
       <div v-if="loading && !data" class="flex items-center gap-2 py-4 text-xs text-muted-foreground">
-        <Loader2 class="size-4 animate-spin" /> {{ t('Загрузка сбоев…') }} </div>
-      <p v-else-if="error" class="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive" role="alert">{{ error }}</p>
-      <p v-else-if="data && !data.items.length" class="text-sm text-muted-foreground"> {{ t('Сбоев на проде за выбранный фильтр не зафиксировано.') }} </p>
+        <Loader2 class="size-4 animate-spin" /> {{ t('Загрузка сбоев…') }}
+      </div>
+      <Banner v-else-if="error" tone="danger">{{ error }}</Banner>
+      <p v-else-if="data && !data.items.length" class="text-sm text-muted-foreground">
+        {{ t('Сбоев на проде за выбранный фильтр не зафиксировано.') }}
+      </p>
 
       <!-- Карточки сбоев -->
       <ul v-else-if="data" class="space-y-3" data-test="incidents-list">
@@ -443,7 +459,7 @@ onMounted(() => { void load(); });
                 type="button"
                 size="icon-xs"
                 variant="ghost"
-                class="h-7 w-auto px-1.5 text-xs text-muted-foreground hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                class="h-7 w-auto px-1.5 text-xs text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] [&_svg:not(.v5b-glass-icon)]:size-3.5"
                 data-test="incident-delete-btn"
                 :aria-label="t('Удалить сбой')"
                 :disabled="deletingId === item.id"
@@ -542,18 +558,19 @@ onMounted(() => { void load(); });
         </DialogHeader>
 
         <form class="space-y-3 text-sm" @submit.prevent="submitForm">
-          <p v-if="formError" role="alert" class="rounded-md bg-destructive/10 px-3 py-2 text-xs text-destructive">{{ formError }}</p>
+          <Banner v-if="formError" tone="danger">{{ formError }}</Banner>
 
           <div v-if="editingId == null && projectId == null" class="space-y-1">
             <label class="text-xs font-medium text-muted-foreground" for="incident-project">{{ t('Проект') }}</label>
-            <select
+            <DevSelect
               id="incident-project"
               v-model="form.projectId"
-              class="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm"
-            >
-              <option value="">{{ t('Выберите проект…') }}</option>
-              <option v-for="p in availableProjects" :key="p.id" :value="String(p.id)">{{ p.name }}</option>
-            </select>
+              :options="projectSelectOptions"
+              :placeholder="t('Выберите проект…')"
+              :aria-label="t('Проект')"
+              data-test="incident-project-select"
+              class="h-9 w-full text-sm"
+            />
           </div>
 
           <div class="space-y-1">
@@ -564,26 +581,36 @@ onMounted(() => { void load(); });
           <div class="grid grid-cols-2 gap-2">
             <div class="space-y-1">
               <label class="text-xs font-medium text-muted-foreground" for="incident-severity">{{ t('Серьёзность') }}</label>
-              <select id="incident-severity" v-model="form.severity" class="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm">
-                <option v-for="s in DEV_INCIDENT_SEVERITIES" :key="s" :value="s">{{ s }}</option>
-              </select>
+              <DevSelect
+                id="incident-severity"
+                v-model="form.severity"
+                :options="severitySelectOptions"
+                :aria-label="t('Серьёзность')"
+                data-test="incident-severity-select"
+                class="h-9 w-full text-sm"
+              />
             </div>
             <div class="space-y-1">
               <label class="text-xs font-medium text-muted-foreground" for="incident-status">{{ t('Статус') }}</label>
-              <select id="incident-status" v-model="form.status" data-test="incident-status-select" class="h-9 w-full rounded-md border border-input bg-background px-2.5 text-sm">
-                <option v-for="st in DEV_INCIDENT_STATUSES" :key="st" :value="st">{{ devIncidentStatusLabel(st) }}</option>
-              </select>
+              <DevSelect
+                id="incident-status"
+                v-model="form.status"
+                :options="statusSelectOptions"
+                :aria-label="t('Статус')"
+                data-test="incident-status-select"
+                class="h-9 w-full text-sm"
+              />
             </div>
           </div>
 
           <div class="grid grid-cols-2 gap-2">
             <div class="space-y-1">
               <label class="text-xs font-medium text-muted-foreground" for="incident-started">{{ t('Начало сбоя') }}</label>
-              <input id="incident-started" v-model="form.startedAt" type="datetime-local" class="h-9 w-full rounded-md border border-input bg-background px-2 text-xs" />
+              <Input id="incident-started" v-model="form.startedAt" type="datetime-local" class="h-9 text-xs" />
             </div>
             <div class="space-y-1">
               <label class="text-xs font-medium text-muted-foreground" for="incident-resolved">{{ t('Починено в') }}</label>
-              <input id="incident-resolved" v-model="form.resolvedAt" type="datetime-local" :disabled="form.status === 'open'" class="h-9 w-full rounded-md border border-input bg-background px-2 text-xs disabled:opacity-50" />
+              <Input id="incident-resolved" v-model="form.resolvedAt" type="datetime-local" :disabled="form.status === 'open'" class="h-9 text-xs" />
             </div>
           </div>
 
@@ -600,12 +627,15 @@ onMounted(() => { void load(); });
           <div class="grid gap-2 sm:grid-cols-2">
             <div class="space-y-1">
               <label class="text-xs font-medium text-muted-foreground" for="incident-deployment">{{ t('Выкладка GitLab') }}</label>
-              <select id="incident-deployment" v-model="form.deploymentId" class="h-9 w-full rounded-md border border-input bg-background px-2 text-xs">
-                <option value="">{{ t('Не выбрана') }}</option>
-                <option v-for="d in deploymentOptions" :key="d.id" :value="String(d.id)">
-                  {{ d.repoName }} · {{ d.environment }} · {{ d.sha.slice(0, 7) }} ({{ formatDateTime(d.deployedAt) }})
-                </option>
-              </select>
+              <DevSelect
+                id="incident-deployment"
+                v-model="form.deploymentId"
+                :options="deploymentSelectOptions"
+                :placeholder="t('Не выбрана')"
+                :aria-label="t('Выкладка GitLab')"
+                data-test="incident-deployment-select"
+                class="h-9 w-full text-xs"
+              />
             </div>
             <div class="space-y-1">
               <label class="text-xs font-medium text-muted-foreground" for="incident-deploy-ref">{{ t('Тег / релиз вручную') }}</label>

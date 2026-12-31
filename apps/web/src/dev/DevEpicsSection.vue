@@ -10,7 +10,9 @@ import type { Person } from '../lib/people';
 import {
   ArrowRight, ChevronDown, ChevronRight, Layers, Link2, Loader2, Pencil, Play, Plus, Trash2, X,
 } from '@/components/icons';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Progress } from '@/components/ui/progress';
@@ -352,9 +354,10 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
 </script>
 
 <template>
-  <section
+  <Card
     v-if="epics.length || mayManage || error"
-    class="overflow-hidden rounded-lg border border-border bg-card text-sm"
+    role="region"
+    class="overflow-hidden text-sm"
     :aria-label="tr('Эпики релиза')"
     data-test="release-epics"
   >
@@ -376,10 +379,12 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
         <Plus class="size-3.5" aria-hidden="true" /> {{ tr('Новый эпик') }} </Button>
     </header>
 
-    <p v-if="error" role="alert" class="flex items-center gap-3 px-4 py-3 text-destructive">
-      <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button type="button" size="sm" variant="outline" @click="load">{{ tr('Повторить') }}</Button>
-    </p>
+    <Banner v-if="error" tone="danger" class="m-4">
+      {{ error }}
+      <template #actions>
+        <Button type="button" size="sm" variant="destructive-soft" @click="load">{{ tr('Повторить') }}</Button>
+      </template>
+    </Banner>
     <div v-else-if="loading && !epics.length" class="flex items-center gap-2 px-4 py-4 text-xs text-muted-foreground">
       <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> {{ tr('Загружаем эпики…') }} </div>
     <p v-else-if="!epics.length" class="px-4 py-3 text-xs text-muted-foreground" data-test="epics-empty"> {{ tr('Эпиков пока нет. Объедините связанные задачи разных проектов в эпик, чтобы видеть общий результат и прогресс.') }} </p>
@@ -531,7 +536,7 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                class="size-6 shrink-0 rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                class="size-6 shrink-0 rounded text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] [&_svg:not(.v5b-glass-icon)]:size-3.5"
                 :title="tr('Отвязать задачу от эпика')"
                 :aria-label="tr('Отвязать задачу {v0}', { v0: task.key })"
                 :data-test="`epic-unlink-${task.id}`"
@@ -552,10 +557,10 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
           <DialogTitle>{{ editingId == null ? tr('Новый эпик релиза') : tr('Редактировать эпик') }}</DialogTitle>
         </DialogHeader>
         <form class="grid gap-3 text-sm" @submit.prevent="submitForm">
-          <p v-if="formError" role="alert" class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger-fg">
-            {{ formError }}
-          </p>
-          <label class="grid gap-1 text-xs text-muted-foreground"> {{ tr('Название эпика') }} <Input
+          <Banner v-if="formError" tone="danger">{{ formError }}</Banner>
+          <label class="grid gap-1 text-xs text-muted-foreground">
+            {{ tr('Название эпика') }}
+            <Input
               v-model="form.title"
               maxlength="300"
               :placeholder="tr('Например: Единый вход и права на уровне релизов')"
@@ -579,6 +584,7 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
                 v-model="form.ownerId"
                 :options="ownerOptions"
                 :aria-label="tr('Ответственный за эпик')"
+                class="h-9"
                 data-test="epic-owner-select"
               />
             </div>
@@ -588,6 +594,7 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
                 v-model="form.status"
                 :options="STATUS_OPTIONS"
                 :aria-label="tr('Статус эпика')"
+                class="h-9"
                 data-test="epic-status-select"
               />
             </div>
@@ -675,6 +682,7 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
               v-model="carryTargetReleaseId"
               :options="carryReleaseOptions"
               :aria-label="tr('Целевой релиз для переноса')"
+              class="h-9"
               data-test="epic-carry-select"
             />
           </div>
@@ -694,5 +702,5 @@ async function removeEpic(epic: DevEpicItem): Promise<void> {
         </DialogFooter>
       </DialogContent>
     </Dialog>
-  </section>
+  </Card>
 </template>

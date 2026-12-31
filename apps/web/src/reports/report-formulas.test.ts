@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
 import {
   rowScope, scopeLegend, validateFormula, evalFormulaColumn, evalFormulaColumns,
 } from './report-formulas';
@@ -110,5 +110,52 @@ describe('набор колонок целиком', () => {
   it('без формул или без сводной — пусто', () => {
     expect(evalFormulaColumns([], pivot)).toEqual([]);
     expect(evalFormulaColumns([{ name: 'x', expr: 'total' }], undefined)).toEqual([]);
+  });
+});
+
+describe('#728 — TODAY() в формулах отчёта учитывает часовой пояс', () => {
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('использует переданный часовой пояс (Asia/Yakutsk vs UTC vs America/Los_Angeles)', () => {
+    const yakutskMorning = new Date('2026-12-26T16:00:00.000Z');
+    expect(
+      evalFormulaColumn("DAYS_BETWEEN('2026-12-26', TODAY())", pivot, {
+        timeZone: 'Asia/Yakutsk',
+        now: yakutskMorning,
+      }),
+    ).toEqual([1, 1]);
+    expect(
+      evalFormulaColumn("DAYS_BETWEEN('2026-12-26', TODAY())", pivot, {
+        timeZone: 'UTC',
+        now: yakutskMorning,
+      }),
+    ).toEqual([0, 0]);
+
+    const res = evalFormulaColumns(
+      [{ name: 'День', expr: 'DAY(TODAY())' }],
+      pivot,
+      { timeZone: 'Asia/Yakutsk', now: yakutskMorning },
+    );
+    expect(res[0]).toEqual({ name: 'День', error: null, values: [27, 27] });
+
+    const laEvening = new Date('2026-12-27T02:00:00.000Z');
+    expect(
+      evalFormulaColumn('DAY(TODAY())', pivot, {
+        timeZone: 'America/Los_Angeles',
+        now: laEvening,
+      }),
+    ).toEqual([26, 26]);
+  });
+
+  it('без явного пояса берёт пояс браузера, а не жёсткий UTC', () => {
+    const original = Intl.DateTimeFormat.prototype.resolvedOptions;
+    vi.spyOn(Intl.DateTimeFormat.prototype, 'resolvedOptions').mockImplementation(function (this: Intl.DateTimeFormat) {
+      return { ...original.call(this), timeZone: 'Asia/Yakutsk' };
+    });
+
+    const yakutskMorning = new Date('2026-12-26T16:00:00.000Z');
+    expect(evalFormulaColumn('DAY(TODAY())', pivot, { now: yakutskMorning })).toEqual([27, 27]);
   });
 });

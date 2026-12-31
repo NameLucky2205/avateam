@@ -35,7 +35,7 @@ const emit = defineEmits<{
 // Порядок задаёт раскладку списка мьюта; типы из digest, которых тут нет,
 // добавляются динамически (см. muteRows).
 interface NotificationTypeMeta { type: string; label: string }
-const KNOWN_TYPES: NotificationTypeMeta[] = [
+const KNOWN_TYPES = computed<NotificationTypeMeta[]>(() => [
   { type: 'status', label: tr('Смена статуса') },
   { type: 'comment', label: tr('Комментарий') },
   { type: 'sla', label: tr('Просрочка SLA') },
@@ -58,11 +58,27 @@ const KNOWN_TYPES: NotificationTypeMeta[] = [
   { type: 'api_key', label: tr('Истекает ключ MCP') },
   { type: 'contract_renewal', label: tr('Пора продлить договор') },
   { type: 'deal_stagnation', label: tr('Сделка без движения') },
-  ...DEV_NOTIFICATION_TYPES.map((item) => ({ type: item.type, label: item.label })),
-];
-const LABEL_BY_TYPE: Record<string, string> = Object.fromEntries(
-  KNOWN_TYPES.map((t) => [t.type, t.label]),
-);
+  { type: 'kb_ack_requested', label: tr('Ознакомление со статьёй БЗ') },
+  { type: 'kb_review_due', label: tr('Проверка статьи БЗ') },
+  { type: 'kb_article_requested', label: tr('Запрос статьи в БЗ') },
+  { type: 'kb_article_outdated', label: tr('Статья БЗ устарела') },
+  ...DEV_NOTIFICATION_TYPES.map((item) => ({ type: item.type, label: tr(item.label) })),
+]);
+// Дополнительные типы уведомлений, приходящие с сервера в сводке/истории,
+// без дублирования строк в базовом перечне KNOWN_TYPES.
+const EXTRA_LABELS = computed<Readonly<Record<string, string>>>(() => ({
+  sla_breached: tr('Просрочка SLA'),
+  sla_escalation: tr('Просрочка SLA'),
+  sla_warning: tr('Приближается срок SLA'),
+  mail: tr('Письмо'),
+  product_release: tr('Выход релиза'),
+  dev_fix_released: tr('Исправление в релизе'),
+  workflow: tr('Сценарий автоматизации'),
+}));
+const LABEL_BY_TYPE = computed<Record<string, string>>(() => ({
+  ...EXTRA_LABELS.value,
+  ...Object.fromEntries(KNOWN_TYPES.value.map((t) => [t.type, t.label])),
+}));
 /**
  * Название типа события для человека.
  *
@@ -71,7 +87,7 @@ const LABEL_BY_TYPE: Record<string, string> = Object.fromEntries(
  * файле; пока её нет, хотя бы приводим ключ к читаемому виду.
  */
 function labelOf(type: string): string {
-  const known = LABEL_BY_TYPE[type];
+  const known = LABEL_BY_TYPE.value[type];
   if (known) return known;
   const words = type.replace(/[_-]+/g, ' ').trim();
   return words ? words.charAt(0).toUpperCase() + words.slice(1) : type;
@@ -81,6 +97,9 @@ const GLASS_BY_TYPE: Readonly<Record<string, GlassIconName>> = {
   status: 'tasks',
   comment: 'comment',
   sla: 'history',
+  sla_breached: 'flame',
+  sla_escalation: 'flame',
+  sla_warning: 'alarm',
   email: 'mail',
   mail: 'mail',
   mail_sync_failed: 'mail',
@@ -96,6 +115,13 @@ const GLASS_BY_TYPE: Readonly<Record<string, GlassIconName>> = {
   api_key: 'key',
   contract_renewal: 'docs',
   deal_stagnation: 'sales',
+  product_release: 'sparkles',
+  dev_fix_released: 'circle-check',
+  kb_ack_requested: 'docs',
+  kb_article_outdated: 'docs',
+  kb_review_due: 'docs',
+  kb_article_requested: 'docs',
+  workflow: 'settings',
   task_returned: 'rotate-ccw',
   blocker_resolved: 'lock-open',
   decision_needed: 'circle-check',
@@ -115,10 +141,10 @@ const mutedTypes = ref<string[]>([]);
 const digestEnabled = ref(true);
 const extraTypes = ref<string[]>([]); // типы, встреченные в digest сверх известных
 type Channel = keyof NotificationChannelSelection;
-const channelOptions = [
+const channelOptions = computed(() => [
   { key: 'inApp', label: tr('В приложении') }, { key: 'email', label: tr('Почта') },
   { key: 'browser', label: tr('Браузер') }, { key: 'telegram', label: 'Telegram' },
-] as const;
+] as const);
 const channels = ref<Record<string, NotificationChannelSelection>>({});
 const emailStatus = ref<NotificationEmailStatus>('unavailable');
 const emailBusy = ref(false);
@@ -144,7 +170,7 @@ async function confirmEmail(request: boolean): Promise<void> {
 
 const digestTime = ref('09:00');
 const digestDays = ref<number[]>([1, 2, 3, 4, 5]);
-const weekdays = [tr('Пн'), tr('Вт'), tr('Ср'), tr('Чт'), tr('Пт'), tr('Сб'), tr('Вс')];
+const weekdays = computed(() => [tr('Пн'), tr('Вт'), tr('Ср'), tr('Чт'), tr('Пт'), tr('Сб'), tr('Вс')]);
 const frequency = ref('custom');
 function chooseFrequency(mode: string): void {
   frequency.value = mode;
@@ -191,8 +217,8 @@ function toggleDigestDay(day: number): void {
 // Строки переключателей мьюта: известные типы + динамически встреченные.
 interface MuteRow { type: string; label: string; muted: boolean }
 const muteRows = computed<MuteRow[]>(() => {
-  const seen = new Set(KNOWN_TYPES.map((t) => t.type));
-  const rows: MuteRow[] = KNOWN_TYPES.map((t) => ({
+  const seen = new Set(KNOWN_TYPES.value.map((t) => t.type));
+  const rows: MuteRow[] = KNOWN_TYPES.value.map((t) => ({
     type: t.type,
     label: t.label,
     muted: mutedTypes.value.includes(t.type),
@@ -234,7 +260,7 @@ async function load(): Promise<void> {
     digest.value = d;
     applyPreferences(prefs);
     // Типы из дайджеста, которых нет в известном списке, — показать в мьюте.
-    const known = new Set(KNOWN_TYPES.map((t) => t.type));
+    const known = new Set(KNOWN_TYPES.value.map((t) => t.type));
     extraTypes.value = [...new Set([...d.groups.map(g => g.type), ...prefs.mutedTypes, ...Object.keys(prefs.channels ?? {})])]
       .filter(type => !known.has(type));
     preferencesReady.value = true;
@@ -392,7 +418,11 @@ defineExpose({ reload: load });
     </div>
 
     <template v-else>
-      <p v-if="errorMsg" class="border-b bg-destructive/10 px-3 py-2 text-xs text-destructive">{{ errorMsg }}</p>
+      <p
+        v-if="errorMsg"
+        role="alert"
+        class="border-b border-[var(--tone-danger-border)] bg-[var(--tone-danger-bg)] px-3 py-2 text-xs text-[var(--tone-danger-fg)]"
+      >{{ errorMsg }}</p>
 
       <!-- ─── Сводка (дайджест) ─────────────────────────────────────────── -->
       <section class="border-b px-3 py-2.5">
@@ -417,7 +447,7 @@ defineExpose({ reload: load });
 
       <!-- ─── Настройки: получать/замьютить по типам ─────────────────────── -->
       <section class="px-3 py-2.5">
-        <div class="overflow-x-clip">
+        <div class="overflow-x-auto">
           <table class="w-full text-xs">
             <caption class="sr-only">{{ tr('Каналы уведомлений по событиям') }}</caption>
             <thead class="sticky top-0 z-10 bg-card text-muted-foreground">
@@ -498,7 +528,7 @@ defineExpose({ reload: load });
           <div class="flex items-center justify-between gap-2 text-sm">
             <span>{{ tr('Частота') }}</span>
             <Select :model-value="frequency" :disabled="saving" @update:model-value="(val) => { if (val != null) chooseFrequency(String(val)); }">
-              <SelectTrigger :aria-label="tr('Частота сводки')" class="h-9 w-auto min-w-[180px]">
+              <SelectTrigger :aria-label="tr('Частота сводки')" class="w-auto min-w-[180px]">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -534,7 +564,7 @@ defineExpose({ reload: load });
       <!-- ─── Telegram: привязка чата для доставки уведомлений ───────────── -->
       <section class="border-t px-3 py-2.5">
         <span class="text-xs font-medium text-muted-foreground">Telegram</span>
-        <p v-if="telegramError" class="mt-1.5 text-xs text-destructive">{{ telegramError }}</p>
+        <p v-if="telegramError" role="alert" class="mt-1.5 text-xs text-destructive">{{ telegramError }}</p>
 
         <div v-if="telegramLoading" class="mt-2 flex items-center gap-2 text-sm text-muted-foreground">
           <Loader2 class="size-4 animate-spin" /> {{ tr('Загрузка…') }} </div>

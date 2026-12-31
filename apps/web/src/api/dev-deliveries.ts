@@ -39,6 +39,7 @@ export interface CustomerDeliveryItem {
   contractTitle: string | null;
   releaseId: number | null;
   release: DeliveryReleaseRef | null;
+  releaseHidden?: boolean;
   versionLabel: string;
   environment: string;
   deliveredAt: string | null;
@@ -83,6 +84,7 @@ export interface CustomerPromiseItem {
   contractTitle: string | null;
   releaseId: number | null;
   release: DeliveryReleaseRef | null;
+  releaseHidden?: boolean;
   title: string;
   promisedDate: string | null;
   status: PromiseStatus;

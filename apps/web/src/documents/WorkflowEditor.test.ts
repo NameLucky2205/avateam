@@ -4,13 +4,40 @@ import { createApp, h, nextTick, ref, type App, type Ref } from 'vue';
 import type { WorkflowCaseDetail } from '@avateam/shared';
 import WorkflowEditor from './WorkflowEditor.vue';
 
-const { update } = vi.hoisted(() => ({ update: vi.fn() }));
+const { update, objectTypeTransitions, recordApi, updateRecord } = vi.hoisted(() => ({
+  update: vi.fn(),
+  objectTypeTransitions: vi.fn(),
+  recordApi: vi.fn(),
+  updateRecord: vi.fn(),
+}));
 vi.mock('./api', () => ({ workflowApi: { update } }));
+vi.mock('../api', () => ({ api: { objectTypeTransitions, record: recordApi, updateRecord } }));
 // Оставляем настоящий template/Vue v-model/save; убираем только portal/focus shell.
 vi.mock('@/components/ui/dialog', async () => {
   const { defineComponent, h } = await import('vue');
   const Shell = defineComponent({ setup: (_, { slots }) => () => h('div', slots.default?.()) });
   return { Dialog: Shell, DialogContent: Shell, DialogHeader: Shell, DialogTitle: Shell };
+});
+vi.mock('@/components/ui/select', async () => {
+  const { defineComponent, h } = await import('vue');
+  const Select = defineComponent({
+    props: { modelValue: String },
+    emits: ['update:modelValue'],
+    setup(props, { emit, slots }) {
+      return () => h('select', {
+        value: props.modelValue ?? '',
+        onChange: (e: Event) => emit('update:modelValue', (e.target as HTMLSelectElement).value),
+      }, slots.default?.());
+    },
+  });
+  const SelectTrigger = defineComponent({ render: () => null });
+  const SelectValue = defineComponent({ render: () => null });
+  const SelectContent = defineComponent({ setup: (_, { slots }) => () => slots.default?.() });
+  const SelectItem = defineComponent({
+    props: { value: String, disabled: Boolean },
+    setup(props, { slots }) { return () => h('option', { value: props.value, disabled: props.disabled }, slots.default?.()); },
+  });
+  return { Select, SelectTrigger, SelectValue, SelectContent, SelectItem };
 });
 
 function detail(amount: number | null = null, recordAmount: number | null = null): WorkflowCaseDetail {
@@ -38,6 +65,11 @@ async function mount(value = detail()): Promise<void> {
   host = document.createElement('div'); document.body.append(host);
   open = ref(false); current = ref(value);
   update.mockResolvedValue(value);
+  if (!objectTypeTransitions.getMockImplementation()) {
+    objectTypeTransitions.mockResolvedValue({ hasGraph: false, transitions: [] });
+  }
+  recordApi.mockResolvedValue({ data: {} });
+  updateRecord.mockResolvedValue({});
   app = createApp({ render: () => h(WorkflowEditor, {
     open: open.value, detail: current.value, onSaved: saved,
     'onUpdate:open': (value: boolean) => { open.value = value; },
@@ -124,5 +156,32 @@ describe('стоимость в настоящем Vue input → submit', () => 
     expect(host.querySelector<HTMLInputElement>('input[inputmode="decimal"]')!.value).toBe('45');
     expect(host.querySelector('[role="alert"]')).toBeNull(); await submit();
     expect(update.mock.calls[0]?.[1]).toMatchObject({ amount: 45, revision: 8 });
+  });
+
+  it('не записывает loss_reason при запрещённом переходе или отсутствии обязательного комментария', async () => {
+    const dealDetail: WorkflowCaseDetail = {
+      ...detail(),
+      record: { ...detail().record, kind: 'deal', stage: 'active', stageName: 'В работе' },
+      stages: [
+        { key: 'active', name: 'В работе', color: 'blue', active: true },
+        { key: 'lost', name: 'Проиграна', color: 'red', active: false },
+      ],
+    };
+    objectTypeTransitions.mockResolvedValueOnce({
+      hasGraph: true,
+      transitions: [{ id: 1, fromStatusKey: 'active', toStatusKey: 'lost', allowedRoles: null, requireComment: true, allowed: true }],
+    });
+    await mount(dealDetail);
+    await Promise.resolve(); await nextTick();
+    // Выбираем этап «Проиграна» и заполняем причину проигрыша, но оставляем комментарий пустым.
+    const stageSelect = host.querySelectorAll<HTMLSelectElement>('select')[1]!;
+    stageSelect.value = 'lost';
+    stageSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    await nextTick();
+    await enter('Конкурент', 'input[placeholder^="Почему сделка"]');
+    await submit();
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('комментарий');
+    expect(updateRecord).not.toHaveBeenCalled();
+    expect(update).not.toHaveBeenCalled();
   });
 });

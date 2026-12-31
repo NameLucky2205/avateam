@@ -1,7 +1,7 @@
 <script setup lang="ts">
 // Секция «Связи» карточки записи: список зависимостей + добавление новой связи.
 // Бэкенд: api.recordLinks / api.addLink / api.deleteLink. Обновления иммутабельны.
-import { computed, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
 import { api, type RecordLink, type RecordLinkKind, type SearchHit } from '../api';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -90,47 +90,65 @@ const linkedIds = computed<Set<number>>(() => {
   return s;
 });
 
+let loadSeq = 0;
 async function loadLinks(): Promise<void> {
+  const targetId = props.recordId;
+  const seq = ++loadSeq;
   loading.value = true;
   try {
-    allLinks.value = await api.recordLinks(props.recordId);
+    const next = await api.recordLinks(targetId);
+    if (seq !== loadSeq || targetId !== props.recordId) return;
+    allLinks.value = next;
   } catch (e) {
+    if (seq !== loadSeq || targetId !== props.recordId) return;
     toast.error((e as Error).message);
   } finally {
-    loading.value = false;
+    if (seq === loadSeq && targetId === props.recordId) loading.value = false;
   }
 }
 
 // поиск цели связи (debounce); исключаем уже связанные и саму запись
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
+let searchSeq = 0;
 function onQueryInput(): void {
   target.value = null;
-  if (searchTimer != null) clearTimeout(searchTimer);
+  if (searchTimer != null) { clearTimeout(searchTimer); searchTimer = null; }
+  searchSeq++;
   const q = query.value.trim();
   if (q.length < 2) { results.value = []; searching.value = false; return; }
   searching.value = true;
-  searchTimer = setTimeout(() => { void runSearch(q); }, 250);
+  searchTimer = setTimeout(() => { searchTimer = null; void runSearch(q); }, 250);
 }
 
 async function runSearch(q: string): Promise<void> {
+  const targetId = props.recordId;
+  const seq = ++searchSeq;
   try {
     const hits = await api.search(q);
+    if (seq !== searchSeq || targetId !== props.recordId) return;
     results.value = hits.filter((h) => !linkedIds.value.has(h.id)).slice(0, 8);
   } catch (e) {
+    if (seq !== searchSeq || targetId !== props.recordId) return;
     toast.error((e as Error).message);
     results.value = [];
   } finally {
-    searching.value = false;
+    if (seq === searchSeq && targetId === props.recordId) searching.value = false;
   }
 }
 
 function pickTarget(hit: SearchHit): void {
+  if (searchTimer != null) { clearTimeout(searchTimer); searchTimer = null; }
+  searchSeq++;
+  searching.value = false;
   target.value = hit;
   query.value = hit.title || `#${hit.id}`;
   results.value = [];
 }
 
 function clearTarget(): void {
+  if (searchTimer != null) { clearTimeout(searchTimer); searchTimer = null; }
+  searchSeq++;
+  searching.value = false;
   target.value = null;
   query.value = '';
   results.value = [];
@@ -139,37 +157,61 @@ function clearTarget(): void {
 async function addLink(): Promise<void> {
   const t = target.value;
   if (!t) { toast.error(tr('Выберите запись для связи')); return; }
+  const targetId = props.recordId;
   saving.value = true;
   try {
-    allLinks.value = await api.addLink(props.recordId, t.id, newKind.value);
+    const next = await api.addLink(targetId, t.id, newKind.value);
+    if (targetId !== props.recordId) return;
+    allLinks.value = next;
     emit('changed', allLinks.value);
     clearTarget();
     toast.success(tr('Связь добавлена'));
   } catch (e) {
-    toast.error((e as Error).message);
+    if (targetId === props.recordId) toast.error((e as Error).message);
   } finally {
-    saving.value = false;
+    if (targetId === props.recordId) saving.value = false;
   }
 }
 
 async function removeLink(link: RecordLink): Promise<void> {
+  const targetId = props.recordId;
   const title = link.otherTitle || `#${link.otherId}`;
   const ok = await confirmAction(tr('Удалить связь с «{v0}»?', { v0: title }), {
     effect: tr('Связь «{v0}» между этой записью и «{v1}» будет удалена.', { v0: linkLabel(link), v1: title }),
     scope: tr('Только сама связь. Обе записи останутся без изменений.'),
     undo: tr('Связь можно добавить повторно через форму ниже.'),
   }, { confirmLabel: tr('Удалить'), destructive: true });
-  if (!ok) return;
+  if (!ok || targetId !== props.recordId) return;
   try {
-    allLinks.value = await api.deleteLink(link.id);
+    const returned = await api.deleteLink(link.id);
+    if (targetId !== props.recordId) return;
+    // DELETE /api/links/:id без ?recordId возвращает связи записи-источника (fromId);
+    // при удалении входящей связи (dir === 'in' / fromId !== targetId) перечитываем связи текущей записи (#749).
+    let next: RecordLink[];
+    if (link.dir === 'in' || link.fromId !== targetId) {
+      try {
+        next = await api.recordLinks(targetId);
+      } catch {
+        next = allLinks.value.filter((l) => l.id !== link.id);
+      }
+    } else {
+      next = returned;
+    }
+    if (targetId !== props.recordId) return;
+    allLinks.value = next;
     emit('changed', allLinks.value);
     toast.success(tr('Связь удалена'));
   } catch (e) {
-    toast.error((e as Error).message);
+    if (targetId === props.recordId) toast.error((e as Error).message);
   }
 }
 
-watch(() => props.recordId, () => { clearTarget(); void loadLinks(); }, { immediate: true });
+watch(() => props.recordId, () => { saving.value = false; clearTarget(); void loadLinks(); }, { immediate: true });
+onBeforeUnmount(() => {
+  if (searchTimer != null) { clearTimeout(searchTimer); searchTimer = null; }
+  loadSeq++;
+  searchSeq++;
+});
 // Подзадачу создали, статус сменили — список перечитываем сразу, а не после
 // переключения вкладок (жучок №124).
 watch(() => props.revision, () => { void loadLinks(); });

@@ -195,4 +195,66 @@ describe('факт БДР из 1С', () => {
     await bdrArticles(ACC, opts);
     expect(f.managementAccounts).toHaveBeenCalledTimes(2);
   });
+
+  it('«Обновить из 1С» (fresh: true) сбрасывает кэш плана счетов и подхватывает новый субсчёт (#577)', async () => {
+    const NEW_SUB = 'aaaaaaaa-0000-4000-8000-000000000099';
+    let hasNewSub = false;
+    const managementAccounts = vi.fn(async () => [
+      { ref: REVENUE, code: '90.01', title: 'Выручка', parentRef: null, deleted: false },
+      { ref: PRODUCTION, code: '20', title: 'Основное производство', parentRef: null, deleted: false },
+      ...(hasNewSub ? [{ ref: NEW_SUB, code: '26.05', title: 'Новый расходный субсчёт', parentRef: null, deleted: false }] : []),
+    ]);
+    const managementPostings = vi.fn(async () => [
+      { dr: CUSTOMERS, cr: REVENUE, scenario: null, amount: 1000 },
+      ...(hasNewSub ? [{ dr: NEW_SUB, cr: PAYROLL, scenario: null, amount: 250 }] : []),
+    ]);
+    const planningScenarios = vi.fn(async () => [
+      { ref: FACT_SCENARIO, title: 'Фактический', parentRef: null, isFolder: false, predefined: 'Фактический' },
+    ]);
+    const incomeExpenseTurnovers = vi.fn(async () => []);
+    const reader = { managementAccounts, managementPostings, planningScenarios, incomeExpenseTurnovers } as unknown as OnecReader;
+    let t = 100_000;
+    const opts = { readerFor: () => reader, now: () => t };
+
+    // Первое чтение кэширует план счетов без NEW_SUB.
+    const chart1 = await bdrArticles(ACC, opts);
+    expect(chart1.has(NEW_SUB)).toBe(false);
+    await bdrFact(ACC, 2026, { year: 2026, month: 1 }, chart1, opts);
+
+    // В 1С добавляют новый субсчёт и проводку по нему; через 5 с жмут «Обновить из 1С».
+    hasNewSub = true;
+    t += 5_000;
+    const chart2 = await bdrArticles(ACC, { ...opts, fresh: true });
+    expect(chart2.get(NEW_SUB)).toMatchObject({ code: '26.05', title: 'Новый расходный субсчёт' });
+    expect(managementAccounts).toHaveBeenCalledTimes(2);
+
+    const fact2 = await bdrFact(ACC, 2026, { year: 2026, month: 1 }, chart2, { ...opts, fresh: true });
+    expect(fact2.months[0]?.rows).toContainEqual({ accountRef: NEW_SUB, income: 0, expense: 250 });
+
+    // Повторное чтение списка статей сразу после refresh берёт уже обновлённый кэш без лишнего запроса в 1С.
+    const chart3 = await bdrArticles(ACC, opts);
+    expect(chart3.has(NEW_SUB)).toBe(true);
+    expect(managementAccounts).toHaveBeenCalledTimes(2);
+
+    // Повторный fresh в пределах 30 с троттлится; через 30 с снова обновляет план счетов.
+    t += 10_000;
+    await bdrArticles(ACC, { ...opts, fresh: true });
+    expect(managementAccounts).toHaveBeenCalledTimes(2);
+    t += 25_000;
+    await bdrArticles(ACC, { ...opts, fresh: true });
+    expect(managementAccounts).toHaveBeenCalledTimes(3);
+  });
+
+  it('прямой вызов bdrFact(..., { fresh: true }) сбрасывает устаревший кэш плана счетов (#577)', async () => {
+    const f = fakeReader();
+    let t = 0;
+    const opts = { readerFor: () => f.reader, now: () => t };
+    await bdrArticles(ACC, opts);
+    expect(f.managementAccounts).toHaveBeenCalledTimes(1);
+
+    t = 40_000;
+    await bdrFact(ACC, 2026, { year: 2026, month: 1 }, chart, { ...opts, fresh: true });
+    await bdrArticles(ACC, opts);
+    expect(f.managementAccounts).toHaveBeenCalledTimes(2);
+  });
 });

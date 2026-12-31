@@ -7,10 +7,12 @@
 // Логика вынесена из маршрутов, чтобы её можно было проверить так же, как всё
 // остальное в проекте, — вызовом функции на живой базе, без поднятия HTTP.
 
+import { t } from '@avateam/shared';
 import { pool } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { can } from '../permissions.js';
 import { getRecord, type Viewer } from '../records.js';
+import { isRecordAuditor } from '../records/assignees.js';
 import { putFile, exists as fileExists } from './storage.js';
 import { sniffImageMime, safeFilename, type ImageMime } from './image-type.js';
 import { attachmentReadSql, canReadAttachment, type AttachmentVisibility } from './attachment-visibility.js';
@@ -60,6 +62,9 @@ export async function storeRecordImage(
   if (!typeKey || !(await can(typeKey, viewer.role, 'edit'))) {
     throw httpError(403, 'Недостаточно прав: редактирование записей этого типа запрещено');
   }
+  if (await isRecordAuditor(recordId, viewer.userId)) {
+    throw httpError(403, t('Роль «наблюдатель» на этой записи — доступно только чтение'));
+  }
   if (!Buffer.isBuffer(body) || body.length === 0) throw httpError(400, 'Пустое тело запроса');
   if (body.length > IMAGE_MAX_BYTES) throw httpError(413, 'Файл слишком большой');
 
@@ -73,21 +78,39 @@ export async function storeRecordImage(
 
   // Повторная вставка той же картинки в ту же запись не должна плодить вложения:
   // человек копирует один и тот же скриншот в описание не по одному разу.
-  const row = (await pool.query(
-    `INSERT INTO record_attachments
-       (account_id, record_id, filename, mime_type, size_bytes, storage_key, sha256, source, external_id)
-     VALUES ($1,$2,$3,$4,$5,$6,$7,'upload',$7)
-     ON CONFLICT (record_id, source, external_id) WHERE external_id IS NOT NULL
-       DO UPDATE SET filename = EXCLUDED.filename
-     RETURNING id`,
-    [acc, recordId, filename, mime, stored.size, stored.storageKey, stored.sha256]
-  )).rows[0] as { id: number };
+  // При совпадении не перезаписываем существующее вложение (имя и автора):
+  // переименование доступно только через renameAttachment с проверкой прав и записью в историю (#585).
+  // При первом сохранении фиксируем uploaded_by, чтобы автор мог переименовать или удалить файл (#584).
+  let row: { id: number; filename: string } | undefined;
+  for (let attempt = 0; attempt < 2 && !row; attempt += 1) {
+    row = (await pool.query(
+      `INSERT INTO record_attachments
+         (account_id, record_id, filename, mime_type, size_bytes, storage_key, sha256, source, external_id, uploaded_by)
+       VALUES ($1,$2,$3,$4,$5,$6,$7,'upload',$7,$8)
+       ON CONFLICT (record_id, source, external_id) WHERE external_id IS NOT NULL
+         DO NOTHING
+       RETURNING id, filename`,
+      [acc, recordId, filename, mime, stored.size, stored.storageKey, stored.sha256, viewer.userId]
+    )).rows[0] as { id: number; filename: string } | undefined;
+
+    if (!row) {
+      row = (await pool.query(
+        `SELECT id, filename
+           FROM record_attachments
+          WHERE account_id=$1 AND record_id=$2 AND source='upload' AND external_id=$3
+            AND is_hidden = false AND is_draft = false
+          LIMIT 1`,
+        [acc, recordId, stored.sha256]
+      )).rows[0] as { id: number; filename: string } | undefined;
+    }
+  }
+  if (!row) throw httpError(409, t('Не удалось сохранить изображение — повторите попытку'));
 
   return {
     id: Number(row.id),
     key: stored.sha256,
     url: `/api/files/${stored.sha256}`,
-    filename,
+    filename: row.filename,
     mime,
     size: stored.size,
   };

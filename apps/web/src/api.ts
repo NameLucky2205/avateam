@@ -608,6 +608,7 @@ export interface AgentUsageEntry {
 }
 export interface AgentUsageSummary {
   entries: AgentUsageEntry[];
+  totalEntries?: number;
   totalIn: number;
   totalOut: number;
   totalCached: number;
@@ -804,8 +805,8 @@ export interface ContactHistoryAction {
   /** Письмо из своего ящика открывается в «Почте»; письмо коллеги читают в ленте. */
   mine?: boolean; mailbox?: string;
   fromName?: string | null; fromEmail?: string; to?: MailParty[]; cc?: MailParty[]; attachments?: number;
-  /** Запись разговора у звонка: не велась, ещё не получена, получена, не удалось получить. */
-  recording?: 'none' | 'pending' | 'stored' | 'failed';
+  /** Запись разговора у звонка: не велась, ещё не получена, получена, не удалось получить, удалена по сроку. */
+  recording?: 'none' | 'pending' | 'stored' | 'failed' | 'expired';
   /** Привязка к договору или сделке: null — её нет; у событий не-общения поля нет. */
   link?: CommunicationLink | null;
 }
@@ -1148,6 +1149,7 @@ export interface BugCaptureTokenItem {
   name: string;
   tokenPrefix: string;
   allowedOrigins: string[];
+  expiresAt: string;
   defaultProjectId: number | null;
   lastUsedAt: string | null;
   revokedAt: string | null;
@@ -1251,8 +1253,8 @@ export const api = {
     req<BugReportComment>(`/api/bug-reports/${id}/comments`, {
       method: 'POST', body: JSON.stringify({ text }),
     }),
-  bugCaptureTokens: () => req<{ items: BugCaptureTokenItem[] }>('/api/bug-capture/tokens'),
-  createBugCaptureToken: (body: { name: string; allowedOrigins?: string[]; defaultProjectId?: number | null }) =>
+  bugCaptureTokens: () => req<{ items: BugCaptureTokenItem[]; standAccount: boolean }>('/api/bug-capture/tokens'),
+  createBugCaptureToken: (body: { name: string; allowedOrigins: string[]; defaultProjectId?: number | null }) =>
     req<{ token: string; item: BugCaptureTokenItem }>('/api/bug-capture/tokens', {
       method: 'POST',
       body: JSON.stringify(body),

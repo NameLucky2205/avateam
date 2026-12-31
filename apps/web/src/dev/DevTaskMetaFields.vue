@@ -51,8 +51,14 @@ const severityToneClass = computed<string>(() => {
 });
 
 // Выбранное показывает только ответ сервера: отказ оставляет прежнее значение.
-const severityChoices = [{ value: null as TaskSeverity | null, label: '—' }, ...TASK_SEVERITY_OPTIONS.map((o) => ({ value: o.value, label: o.label }))];
-const disciplineChoices = [{ value: null as TaskDiscipline | null, label: '—' }, ...TASK_DISCIPLINE_OPTIONS.map((o) => ({ value: o.value, label: o.label }))];
+const severityChoices = computed(() => [
+  { value: null as TaskSeverity | null, label: '—' },
+  ...TASK_SEVERITY_OPTIONS.map((o) => ({ value: o.value as TaskSeverity | null, label: t(o.label) })),
+]);
+const disciplineChoices = computed(() => [
+  { value: null as TaskDiscipline | null, label: '—' },
+  ...TASK_DISCIPLINE_OPTIONS.map((o) => ({ value: o.value as TaskDiscipline | null, label: t(o.label) })),
+]);
 
 function commitComponent(raw: string): void {
   const next = normalizeTaskComponent(raw);

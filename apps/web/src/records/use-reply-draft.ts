@@ -7,6 +7,12 @@ interface DraftEditor {
   setDraft(text: string): void;
 }
 
+function isUnavailableDraft(text: unknown): boolean {
+  if (typeof text !== 'string') return true;
+  const trimmed = text.trim();
+  return !trimmed || trimmed === '(ИИ недоступен)' || trimmed === '(AI unavailable)';
+}
+
 /** Ответ принадлежит одному открытию записи и одной версии конкретного редактора. */
 export function useReplyDraft(
   recordId: () => number | null,
@@ -31,6 +37,10 @@ export function useReplyDraft(
     try {
       const result = await request(id);
       if (token !== generation || recordId() !== id || editor() !== target) return;
+      if (isUnavailableDraft(result?.text)) {
+        toast.error(t('Не удалось подготовить черновик'));
+        return;
+      }
       if (target.draftVersion() !== revision) {
         toast.info(t('За время подготовки изменилось сообщение или текст ответа. Проверьте переписку и подготовьте черновик заново.'));
         return;

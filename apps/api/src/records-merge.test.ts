@@ -13,6 +13,8 @@ let failOn: { match: string; error: unknown } | null = null;
 /** Статус источника-обращения и завершающий статус его набора. */
 let ticketStatus: { isOpen: boolean | null; finalKey: string | null } = { isOpen: true, finalKey: 'closed' };
 let ticketHolders: Record<number, number[]> = {};
+let targetIsDescendant = false;
+let movedDataTagIds: number[] = [];
 const client = {
   query: vi.fn(async (sql: string, params: unknown[] = []) => {
     sqlLog.push({ sql, params });
@@ -21,6 +23,19 @@ const client = {
       const ids = ticketHolders[Number(params[0])] ?? [];
       const rows = ids.map((id) => ({ typeKey: 'ticket', id, name: `Оператор ${id}` }));
       return { rowCount: rows.length, rows };
+    }
+    if (sql.includes('WITH RECURSIVE ancestors')) {
+      return targetIsDescendant ? { rowCount: 1, rows: [{ '?column?': 1 }] } : { rowCount: 0, rows: [] };
+    }
+    if (sql.includes('UPDATE data_tag_entries')) {
+      const rows = movedDataTagIds.map((dataTagId) => ({ dataTagId }));
+      return { rowCount: rows.length, rows };
+    }
+    if (sql.includes('SELECT summary_config FROM data_tags')) {
+      return { rowCount: 1, rows: [{ summary_config: { total: { fn: 'sum', field: 'amount' } } }] };
+    }
+    if (sql.includes('SELECT values FROM data_tag_entries')) {
+      return { rowCount: 2, rows: [{ values: { amount: 100 } }, { values: { amount: 250 } }] };
     }
     if (sql.includes('"finalKey"')) return { rowCount: 1, rows: [ticketStatus] };
     return { rowCount: sql.startsWith('UPDATE record_actions') ? 3 : 0, rows: [] };
@@ -37,10 +52,12 @@ vi.mock('./records.js', () => ({
 }));
 vi.mock('./permissions.js', () => ({ can: vi.fn() }));
 vi.mock('./dev/project-access.js', () => ({ hasRestrictedProjectScope: vi.fn(async () => false) }));
+vi.mock('./calc.js', () => ({ recomputeRecordCalc: vi.fn(async () => undefined) }));
 
 const { tx } = await import('./db.js');
 const { getRecord, isRecordAuditor, setStatusInTransaction } = await import('./records.js');
 const { can } = await import('./permissions.js');
+const { recomputeRecordCalc } = await import('./calc.js');
 const { mergeRecords } = await import('./records-merge.js');
 
 const viewer = { userId: 5, role: 'member' as const, isStaff: true };
@@ -54,12 +71,15 @@ beforeEach(() => {
   failOn = null;
   ticketStatus = { isOpen: true, finalKey: 'closed' };
   ticketHolders = {};
+  targetIsDescendant = false;
+  movedDataTagIds = [];
   records = { 10: record(10), 20: record(20) };
   vi.mocked(setStatusInTransaction).mockReset();
   vi.mocked(tx).mockClear();
   vi.mocked(getRecord).mockReset().mockImplementation(async (id: number) => records[id] ?? null);
   vi.mocked(isRecordAuditor).mockReset().mockResolvedValue(false);
   vi.mocked(can).mockReset().mockResolvedValue(true);
+  vi.mocked(recomputeRecordCalc).mockReset().mockResolvedValue(undefined);
 });
 
 /** Ошибка, которой ответил mergeRecords: статус и текст для человека. */
@@ -256,5 +276,89 @@ describe('влитое обращение уходит из очереди и SL
     await mergeRecords(10, 20, viewer);
     expect(setStatusInTransaction).not.toHaveBeenCalled();
     expect(slaCleared()).toBe(false);
+  });
+});
+
+describe('иерархия parent_id при объединении (#468)', () => {
+  it('отклоняет объединение записи со своей прямой подзадачей до запуска транзакции', async () => {
+    records = {
+      10: record(10, { objectTypeKey: 'task', objectTypeName: 'Задача' }),
+      20: record(20, { objectTypeKey: 'task', objectTypeName: 'Задача', parentId: 10 }),
+    };
+    const answer = await refusal(mergeRecords(10, 20, viewer));
+    expect(answer?.status).toBe(400);
+    expect(answer?.message).toContain('подзадачей');
+    expect(tx).not.toHaveBeenCalled();
+  });
+
+  it('отклоняет объединение записи с глубоким потомком (внучатой подзадачей) до любых UPDATE и защищён от циклов', async () => {
+    records = {
+      10: record(10, { objectTypeKey: 'task', objectTypeName: 'Задача' }),
+      30: record(30, { objectTypeKey: 'task', objectTypeName: 'Задача', parentId: 20 }),
+    };
+    targetIsDescendant = true;
+    const answer = await refusal(mergeRecords(10, 30, viewer));
+    expect(answer?.status).toBe(400);
+    expect(answer?.message).toContain('подзадачей');
+    const cte = sqlLog.find((q) => q.sql.includes('WITH RECURSIVE ancestors'));
+    expect(cte?.sql).toContain('NOT (r.id = ANY(a.path))');
+    expect(cte?.params).toEqual([10, 30]);
+    expect(sqlLog.some((q) => /^\s*(UPDATE|DELETE|INSERT)/i.test(q.sql))).toBe(false);
+  });
+
+  it('перенос подзадач на цель защищён условием AND id<>$2 и позволяет слить подзадачу в родителя', async () => {
+    records = {
+      20: record(20, { objectTypeKey: 'task', objectTypeName: 'Задача', parentId: 10 }),
+      10: record(10, { objectTypeKey: 'task', objectTypeName: 'Задача', parentId: null }),
+    };
+    await expect(mergeRecords(20, 10, viewer)).resolves.toMatchObject({ ok: true, targetId: 10 });
+    const reparent = sqlLog.find((q) => q.sql.includes('SET parent_id=$2'));
+    expect(reparent?.sql).toContain('WHERE parent_id=$1 AND id<>$2');
+    expect(reparent?.params).toEqual([20, 10]);
+  });
+});
+
+describe('перенос меток данных и пересчёт сводок при объединении (#510)', () => {
+  it('переносит data_tag_entries на цель, очищает сводки источника и пересчитывает data_tag_summaries цели в транзакции', async () => {
+    movedDataTagIds = [102, 101, 102];
+    await expect(mergeRecords(10, 20, viewer)).resolves.toMatchObject({ ok: true, targetId: 20 });
+
+    const moveEntries = sqlLog.find((q) => q.sql.includes('UPDATE data_tag_entries'));
+    expect(moveEntries?.params).toEqual([10, 20]);
+    const clearSourceSummaries = sqlLog.find((q) => q.sql.includes('DELETE FROM data_tag_summaries WHERE record_id = $1'));
+    expect(clearSourceSummaries?.params).toEqual([10]);
+
+    // Сводки пересчитаны ровно один раз на каждый уникальный data_tag_id в отсортированном порядке (101, затем 102).
+    const locks = sqlLog.filter((q) => q.sql.includes('pg_advisory_xact_lock($1::int, $2::int)'));
+    expect(locks.map((q) => q.params)).toEqual([[101, 20], [102, 20]]);
+
+    const upserts = sqlLog.filter((q) => q.sql.includes('INSERT INTO data_tag_summaries'));
+    expect(upserts).toHaveLength(2);
+    expect(upserts[0]?.params).toEqual([101, 20, JSON.stringify({ total: 350 })]);
+    expect(upserts[1]?.params).toEqual([102, 20, JSON.stringify({ total: 350 })]);
+    expect(recomputeRecordCalc).toHaveBeenCalledWith(20);
+  });
+
+  it('очищает устаревшие сводки источника даже когда у него не было строк data_tag_entries', async () => {
+    movedDataTagIds = [];
+    await mergeRecords(10, 20, viewer);
+    expect(sqlLog.some((q) => q.sql.includes('DELETE FROM data_tag_summaries WHERE record_id = $1') && q.params[0] === 10)).toBe(true);
+    expect(sqlLog.some((q) => q.sql.includes('INSERT INTO data_tag_summaries'))).toBe(false);
+    expect(recomputeRecordCalc).not.toHaveBeenCalled();
+  });
+});
+
+describe('перенос связей git_links при объединении (#644, #645)', () => {
+  it('сливает совпадающие коммиты по префиксу SHA с сохранением resolving=true и переносит уникальные ссылки', async () => {
+    await mergeRecords(10, 20, viewer);
+    const mergeGit = sqlLog.find((q) => q.sql.includes('UPDATE git_links t') && q.sql.includes('resolving = t.resolving OR m.s_resolving'));
+    const moveGit = sqlLog.find((q) => q.sql.includes('UPDATE git_links s SET record_id = $2'));
+    const cleanupGit = sqlLog.find((q) => q.sql.includes('DELETE FROM git_links s'));
+
+    expect(mergeGit?.params).toEqual([10, 20]);
+    expect(mergeGit?.sql).toContain('left(t.ref, length(s.ref)) = s.ref OR left(s.ref, length(t.ref)) = t.ref');
+    expect(moveGit?.params).toEqual([10, 20]);
+    expect(moveGit?.sql).toContain('left(t.ref, length(s.ref)) = s.ref OR left(s.ref, length(t.ref)) = t.ref');
+    expect(cleanupGit?.params).toEqual([10, 20]);
   });
 });

@@ -26,7 +26,7 @@ const props = defineProps<{
   /**
    * Что показать: 'about' — тип, «входит в» и ключ задач; 'code' — где код и
    * репозитории, без схемы выкладки. Без значения — всё вместе, как на экране
-   * «Код и выкладка». Сохранение общее: скрытые поля уходят такими, какими пришли.
+   * «Код и выкладка». При заданном part отправляются только поля этого блока (#756).
    */
   part?: 'about' | 'code';
 }>();
@@ -153,11 +153,34 @@ function toggleRepo(id: number, on: boolean): void {
   form.value.repoIds = on ? [...rest, id] : rest;
 }
 
+function submitPayload(): ProjectCodeInput {
+  const full = payloadOf(form.value);
+  if (props.part === 'about') {
+    const patch: Partial<ProjectCodeInput> = {
+      kind: full.kind,
+      isProduct: full.isProduct,
+      taskKey: full.taskKey,
+      parentId: full.parentId,
+      ...(full.isProductRoot === undefined ? {} : { isProductRoot: full.isProductRoot }),
+    };
+    return patch as ProjectCodeInput;
+  }
+  if (props.part === 'code') {
+    const patch: Partial<ProjectCodeInput> = {
+      codeMode: full.codeMode,
+      externalUrl: full.externalUrl,
+      repoIds: full.repoIds,
+    };
+    return patch as ProjectCodeInput;
+  }
+  return full;
+}
+
 async function save(): Promise<void> {
   if (props.projectId == null || !settings.value?.canManage || problem.value || saving.value) return;
   saving.value = true;
   try {
-    const result = await api.boards.saveProjectCode(props.projectId, payloadOf(form.value));
+    const result = await api.boards.saveProjectCode(props.projectId, submitPayload());
     settings.value = result;
     form.value = toInput(result);
     toast.success(props.part === 'about' ? t('Настройки проекта сохранены') : t('Настройки кода проекта сохранены'));

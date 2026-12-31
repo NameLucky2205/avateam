@@ -23,7 +23,7 @@ import TriggerEditor from './TriggerEditor.vue';
 import {
   emptyTrigger, newStep, generateStepId, validateWorkflowSteps,
   type Workflow, type WorkflowInput, type WorkflowRun, type WfTrigger, type WfTriggerType,
-  type WfStep, type KeyName, type ObjectTypeMeta,
+  type WfStep, type KeyName, type FieldMeta, type ObjectTypeMeta,
 } from './workflow-types';
 import { t as tr } from '@/i18n';
 
@@ -56,7 +56,7 @@ const validationAttempted = ref(false);
 // --- справочники для селектов ---
 const objectTypes = ref<KeyName[]>([]);
 const statuses = ref<KeyName[]>([]);
-const fields = ref<KeyName[]>([]);
+const fields = ref<FieldMeta[]>([]);
 const loadingMeta = ref(false);
 
 // --- история запусков ---
@@ -102,6 +102,9 @@ function initForm(): void {
 // глубокое иммутабельное копирование шага (включая ветку then и config.conditions), c сохранением id
 function cloneStep(step: WfStep): WfStep {
   const config: Record<string, unknown> = { ...step.config };
+  if (Array.isArray(config.value)) {
+    config.value = [...config.value];
+  }
   const rawCond = config.conditions;
   if (rawCond && typeof rawCond === 'object' && !Array.isArray(rawCond)) {
     const c = rawCond as { logic?: unknown; items?: unknown };
@@ -134,7 +137,12 @@ async function loadTypeMeta(key: string | null | undefined): Promise<void> {
   try {
     const meta = await req<ObjectTypeMeta>(`/api/object-types/${encodeURIComponent(key)}`);
     statuses.value = (meta.statuses ?? []).map((s) => ({ key: s.key, name: s.name }));
-    fields.value = (meta.fields ?? []).map((f) => ({ key: f.key, name: f.name }));
+    fields.value = (meta.fields ?? []).map((f) => ({
+      key: f.key,
+      name: f.name,
+      type: f.type,
+      options: f.options ?? null,
+    }));
   } catch (e) {
     // мягко: селекты упадут на текстовый ввод, ошибку не блокируем редактор
     statuses.value = [];

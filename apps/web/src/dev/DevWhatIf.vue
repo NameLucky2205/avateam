@@ -12,6 +12,8 @@ import { t } from '@/i18n';
 
 const props = defineProps<{
   projectId?: number | null;
+  /** Проекты выбранного продукта; null или нет — все проекты (когда не задан projectId). */
+  projectIds?: ReadonlySet<number> | readonly number[] | null;
   slice?: ReportSlice;
   discipline?: string | null;
   /** Меняется, когда загрузку перечитали: расчёт повторяется с тем же числом задач. */
@@ -32,7 +34,9 @@ async function runWhatIf(): Promise<void> {
     const result = await api.devForecast.whatIf({
       additionalTasks: count,
       projectId: props.projectId ?? undefined,
-      slice: props.slice, discipline: props.discipline,
+      ...(props.projectId == null && props.projectIds != null ? { projectIds: props.projectIds } : {}),
+      slice: props.slice,
+      discipline: props.discipline,
     });
     if (guard.isCurrent(ticket)) whatIf.value = result;
   } catch (e) {
@@ -89,7 +93,7 @@ watch(() => props.version, () => { void runWhatIf(); }, { immediate: true });
 
       <div v-if="whatIf.impacts.length > 0" class="max-h-56 overflow-y-auto" data-test="what-if-impacts">
         <table class="w-full text-left text-xs">
-          <thead class="border-b border-border text-[11px] text-muted-foreground">
+          <thead class="border-b border-border text-xs text-muted-foreground">
             <tr>
               <th class="pb-1.5 font-medium">{{ t('Сотрудник') }}</th>
               <th class="pb-1.5 font-medium">{{ t('Нагрузка') }}</th>
@@ -101,7 +105,7 @@ watch(() => props.version, () => { void runWhatIf(); }, { immediate: true });
             <tr v-for="imp in whatIf.impacts" :key="imp.userId">
               <td class="py-1.5 pr-2">
                 <span class="font-medium text-foreground">{{ imp.name }}</span>
-                <span v-if="imp.onVacation" class="ml-1 text-[10px] text-muted-foreground">{{ t('(отпуск)') }}</span>
+                <span v-if="imp.onVacation" class="ml-1 text-xs text-muted-foreground">{{ t('(отпуск)') }}</span>
               </td>
               <td class="py-1.5 pr-2 tabular-nums">
                 <span>{{ weekLoadText(imp.currentLoadPct) }} → </span>

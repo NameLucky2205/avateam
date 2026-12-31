@@ -51,10 +51,66 @@ describe('формирование документа', () => {
     expect(sql().some((q) => q.startsWith('INSERT INTO documents'))).toBe(false);
   });
 
-  it('с правом правки — документ создаётся', async () => {
+  it('с правом правки — документ создаётся, а SQL проверяет активность и тип записи (#586)', async () => {
     await expect(generateDocument(42, 3, member.userId, member)).resolves.toBeTruthy();
     expect(vi.mocked(can)).toHaveBeenCalledWith('deal', 'member', 'edit');
     expect(sql().some((q) => q.startsWith('INSERT INTO documents'))).toBe(true);
+    const tplQuery = sql().find((q) => q.includes('FROM document_templates')) ?? '';
+    expect(tplQuery).toContain('t.is_active = true');
+    expect(tplQuery).toContain('t.object_type_id IS NULL OR ot.key=$3');
+  });
+
+  it('выключенный шаблон (is_active = false) отклоняется с 400 (#586)', async () => {
+    let tplCalls = 0;
+    vi.mocked(pool.query).mockImplementation((async (text: string) => {
+      if (text.includes('FROM document_templates')) {
+        tplCalls += 1;
+        if (tplCalls === 1) return { rows: [] };
+        return { rows: [{ format: 'markdown', isActive: false, objectTypeKey: 'deal' }] };
+      }
+      return { rows: [] };
+    }) as never);
+
+    await expect(generateDocument(42, 3, member.userId, member)).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining('выключен'),
+    });
+    expect(sql().some((q) => q.startsWith('INSERT INTO documents'))).toBe(false);
+  });
+
+  it('шаблон другого типа записи отклоняется с 400 (#586)', async () => {
+    let tplCalls = 0;
+    vi.mocked(pool.query).mockImplementation((async (text: string) => {
+      if (text.includes('FROM document_templates')) {
+        tplCalls += 1;
+        if (tplCalls === 1) return { rows: [] };
+        return { rows: [{ format: 'html', isActive: true, objectTypeKey: 'task' }] };
+      }
+      return { rows: [] };
+    }) as never);
+
+    await expect(generateDocument(42, 3, member.userId, member)).rejects.toMatchObject({
+      status: 400,
+      message: expect.stringContaining('другого типа'),
+    });
+    expect(sql().some((q) => q.startsWith('INSERT INTO documents'))).toBe(false);
+  });
+
+  it('шаблон Word (.docx) отклоняется с 400, отсутствующий — с 404 (#586)', async () => {
+    let tplCalls = 0;
+    vi.mocked(pool.query).mockImplementation((async (text: string) => {
+      if (text.includes('FROM document_templates')) {
+        tplCalls += 1;
+        if (tplCalls === 1) return { rows: [] };
+        return { rows: [{ format: 'docx', isActive: true, objectTypeKey: 'deal' }] };
+      }
+      return { rows: [] };
+    }) as never);
+    expect(await statusOf(generateDocument(42, 3, member.userId, member))).toBe(400);
+
+    vi.mocked(pool.query).mockImplementation((async () => ({ rows: [] })) as never);
+    expect(await statusOf(generateDocument(42, 999, member.userId, member))).toBe(404);
+    expect(sql().some((q) => q.startsWith('INSERT INTO documents'))).toBe(false);
   });
 });
 

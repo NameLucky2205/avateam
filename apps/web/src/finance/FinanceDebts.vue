@@ -11,6 +11,8 @@ import { AlertTriangle, ArrowDownLeft, ArrowUpRight, Loader2, RefreshCw } from '
 import { AGE_LABELS, GROUP_ORDER, groupHint, groupTitle, oldShare } from './settlements-view';
 import { formatNumber, intlLocale, t } from '@/i18n';
 
+const emit = defineEmits<{ 'open-record': [id: number] }>();
+
 const SIDES: Array<{ id: DebtSide; title: string }> = [
   { id: 'receivable', title: t('Нам должны') }, { id: 'payable', title: t('Мы должны') },
 ];
@@ -135,7 +137,29 @@ const width = (part: number, whole: number) => `${whole > 0 ? Math.max(0, (part 
           <tbody>
             <tr v-for="r in shown" :key="`${r.group}:${r.ref}`" class="border-b border-border/60">
               <td class="max-w-[320px] px-3 py-1">
-                <div class="truncate" :title="r.title">{{ r.title }}</div>
+                <div class="flex min-w-0 items-center gap-1.5">
+                  <Button
+                    v-if="r.counterpartyId"
+                    type="button"
+                    variant="link"
+                    size="xs"
+                    class="h-auto min-h-6 max-w-full justify-start p-0 text-left text-sm font-normal"
+                    :title="t('Открыть карточку контрагента: {v0}', { v0: r.title })"
+                    @click="emit('open-record', r.counterpartyId)"
+                  >
+                    <span class="truncate">{{ r.title }}</span>
+                  </Button>
+                  <div v-else class="truncate" :title="r.title">{{ r.title }}</div>
+                  <Button
+                    v-if="r.caseId"
+                    type="button"
+                    variant="link"
+                    size="xs"
+                    class="h-auto min-h-6 shrink-0 p-0 text-xs font-normal text-muted-foreground hover:text-foreground"
+                    :title="t('Открыть сделку или договор #{v0}', { v0: r.caseId })"
+                    @click="emit('open-record', r.caseId)"
+                  >#{{ r.caseId }}</Button>
+                </div>
                 <div v-if="!group" class="text-xs text-muted-foreground">{{ groupTitle(r.side, r.group) }}</div>
               </td>
               <td class="px-2 py-1 text-right font-medium">{{ money(r.amount) }}</td>
@@ -157,7 +181,7 @@ const width = (part: number, whole: number) => `${whole > 0 ? Math.max(0, (part 
           </tbody>
         </table>
       </div>
-      <p class="mt-2 text-[11px] text-muted-foreground"> {{ t('Остатки регистров 1С:УНФ «Расчёты с покупателями», «Расчёты с поставщиками» и «Расчёты с прочими контрагентами» на сегодня, свёрнутые по контрагенту: долг по актам и накладным минус авансы. Давность — по последним начислениям: оплаты гасят самые старые долги, а то, что за год не начислялось, — «старше года». Остатки меньше рубля не показаны.') }} </p>
+      <p class="mt-2 text-xs text-muted-foreground"> {{ t('Остатки регистров 1С:УНФ «Расчёты с покупателями», «Расчёты с поставщиками» и «Расчёты с прочими контрагентами» на сегодня, свёрнутые по контрагенту: долг по актам и накладным минус авансы. Давность — по последним начислениям: оплаты гасят самые старые долги, а то, что за год не начислялось, — «старше года». Остатки меньше рубля не показаны.') }} </p>
     </template>
   </div>
 </template>

@@ -9303,9 +9303,273 @@ ALTER TABLE email_messages DROP CONSTRAINT IF EXISTS email_messages_brand_check;
 ALTER TABLE email_messages ADD CONSTRAINT email_messages_brand_check
   CHECK (brand IS NULL OR brand ~ '^[a-z0-9][a-z0-9_-]{0,31}$');
 
--- section: 0367_user_locale
+-- section: 0367_mcp_code_skills
+CREATE TABLE IF NOT EXISTS mcp_code_skills (
+  id bigserial PRIMARY KEY,
+  account_id bigint NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  slug text NOT NULL CHECK (slug ~ '^[a-z0-9][a-z0-9_-]{1,63}$'),
+  title text NOT NULL CHECK (length(btrim(title)) BETWEEN 1 AND 160),
+  description text NOT NULL DEFAULT '',
+  code text NOT NULL CHECK (octet_length(code) BETWEEN 1 AND 32768),
+  input_schema jsonb NOT NULL DEFAULT '{}'::jsonb,
+  mode text NOT NULL DEFAULT 'read_only' CHECK (mode IN ('read_only', 'read_write')),
+  required_tools text[] NOT NULL DEFAULT '{}',
+  created_by bigint REFERENCES users(id) ON DELETE SET NULL,
+  updated_by bigint REFERENCES users(id) ON DELETE SET NULL,
+  run_count integer NOT NULL DEFAULT 0 CHECK (run_count >= 0),
+  last_run_at timestamptz,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
+  UNIQUE (account_id, slug)
+);
+
+CREATE INDEX IF NOT EXISTS idx_mcp_code_skills_account_updated
+  ON mcp_code_skills (account_id, updated_at DESC);
+
+ALTER TABLE mcp_code_skills ENABLE ROW LEVEL SECURITY;
+ALTER TABLE mcp_code_skills FORCE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS account_isolation ON mcp_code_skills;
+CREATE POLICY account_isolation ON mcp_code_skills
+  USING (account_id = NULLIF(current_setting('app.current_account', true), '')::bigint)
+  WITH CHECK (account_id = NULLIF(current_setting('app.current_account', true), '')::bigint);
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'avateam_app') THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON mcp_code_skills TO avateam_app;
+    GRANT USAGE, SELECT ON SEQUENCE mcp_code_skills_id_seq TO avateam_app;
+  END IF;
+END $$;
+
+-- section: 0368_user_locale
 ALTER TABLE users
   ADD COLUMN IF NOT EXISTS locale TEXT CHECK (locale IS NULL OR locale IN ('ru', 'en'));
 
 COMMENT ON COLUMN users.locale IS
   'Preferred UI/API locale (ru | en); NULL inherits the server/edition default.';
+
+-- section: 0369_bug_capture_security
+ALTER TABLE bug_capture_tokens ADD COLUMN IF NOT EXISTS expires_at timestamptz;
+UPDATE bug_capture_tokens
+   SET expires_at = created_at + interval '2160 hours'
+ WHERE expires_at IS NULL;
+ALTER TABLE bug_capture_tokens
+  ALTER COLUMN expires_at SET DEFAULT (now() + interval '2160 hours'),
+  ALTER COLUMN expires_at SET NOT NULL;
+
+CREATE TABLE IF NOT EXISTS bug_capture_admissions (
+  id          bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  account_id  bigint NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  token_id    bigint NOT NULL REFERENCES bug_capture_tokens(id) ON DELETE CASCADE,
+  ip_hash     text NOT NULL CHECK (ip_hash ~ '^[0-9a-f]{64}$'),
+  admitted_at timestamptz NOT NULL DEFAULT statement_timestamp()
+);
+
+CREATE INDEX IF NOT EXISTS idx_bug_capture_admissions_window
+  ON bug_capture_admissions (account_id, admitted_at);
+
+ALTER TABLE bug_capture_admissions ENABLE ROW LEVEL SECURITY;
+ALTER TABLE bug_capture_admissions FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS account_isolation ON bug_capture_admissions;
+CREATE POLICY account_isolation ON bug_capture_admissions
+  USING (account_id = NULLIF(current_setting('app.current_account', true), '')::bigint)
+  WITH CHECK (account_id = NULLIF(current_setting('app.current_account', true), '')::bigint);
+
+DO $$
+BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'avateam_app') THEN
+    GRANT SELECT, INSERT, DELETE ON bug_capture_admissions TO avateam_app;
+    GRANT USAGE ON SEQUENCE bug_capture_admissions_id_seq TO avateam_app;
+  END IF;
+END $$;
+
+-- section: 0371_phone_key_strip_extension
+CREATE OR REPLACE FUNCTION phone_key(raw text) RETURNS text
+LANGUAGE sql IMMUTABLE PARALLEL SAFE AS $$
+  SELECT CASE
+           WHEN k.d ~ '^8[0-9]{10}$' THEN '7' || substr(k.d, 2)
+           WHEN k.d ~ '^9[0-9]{9}$' THEN '7' || k.d
+           ELSE k.d
+         END
+    FROM (
+      SELECT regexp_replace(
+        regexp_replace(
+          COALESCE(raw, ''),
+          '(^|[^A-Za-zА-Яа-яЁё])((([Дд][Оо][Бб]([Аа][Вв][Оо][Чч][Нн][Ыы][Йй])?|[Дд][Оо][Пп]([Оо][Лл][Нн][Ии][Тт][Ее][Лл][Ьь][Нн][Ыы][Йй])?|[Вв][Нн]([Уу][Тт][Рр]([Ее][Нн][Нн][Ии][Йй])?)?|[Ee][Xx][Tt]([Ee][Nn][Ss][Ii][Oo][Nn])?)\.?)|[Xx]\.?|#)[[:space:]:=#.(-]*[0-9].*$',
+          '\1'
+        ),
+        '[^0-9]', '', 'g'
+      ) AS d
+    ) k
+   WHERE length(k.d) >= 10
+$$;
+
+-- section: 0372_record_actions_email_external_id_idx
+CREATE INDEX IF NOT EXISTS idx_record_actions_email_external_id
+  ON record_actions (lower(btrim(external_id)))
+  WHERE channel = 'email' AND direction = 'in' AND external_id IS NOT NULL;
+
+-- section: 0373_ai_providers
+CREATE TABLE IF NOT EXISTS ai_providers (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  account_id BIGINT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  name TEXT NOT NULL CHECK (length(btrim(name)) BETWEEN 1 AND 120),
+  kind TEXT NOT NULL CHECK (kind IN ('yar', 'pantheon', 'openai-compatible', 'openai', 'anthropic')),
+  base_url TEXT NOT NULL DEFAULT '',
+  model TEXT NOT NULL DEFAULT '',
+  key_encrypted TEXT NOT NULL DEFAULT '',
+  params JSONB NOT NULL DEFAULT '{}'::jsonb,
+  is_external BOOLEAN NOT NULL DEFAULT false,
+  enabled BOOLEAN NOT NULL DEFAULT true,
+  is_default BOOLEAN NOT NULL DEFAULT false,
+  from_env BOOLEAN NOT NULL DEFAULT false,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  UNIQUE (account_id, id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS ai_providers_one_default
+  ON ai_providers (account_id) WHERE is_default;
+
+CREATE TABLE IF NOT EXISTS ai_provider_env_imports (
+  account_id BIGINT PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+  imported_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+  provider_id BIGINT
+);
+
+ALTER TABLE ai_agents ADD COLUMN IF NOT EXISTS ai_provider_id BIGINT;
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ai_agents_ai_provider_account_fk') THEN
+    ALTER TABLE ai_agents ADD CONSTRAINT ai_agents_ai_provider_account_fk
+      FOREIGN KEY (account_id, ai_provider_id) REFERENCES ai_providers (account_id, id)
+      ON DELETE SET NULL (ai_provider_id);
+  END IF;
+END $$;
+CREATE INDEX IF NOT EXISTS ai_agents_ai_provider_idx ON ai_agents (ai_provider_id) WHERE ai_provider_id IS NOT NULL;
+
+ALTER TABLE ai_providers ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ai_providers FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS account_isolation ON ai_providers;
+CREATE POLICY account_isolation ON ai_providers
+  USING (account_id = NULLIF(current_setting('app.current_account', true), '')::bigint)
+  WITH CHECK (account_id = NULLIF(current_setting('app.current_account', true), '')::bigint);
+
+ALTER TABLE ai_provider_env_imports ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ai_provider_env_imports FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS account_isolation ON ai_provider_env_imports;
+CREATE POLICY account_isolation ON ai_provider_env_imports
+  USING (account_id = NULLIF(current_setting('app.current_account', true), '')::bigint)
+  WITH CHECK (account_id = NULLIF(current_setting('app.current_account', true), '')::bigint);
+
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'avateam_app') THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON ai_providers, ai_provider_env_imports TO avateam_app;
+    GRANT USAGE, SELECT ON SEQUENCE ai_providers_id_seq TO avateam_app;
+  END IF;
+END $$;
+
+COMMENT ON TABLE ai_providers IS 'Реестр провайдеров ИИ аккаунта (#784). Ключ хранится зашифрованным и наружу не отдаётся.';
+
+-- section: 0374_ai_action_proposals
+CREATE TABLE IF NOT EXISTS ai_action_proposals (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  account_id BIGINT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  chat_id BIGINT REFERENCES ai_chats(id) ON DELETE SET NULL,
+  message_id BIGINT REFERENCES ai_chat_messages(id) ON DELETE SET NULL,
+  action_index INTEGER,
+  tool TEXT NOT NULL CHECK (length(tool) BETWEEN 1 AND 120),
+  args JSONB NOT NULL DEFAULT '{}'::jsonb,
+  args_hash TEXT NOT NULL,
+  preview JSONB NOT NULL DEFAULT '{}'::jsonb,
+  status TEXT NOT NULL DEFAULT 'proposed'
+    CHECK (status IN ('proposed', 'confirmed', 'rejected', 'expired', 'failed')),
+  expires_at TIMESTAMPTZ NOT NULL,
+  decided_at TIMESTAMPTZ,
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS ai_action_proposals_owner_idx
+  ON ai_action_proposals (account_id, user_id, status, expires_at);
+CREATE INDEX IF NOT EXISTS ai_action_proposals_message_idx
+  ON ai_action_proposals (message_id) WHERE message_id IS NOT NULL;
+
+ALTER TABLE ai_action_proposals ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ai_action_proposals FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS account_isolation ON ai_action_proposals;
+CREATE POLICY account_isolation ON ai_action_proposals
+  USING (account_id = NULLIF(current_setting('app.current_account', true), '')::bigint)
+  WITH CHECK (account_id = NULLIF(current_setting('app.current_account', true), '')::bigint);
+
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'avateam_app') THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON ai_action_proposals TO avateam_app;
+    GRANT USAGE, SELECT ON SEQUENCE ai_action_proposals_id_seq TO avateam_app;
+  END IF;
+END $$;
+
+COMMENT ON TABLE ai_action_proposals IS 'Предложения изменений ИИ-ассистента (#787): исполняются только по id, один раз.';
+
+-- section: 0375_mcp_action_log_assistant
+ALTER TABLE mcp_action_log ADD COLUMN IF NOT EXISTS source TEXT;
+ALTER TABLE mcp_action_log ADD COLUMN IF NOT EXISTS ai_agent_id BIGINT;
+ALTER TABLE mcp_action_log ADD COLUMN IF NOT EXISTS provider TEXT;
+ALTER TABLE mcp_action_log ADD COLUMN IF NOT EXISTS model TEXT;
+ALTER TABLE mcp_action_log ADD COLUMN IF NOT EXISTS proposal_id BIGINT;
+ALTER TABLE mcp_action_log ADD COLUMN IF NOT EXISTS decision TEXT;
+
+ALTER TABLE mcp_action_log DROP CONSTRAINT IF EXISTS mcp_action_log_decision_check;
+ALTER TABLE mcp_action_log ADD CONSTRAINT mcp_action_log_decision_check
+  CHECK (decision IS NULL OR decision IN ('proposed', 'confirmed', 'rejected', 'failed'));
+
+COMMENT ON COLUMN mcp_action_log.source IS 'Источник вызова: assistant или NULL для MCP-ключей (#788)';
+
+ALTER TABLE ai_action_proposals ADD COLUMN IF NOT EXISTS ai_agent_id BIGINT;
+ALTER TABLE ai_action_proposals ADD COLUMN IF NOT EXISTS provider TEXT;
+ALTER TABLE ai_action_proposals ADD COLUMN IF NOT EXISTS model TEXT;
+
+-- section: 0376_ai_traces
+CREATE TABLE IF NOT EXISTS ai_traces (
+  id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
+  account_id BIGINT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+  user_id BIGINT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  chat_id BIGINT REFERENCES ai_chats(id) ON DELETE SET NULL,
+  message_id BIGINT REFERENCES ai_chat_messages(id) ON DELETE SET NULL,
+  prompt TEXT NOT NULL DEFAULT '',
+  history JSONB NOT NULL DEFAULT '[]'::jsonb,
+  tools JSONB NOT NULL DEFAULT '[]'::jsonb,
+  tool_trace JSONB NOT NULL DEFAULT '[]'::jsonb,
+  answer TEXT NOT NULL DEFAULT '',
+  proposals JSONB NOT NULL DEFAULT '[]'::jsonb,
+  provider TEXT,
+  model TEXT,
+  prompt_tokens INTEGER,
+  completion_tokens INTEGER,
+  latency_ms INTEGER NOT NULL DEFAULT 0,
+  feedback_rating TEXT CHECK (feedback_rating IS NULL OR feedback_rating IN ('up', 'down')),
+  feedback_reason TEXT,
+  expires_at TIMESTAMPTZ NOT NULL DEFAULT (now() + interval '90 days'),
+  created_at TIMESTAMPTZ NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS ai_traces_owner_idx ON ai_traces (account_id, user_id, created_at DESC);
+CREATE UNIQUE INDEX IF NOT EXISTS ai_traces_message_idx ON ai_traces (message_id) WHERE message_id IS NOT NULL;
+
+ALTER TABLE ai_traces ENABLE ROW LEVEL SECURITY;
+ALTER TABLE ai_traces FORCE ROW LEVEL SECURITY;
+DROP POLICY IF EXISTS account_isolation ON ai_traces;
+CREATE POLICY account_isolation ON ai_traces
+  USING (account_id = NULLIF(current_setting('app.current_account', true), '')::bigint)
+  WITH CHECK (account_id = NULLIF(current_setting('app.current_account', true), '')::bigint);
+
+DO $$ BEGIN
+  IF EXISTS (SELECT 1 FROM pg_roles WHERE rolname = 'avateam_app') THEN
+    GRANT SELECT, INSERT, UPDATE, DELETE ON ai_traces TO avateam_app;
+    GRANT USAGE, SELECT ON SEQUENCE ai_traces_id_seq TO avateam_app;
+  END IF;
+END $$;
+
+-- section: 0377_record_pages_plain_fts
+CREATE INDEX IF NOT EXISTS record_pages_plain_fts_idx
+  ON record_pages USING gin (to_tsvector('russian', coalesce(plain, '')));

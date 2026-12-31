@@ -10,9 +10,9 @@
  * разделом почты (ящики, письма, фильтры), а шапке нужно одно число, и нужно
  * оно всегда — даже когда почту в этой сессии не открывали.
  */
-import { ref } from 'vue';
+import { ref, watch } from 'vue';
 import { api } from '../api';
-import { token } from '../auth';
+import { currentUser, token } from '../auth';
 
 /** Непрочитанных во всех ящиках. 0 — либо всё прочитано, либо счёт неизвестен. */
 export const mailUnread = ref(0);
@@ -24,6 +24,14 @@ export const mailUnread = ref(0);
 const POLL_MS = 60_000;
 
 let timer: ReturnType<typeof setInterval> | null = null;
+// Номер сессии/запуска опроса: ответы accountStats() от прошлой сессии или
+// после stopMailUnread() отбрасываются (#503).
+let sessionEpoch = 0;
+
+watch([token, () => currentUser?.value?.id], () => {
+  sessionEpoch += 1;
+  mailUnread.value = 0;
+}, { flush: 'sync' });
 
 /** Подставить уже посчитанное — раздел почты знает число раньше опроса. */
 export function setMailUnread(n: number): void {
@@ -31,9 +39,17 @@ export function setMailUnread(n: number): void {
 }
 
 async function refresh(): Promise<void> {
-  if (!token.value) return;
+  const reqToken = token.value;
+  if (!reqToken) return;
+  const reqEpoch = sessionEpoch;
+  const reqUserId = currentUser?.value?.id;
   try {
     const stats = await api.mail.accountStats();
+    if (
+      reqEpoch !== sessionEpoch
+      || token.value !== reqToken
+      || currentUser?.value?.id !== reqUserId
+    ) return;
     setMailUnread(stats.all.unread);
   } catch {
     /*
@@ -59,6 +75,7 @@ export function startMailUnread(): void {
 
 /** Перестать следить (выход из системы). */
 export function stopMailUnread(): void {
+  sessionEpoch += 1;
   if (timer) clearInterval(timer);
   timer = null;
   mailUnread.value = 0;

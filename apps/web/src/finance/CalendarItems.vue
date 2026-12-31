@@ -10,7 +10,12 @@ import { dayLabel, dueHint } from './settlements-view';
 import { formatNumber, t } from '@/i18n';
 
 const props = defineProps<{ items: CalendarItem[]; title: string; subtitle: string }>();
-const emit = defineEmits<{ close: [] }>();
+const emit = defineEmits<{ close: []; 'open-record': [id: number] }>();
+
+function openRecord(id: number): void {
+  emit('open-record', id);
+  emit('close');
+}
 
 const money = (v: number) => formatNumber(v, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const total = (kind: CalendarItem['kind']) => props.items.filter((i) => i.kind === kind).reduce((s, i) => s + i.amount, 0);
@@ -59,9 +64,27 @@ const invoiceCount = computed(() => new Set(props.items.map((i) => `${i.kind}:${
                 <div v-if="i.undated" class="text-xs text-muted-foreground">{{ t('срока в счёте нет') }}</div>
               </td>
               <td class="px-2 py-1.5">
-                {{ i.party }}
+                <Button
+                  v-if="i.counterpartyId"
+                  type="button"
+                  variant="link"
+                  size="xs"
+                  class="h-auto min-h-6 justify-start p-0 text-left text-sm font-normal"
+                  :title="t('Открыть карточку контрагента: {v0}', { v0: i.party })"
+                  @click="openRecord(i.counterpartyId)"
+                >{{ i.party }}</Button>
+                <div v-else>{{ i.party }}</div>
                 <div class="text-xs text-muted-foreground">
-                  {{ i.kind === 'income' ? t('Счёт покупателю') : t('Счёт поставщика') }} № {{ i.number }} {{ t('от') }} {{ dayLabel(i.date) }}
+                  <Button
+                    v-if="i.caseId"
+                    type="button"
+                    variant="link"
+                    size="xs"
+                    class="h-auto min-h-6 justify-start p-0 text-left text-xs font-normal text-muted-foreground hover:text-foreground"
+                    :title="t('Открыть сделку или договор #{v0}', { v0: i.caseId })"
+                    @click="openRecord(i.caseId)"
+                  >{{ i.kind === 'income' ? t('Счёт покупателю') : t('Счёт поставщика') }} № {{ i.number }} {{ t('от') }} {{ dayLabel(i.date) }}</Button>
+                  <template v-else>{{ i.kind === 'income' ? t('Счёт покупателю') : t('Счёт поставщика') }} № {{ i.number }} {{ t('от') }} {{ dayLabel(i.date) }}</template>
                 </div>
                 <div v-if="i.prepaid" class="text-xs text-[var(--tone-warning-fg)]">{{ t('есть оплата без зачёта — возможно, счёт уже оплачен') }}</div>
               </td>

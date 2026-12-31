@@ -2,6 +2,7 @@
 // остатки, денежный поток, крупные статьи, зарплата и налоги, прибыль из БДР.
 // Чистая сборка из отчёта «Деньги» за эти 12 месяцев (по статьям) и БДР.
 
+import { t } from '@avateam/shared';
 import type { MoneyAccount, MoneyReport, MoneyRow } from './money-model.js';
 
 export interface OverviewMonth { month: string; income: number | null; outcome: number | null; net: number | null }
@@ -82,7 +83,11 @@ export function buildOverview(input: BuildOverviewInput): FinanceOverview {
   }));
   const missing = money.columns.filter((m) => !read.has(m));
   const current = cashflow[cashflow.length - 1];
-  const errors = [...new Set([money.error, input.profitError, missing.length ? 'Нет оборотов за месяцы ' + missing.join(', ') + '. Итоги за период неполные.' : null].filter((e): e is string => !!e))];
+  const errors = [...new Set([
+    money.error ? t(money.error) : null,
+    input.profitError ? t(input.profitError) : null,
+    missing.length ? t('Нет оборотов за месяцы {v0}. Итоги за период неполные.', { v0: missing.join(', ') }) : null,
+  ].filter((e): e is string => !!e))];
   return {
     asOf: money.asOf,
     error: errors.length ? errors.join('. ') : null,

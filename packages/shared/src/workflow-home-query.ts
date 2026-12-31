@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { WorkflowStage } from './document-workflows.js';
 import { getLocale, t } from './i18n/core.js';
 import { intlLocale } from './i18n/format.js';
+import { isValidTimezone } from './timezone.js';
 import {
   TAB_FILTERS, buildRows, isOrphanInvoice, matches, orphanSummary,
   parseSearch, type CaseRow, type FilterKey, type Filters, type HomeRow,
@@ -46,6 +47,7 @@ const queryObject = z.object({
   offset: z.number().int().min(0).max(1_000_000).default(0),
   limit: z.number().int().min(1).max(200).default(100),
   today: date,
+  timeZone: z.string().trim().max(64).refine(isValidTimezone, t('Укажите действительный часовой пояс')).optional(),
   mode: z.enum(['table', 'map']).default('table'),
   viewFilters: z.array(z.object({ id: z.string().min(1).max(100), filters: workflowHomeFiltersSchema }).strict()).max(50).default([]),
   revision: z.string().regex(/^[a-f0-9]{64}$/).optional(),
@@ -156,7 +158,7 @@ function selection(snapshot: WorkflowHomeData, query: WorkflowHomeQuery, userId:
   const dict = dictionary(snapshot);
   const parsed = query.search.trim() ? parseSearch(query.search, dict, query.today) : null;
   const effective = { ...query.filters, ...(parsed?.filters ?? {}) };
-  const filtered = (all[query.tab] as WorkflowHomeRow[]).filter(row => matches(row, effective, query.tab, query.today, userId));
+  const filtered = (all[query.tab] as WorkflowHomeRow[]).filter(row => matches(row, effective, query.tab, query.today, userId, undefined, query.timeZone));
   const coll = activeCollator();
   if (query.tab === 'today') return { all, filtered, sorted: [...filtered].sort((a, b) => {
     const first = a as TodayItem, second = b as TodayItem;
@@ -198,11 +200,11 @@ function facets(snapshot: WorkflowHomeData, query: WorkflowHomeQuery, selected: 
   const bases = new Map<FilterKey, WorkflowHomeRow[]>();
   const base = (key: FilterKey): WorkflowHomeRow[] => {
     let value = bases.get(key);
-    if (!value) { value = rows.filter(row => matches(row, selected.effective, query.tab, query.today, userId, key)); bases.set(key, value); }
+    if (!value) { value = rows.filter(row => matches(row, selected.effective, query.tab, query.today, userId, key, query.timeZone)); bases.set(key, value); }
     return value;
   };
   const option = (key: FilterKey, value: string, label: string, sub?: string): WorkflowHomeFacetOption => ({
-    key, value, label, ...(sub ? { sub } : {}), count: base(key).filter(row => matches(row, { [key]: value }, query.tab, query.today, userId)).length,
+    key, value, label, ...(sub ? { sub } : {}), count: base(key).filter(row => matches(row, { [key]: value }, query.tab, query.today, userId, undefined, query.timeZone)).length,
   });
   const keep = (item: WorkflowHomeFacetOption): boolean => item.count > 0 || query.filters[item.key] === item.value;
   const result: WorkflowHomeFacetGroup[] = [];
@@ -219,7 +221,7 @@ function facets(snapshot: WorkflowHomeData, query: WorkflowHomeQuery, selected: 
   ].map(([value, label]) => option('due', value, label)));
   add('created', query.tab === 'invoices' ? t('Дата счёта') : t('Дата сделки'), [
     ['30', t('За 30 дней')] as [string, string],
-    ...monthOptions(rowDates.map(item => item.created), query.today, -1, 3),
+    ...monthOptions(rowDates.map(item => item.created), query.today, -1, 3, query.timeZone),
   ].map(([value, label]) => option('created', value, label)));
   add('kind', t('Запись'), KIND_OPTIONS.map(([value, label]) => option('kind', value, t(label))));
   add('stage', t('Этап'), [
@@ -243,7 +245,7 @@ function facets(snapshot: WorkflowHomeData, query: WorkflowHomeQuery, selected: 
 /** A full authorized/redacted projection must be supplied; slicing happens only here. */
 export function buildWorkflowHomePage(snapshot: WorkflowHomeData, query: WorkflowHomeQuery, userId: number | null): Omit<WorkflowHomePage, 'revision'> {
   const selected = selection(snapshot, query, userId);
-  const filtered = (tab: HomeTab, filters: Filters) => (selected.all[tab] as WorkflowHomeRow[]).filter(row => matches(row, filters, tab, query.today, userId));
+  const filtered = (tab: HomeTab, filters: Filters) => (selected.all[tab] as WorkflowHomeRow[]).filter(row => matches(row, filters, tab, query.today, userId, undefined, query.timeZone));
   const tabCounts = Object.fromEntries(TAB_LABELS.map(([tab]) => [tab, filtered(tab, selected.effective).length])) as Record<HomeTab, number>;
   const tabTotals = Object.fromEntries(TAB_LABELS.map(([tab]) => [tab, selected.all[tab].length])) as Record<HomeTab, number>;
   const { caseIds: _caseIds, ...dict } = selected.dict;
@@ -256,7 +258,7 @@ export function buildWorkflowHomePage(snapshot: WorkflowHomeData, query: Workflo
     todayCounts: Object.fromEntries(['overdue', 'soon', 'plan', 'call'].map(group => [group, filtered('today', selected.effective).filter(row => (row as TodayItem).group === group).length])) as Record<TodayGroup, number>,
     tabNouns: nouns(query.tab, selected.filtered.length ? selected.filtered : selected.all[query.tab], selected.effective.kind), effectiveFilters: selected.effective,
     parsed: selected.parsed, dict, stages: snapshot.stages, facets: facets(snapshot, query, selected, userId),
-    kpis: buildKpis(query.tab, selected.filtered, selected.all, selected.effective, query.today),
+    kpis: buildKpis(query.tab, selected.filtered, selected.all, selected.effective, query.today, query.timeZone),
     footTotals: query.tab === 'today' ? { sum: 0, debt: 0 } : workflowHomeTotals(selected.filtered as HomeRow[], selected.all.byCase),
     groups: selected.groups, cities: query.mode === 'map' && query.tab !== 'today' ? citiesOf(selected.filtered as HomeRow[], selected.all.byCase) : [],
     orphanSummary: orphanSummary(selected.all.invoices), debtBase: debtNotes(query.tab, selected.all),
@@ -295,7 +297,7 @@ export function buildWorkflowHomeCsv(snapshot: WorkflowHomeData, query: Workflow
   const layout = columns.map(key => {
     const label = t(allowed.find(column => column.key === key)!.label);
     if (!['amount', 'sum', 'debt', 'rest'].includes(key)) {
-      return { header: [label], cells: (row: HomeRow) => [exportCell(row, key)] };
+      return { header: [label], cells: (row: HomeRow) => [exportCell(row, key, query.timeZone)] };
     }
     const cells = new Map(rows.map(row => [row, amountsFor(row, key)]));
     const codes = [...new Set([...cells.values()].flatMap(values => values.map(part => part.currency)))].sort();

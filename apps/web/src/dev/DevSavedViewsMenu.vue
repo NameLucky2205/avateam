@@ -116,7 +116,12 @@ async function load(): Promise<void> {
   }
 }
 
-watch(() => props.projectId, () => {
+watch(() => props.projectId, (next, prev) => {
+  if (prev !== undefined && next !== prev) {
+    activeViewId.value = null;
+    appliedHashId = null;
+    if (readHash('devView') != null) writeHash('devView', null);
+  }
   void load();
 }, { immediate: true });
 
@@ -307,7 +312,10 @@ async function copyShareLink(view: DevSavedView): Promise<void> {
   map.set('devView', String(view.id));
   const link = `${base}#${[...map.entries()].map(([k, v]) => `${k}=${v}`).join('&')}`;
   try {
-    await navigator.clipboard?.writeText(link);
+    if (!navigator.clipboard?.writeText) {
+      throw new Error(t('Clipboard API недоступен'));
+    }
+    await navigator.clipboard.writeText(link);
     toast.success(t('Ссылка на вид скопирована'));
   } catch {
     toast.info(t('Ссылка на вид: {v0}', { v0: link }));

@@ -8,7 +8,7 @@ import {
   type FieldRow,
   type ObjectType,
 } from '../metamodel.js';
-import { hasDateOnly, withZonedDates } from '../record-dates.js';
+import { assertValidRecordDates, hasDateOnly, withZonedDates } from '../record-dates.js';
 import { can, assertCanEditFields, hiddenFieldKeys } from '../permissions.js';
 import type { RecordCreate } from '@avateam/shared';
 import { COMPOSITE_FIELD_BY_KEY, isTaskSeverity, t } from '@avateam/shared';
@@ -24,6 +24,7 @@ import {
 import { datesTimeZone } from '../user-timezone.js';
 import { assertDealRules } from '../crm/deal-rules.js';
 import { assertMeetingCrmDates } from '../crm/meetings.js';
+import { assertMayHandleTicket } from '../helpdesk/rights.js';
 import { canView, withRecordActor, type Viewer } from './scope.js';
 import { assertMayChangeTask, isDevTask, roleOfActor, withDefaultDevAssignee } from './rights.js';
 
@@ -277,7 +278,11 @@ export async function createInputOf(
       throw Object.assign(new Error('Неверный номер родительской записи'), { status: 400 });
     }
     await assertMayChangeTask(rawInput.parentId, actorId, { requireExisting: true });
+    if (actorId != null) {
+      await assertMayHandleTicket(rawInput.parentId, { userId: actorId, role: await roleOfActor(actorId) });
+    }
   }
+  assertValidRecordDates(rawInput);
   const zoned = hasDateOnly(rawInput) ? withZonedDates(rawInput, await datesTimeZone(actorId)) : rawInput;
   return authorIsAssignee ? withDefaultDevAssignee(zoned, actorId) : zoned;
 }

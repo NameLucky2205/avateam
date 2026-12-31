@@ -13,30 +13,76 @@ import { getOnecConnectionStatus, propagateContractLinks } from './onec-document
  * сначала предпросмотр, потом явное подтверждение списка ИНН. Ни миграция, ни
  * воркер этого не делают — это создание данных на боевом.
  */
+export interface OnecPartyCurrencyAmount {
+  currency: string | null;
+  amount: number;
+}
+
+export interface OnecPartyCandidateWithCurrencies extends OnecPartyCandidate {
+  /** Суммы счетов за период по валютам (null — валюта в 1С не указана). */
+  invoicedByCurrency?: OnecPartyCurrencyAmount[];
+}
+
 export interface OnecPartySourceRow {
   inn: string; name: string | null; full_name: string | null; kpps: string[] | null;
-  contracts: number; invoices: number; invoiced: string | null; last_at: string | null;
+  contracts: number; invoices: number; invoiced: string | null;
+  invoiced_by_currency?: Array<{ currency: string | null; amount: number | string }> | null;
+  last_at: string | null;
   /** Карточек контрагентов ERP с этим ИНН. */
   cards: number;
 }
-export type OnecPartiesPlan = Omit<OnecPartiesPreview, 'months'>;
+export interface OnecPartiesPlan extends Omit<OnecPartiesPreview, 'months'> {
+  create: OnecPartyCandidateWithCurrencies[];
+}
 
 const MAX_TITLE = 500;
 /** Аккаунты, у которых заведение уже идёт: двойной клик не заводит карточки дважды. */
 const running = new Set<number>();
 
 const clean = (value: string | null | undefined): string | null => value?.trim() ? value.trim().slice(0, MAX_TITLE) : null;
+const round2 = (value: number): number => Math.round(value * 100) / 100;
 
-function candidate(row: OnecPartySourceRow, title: string): OnecPartyCandidate {
+function currencyRank(currency: string | null): number {
+  if (currency === 'RUB') return 0;
+  if (currency !== null) return 1;
+  return 2;
+}
+
+function normalizeInvoicedByCurrency(
+  raw: OnecPartySourceRow['invoiced_by_currency'],
+): OnecPartyCurrencyAmount[] | undefined {
+  if (!Array.isArray(raw)) return undefined;
+  const totals = new Map<string | null, number>();
+  for (const entry of raw) {
+    const value = Number(entry.amount);
+    if (!Number.isFinite(value)) continue;
+    const trimmed = entry.currency?.trim().toUpperCase() ?? '';
+    const currency = trimmed ? trimmed : null;
+    totals.set(currency, (totals.get(currency) ?? 0) + value);
+  }
+  return [...totals.entries()]
+    .map(([currency, amount]) => ({ currency, amount: round2(amount) }))
+    .sort((a, b) => currencyRank(a.currency) - currencyRank(b.currency) || (a.currency ?? '').localeCompare(b.currency ?? ''));
+}
+
+function candidate(row: OnecPartySourceRow, title: string): OnecPartyCandidateWithCurrencies {
   const fullName = clean(row.full_name);
   const kpps = [...new Set(row.kpps ?? [])];
+  const byCurrency = normalizeInvoicedByCurrency(row.invoiced_by_currency);
+  // Скалярное invoiced заполняем только для чисто рублёвых сумм, чтобы ни один
+  // потребитель не принял сумму в другой валюте или смесь валют за рубли (#580).
+  const invoiced = byCurrency !== undefined
+    ? (byCurrency.length === 1 && byCurrency[0]!.currency === 'RUB' ? byCurrency[0]!.amount : null)
+    : (row.invoiced == null ? null : Number(row.invoiced));
   return {
     inn: row.inn, title,
     // У филиалов разные КПП: какой из них головной, по выгрузке не понять — не выбираем.
     kpp: kpps.length === 1 ? kpps[0]! : null,
     legalName: fullName && fullName !== title ? fullName : null,
     contracts: Number(row.contracts), invoices: Number(row.invoices),
-    invoiced: row.invoiced == null ? null : Number(row.invoiced), lastAt: row.last_at,
+    invoiced,
+    ...(byCurrency !== undefined ? { invoicedByCurrency: byCurrency } : {}),
+    lastAt: row.last_at,
   };
 }
 
@@ -64,11 +110,25 @@ async function sourceRows(acc: number, months: number): Promise<OnecPartySourceR
   return (await pool.query<OnecPartySourceRow>(`WITH docs AS (
       SELECT d.payload->>'counterpartyInn' AS inn, NULLIF(trim(d.payload->>'counterpartyName'),'') AS name,
         NULLIF(trim(d.payload->>'counterpartyFullName'),'') AS full_name, NULLIF(trim(d.payload->>'counterpartyKpp'),'') AS kpp,
-        d.kind, d.amount, d.issued_at
+        d.kind, NULLIF(UPPER(BTRIM(d.currency)), '') AS currency, d.amount, d.issued_at
       FROM document_workflow_external_documents d
       WHERE d.account_id=$1 AND d.provider='onec' AND d.kind IN ('contract','invoice') AND d.state<>'not_in_latest_sync'
         AND d.issued_at >= (current_date - make_interval(months => $2::int))::date
         AND d.payload->>'counterpartyInn' ~ '^[0-9]{10}([0-9]{2})?$'),
+    currency_sums AS (
+      SELECT inn, currency, sum(amount) AS total
+      FROM docs
+      WHERE kind='invoice' AND amount IS NOT NULL
+      GROUP BY inn, currency),
+    currency_agg AS (
+      SELECT inn,
+        jsonb_agg(
+          jsonb_build_object('currency', currency, 'amount', total)
+          ORDER BY CASE WHEN currency='RUB' THEN 0 WHEN currency IS NOT NULL THEN 1 ELSE 2 END, currency
+        ) AS invoiced_by_currency,
+        max(total) FILTER (WHERE currency='RUB') AS rub_invoiced
+      FROM currency_sums
+      GROUP BY inn),
     -- Карточки — одним проходом по справочнику контрагентов. Было (аудит
     -- 16.10.2026, M6): \`IN (SELECT inn FROM docs)\` планировщик разворачивал в
     -- Nested Loop, и records перечитывались 266 раз — 8,1 с на прод-данных за
@@ -82,10 +142,17 @@ async function sourceRows(acc: number, months: number): Promise<OnecPartySourceR
       (array_agg(docs.full_name ORDER BY docs.issued_at DESC) FILTER (WHERE docs.full_name IS NOT NULL))[1] AS full_name,
       array_agg(DISTINCT docs.kpp) FILTER (WHERE docs.kpp IS NOT NULL) AS kpps,
       count(*) FILTER (WHERE docs.kind='contract')::int AS contracts, count(*) FILTER (WHERE docs.kind='invoice')::int AS invoices,
-      sum(docs.amount) FILTER (WHERE docs.kind='invoice') AS invoiced, to_char(max(docs.issued_at),'YYYY-MM-DD') AS last_at,
+      CASE WHEN jsonb_array_length(COALESCE(ca.invoiced_by_currency, '[]'::jsonb)) = 1
+            AND ca.invoiced_by_currency->0->>'currency' = 'RUB'
+           THEN ca.rub_invoiced ELSE NULL END AS invoiced,
+      COALESCE(ca.invoiced_by_currency, '[]'::jsonb) AS invoiced_by_currency,
+      to_char(max(docs.issued_at),'YYYY-MM-DD') AS last_at,
       COALESCE(max(cards.cards),0)::int AS cards
-    FROM docs LEFT JOIN cards ON cards.inn=docs.inn
-    GROUP BY docs.inn ORDER BY sum(docs.amount) FILTER (WHERE docs.kind='invoice') DESC NULLS LAST, docs.inn`, [acc, months])).rows;
+    FROM docs
+    LEFT JOIN currency_agg ca ON ca.inn=docs.inn
+    LEFT JOIN cards ON cards.inn=docs.inn
+    GROUP BY docs.inn, ca.invoiced_by_currency, ca.rub_invoiced
+    ORDER BY ca.rub_invoiced DESC NULLS LAST, count(*) FILTER (WHERE docs.kind='invoice') DESC, docs.inn`, [acc, months])).rows;
 }
 
 async function requireAdmin(viewer: Viewer): Promise<void> {

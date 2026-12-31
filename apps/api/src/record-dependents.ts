@@ -1,5 +1,8 @@
 import { pool } from './db.js';
+import { accountId } from './metamodel.js';
+import { readScopeOf } from './dev/project-access.js';
 import { getRecord, recordReadScopeSql, type Viewer } from './records.js';
+import { withRecordActor } from './records/scope.js';
 
 /**
  * Что ссылается на запись — для подтверждения «На удаление» и «Удалить».
@@ -42,10 +45,10 @@ function dependentsSql(scope: string): string {
   const base = (relation: DependentRelation, where: string) => `
     SELECT '${relation}'::text AS relation, r.id, r.title, r.object_type_id
       FROM records r
-     WHERE ${where} AND r.deleted_at IS NULL ${scope}`;
+     WHERE ${where} AND r.account_id = $2 AND r.deleted_at IS NULL ${scope}`;
   return `
     WITH deps AS (
-      ${base('counterparty', 'r.counterparty_id = $1')}
+      ${base('counterparty', '(r.counterparty_id = $1 OR r.contact_id = $1) AND r.id <> $1')}
       UNION ALL ${base('parent', 'r.parent_id = $1')}
       UNION ALL ${base('project', 'r.project_id = $1 AND r.id <> $1')}
       UNION ALL ${base('link', `r.id IN (
@@ -58,21 +61,24 @@ function dependentsSql(scope: string): string {
     SELECT x.relation, ot.key AS "typeKey", ot.name AS "typeName", count(*)::int AS count,
            COALESCE(jsonb_agg(jsonb_build_object('id', x.id, 'title', x.title) ORDER BY x.id DESC)
                     FILTER (WHERE x.rn <= ${SAMPLES_PER_GROUP}), '[]'::jsonb) AS samples
-      FROM ranked x JOIN object_types ot ON ot.id = x.object_type_id
+      FROM ranked x JOIN object_types ot ON ot.id = x.object_type_id AND ot.account_id = $2
      GROUP BY x.relation, ot.key, ot.name
      ORDER BY count(*) DESC, ot.name`;
 }
 
 /** Связанные с записью записи, видимые viewer. 404 — запись не видна. */
 export async function recordDependents(id: number, viewer: Viewer): Promise<RecordDependents> {
-  if (!(await getRecord(id, viewer))) throw fail(404, 'Запись не найдена');
-  const params: unknown[] = [id];
-  const scope = recordReadScopeSql(viewer, params);
-  const rows = (await pool.query(dependentsSql(scope), params)).rows as Array<
-    Omit<DependentGroup, 'samples'> & { samples: Array<{ id: number | string; title: string }> }
-  >;
-  const groups = rows
-    .map((row) => ({ ...row, samples: row.samples.map((s) => ({ id: Number(s.id), title: s.title })) }))
-    .sort((a, b) => RELATION_ORDER.indexOf(a.relation) - RELATION_ORDER.indexOf(b.relation));
-  return { total: groups.reduce((sum, g) => sum + g.count, 0), groups };
+  return withRecordActor(viewer.userId, async () => {
+    if (!(await getRecord(id, viewer))) throw fail(404, 'Запись не найдена');
+    const acc = await accountId();
+    const params: unknown[] = [id, acc];
+    const scope = recordReadScopeSql(viewer, params, await readScopeOf(viewer));
+    const rows = (await pool.query(dependentsSql(scope), params)).rows as Array<
+      Omit<DependentGroup, 'samples'> & { samples: Array<{ id: number | string; title: string }> }
+    >;
+    const groups = rows
+      .map((row) => ({ ...row, samples: row.samples.map((s) => ({ id: Number(s.id), title: s.title })) }))
+      .sort((a, b) => RELATION_ORDER.indexOf(a.relation) - RELATION_ORDER.indexOf(b.relation));
+    return { total: groups.reduce((sum, g) => sum + g.count, 0), groups };
+  });
 }

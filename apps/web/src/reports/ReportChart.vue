@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
-import type { ReportRow, ReportChartType } from '../api';
+import type { ReportRow, ReportChartType, ReportMetricKind } from '../api';
 import { BarChart3 } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { chartDrillRequest, type ChartDrillRequest } from './chart-drill';
@@ -12,6 +12,10 @@ const props = defineProps<{
   rows: ReportRow[];
   type: ReportChartType;
   metricLabel: string;
+  /** Итог метрики по всей выборке с сервера (result.total). */
+  total?: number;
+  /** Вид агрегата метрики — определяет аддитивность (count/sum vs avg/min/max). */
+  agg?: ReportMetricKind;
   /** Полное число записей для круговой диаграммы с усечённым списком непересекающихся групп. */
   pieTotal?: number;
   /** Провал в записи по клику (конструктор). Без него график только показывает. */
@@ -45,8 +49,10 @@ const PALETTE = [
   // ДС v3 · шаг 6в: категориальная палитра графиков — токены --color-data-1…8 (light/dark/HC).
   'var(--color-data-1)', 'var(--color-data-2)', 'var(--color-data-3)', 'var(--color-data-4)', 'var(--color-data-5)', 'var(--color-data-6)', 'var(--color-data-7)', 'var(--color-data-8)',
 ];
+const SAFE_CSS_COLOR_RE = /^#[0-9a-fA-F]{3,8}$/;
 function colorAt(row: ReportRow, index: number): string {
-  if (row.color && row.color.trim()) return row.color;
+  const trimmed = row.color?.trim();
+  if (trimmed && SAFE_CSS_COLOR_RE.test(trimmed)) return trimmed;
   return PALETTE[index % PALETTE.length] ?? 'var(--primary)';
 }
 function labelOf(row: ReportRow): string {
@@ -61,19 +67,31 @@ function pointLabel(row: ReportRow): string {
 }
 
 const isEmpty = computed<boolean>(() => props.rows.length === 0);
+const isAdditive = computed<boolean>(() => props.agg == null || props.agg === 'count' || props.agg === 'sum');
 const shown = computed(() => props.rows.reduce((acc, r) => acc + (r.value || 0), 0));
-const remainder = computed(() => props.type === 'pie' && props.pieTotal != null
+const remainder = computed(() => isAdditive.value && props.type === 'pie' && props.pieTotal != null
   ? Math.max(0, props.pieTotal - shown.value) : 0);
-const total = computed(() => shown.value + remainder.value);
+const shareDenom = computed(() => shown.value + remainder.value);
+const displayTotal = computed<number | null>(() => {
+  if (props.total != null && Number.isFinite(props.total)) return props.total;
+  return isAdditive.value ? shareDenom.value : null;
+});
 const maxValue = computed<number>(() => {
   const vals = props.rows.map((r) => r.value || 0);
   return vals.length ? Math.max(...vals, 0) : 0;
 });
 
-// доля строки в общем итоге (для таблицы/легенды)
+const barValueMinWidth = computed<string>(() => {
+  const maxLen = props.rows.reduce((max, row) => Math.max(max, fmt(row.value).length), 0);
+  // Колонка значения расширяется по самому длинному числу одинаково для всех
+  // строк (#761): фиксированный w-20 обрезал «123 456 789 012» краем карточки.
+  return `max(5rem, ${maxLen + 1}ch)`;
+});
+
+// доля строки в общем итоге (только для аддитивных метрик count/sum)
 function share(row: ReportRow): number {
-  if (total.value <= 0 || row.value == null) return 0;
-  return (row.value / total.value) * 100;
+  if (!isAdditive.value || shareDenom.value <= 0 || row.value == null) return 0;
+  return (row.value / shareDenom.value) * 100;
 }
 
 // ширина бара в процентах от максимума (минимум для читаемости ненулевых)
@@ -99,7 +117,14 @@ const PIE_R = 80;
 const PIE_INNER_R = 50; // просторный внутренний круг, чтобы длинные суммы (52 396 000) имели запас >= 8px по бокам
 const PIE_C = 100; // центр
 
-const pieTotalText = computed<string>(() => fmt(total.value));
+const pieCenterLabel = computed<string>(() => {
+  if (props.agg === 'avg') return t('Среднее');
+  if (props.agg === 'min') return t('Минимум');
+  if (props.agg === 'max') return t('Максимум');
+  return t('Всего');
+});
+const pieCenterLabelFontSize = computed<number>(() => (pieCenterLabel.value.length > 6 ? 10 : 12));
+const pieTotalText = computed<string>(() => fmt(displayTotal.value));
 const pieTotalFontSize = computed<number>(() => {
   const len = pieTotalText.value.length;
   if (len > 11) return 9.5;
@@ -148,6 +173,8 @@ const pieSlices = computed<PieSlice[]>(() => {
 const LINE_W = 640;
 const LINE_H = 224;
 const LINE_PAD = { top: 18, right: 20, bottom: 34, left: 20 };
+const lineMidY = LINE_PAD.top + (LINE_H - LINE_PAD.top - LINE_PAD.bottom) / 2;
+const lineBaseY = LINE_H - LINE_PAD.bottom;
 
 interface LinePoint {
   x: number;
@@ -184,22 +211,49 @@ function ticksFitWithoutCollision(ticks: LineTick[]): boolean {
   }
   return true;
 }
+const lineNumericValues = computed<number[]>(() =>
+  props.rows
+    .map((r) => r.value)
+    .filter((v): v is number => v != null && Number.isFinite(v)),
+);
+const lineDataMin = computed<number | null>(() =>
+  lineNumericValues.value.length ? Math.min(...lineNumericValues.value) : null,
+);
+const lineDataMax = computed<number | null>(() =>
+  lineNumericValues.value.length ? Math.max(...lineNumericValues.value) : null,
+);
+// Шкала Y линейного графика строится по [min, max] с учётом нуля (#760),
+// чтобы отрицательные точки и линия всегда оставались внутри области SVG.
+const lineScale = computed<{ min: number; max: number }>(() => {
+  const vals = props.rows.map((r) => r.value ?? 0);
+  if (!vals.length) return { min: 0, max: 0 };
+  return {
+    min: Math.min(...vals, 0),
+    max: Math.max(...vals, 0),
+  };
+});
+const lineHasNegative = computed<boolean>(() => lineScale.value.min < 0);
+function lineValueToY(value: number): number {
+  const innerH = LINE_H - LINE_PAD.top - LINE_PAD.bottom;
+  const { min, max } = lineScale.value;
+  const span = max - min;
+  if (span <= 0) return lineBaseY;
+  const ratio = (value - min) / span;
+  return LINE_PAD.top + innerH - ratio * innerH;
+}
+const lineZeroY = computed<number>(() => lineValueToY(0));
+
 const linePoints = computed<LinePoint[]>(() => {
   const rows = props.rows;
   if (rows.length === 0) return [];
   const innerW = LINE_W - LINE_PAD.left - LINE_PAD.right;
-  const innerH = LINE_H - LINE_PAD.top - LINE_PAD.bottom;
-  const max = maxValue.value > 0 ? maxValue.value : 1;
   const step = rows.length > 1 ? innerW / (rows.length - 1) : 0;
   return rows.map((row, i) => {
     const x = rows.length > 1 ? LINE_PAD.left + step * i : LINE_PAD.left + innerW / 2;
-    const ratio = (row.value || 0) / max;
-    const y = LINE_PAD.top + innerH - ratio * innerH;
+    const y = lineValueToY(row.value ?? 0);
     return { x, y, row, index: i };
   });
 });
-const lineMidY = LINE_PAD.top + (LINE_H - LINE_PAD.top - LINE_PAD.bottom) / 2;
-const lineBaseY = LINE_H - LINE_PAD.bottom;
 const lineTicks = computed<LineTick[]>(() => {
   const pts = linePoints.value;
   const n = pts.length;
@@ -248,7 +302,8 @@ const lineArea = computed<string>(() => {
   const last = pts[pts.length - 1];
   if (!first || !last) return '';
   const top = pts.map((p) => `${p.x},${p.y}`).join(' L ');
-  return `M ${first.x},${lineBaseY} L ${top} L ${last.x},${lineBaseY} Z`;
+  const zeroY = lineZeroY.value;
+  return `M ${first.x},${zeroY} L ${top} L ${last.x},${zeroY} Z`;
 });
 </script>
 
@@ -271,9 +326,9 @@ const lineArea = computed<string>(() => {
       <div
         v-for="(row, i) in rows"
         :key="i"
-        class="group grid grid-cols-[minmax(7rem,11rem)_1fr_auto] items-center gap-3 rounded-md px-2 py-1.5 transition-colors motion-hover hover:bg-row-hover"
+        class="group grid grid-cols-[minmax(6rem,11rem)_minmax(3rem,1fr)_auto] items-center gap-3 rounded-md px-2 py-1.5 transition-colors motion-hover hover:bg-row-hover"
         :class="{ 'cursor-pointer': canDrill(row) }"
-        :title="`${labelOf(row)}: ${fmt(row.value)} (${pct(share(row))})`"
+        :title="isAdditive ? `${labelOf(row)}: ${fmt(row.value)} (${pct(share(row))})` : `${labelOf(row)}: ${fmt(row.value)}`"
         :role="canDrill(row) ? 'button' : undefined"
         :tabindex="canDrill(row) ? 0 : undefined"
         @mouseenter="hovered = i"
@@ -291,7 +346,12 @@ const lineArea = computed<string>(() => {
             :style="{ width: barWidth(row) + '%', background: colorAt(row, i), opacity: hovered === null || hovered === i ? 1 : 0.55 }"
           ></div>
         </div>
-        <span class="w-20 shrink-0 text-right text-xs font-semibold tabular-nums text-foreground">
+        <span
+          data-bar-value
+          class="shrink-0 whitespace-nowrap text-right text-xs font-semibold tabular-nums text-foreground"
+          :style="{ minWidth: barValueMinWidth }"
+          :title="fmt(row.value)"
+        >
           {{ fmt(row.value) }}
         </span>
       </div>
@@ -315,7 +375,7 @@ const lineArea = computed<string>(() => {
             :class="{ 'cursor-pointer': canDrill(s.row) }"
             :role="canDrill(s.row) ? 'button' : undefined"
             :tabindex="canDrill(s.row) ? 0 : undefined"
-            :aria-label="`${labelOf(s.row)}: ${fmt(s.row.value)} (${pct(s.share)})`"
+            :aria-label="isAdditive ? `${labelOf(s.row)}: ${fmt(s.row.value)} (${pct(s.share)})` : `${labelOf(s.row)}: ${fmt(s.row.value)}`"
             :style="{ opacity: hovered === null || hovered === s.index ? 1 : 0.45, transform: hovered === s.index ? 'scale(1.04)' : 'scale(1)' }"
             @mouseenter="hovered = s.index"
             @mouseleave="hovered = null"
@@ -323,7 +383,7 @@ const lineArea = computed<string>(() => {
             @keydown.space.prevent="drill(s.row)"
             @click="drill(s.row)"
           >
-            <title>{{ labelOf(s.row) }}: {{ fmt(s.row.value) }} ({{ pct(s.share) }})</title>
+            <title>{{ isAdditive ? `${labelOf(s.row)}: ${fmt(s.row.value)} (${pct(s.share)})` : `${labelOf(s.row)}: ${fmt(s.row.value)}` }}</title>
           </path>
         </g>
         <!-- центр-дырка для donut-эффекта -->
@@ -334,10 +394,10 @@ const lineArea = computed<string>(() => {
           y="92"
           text-anchor="middle"
           fill="var(--muted-foreground)"
-          font-size="11"
+          :font-size="pieCenterLabelFontSize"
           font-weight="500"
           style="text-transform: uppercase; letter-spacing: 0.04em;"
-        >{{ t('Всего') }}</text>
+        >{{ pieCenterLabel }}</text>
         <text
           data-pie-total
           x="100"
@@ -368,13 +428,13 @@ const lineArea = computed<string>(() => {
           <span class="size-3 shrink-0 rounded-[3px]" :style="{ background: colorAt(row, i) }"></span>
           <span class="min-w-0 flex-1 truncate text-xs font-medium text-foreground" :title="labelOf(row)">{{ labelOf(row) }}</span>
           <span class="shrink-0 text-xs font-semibold tabular-nums text-foreground">{{ fmt(row.value) }}</span>
-          <span class="w-14 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{{ pct(share(row)) }}</span>
+          <span v-if="isAdditive" class="w-14 shrink-0 text-right text-xs tabular-nums text-muted-foreground">{{ pct(share(row)) }}</span>
         </li>
         <li v-if="remainder" class="flex items-center gap-2.5 px-2 py-1.5 text-xs text-muted-foreground">
           <span class="size-3 shrink-0 rounded-[3px] bg-muted-foreground/30"></span>
           <span class="flex-1">{{ t('В остальных группах') }}</span>
           <span class="font-semibold tabular-nums">{{ fmt(remainder) }}</span>
-          <span class="w-14 text-right text-xs tabular-nums">{{ pct(remainder / total * 100) }}</span>
+          <span class="w-14 text-right text-xs tabular-nums">{{ pct(remainder / shareDenom * 100) }}</span>
         </li>
       </ul>
     </div>
@@ -393,6 +453,17 @@ const lineArea = computed<string>(() => {
         <line :x1="LINE_PAD.left" :y1="LINE_PAD.top" :x2="LINE_W - LINE_PAD.right" :y2="LINE_PAD.top" stroke="var(--chart-grid)" stroke-width="1" stroke-dasharray="3 4" />
         <line :x1="LINE_PAD.left" :y1="lineMidY" :x2="LINE_W - LINE_PAD.right" :y2="lineMidY" stroke="var(--chart-grid)" stroke-width="1" stroke-dasharray="3 4" stroke-opacity="0.65" />
         <line :x1="LINE_PAD.left" :y1="lineBaseY" :x2="LINE_W - LINE_PAD.right" :y2="lineBaseY" stroke="var(--chart-grid)" stroke-width="1" />
+        <line
+          v-if="lineHasNegative"
+          data-zero-line
+          :x1="LINE_PAD.left"
+          :y1="lineZeroY"
+          :x2="LINE_W - LINE_PAD.right"
+          :y2="lineZeroY"
+          stroke="var(--muted-foreground)"
+          stroke-width="1"
+          stroke-opacity="0.5"
+        />
         <!-- заливка под линией -->
         <path :d="lineArea" fill="var(--primary)" opacity="0.1" />
         <!-- сама линия -->
@@ -460,7 +531,10 @@ const lineArea = computed<string>(() => {
       <!-- сводка по шкале Y -->
       <div class="flex items-center justify-between gap-2 px-1 text-xs text-muted-foreground">
         <span class="tabular-nums">{{ t('Точек:') }} {{ rows.length }}</span>
-        <span class="shrink-0 tabular-nums">{{ t('Макс:') }} {{ fmt(maxValue) }}</span>
+        <span class="flex shrink-0 items-center gap-3 tabular-nums">
+          <span v-if="lineHasNegative" data-line-min>{{ t('Мин:') }} {{ fmt(lineDataMin) }}</span>
+          <span data-line-max>{{ t('Макс:') }} {{ fmt(lineDataMax) }}</span>
+        </span>
       </div>
     </div>
 
@@ -471,7 +545,7 @@ const lineArea = computed<string>(() => {
           <tr class="border-b border-border bg-muted/40 text-left text-xs uppercase tracking-wide text-muted-foreground">
             <th class="px-3 py-2 font-semibold">{{ t('Значение') }}</th>
             <th class="px-3 py-2 text-right font-semibold">{{ metricLabel }}</th>
-            <th class="w-20 px-3 py-2 text-right font-semibold">{{ t('Доля') }}</th>
+            <th v-if="isAdditive" class="w-20 px-3 py-2 text-right font-semibold">{{ t('Доля') }}</th>
           </tr>
         </thead>
         <tbody>
@@ -491,14 +565,14 @@ const lineArea = computed<string>(() => {
               </span>
             </td>
             <td class="px-3 py-2 text-right font-semibold tabular-nums text-foreground">{{ fmt(row.value) }}</td>
-            <td class="px-3 py-2 text-right tabular-nums text-muted-foreground">{{ pct(share(row)) }}</td>
+            <td v-if="isAdditive" class="px-3 py-2 text-right tabular-nums text-muted-foreground">{{ pct(share(row)) }}</td>
           </tr>
         </tbody>
-        <tfoot>
+        <tfoot v-if="displayTotal != null">
           <tr class="bg-muted/30 font-semibold">
             <td class="px-3 py-2 text-foreground">{{ t('Итого') }}</td>
-            <td class="px-3 py-2 text-right tabular-nums text-foreground">{{ fmt(total) }}</td>
-            <td class="px-3 py-2 text-right tabular-nums text-muted-foreground">100%</td>
+            <td class="px-3 py-2 text-right tabular-nums text-foreground">{{ fmt(displayTotal) }}</td>
+            <td v-if="isAdditive" class="px-3 py-2 text-right tabular-nums text-muted-foreground">{{ shareDenom > 0 ? '100%' : '—' }}</td>
           </tr>
         </tfoot>
       </table>

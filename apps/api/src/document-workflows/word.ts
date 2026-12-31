@@ -78,10 +78,10 @@ export function templateContext({ record, workflow, party, contact }: TemplateSo
   };
 }
 
-export async function generateWord(id: number, templateId: number, viewer: Viewer, contactId?: number): Promise<WorkflowCaseDetail> {
+export async function generateWord(id: number, templateId: number, viewer: Viewer, contactId?: number | null): Promise<WorkflowCaseDetail> {
   const record = await requireCase(id, viewer, true);
   const workflow = await getTerms(id);
-  const selectedContactId = contactId ?? workflow.contactId;
+  const selectedContactId = contactId === undefined ? workflow.contactId : contactId;
   const party = record.counterpartyId ? await getRecord(record.counterpartyId, viewer) : null;
   const contact = selectedContactId ? await getRecord(selectedContactId, viewer) : null;
   if (selectedContactId && (!contact || contact.objectTypeKey !== 'contact' || !party || contact.counterpartyId !== party.id)) {

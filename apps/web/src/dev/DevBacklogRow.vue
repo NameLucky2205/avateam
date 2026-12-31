@@ -151,10 +151,10 @@ const handleHint = computed(() => (movable.value
         class="max-w-44 disabled:pointer-events-auto max-sm:ml-auto"
         :data-test="`backlog-act-${item.id}`"
         :disabled="busy || !item.canChange || Boolean(actionHint)"
-        :title="actionHint ?? action"
+        :title="actionHint ?? t(action)"
         @click.stop="emit('act')"
       >
-        <span class="truncate">{{ action }}</span>
+        <span class="truncate">{{ t(action) }}</span>
       </Button>
     </div>
   </article>

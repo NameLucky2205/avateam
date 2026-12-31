@@ -6,7 +6,7 @@
  * трогает. Только администратору.
  */
 import { computed, ref, watch } from 'vue';
-import type { OnecPartiesPreview } from '@avateam/shared';
+import type { OnecPartiesPreview, OnecPartyCandidate } from '@avateam/shared';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import ActionHelp from '@/components/ActionHelp.vue';
@@ -15,16 +15,36 @@ import { errorText } from './format';
 import { compactMoney, shortDate } from './home-view';
 import { t, tp } from '@/i18n';
 
+interface OnecPartyCurrencyAmount {
+  currency: string | null;
+  amount: number;
+}
+interface OnecPartyCandidateView extends OnecPartyCandidate {
+  invoicedByCurrency?: OnecPartyCurrencyAmount[];
+}
+interface OnecPartiesPreviewView extends OnecPartiesPreview {
+  create: OnecPartyCandidateView[];
+}
+
 const props = defineProps<{ open: boolean }>();
 const emit = defineEmits<{ 'update:open': [value: boolean]; done: [message: string] }>();
 
 const MONTHS: Array<[number, string]> = [[3, t('3 месяца')], [6, t('полгода')], [12, t('год')], [24, t('2 года')]];
 const months = ref(12);
-const preview = ref<OnecPartiesPreview | null>(null);
+const preview = ref<OnecPartiesPreviewView | null>(null);
 const loading = ref(false);
 const applying = ref(false);
 const error = ref('');
 const count = computed(() => preview.value?.create.length ?? 0);
+
+function invoicedLabel(item: OnecPartyCandidateView): string {
+  if (item.invoicedByCurrency?.length) {
+    return item.invoicedByCurrency
+      .map(part => compactMoney(part.amount, part.currency ?? 'без валюты')) /* i18n-ignore */
+      .join(' · ');
+  }
+  return item.invoiced != null ? compactMoney(item.invoiced, 'RUB') : '—';
+}
 const help = computed(() => ({
   effect: t('Заведём {v0} контрагентов с названием, ИНН и КПП из 1С и сразу сопоставим с ними договоры и счета 1С.', { v0: `${count.value} ${tp(count.value, ['карточку', 'карточки', 'карточек'], ['card', 'cards'])}` }),
   scope: t('Только ИНН из списка ниже. Существующие карточки и дубли ИНН не меняются.'),
@@ -75,7 +95,7 @@ watch(() => props.open, open => { if (open) void load(); });
                   <td>{{ item.title }}<div v-if="item.legalName" class="dw-muted">{{ item.legalName }}</div></td>
                   <td>{{ item.inn }}<div v-if="item.kpp" class="dw-muted">{{ t('КПП') }} {{ item.kpp }}</div></td>
                   <td class="dw-numeric">{{ item.invoices }}</td>
-                  <td class="dw-numeric">{{ item.invoiced != null ? compactMoney(item.invoiced) : '—' }}</td>
+                  <td class="dw-numeric">{{ invoicedLabel(item) }}</td>
                   <td>{{ shortDate(item.lastAt, '') }}</td>
                 </tr>
               </tbody>

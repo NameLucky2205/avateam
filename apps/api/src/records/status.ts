@@ -4,7 +4,7 @@ import { tx } from '../db.js';
 import { emit } from '../events.js';
 import { accountId } from '../metamodel.js';
 import { notifyMany } from '../notifications.js';
-import { applyTicketDeadline } from '../helpdesk/sla.js';
+import { applyTicketDeadline, resumeTicketDeadline } from '../helpdesk/sla.js';
 import { notifyTicketsOnDevTaskDone } from '../helpdesk/dev-feedback.js';
 import type { Role } from '../auth/sessions.js';
 import { followStatusOnBoards } from '../dev/status-follow.js';
@@ -129,15 +129,30 @@ async function setStatusInTransactionInPermissionContext(
         LIMIT 1`,
       [cur.status_set_id, target.id, cur.status_id]
     )).rows[0] as { requireComment: boolean; allowedRoles: string[] | null } | undefined;
-    if (!tr) throw Object.assign(new Error('Переход в этот статус недоступен по процессу'), { status: 400 });
-    // Гвард ролей: если перечень задан и непуст — роль актора должна в него входить.
-    const roles = tr.allowedRoles ?? [];
-    if (roles.length > 0 && (!opts.role || !roles.includes(opts.role))) {
-      throw Object.assign(new Error('Этот переход недоступен вашей роли'), { status: 403 });
-    }
-    // Гвард комментария: при require_comment нужен непустой комментарий перехода.
-    if (tr.requireComment && !opts.comment?.trim()) {
-      throw Object.assign(new Error('Для этого перехода требуется комментарий'), { status: 400 });
+    if (!tr) {
+      // Запись в статусе вне графа (ни одного входящего и ни одного исходящего ребра —
+      // например, архивный/унаследованный статус или запись без статуса) не должна быть
+      // заперта навсегда (#466). Терминальные статусы графа (с входящими рёбрами, но без
+      // исходящих) остаются заблокированными.
+      const curInGraph = cur.status_id == null ? 0 : (await c.query(
+        `SELECT 1 FROM status_transitions
+          WHERE status_set_id=$1 AND (from_status_id=$2 OR to_status_id=$2)
+          LIMIT 1`,
+        [cur.status_set_id, cur.status_id]
+      )).rowCount;
+      if (curInGraph) {
+        throw Object.assign(new Error('Переход в этот статус недоступен по процессу'), { status: 400 });
+      }
+    } else {
+      // Гвард ролей: если перечень задан и непуст — роль актора должна в него входить.
+      const roles = tr.allowedRoles ?? [];
+      if (roles.length > 0 && (!opts.role || !roles.includes(opts.role))) {
+        throw Object.assign(new Error('Этот переход недоступен вашей роли'), { status: 403 });
+      }
+      // Гвард комментария: при require_comment нужен непустой комментарий перехода.
+      if (tr.requireComment && !opts.comment?.trim()) {
+        throw Object.assign(new Error('Для этого перехода требуется комментарий'), { status: 400 });
+      }
     }
   }
   // Правило возврата с проверки или из закрытых (GitLab #404): вернуть чужую
@@ -190,7 +205,26 @@ async function setStatusInTransactionInPermissionContext(
 
   const enteringWaiting = isChanging && cur.type_key === 'ticket' && target.key === 'waiting' && cur.status_key !== 'waiting';
   const leavingWaiting = isChanging && cur.type_key === 'ticket' && cur.status_key === 'waiting' && target.key !== 'waiting' && cur.sla_paused_at != null;
-  const resumedActiveSla = leavingWaiting && target.active !== false && cur.sla_deadline_at != null;
+  let resumedActiveSla = false;
+  if (leavingWaiting && target.active !== false && cur.sla_deadline_at != null) {
+    // Возобновляем остаток рабочего SLA только при возврате в тот же статус,
+    // из которого обращение ушло в «waiting». При выходе в другой активный статус
+    // (например, new → waiting → in_progress) ниже применится лимит нового статуса (#469).
+    const prior = (await c.query<{ fromKey: string | null; fromId: string | number | null }>(
+      `SELECT payload->>'fromKey' AS "fromKey",
+              CASE WHEN payload->>'from' ~ '^[0-9]+$' THEN (payload->>'from')::bigint END AS "fromId"
+         FROM record_actions
+        WHERE record_id = $1
+          AND type = 'status_change'
+          AND NOT is_deleted
+          AND payload->>'toKey' = 'waiting'
+        ORDER BY id DESC
+        LIMIT 1`,
+      [id],
+    )).rows[0];
+    resumedActiveSla = !prior
+      || (prior.fromKey != null ? prior.fromKey === target.key : Number(prior.fromId) === Number(target.id));
+  }
 
   if (isChanging) {
     const dataSet: Record<string, string> = {};
@@ -243,8 +277,8 @@ async function setStatusInTransactionInPermissionContext(
         updateParams
       );
     } else if (resumedActiveSla) {
-      // Выход из «Ожидания» в активный статус: накапливаем длительность паузы,
-      // сдвигаем sla_deadline_at/sla_warning_at на время паузы и снимаем sla_paused_at.
+      // Выход из «Ожидания» в тот же активный статус: накапливаем длительность паузы,
+      // снимаем sla_paused_at и пересчитываем дедлайн/предупреждение в рабочих минутах графика SLA (#469).
       const updateParams: unknown[] = [target.id, id];
       let dataClause = '';
       if (hasDataPatch) {
@@ -256,16 +290,21 @@ async function setStatusInTransactionInPermissionContext(
         }
         dataClause = `, data = ${dataExpr}`;
       }
-      await c.query(
+      const resumedRow = (await c.query<{ resumedAt: Date | string }>(
         `UPDATE records
             SET status_id=$1, status_since=now(), sla_notified_at=NULL, updated_at=now(),
                 sla_paused_seconds = COALESCE(sla_paused_seconds, 0) + GREATEST(0, FLOOR(EXTRACT(EPOCH FROM (now() - sla_paused_at)))::int),
-                sla_deadline_at = sla_deadline_at + make_interval(secs => GREATEST(0, EXTRACT(EPOCH FROM (now() - sla_paused_at)))),
-                sla_warning_at = CASE WHEN sla_warning_at IS NULL THEN NULL ELSE sla_warning_at + make_interval(secs => GREATEST(0, EXTRACT(EPOCH FROM (now() - sla_paused_at)))) END,
                 sla_paused_at = NULL${dataClause}
-          WHERE id=$2`,
+          WHERE id=$2
+          RETURNING updated_at AS "resumedAt"`,
         updateParams
-      );
+      )).rows[0];
+      await resumeTicketDeadline(c, acc, id, {
+        pausedAt: cur.sla_paused_at,
+        resumedAt: resumedRow?.resumedAt ?? new Date(),
+        deadlineAt: cur.sla_deadline_at,
+        warningAt: cur.sla_warning_at ?? null,
+      });
     } else if (leavingWaiting) {
       // Выход из «Ожидания» в закрытый статус или при отсутствующем дедлайне: фиксируем накопленную паузу и пересчитываем срок.
       const updateParams: unknown[] = [target.id, id, target.timeLimit ?? null];

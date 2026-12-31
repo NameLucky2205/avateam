@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, ref, watch } from 'vue';
 import { api, type FilterGroup, type RecordRow, type StatusRow } from './api';
 import { routeRelatedRecord } from './records/related-record';
 import { currentUser } from './auth';
+import { browserTimeZone } from './browser-timezone';
+import { calendarCivilDate, calendarRange, recordCivilDate } from './calendar/calendar-layout';
+import { calendarTimeZone, loadCalendarTimeZone } from './calendar/calendar-timezone';
 import { type FilterConditions } from './filters';
 import { dslContextOf, fetchAllRecords, recordQuery } from './records/server-query';
 import { toast } from '@/components/ui/sonner';
@@ -27,7 +30,6 @@ const emit = defineEmits<{ 'open-record': [id: number, typeKey: string] }>();
 const statuses = ref<StatusRow[]>([]);
 
 // ---- константы ----
-const MS_PER_DAY = 86_400_000;
 const WEEKDAYS = [tr('Пн'), tr('Вт'), tr('Ср'), tr('Чт'), tr('Пт'), tr('Сб'), tr('Вс')] as const;
 const MONTHS = [
   tr('Январь'), tr('Февраль'), tr('Март'), tr('Апрель'), tr('Май'), tr('Июнь'),
@@ -48,6 +50,11 @@ let requestGeneration = 0;
 // курсор месяца (год + индекс месяца 0..11); инициализация — текущий месяц
 const now = new Date();
 const cursor = ref<{ year: number; month: number }>({ year: now.getFullYear(), month: now.getMonth() });
+let initializedCursor = false;
+let cursorTouched = false;
+const fallbackTimeZone = browserTimeZone() ?? 'UTC';
+const timezoneFailed = ref(false);
+const activeTimeZone = computed<string>(() => (timezoneFailed.value ? fallbackTimeZone : calendarTimeZone.value));
 
 // карточка записи (детальная панель)
 const detailOpen = ref(false);
@@ -62,24 +69,19 @@ async function showRelated(id: number): Promise<void> {
   emit('open-record', id, route.typeKey);
 }
 
-// ---- даты (без мутаций объектов Date) ----
-function startOfDay(d: Date): Date {
-  return new Date(d.getFullYear(), d.getMonth(), d.getDate());
-}
-// ключ дня вида «2026-6-25» — стабильный, локальный, без UTC-сдвигов
+// ---- даты (в часовом поясе организации/пользователя, без мутаций Date) ----
+// ключ дня вида «2026-6-25» — стабильный, без UTC-сдвигов
 function dayKey(year: number, month: number, day: number): string {
   return `${year}-${month}-${day}`;
 }
 function dayKeyOf(d: Date): string {
   return dayKey(d.getFullYear(), d.getMonth(), d.getDate());
 }
-const todayKey = dayKeyOf(new Date());
+const todayKey = computed<string>(() => dayKeyOf(calendarCivilDate(new Date(), activeTimeZone.value)));
 
-// dueAt записи → Date начала дня (или null, если даты нет/она невалидна)
+// dueAt записи → гражданский день в поясе организации/пользователя (GitLab #679)
 function dueDayStart(r: RecordRow): Date | null {
-  if (!r.dueAt) return null;
-  const d = new Date(r.dueAt);
-  return Number.isNaN(d.getTime()) ? null : startOfDay(d);
+  return recordCivilDate(r.dueAt, activeTimeZone.value);
 }
 
 // Панель-фильтр применяет СЕРВЕР (см. load): records уже отфильтрованы, поэтому
@@ -122,22 +124,21 @@ const weeks = computed<DayCell[][]>(() => {
   const first = new Date(year, month, 1);
   // getDay(): 0=Вс..6=Сб → нормализуем к Пн=0..Вс=6
   const offset = (first.getDay() + 6) % 7;
-  const gridStart = startOfDay(new Date(year, month, 1 - offset));
 
   const result: DayCell[][] = [];
   for (let w = 0; w < 6; w++) {
     const row: DayCell[] = [];
     for (let d = 0; d < 7; d++) {
       const idx = w * 7 + d;
-      // новый Date из миллисекунд — без мутации gridStart
-      const date = new Date(gridStart.getTime() + idx * MS_PER_DAY);
+      // Календарный день без сдвигов на переходах DST
+      const date = new Date(year, month, 1 - offset + idx, 12);
       const key = dayKeyOf(date);
       row.push({
         key,
         date,
         day: date.getDate(),
         inMonth: date.getMonth() === month,
-        isToday: key === todayKey,
+        isToday: key === todayKey.value,
         records: byDay.value.get(key) ?? [],
       });
     }
@@ -153,12 +154,14 @@ const monthLabel = computed<string>(
 // ---- навигация по месяцам (иммутабельно) ----
 function shiftMonth(delta: number): void {
   openPopoverKey.value = null;
+  cursorTouched = true;
   const total = cursor.value.year * 12 + cursor.value.month + delta;
   cursor.value = { year: Math.floor(total / 12), month: ((total % 12) + 12) % 12 };
 }
 function goToday(): void {
   openPopoverKey.value = null;
-  const t = new Date();
+  cursorTouched = true;
+  const t = calendarCivilDate(new Date(), activeTimeZone.value);
   cursor.value = { year: t.getFullYear(), month: t.getMonth() };
 }
 function dayTitle(d: Date): string {
@@ -195,9 +198,7 @@ function hiddenCount(cell: DayCell): number {
  */
 const windowFilter = computed<FilterGroup>(() => {
   const { year, month } = cursor.value;
-  const offset = (new Date(year, month, 1).getDay() + 6) % 7;
-  const from = startOfDay(new Date(year, month, 1 - offset));
-  const to = new Date(from.getTime() + 42 * MS_PER_DAY);
+  const { from, to } = calendarRange(new Date(year, month, 1, 12), 'month', activeTimeZone.value);
   return {
     logic: 'OR',
     items: [
@@ -218,6 +219,22 @@ async function load(): Promise<void> {
   loading.value = true;
   error.value = '';
   try {
+    await loadCalendarTimeZone()
+      .then(() => { timezoneFailed.value = false; })
+      .catch(() => { timezoneFailed.value = true; });
+    if (generation !== requestGeneration) return;
+    if (!initializedCursor) {
+      initializedCursor = true;
+      if (!cursorTouched) {
+        const zonedToday = calendarCivilDate(new Date(), activeTimeZone.value);
+        if (cursor.value.year !== zonedToday.getFullYear() || cursor.value.month !== zonedToday.getMonth()) {
+          cursor.value = { year: zonedToday.getFullYear(), month: zonedToday.getMonth() };
+          await nextTick();
+          if (generation !== requestGeneration) return;
+        }
+      }
+    }
+
     // статусы нужны транслятору панель-фильтра (open/done) — грузим их ДО выборки,
     // иначе условие по статусу уедет на сервер неполным.
     // Не пришли — календарь всё равно рисуем, но говорим, что фильтр по
@@ -276,6 +293,11 @@ watch(taskScopeKey, () => {
   detailOpen.value = false;
   void load();
 }, { flush: 'sync' });
+watch(calendarTimeZone, () => {
+  timezoneFailed.value = false;
+  if (!initializedCursor) return;
+  void load();
+});
 </script>
 
 <template>
@@ -323,7 +345,7 @@ watch(taskScopeKey, () => {
         <div
           v-for="wd in WEEKDAYS"
           :key="wd"
-          class="px-2 py-2 text-center text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"
+          class="px-2 py-2 text-center text-xs font-semibold uppercase tracking-wider text-muted-foreground"
         >{{ wd }}</div>
       </div>
 
@@ -333,6 +355,7 @@ watch(taskScopeKey, () => {
           <div
             v-for="cell in week"
             :key="cell.key"
+            :data-calendar-date="`${cell.date.getFullYear()}-${String(cell.date.getMonth() + 1).padStart(2, '0')}-${String(cell.date.getDate()).padStart(2, '0')}`"
             class="flex min-h-[112px] flex-col gap-1 border-b border-r border-border p-1.5 transition-colors last:border-r-0 [&:nth-child(7n)]:border-r-0"
             :class="cell.inMonth ? 'bg-card hover:bg-row-hover' : 'bg-muted/30'"
           >
@@ -348,7 +371,7 @@ watch(taskScopeKey, () => {
               >{{ cell.day }}</span>
               <span
                 v-if="cell.records.length"
-                class="text-[10px] font-medium tabular-nums text-muted-foreground/70"
+                class="text-xs font-medium tabular-nums text-muted-foreground/70"
               >{{ cell.records.length }}</span>
             </div>
 
@@ -381,14 +404,14 @@ watch(taskScopeKey, () => {
                     type="button"
                     variant="ghost"
                     size="xs"
-                    class="h-auto justify-start rounded px-1.5 py-0.5 text-left text-[11px] font-medium text-muted-foreground hover:text-foreground"
+                    class="h-auto justify-start rounded px-1.5 py-0.5 text-left text-xs font-medium text-muted-foreground hover:text-foreground"
                     :aria-label="tr('Показать все записи ({v0}) за {v1}', { v0: cell.records.length, v1: dayTitle(cell.date) })"
                   >+{{ hiddenCount(cell) }} {{ tr('ещё') }}</Button>
                 </PopoverTrigger>
                 <PopoverContent align="start" class="w-72 p-2.5">
                   <div class="mb-2 flex items-center justify-between gap-2 border-b border-border/80 pb-1.5">
                     <span class="text-xs font-semibold capitalize text-foreground">{{ dayTitle(cell.date) }}</span>
-                    <span class="text-[11px] tabular-nums text-muted-foreground">{{ cell.records.length }}</span>
+                    <span class="text-xs tabular-nums text-muted-foreground">{{ cell.records.length }}</span>
                   </div>
                   <div class="flex max-h-64 flex-col gap-1 overflow-y-auto pr-0.5">
                     <Button
@@ -406,7 +429,7 @@ watch(taskScopeKey, () => {
                         :style="{ background: chipColor(r) }"
                       ></span>
                       <span class="min-w-0 flex-1 truncate leading-tight">{{ r.title || tr('(без названия)') }}</span>
-                      <span v-if="r.statusName" class="shrink-0 text-[10px] text-muted-foreground">{{ r.statusName }}</span>
+                      <span v-if="r.statusName" class="shrink-0 text-xs text-muted-foreground">{{ r.statusName }}</span>
                     </Button>
                   </div>
                 </PopoverContent>

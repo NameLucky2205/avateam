@@ -109,11 +109,84 @@ export async function createExternalAccount(viewer: ExtViewer, input: ExternalAc
   });
 }
 
+/** Понижение уровня шифрования SMTP: нельзя снять SSL/TLS без повторного ввода пароля. */
+function isSmtpTlsDowngrade(
+  prev: { useSsl: boolean; useTls: boolean },
+  next: { useSsl: boolean; useTls: boolean },
+): boolean {
+  return (prev.useSsl && !next.useSsl) || (prev.useTls && !next.useSsl && !next.useTls);
+}
+
 /** Обновить внешний адрес (пароль меняем только если передан непустым). */
 export async function updateExternalAccount(viewer: ExtViewer, id: number, input: ExternalAccountInput): Promise<ExternalAccount> {
   await assertPublicHost(input.smtpHost, { allowSyntheticTestDomain: true });
   const acc = await accountId();
+  const nextPort = input.smtpPort ?? 587;
+  const nextUser = input.smtpUser ?? '';
+  const nextUseSsl = !!input.useSsl;
+  const nextUseTls = !!input.useTls;
+  const withPass = input.smtpPass != null && input.smtpPass.length > 0;
   return tx(async (c) => {
+    const current = (await c.query(
+      `SELECT e.smtp_host AS "smtpHost",
+              e.smtp_port AS "smtpPort",
+              e.smtp_user AS "smtpUser",
+              e.smtp_pass AS "smtpPass",
+              e.use_ssl AS "useSsl",
+              e.use_tls AS "useTls",
+              EXISTS (
+                SELECT 1 FROM email_imap_accounts i
+                 WHERE i.account_id = e.account_id AND i.user_id = e.user_id
+                   AND i.smtp_account_id = e.id AND i.smtp_use_incoming = TRUE
+              ) AS "linkedUseIncoming",
+              EXISTS (
+                SELECT 1 FROM email_imap_accounts i
+                 WHERE i.account_id = e.account_id AND i.user_id = e.user_id
+                   AND i.smtp_account_id = e.id AND i.auth_type = 'oauth'
+              ) AS "linkedOauth"
+         FROM email_external_accounts e
+        WHERE e.account_id=$1 AND e.user_id=$2 AND e.id=$3`,
+      [acc, viewer.userId, id]
+    )).rows[0] as {
+      smtpHost: string;
+      smtpPort: number;
+      smtpUser: string;
+      smtpPass: string;
+      useSsl: boolean;
+      useTls: boolean;
+      linkedUseIncoming: boolean;
+      linkedOauth: boolean;
+    } | undefined;
+    if (!current) throw Object.assign(new Error('Внешний адрес не найден'), { status: 404 });
+
+    // Защита сохранённого пароля SMTP и связанного IMAP-пароля (#285, #687):
+    // при изменении хоста/порта/логина или понижении TLS требуется ввод пароля.
+    if (!withPass) {
+      if (current.linkedUseIncoming) {
+        const transportChanged =
+          input.smtpHost.trim().toLowerCase() !== current.smtpHost.trim().toLowerCase()
+          || nextPort !== Number(current.smtpPort)
+          || nextUseSsl !== Boolean(current.useSsl)
+          || nextUseTls !== Boolean(current.useTls);
+        if (transportChanged) {
+          throw Object.assign(new Error(RETYPE_PASSWORD), { status: 400 });
+        }
+      }
+      if (Boolean(current.smtpPass) || current.linkedOauth) {
+        const targetMatches = sameTarget(
+          { host: input.smtpHost, port: nextPort, user: nextUser },
+          { host: current.smtpHost, port: Number(current.smtpPort), user: current.smtpUser },
+        );
+        const tlsDowngraded = isSmtpTlsDowngrade(
+          { useSsl: Boolean(current.useSsl), useTls: Boolean(current.useTls) },
+          { useSsl: nextUseSsl, useTls: nextUseTls },
+        );
+        if (!targetMatches || tlsDowngraded) {
+          throw Object.assign(new Error(RETYPE_PASSWORD), { status: 400 });
+        }
+      }
+    }
+
     if (input.isDefault) await clearDefault(c, acc, viewer.userId, id);
     // Список SET строим динамически: smtp_pass добавляем только при непустом пароле,
     // чтобы плейсхолдеры шли подряд ($4, $5, …) без «дыр» (иначе Postgres не может
@@ -127,11 +200,11 @@ export async function updateExternalAccount(viewer: ExtViewer, id: number, input
     set('from_name', input.fromName ?? '');
     set('from_email', input.fromEmail);
     set('smtp_host', input.smtpHost);
-    set('smtp_port', input.smtpPort ?? 587);
-    set('smtp_user', input.smtpUser ?? '');
-    if (input.smtpPass != null && input.smtpPass.length > 0) set('smtp_pass', encryptSecret(input.smtpPass));
-    set('use_ssl', !!input.useSsl);
-    set('use_tls', !!input.useTls);
+    set('smtp_port', nextPort);
+    set('smtp_user', nextUser);
+    if (withPass) set('smtp_pass', encryptSecret(input.smtpPass!));
+    set('use_ssl', nextUseSsl);
+    set('use_tls', nextUseTls);
     set('reply_to_self', !!input.replyToSelf);
     set('save_to_sent', input.saveToSent !== false);
     set('is_default', !!input.isDefault);
@@ -143,6 +216,16 @@ export async function updateExternalAccount(viewer: ExtViewer, id: number, input
       params
     )).rows[0] as Row | undefined;
     if (!row) throw Object.assign(new Error('Внешний адрес не найден'), { status: 404 });
+
+    // Явно заданный отдельный smtpPass отключает smtp_use_incoming на связанном
+    // IMAP-ящике, чтобы externalSenderWhere использовал новый пароль SMTP (#687).
+    if (withPass && current.linkedUseIncoming) {
+      await c.query(
+        `UPDATE email_imap_accounts SET smtp_use_incoming=false
+          WHERE account_id=$1 AND user_id=$2 AND smtp_account_id=$3 AND smtp_use_incoming=true`,
+        [acc, viewer.userId, id]
+      );
+    }
     return toAccount(row);
   });
 }
@@ -180,12 +263,20 @@ export async function testExternalAccount(viewer: ExtViewer, input: ExternalAcco
   if (!pass && id != null) {
     const acc = await accountId();
     const row = (await pool.query(
-      `SELECT smtp_host, smtp_port, smtp_user, smtp_pass
+      `SELECT smtp_host, smtp_port, smtp_user, smtp_pass, use_ssl, use_tls
          FROM email_external_accounts WHERE account_id=$1 AND user_id=$2 AND id=$3`,
       [acc, viewer.userId, id]
-    )).rows[0] as { smtp_host: string; smtp_port: number; smtp_user: string; smtp_pass: string } | undefined;
+    )).rows[0] as { smtp_host: string; smtp_port: number; smtp_user: string; smtp_pass: string; use_ssl?: boolean; use_tls?: boolean } | undefined;
     if (row?.smtp_pass) {
-      if (!sameTarget({ host: input.smtpHost, port, user }, { host: row.smtp_host, port: Number(row.smtp_port), user: row.smtp_user })) {
+      const targetMatches = sameTarget(
+        { host: input.smtpHost, port, user },
+        { host: row.smtp_host, port: Number(row.smtp_port), user: row.smtp_user },
+      );
+      const tlsDowngraded = isSmtpTlsDowngrade(
+        { useSsl: Boolean(row.use_ssl), useTls: Boolean(row.use_tls) },
+        { useSsl: !!input.useSsl, useTls: !!input.useTls },
+      );
+      if (!targetMatches || tlsDowngraded) {
         throw Object.assign(new Error(RETYPE_PASSWORD), { status: 400 });
       }
       pass = row.smtp_pass;
@@ -242,10 +333,13 @@ async function externalSenderWhere(viewer: ExtViewer, cond: string, extra: unkno
     `SELECT e.id, e.from_name AS "fromName", e.from_email AS "fromEmail", e.smtp_host AS "smtpHost",
             e.smtp_port AS "smtpPort", e.smtp_user AS "smtpUser", e.smtp_pass AS "smtpPass",
             e.use_ssl AS "useSsl", e.use_tls AS "useTls", e.signature,
-            i.id AS "imapAccountId", i.auth_type AS "authType", i.oauth_provider AS "oauthProvider"
+            i.id AS "imapAccountId", i.auth_type AS "authType", i.oauth_provider AS "oauthProvider",
+            i.smtp_use_incoming AS "smtpUseIncoming", i.imap_user AS "imapUser", i.imap_pass AS "imapPass"
        FROM email_external_accounts e
        LEFT JOIN LATERAL (
-         SELECT x.id, x.auth_type, x.oauth_provider FROM email_imap_accounts x
+         SELECT x.id, x.auth_type, x.oauth_provider,
+                x.smtp_use_incoming, x.imap_user, x.imap_pass
+           FROM email_imap_accounts x
           WHERE x.smtp_account_id = e.id ORDER BY x.id LIMIT 1
        ) i ON TRUE
       WHERE e.account_id=$1 AND e.user_id=$2 AND ${cond}
@@ -254,9 +348,17 @@ async function externalSenderWhere(viewer: ExtViewer, cond: string, extra: unkno
   )).rows[0] as
     { fromName: string; fromEmail: string; smtpHost: string; smtpPort: number; smtpUser: string; smtpPass: string;
       useSsl: boolean; useTls: boolean; signature: string; imapAccountId: number | null;
-      authType: string | null; oauthProvider: string | null } | undefined;
+      authType: string | null; oauthProvider: string | null;
+      smtpUseIncoming?: boolean | null; imapUser?: string | null; imapPass?: string | null } | undefined;
   if (!row || !row.smtpHost) return null;
-  const config = smtpConfigOf(row);
+  // При smtp_use_incoming=true берём логин/пароль входящего сервера, даже если
+  // в smtp_pass оставался старый отдельный пароль до сохранения (#687).
+  const useIncoming = row.smtpUseIncoming === true;
+  const config = smtpConfigOf({
+    ...row,
+    smtpUser: useIncoming && row.imapUser ? row.imapUser : row.smtpUser,
+    smtpPass: useIncoming && row.imapPass != null ? row.imapPass : row.smtpPass,
+  });
   const oauthAnchorId = row.authType === 'oauth' && row.imapAccountId != null ? Number(row.imapAccountId) : null;
   if (oauthAnchorId != null) {
     const { accessTokenFor } = await import('./mail-oauth.js');

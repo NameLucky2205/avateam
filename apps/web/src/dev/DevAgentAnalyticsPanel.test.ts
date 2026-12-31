@@ -252,4 +252,38 @@ describe('DevAgentAnalyticsPanel (#451)', () => {
     expect(host.querySelector('[data-test="agent-analytics-empty"]')).not.toBeNull();
     expect(host.querySelector('[data-test="agent-analytics-table"]')).toBeNull();
   });
+
+  it('#661: при 0 завершённых задач в релизе показывает долю затронутых агентами задач без противоречия «0 из 4 (50%)»', async () => {
+    mocks.read.mockResolvedValueOnce({
+      ...sampleResult,
+      releases: [
+        {
+          releaseId: 25,
+          boardId: 40,
+          name: 'Активный релиз',
+          version: '3.0.0',
+          totalTasks: 4,
+          doneTasks: 0,
+          agentDoneTasks: 0,
+          agentTaskCount: 2,
+          agentSharePct: 50,
+          tokensIn: 100_000,
+          tokensOut: 20_000,
+          tokensCached: 0,
+          totalTokens: 120_000,
+          costUsd: 0.6,
+          costRub: 57,
+          agentTaskIds: [],
+          allAgentTaskIds: [301, 302],
+        },
+      ],
+    });
+    await mount();
+
+    const rel = host.querySelector('[data-test="agent-release-25"]')!;
+    expect(rel.textContent).toContain('Вклад агентов: 2 из 4 задач');
+    expect(rel.textContent).toContain('Доля: 50%');
+    expect(rel.textContent).not.toContain('0 из 4');
+    expect(rel.textContent).not.toContain('Выполнено агентами:');
+  });
 });

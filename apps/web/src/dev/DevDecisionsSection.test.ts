@@ -255,4 +255,103 @@ describe('DevDecisionsSection (#433)', () => {
     await flush();
     expect(host.querySelector('[role="alert"]')?.textContent).toContain('Журнал недоступен');
   });
+
+  it('игнорирует запоздавший ответ поиска задач после нового запроса, очистки поля или смены решения (#709)', async () => {
+    vi.useFakeTimers();
+    try {
+      const d1 = makeDecision({ id: 1, number: 1, records: [] });
+      const d2 = makeDecision({ id: 2, number: 2, title: 'Второе решение', records: [] });
+      mocks.list.mockResolvedValue({
+        items: [d1, d2],
+        counts: { all: 2, active: 2, superseded: 0, revoked: 0 },
+        canManage: true,
+      });
+
+      const flushMicrotasks = async () => {
+        for (let i = 0; i < 6; i += 1) {
+          await Promise.resolve();
+          await nextTick();
+        }
+      };
+
+      type Hit = { id: number; title: string; objectTypeKey: string };
+      let resolveA!: (hits: Hit[]) => void;
+      let resolveB!: (hits: Hit[]) => void;
+      let resolveC!: (hits: Hit[]) => void;
+      let resolveD!: (hits: Hit[]) => void;
+      const promiseA = new Promise<Hit[]>((r) => { resolveA = r; });
+      const promiseB = new Promise<Hit[]>((r) => { resolveB = r; });
+      const promiseC = new Promise<Hit[]>((r) => { resolveC = r; });
+      const promiseD = new Promise<Hit[]>((r) => { resolveD = r; });
+
+      mocks.search
+        .mockReturnValueOnce(promiseA)
+        .mockReturnValueOnce(promiseB)
+        .mockReturnValueOnce(promiseC)
+        .mockReturnValueOnce(promiseD);
+
+      app = createApp({ render: () => h(DevDecisionsSection, { projectId: 62459 }) });
+      app.mount(host);
+      await flushMicrotasks();
+
+      // 1. Вводим запрос «AA», дожидаемся отправки, затем вводим «BB».
+      host.querySelector<HTMLButtonElement>('[data-test="decision-link-btn-1"]')!.click();
+      await flushMicrotasks();
+
+      const searchInput = document.querySelector<HTMLInputElement>('[data-test="decision-link-search"]')!;
+      searchInput.value = 'AA';
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      vi.advanceTimersByTime(200);
+      await flushMicrotasks();
+      expect(mocks.search).toHaveBeenNthCalledWith(1, 'AA');
+
+      searchInput.value = 'BB';
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      vi.advanceTimersByTime(200);
+      await flushMicrotasks();
+      expect(mocks.search).toHaveBeenNthCalledWith(2, 'BB');
+
+      // Сначала приходит ответ B — отображаются результаты B.
+      resolveB([{ id: 802, title: 'Задача BB', objectTypeKey: 'task' }]);
+      await flushMicrotasks();
+      expect(document.querySelector('[data-test="decision-link-pick-802"]')).not.toBeNull();
+
+      // Затем приходит запоздавший ответ A — он НЕ должен перезаписать результаты B.
+      resolveA([{ id: 801, title: 'Задача AA', objectTypeKey: 'task' }]);
+      await flushMicrotasks();
+      expect(document.querySelector('[data-test="decision-link-pick-802"]')).not.toBeNull();
+      expect(document.querySelector('[data-test="decision-link-pick-801"]')).toBeNull();
+
+      // 2. Вводим запрос «CC», очищаем поле до возврата ответа — список должен остаться пустым.
+      searchInput.value = 'CC';
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      vi.advanceTimersByTime(200);
+      await flushMicrotasks();
+      expect(mocks.search).toHaveBeenNthCalledWith(3, 'CC');
+
+      searchInput.value = '';
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      await flushMicrotasks();
+
+      resolveC([{ id: 803, title: 'Задача CC', objectTypeKey: 'task' }]);
+      await flushMicrotasks();
+      expect(document.querySelector('[data-test="decision-link-pick-803"]')).toBeNull();
+
+      // 3. Запускаем запрос «DD» в ADR-1 и переключаемся на диалог привязки для ADR-2 до ответа.
+      searchInput.value = 'DD';
+      searchInput.dispatchEvent(new Event('input', { bubbles: true }));
+      vi.advanceTimersByTime(200);
+      await flushMicrotasks();
+      expect(mocks.search).toHaveBeenNthCalledWith(4, 'DD');
+
+      host.querySelector<HTMLButtonElement>('[data-test="decision-link-btn-2"]')!.click();
+      await flushMicrotasks();
+
+      resolveD([{ id: 804, title: 'Задача DD', objectTypeKey: 'task' }]);
+      await flushMicrotasks();
+      expect(document.querySelector('[data-test="decision-link-pick-804"]')).toBeNull();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

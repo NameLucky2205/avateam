@@ -198,12 +198,22 @@ export async function startScreenRecording(opts: {
     ...({ preferCurrentTab: true, selfBrowserSurface: 'include' } as object),
   });
 
-  const preferredMime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
-    .find((m) => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(m));
-  const recorder = new MediaRecorder(stream, {
-    ...(preferredMime ? { mimeType: preferredMime } : {}),
-    videoBitsPerSecond: 900_000,
-  });
+  const stopTracks = () => {
+    for (const track of stream.getTracks()) track.stop();
+  };
+
+  let recorder: MediaRecorder;
+  try {
+    const preferredMime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+      .find((m) => typeof MediaRecorder.isTypeSupported === 'function' && MediaRecorder.isTypeSupported(m));
+    recorder = new MediaRecorder(stream, {
+      ...(preferredMime ? { mimeType: preferredMime } : {}),
+      videoBitsPerSecond: 900_000,
+    });
+  } catch (err) {
+    stopTracks();
+    throw err;
+  }
 
   const chunks: Array<{ at: number; blob: Blob }> = [];
   let headerChunk: Blob | null = null;
@@ -212,10 +222,6 @@ export async function startScreenRecording(opts: {
   let stopped = false;
   let canceled = false;
   let resolveStop: ((res: ScreenRecordingResult | null) => void) | null = null;
-
-  const stopTracks = () => {
-    for (const track of stream.getTracks()) track.stop();
-  };
 
   const timer = window.setInterval(() => {
     const elapsed = Math.floor((Date.now() - startedAt) / 1000);
@@ -276,7 +282,13 @@ export async function startScreenRecording(opts: {
   }
 
   startedAt = Date.now();
-  recorder.start(1000);
+  try {
+    recorder.start(1000);
+  } catch (err) {
+    window.clearInterval(timer);
+    stopTracks();
+    throw err;
+  }
   opts.onTick?.(0);
 
   return {

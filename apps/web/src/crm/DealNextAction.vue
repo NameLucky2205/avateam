@@ -9,6 +9,8 @@ const emit = defineEmits<{ changed: [] }>();
 const visible = (key: string) => props.visibleFieldKeys?.includes(key) ?? false;
 const editable = (key: string) => props.mayEdit && visible(key) && !props.readOnlyFieldKeys?.includes(key);
 const action = ref(''); const reason = ref(''); const busy = ref(false); const error = ref('');
+let saveSeq = 0;
+watch(() => props.recordId, () => { saveSeq++; busy.value = false; error.value = ''; });
 watch(() => [props.recordId, props.data] as const, () => { action.value = typeof props.data.next_action === 'string' ? props.data.next_action : ''; reason.value = typeof props.data.loss_reason === 'string' ? props.data.loss_reason : ''; }, { immediate: true });
 const stagnantDays = computed(() => props.statusSince ? Math.max(0, Math.floor((Date.now() - Date.parse(props.statusSince)) / 86400000)) : 0);
 const stale = computed(() => { const threshold = Number(props.data.stagnation_days ?? 14); return props.active !== false && threshold > 0 && stagnantDays.value >= threshold; });
@@ -23,11 +25,20 @@ const changes = computed<Record<string, string>>(() => {
 const hasChanges = computed(() => Object.keys(changes.value).length > 0);
 async function save() {
   if (busy.value || !hasChanges.value) return;
+  const targetId = props.recordId;
+  const seq = ++saveSeq;
   const data = { ...changes.value };
   busy.value = true; error.value = '';
-  try { await api.updateRecord(props.recordId, { data }); emit('changed'); }
-  catch (e) { error.value = e instanceof Error ? e.message : t('Не удалось сохранить действие'); }
-  finally { busy.value = false; }
+  try {
+    await api.updateRecord(targetId, { data });
+    if (seq === saveSeq && targetId === props.recordId) emit('changed');
+  }
+  catch (e) {
+    if (seq === saveSeq && targetId === props.recordId) {
+      error.value = e instanceof Error ? e.message : t('Не удалось сохранить действие');
+    }
+  }
+  finally { if (seq === saveSeq) busy.value = false; }
 }
 
 </script>

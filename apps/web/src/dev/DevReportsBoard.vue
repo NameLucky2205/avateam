@@ -123,15 +123,19 @@ const exportFile = computed(() => {
 });
 
 watch(boardId, () => { riskKind.value = null; });
-// Первую доску берём, как только список досок пришёл; загрузку запускает один общий watch.
-watch(openBoards, (list) => { boardId.value ??= list[0]?.id ?? null; }, { immediate: true });
+// Первую доску берём, как только список досок пришёл или прежней больше нет; загрузку запускает один общий watch.
+watch(openBoards, (list) => {
+  if (boardId.value == null || !list.some((b) => b.id === boardId.value)) {
+    boardId.value = list[0]?.id ?? null;
+  }
+}, { immediate: true });
 watch([boardId, () => props.slice, () => props.discipline], load, { immediate: true });
 </script>
 
 <template>
   <ReportBlock :title="t('По доске')" data-test="report-board">
     <template #actions>
-      <DevExportMenu v-if="exportFile" v-bind="exportFile" :disabled="loading || !!error || exportFile.disabled" fallback-name="Отчёт разработки" compact />
+      <DevExportMenu v-if="exportFile" v-bind="exportFile" :disabled="loading || !!error || exportFile.disabled" :fallback-name="t('Отчёт разработки')" compact />
     </template>
     <div class="space-y-3 p-4">
       <div class="flex flex-wrap items-center gap-1.5">
@@ -265,7 +269,7 @@ watch([boardId, () => props.slice, () => props.discipline], load, { immediate: t
                   type="button"
                   variant="link"
                   size="xs"
-                  class="h-auto border-0 p-0 text-xs font-normal underline-offset-2"
+                  class="h-auto min-h-6 border-0 p-0 text-xs font-normal underline-offset-2"
                   @click="risksShown += RISKS_PAGE"
                 >{{ t('Показать ещё') }} {{ Math.min(RISKS_PAGE, hiddenRisks) }} {{ t('из') }} {{ hiddenRisks }}</Button>
               </li>

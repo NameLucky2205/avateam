@@ -416,6 +416,109 @@ describe('HelpDrawer и HelpCenterView', () => {
     expect(host.textContent).toContain('Включён вид «Доска (Канбан)»');
     expect(host.textContent).toContain('В работе');
   });
+
+  it('каскадное закрытие задачи в демо tasks переводит ЗАД-114 в «Готово» в списке и на доске и не повторяет предупреждение о 2 подзадачах (#708)', async () => {
+    const host = await mountComp(HelpInteractiveDemo, { demoId: 'tasks' });
+
+    const taskRow = () => host.querySelector<HTMLElement>('[data-task-id="t1"]');
+    expect(taskRow()?.dataset.taskStatus).toBe('in_progress');
+    expect(taskRow()?.textContent).toContain('ЗАД-114');
+    expect(taskRow()?.textContent).toContain('В работе');
+
+    // Шаг 1: нажимаем «Закрыть с подзадачами» — появляется предупреждение о 2 подзадачах
+    host.querySelector<HTMLButtonElement>('[data-test="help-demo-cascade-trigger"]')!.click();
+    await flush();
+    expect(host.querySelector('[data-test="help-demo-cascade-banner"]')?.textContent).toContain('У задачи ЗАД-114 ещё 2 открытые подзадачи');
+
+    // Шаг 2: нажимаем «Закрыть все 3» — ЗАД-114 переходит в «Готово»
+    host.querySelector<HTMLButtonElement>('[data-test="help-demo-cascade-confirm"]')!.click();
+    await flush();
+
+    expect(host.querySelector('[data-test="help-demo-cascade-banner"]')).toBeNull();
+    expect(host.querySelector('[data-test="help-demo-events"]')?.textContent).toContain('ЗАД-114 и 2 подзадачи закрыты');
+    expect(taskRow()?.dataset.taskStatus).toBe('done');
+    expect(taskRow()?.textContent).toContain('Готово');
+
+    // Шаг 3: проверяем доску (Канбан) — ЗАД-114 находится в колонке «Готово»
+    const boardTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')].find((b) =>
+      b.textContent?.includes('Доска'),
+    );
+    boardTab!.click();
+    await flush();
+    expect(host.querySelector('[data-test="help-demo-board-col-done"] [data-task-id="t1"]')).not.toBeNull();
+    expect(host.querySelector('[data-test="help-demo-board-col-in_progress"] [data-task-id="t1"]')).toBeNull();
+
+    // Шаг 4: повторное нажатие «Закрыть с подзадачами» не показывает предупреждение о 2 открытых подзадачах
+    host.querySelector<HTMLButtonElement>('[data-test="help-demo-cascade-trigger"]')!.click();
+    await flush();
+    expect(host.querySelector('[data-test="help-demo-cascade-banner"]')).toBeNull();
+    expect(host.querySelector('[data-test="help-demo-events"]')?.textContent).toContain('ЗАД-114 и подзадачи уже закрыты');
+  });
+
+  it('cascade close in EN tasks demo moves TSK-114 to Done with zero Cyrillic (#708)', async () => {
+    setDefaultLocale('en');
+    const host = await mountComp(HelpInteractiveDemo, { demoId: 'tasks' });
+
+    host.querySelector<HTMLButtonElement>('[data-test="help-demo-cascade-trigger"]')!.click();
+    await flush();
+    expect(host.querySelector('[data-test="help-demo-cascade-banner"]')?.textContent).toContain('TSK-114 still has 2 open subtasks');
+
+    host.querySelector<HTMLButtonElement>('[data-test="help-demo-cascade-confirm"]')!.click();
+    await flush();
+    expect(host.querySelector<HTMLElement>('[data-task-id="t1"]')?.dataset.taskStatus).toBe('done');
+    expect(host.querySelector('[data-test="help-demo-events"]')?.textContent).toContain('TSK-114 and 2 subtasks closed');
+
+    host.querySelector<HTMLButtonElement>('[data-test="help-demo-cascade-trigger"]')!.click();
+    await flush();
+    expect(host.querySelector('[data-test="help-demo-cascade-banner"]')).toBeNull();
+    expect(host.querySelector('[data-test="help-demo-events"]')?.textContent).toContain('TSK-114 and subtasks are already closed');
+    expect(/[А-Яа-яЁё]/.test(host.textContent ?? '')).toBe(false);
+  });
+
+  it('HelpCenterView задаёт aria-label на оба <nav>, min-w-0 на раскладке, сворачивает боковую панель на мобильных и держит кнопку «Все версии» >= 24px', async () => {
+    const host = await mountComp(HelpCenterView, {
+      initialTopic: 'mail',
+      isSectionOpen: () => true,
+      canOpenScreen: () => true,
+    });
+
+    const root = host.querySelector<HTMLElement>('[data-test="help-center-view"]');
+    expect(root?.className).toContain('min-w-0');
+
+    const reader = host.querySelector<HTMLElement>('section[aria-label="Статья справки"]');
+    expect(reader?.className).toContain('min-w-0');
+
+    const navs = [...host.querySelectorAll<HTMLElement>('nav')];
+    expect(navs.length).toBeGreaterThanOrEqual(2);
+    expect(navs.map((n) => n.getAttribute('aria-label'))).toEqual(
+      expect.arrayContaining(['Разделы справки', 'На этой странице']),
+    );
+
+    // Мобильный переключатель сворачивает и раскрывает дерево разделов, а выбор статьи закрывает панель
+    const toggle = host.querySelector<HTMLButtonElement>('[data-test="help-center-mobile-nav-toggle"]');
+    const panel = host.querySelector<HTMLElement>('#help-center-sidebar-panel');
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+    expect(panel?.className).toContain('hidden');
+
+    toggle!.click();
+    await flush();
+    expect(toggle?.getAttribute('aria-expanded')).toBe('true');
+    expect(panel?.className).not.toContain('hidden');
+
+    const tasksNav = host.querySelector<HTMLButtonElement>('[data-test="help-nav-tasks"]');
+    tasksNav!.click();
+    await flush();
+    expect(toggle?.getAttribute('aria-expanded')).toBe('false');
+
+    // Кнопка «Все версии» в карточке обновлений сохраняет минимальную высоту >= 24px (без h-auto p-0)
+    const mailNav = host.querySelector<HTMLButtonElement>('[data-test="help-nav-mail"]');
+    mailNav!.click();
+    await flush();
+    const allVersionsBtn = host.querySelector<HTMLButtonElement>('[data-test="help-all-versions"]');
+    expect(allVersionsBtn).not.toBeNull();
+    expect(allVersionsBtn?.className).toContain('min-h-6');
+    expect(allVersionsBtn?.className).not.toContain('h-auto');
+  });
 });
 
 describe('help/en/*.md English catalog and locale-aware Help Center', () => {

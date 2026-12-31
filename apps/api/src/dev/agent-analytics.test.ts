@@ -193,4 +193,44 @@ describe('dev/agent-analytics (#451)', () => {
     mocks.releaseHeads.mockResolvedValueOnce([]);
     await expect(readAgentAnalytics(staffViewer, { releaseId: 999 })).rejects.toMatchObject({ status: 404 });
   });
+
+  it('#661: при 0 завершённых задач в релизе считает agentSharePct от затронутых агентами задач к totalTasks', async () => {
+    mocks.releaseHeads.mockResolvedValueOnce([
+      {
+        id: 25, boardId: 40, name: 'Активный релиз', version: '3.0.0',
+        endsOn: '2026-12-31', closedAt: null, productId: 42, productName: 'Team ERP',
+      },
+    ]);
+    mocks.compositionOf.mockResolvedValueOnce([
+      { releaseId: 25, recordId: 301 },
+      { releaseId: 25, recordId: 302 },
+      { releaseId: 25, recordId: 303 },
+      { releaseId: 25, recordId: 304 },
+    ]);
+
+    mocks.query
+      .mockResolvedValueOnce({ rows: [] }) // agent users
+      .mockResolvedValueOnce({ rows: [] }) // dev_agent_runs
+      .mockResolvedValueOnce({ rows: [] }) // scoped tasks
+      .mockResolvedValueOnce({
+        rows: [
+          { id: '301', closed: false, cancelled: false, agentTouched: true },
+          { id: '302', closed: false, cancelled: false, agentTouched: true },
+          { id: '303', closed: false, cancelled: false, agentTouched: false },
+          { id: '304', closed: false, cancelled: false, agentTouched: false },
+        ],
+      })
+      .mockResolvedValueOnce({ rows: [] });
+
+    const result = await readAgentAnalytics(staffViewer, { projectId: 42 });
+    expect(result.releases).toHaveLength(1);
+    expect(result.releases[0]).toMatchObject({
+      releaseId: 25,
+      totalTasks: 4,
+      doneTasks: 0,
+      agentDoneTasks: 0,
+      agentTaskCount: 2,
+      agentSharePct: 50,
+    });
+  });
 });

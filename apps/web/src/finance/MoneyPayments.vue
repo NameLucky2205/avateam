@@ -4,13 +4,19 @@
 import { onMounted, watch } from 'vue';
 import { useFinanceLoad } from './use-finance-load';
 import { api, type MoneyDetails, type MoneyDetailsQuery } from '../api';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Sheet, SheetClose, SheetContent, SheetTitle } from '@/components/ui/sheet';
 import { AlertTriangle, Loader2, X } from '@/components/icons';
 import { formatNumber, intlLocale, t } from '@/i18n';
 
 const props = defineProps<{ query: MoneyDetailsQuery; title: string; subtitle: string }>();
-const emit = defineEmits<{ close: [] }>();
+const emit = defineEmits<{ close: []; 'open-record': [id: number] }>();
+
+function openRecord(id: number): void {
+  emit('open-record', id);
+  emit('close');
+}
 
 const { report: details, loading, error, load } = useFinanceLoad<MoneyDetails>(
   () => api.finance.moneyDetails(props.query),
@@ -46,9 +52,9 @@ const dateLabel = (iso: string) => {
       </header>
 
       <div v-if="loading" class="grid flex-1 place-items-center text-muted-foreground"><Loader2 class="size-6 animate-spin" /></div>
-      <div v-else-if="error" class="m-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">
-        <AlertTriangle class="mt-0.5 size-4 shrink-0" /> {{ typeof error === 'string' ? error : error.message }}
-      </div>
+      <Banner v-else-if="error" tone="danger" class="m-4">
+        {{ typeof error === 'string' ? error : error.message }}
+      </Banner>
       <template v-else-if="details">
         <div v-if="details.error" class="mx-4 mt-3 flex items-start gap-2 rounded-lg border border-[var(--tone-warning-border)] bg-[var(--tone-warning-bg)] px-3 py-2 text-xs text-[var(--tone-warning-fg)]">
           <AlertTriangle class="mt-0.5 size-3.5 shrink-0" /> {{ details.error }}
@@ -71,10 +77,34 @@ const dateLabel = (iso: string) => {
               <tr v-for="(p, i) in details.payments" :key="i" class="border-b border-border/60 align-top">
                 <td class="whitespace-nowrap px-4 py-1.5">{{ dateLabel(p.date) }}</td>
                 <td class="px-2 py-1.5">
-                  {{ p.party }}<span v-if="p.partyKind && p.partyKind !== 'Контрагент'" class="ml-1 text-xs text-muted-foreground">· {{ p.partyKind }}</span>
+                  <div class="flex flex-wrap items-baseline gap-1">
+                    <Button
+                      v-if="p.counterpartyId"
+                      type="button"
+                      variant="link"
+                      size="xs"
+                      class="h-auto min-h-6 justify-start p-0 text-left text-sm font-normal"
+                      :title="t('Открыть карточку контрагента: {v0}', { v0: p.party })"
+                      @click="openRecord(p.counterpartyId)"
+                    >{{ p.party }}</Button>
+                    <span v-else>{{ p.party }}</span>
+                    <span v-if="p.partyKind && p.partyKind !== 'Контрагент'" class="text-xs text-muted-foreground">· {{ p.partyKind }}</span>
+                  </div>
                   <div class="text-xs text-muted-foreground">{{ p.item }}</div>
                 </td>
-                <td class="px-2 py-1.5 text-xs text-muted-foreground">{{ p.document }}<div class="max-w-[220px] truncate" :title="p.account">{{ p.account }}</div></td>
+                <td class="px-2 py-1.5 text-xs text-muted-foreground">
+                  <Button
+                    v-if="p.caseId"
+                    type="button"
+                    variant="link"
+                    size="xs"
+                    class="h-auto min-h-6 justify-start p-0 text-left text-xs font-normal text-muted-foreground hover:text-foreground"
+                    :title="t('Открыть сделку или договор #{v0}', { v0: p.caseId })"
+                    @click="openRecord(p.caseId)"
+                  >{{ p.document }}</Button>
+                  <template v-else>{{ p.document }}</template>
+                  <div class="max-w-[220px] truncate" :title="p.account">{{ p.account }}</div>
+                </td>
                 <td class="whitespace-nowrap px-4 py-1.5 text-right font-medium">{{ money(p.amount) }}</td>
               </tr>
             </tbody>

@@ -8,15 +8,19 @@
 // каждая упомянутая запись открывается в один клик: работа продолжается в
 // карточке, а не в поиске по номеру, переписанному глазами.
 import { computed, nextTick, ref, watch } from 'vue';
+import DOMPurify from 'dompurify';
 import { api, type AiAction, type AiRecordRef } from '../api';
+import { HttpError } from '../http';
 import {
   appendPending, exchangesFromHistory, failExchange, markActionDone, markActionFailed,
   resolveExchange, type AskExchange,
 } from './ai-ask';
 import { renderAnswer } from './answer-format';
+import { Badge } from '@/components/ui/badge';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
-import { Loader2, Send, AlertTriangle, Check, Play, ArrowUpRight, BookOpen, GlassIcon, type GlassIconName } from '@/components/icons';
+import { Textarea } from '@/components/ui/textarea';
+import { Loader2, Send, AlertTriangle, Check, Play, ArrowUpRight, BookOpen, ShieldCheck, GlassIcon, type GlassIconName } from '@/components/icons';
 import { t } from '@/i18n';
 
 const props = defineProps<{
@@ -41,13 +45,13 @@ const emit = defineEmits<{
  * Готовая формулировка отвечает точнее любого описания: нажал — увидел, что
  * получится.
  */
-const SUGGESTIONS: ReadonlyArray<{ icon: GlassIconName; text: string }> = [
+const SUGGESTIONS = computed<ReadonlyArray<{ icon: GlassIconName; text: string }>>(() => [
   { icon: 'search', text: t('Найди мои открытые задачи на эту неделю') },
   { icon: 'tasks', text: t('Какие мои задачи просрочены?') },
   { icon: 'folder-kanban', text: t('Покажи активные проекты и доски разработки') },
   { icon: 'edit', text: t('Создай задачу «Созвон с клиентом» на меня со сроком в пятницу') },
   { icon: 'comment', text: t('Подготовь сводку по последним комментариям в моих задачах') },
-];
+]);
 
 const history = ref<AskExchange[]>([]);
 // Ссылки прошлых ответов нужны и для уточняющего «как открыть эту задачу?».
@@ -64,14 +68,54 @@ function rememberDraft(id: number | null | undefined): void {
 }
 const sending = ref(false);
 const loadingHistory = ref(false);
+const historyError = ref('');
 const runningAction = ref<string | null>(null);
 let nextId = 1;
 let historyRequestSeq = 0;
 let sendRequestSeq = 0;
+let actionSeq = 0;
 let createdChatId: number | null = null;
 
+const PII_CACHE_PREFIX = 'avateam.ai.pii:';
+function rememberPiiCount(chatId: number, messageId: number, count: number): void {
+  if (count <= 0) return;
+  try { sessionStorage.setItem(`${PII_CACHE_PREFIX}${chatId}:${messageId}`, String(Math.trunc(count))); } catch { /* приватный режим */ }
+}
+function readPiiCount(chatId: number, messageId: number): number | undefined {
+  try {
+    const raw = sessionStorage.getItem(`${PII_CACHE_PREFIX}${chatId}:${messageId}`);
+    const n = raw ? Number(raw) : 0;
+    return Number.isSafeInteger(n) && n > 0 ? n : undefined;
+  } catch { return undefined; }
+}
+
 const listEl = ref<HTMLElement | null>(null);
-const inputEl = ref<HTMLTextAreaElement | null>(null);
+const inputEl = ref<{ $el?: unknown } | null>(null);
+
+const AI_ANSWER_TAGS = ['p', 'br', 'h3', 'ul', 'ol', 'li', 'code', 'strong', 'em', 'a'];
+const AI_ANSWER_ATTRS = ['href', 'target', 'rel', 'class', 'data-record-id'];
+
+function safeAnswerHtml(text: string): string {
+  const rendered = renderAnswer(text, knownRecordIds.value);
+  return DOMPurify.sanitize(rendered, {
+    ALLOWED_TAGS: AI_ANSWER_TAGS,
+    ALLOWED_ATTR: AI_ANSWER_ATTRS,
+    ALLOWED_URI_REGEXP: /^(?:https?:|#)/i,
+    RETURN_TRUSTED_TYPE: false,
+  });
+}
+
+function focusInput(): void {
+  const root = inputEl.value?.$el;
+  if (!(root instanceof HTMLElement)) return;
+  const el = root.tagName === 'TEXTAREA' ? root : root.querySelector('textarea');
+  if (el instanceof HTMLTextAreaElement) el.focus();
+}
+
+function isNotFoundError(err: unknown): boolean {
+  if (err instanceof HttpError) return err.status === 404;
+  return typeof err === 'object' && err !== null && (err as { status?: unknown }).status === 404;
+}
 
 async function scrollToBottom(): Promise<void> {
   await nextTick();
@@ -83,7 +127,10 @@ async function scrollToBottom(): Promise<void> {
 async function loadHistory(id: number | null): Promise<void> {
   const seq = ++historyRequestSeq;
   sendRequestSeq += 1;
+  actionSeq += 1;
   sending.value = false;
+  runningAction.value = null;
+  historyError.value = '';
   history.value = [];
   if (id == null) {
     nextId = 1;
@@ -94,12 +141,26 @@ async function loadHistory(id: number | null): Promise<void> {
   try {
     const chat = await api.aiChatHistory(id);
     if (seq !== historyRequestSeq) return;
-    history.value = exchangesFromHistory(chat.messages);
+    const hydrated = chat.messages.map((m) => {
+      if (m.role !== 'assistant' || m.id == null) return m;
+      if (m.piiRedactedCount != null && m.piiRedactedCount > 0) {
+        rememberPiiCount(id, m.id, m.piiRedactedCount);
+        return m;
+      }
+      const cached = readPiiCount(id, m.id);
+      return cached !== undefined ? { ...m, piiRedactedCount: cached } : m;
+    });
+    history.value = exchangesFromHistory(hydrated);
     nextId = history.value.length + 1;
-  } catch {
-    // Разговор мог быть удалён из другой вкладки — не повод показывать ошибку
-    // вместо чистого листа: человек просто начнёт заново.
-    if (seq === historyRequestSeq) history.value = [];
+  } catch (e) {
+    if (seq !== historyRequestSeq) return;
+    if (isNotFoundError(e)) {
+      // Разговор удалён (404) — сбрасываем на чистый лист.
+      history.value = [];
+      historyError.value = '';
+    } else {
+      historyError.value = e instanceof Error ? e.message : t('Не удалось загрузить разговор');
+    }
   } finally {
     if (seq === historyRequestSeq) {
       loadingHistory.value = false;
@@ -114,16 +175,19 @@ function reset(): void {
   createdChatId = null;
   historyRequestSeq += 1;
   sendRequestSeq += 1;
+  actionSeq += 1;
   history.value = [];
+  historyError.value = '';
   draft.value = '';
   nextId = 1;
   loadingHistory.value = false;
   sending.value = false;
+  runningAction.value = null;
 }
 
 async function ask(prompt = draft.value): Promise<void> {
   const question = prompt.trim();
-  if (!question || sending.value || loadingHistory.value) return;
+  if (!question || sending.value || loadingHistory.value || !!historyError.value) return;
   const sendSeq = ++sendRequestSeq;
   const historySeq = historyRequestSeq;
   const chatId = props.chatId;
@@ -137,7 +201,18 @@ async function ask(prompt = draft.value): Promise<void> {
   try {
     const answer = await api.aiChat(question, chatId ? { chatId } : {});
     if (stillCurrent()) {
-      history.value = resolveExchange(history.value, id, answer.text, answer.actions, answer.references);
+      history.value = resolveExchange(
+        history.value,
+        id,
+        answer.text,
+        answer.actions,
+        answer.references,
+        answer.piiRedactedCount,
+        answer.messageId,
+      );
+      if (answer.piiRedactedCount && answer.piiRedactedCount > 0 && answer.messageId != null) {
+        rememberPiiCount(answer.chatId, answer.messageId, answer.piiRedactedCount);
+      }
       if (chatId !== answer.chatId) {
         createdChatId = answer.chatId;
         emit('update:chatId', answer.chatId);
@@ -156,17 +231,66 @@ async function ask(prompt = draft.value): Promise<void> {
   }
 }
 
+
+function formatPreview(value: Record<string, unknown> | null | undefined): string {
+  if (value == null) return t('ничего');
+  const parts = Object.entries(value)
+    .filter(([, v]) => v !== undefined && v !== null && v !== '')
+    .map(([k, v]) => k + ': ' + (typeof v === 'object' ? JSON.stringify(v) : String(v)));
+  return parts.length ? parts.join(', ') : t('ничего');
+}
+
+
+async function rateAnswer(exchange: AskExchange, rating: 'up' | 'down'): Promise<void> {
+  if (exchange.messageId == null) return;
+  try {
+    await api.aiFeedback(exchange.messageId, rating);
+  } catch {
+    // Оценка необязательна: если сбор трасс выключен, сервер ответит 404.
+  }
+}
+
 /** Выполнить то, что ассистент предложил, — от имени человека и по его нажатию. */
 async function runAction(exchange: AskExchange, action: AiAction, index: number): Promise<void> {
-  if (runningAction.value) return;
+  if (runningAction.value || exchange.doneActions.includes(index)) return;
+  const seq = historyRequestSeq;
+  const chatId = props.chatId;
+  const currentActionSeq = ++actionSeq;
   runningAction.value = `${exchange.id}:${index}`;
   try {
-    await api.aiAct(action.tool, action.args, action.version);
-    history.value = markActionDone(history.value, exchange.id, index);
+    if (action.proposalId == null) {
+      throw new Error(t('Предложение устарело. Повторите запрос ассистенту.'));
+    }
+    await api.aiAct(action.proposalId, 'confirm');
+    if (seq === historyRequestSeq && props.chatId === chatId) {
+      history.value = markActionDone(history.value, exchange.id, index);
+    }
     emit('changed');
   } catch (e) {
     const message = e instanceof Error ? e.message : t('Не удалось выполнить действие');
-    history.value = markActionFailed(history.value, exchange.id, index, message);
+    if (seq === historyRequestSeq && props.chatId === chatId) {
+      history.value = markActionFailed(history.value, exchange.id, index, message);
+    }
+  } finally {
+    if (currentActionSeq === actionSeq) runningAction.value = null;
+  }
+}
+
+async function rejectAction(exchange: AskExchange, action: AiAction, index: number): Promise<void> {
+  if (runningAction.value || exchange.doneActions.includes(index) || action.proposalId == null) return;
+  const seq = historyRequestSeq;
+  const chatId = props.chatId;
+  runningAction.value = `${exchange.id}:${index}`;
+  try {
+    await api.aiAct(action.proposalId, 'reject');
+    if (seq === historyRequestSeq && props.chatId === chatId) {
+      history.value = markActionDone(history.value, exchange.id, index);
+    }
+  } catch (e) {
+    const message = e instanceof Error ? e.message : t('Не удалось отклонить действие');
+    if (seq === historyRequestSeq && props.chatId === chatId) {
+      history.value = markActionFailed(history.value, exchange.id, index, message);
+    }
   } finally {
     runningAction.value = null;
   }
@@ -225,18 +349,18 @@ watch(() => props.chatId, (id, previous) => {
 
 // sending — панели ✦: пока первый ответ не пришёл, номера разговора ещё нет,
 // и «во весь экран» открыло бы пустой лист вместо этого разговора.
-defineExpose({ focus: () => inputEl.value?.focus(), reset, sending });
+defineExpose({ focus: focusInput, reset, sending });
 </script>
 
 <template>
-  <div class="flex min-h-0 flex-1 flex-col">
+  <div class="flex min-h-0 min-w-0 flex-1 flex-col">
     <!-- Делегируем клики и Enter/Space по ссылкам .ai-record-link внутри v-html ответов. -->
     <div
       ref="listEl"
       role="log"
       aria-live="polite"
       :aria-label="t('Переписка с ассистентом')"
-      :class="['min-h-0 flex-1 space-y-4 overflow-y-auto py-2', listClass]"
+      :class="['min-h-0 min-w-0 flex-1 space-y-4 overflow-y-auto py-2', listClass]"
       @click="onAnswerClick"
       @keydown.enter="onAnswerKeydown"
       @keydown.space="onAnswerKeydown"
@@ -244,24 +368,38 @@ defineExpose({ focus: () => inputEl.value?.focus(), reset, sending });
       <div v-if="loadingHistory" class="flex items-center gap-2 py-6 text-sm text-muted-foreground">
         <Loader2 class="size-4 animate-spin" /> {{ t('Открываю разговор…') }} </div>
 
+      <Banner v-else-if="historyError" tone="danger" data-test="ai-history-error">
+        {{ historyError }}
+        <template #actions>
+          <Button
+            type="button"
+            variant="outline"
+            size="xs"
+            class="h-6 border-current/30 bg-transparent px-2 text-current hover:border-current/50 hover:bg-current/10"
+            @click="loadHistory(props.chatId)"
+          >{{ t('Повторить') }}</Button>
+        </template>
+      </Banner>
+
       <!-- Пустой экран объясняет ассистента примерами, а не списком умений. -->
-      <div v-else-if="!history.length" class="space-y-3 py-2">
+      <div v-else-if="!history.length" class="min-w-0 space-y-3 py-2">
         <div class="flex items-start gap-3 rounded-xl border border-border bg-muted/30 p-3">
-          <GlassIcon name="ai" :size="32" />
+          <GlassIcon name="ai" :size="32" class="shrink-0" />
           <div class="min-w-0 space-y-1">
             <p class="text-sm font-medium">{{ t('Спросите про работу — отвечу по вашим данным') }}</p>
             <p class="text-xs leading-relaxed text-muted-foreground"> {{ t('Ищу задачи, сделки, контакты и доски; открываю карточки; считаю и сравниваю. Создать задачу, написать комментарий или сменить статус могу тоже — но сначала покажу, что собираюсь сделать, и дождусь вашего нажатия.') }} </p>
           </div>
         </div>
 
-        <div class="grid gap-1.5">
+        <div class="flex min-w-0 flex-col gap-1.5" data-test="ai-suggestions">
           <Button
             v-for="s in SUGGESTIONS"
             :key="s.text"
             type="button"
             variant="outline"
             size="sm"
-            class="h-auto w-full justify-start gap-2.5 rounded-card px-3 py-2 text-left text-sm font-normal motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
+            :title="s.text"
+            class="flex h-auto w-full min-w-0 max-w-full justify-start gap-2.5 overflow-hidden rounded-card px-3 py-2 text-left text-sm font-normal motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
             @click="ask(s.text)"
           >
             <GlassIcon :name="s.icon" :size="18" class="shrink-0" />
@@ -284,12 +422,32 @@ defineExpose({ focus: () => inputEl.value?.focus(), reset, sending });
         <Banner v-else-if="ex.error" tone="danger" class="max-w-[92%]">
           {{ ex.error }}
         </Banner>
-        <!-- Разметку строит renderAnswer: всё, что пришло от модели, экранировано. -->
+        <!-- Разметку строит renderAnswer и дополнительно очищает DOMPurify. -->
+        <!-- eslint-disable-next-line vue/no-v-html -->
         <div
           v-else-if="ex.answer"
           class="ai-answer max-w-[92%] rounded-card rounded-bl-sm border border-border bg-card px-3.5 py-2.5 text-sm text-foreground shadow-card"
-          v-html="renderAnswer(ex.answer, knownRecordIds)"
+          v-html="safeAnswerHtml(ex.answer)"
         ></div>
+        <div v-if="ex.answer && ex.messageId" class="flex gap-1" data-testid="ai-feedback">
+          <Button type="button" size="xs" variant="ghost" @click="rateAnswer(ex, 'up')">👍</Button>
+          <Button type="button" size="xs" variant="ghost" @click="rateAnswer(ex, 'down')">👎</Button>
+        </div>
+
+        <!-- Индикатор защиты ПДн (152-ФЗ): виден, когда данные маскировались перед вызовом LLM. -->
+        <div
+          v-if="ex.answer && ex.piiRedactedCount && ex.piiRedactedCount > 0"
+          class="flex max-w-[92%] items-center"
+        >
+          <Badge
+            variant="soft-success"
+            data-test="ai-pii-badge"
+            class="gap-1.5 py-0.5 text-xs font-medium"
+            :title="t('Email, телефоны, ИНН, СНИЛС и реквизиты были замаскированы перед отправкой в ИИ-модель и восстановлены локально (152-ФЗ)')"
+          >
+            <ShieldCheck class="size-3.5 shrink-0" aria-hidden="true" /> {{ t('Защищено ПДн:') }} {{ ex.piiRedactedCount }}
+          </Badge>
+        </div>
 
         <!-- Записи и статьи базы знаний, которых ассистент касался: ответ продолжается в карточке или статье. -->
         <div v-if="ex.references?.length" class="flex max-w-[92%] flex-wrap gap-1.5">
@@ -327,6 +485,10 @@ defineExpose({ focus: () => inputEl.value?.focus(), reset, sending });
             <span class="min-w-0 flex-1">
               {{ action.title }}
               <span v-if="action.details" class="mt-1 block text-xs text-muted-foreground">{{ action.details }}</span>
+              <span v-if="action.preview" class="mt-1 block text-xs text-muted-foreground" data-testid="ai-action-preview">
+                <span class="block">{{ t('Было') }}: {{ formatPreview(action.preview.before) }}</span>
+                <span class="block">{{ t('Станет') }}: {{ formatPreview(action.preview.after) }}</span>
+              </span>
             </span>
             <span
               v-if="ex.doneActions.includes(i)"
@@ -344,6 +506,15 @@ defineExpose({ focus: () => inputEl.value?.focus(), reset, sending });
             >
               <Loader2 v-if="runningAction === `${ex.id}:${i}`" class="size-3.5 animate-spin" />
               <Play v-else class="size-3.5" /> {{ t('Сделать') }} </Button>
+            <Button
+              v-if="!ex.doneActions.includes(i)"
+              type="button"
+              size="xs"
+              variant="ghost"
+              class="shrink-0"
+              :disabled="runningAction !== null"
+              @click="rejectAction(ex, action, i)"
+            >{{ t('Отклонить') }}</Button>
           </div>
           <p v-if="ex.actionError" class="flex items-start gap-1.5 text-xs text-destructive">
             <AlertTriangle class="mt-0.5 size-3.5 shrink-0" /> {{ ex.actionError }}
@@ -353,18 +524,19 @@ defineExpose({ focus: () => inputEl.value?.focus(), reset, sending });
     </div>
 
     <form class="flex items-end gap-2 border-t border-border pt-3" @submit.prevent="ask()">
-      <textarea
+      <Textarea
         ref="inputEl"
         v-model="draft"
         rows="1"
         :placeholder="t('Спросите что-нибудь…')"
+        :aria-label="t('Вопрос ассистенту')"
         autocomplete="off"
         spellcheck="false"
-        class="max-h-32 min-h-9 flex-1 resize-none rounded-lg border border-input bg-background px-3 py-2 text-sm text-foreground outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
-        :disabled="sending || loadingHistory"
+        class="max-h-32 min-h-9 flex-1 resize-none"
+        :disabled="sending || loadingHistory || !!historyError"
         @keydown="onKeydown"
-      ></textarea>
-      <Button type="submit" variant="default" size="icon" :disabled="sending || loadingHistory || !draft.trim()" :aria-label="t('Отправить')">
+      />
+      <Button type="submit" variant="default" size="icon" :disabled="sending || loadingHistory || !!historyError || !draft.trim()" :aria-label="t('Отправить')">
         <Loader2 v-if="sending" class="size-4 animate-spin" />
         <Send v-else class="size-4" />
       </Button>

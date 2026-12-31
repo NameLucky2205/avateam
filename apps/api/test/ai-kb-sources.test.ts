@@ -31,6 +31,11 @@ vi.mock('../src/ai/chat-tools.js', async (original) => {
       runMcpTool(name, args, viewer),
   };
 });
+vi.mock('../src/ai/assistant-invoke.js', async (original) => ({
+  ...(await original<object>()),
+  invokeAssistantTool: (name: string, args: Record<string, unknown>, viewer: Viewer) =>
+    runMcpTool(name, args, viewer),
+}));
 
 import { chatToolDefs, isWriteTool } from '../src/ai/chat-tools.js';
 import { collectReferences, mergeReferences } from '../src/ai/references.js';
@@ -126,8 +131,7 @@ describe('AI-ассистент: инструменты базы знаний и
     ]);
   });
 
-  it('перепроверяет доступ к статье БЗ из истории диалога (если доступ отозвали — не возвращает)', async () => {
-    getWikiPage.mockResolvedValueOnce(null);
+  it('не перечитывает и не накручивает просмотры статьи БЗ из истории диалога', async () => {
     chat.mockResolvedValueOnce({ text: 'Не нашёл доступной статьи по этому вопросу.' });
 
     const res = await runAiAgent('А где это написано?', VIEWER, {
@@ -140,7 +144,7 @@ describe('AI-ассистент: инструменты базы знаний и
       ],
     });
 
-    expect(getWikiPage).toHaveBeenCalledWith(77, VIEWER, 'helpdesk');
+    expect(getWikiPage).not.toHaveBeenCalled();
     expect(res.references).toBeUndefined();
   });
 });

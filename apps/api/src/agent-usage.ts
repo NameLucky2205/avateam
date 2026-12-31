@@ -38,6 +38,8 @@ export interface AgentUsageByAgent {
 
 export interface AgentUsageSummary {
   entries: AgentUsageEntry[];
+  /** Общее число заходов агентов по записи (может превышать entries.length, ограниченное LIMIT 200). */
+  totalEntries: number;
   totalIn: number;
   totalOut: number;
   totalCached: number;
@@ -141,22 +143,40 @@ export async function logTokens(input: LogTokensInput): Promise<AgentUsageEntry>
   };
 }
 
-/** Сколько токенов ушло на запись: заходы, сумма и разбивка по агентам. */
+/** Сколько токенов ушло на запись: последние 200 заходов, полная сумма и разбивка по всем агентам (#733). */
 export async function usageOf(recordId: number): Promise<AgentUsageSummary> {
   const acc = await accountId();
-  const { rows } = await pool.query(
-    `SELECT u.id, u.agent_id, u.tokens_in, u.tokens_out, u.tokens_cached, u.model, u.note, u.created_at,
-            COALESCE(NULLIF(TRIM(a.name || ' ' || COALESCE(a.surname, '')), ''), a.login) AS agent_name,
-            a.login AS agent_login
-       FROM record_agent_usage u
-       JOIN users a ON a.id = u.agent_id
-      WHERE u.record_id = $1 AND u.account_id = $2
-      ORDER BY u.created_at DESC, u.id DESC
-      LIMIT 200`,
-    [recordId, acc]
-  );
+  const [entriesRes, aggRes] = await Promise.all([
+    pool.query(
+      `SELECT u.id, u.agent_id, u.tokens_in, u.tokens_out, u.tokens_cached, u.model, u.note, u.created_at,
+              COALESCE(NULLIF(TRIM(a.name || ' ' || COALESCE(a.surname, '')), ''), a.login) AS agent_name,
+              a.login AS agent_login
+         FROM record_agent_usage u
+         JOIN users a ON a.id = u.agent_id
+        WHERE u.record_id = $1 AND u.account_id = $2
+        ORDER BY u.created_at DESC, u.id DESC
+        LIMIT 200`,
+      [recordId, acc]
+    ),
+    pool.query(
+      `SELECT u.agent_id,
+              COALESCE(NULLIF(TRIM(a.name || ' ' || COALESCE(a.surname, '')), ''), a.login) AS agent_name,
+              a.login AS agent_login,
+              COUNT(*)::int AS runs_count,
+              COALESCE(SUM(u.tokens_in), 0) AS tokens_in,
+              COALESCE(SUM(u.tokens_out), 0) AS tokens_out,
+              COALESCE(SUM(u.tokens_cached), 0) AS tokens_cached
+         FROM record_agent_usage u
+         JOIN users a ON a.id = u.agent_id
+        WHERE u.record_id = $1 AND u.account_id = $2
+        GROUP BY u.agent_id, a.name, a.surname, a.login
+        ORDER BY (COALESCE(SUM(u.tokens_in), 0) + COALESCE(SUM(u.tokens_out), 0) + COALESCE(SUM(u.tokens_cached), 0)) DESC,
+                 u.agent_id ASC`,
+      [recordId, acc]
+    ),
+  ]);
 
-  const entries: AgentUsageEntry[] = rows.map((r) => ({
+  const entries: AgentUsageEntry[] = entriesRes.rows.map((r) => ({
     id: Number(r.id),
     agentId: Number(r.agent_id),
     agentName: String(r.agent_name ?? ''),
@@ -169,27 +189,25 @@ export async function usageOf(recordId: number): Promise<AgentUsageSummary> {
     createdAt: new Date(r.created_at).toISOString(),
   }));
 
+  const byAgent: AgentUsageByAgent[] = aggRes.rows
+    .map((r) => ({
+      agentId: Number(r.agent_id),
+      name: String(r.agent_name ?? ''),
+      login: String(r.agent_login ?? ''),
+      tokensIn: Number(r.tokens_in ?? 0),
+      tokensOut: Number(r.tokens_out ?? 0),
+      tokensCached: Number(r.tokens_cached ?? 0),
+    }))
+    .sort((a, b) => (b.tokensIn + b.tokensOut + b.tokensCached) - (a.tokensIn + a.tokensOut + a.tokensCached));
+
+  const totalEntries = aggRes.rows.reduce((s, r) => s + Number(r.runs_count ?? 0), 0);
+
   return {
     entries,
-    totalIn: entries.reduce((s, e) => s + e.tokensIn, 0),
-    totalOut: entries.reduce((s, e) => s + e.tokensOut, 0),
-    totalCached: entries.reduce((s, e) => s + e.tokensCached, 0),
-    byAgent: groupByAgent(entries),
+    totalEntries,
+    totalIn: byAgent.reduce((s, a) => s + a.tokensIn, 0),
+    totalOut: byAgent.reduce((s, a) => s + a.tokensOut, 0),
+    totalCached: byAgent.reduce((s, a) => s + a.tokensCached, 0),
+    byAgent,
   };
-}
-
-function groupByAgent(entries: readonly AgentUsageEntry[]): AgentUsageByAgent[] {
-  const acc = new Map<number, AgentUsageByAgent>();
-  for (const e of entries) {
-    const cur = acc.get(e.agentId)
-      ?? { agentId: e.agentId, name: e.agentName, login: e.agentLogin, tokensIn: 0, tokensOut: 0, tokensCached: 0 };
-    acc.set(e.agentId, {
-      ...cur,
-      tokensIn: cur.tokensIn + e.tokensIn,
-      tokensOut: cur.tokensOut + e.tokensOut,
-      tokensCached: cur.tokensCached + e.tokensCached,
-    });
-  }
-  const weight = (a: AgentUsageByAgent): number => a.tokensIn + a.tokensOut + a.tokensCached;
-  return [...acc.values()].sort((a, b) => weight(b) - weight(a));
 }

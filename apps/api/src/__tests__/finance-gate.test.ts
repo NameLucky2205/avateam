@@ -71,7 +71,7 @@ describe('гейт раздела «Финансы»', () => {
 
   it('проверяет отдельные списки согласования до запроса к плану даже для владельца', async () => {
     const read = vi.spyOn(approval, 'planControl').mockResolvedValue({ kind: 'bdr', year: 2027, months: [] });
-    const dbQuery = vi.spyOn(pool, 'query').mockImplementation((async () => ({ rows: [{ cnt: 1 }] })) as never);
+    const dbQuery = vi.spyOn(pool, 'query').mockImplementation((async () => ({ rows: [] })) as never);
     const load = (role: string, account = 1) => fetch(base + '/api/finance/plan-control?kind=bdr&year=2027', {
       headers: { 'x-test-role': role, 'x-test-account': String(account) },
     });
@@ -86,21 +86,40 @@ describe('гейт раздела «Финансы»', () => {
       vi.stubEnv('FINANCE_PLAN_APPROVE_LOGINS', 'another');
       expect((await load('owner', 2)).status).toBe(403);
       expect(read).not.toHaveBeenCalled();
-      dbQuery.mockResolvedValueOnce({ rows: [{ cnt: 1 }] } as never).mockResolvedValueOnce({ rows: [{ cnt: 0 }] } as never);
+      // В режиме single_owner второй owner/admin не проходит canSeeFinance → hasOtherApprover = false (без deadlock периода).
+      dbQuery.mockResolvedValueOnce({
+        rows: [{ id: 2, role: 'owner', login: 'another', is_staff: true }],
+      } as never);
       expect((await load('owner')).status).toBe(200);
       expect(read).toHaveBeenLastCalledWith({ kind: 'bdr', year: 2027 },
         { userId: 1, edit: true, approve: false, control: false, hasOtherApprover: false });
       vi.stubEnv('FINANCE_PLAN_APPROVE_LOGINS', ' Admin ');
       expect((await load('member')).status).toBe(403);
       expect(read).toHaveBeenCalledTimes(1);
-      dbQuery.mockResolvedValueOnce({ rows: [{ cnt: 1 }] } as never).mockResolvedValueOnce({ rows: [{ cnt: 0 }] } as never);
+      dbQuery.mockResolvedValueOnce({ rows: [] } as never);
       expect((await load('owner')).status).toBe(200);
       expect(read).toHaveBeenLastCalledWith({ kind: 'bdr', year: 2027 },
         { userId: 1, edit: true, approve: true, control: false, hasOtherApprover: false });
-      vi.stubEnv('FINANCE_PLAN_APPROVE_LOGINS', 'admin,another');
+      // В режиме owners второй пользователь должен пройти И canSeeFinance, И FINANCE_PLAN_APPROVE_LOGINS.
+      vi.stubEnv('FINANCE_ACCESS_MODE', 'owners');
+      vi.stubEnv('FINANCE_ALLOWED_LOGINS', 'admin,cfo');
+      vi.stubEnv('FINANCE_PLAN_APPROVE_LOGINS', 'admin,cfo');
       vi.stubEnv('FINANCE_PLAN_CONTROL_LOGINS', 'admin,controller');
-      // При наличии ≥ 2 активных owner/admin пользователей hasOtherApprover становится true.
-      dbQuery.mockResolvedValueOnce({ rows: [{ cnt: 2 }] } as never);
+      // Другой admin без допуска в FINANCE_ALLOWED_LOGINS или не из APPROVE_LOGINS → false.
+      dbQuery.mockResolvedValueOnce({
+        rows: [
+          { id: 2, role: 'admin', login: 'other-admin', is_staff: true },
+          { id: 3, role: 'owner', login: 'second-owner', is_staff: true },
+          { id: 4, role: 'admin', login: 'cfo', is_staff: false },
+        ],
+      } as never);
+      expect((await load('owner')).status).toBe(200);
+      expect(read).toHaveBeenLastCalledWith({ kind: 'bdr', year: 2027 },
+        { userId: 1, edit: true, approve: true, control: true, hasOtherApprover: false });
+      // Активный staff-admin cfo проходит и canSeeFinance, и FINANCE_PLAN_APPROVE_LOGINS → true.
+      dbQuery.mockResolvedValueOnce({
+        rows: [{ id: 5, role: 'admin', login: 'cfo', is_staff: true }],
+      } as never);
       expect((await load('owner')).status).toBe(200);
       expect(read).toHaveBeenLastCalledWith({ kind: 'bdr', year: 2027 },
         { userId: 1, edit: true, approve: true, control: true, hasOtherApprover: true });

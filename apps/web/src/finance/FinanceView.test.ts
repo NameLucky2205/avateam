@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, nextTick, type App } from 'vue';
+import { setLocale } from '@/i18n';
 import FinanceView from './FinanceView.vue';
 
-const { overview, calendar, bdr, bdrArticles } = vi.hoisted(() => ({
-  overview: vi.fn(), calendar: vi.fn(), bdr: vi.fn(), bdrArticles: vi.fn(),
+const { overview, calendar, bdr, bdrArticles, access } = vi.hoisted(() => ({
+  overview: vi.fn(), calendar: vi.fn(), bdr: vi.fn(), bdrArticles: vi.fn(), access: vi.fn(),
 }));
-vi.mock('../api', () => ({ api: { finance: { overview, calendar, bdr, bdrArticles, access: async () => ({ canReadPayroll: false }) } } }));
+vi.mock('../api', () => ({ api: { finance: { overview, calendar, bdr, bdrArticles, access } } }));
 
 const denied = () => Object.assign(new Error('HTTP 403'), { status: 403 });
 const oldReport = {
@@ -28,6 +29,9 @@ const refresh = (root: HTMLElement) => button(root, 'Обновить из 1С')
 let app: App;
 async function mount(error?: Error): Promise<HTMLElement> {
   const host = document.createElement('div');
+  if (!access.getMockImplementation() && access.mock.results.length === 0) {
+    access.mockResolvedValue({ canReadPayroll: false });
+  }
   if (error) overview.mockRejectedValueOnce(error);
   else overview.mockResolvedValueOnce(oldReport);
   app = createApp(FinanceView);
@@ -45,12 +49,19 @@ afterEach(() => {
 });
 
 describe('ошибки загрузки финансов', () => {
-  it('не заменяет неопределённый чистый поток нулём при расхождении переводов', async () => {
+  it('не заменяет неопределённый чистый поток нулём при расхождении переводов и не рисует висячий знак ₽', async () => {
     overview.mockResolvedValueOnce({ ...oldReport, monthIncome: null, monthOutcome: null,
       cashflow: [{ month: oldReport.month, income: null, outcome: null, net: null }] });
     const host = await mount();
     const title = [...host.querySelectorAll('div')].find((el) => el.textContent?.trim().startsWith('Чистый поток ·') && !el.querySelector('div'));
-    expect(title?.nextElementSibling?.textContent?.trim()).toBe('— ₽');
+    expect(title?.nextElementSibling?.textContent?.trim()).toBe('—');
+  });
+  it('при 403 на access() не показывает ложный баннер повтора над экраном «Нет доступа к финансам»', async () => {
+    access.mockRejectedValueOnce(denied());
+    const host = await mount(denied());
+    await flush();
+    expect(host.textContent).toContain('Нет доступа к финансам');
+    expect(host.textContent).not.toContain('Не удалось проверить доступ к дополнительным отчётам');
   });
   it('показывает чистый поток при неполной разбивке ДДС', async () => {
     overview.mockResolvedValueOnce({ ...oldReport, monthIncome: null, monthOutcome: null,
@@ -229,5 +240,20 @@ describe('ошибки загрузки финансов', () => {
     expect(kpiHeader.className).not.toContain('text-[11px]');
     const monthSpan = kpiHeader.querySelector('span.whitespace-nowrap');
     expect(monthSpan?.textContent).toContain('2026\u00A0г.');
+  });
+
+  it('форматирует месяц KPI по активной локали (en -> December 2026 без «г.»)', async () => {
+    await setLocale('en', { persistRemote: false });
+    try {
+      overview.mockResolvedValueOnce({ ...oldReport, month: '2026-12', asOf: null, accounts: [] });
+      const host = await mount();
+      const kpiHeader = [...host.querySelectorAll('div')].find((el) => el.textContent?.trim().startsWith('Inflows ·') && !el.querySelector('div'))!;
+      const monthSpan = kpiHeader?.querySelector('span.whitespace-nowrap');
+      expect(monthSpan?.textContent?.trim()).toBe('December 2026');
+      expect(monthSpan?.textContent).not.toContain('г.');
+      expect(monthSpan?.textContent).not.toMatch(/[А-Яа-яЁё]/);
+    } finally {
+      await setLocale('ru', { persistRemote: false });
+    }
   });
 });

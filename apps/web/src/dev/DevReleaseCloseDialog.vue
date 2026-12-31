@@ -5,6 +5,7 @@ import { SPRINT_DROP_REASONS, type SprintDropReasonKey } from '@avateam/shared';
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from '@/components/ui/dialog';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/sonner';
@@ -14,6 +15,7 @@ import {
   type Board,
   type ReleaseCloseDecisionAction,
   type ReleaseCloseDecisionInput,
+  type ReleaseCloseDefaultDecision,
   type ReleaseClosePreview,
   type ReleaseOpenTask,
   type ReleaseTargetOption,
@@ -46,6 +48,7 @@ const saving = ref(false);
 const error = ref('');
 const openCount = ref(0);
 const boardOpenTasks = ref<ReleaseOpenTask[]>([]);
+const boardOpenTasksTruncated = ref(false);
 const targetOptions = ref<ReleaseTargetOption[]>([]);
 const targetBoardId = ref<number | null>(null);
 /**
@@ -55,6 +58,9 @@ const targetBoardId = ref<number | null>(null);
 const release = ref<ReleaseClosePreview['release']>(null);
 const nextRelease = ref<number | 'backlog' | ''>('');
 const choices = ref<Map<number, TaskChoice>>(new Map());
+const bulkAction = ref<ReleaseCloseDecisionAction>('next_release');
+const bulkDropReason = ref<SprintDropReasonKey | null>(null);
+const bulkDropNote = ref('');
 let generation = 0;
 
 /** Все видимые незакрытые задачи релиза без дублей (связанные + карточки доски). */
@@ -64,6 +70,25 @@ const tasks = computed<ReleaseOpenTask[]>(() => {
   for (const t of boardOpenTasks.value) if (!byId.has(t.id)) byId.set(t.id, t);
   return [...byId.values()];
 });
+
+const releaseOpenTasksTruncated = computed(() =>
+  Boolean(release.value && (
+    release.value.openTasksTruncated === true
+    || release.value.openVisible > (release.value.openTasks?.length ?? 0)
+  )),
+);
+
+const isTruncated = computed(() =>
+  boardOpenTasksTruncated.value || releaseOpenTasksTruncated.value,
+);
+
+const totalOpenCount = computed(() =>
+  release.value
+    ? Math.max(release.value.openVisible, tasks.value.length, openCount.value)
+    : Math.max(openCount.value, tasks.value.length),
+);
+
+const hiddenOverflowCount = computed(() => Math.max(0, totalOpenCount.value - tasks.value.length));
 
 const releaseTargets = computed(() => release.value?.targets ?? []);
 
@@ -95,7 +120,7 @@ function choiceOf(id: number): TaskChoice {
     action: release.value && releaseTargets.value.length === 0 ? 'backlog' : 'next_release',
     dropReason: null,
     dropNote: '',
-    targetReleaseId: defaultNextReleaseId.value,
+    targetReleaseId: null,
   };
 }
 
@@ -105,8 +130,29 @@ function patchChoice(id: number, patch: Partial<TaskChoice>): void {
   choices.value = next;
 }
 
+const effectiveBulkAction = computed<ReleaseCloseDecisionAction>(() => {
+  if (bulkAction.value === 'next_release' && release.value && nextRelease.value === 'backlog') {
+    return 'backlog';
+  }
+  return bulkAction.value;
+});
+
+const bulkActionLabel = computed(() => {
+  if (effectiveBulkAction.value === 'backlog') return tr('В бэклог');
+  if (effectiveBulkAction.value === 'drop') return tr('Не делаем');
+  return tr('В следующий релиз');
+});
+
 function setAll(action: ReleaseCloseDecisionAction): void {
   if (action === 'next_release' && !hasNextTarget.value) return;
+  bulkAction.value = action;
+  if (isTruncated.value && release.value) {
+    if (action === 'backlog') {
+      nextRelease.value = 'backlog';
+    } else if (action === 'next_release' && typeof nextRelease.value !== 'number') {
+      nextRelease.value = releaseTargets.value[0]?.id ?? 'backlog';
+    }
+  }
   const next = new Map<number, TaskChoice>();
   for (const t of tasks.value) {
     const cur = choiceOf(t.id);
@@ -116,13 +162,25 @@ function setAll(action: ReleaseCloseDecisionAction): void {
       next.set(t.id, {
         ...cur,
         action,
-        ...(action === 'next_release' && release.value
-          ? { targetReleaseId: cur.targetReleaseId ?? defaultNextReleaseId.value }
-          : {}),
+        ...(action === 'drop' && !cur.dropReason && bulkDropReason.value ? { dropReason: bulkDropReason.value } : {}),
       });
     }
   }
   choices.value = next;
+}
+
+function pickBulkDropReason(reason: SprintDropReasonKey): void {
+  bulkDropReason.value = reason;
+  const next = new Map(choices.value);
+  let changed = false;
+  for (const t of tasks.value) {
+    const cur = choiceOf(t.id);
+    if (cur.action === 'drop' && !cur.dropReason) {
+      next.set(t.id, { ...cur, dropReason: reason });
+      changed = true;
+    }
+  }
+  if (changed) choices.value = next;
 }
 
 const summaryCounts = computed(() => {
@@ -135,19 +193,31 @@ const summaryCounts = computed(() => {
     else if (a === 'backlog') backlogCount += 1;
     else dropCount += 1;
   }
+  if (isTruncated.value && hiddenOverflowCount.value > 0) {
+    if (effectiveBulkAction.value === 'next_release') nextCount += hiddenOverflowCount.value;
+    else if (effectiveBulkAction.value === 'backlog') backlogCount += hiddenOverflowCount.value;
+    else dropCount += hiddenOverflowCount.value;
+  }
   return { nextCount, backlogCount, dropCount };
 });
 
 const needsBoardCarryover = computed(() =>
-  !release.value && tasks.value.some((t) => choiceOf(t.id).action === 'next_release'),
+  !release.value && (
+    tasks.value.some((t) => choiceOf(t.id).action === 'next_release')
+    || (isTruncated.value && effectiveBulkAction.value === 'next_release')
+  ),
 );
 
 const needsProductNextRelease = computed(() =>
-  release.value != null && tasks.value.some((t) => choiceOf(t.id).action === 'next_release'),
+  release.value != null && (
+    tasks.value.some((t) => choiceOf(t.id).action === 'next_release')
+    || (isTruncated.value && effectiveBulkAction.value === 'next_release')
+  ),
 );
 
 const missingDropReasonCount = computed(() =>
-  tasks.value.filter((t) => choiceOf(t.id).action === 'drop' && !choiceOf(t.id).dropReason).length,
+  tasks.value.filter((t) => choiceOf(t.id).action === 'drop' && !choiceOf(t.id).dropReason).length
+  + (isTruncated.value && effectiveBulkAction.value === 'drop' && !bulkDropReason.value ? Math.max(1, hiddenOverflowCount.value) : 0),
 );
 
 const problem = computed<string | null>(() => {
@@ -161,11 +231,14 @@ const problem = computed<string | null>(() => {
   if (tasks.value.length > 0) {
     if (release.value) {
       if (needsProductNextRelease.value) {
-        const unresolved = tasks.value.some((t) => {
+        const unresolvedTask = tasks.value.some((t) => {
           const c = choiceOf(t.id);
           return c.action === 'next_release' && (c.targetReleaseId ?? defaultNextReleaseId.value) == null;
         });
-        if (unresolved) return tr('Выберите следующий релиз для переноса задач');
+        const unresolvedBulk = isTruncated.value
+          && effectiveBulkAction.value === 'next_release'
+          && defaultNextReleaseId.value == null;
+        if (unresolvedTask || unresolvedBulk) return tr('Выберите следующий релиз для переноса задач');
       }
     } else if (needsBoardCarryover.value && targetBoardId.value == null) {
       return tr('Нет открытых релизов или досок для переноса');
@@ -194,9 +267,12 @@ function initChoices(): void {
   const defaultAction: ReleaseCloseDecisionAction = release.value
     ? (releaseTargets.value.length > 0 ? 'next_release' : 'backlog')
     : 'next_release';
-  const defRel = releaseTargets.value[0]?.id ?? null;
+  bulkAction.value = defaultAction;
+  bulkDropReason.value = null;
+  bulkDropNote.value = '';
   for (const t of tasks.value) {
-    next.set(t.id, { action: defaultAction, dropReason: null, dropNote: '', targetReleaseId: defRel });
+    // targetReleaseId: null означает «наследовать общий «Следующий релиз» из шапки».
+    next.set(t.id, { action: defaultAction, dropReason: null, dropNote: '', targetReleaseId: null });
   }
   choices.value = next;
 }
@@ -210,6 +286,7 @@ async function loadPreview(): Promise<void> {
     if (current !== generation) return;
     openCount.value = preview.openCount;
     boardOpenTasks.value = preview.openTasks;
+    boardOpenTasksTruncated.value = preview.openTasksTruncated === true || preview.openCount > preview.openTasks.length;
     targetOptions.value = preview.targetOptions;
     release.value = preview.release ?? null;
     if (preview.release) {
@@ -225,6 +302,7 @@ async function loadPreview(): Promise<void> {
     error.value = e instanceof Error ? e.message : tr('Не удалось проверить открытые задачи релиза');
     openCount.value = props.board.cardCount ?? 0;
     boardOpenTasks.value = [];
+    boardOpenTasksTruncated.value = false;
     targetOptions.value = [];
     release.value = null;
     choices.value = new Map();
@@ -238,15 +316,16 @@ watch(() => props.open, (v) => {
   if (v) void loadPreview();
 }, { immediate: true });
 
-// Когда пользователь меняет общий «Следующий релиз» в шапке, подтягиваем его задачам с действием next_release.
-watch(nextRelease, (val) => {
+// Когда пользователь меняет общий «Следующий релиз» в шапке, все задачи,
+// наследовавшие предыдущий дефолт (null или prev), получают новое значение.
+watch(nextRelease, (val, prev) => {
   if (typeof val !== 'number' || !tasks.value.length) return;
   const next = new Map(choices.value);
   let changed = false;
   for (const t of tasks.value) {
     const cur = choiceOf(t.id);
-    if (cur.action === 'next_release' && cur.targetReleaseId == null) {
-      next.set(t.id, { ...cur, targetReleaseId: val });
+    if (cur.action === 'next_release' && typeof prev === 'number' && cur.targetReleaseId === prev) {
+      next.set(t.id, { ...cur, targetReleaseId: null });
       changed = true;
     }
   }
@@ -283,6 +362,30 @@ function buildDecisions(): ReleaseCloseDecisionInput[] {
   });
 }
 
+function buildDefaultDecision(): ReleaseCloseDefaultDecision | undefined {
+  if (!isTruncated.value) return undefined;
+  const action = effectiveBulkAction.value;
+  if (action === 'backlog') return { action: 'backlog' };
+  if (action === 'drop') {
+    return {
+      action: 'drop',
+      dropReason: bulkDropReason.value ?? 'other',
+      ...(bulkDropNote.value.trim() ? { dropNote: bulkDropNote.value.trim() } : {}),
+      closeChildren: true,
+    };
+  }
+  if (release.value) {
+    const targetRelId = defaultNextReleaseId.value;
+    return targetRelId != null
+      ? { action: 'next_release', targetReleaseId: targetRelId }
+      : { action: 'backlog' };
+  }
+  return {
+    action: 'next_release',
+    targetBoardId: targetBoardId.value,
+  };
+}
+
 async function submit(): Promise<void> {
   if (!canSubmit.value) return;
   saving.value = true;
@@ -290,6 +393,7 @@ async function submit(): Promise<void> {
   try {
     const hasTaskRows = tasks.value.length > 0;
     const decisions = hasTaskRows ? buildDecisions() : undefined;
+    const defaultDecision = hasTaskRows ? buildDefaultDecision() : undefined;
     const productCarryId = release.value
       ? (typeof nextRelease.value === 'number' ? nextRelease.value : null)
       : undefined;
@@ -303,6 +407,7 @@ async function submit(): Promise<void> {
       carryoverBoardId: boardCarryId,
       ...(release.value ? { carryoverReleaseId: productCarryId } : {}),
       ...(decisions ? { decisions } : {}),
+      ...(defaultDecision ? { defaultDecision } : {}),
     });
 
     if (res.carriedCards > 0) {
@@ -370,14 +475,50 @@ function taskMeta(t: ReleaseOpenTask): string {
         <Loader2 class="size-4 animate-spin" /> {{ tr('Проверяю открытые задачи релиза…') }} </div>
 
       <div v-else class="flex flex-col gap-3.5 text-sm">
-        <p v-if="error" role="alert" class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive">
-          {{ error }}
-        </p>
+        <Banner v-if="error" tone="danger">{{ error }}</Banner>
 
         <template v-if="tasks.length > 0">
           <div class="flex items-start gap-2 rounded-md border border-status-warning-border bg-status-warning-bg px-3 py-2 text-xs text-status-warning-fg">
             <AlertTriangle class="mt-0.5 size-4 shrink-0 text-status-warning-icon" />
-            <span> {{ tr('В релизе осталось') }} {{ tasks.length }} {{ tp(tasks.length, ['открытая задача', 'открытых задачи', 'открытых задач'], ['open task', 'open tasks']) }} {{ tr('— выберите решение по каждой: перенести в следующий релиз, вернуть в бэклог или отменить.') }} </span>
+            <div class="space-y-1">
+              <span> {{ tr('В релизе осталось') }} {{ totalOpenCount }} {{ tp(totalOpenCount, ['открытая задача', 'открытых задачи', 'открытых задач'], ['open task', 'open tasks']) }} {{ tr('— выберите решение по каждой: перенести в следующий релиз, вернуть в бэклог или отменить.') }} </span>
+              <p v-if="isTruncated && hiddenOverflowCount > 0" class="font-medium" data-test="release-close-truncated-notice">
+                {{ tr('Показаны первые {v0} из {v1}. Для остальных ({v2}) применится общее решение: {v3}.', { v0: tasks.length, v1: totalOpenCount, v2: hiddenOverflowCount, v3: bulkActionLabel }) }}
+              </p>
+            </div>
+          </div>
+
+          <div
+            v-if="isTruncated && effectiveBulkAction === 'drop'"
+            class="flex flex-wrap items-center gap-x-2.5 gap-y-2 rounded-md border border-border bg-muted/60 px-3 py-2"
+            data-test="release-close-bulk-drop"
+          >
+            <div role="group" :aria-label="tr('Причина для остальных ({v0}):', { v0: hiddenOverflowCount })" class="flex flex-wrap items-center gap-1.5">
+              <span class="mr-0.5 text-xs font-medium text-foreground">{{ tr('Причина для остальных ({v0}):', { v0: hiddenOverflowCount }) }}</span>
+              <Button
+                v-for="r in SPRINT_DROP_REASONS"
+                :key="r.key"
+                type="button"
+                variant="outline"
+                size="xs"
+                :selected="bulkDropReason === r.key"
+                :aria-pressed="bulkDropReason === r.key"
+                class="h-auto min-h-7 rounded-full px-2.5 py-0.5 text-xs shadow-none motion-safe:active:translate-y-0"
+                :class="bulkDropReason === r.key ? 'font-medium' : 'font-normal'"
+                :data-test="`release-close-bulk-reason-${r.key}`"
+                @click="pickBulkDropReason(r.key)"
+              >
+                {{ tr(r.label) }}
+              </Button>
+            </div>
+            <Input
+              v-model="bulkDropNote"
+              maxlength="500"
+              :aria-label="tr('Пояснение (необязательно)')"
+              :placeholder="tr('Пояснение (необязательно)')"
+              class="h-8 min-w-44 flex-1 text-xs"
+              data-test="release-close-bulk-drop-note"
+            />
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -415,7 +556,7 @@ function taskMeta(t: ReleaseOpenTask): string {
               <Button
                 type="button"
                 size="sm"
-                variant="ghost"
+                :variant="isTruncated && effectiveBulkAction === 'next_release' ? 'secondary' : 'ghost'"
                 class="min-h-7 px-2 text-xs"
                 :disabled="!hasNextTarget"
                 data-test="release-close-all-next"
@@ -424,7 +565,7 @@ function taskMeta(t: ReleaseOpenTask): string {
               <Button
                 type="button"
                 size="sm"
-                variant="ghost"
+                :variant="isTruncated && effectiveBulkAction === 'backlog' ? 'secondary' : 'ghost'"
                 class="min-h-7 px-2 text-xs"
                 data-test="release-close-all-backlog"
                 @click="setAll('backlog')"
@@ -432,7 +573,7 @@ function taskMeta(t: ReleaseOpenTask): string {
               <Button
                 type="button"
                 size="sm"
-                variant="ghost"
+                :variant="isTruncated && effectiveBulkAction === 'drop' ? 'secondary' : 'ghost'"
                 class="min-h-7 px-2 text-xs"
                 data-test="release-close-all-drop"
                 @click="setAll('drop')"
@@ -509,7 +650,7 @@ function taskMeta(t: ReleaseOpenTask): string {
                     :data-test="`release-close-reason-${r.key}-${t.id}`"
                     @click="patchChoice(t.id, { dropReason: r.key })"
                   >
-                    {{ r.label }}
+                    {{ tr(r.label) }}
                   </Button>
                 </div>
                 <Input

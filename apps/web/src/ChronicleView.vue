@@ -5,7 +5,13 @@
 import { onMounted } from 'vue';
 import { type ChronicleItem } from './api';
 import { useChronicle } from './chronicle/use-chronicle';
+import {
+  chronicleDetailsLabel as detailsLabel,
+  chronicleRecordLabel as recordLabel,
+  chronicleTypeLabel as typeLabel,
+} from './chronicle/chronicle-labels';
 import { channelMeta, initials, formatDateTime } from './records/record-detail';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
@@ -21,75 +27,6 @@ const emit = defineEmits<{ (e: 'open-record', id: number): void }>();
 
 const chronicle = useChronicle();
 const { visibleItems, loading, error, total, truncated, hasActiveFilters } = chronicle;
-
-// Человекочитаемые подписи типов действий (Planfix-стиль).
-const TYPE_LABELS: Readonly<Record<string, string>> = {
-  comment: t('комментарий'),
-  status_change: t('сменил статус'),
-  status_changed: t('сменил статус'),
-  message: t('сообщение'),
-  email: t('письмо'),
-  call: t('звонок'),
-  field_change: t('изменил поле'),
-  system: t('событие'),
-  data_tag: t('метка данных'),
-};
-
-function typeLabel(type: string): string {
-  return TYPE_LABELS[type] ?? type;
-}
-
-/** Название типа записи в именительном падеже — для записей без заголовка. */
-const OBJECT_LABELS: Readonly<Record<string, string>> = {
-  task: t('Задача'),
-  deal: t('Сделка'),
-  contract: t('Договор'),
-  contact: t('Контакт'),
-  project: t('Проект'),
-  ticket: t('Обращение'),
-};
-
-/**
- * Как назвать запись в ленте.
- *
- * Безымянная запись показывалась как «Запись #58480»: номер ничего не говорит
- * о том, на что смотреть и стоит ли открывать. Называем хотя бы тип — «Сделка
- * без названия», номер оставляем рядом для поиска.
- */
-function recordLabel(it: ChronicleItem): string {
-  if (it.recordTitle?.trim()) return it.recordTitle;
-  const kind = OBJECT_LABELS[it.objectTypeKey] ?? t('Запись');
-  return t('{v0} без названия · #{v1}', { v0: kind, v1: it.recordId });
-}
-
-/**
- * Что именно произошло — рядом с типом события.
- *
- * «сменил статус» и «изменил поле» в ленте выглядели одинаково у всех записей и
- * не сообщали ничего: подробности были только в карточке. Сервер теперь считает
- * их сам, а здесь остаётся назвать поля по-человечески.
- */
-const FIELD_LABELS: Record<string, string> = {
-  title: t('Название'), tags: t('Метки'), priority: t('Приоритет'), dueAt: t('Срок'),
-  startAt: t('Старт'), reminderAt: t('Напоминание'), recurrence: t('Повтор'),
-  teamId: t('Команда'), projectId: t('Проект'), parentId: t('Родитель'),
-  counterpartyId: t('Контрагент'), assignees: t('Исполнители'),
-};
-const SYSTEM_KINDS: Record<string, string> = {
-  column_move: t('перенос на доске'),
-  board_add: t('добавление на доску'),
-  board_remove: t('снятие с доски'),
-};
-
-function detailsLabel(it: ChronicleItem): string {
-  const raw = (it.details ?? '').trim();
-  if (!raw) return '';
-  if (it.type === 'field_change') {
-    return raw.split(',').map((k) => FIELD_LABELS[k.trim()] ?? k.trim()).join(', ');
-  }
-  if (it.type === 'system') return SYSTEM_KINDS[raw] ?? raw;
-  return raw;
-}
 
 function authorLabel(name: string | null): string {
   return name?.trim() || t('Система');
@@ -127,12 +64,7 @@ onMounted(() => {
     </div>
 
     <!-- ошибка -->
-    <div
-      v-if="error"
-      class="rounded-md border border-destructive/30 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-    >
-      {{ error }}
-    </div>
+    <Banner v-if="error" tone="danger">{{ error }}</Banner>
 
     <!-- Лента обрезана лимитом. Молчать об этом нельзя: пользователь решит,
          что событий больше нет, и не сузит период. -->
@@ -150,7 +82,7 @@ onMounted(() => {
           class="flex gap-3 px-4 py-3 transition hover:bg-row-hover"
         >
           <Avatar class="mt-0.5 size-8 shrink-0">
-            <AvatarFallback class="text-[11px]">{{ initials(it.authorName) }}</AvatarFallback>
+            <AvatarFallback class="text-xs">{{ initials(it.authorName) }}</AvatarFallback>
           </Avatar>
           <div class="min-w-0 flex-1">
             <div class="flex flex-wrap items-center gap-x-2 gap-y-1">
@@ -163,7 +95,7 @@ onMounted(() => {
               >{{ detailsLabel(it) }}</span>
               <Badge
                 v-if="it.channel"
-                class="gap-1 border-transparent text-[10px] text-white"
+                class="gap-1 border-transparent text-xs text-white"
                 :style="{ background: channelMeta(it.channel).color }"
               >
                 <ArrowDownLeft v-if="it.direction === 'in'" class="size-3" />

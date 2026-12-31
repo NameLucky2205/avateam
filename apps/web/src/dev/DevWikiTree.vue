@@ -256,8 +256,8 @@ function cancelRename(): void {
 <template>
   <aside
     ref="treeEl"
-    class="flex min-h-0 w-64 flex-1 flex-col overflow-y-auto border-r border-border pr-3"
-    :class="supportLayout ? 'max-sm:max-h-36 max-sm:w-full max-sm:border-b max-sm:border-r-0 max-sm:pb-1 max-sm:pr-0' : ''"
+    class="flex min-h-0 w-64 flex-1 flex-col overflow-y-auto border-r border-border pr-3 max-sm:max-h-36 max-sm:w-full max-sm:flex-none max-sm:border-b max-sm:border-r-0 max-sm:pb-1 max-sm:pr-0"
+    data-test="wiki-tree"
     @dragleave="onTreeDragLeave"
   >
     <div v-if="canManageContent !== false" class="mb-1 flex items-center gap-1">
@@ -364,13 +364,15 @@ function cancelRename(): void {
         type="button"
         variant="ghost"
         size="icon-xs"
-        class="size-5 shrink-0 rounded border-0 text-muted-foreground hover:bg-muted-foreground/15 motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
+        class="size-6 shrink-0 rounded border-0 text-muted-foreground hover:bg-muted-foreground/15 motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
         :title="row.expanded ? t('Свернуть') : t('Развернуть')"
+        :aria-label="row.expanded ? t('Свернуть «{v0}»', { v0: row.node.title }) : t('Развернуть «{v0}»', { v0: row.node.title })"
+        :aria-expanded="row.expanded"
         @click.stop="toggle(row.node.id)"
       >
-        <ChevronRight class="size-3.5 transition-transform" :class="row.expanded ? 'rotate-90' : ''" />
+        <ChevronRight class="size-3.5 transition-transform" :class="row.expanded ? 'rotate-90' : ''" aria-hidden="true" />
       </Button>
-      <span v-else class="size-5 shrink-0"></span>
+      <span v-else class="size-6 shrink-0"></span>
 
       <WikiIconView
         :icon="row.node.icon"
@@ -400,18 +402,24 @@ function cancelRename(): void {
         class="size-3 shrink-0 text-muted-foreground"
         :aria-label="t('Доступ только выбранным')"
       />
-      <Star v-if="row.node.isFavorite" class="size-3 shrink-0 fill-amber-400 text-status-warning-icon" />
+      <Star v-if="row.node.isFavorite" class="size-3 shrink-0 fill-current text-status-warning-icon" aria-hidden="true" />
 
       <span @click.stop>
         <DropdownMenu
           :open="menuOpenId === row.node.id"
           @update:open="(v: boolean) => (menuOpenId = v ? row.node.id : null)"
         >
-          <DropdownMenuTrigger
-            class="grid size-6 shrink-0 place-items-center rounded opacity-0 transition-opacity hover:bg-muted-foreground/15 focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100"
-            :title="t('Действия')"
-          >
-            <MoreHorizontal class="size-3.5" />
+          <DropdownMenuTrigger as-child>
+            <Button
+              type="button"
+              variant="ghost"
+              size="icon-xs"
+              class="size-6 shrink-0 rounded border-0 opacity-0 transition-opacity hover:bg-muted-foreground/15 focus-visible:opacity-100 group-hover:opacity-100 data-[state=open]:opacity-100 [&_svg:not(.v5b-glass-icon)]:size-3.5"
+              :title="t('Действия')"
+              :aria-label="t('Действия со страницей «{v0}»', { v0: row.node.title })"
+            >
+              <MoreHorizontal class="size-3.5" aria-hidden="true" />
+            </Button>
           </DropdownMenuTrigger>
           <!-- Фокус после закрытия не возвращаем на «…»: иначе он отберёт его у поля переименования. -->
           <DropdownMenuContent align="end" class="w-52" @close-auto-focus="(e: Event) => e.preventDefault()">
@@ -423,7 +431,7 @@ function cancelRename(): void {
             </DropdownMenuItem>
             <DropdownMenuSeparator v-if="canManageContent !== false" />
             <DropdownMenuItem @select="emit('favorite', row.node)">
-              <Star class="size-3.5" :class="row.node.isFavorite ? 'fill-amber-400 text-status-warning-icon' : ''" />
+              <Star class="size-3.5" :class="row.node.isFavorite ? 'fill-current text-status-warning-icon' : ''" />
               {{ row.node.isFavorite ? t('Убрать из избранного') : t('Добавить в избранное') }}
             </DropdownMenuItem>
             <DropdownMenuItem v-if="canManageContent !== false" @select="emit('duplicate', row.node)">
@@ -523,7 +531,7 @@ function cancelRename(): void {
       <div
         class="rounded-md border border-dashed px-2 py-2 text-center text-xs transition-colors"
         :class="[
-          planWikiToRoot(live, dragId) ? 'border-border text-muted-foreground' : 'border-border/50 text-muted-foreground/50',
+          planWikiToRoot(live, dragId) ? 'border-border text-muted-foreground' : 'border-border/60 text-muted-foreground',
           dropAt === 'root' && dropPlan ? 'border-primary bg-primary/5 text-primary' : '',
         ]"
         @dragover.prevent="onRootDragOver"

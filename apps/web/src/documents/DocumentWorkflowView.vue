@@ -42,6 +42,7 @@ const createNextAction = ref(DEFAULT_DEAL_NEXT_ACTION);
 const createBusy = ref(false);
 const createError = ref('');
 const status = ref('');
+const root = ref<HTMLElement | null>(null);
 const caseWindow = ref<InstanceType<typeof CaseWindow> | null>(null);
 const home = ref<InstanceType<typeof WorkflowHome> | null>(null);
 /** Список перечитывается при возврате, если в карточке что-то поменяли. */
@@ -171,11 +172,26 @@ async function create(): Promise<void> {
   }
   finally { createBusy.value = false; }
 }
+function isViewVisible(el: HTMLElement | null): boolean {
+  if (!el?.isConnected) return false;
+  for (let node: HTMLElement | null = el; node; node = node.parentElement) {
+    if (node.hidden || node.style.display === 'none' || node.style.visibility === 'hidden') return false;
+    if (typeof getComputedStyle === 'function') {
+      const style = getComputedStyle(node);
+      if (style.display === 'none' || style.visibility === 'hidden') return false;
+    }
+  }
+  const hasLayout = document.documentElement.getBoundingClientRect().width > 0;
+  if (hasLayout && el.offsetParent === null && getComputedStyle(el).position !== 'fixed') return false;
+  return true;
+}
 function onCaseKey(event: KeyboardEvent): void {
-  if (mode.value !== 'case' || editOpen.value || createOpen.value) return;
+  if (event.defaultPrevented || mode.value !== 'case' || editOpen.value || createOpen.value) return;
+  if (!isViewVisible(root.value)) return;
+  if (document.querySelector('[role="dialog"], [role="alertdialog"]')) return;
   const target = event.target as HTMLElement | null;
-  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.isContentEditable)) return;
-  if (event.key === 'Escape' && !document.querySelector('[role="dialog"]')) backToList();
+  if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) return;
+  if (event.key === 'Escape') backToList();
   else if (event.altKey && event.key === 'ArrowDown') { event.preventDefault(); step(1); }
   else if (event.altKey && event.key === 'ArrowUp') { event.preventDefault(); step(-1); }
 }
@@ -187,10 +203,10 @@ onBeforeUnmount(() => { store.dispose(); navigationVersion++; navigationControll
 </script>
 
 <template>
-  <div class="document-workflows">
+  <div ref="root" class="document-workflows">
     <WorkflowHome v-show="mode === 'home'" ref="home" :can-see-all="canSeeAll" :time-zone="calendarTimeZone" :version="version"
       @open-case="(id, query, context) => openCase(id, query, context)" @open-record="id => emit('open-record', id)" @create="startCreate" @open-registry="openRegistry" />
-    <ContractRegistry v-if="mode === 'registry'" back-label="Документооборот" @back="closeRegistry" @open-record="id => emit('open-record', id)" />
+    <ContractRegistry v-if="mode === 'registry'" :back-label="t('Документооборот')" @back="closeRegistry" @open-record="id => emit('open-record', id)" />
     <template v-if="mode === 'case'">
       <div v-if="status" class="px-4 py-2 text-xs text-muted-foreground" role="status">{{ status }}</div>
       <CaseWindow :key="selectedId ?? undefined" ref="caseWindow" :detail="detail" :loading="detailLoading" :error="detailError" :context="listContext" :position="position" :total="total" :time-zone="calendarTimeZone"

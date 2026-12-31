@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, type App } from 'vue';
 import DevIncidentsSection from './DevIncidentsSection.vue';
+import { chooseOption } from './dev-select.test-helper';
 import type { DevIncidentItem, DevIncidentsListResult } from '../api/dev-incidents';
 
 const mocks = vi.hoisted(() => ({
@@ -149,9 +150,8 @@ describe('DevIncidentsSection (#448)', () => {
     titleInput.value = '502 на оплате';
     titleInput.dispatchEvent(new Event('input', { bubbles: true }));
 
-    const statusSelect = document.querySelector<HTMLSelectElement>('[data-test="incident-status-select"]')!;
-    statusSelect.value = 'resolved';
-    statusSelect.dispatchEvent(new Event('change', { bubbles: true }));
+    expect(document.querySelector('select')).toBeNull();
+    await chooseOption('incident-status-select', 'Починен');
     await flush();
 
     document.querySelector<HTMLButtonElement>('[data-test="incident-submit-btn"]')!.click();

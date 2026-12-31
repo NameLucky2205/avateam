@@ -4,7 +4,7 @@
 import type { ActionPayload, FieldRow, RecordAction, RecordFull } from '../api';
 import { describeChecklistChange } from './checklist-diff';
 import { decimalOrNull, formatDecimalPlain, formatReturnReason, isTaskReturnReason, numberFieldBounds, numberFieldError } from '@avateam/shared';
-import { formatMoney, i18n, intlLocale, t } from '@/i18n';
+import { formatMoney, getLocale, i18n, intlLocale, t } from '@/i18n';
 
 export type { ActionPayload, RecordAction };
 
@@ -651,7 +651,7 @@ export function numberInputAttrs(f: FieldRow): { placeholder?: string; inputmode
   const bounds = numberFieldBounds(f.type, f.options);
   const placeholder = typeof o.placeholder === 'string' && o.placeholder
     ? o.placeholder
-    : f.type === 'money' ? '1 234,50' : undefined;
+    : f.type === 'money' ? (getLocale() === 'en' ? '1,234.50' : '1 234,50') : undefined;
   return {
     ...(placeholder ? { placeholder } : {}),
     inputmode: bounds.decimals === 0 ? 'numeric' : 'decimal',

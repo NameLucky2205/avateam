@@ -2,6 +2,7 @@
 // но беседа не должна тащить в контекст сотни колонок и тысячи карточек.
 
 import { localizeDatesForModel } from '../local-dates.js';
+import { CHAT_ANALYSIS_TOOL_NAME } from './chat-code-tool.js';
 
 export const MAX_CHAT_TOOL_RESULT_CHARS = 10_000;
 
@@ -51,7 +52,7 @@ function boardsForModel(result: Row): unknown {
   };
 }
 
-/** Карточки доски: точные счётчики и ограниченная выборка для обзора. */
+/** Карточки доски: точные счётчики и выборка с исполнителями, сроком, приоритетом и статусом (#621). */
 function cardsForModel(result: Row): unknown {
   const cards = rows(result.cards);
   const perColumn = new Map<string, number>();
@@ -59,45 +60,109 @@ function cardsForModel(result: Row): unknown {
     const columnId = String(card.columnId ?? 'unknown');
     perColumn.set(columnId, (perColumn.get(columnId) ?? 0) + 1);
   }
-  const shown = cards.slice(0, 25).map((card) => ({
-    id: card.id,
-    title: String(card.title ?? '').slice(0, 120),
-    columnId: card.columnId,
-    statusKey: card.statusKey,
-  }));
-  return {
+  const compact = cards.slice(0, 25).map((card) => {
+    const assignees = rows(card.assignees).map((a) => ({ id: a.id, name: a.name }));
+    return {
+      id: card.id,
+      title: String(card.title ?? '').slice(0, 120),
+      columnId: card.columnId,
+      statusKey: card.statusKey ?? null,
+      ...(card.statusName != null ? { statusName: card.statusName } : {}),
+      // #621: исполнители, срок и приоритет нужны для анализа загрузки.
+      ...(Array.isArray(card.assignees) ? { assignees } : {}),
+      ...(card.assigneeIds !== undefined ? { assigneeIds: card.assigneeIds } : {}),
+      ...(card.dueAt != null ? { dueAt: card.dueAt } : {}),
+      ...(card.dueAtLocal != null ? { dueAtLocal: card.dueAtLocal } : {}),
+      ...(card.priority != null ? { priority: card.priority } : {}),
+      ...(card.severity != null ? { severity: card.severity } : {}),
+      ...(card.estimate != null ? { estimate: card.estimate } : {}),
+      ...(typeof card.blockedByCount === 'number' && card.blockedByCount > 0
+        ? { blockedByCount: card.blockedByCount }
+        : {}),
+    };
+  });
+
+  const columnCounts = [...perColumn].map(([columnId, count]) => ({ columnId, count }));
+  const buildPayload = (shown: typeof compact) => ({
     boardId: result.boardId,
     count: cards.length,
-    columnCounts: [...perColumn].map(([columnId, count]) => ({ columnId, count })),
+    columnCounts,
     cards: shown,
     ...(cards.length > shown.length ? {
       truncated: true,
-      hint: 'Показаны первые 25 карточек. Для конкретной записи используйте search_records или get_record.',
+      hint: `Показаны первые ${shown.length} из ${cards.length} карточек. Для конкретной записи используйте search_records или get_record.`,
     } : {}),
-  };
+  });
+
+  // Если карточки особенно многословны, сокращаем число карточек целиком,
+  // а не обрываем JSON посередине строки.
+  let limit = compact.length;
+  let payload = buildPayload(compact);
+  while (limit > 1 && JSON.stringify(payload).length > MAX_CHAT_TOOL_RESULT_CHARS) {
+    limit = Math.max(1, Math.floor(limit * 0.75));
+    payload = buildPayload(compact.slice(0, limit));
+  }
+  return payload;
 }
 
-/** Статья базы знаний для модели: чистый текст вместо HTML-тегов и блоков. */
+/** Очистить HTML текстового блока вики до читаемого текста. */
+function stripWikiHtml(html: string): string {
+  return html
+    .replace(/<\/(p|div|h[1-6]|li|tr|blockquote|pre)>/gi, '\n')
+    .replace(/<br\s*\/?>/gi, '\n')
+    .replace(/<[^>]+>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .trim();
+}
+
+/** Статья базы знаний для модели: чистый текст + встроенные доски (блоки type='board', #620). */
 function wikiPageForModel(result: Row): unknown {
   const blocks = rows(result.blocks);
   const text = blocks
     .filter((b) => b.type === 'text' && typeof b.html === 'string')
-    .map((b) => String(b.html)
-      .replace(/<\/(p|div|h[1-6]|li|tr|blockquote|pre)>/gi, '\n')
-      .replace(/<br\s*\/?>/gi, '\n')
-      .replace(/<[^>]+>/g, '')
-      .replace(/&nbsp;/gi, ' ')
-      .replace(/&amp;/gi, '&')
-      .replace(/&lt;/gi, '<')
-      .replace(/&gt;/gi, '>')
-      .replace(/&quot;/gi, '"')
-      .trim())
+    .map((b) => stripWikiHtml(String(b.html)))
     .filter(Boolean)
     .join('\n\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
-  const maxChars = 6_000;
+  // #620: встроенные доски — часть содержимого страницы.
+  const boards = blocks
+    .filter((b) => b.type === 'board')
+    .map((b) => {
+      const columns = rows(b.columns);
+      return {
+        boardId: b.boardId,
+        name: b.name ?? null,
+        view: b.view ?? null,
+        ...(b.closedAt != null ? { closedAt: b.closedAt } : {}),
+        summary: b.summary ?? null,
+        ...(columns.length > 0 ? {
+          columns: columns.slice(0, 15).map((c) => {
+            const cards = rows(c.cards);
+            return {
+              name: c.name,
+              count: cards.length,
+              cards: cards.slice(0, 10).map((card) => ({ id: card.id, title: String(card.title ?? '').slice(0, 120) })),
+              ...(cards.length > 10 ? { truncated: true } : {}),
+            };
+          }),
+          ...(columns.length > 15 ? { truncated: true } : {}),
+        } : {}),
+      };
+    });
+  const otherBlockTypes = [...new Set(
+    blocks
+      .filter((b) => b.type !== 'board' && !(b.type === 'text' && typeof b.html === 'string'))
+      .map((b) => String(b.type ?? 'unknown')),
+  )];
+
+  const boardsChars = boards.length > 0 ? JSON.stringify(boards).length : 0;
+  const maxChars = Math.max(1_500, Math.min(6_000, MAX_CHAT_TOOL_RESULT_CHARS - boardsChars - 600));
   const truncated = text.length > maxChars;
   return {
     id: result.id,
@@ -106,8 +171,29 @@ function wikiPageForModel(result: Row): unknown {
     kind: result.kind,
     updatedAt: result.updatedAt,
     createdByName: result.createdByName ?? null,
+    ...(boards.length > 0 ? { boards } : {}),
+    ...(otherBlockTypes.length > 0 ? { otherBlockTypes } : {}),
     content: truncated ? `${text.slice(0, maxChars).trimEnd()}…` : text,
     ...(truncated ? { truncated: true } : {}),
+  };
+}
+
+/** Результат read-only анализа run_analysis: при нехватке места сначала сжимаем логи. */
+function analysisForModel(result: Row): unknown {
+  const logs = Array.isArray(result.logs) ? result.logs : [];
+  const compact: Row = {
+    result: result.result ?? null,
+    logs,
+    ...(result.stats !== undefined ? { stats: result.stats } : {}),
+  };
+  if (JSON.stringify(compact).length <= MAX_CHAT_TOOL_RESULT_CHARS || logs.length === 0) {
+    return compact;
+  }
+  return {
+    result: result.result ?? null,
+    logs: logs.slice(0, 10),
+    logsTruncated: true,
+    ...(result.stats !== undefined ? { stats: result.stats } : {}),
   };
 }
 
@@ -127,7 +213,9 @@ export function chatToolOutput(name: string, out: unknown, timeZone?: string): s
       ? cardsForModel(result)
       : name === 'wiki_get' && result && Array.isArray(result.blocks)
         ? wikiPageForModel(result)
-        : data ?? null;
+        : name === CHAT_ANALYSIS_TOOL_NAME && result
+          ? analysisForModel(result)
+          : data ?? null;
   const text = JSON.stringify(value);
   if (text.length <= MAX_CHAT_TOOL_RESULT_CHARS) return text;
 
@@ -136,7 +224,10 @@ export function chatToolOutput(name: string, out: unknown, timeZone?: string): s
     originalChars: text.length,
     count: result?.count ?? null,
     meta: result?.meta ?? null,
+    ...(result?.stats !== undefined ? { stats: result.stats } : {}),
     preview: text.slice(0, 7_000),
-    hint: 'Результат сокращён для контекста модели. Уточните запрос к инструменту.',
+    hint: name === CHAT_ANALYSIS_TOOL_NAME
+      ? 'Результат анализа сокращён для контекста модели. Отфильтруйте или агрегируйте данные перед return в run_analysis.'
+      : 'Результат сокращён для контекста модели. Уточните запрос к инструменту.',
   });
 }

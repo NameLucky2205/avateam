@@ -44,4 +44,22 @@ describe('результаты инструментов в контексте ч
     expect(result.columnCounts).toEqual([{ columnId: '1', count: 60 }, { columnId: '2', count: 40 }]);
     expect(result.truncated).toBe(true);
   });
+
+  it('компактно форматирует вывод run_analysis и сжимает длинные логи, сохраняя result', () => {
+    const compact = chatToolOutput('run_analysis', {
+      result: { total: 42 },
+      logs: Array.from({ length: 100 }, (_, i) => `Строка лога ${i} ` + 'x'.repeat(120)),
+      stats: { callsCount: 2, durationMs: 15 },
+    });
+    const parsed = JSON.parse(compact) as {
+      result: { total: number };
+      logs: string[];
+      logsTruncated?: boolean;
+      stats: { callsCount: number; durationMs: number };
+    };
+    expect(parsed.result).toEqual({ total: 42 });
+    expect(parsed.logsTruncated).toBe(true);
+    expect(parsed.logs.length).toBeLessThanOrEqual(10);
+    expect(parsed.stats).toEqual({ callsCount: 2, durationMs: 15 });
+  });
 });

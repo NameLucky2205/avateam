@@ -1,6 +1,7 @@
 // Долги и платёжный календарь из 1С («Финансы»). «Сегодня» — по поясу
 // организации: от него считаются сроки оплаты и давность долгов.
 
+import { t } from '@avateam/shared';
 import { localDay } from './bdr-report.js';
 import { buildCalendar, usualFlows, type CalendarInput, type CalendarReport } from './calendar-model.js';
 import { buildDebts, type DebtsReport } from './debts-model.js';
@@ -13,6 +14,7 @@ import { debtsFact, invoicesFact, type DebtsSnapshot } from './settlements-fact.
 import { moneyPlanByMonth } from './money-plan.js';
 import { errorText } from './fact-cache.js';
 import { archivedOnecInvoiceRefs } from '../document-workflows/invoice-archive.js';
+import { enrichCalendarItems, enrichDebtsRows } from './erp-links.js';
 
 /** Сколько прошлых месяцев факта берём для «обычных оборотов». */
 const USUAL_MONTHS = 3;
@@ -22,9 +24,10 @@ const parseDay = (day: string) => ({ year: Number(day.slice(0, 4)), month: Numbe
 export async function debtsReport(accountId: number, fresh: boolean): Promise<DebtsReport> {
   const today = await localDay();
   const fact = await debtsFact(accountId, today, { fresh });
-  return buildDebts({
+  const report = buildDebts({
     today, asOf: fact.snapshot.fetchedAt || null, settlements: fact.snapshot.settlements, titles: fact.titles, error: fact.error,
   });
+  return { ...report, rows: await enrichDebtsRows(accountId, report.rows) };
 }
 
 /** Прошлые полные месяцы — текущий не закончился, и его выплаты занизили бы среднее. */
@@ -81,19 +84,29 @@ export async function calendarReport(accountId: number, weeks: number, fresh: bo
   // План по деньгам владельца — на этот и следующий год: горизонт календаря до 26 недель.
   const year = parseDay(today).year;
   let plan: CalendarInput['plan'] = null, planError: string | null = null;
-  try { plan = await moneyPlanByMonth([year, year + 1]); } catch (e) { planError = `План денег не прочитан: ${errorText(e)}`; }
+  try { plan = await moneyPlanByMonth([year, year + 1]); } catch (e) { planError = t('План денег не прочитан: {v0}', { v0: errorText(e) }); }
+  const notConfigured = t('Подключение к 1С не настроено');
   const rawErrors = [invoices.error, debts.error, money.error, planError,
-    monthsWithMissingItems.length ? `В 1С не найдена часть статей ДДС. Из сверки плана и оценки оборотов исключены месяцы ${monthsWithMissingItems.join(', ')}.` : null,
-    unknown ? 'Сценарии 1С не определены. Оценка по прошлым месяцам отключена.' : null,
-    !actual && plan?.has(month) ? 'Факт текущего месяца недоступен. Остаток месячного плана в прогноз не включён.' : null]
+    monthsWithMissingItems.length ? t('В 1С не найдена часть статей ДДС. Из сверки плана и оценки оборотов исключены месяцы {v0}.', { v0: monthsWithMissingItems.join(', ') }) : null,
+    unknown ? t('Сценарии 1С не определены. Оценка по прошлым месяцам отключена.') : null,
+    !actual && plan?.has(month) ? t('Факт текущего месяца недоступен. Остаток месячного плана в прогноз не включён.') : null]
     .filter((item): item is string => Boolean(item))
-    .map((item) => /^Подключение к 1С не настроено(?::\s*(?:1C |Invalid 1C |Missing |ONEC_).*)?$/i.test(item.trim())
-      || /^(?:1C\s+(?:connection\s+is\s+not\s+assigned|is\s+not\s+configured)|Invalid\s+1C|Missing\s+1C|ONEC_)/i.test(item.trim())
-      ? 'Подключение к 1С не настроено' : item.trim());
-  return buildCalendar({
+    .map((item) => {
+      const trimmed = item.trim();
+      if (
+        trimmed === notConfigured
+        || /^Подключение к 1С не настроено(?::\s*(?:1C |Invalid 1C |Missing |ONEC_).*)?$/i.test(trimmed)
+        || /^(?:1C\s+(?:connection\s+is\s+not\s+assigned|is\s+not\s+configured)|Invalid\s+1C|Missing\s+1C|ONEC_)/i.test(trimmed)
+      ) {
+        return notConfigured;
+      }
+      return trimmed;
+    });
+  const report = buildCalendar({
     today, weeks, asOf: invoices.snapshot.fetchedAt || null, opening, invoices: liveInvoices, titles: invoices.titles,
     invoicesIncomplete: invoices.incomplete || !invoices.snapshot.fetchedAt,
     usual, plan, actual, advances: advancesOf(debts.snapshot.settlements),
     error: [...new Set(rawErrors)].join('. ') || null,
   });
+  return { ...report, items: await enrichCalendarItems(accountId, report.items) };
 }

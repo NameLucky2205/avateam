@@ -5,7 +5,7 @@ describe('Диагностика репорта', () => {
   it.each(['Authorization: Basic private', '{"password":"two words"}', 'Bearer abc',
     'refreshToken = secret', 'access%255Ftoken%253D123', 'Cookie: sid=123', 'X-Api-Key: sec',
     'https://user:pw@example.org', 'https://example.org/cb?code=private', 'пароль от сайта', 'GET /api/search?q=личное', '/app#view=mail', 'GET ../report%3Fid%3D7',
-    'bugcap_abcdef1234567890'])(
+    'bugcap_abcdef1234567890', 'bugstand_abcdef1234567890'])(
     'скрывает значение целиком (%s)', value => expect(safeDiagnosticText(value)).toBe('[скрыто]'),
   );
   it('оставляет только источник и известный раздел URL', () => {
@@ -15,6 +15,9 @@ describe('Диагностика репорта', () => {
     expect(diagnosticLocation('data:text/plain,foo')).toBe('[скрыто]');
     expect(diagnosticNetworkArea('/api/v1/labs/77')).toBe('labs');
     expect(diagnosticNetworkArea('/api/records/12')).toBe('records');
+    expect(diagnosticNetworkArea('/api/health')).toBe('health');
+    const request = { area: 'health', method: 'GET', status: 200, duration: 7 };
+    expect(sanitizeBugDiagnostics({ network: [{ ...request, url: '/api/health?secret=x' }] }).network).toEqual([request]);
   });
   it('проверяет на сервере и произвольный JSON старых клиентов', () => {
     const safe = sanitizeBugDiagnostics({

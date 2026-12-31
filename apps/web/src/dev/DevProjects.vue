@@ -23,7 +23,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import DevProjectLogo from './DevProjectLogo.vue';
 import { recordPath } from '../records/record-link';
 import { compactDayWithYear, dayWithYear } from './dev-dates';
-import { projectStatusOptions, projectsForStatus, finishedProjectCount, performersEmptyText, projectsEmptyText, unsortedTitle } from './project-list';
+import { projectStatusOptions, projectsForStatus, projectsInScope, finishedProjectCount, performersEmptyText, projectsEmptyText, unsortedTitle } from './project-list';
 import { healthOption } from './project-health';
 import DevExportMenu from './DevExportMenu.vue';
 import ProjectDocuments from './ProjectDocuments.vue';
@@ -57,6 +57,8 @@ const emit = defineEmits<{
   (e: 'open-board', boardId: number, projectId: number): void;
   /** Войти в проект: открыть его экраны. */
   (e: 'open-project', projectId: number): void;
+  (e: 'open-release', boardId: number): void;
+  (e: 'open-version', productId: number | null): void;
   /** Название загруженного проекта: у проекта без досок его больше неоткуда взять. */
   (e: 'project-named', projectId: number, name: string): void;
   (e: 'manage', action: keyof ProjectActions, projectId: number): void;
@@ -130,11 +132,17 @@ const error = ref('');
 /** Показывать ли проекты без открытых задач: обычно это архив, он мешает. */
 const withClosed = ref(false);
 const filterStatus = ref<string | null>('');
-const projectStatuses = computed(() => projectStatusOptions(rows.value));
+const scopedRows = computed<ProjectAnalyticsRow[]>(() => projectsInScope(rows.value, props.projectIds));
+const projectStatuses = computed(() => projectStatusOptions(scopedRows.value));
 const statusSelectOptions = computed<Array<{ value: string | null; label: string }>>(() => [
   { value: '', label: tr('Все статусы') },
   ...projectStatuses.value.map((s) => ({ value: s.key, label: s.label })),
 ]);
+watch(projectStatuses, (statuses) => {
+  if (filterStatus.value !== '' && !statuses.some((s) => s.key === filterStatus.value)) {
+    filterStatus.value = '';
+  }
+});
 
 const healthByProject = computed<Map<number, ProjectHealthSummaryItem>>(() =>
   new Map(healthItems.value.map((item) => [item.projectId, item])));
@@ -163,20 +171,18 @@ const SORT_VALUE: Record<SortKey, (r: ProjectAnalyticsRow) => number> = {
 };
 
 const visible = computed<ProjectAnalyticsRow[]>(() => {
-  const scope = props.projectIds;
-  const list = projectsForStatus(rows.value, filterStatus.value, withClosed.value)
-    .filter((r) => !scope || scope.has(r.projectId));
+  const list = projectsForStatus(scopedRows.value, filterStatus.value, withClosed.value);
   const value = SORT_VALUE[sort.value];
   // Копия: sort правит массив на месте, а rows — источник для других вычислений.
   return [...list].sort((a, b) => value(b) - value(a) || b.tasks.total - a.tasks.total);
 });
 
-/** Сколько проектов добавит «с завершёнными» — чтобы переключатель не щёлкал впустую молча (GitLab #140). */
-const finishedCount = computed<number>(() => finishedProjectCount(rows.value));
+/** Сколько проектов добавит «с завершёнными» — чтобы переключатель не щёлкал впустую молча (GitLab #140, #665). */
+const finishedCount = computed<number>(() => finishedProjectCount(scopedRows.value));
 /** Пустой список: «проектов не видно вовсе» и «только завершённые» — разные ответы. */
 const emptyText = computed<string | null>(() => filterStatus.value !== '' && !visible.value.length
   ? tr('Проектов с этим статусом нет. Выберите другой статус или покажите все.')
-  : projectsEmptyText(rows.value, withClosed.value, visible.value.length));
+  : projectsEmptyText(scopedRows.value, withClosed.value, visible.value.length));
 
 /** Максимум активности по всем проектам — общая высота спарклайнов. */
 const activityMax = computed<number>(() =>
@@ -218,13 +224,17 @@ function weekLabel(week: string): string {
   return compactDayWithYear(week);
 }
 
+let healthRequest = 0;
 async function loadHealthSummary(): Promise<void> {
   if (!api.devProjectUpdates?.healthSummary) return;
+  const request = ++healthRequest;
   try {
     const res = await api.devProjectUpdates.healthSummary();
-    healthItems.value = res.items;
+    if (request === healthRequest) healthItems.value = res.items;
   } catch {
-    // Сводка апдейтов дополняет таблицу — сбой не должен скрывать аналитику.
+    // Сводка апдейтов дополняет таблицу — сбой не должен скрывать аналитику
+    // или оставлять устаревшие/ложные отметки «Нужен апдейт» (#666).
+    if (request === healthRequest) healthItems.value = [];
   }
 }
 
@@ -459,7 +469,7 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
                     {{ healthOption(projectHealth(r.projectId)?.health)?.label }}
                   </Button>
                   <Button
-                    v-if="projectHealth(r.projectId)?.updateOverdue !== false" type="button" variant="secondary" size="xs" data-test="project-row-overdue-update"
+                    v-if="projectHealth(r.projectId)?.updateOverdue === true" type="button" variant="secondary" size="xs" data-test="project-row-overdue-update"
                     class="h-auto min-h-6 rounded-full bg-muted/60 px-2 py-0.5 text-xs font-normal text-muted-foreground hover:text-foreground motion-safe:active:translate-y-0"
                     :title="tr('С последнего апдейта прошло больше 7 дней (или его ещё не было)')" @click.stop="openProjectTab(r.projectId, 'updates')"
                   >{{ tr('Нужен апдейт') }}</Button>
@@ -599,8 +609,8 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
             >
               {{ tab[1] }}
               <span
-                v-if="tab[0] === 'updates' && projectHealth(detail.projectId)?.updateOverdue !== false"
-                class="inline-block size-1.5 rounded-full bg-amber-500 align-middle"
+                v-if="tab[0] === 'updates' && projectHealth(detail.projectId)?.updateOverdue === true"
+                class="inline-block size-1.5 rounded-full bg-status-warning-icon align-middle"
                 :title="tr('Нужен еженедельный апдейт')"
               ></span>
             </Button>
@@ -629,15 +639,19 @@ function barHeight(w: ProjectAnalyticsWeek, key: 'created' | 'closed'): string {
               :project-name="detail.name"
               :project-scoped="true"
               @open-record="openIncidentRecord"
+              @open-release="(bid) => emit('open-release', bid)"
+              @open-version="(pid) => emit('open-version', pid)"
             />
           </div>
           <DevProjectUpdatesPanel
             v-else-if="detailTab === 'updates'"
+            :key="detail.projectId"
             :project-id="detail.projectId"
             @updated="loadHealthSummary"
           />
           <DevProjectHistoryPanel
             v-else-if="detailTab === 'history'"
+            :key="detail.projectId"
             :project-id="detail.projectId"
           />
           <div v-else-if="detailTab === 'incidents'" class="p-3">

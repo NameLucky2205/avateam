@@ -47,11 +47,22 @@ function compareMilestones(a: Milestone, b: Milestone): number {
   return a.card.title.localeCompare(b.card.title, intlLocale(), { numeric: true });
 }
 
-/** Вехи доски с ходом каждой, в порядке показа. */
-export function milestonesOf(cards: readonly BoardCard[], now: Date = new Date()): Milestone[] {
-  const onBoard = new Set(cards.map((c) => c.id));
+/**
+ * Вехи доски с ходом каждой, в порядке показа.
+ *
+ * `allBoardCards` — полный (неотфильтрованный) список карточек доски:
+ * если фильтр или поиск скрыл родительскую веху, её подзадачи на этой же
+ * доске не превращаются в самостоятельные вехи (GitLab #757).
+ */
+export function milestonesOf(
+  cards: readonly BoardCard[],
+  now: Date = new Date(),
+  allBoardCards?: readonly BoardCard[],
+): Milestone[] {
+  const boardCards = allBoardCards ?? cards;
+  const onBoard = new Set(boardCards.map((c) => c.id));
   const childrenOf = new Map<number, number[]>();
-  for (const c of cards) {
+  for (const c of boardCards) {
     if (c.parentId == null || !onBoard.has(c.parentId)) continue;
     childrenOf.set(c.parentId, [...(childrenOf.get(c.parentId) ?? []), c.id]);
   }

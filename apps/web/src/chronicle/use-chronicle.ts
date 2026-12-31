@@ -14,9 +14,9 @@
 // чипы типов считались поверх неё — и всё, что не поместилось в лимит, «не
 // находилось», хотя период был выбран шире. Теперь каждое изменение фильтра
 // перезапрашивает ленту, а счётчики чипов приходят с сервера.
-import { computed, reactive, ref, type ComputedRef, type Ref } from 'vue';
+import { computed, reactive, ref, watch, type ComputedRef, type Ref } from 'vue';
 import { api, type ChronicleItem, type ObjectTypeLite } from '../api';
-import { currentUser } from '../auth';
+import { currentUser, token } from '../auth';
 import { groupCounts, objectTypeCounts as toCountsMap } from './chronicle-filter';
 import { t as tr } from '@/i18n';
 
@@ -108,8 +108,9 @@ const filters = reactive<ChronicleFilters>({
 const users = ref<ChronicleUser[]>([]);
 const objectTypes = ref<ObjectTypeLite[]>([]);
 
-// Идемпотентность init: справочники грузим один раз, даже при ремаунте вью.
+// Идемпотентность init: справочники грузим один раз на сессию, даже при ремаунте вью.
 let refsLoaded = false;
+let sessionEpoch = 0;
 
 // ---- мост «открыть запись» наверх (App) ----
 let openRecordHandler: OpenRecordHandler | null = null;
@@ -200,8 +201,10 @@ function reloadDebounced(): void {
 // ---- справочники для панели фильтров (идемпотентно) ----
 async function loadRefs(): Promise<void> {
   if (refsLoaded) return;
+  const epoch = sessionEpoch;
   try {
     const [u, t] = await Promise.all([api.users(), api.objectTypes()]);
+    if (epoch !== sessionEpoch) return;
     users.value = u;
     objectTypes.value = t;
     refsLoaded = true;
@@ -264,6 +267,36 @@ function resetFilters(): void {
   filters.q = '';
   reload();
 }
+
+// Singleton переживает выход из аккаунта и смену пользователя без F5 (#509).
+// Сбрасываем ленту, счётчики, фильтры, справочники и отменяем in-flight ответы
+// синхронно, чтобы данные прежней сессии не мелькали и не перетирали новую.
+function resetOnSessionChange(): void {
+  sessionEpoch++;
+  generation++;
+  if (searchTimer != null) {
+    clearTimeout(searchTimer);
+    searchTimer = null;
+  }
+  items.value = [];
+  loading.value = false;
+  error.value = '';
+  periodDays.value = DEFAULT_PERIOD_DAYS;
+  totalCount.value = 0;
+  truncatedFlag.value = false;
+  typeCounts.value = {};
+  objectTypeCountsRaw.value = {};
+  filters.eventTypes = new Set<string>();
+  filters.objectTypes = new Set<string>();
+  filters.authorId = null;
+  filters.onlyMine = false;
+  filters.q = '';
+  users.value = [];
+  objectTypes.value = [];
+  refsLoaded = false;
+}
+
+watch([() => currentUser.value?.id, token], resetOnSessionChange, { flush: 'sync' });
 
 // Единый объект стора — стабильная ссылка между вызовами useChronicle().
 const store: ChronicleStore = {

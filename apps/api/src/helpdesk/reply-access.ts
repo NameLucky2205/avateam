@@ -1,3 +1,4 @@
+import { t } from '@avateam/shared';
 import { pool } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { can } from '../permissions.js';
@@ -24,11 +25,11 @@ export async function addTicketReplyAccess(rows: TicketRow[], viewer: Viewer): P
   const candidates: TicketRow[] = [];
   for (const ticket of tickets) {
     const observer = ticket.assignees.some(a => a.id === viewer.userId && a.role === 'auditor');
-    const refusal = !editable || observer ? 'Нет права отвечать клиенту'
+    const refusal = !editable || observer ? t('Нет права отвечать клиенту')
       : ticketHandlerRefusal(ticket.assignees.filter(a => a.role === 'assignee'), viewer);
     if (refusal) ticket.ticketReply = noReply(refusal);
     else if (ticket.statusKey === 'closed' || ticket.statusKey === 'resolved') {
-      ticket.ticketReply = noReply('Перед ответом откройте обращение заново');
+      ticket.ticketReply = noReply(t('Перед ответом откройте обращение заново'));
     } else candidates.push(ticket);
   }
   if (!candidates.length) return;
@@ -45,11 +46,11 @@ export async function addTicketReplyAccess(rows: TicketRow[], viewer: Viewer): P
     const inbound = targets.get(ticket.id);
     const target = inbound?.target;
     if (inbound?.channel === 'email' && (!target || !available.has(Number(target.via)))) {
-      ticket.ticketReply = noReply('Проверьте адрес отправителя и настройку отправки с ящика линии поддержки');
+      ticket.ticketReply = noReply(t('Проверьте адрес отправителя и настройку отправки с ящика линии поддержки'));
     } else if (target) {
       ticket.ticketReply = { channel: target.channel, reason: null, sourceActionId: inbound.sourceActionId };
     } else {
-      ticket.ticketReply = noReply('Нет входящего сообщения с доступным каналом ответа');
+      ticket.ticketReply = noReply(t('Нет входящего сообщения с доступным каналом ответа'));
     }
   }
 }

@@ -27,6 +27,12 @@ export interface ReportRunOptions extends TaskViewOptions {
   teamId?: number;
   /** Часовой пояс для календарных периодов и date-бакетов; по умолчанию — пояс пользователя/организации/браузера. */
   timeZone?: string;
+  /** Переопределение потолка строк плоского отчёта (например, для CSV-выгрузки); зажимается безопасным пределом. */
+  maxFlatRows?: number;
+  /** Переопределение потолка строк сводной (например, для CSV-выгрузки); зажимается безопасным пределом. */
+  maxPivotRows?: number;
+  /** Переопределение потолка колонок сводной (например, для CSV-выгрузки); зажимается безопасным пределом. */
+  maxPivotColumns?: number;
 }
 
 // Конструктор отчётов: динамическая, но БЕЗОПАСНАЯ агрегация по записям.
@@ -80,7 +86,7 @@ export interface ReportConfig {
    */
   metricId?: number | null;
   chartType: ReportChartType; // бэкенд игнорирует — это для UI
-  formulas?: ReportFormulaColumn[]; // тоже для UI: считаются в браузере
+  formulas?: ReportFormulaColumn[]; // вычисляемые колонки сводной (UI + CSV/email в reports-export.ts)
   // Опциональный Filter DSL ({logic, items}) — применяется к записям ДО агрегации.
   // Компилируется compileFilter (тот же whitelist полей/операторов, что в поиске).
   filter?: unknown;
@@ -138,6 +144,8 @@ export interface ReportResult {
    */
   total: number;
   metricLabel: string;
+  /** Фактический вид агрегата после разрешения сохранённой метрики (`metricId`). */
+  metricKind?: ReportMetricKind;
   /** Сколько всего групп в разрезе (строк до обрезки потолком). */
   groupCount?: number;
   /** Строк больше потолка: показаны не все. */
@@ -208,24 +216,40 @@ export const reportConfigSchema = z.object({
  */
 const VALUELESS_OPS = new Set(['is_null', 'not_null']);
 
-function dropIncompleteConditions(filter: unknown): unknown {
+function isBlankFilterValue(v: unknown): boolean {
+  return v == null || (typeof v === 'string' && v.trim() === '');
+}
+
+export function dropIncompleteConditions(filter: unknown): unknown {
   if (!filter || typeof filter !== 'object') return filter;
   const group = filter as { logic?: unknown; items?: unknown };
   if (!Array.isArray(group.items)) return filter;
-  const items = group.items.filter((raw) => {
-    if (!raw || typeof raw !== 'object') return false;
+  const items: unknown[] = [];
+  for (const raw of group.items) {
+    if (!raw || typeof raw !== 'object') continue;
     const item = raw as { op?: unknown; value?: unknown; items?: unknown };
-    if (Array.isArray(item.items)) return true; // вложенная группа — разберёт compileFilter
-    if (typeof item.op === 'string' && VALUELESS_OPS.has(item.op)) return true;
+    if (Array.isArray(item.items)) {
+      const cleaned = dropIncompleteConditions(raw);
+      if (cleaned !== undefined) items.push(cleaned);
+      continue;
+    }
+    if (typeof item.op === 'string' && VALUELESS_OPS.has(item.op)) {
+      items.push(raw);
+      continue;
+    }
     const v = item.value;
-    if (v == null) return false;
-    if (typeof v === 'string' && v.trim() === '') return false;
-    if (Array.isArray(v) && v.length === 0) return false;
-    return true;
-  }).map((raw) => {
-    const item = raw as { items?: unknown };
-    return Array.isArray(item.items) ? dropIncompleteConditions(raw) : raw;
-  });
+    if (item.op === 'between') {
+      if (isBlankFilterValue(v)) continue;
+      if (Array.isArray(v) && (v.length < 2 || isBlankFilterValue(v[0]) || isBlankFilterValue(v[1]))) {
+        continue;
+      }
+      items.push(raw);
+      continue;
+    }
+    if (isBlankFilterValue(v)) continue;
+    if (Array.isArray(v) && (v.length === 0 || v.every(isBlankFilterValue))) continue;
+    items.push(raw);
+  }
   return items.length ? { ...group, items } : undefined;
 }
 
@@ -347,14 +371,18 @@ export function buildDimension(
         groupByExprs: ['ot.name'],
         sortKey: null,
       };
-    case 'field':
+    case 'field': {
+      // Нормализуем NULL и '' в одно выражение и в SELECT, и в GROUP BY (включая
+      // GROUPING SETS сводной): иначе две группы «Не задано» перезаписывают друг друга.
+      const labelExpr = `COALESCE(NULLIF(r.data->>$${fieldParamIdx}, ''), 'Не задано')`;
       return {
         joins: '',
-        labelExpr: `COALESCE(NULLIF(r.data->>$${fieldParamIdx}, ''), 'Не задано')`,
+        labelExpr,
         colorExpr: 'NULL',
-        groupByExprs: [`r.data->>$${fieldParamIdx}`],
+        groupByExprs: [labelExpr],
         sortKey: null,
       };
+    }
     case 'date': {
       const gran = GRANULARITY[granularityOf(dim)];
       // gran — литерал из whitelist'а, tz — проверенный IANA-пояс $-параметром.
@@ -372,6 +400,16 @@ export function buildDimension(
         sortKey: bucket,
       };
     }
+  }
+}
+
+function buildDedupMetricExpr(kind: ReportMetricKind, valueExpr: string): string {
+  switch (kind) {
+    case 'count': return 'count(DISTINCT r.id)::float';
+    case 'sum': return `SUM(${valueExpr})::float`;
+    case 'avg': return `AVG(${valueExpr})::float`;
+    case 'min': return `MIN(${valueExpr})::float`;
+    case 'max': return `MAX(${valueExpr})::float`;
   }
 }
 
@@ -534,8 +572,21 @@ export async function buildBase(
 
   // Пользовательский фильтр (Filter DSL) — ДО агрегации. Компилируется тем же
   // безопасным компилятором, что и поиск (whitelist полей/операторов, $-параметры).
+  // Передаём часовой пояс (для календарных дат) и типы data.* полей (для multilist).
   // Делаем здесь, ДО пушей field/metric-ключей — чтобы нумерация $ не сбилась.
-  const compiledFilter = compileFilter(userFilter, params);
+  const filterKeys = filterDataKeys(userFilter);
+  let fieldTypes: Map<string, string> | undefined;
+  if (filterKeys.length > 0 && config.objectTypeKey) {
+    const ot = await getObjectTypeByKey(config.objectTypeKey);
+    if (ot?.fields?.length) {
+      const map = new Map<string, string>();
+      for (const f of ot.fields) {
+        if (f.key && f.type) map.set(f.key, f.type);
+      }
+      if (map.size > 0) fieldTypes = map;
+    }
+  }
+  const compiledFilter = compileFilter(userFilter, params, { timeZone, fieldTypes });
   if (compiledFilter.sql && compiledFilter.sql !== 'TRUE') {
     where += ` AND (${compiledFilter.sql})`;
   }
@@ -607,8 +658,9 @@ async function runReportWithPermissions(
   config: ReportConfig, viewer: Viewer, opts?: ReportRunOptions
 ): Promise<ReportResult> {
   const base = await buildBase(config, viewer, opts);
-  if (config.dimension2) return runPivotReport(config, config.dimension2, base);
+  if (config.dimension2) return runPivotReport(config, config.dimension2, base, opts);
   const { where, params } = base;
+  const flatLimit = clampLimit(opts?.maxFlatRows, MAX_FLAT_ROWS, EXPORT_MAX_FLAT_ROWS);
 
   // Параметр ключа поля для метрики (sum/avg/min/max — всем нужно числовое поле).
   // Он идёт ДО параметра измерения: итоговому запросу измерение не нужно, и
@@ -631,6 +683,14 @@ async function runReportWithPermissions(
   const tzParamIdx = pushDimensionTimezoneParam([config.dimension], base.timeZone, params);
   const dim = buildDimension(config.dimension, fieldParamIdx, tzParamIdx);
 
+  // Базовый FROM без 1:N JOIN'ов измерения (record_assignees): итог по всей
+  // выборке обязан считать каждую запись ровно один раз, даже при нескольких
+  // исполнителях на записи (иначе sum удваивается, а avg перекашивается).
+  const baseFrom =
+    `FROM records r
+       JOIN object_types ot ON ot.id = r.object_type_id
+       LEFT JOIN statuses s ON s.id = r.status_id
+      ${where}`;
   const from =
     `FROM records r
        JOIN object_types ot ON ot.id = r.object_type_id
@@ -639,8 +699,9 @@ async function runReportWithPermissions(
       ${where}`;
   // Сегмент и детализация должны совпадать, включая пустой и отсутствующий источник
   // и одноимённых исполнителей, назначенных на одну запись.
-  const groupBy = config.dimension.kind === 'field' ? dim.labelExpr : dim.groupByExprs.join(', ');
-  const groupMetric = config.metric.kind === 'count' && config.dimension.kind === 'assignee'
+  const groupBy = dim.groupByExprs.join(', ');
+  const isAssignee = config.dimension.kind === 'assignee';
+  const groupMetric = config.metric.kind === 'count' && isAssignee
     ? 'count(DISTINCT r.id)::float' : metric.expr;
   const includeCount = opts?.overviewScope && config.objectTypeKey === 'deal' && config.metric.kind === 'sum';
 
@@ -651,23 +712,38 @@ async function runReportWithPermissions(
   const pickOrder = dim.sortKey ? `${dim.sortKey} DESC` : 'value DESC';
   const showOrder = dim.sortKey ? 'sort_key ASC' : 'value DESC';
 
-  const sql =
-    `SELECT * FROM (
+  // Для assignee с sum/avg/min/max дедуплицируем пары (r.id, label_raw),
+  // чтобы два одноимённых исполнителя на одной записи не удваивали агрегат группы.
+  const sql = isAssignee && config.metric.kind !== 'count'
+    ? `SELECT * FROM (
+       SELECT r.label_raw, ${buildDedupMetricExpr(config.metric.kind, 'r.metric_val')} AS value, NULL AS color
+              ${includeCount ? ', count(DISTINCT r.id)::int AS record_count' : ''}
+         FROM (
+           SELECT DISTINCT r.id, ${dim.labelExpr} AS label_raw, ${numericTextSql(`r.data->>$${metricParamIdx}`)} AS metric_val
+             ${from}
+         ) r
+        GROUP BY r.label_raw
+        ORDER BY value DESC
+        LIMIT ${flatLimit}
+     ) picked
+      ORDER BY value DESC`
+    : `SELECT * FROM (
        SELECT ${dim.labelExpr} AS label_raw, ${groupMetric} AS value, ${dim.colorExpr} AS color
               ${includeCount ? ', count(DISTINCT r.id)::int AS record_count' : ''}
               ${dim.sortKey ? `, ${dim.sortKey} AS sort_key` : ''}
          ${from}
         GROUP BY ${groupBy}
         ORDER BY ${pickOrder}
-        LIMIT ${MAX_FLAT_ROWS}
+        LIMIT ${flatLimit}
      ) picked
       ORDER BY ${showOrder}`;
 
   // Итог метрики по всей выборке и число групп — отдельными запросами по тем же
   // условиям: считать «итого» сложением показанных строк нельзя (см. ReportResult).
+  // Итог всегда идёт по baseFrom без dim.joins, чтобы 1:N JOIN не дублировал записи.
   const [rawRes, totalRes, groupsRes] = await Promise.all([
     pool.query(sql, params),
-    pool.query(`SELECT ${groupMetric} AS value ${from}`, totalParams),
+    pool.query(`SELECT ${groupMetric} AS value ${baseFrom}`, totalParams),
     // В подзапросе повторяем агрегат: Postgres отвергает запрос, которому
     // передали больше параметров, чем он использует, — а параметр метрики
     // живёт именно в нём.
@@ -697,22 +773,32 @@ async function runReportWithPermissions(
 
   const total = Number((totalRes.rows[0] as { value: number | string | null } | undefined)?.value ?? 0);
   const groupCount = (groupsRes.rows[0] as { n: number } | undefined)?.n ?? rows.length;
-  return { rows, total, metricLabel: metric.label, groupCount, truncated: groupCount > rows.length };
+  return { rows, total, metricLabel: metric.label, metricKind: config.metric.kind, groupCount, truncated: groupCount > rows.length };
 }
 
-// Потолок строк плоского отчёта: столько групп ещё читается на графике.
+// Потолок строк плоского отчёта для экрана: столько групп ещё читается на графике.
 // Сколько групп всего — в groupCount, и UI обязан сказать про обрезку.
-const MAX_FLAT_ROWS = 50;
+export const MAX_FLAT_ROWS = 50;
+/** Безопасный потолок строк плоского отчёта для CSV-выгрузки (#543). */
+export const EXPORT_MAX_FLAT_ROWS = 5000;
 
 // ─── Сводная таблица (два измерения) ─────────────────────────────────────────
 
-// Потолки осей. Строки/колонки сверх потолка отбрасываются, но их количество
-// уезжает в truncatedRows/truncatedColumns — UI обязан показать это явно.
+// Потолки осей для экрана. Строки/колонки сверх потолка отбрасываются, но их
+// количество уезжает в truncatedRows/truncatedColumns — UI обязан показать это явно.
 // grandTotal при этом остаётся полным: он считается в SQL по всем данным.
-const MAX_PIVOT_ROWS = 50;
-const MAX_PIVOT_COLUMNS = 30;
+export const MAX_PIVOT_ROWS = 50;
+export const MAX_PIVOT_COLUMNS = 30;
+/** Безопасные потолки осей сводной для CSV-выгрузки (#543). */
+export const EXPORT_MAX_PIVOT_ROWS = 500;
+export const EXPORT_MAX_PIVOT_COLUMNS = 100;
 // Защита от комбинаторного взрыва: сочетаний больше — просим сузить выборку.
 const MAX_PIVOT_RESULT_ROWS = 20000;
+
+function clampLimit(requested: number | undefined, fallback: number, hardMax: number): number {
+  if (requested == null || !Number.isFinite(requested)) return fallback;
+  return Math.min(Math.max(Math.trunc(requested), 1), hardMax);
+}
 
 // Сырая строка сводной агрегации. g1/g2 — маркеры GROUPING(): 1 означает, что
 // соответствующая ось в этой строке схлопнута, то есть строка является итогом.
@@ -808,7 +894,8 @@ function sameDimension(a: ReportDimension, b: ReportDimension): boolean {
 async function runPivotReport(
   config: ReportConfig,
   dim2cfg: ReportDimension,
-  base: { where: string; params: unknown[]; timeZone: string }
+  base: { where: string; params: unknown[]; timeZone: string },
+  opts?: ReportRunOptions,
 ): Promise<ReportResult> {
   const { where, params, timeZone } = base;
   const dim1cfg = config.dimension;
@@ -838,29 +925,96 @@ async function runPivotReport(
     await fieldNameOf(config.objectTypeKey, config.metric.fieldKey),
   );
 
-  const gb1 = d1.groupByExprs.join(', ');
-  const gb2 = d2.groupByExprs.join(', ');
-  // GROUPING() по ПЕРВОМУ выражению оси: внутри одного grouping set выражения
-  // оси либо присутствуют все, либо отсутствуют все — первого достаточно.
-  const g1 = `GROUPING(${d1.groupByExprs[0]})`;
-  const g2 = `GROUPING(${d2.groupByExprs[0]})`;
+  const isDim1Assignee = dim1cfg.kind === 'assignee';
+  const isDim2Assignee = dim2cfg.kind === 'assignee';
 
-  // Одинаковые фрагменты JOIN не дублируем: алиасы внутри уникальны.
-  const joins = d1.joins === d2.joins ? d1.joins : `${d1.joins} ${d2.joins}`;
+  let sql: string;
+  if (isDim1Assignee || isDim2Assignee) {
+    // 1:N JOIN record_assignees размножает записи с несколькими исполнителями.
+    // Итоги по не-исполнительской оси и grandTotal считаем по CTE base (одна строка
+    // на запись r.id, без JOIN), а ячейки и итоги по исполнителю — по CTE by_assignee
+    // с дедупликацией (r.id, assignee_label).
+    const otherDim = isDim1Assignee ? d2 : d1;
+    const assigneeDim = isDim1Assignee ? d1 : d2;
+    const hasOtherColor = otherDim.colorExpr !== 'NULL';
+    const otherColorSelect = hasOtherColor ? `, ${otherDim.colorExpr} AS other_color` : '';
+    const otherColorRef = hasOtherColor ? 'r.other_color' : 'NULL::text';
+    const otherGb = hasOtherColor ? 'r.other_label, r.other_color' : 'r.other_label';
+    const metricValSelect = config.metric.kind !== 'count'
+      ? `, ${numericTextSql(`r.data->>$${metricParamIdx}`)} AS metric_val`
+      : '';
+    const pivotMetricExpr = buildDedupMetricExpr(config.metric.kind, 'r.metric_val');
 
-  const sql =
-    `SELECT ${d1.labelExpr} AS l1, ${d1.colorExpr} AS c1,
-            ${d2.labelExpr} AS l2, ${d2.colorExpr} AS c2,
-            ${g1} AS g1, ${g2} AS g2,
-            ${metric.expr} AS value
-       FROM records r
-       JOIN object_types ot ON ot.id = r.object_type_id
-       LEFT JOIN statuses s ON s.id = r.status_id
-       ${joins}
-      ${where}
-      GROUP BY GROUPING SETS ((${gb1}, ${gb2}), (${gb1}), (${gb2}), ())
-      ORDER BY (CASE WHEN ${g1} = 1 OR ${g2} = 1 THEN 0 ELSE 1 END)
-      LIMIT ${MAX_PIVOT_RESULT_ROWS + 1}`;
+    const baseL1 = isDim1Assignee ? 'NULL::text' : 'r.other_label';
+    const baseC1 = isDim1Assignee ? 'NULL::text' : otherColorRef;
+    const baseL2 = isDim2Assignee ? 'NULL::text' : 'r.other_label';
+    const baseC2 = isDim2Assignee ? 'NULL::text' : otherColorRef;
+    const baseG1 = isDim1Assignee ? '1' : 'GROUPING(r.other_label)';
+    const baseG2 = isDim2Assignee ? '1' : 'GROUPING(r.other_label)';
+
+    const asgL1 = isDim1Assignee ? 'r.assignee_label' : 'r.other_label';
+    const asgC1 = isDim1Assignee ? 'NULL::text' : otherColorRef;
+    const asgL2 = isDim2Assignee ? 'r.assignee_label' : 'r.other_label';
+    const asgC2 = isDim2Assignee ? 'NULL::text' : otherColorRef;
+    const asgG1 = isDim1Assignee ? '0' : 'GROUPING(r.other_label)';
+    const asgG2 = isDim2Assignee ? '0' : 'GROUPING(r.other_label)';
+
+    sql =
+      `WITH base AS (
+         SELECT r.id, ${otherDim.labelExpr} AS other_label${otherColorSelect}${metricValSelect}
+           FROM records r
+           JOIN object_types ot ON ot.id = r.object_type_id
+           LEFT JOIN statuses s ON s.id = r.status_id
+          ${where}
+       ),
+       by_assignee AS (
+         SELECT DISTINCT r.id, r.other_label${hasOtherColor ? ', r.other_color' : ''},
+                ${assigneeDim.labelExpr} AS assignee_label${config.metric.kind !== 'count' ? ', r.metric_val' : ''}
+           FROM base r
+           ${assigneeDim.joins}
+       )
+       SELECT l1, c1, l2, c2, g1, g2, value FROM (
+         SELECT ${baseL1} AS l1, ${baseC1} AS c1,
+                ${baseL2} AS l2, ${baseC2} AS c2,
+                ${baseG1} AS g1, ${baseG2} AS g2,
+                ${pivotMetricExpr} AS value
+           FROM base r
+          GROUP BY GROUPING SETS ((${otherGb}), ())
+         UNION ALL
+         SELECT ${asgL1} AS l1, ${asgC1} AS c1,
+                ${asgL2} AS l2, ${asgC2} AS c2,
+                ${asgG1} AS g1, ${asgG2} AS g2,
+                ${pivotMetricExpr} AS value
+           FROM by_assignee r
+          GROUP BY GROUPING SETS ((${otherGb}, r.assignee_label), (r.assignee_label))
+       ) pivot_rows
+       ORDER BY (CASE WHEN g1 = 1 OR g2 = 1 THEN 0 ELSE 1 END)
+       LIMIT ${MAX_PIVOT_RESULT_ROWS + 1}`;
+  } else {
+    const gb1 = d1.groupByExprs.join(', ');
+    const gb2 = d2.groupByExprs.join(', ');
+    // GROUPING() по ПЕРВОМУ выражению оси: внутри одного grouping set выражения
+    // оси либо присутствуют все, либо отсутствуют все — первого достаточно.
+    const g1 = `GROUPING(${d1.groupByExprs[0]})`;
+    const g2 = `GROUPING(${d2.groupByExprs[0]})`;
+
+    // Одинаковые фрагменты JOIN не дублируем: алиасы внутри уникальны.
+    const joins = d1.joins === d2.joins ? d1.joins : `${d1.joins} ${d2.joins}`;
+
+    sql =
+      `SELECT ${d1.labelExpr} AS l1, ${d1.colorExpr} AS c1,
+              ${d2.labelExpr} AS l2, ${d2.colorExpr} AS c2,
+              ${g1} AS g1, ${g2} AS g2,
+              ${metric.expr} AS value
+         FROM records r
+         JOIN object_types ot ON ot.id = r.object_type_id
+         LEFT JOIN statuses s ON s.id = r.status_id
+         ${joins}
+        ${where}
+        GROUP BY GROUPING SETS ((${gb1}, ${gb2}), (${gb1}), (${gb2}), ())
+        ORDER BY (CASE WHEN ${g1} = 1 OR ${g2} = 1 THEN 0 ELSE 1 END)
+        LIMIT ${MAX_PIVOT_RESULT_ROWS + 1}`;
+  }
 
   const raw = (await pool.query(sql, params)).rows as PivotAggRow[];
   // Итоговые строки идут первыми (ORDER BY выше), поэтому при переполнении
@@ -894,8 +1048,10 @@ async function runPivotReport(
 
   const allRows = sortAxis([...rowsMap.values()], dim1cfg);
   const allCols = sortAxis([...colsMap.values()], dim2cfg);
-  const keptRows = allRows.slice(0, MAX_PIVOT_ROWS);
-  const keptCols = allCols.slice(0, MAX_PIVOT_COLUMNS);
+  const rowLimit = clampLimit(opts?.maxPivotRows, MAX_PIVOT_ROWS, EXPORT_MAX_PIVOT_ROWS);
+  const colLimit = clampLimit(opts?.maxPivotColumns, MAX_PIVOT_COLUMNS, EXPORT_MAX_PIVOT_COLUMNS);
+  const keptRows = allRows.slice(0, rowLimit);
+  const keptCols = allCols.slice(0, colLimit);
 
   const columns: ReportPivotColumn[] = keptCols.map((c) => ({
     key: axisKey(c.raw, dim2cfg),
@@ -929,6 +1085,7 @@ async function runPivotReport(
     rows,
     total: grandTotal,
     metricLabel: metric.label,
+    metricKind: config.metric.kind,
     pivot: {
       columns,
       rows: pivotRows,
@@ -1007,7 +1164,7 @@ export function canManageOwnedEntity(
   actor: { userId: number; role: Role },
 ): boolean {
   if (actor.role === 'owner' || actor.role === 'admin') return true;
-  return createdBy != null && Number(createdBy) === actor.userId;
+  return createdBy != null && actor.userId > 0 && Number(createdBy) === actor.userId;
 }
 
 function toSavedReport(row: SavedReportRow): SavedReport {
@@ -1031,7 +1188,7 @@ export async function listReports(role: Role = 'member', ids?: number[], viewerI
     ids ? [acc, ids] : [acc]
   )).rows as SavedReportRow[];
   const reports = rows.map(toSavedReport).filter((r) => (
-    role !== 'member' || viewerId == null || r.shared !== false || r.createdBy === viewerId
+    role !== 'member' || r.shared !== false || (viewerId != null && r.createdBy === viewerId)
   ));
   const visible = await visibleReportDefinitions(reports.map((r) => r.config), role);
   return reports.filter((r) => visible.has(r.config));

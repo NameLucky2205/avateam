@@ -22,7 +22,7 @@ import { Loader2, Check, RotateCcw, ImageOff, UserCog, Paperclip, MessageSquare 
 import { currentUser } from '../auth';
 import BugFiles from '../bugs/BugFiles.vue';
 import BugThread from '../bugs/BugThread.vue';
-import { t } from '@/i18n';
+import { localeHeader, t } from '@/i18n';
 
 type StatusFilter = 'open' | 'resolved' | 'all';
 
@@ -184,7 +184,10 @@ async function loadScreenshot(r: BugReport): Promise<void> {
   if (!r.hasScreenshot) return;
   try {
     const res = await fetch(`/api/bug-reports/${r.id}/screenshot`, {
-      headers: { Authorization: `Bearer ${localStorage.getItem('avateam.token') ?? ''}` },
+      headers: {
+        Authorization: `Bearer ${localStorage.getItem('avateam.token') ?? ''}`,
+        ...localeHeader(),
+      },
     });
     if (!res.ok) return;
     screenshotUrl.value = URL.createObjectURL(await res.blob());
@@ -288,7 +291,7 @@ onMounted(() => { void load(); void loadMeta(); });
                      узнают, только открыв каждый репорт по очереди. -->
                 <span
                   v-if="r.fileCount > 0 || r.commentCount > 0"
-                  class="mt-0.5 flex items-center gap-2 text-[11px] text-muted-foreground"
+                  class="mt-0.5 flex items-center gap-2 text-xs text-muted-foreground"
                 >
                   <span v-if="r.fileCount > 0" class="inline-flex items-center gap-0.5">
                     <Paperclip class="size-3" />{{ r.fileCount }}
@@ -394,7 +397,7 @@ onMounted(() => { void load(); void loadMeta(); });
           <!-- правая колонка: описание, где случилось, решение -->
           <aside class="order-1 flex min-h-0 flex-col gap-3 overflow-y-auto lg:order-2">
             <section class="rounded-lg border border-border bg-muted/40 px-3 py-2.5">
-              <h3 class="mb-1 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Что произошло') }}</h3>
+              <h3 class="mb-1 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Что произошло') }}</h3>
               <p class="whitespace-pre-wrap text-sm leading-relaxed">{{ openedReport.description || t('Без описания') }}</p>
             </section>
 
@@ -461,7 +464,7 @@ onMounted(() => { void load(); void loadMeta(); });
             </Banner>
 
             <section v-else class="mt-auto flex flex-col gap-2">
-              <h3 class="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Решение') }}</h3>
+              <h3 class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Решение') }}</h3>
               <Textarea
                 v-model="resolutionComment"
                 :rows="5"

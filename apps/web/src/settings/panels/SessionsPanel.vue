@@ -41,6 +41,17 @@ async function load(): Promise<void> {
 
 async function revoke(s: ActiveSession): Promise<void> {
   if (pending.value != null) return;
+  const device = deviceLabel(s.userAgent) || t('устройстве');
+  const ok = await confirmAction(
+    t('Завершить сессию на «{v0}»?', { v0: device }),
+    {
+      effect: t('Выбранный вход будет завершён — на этом устройстве придётся войти заново.'),
+      scope: t('Сессия с IP {v0}. Текущая вкладка остаётся в системе.', { v0: ipLabel(s.ip) || t('неизвестен') }),
+      undo: t('Отменить нельзя: войдите на устройстве снова.'),
+    },
+    { destructive: true, confirmLabel: t('Завершить') },
+  );
+  if (!ok) return;
   pending.value = s.id;
   try {
     await revokeMySession(s.id);

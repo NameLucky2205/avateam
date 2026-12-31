@@ -1,33 +1,48 @@
-// Встраиваемый мини-виджет «Снять баг» для внешних веб-стендов (#349).
-// Использование: mountAvateamBugCapture({ erpUrl: 'https://erp.example.com', token: 'bugcap_...' })
+// Встраиваемый мини-виджет «Снять баг» для внешних веб-стендов (#349, #465).
+// mountAvateamBugCapture({ endpoint: '/api/teamerp/bug-capture' })
+import { safeDiagnosticText } from '../../shared/src/bug-diagnostics.js';
+import { captureReceipt, MAX_DESCRIPTION_LENGTH, WIDGET_HEADER, widgetDiagnostics } from './contract.js';
 
 export interface BugCaptureWidgetOptions {
-  erpUrl: string;
-  token: string;
+  /** Путь обработчика на самом стенде. Секреты принимает только серверный адаптер. */
+  endpoint: string;
   label?: string;
 }
 
-const PRIVATE_RE = /(?:password|passwd|secret|token|authorization|cookie|bearer\s|bugcap_|glpat-|sk-)/i;
-
-function safeText(v: unknown): string {
-  const s = String(v ?? '');
-  return PRIVATE_RE.test(s) || /(?:https?:\/\/\S*@|[?#]\S+)/i.test(s) ? '[скрыто]' : s.slice(0, 500);
+function failureMessage(status: number): string {
+  if (status === 401 || status === 403) return 'Нет доступа к отправке. Войдите на стенд и проверьте свои права.';
+  if (status === 429) return 'Слишком много отчётов. Попробуйте через несколько минут.';
+  if (status === 413) return 'Отчёт слишком большой. Обновите страницу и повторите попытку.';
+  return 'Не удалось подтвердить отправку. Проверьте «Разбор» в Team ERP перед повторной попыткой.';
 }
 
 export function mountAvateamBugCapture(opts: BugCaptureWidgetOptions): () => void {
+  if ('token' in opts || 'erpUrl' in opts || typeof opts.endpoint !== 'string'
+      || !/^\/[\w-]+(?:\/[\w-]+)*\/?$/.test(opts.endpoint)) {
+    throw new Error('Укажите только путь обработчика на стенде. Уберите ключ ERP со страницы и отзовите его.');
+  }
+  const endpoint = new URL(opts.endpoint, location.origin).href;
   const consoleBuf: Array<{ time: string; kind: string; text: string }> = [];
-  const origErr = console.error.bind(console);
-  const origWarn = console.warn.bind(console);
-  console.error = (...args: unknown[]) => {
-    consoleBuf.push({ time: new Date().toISOString(), kind: 'console.error', text: safeText(args.join(' ')) });
-    if (consoleBuf.length > 60) consoleBuf.shift();
-    origErr(...args);
-  };
-  console.warn = (...args: unknown[]) => {
-    consoleBuf.push({ time: new Date().toISOString(), kind: 'console.warn', text: safeText(args.join(' ')) });
-    if (consoleBuf.length > 60) consoleBuf.shift();
-    origWarn(...args);
-  };
+  let mounted = true;
+  const restore = (['error', 'warn'] as const).map(level => {
+    const original = console[level];
+    const capture = (...args: unknown[]) => {
+      if (mounted) {
+        try {
+          // Не читаем свойства объектов приложения и не вызываем их toString.
+          const text = args.map(value => typeof value === 'string' || typeof value === 'number'
+            || typeof value === 'boolean' ? String(value) : '[скрыто]').join(' ');
+          consoleBuf.push({ time: new Date().toISOString(), kind: 'console.' + level, text: safeDiagnosticText(text) });
+          if (consoleBuf.length > 60) consoleBuf.shift();
+        } catch { /* Сбор диагностики не должен прерывать исходный вызов. */ }
+      }
+      original.apply(console, args);
+    };
+    console[level] = capture;
+    return () => {
+      if (console[level] === capture) console[level] = original;
+    };
+  });
 
   const btn = document.createElement('button');
   btn.type = 'button';
@@ -47,31 +62,44 @@ export function mountAvateamBugCapture(opts: BugCaptureWidgetOptions): () => voi
   });
 
   btn.addEventListener('click', async () => {
-    const description = window.prompt('Опишите проблему (уйдёт в «Входящие» Team ERP):');
-    if (!description?.trim()) return;
+    const description = window.prompt('Опишите проблему без паролей и личных данных. В Team ERP уйдут описание, сведения о браузере и последние ошибки консоли.')?.trim();
+    if (!description) return;
+    if (description.length > MAX_DESCRIPTION_LENGTH) {
+      window.alert(`Сократите описание до ${MAX_DESCRIPTION_LENGTH} символов.`);
+      return;
+    }
     btn.disabled = true;
     try {
-      const base = opts.erpUrl.replace(/\/+$/, '');
-      const res = await fetch(`${base}/api/bug-capture/external`, {
+      const res = await fetch(endpoint, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${opts.token}` },
+        mode: 'same-origin',
+        credentials: 'same-origin',
+        referrerPolicy: 'origin',
+        redirect: 'error',
+        headers: { 'Content-Type': 'application/json', [WIDGET_HEADER]: '1' },
         body: JSON.stringify({
-          description: description.trim(),
-          createIntakeTask: true,
-          diagnostics: {
+          description,
+          diagnostics: widgetDiagnostics({
             url: `${location.origin}${location.pathname}`,
             userAgent: navigator.userAgent,
             viewport: `${window.innerWidth}x${window.innerHeight}`,
             consoleTail: [...consoleBuf],
             capturedAt: new Date().toISOString(),
-          },
+          }, location.origin),
         }),
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const json = (await res.json()) as { id: number; taskId?: number };
-      window.alert(json.taskId ? `Создана задача AVA-${json.taskId} во «Входящих»!` : `Репорт #${json.id} отправлен.`);
-    } catch (e) {
-      window.alert(`Не удалось отправить баг: ${e instanceof Error ? e.message : String(e)}`);
+      if (res.status !== 201) {
+        window.alert(failureMessage(res.status));
+        return;
+      }
+      const json = captureReceipt(await res.json());
+      if (!json) {
+        window.alert(failureMessage(502));
+        return;
+      }
+      window.alert(json.taskId ? `Создана задача AVA-${json.taskId} в «Разборе»` : `Репорт #${json.id} отправлен.`);
+    } catch {
+      window.alert(failureMessage(0));
     } finally {
       btn.disabled = false;
     }
@@ -79,8 +107,9 @@ export function mountAvateamBugCapture(opts: BugCaptureWidgetOptions): () => voi
 
   document.body.appendChild(btn);
   return () => {
+    mounted = false;
+    consoleBuf.length = 0;
     btn.remove();
-    console.error = origErr;
-    console.warn = origWarn;
+    for (const reset of restore) reset();
   };
 }

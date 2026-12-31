@@ -8,16 +8,19 @@ import { describe, expect, it } from 'vitest';
 
 const RECORDS_ROUTES = readFileSync(fileURLToPath(new URL('../routes/records-routes.ts', import.meta.url)), 'utf8');
 
-describe('пакетная смена статуса: код отказа из-за подзадач', () => {
-  it('строка, которой отказано после повтора, несёт code open_children', () => {
+describe('пакетная смена статуса: код отказа из-за подзадач и возврата', () => {
+  it('строка, которой отказано после повтора, несёт code open_children или return_reason_required', () => {
     const from = RECORDS_ROUTES.indexOf('for (const st of deferred)');
     expect(from).toBeGreaterThan(-1);
     const block = RECORDS_ROUTES.slice(from, RECORDS_ROUTES.indexOf('for (const delId of input.delete', from));
-    expect(block).toContain('OPEN_CHILDREN_CODE ? { code: OPEN_CHILDREN_CODE } : {}');
+    expect(block).toContain('OPEN_CHILDREN_CODE');
+    expect(block).toContain('RETURN_REASON_REQUIRED_CODE');
     expect(block).toMatch(/ok: false, id: st\.id, error: errMsg\(e\), \.\.\.code/);
   });
 
-  it('согласие строки по-прежнему ведёт в закрытие вместе с подзадачами', () => {
-    expect(RECORDS_ROUTES).toMatch(/if \(st\.closeChildren\) \{\s*await setStatusClosingChildren\(st\.id, st\.statusKey, viewer, \{\s*closeChildren: true/);
+  it('обе ветки пакета (с closeChildren и без него) идут через единую транзакцию setStatusClosingChildren (#604)', () => {
+    expect(RECORDS_ROUTES).toMatch(/await setStatusClosingChildren\(st\.id, st\.statusKey, viewer, \{\s*closeChildren: st\.closeChildren === true,\s*silent,\s*comment: st\.comment/);
+    expect(RECORDS_ROUTES).not.toMatch(/await settleOpenChildren\(/);
+    expect(RECORDS_ROUTES).toContain('comment: z.string().max(2000).optional()');
   });
 });

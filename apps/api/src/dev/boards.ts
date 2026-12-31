@@ -180,7 +180,7 @@ function toColumn(r: Record<string, unknown>): BoardColumn {
 }
 
 /** Dropping a private board association must not publish a task from another project. */
-async function assertSafeProjectDetach(
+export async function assertSafeProjectDetach(
   db: Db, boardId: number, recordId: number | null, destinationProjectId?: number | null,
 ): Promise<void> {
   const acc = await accountId();

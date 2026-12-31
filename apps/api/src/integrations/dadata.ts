@@ -211,7 +211,8 @@ export async function suggestBank(query: string, count?: number): Promise<BankSu
 
 /** Full response for enrichment; suggestion lists intentionally stay small. */
 export async function findPartyRaw(inn: string, kpp?: string): Promise<PartyRaw[]> {
-  return suggestionsOf(await ask('findById/party', {query:inn,count:20,...(kpp ? {kpp} : {branch_type:'MAIN'})}));
+  const normalizedKpp = kpp?.trim();
+  return suggestionsOf(await ask('findById/party', {query:inn,count:20,...(normalizedKpp ? {kpp:normalizedKpp} : {branch_type:'MAIN'})}));
 }
 export async function suggestPartyRaw(query: string, locationKladr?: string): Promise<PartyRaw[]> {
   return suggestionsOf(await ask('suggest/party', {query:query.slice(0,300),count:20,branch_type:'MAIN',...(locationKladr ? {locations:[{kladr_id:locationKladr}]} : {})}));

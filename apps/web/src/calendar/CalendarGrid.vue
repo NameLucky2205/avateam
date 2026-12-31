@@ -8,7 +8,7 @@
 // готовность обновлений внешних календарей проверяем отдельно от их загрузки.
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { monthYearLabel } from './month-label';
-import { api, type CalendarEvent, type CalendarInvitationDraft, type CalendarSuggestion } from '../api';
+import { api, type CalendarEvent, type CalendarEventInput, type CalendarInvitationDraft, type CalendarSuggestion } from '../api';
 import { readHash, writeHash } from '../records/view-hash';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -28,9 +28,9 @@ import CalendarInbox from './CalendarInbox.vue';
 import CalendarMiniMonth from './CalendarMiniMonth.vue';
 import CalendarYear from './CalendarYear.vue';
 import {
-  addCalendarDays, calendarCivilDate, calendarEventDayKey, calendarEventDayKeys, calendarRange, eventMinutesOnDay,
-  eventTimeOnDay, isCalendarToday, localDateParts, monthDays, moveEventToDay, shiftCalendarDate,
-  type CalendarMode,
+  addCalendarDays, CALENDAR_HOUR_HEIGHT, CALENDAR_MIN_EVENT_HEIGHT, calendarCivilDate, calendarEventDayKeys, calendarRange,
+  eventMinutesOnDay, eventTimeOnDay, isCalendarToday, layoutTimedBlocks, localDateParts, monthDays, shiftCalendarDate,
+  shiftEventByDrag, type CalendarMode,
 } from './calendar-layout';
 import { calendarTimeZone, loadCalendarTimeZone } from './calendar-timezone';
 import { taskScopeKey, taskViewScope } from '../tasks/task-view-scope';
@@ -159,7 +159,7 @@ watch(anchor, (d) => {
   writeHash('caldate', isCalendarToday(d, calendarTimeZone.value) ? null : iso);
 });
 
-const HOUR_HEIGHT = 44;                  // высота часа в сетке недели/дня, px
+const HOUR_HEIGHT = CALENDAR_HOUR_HEIGHT; // высота часа в сетке недели/дня, px
 const DAY_START_HOUR = 0;
 const DAY_END_HOUR = 23;
 const DEFAULT_SCROLL_HOUR = 8;
@@ -229,52 +229,63 @@ const title = computed<string>(() => {
  * менять их у себя значило бы разойтись с источником при первой же синхронизации.
  */
 const dragEvent = ref<CalendarEvent | null>(null);
+const dragSourceDay = ref<Date | null>(null);
 const dragOverDay = ref<string | null>(null);
 
-function canMove(ev: CalendarEvent): boolean {
-  return ev.source === 'meeting' || (ev.source === 'task' && ev.recordId != null);
+function startDrag(ev: CalendarEvent, day: Date): void {
+  dragEvent.value = ev;
+  dragSourceDay.value = day;
 }
 
-/** Та же дата, но с временем исходного события. */
-function withDayOf(day: Date, iso: string): Date {
-  return moveEventToDay(iso, day, calendarTimeZone.value);
+function clearDrag(): void {
+  dragEvent.value = null;
+  dragSourceDay.value = null;
+  dragOverDay.value = null;
+}
+
+function canMove(ev: CalendarEvent): boolean {
+  if (ev.canEdit === false) return false;
+  return ev.source === 'meeting' || (ev.source === 'task' && ev.recordId != null);
 }
 
 async function dropOnDay(day: Date): Promise<void> {
   const ev = dragEvent.value;
-  dragEvent.value = null;
-  dragOverDay.value = null;
+  const sourceDay = dragSourceDay.value;
+  clearDrag();
   if (!ev || !canMove(ev)) return;
-  if (calendarEventDayKey(ev.startAt, calendarTimeZone.value) === dayKey(day)) return;
 
-  let start: Date;
+  let shifted: { startAt: Date; endAt: Date | null } | null;
   try {
-    start = withDayOf(day, ev.startAt);
+    shifted = shiftEventByDrag(ev, sourceDay, day, calendarTimeZone.value);
   } catch (e) {
     toast.error(e instanceof Error ? e.message : tr('Не удалось перенести событие на выбранное время'));
     return;
   }
+  if (!shifted) return;
+
+  const start = shifted.startAt;
+  const endAt = shifted.endAt ? shifted.endAt.toISOString() : null;
   const before = events.value;
   const previousScope = taskScopeKey.value;
   const previousRequest = eventRequest.value;
   // Показываем перенос сразу: ожидание ответа сервера на перетаскивании
   // выглядит так, будто карточка не поймалась.
   events.value = events.value.map((x) => (x.id === ev.id
-    ? { ...x, startAt: start.toISOString(), endAt: ev.endAt
-        ? new Date(start.getTime() + (new Date(ev.endAt).getTime() - new Date(ev.startAt).getTime())).toISOString()
-        : null }
+    ? { ...x, startAt: start.toISOString(), endAt }
     : x));
 
   try {
     if (ev.source === 'meeting') {
       const id = Number(ev.id.split(':')[1]);
-      const endAt = ev.endAt
-        ? new Date(start.getTime() + (new Date(ev.endAt).getTime() - new Date(ev.startAt).getTime())).toISOString()
-        : null;
-      await api.calendar.updateMeeting(id, {
-        title: ev.title, startAt: start.toISOString(), endAt,
-        allDay: ev.allDay, location: ev.location,
-      });
+      const readOnly = new Set(ev.readOnlyFields ?? []);
+      const payload: CalendarEventInput = {
+        title: ev.title,
+        startAt: start.toISOString(),
+        endAt,
+      };
+      if (!readOnly.has('allDay')) payload.allDay = ev.allDay;
+      if (!readOnly.has('location')) payload.location = ev.location;
+      await api.calendar.updateMeeting(id, payload);
     } else {
       await api.updateRecord(ev.recordId as number, { dueAt: start.toISOString() });
     }
@@ -306,8 +317,7 @@ const { events, externalSync, externalReady, loading, error, generation: eventRe
 });
 watch([() => props.teamId, mode, anchor], load, { immediate: true });
 watch(taskScopeKey, () => {
-  dragEvent.value = null;
-  dragOverDay.value = null;
+  clearDrag();
   events.value = [];
   void load();
 }, { flush: 'sync' });
@@ -451,42 +461,28 @@ function monthOverflowCount(day: Date): number {
  * календаре: сколько наложилось, на столько долей и делится ширина.
  */
 function timedOf(day: Date): Positioned[] {
-  const blocks = eventsOf(day)
+  const inputs = eventsOf(day)
     .filter((e) => !e.allDay)
     .map((ev) => {
       // Отрезок внутри этих суток: продолжение с прошлых — с 00:00 (GitLab #109).
       const { startMin, endMin } = eventMinutesOnDay(ev, day, calendarTimeZone.value);
-      const fromMin = DAY_START_HOUR * 60;
-      const top = ((startMin - fromMin) / 60) * HOUR_HEIGHT;
-      const height = Math.max(24, ((Math.max(endMin, startMin + 20) - startMin) / 60) * HOUR_HEIGHT);
-      return {
-        ev, top: Math.max(0, top), height, color: eventColor(ev),
-        startMin, endMin: Math.max(endMin, startMin + 20), column: 0, columns: 1,
-      };
-    })
-    .sort((a, b) => a.startMin - b.startMin || a.endMin - b.endMin);
+      return { item: ev, startMin, endMin };
+    });
 
-  // Группа — цепочка событий, связанных пересечениями; ширина делится внутри неё.
-  let group: typeof blocks = [];
-  let groupEnd = -1;
-  const closeGroup = (): void => {
-    const columns = group.reduce((max, b) => Math.max(max, b.column + 1), 1);
-    for (const b of group) b.columns = columns;
-    group = [];
-    groupEnd = -1;
-  };
-  for (const block of blocks) {
-    if (group.length && block.startMin >= groupEnd) closeGroup();
-    const taken = new Set(group.filter((b) => b.endMin > block.startMin).map((b) => b.column));
-    let column = 0;
-    while (taken.has(column)) column += 1;
-    block.column = column;
-    group.push(block);
-    groupEnd = Math.max(groupEnd, block.endMin);
-  }
-  if (group.length) closeGroup();
-
-  return blocks;
+  return layoutTimedBlocks(inputs, {
+    dayStartHour: DAY_START_HOUR,
+    hourHeight: HOUR_HEIGHT,
+    minHeightPx: CALENDAR_MIN_EVENT_HEIGHT,
+  }).map((block) => ({
+    ev: block.item,
+    top: block.top,
+    height: block.height,
+    color: eventColor(block.item),
+    startMin: block.startMin,
+    endMin: block.endMin,
+    column: block.column,
+    columns: block.columns,
+  }));
 }
 
 function allDayOf(day: Date): CalendarEvent[] {
@@ -705,10 +701,10 @@ function openDay(day: Date): void {
 
     <!-- ── МЕСЯЦ ── -->
     <div v-else-if="mode === 'month'" class="flex min-h-0 flex-1 flex-col overflow-auto" data-calendar-month>
-      <div class="grid shrink-0 grid-cols-7 border-b border-t border-border">
+      <div class="grid min-w-[560px] shrink-0 grid-cols-7 border-b border-t border-border" data-calendar-month-weekdays>
         <div v-for="(w, index) in WEEKDAYS" :key="w" class="px-2 py-2 text-right text-xs font-medium text-muted-foreground" :class="index > 4 ? 'bg-muted/25' : ''">{{ w }}</div>
       </div>
-      <div class="grid min-h-[840px] min-w-[560px] flex-1 grid-cols-7 grid-rows-[repeat(6,minmax(140px,1fr))]">
+      <div class="grid min-h-[840px] min-w-[560px] flex-1 grid-cols-7 grid-rows-[repeat(6,minmax(140px,1fr))]" data-calendar-month-grid>
         <template v-for="(week, wi) in monthWeeks" :key="wi">
           <div
             v-for="day in week" :key="dayKey(day)"
@@ -750,8 +746,8 @@ function openDay(day: Date): void {
                 ]"
                 :title="canMove(ev) ? tr('{v0} — можно перетащить на другой день', { v0: ev.title }) : ev.title"
                 @click="openEvent(ev)"
-                @dragstart="dragEvent = ev"
-                @dragend="dragEvent = null; dragOverDay = null"
+                @dragstart="startDrag(ev, day)"
+                @dragend="clearDrag()"
               >
                 <span class="size-1.5 shrink-0 rounded-full" :style="{ background: eventColor(ev) }"></span>
                 <span v-if="!ev.allDay" class="shrink-0 tabular-nums text-muted-foreground">{{ timeOnDay(ev, day) }}</span>
@@ -814,6 +810,7 @@ function openDay(day: Date): void {
         </div>
         <div
           v-for="day in (mode === 'day' ? [anchor] : weekDays)" :key="dayKey(day)"
+          :data-calendar-date="localDateParts(day).date"
           class="relative flex-1 border-r border-border last:border-r-0"
           :class="dragOverDay === dayKey(day) ? 'bg-primary/5' : ''"
           @dblclick="newMeeting(day)"
@@ -840,8 +837,8 @@ function openDay(day: Date): void {
               canMove(p.ev) ? 'cursor-grab active:cursor-grabbing' : '',
               dragEvent?.id === p.ev.id ? 'opacity-50' : '',
             ]"
-            @dragstart="dragEvent = p.ev"
-            @dragend="dragEvent = null; dragOverDay = null"
+            @dragstart="startDrag(p.ev, day)"
+            @dragend="clearDrag()"
             :style="{
               top: `${p.top}px`, height: `${p.height}px`,
               ...eventSurfaceStyle(p.color),

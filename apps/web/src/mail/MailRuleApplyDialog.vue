@@ -22,9 +22,12 @@ watch(pending, (context) => {
 });
 function apply(scope: 'folder' | 'mailbox'): void {
   if (!pending.value) return;
+  const existingAccount = pending.value.ruleMailbox
+    ? (typeof pending.value.account === 'number' ? pending.value.account : null)
+    : (account.value === 'all' ? null : account.value === 'unassigned' ? 'unassigned' : Number(account.value));
   finish({
     applyToExisting: true,
-    existingAccount: account.value === 'all' ? null : account.value === 'unassigned' ? 'unassigned' : Number(account.value),
+    existingAccount,
     existingFolder: scope === 'folder' ? pending.value.folder : null,
     overrideManual: overrideManual.value,
   });
@@ -45,7 +48,16 @@ onBeforeUnmount(() => finish(null));
         </DialogDescription>
       </DialogHeader>
       <template v-if="pending">
-        <div class="grid gap-1.5 text-sm">
+        <div v-if="pending.ruleMailbox" class="grid gap-1.5 text-sm">
+          <span>{{ t('Где обработать существующие письма') }}</span>
+          <p
+            class="rounded-md border border-border bg-muted/40 px-3 py-2 text-sm text-foreground"
+            data-testid="mail-rule-apply-locked-mailbox"
+          >
+            {{ pending.ruleMailbox }}
+          </p>
+        </div>
+        <div v-else class="grid gap-1.5 text-sm">
           <span>{{ t('Где обработать существующие письма') }}</span>
           <Select :model-value="account" @update:model-value="onAccountChange">
             <SelectTrigger class="w-full" :aria-label="t('Ящик для применения правила')">

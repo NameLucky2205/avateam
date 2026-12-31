@@ -8,14 +8,17 @@
 // «репорт + id вложения», а не по одному sha: ключ содержимого одинаков у двух
 // репортов с одним и тем же снимком, и по нему нельзя проверить, тот ли репорт
 // человеку показывать.
-import { pool } from '../db.js';
+import path from 'node:path';
+import { pool, tx } from '../db.js';
 import { accountId } from '../metamodel.js';
-import { putFile, exists as fileExists } from '../files/storage.js';
+import { absolutePath, putFile, exists as fileExists } from '../files/storage.js';
 import { dropUnreferenced } from '../files/gc.js';
 import { sniffImageMime } from '../files/image-type.js';
 // Имя и тип по расширению считаются ровно так же, как у вложений вики:
 // правила безопасные и уже проверены (ни html, ни svg в отдаваемых типах).
 import { attachmentMime, safeAttachmentName } from '../files/wiki-attachments.js';
+import { isRecordAuditor } from '../records/assignees.js';
+import { assertMayChangeTask } from '../records/rights.js';
 import { displayNameSql } from '../user-name.js';
 import { t } from '@avateam/shared';
 
@@ -213,25 +216,201 @@ export async function mirrorBugScreenshotToTask(
   );
 }
 
+const FK_VIOLATION = '23503';
+
 /**
- * Убрать вложение из репорта.
+ * Проверяет, что ключ хранения является безопасным относительным путём без
+ * traversal-сегментов (защита от выхода за пределы FILES_DIR при удалении/чтении).
+ */
+export function isSafeStorageKey(key: unknown): key is string {
+  if (typeof key !== 'string' || key.length === 0 || key.includes('\0')) return false;
+  if (path.isAbsolute(key) || key.includes('\\')) return false;
+  const segments = key.split('/');
+  if (segments.some((s) => s === '' || s === '.' || s === '..')) return false;
+  if (typeof absolutePath === 'function') {
+    try {
+      absolutePath(key);
+    } catch {
+      return false;
+    }
+  }
+  return true;
+}
+
+export interface BugFileDeleteActor {
+  userId: number;
+  role: string;
+}
+
+export interface DeleteBugFileOptions {
+  actor?: BugFileDeleteActor;
+  isBugManager?: boolean;
+}
+
+/**
+ * Убрать вложение из репорта и его зеркало в связанной задаче «Разбора».
  *
  * Нужно ровно потому, что вложений не больше десяти: без удаления потолок стал
  * бы тупиком — приложил лишний снимок, и репорт закрыт для новых навсегда.
  *
- * С диска содержимое уходит, только если на него не осталось ссылок: один и
- * тот же файл делится между репортами, записями и статьями (dropUnreferenced).
+ * Права:
+ * - разбирающий (owner/admin/ответственный за баги) может удалить любой файл репорта;
+ * - остальные (автор репорта) — только загруженные ими самими (`created_by = actor.userId`);
+ * - удаление зеркала в `record_attachments` строго привязано к `record_id = diagnostics->>'taskId'`
+ *   этого репорта; для не-менеджера предварительно проверяются право правки связанной задачи
+ *   (не наблюдатель) и отсутствие версий вложения, загруженных другими пользователями;
+ * - при удалении зеркала в ленту задачи пишется системная запись `record_actions`.
+ *
+ * С диска содержимое уходит только ПОСЛЕ коммита транзакции и только если на
+ * него не осталось ссылок (dropUnreferenced).
  */
-export async function deleteBugFile(reportId: number, fileId: number): Promise<boolean> {
+export async function deleteBugFile(
+  reportId: number,
+  fileId: number,
+  options?: DeleteBugFileOptions,
+): Promise<boolean> {
   const acc = await accountId();
-  const row = (await pool.query(
-    `DELETE FROM bug_report_files
-      WHERE id = $1 AND report_id = $2 AND account_id = $3
-      RETURNING storage_key AS "storageKey"`,
-    [fileId, reportId, acc]
-  )).rows[0] as { storageKey: string } | undefined;
-  if (!row) return false;
-  await dropUnreferenced([row.storageKey]);
+  const actor = options?.actor;
+  const isManager = actor
+    ? (options?.isBugManager ?? (actor.role === 'owner' || actor.role === 'admin'))
+    : true;
+  let storageKeys: string[] | null = null;
+  try {
+    storageKeys = await tx(async (client) => {
+      const fileRow = (await client.query(
+        `SELECT f.id, f.filename, f.storage_key AS "storageKey", f.created_by AS "createdBy",
+                b.diagnostics->>'taskId' AS "taskId"
+           FROM bug_report_files f
+           JOIN bug_reports b ON b.id = f.report_id AND b.account_id = f.account_id
+          WHERE f.id = $1 AND f.report_id = $2 AND f.account_id = $3
+          FOR UPDATE OF f`,
+        [fileId, reportId, acc]
+      )).rows[0] as {
+        id: number;
+        filename: string;
+        storageKey: string;
+        createdBy: number | null;
+        taskId: string | null;
+      } | undefined;
+      if (!fileRow) return null;
+
+      if (!isManager && (fileRow.createdBy == null || Number(fileRow.createdBy) !== actor!.userId)) {
+        throw httpError(403, t('Удалять чужое вложение может только разбирающий или администратор'));
+      }
+
+      const rawTaskId = typeof fileRow.taskId === 'string' ? fileRow.taskId.trim() : '';
+      const parsedTaskId = /^\d+$/.test(rawTaskId) ? Number(rawTaskId) : 0;
+      const linkedTaskId = Number.isSafeInteger(parsedTaskId) && parsedTaskId > 0 ? parsedTaskId : null;
+
+      const externalId = `bug_file:${fileId}`;
+      let mirrored: {
+        id: number;
+        filename: string;
+        storageKey: string | null;
+        uploadedBy: number | null;
+        isHidden: boolean;
+      } | undefined;
+      let versionRows: Array<{
+        versionNo: number;
+        filename: string;
+        storageKey: string | null;
+        uploadedBy: number | null;
+      }> = [];
+
+      if (linkedTaskId !== null) {
+        mirrored = (await client.query(
+          `SELECT id, filename, storage_key AS "storageKey", uploaded_by AS "uploadedBy", is_hidden AS "isHidden"
+             FROM record_attachments
+            WHERE account_id = $1 AND record_id = $2 AND source = 'bug_report' AND external_id = $3
+            FOR UPDATE`,
+          [acc, linkedTaskId, externalId]
+        )).rows[0] as typeof mirrored;
+
+        if (mirrored) {
+          versionRows = (await client.query(
+            `SELECT v.version_no AS "versionNo", v.filename, v.storage_key AS "storageKey", v.uploaded_by AS "uploadedBy"
+               FROM record_attachment_versions v
+              WHERE v.account_id = $1 AND v.attachment_id = $2
+              ORDER BY v.version_no DESC`,
+            [acc, mirrored.id]
+          )).rows as typeof versionRows;
+
+          if (actor) {
+            if (await isRecordAuditor(linkedTaskId, actor.userId)) {
+              throw httpError(403, t('Роль «наблюдатель» на этой записи — доступно только чтение'));
+            }
+            if (!isManager) {
+              try {
+                await assertMayChangeTask(linkedTaskId, actor.userId, { requireExisting: true });
+              } catch (e) {
+                const status = (e as { status?: number }).status;
+                if (status === 404) {
+                  throw httpError(403, t('Нет прав на удаление вложения из связанной задачи'));
+                }
+                throw e;
+              }
+              const hasForeignVersion = versionRows.some(
+                (v) => v.uploadedBy == null || Number(v.uploadedBy) !== actor.userId,
+              );
+              if (hasForeignVersion || (mirrored.uploadedBy != null && Number(mirrored.uploadedBy) !== actor.userId)) {
+                throw httpError(403, t('У вложения есть версии, загруженные другим пользователем'));
+              }
+            }
+          }
+        }
+      }
+
+      await client.query(
+        `DELETE FROM bug_report_files
+          WHERE id = $1 AND report_id = $2 AND account_id = $3`,
+        [fileId, reportId, acc]
+      );
+
+      if (mirrored && linkedTaskId !== null) {
+        await client.query(
+          `DELETE FROM record_attachments
+            WHERE id = $1 AND account_id = $2 AND record_id = $3 AND source = 'bug_report' AND external_id = $4`,
+          [mirrored.id, acc, linkedTaskId, externalId]
+        );
+        const latestFilename = versionRows[0]?.filename ?? mirrored.filename ?? fileRow.filename;
+        await client.query(
+          `INSERT INTO record_actions (record_id, author_id, type, text, payload, is_hidden)
+           VALUES ($1, $2, 'system', $3, $4::jsonb, $5)`,
+          [
+            linkedTaskId,
+            actor?.userId ?? null,
+            `удалил файл «${latestFilename}»`,
+            JSON.stringify({
+              kind: 'attachment',
+              action: 'removed',
+              attachmentId: Number(mirrored.id),
+              reportId,
+              fileId,
+            }),
+            mirrored.isHidden === true,
+          ]
+        );
+      }
+
+      const safeKeys = [
+        fileRow.storageKey,
+        mirrored?.storageKey ?? null,
+        ...versionRows.map((r) => r.storageKey),
+      ].filter(isSafeStorageKey);
+
+      return [...new Set(safeKeys)];
+    });
+  } catch (e) {
+    if ((e as { code?: string }).code === FK_VIOLATION) {
+      throw httpError(
+        409,
+        t('По этому файлу сформирован документ — сначала удалите документ во вкладке «Документы»'),
+      );
+    }
+    throw e;
+  }
+  if (!storageKeys) return false;
+  if (storageKeys.length > 0) await dropUnreferenced(storageKeys);
   return true;
 }
 
@@ -254,7 +433,7 @@ export async function resolveBugFile(
       WHERE id = $1 AND report_id = $2 AND account_id = $3`,
     [fileId, reportId, acc]
   )).rows[0] as { filename: string; mimeType: string | null; storageKey: string } | undefined;
-  if (!row || !(await fileExists(row.storageKey))) return null;
+  if (!row || !isSafeStorageKey(row.storageKey) || !(await fileExists(row.storageKey))) return null;
   const mimeType = row.mimeType ?? 'application/octet-stream';
   return {
     filename: row.filename,

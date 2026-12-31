@@ -26,9 +26,13 @@ import { workflowHome } from './home.js';
 
 const viewer: Viewer = { userId: 81, role: 'admin', isStaff: true };
 
+function daysFromNow(offsetDays: number): string {
+  return new Date(Date.now() + offsetDays * 86_400_000).toISOString().slice(0, 10);
+}
+
 function invoice(id: number, patch: Record<string, unknown> = {}) {
   return { id, account_id: 1, provider: 'onec', record_id: 7 as number | null, counterparty_id: 3, source_key: 's', external_contract_id: 'c1', number: String(id),
-    issued_at: '2026-09-01', due_at: '2026-10-01', amount: '100.00', paid_amount: '0', currency: 'RUB', state: 'posted', ...patch };
+    issued_at: daysFromNow(-10), due_at: daysFromNow(20), amount: '100.00', paid_amount: '0', currency: 'RUB', state: 'posted', ...patch };
 }
 
 interface World {

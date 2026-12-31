@@ -54,4 +54,24 @@ describe('курсор приёма писем', () => {
 
     expect(r).toEqual({ sinceUid: 0, restarted: false });
   });
+
+  it('в режиме delete_on_fetch (fullRestart) сброс по UIDVALIDITY начинает с 0 (#648)', () => {
+    const r = resolveCursor(
+      { lastUid: 100, uidValidity: 7 },
+      { uidNext: 200, uidValidity: 8 },
+      { fullRestart: true },
+    );
+
+    expect(r).toEqual({ sinceUid: 0, restarted: true });
+  });
+
+  it('в режиме delete_on_fetch (fullRestart) без смены UIDVALIDITY и при lastUid < uidNext курсор сохраняется (#648)', () => {
+    const r = resolveCursor(
+      { lastUid: 100, uidValidity: 7 },
+      { uidNext: 101, uidValidity: 7 },
+      { fullRestart: true },
+    );
+
+    expect(r).toEqual({ sinceUid: 100, restarted: false });
+  });
 });

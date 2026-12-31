@@ -3,8 +3,8 @@
 // правила без базы (dev/wiki-rights.ts).
 import { describe, expect, it } from 'vitest';
 import {
-  canEditWiki, canReadWiki, wikiAccessManageVerdict, wikiAdminOnlyVerdict, wikiBranchVerdict, wikiCreateUnderVerdict, wikiDeleteVerdict, wikiEditVerdict, wikiMoveVerdict, wikiReadVerdict, wikiSecretFileVerdict, wikiSecretVerdict,
-  WIKI_ADMIN_ONLY_DENIED, WIKI_BRANCH_DENIED, WIKI_EDIT_DENIED, WIKI_NOT_FOUND, WIKI_SECRET_DENIED, WIKI_SECRET_FILE_DENIED, WIKI_STAFF_ONLY,
+  canEditWiki, canReadWiki, templateCopyAdminOnly, wikiAccessManageVerdict, wikiAdminOnlyVerdict, wikiBranchVerdict, wikiCreateUnderVerdict, wikiDeleteVerdict, wikiEditVerdict, wikiMoveVerdict, wikiReadVerdict, wikiSecretFileVerdict, wikiSecretVerdict, wikiTemplateProjectScopeVerdict,
+  WIKI_ADMIN_ONLY_DENIED, WIKI_BRANCH_DENIED, WIKI_EDIT_DENIED, WIKI_MOVE_ACCESS_SCOPE_DENIED, WIKI_MOVE_OUT_DENIED, WIKI_NOT_FOUND, WIKI_PRIVATE_PROJECT_TEMPLATE_DENIED, WIKI_SECRET_DENIED, WIKI_SECRET_FILE_DENIED, WIKI_STAFF_ONLY,
   type WikiActor, type WikiPageFacts,
 } from '../dev/wiki-rights.js';
 
@@ -185,5 +185,92 @@ describe('доступ к странице по списку (GitLab #194)', () 
     expect(wikiMoveVerdict(admin, inside, false)).toEqual({ ok: true });
     // Открытая страница — как раньше.
     expect(wikiMoveVerdict(guest, { ...open, editGrant: true }, false)).toEqual({ ok: true });
+  });
+
+  // #779: перенос в ДРУГУЮ закрытую папку с иным списком доступа — эскалация прав.
+  it('#779: редактор по списку переносит чужую статью только в пределах тех же закрытых предков', () => {
+    const inF1: WikiPageFacts = { ...open, listed: true, editGrant: true, restrictedAncestorIds: [10] };
+
+    // Перенос в корень — отказ.
+    expect(wikiMoveVerdict(guest, inF1, { listed: false, restrictedBranchIds: [] }))
+      .toEqual({ ok: false, status: 403, error: WIKI_MOVE_OUT_DENIED });
+    // Перенос в другую закрытую папку F2 (id=20) — отказ!
+    expect(wikiMoveVerdict(guest, inF1, { listed: true, restrictedBranchIds: [20] }))
+      .toEqual({ ok: false, status: 403, error: WIKI_MOVE_OUT_DENIED });
+    // Перенос в открытую подпапку внутри той же F1 — разрешён.
+    expect(wikiMoveVerdict(guest, inF1, { listed: true, restrictedBranchIds: [10] })).toEqual({ ok: true });
+    // Перестановка среди текущих соседей — разрешена.
+    expect(wikiMoveVerdict(guest, inF1, { listed: true, restrictedBranchIds: [10], sameParent: true })).toEqual({ ok: true });
+
+    // Вложенная закрытая папка [10, 15]: выход на уровень [10] расширяет аудиторию — отказ.
+    const nested: WikiPageFacts = { ...open, listed: true, editGrant: true, restrictedAncestorIds: [10, 15] };
+    expect(wikiMoveVerdict(guest, nested, { listed: true, restrictedBranchIds: [10] }))
+      .toEqual({ ok: false, status: 403, error: WIKI_MOVE_OUT_DENIED });
+    expect(wikiMoveVerdict(guest, nested, { listed: true, restrictedBranchIds: [10, 15] })).toEqual({ ok: true });
+
+    // Вход в новую закрытую подпапку [10, 30] (другой список/владелец) — отказ.
+    expect(wikiMoveVerdict(guest, inF1, { listed: true, restrictedBranchIds: [10, 30] }))
+      .toEqual({ ok: false, status: 403, error: WIKI_MOVE_ACCESS_SCOPE_DENIED });
+
+    // Открытая чужая страница с правкой по списку: нельзя увести в закрытую папку F2.
+    const openEditable: WikiPageFacts = { ...open, listed: false, editGrant: true, restrictedAncestorIds: [] };
+    expect(wikiMoveVerdict(guest, openEditable, { listed: true, restrictedBranchIds: [20] }))
+      .toEqual({ ok: false, status: 403, error: WIKI_MOVE_ACCESS_SCOPE_DENIED });
+    expect(wikiMoveVerdict(guest, openEditable, { listed: false, restrictedBranchIds: [] })).toEqual({ ok: true });
+
+    // Собственно закрытая страница: перенос к другому родителю — только автор/админ; перестановка на месте — можно.
+    const ownRestricted: WikiPageFacts = { ...open, listed: true, ownRestricted: true, editGrant: true, restrictedAncestorIds: [] };
+    expect(wikiMoveVerdict(guest, ownRestricted, { listed: false, restrictedBranchIds: [], sameParent: false }))
+      .toEqual({ ok: false, status: 403, error: WIKI_MOVE_OUT_DENIED });
+    expect(wikiMoveVerdict(guest, ownRestricted, { listed: false, restrictedBranchIds: [], sameParent: true }))
+      .toEqual({ ok: true });
+
+    // Назначенный владелец актуальности (ownerId), не являющийся автором (createdBy), тоже не выносит в F2.
+    const byOwnerId: WikiPageFacts = { ...inF1, ownerId: guest.userId };
+    expect(wikiMoveVerdict(guest, byOwnerId, { listed: true, restrictedBranchIds: [20] }))
+      .toEqual({ ok: false, status: 403, error: WIKI_MOVE_OUT_DENIED });
+
+    // Автор статьи и администратор могут переносить в F2 и в корень.
+    expect(wikiMoveVerdict(owner, inF1, { listed: true, restrictedBranchIds: [20] })).toEqual({ ok: true });
+    expect(wikiMoveVerdict(owner, inF1, { listed: false, restrictedBranchIds: [] })).toEqual({ ok: true });
+    expect(wikiMoveVerdict(admin, inF1, { listed: true, restrictedBranchIds: [20] })).toEqual({ ok: true });
+  });
+});
+
+describe('шаблоны вики: наследование admin_only (#762) и закрытых проектов (#763)', () => {
+  it('#762: корень копии из шаблона наследует admin_only от предков, подстраницы сохраняют свой флаг', () => {
+    expect(templateCopyAdminOnly(true, false, true)).toBe(true);
+    expect(templateCopyAdminOnly(true, true, false)).toBe(true);
+    expect(templateCopyAdminOnly(true, false, false)).toBe(false);
+    expect(templateCopyAdminOnly(false, false, true)).toBe(false);
+    expect(templateCopyAdminOnly(false, true, false)).toBe(true);
+  });
+
+  it('#763: вынос копии за пределы закрытого проекта разрешён только его создателю с подтверждением', () => {
+    const projectOwner: WikiActor = { role: 'member', userId: 7, isStaff: true };
+    const projectMember: WikiActor = { role: 'member', userId: 8, isStaff: true };
+    const otherAdmin: WikiActor = { role: 'admin', userId: 1, isStaff: true };
+
+    // Ограничения не теряются — разрешено любому участнику.
+    expect(wikiTemplateProjectScopeVerdict(projectMember, [], false)).toEqual({ ok: true });
+
+    // Участник проекта (не создатель) не может вынести шаблон даже с confirmScopeExpansion=true.
+    expect(wikiTemplateProjectScopeVerdict(projectMember, [7], false))
+      .toEqual({ ok: false, status: 403, error: WIKI_PRIVATE_PROJECT_TEMPLATE_DENIED });
+    expect(wikiTemplateProjectScopeVerdict(projectMember, [7], true))
+      .toEqual({ ok: false, status: 403, error: WIKI_PRIVATE_PROJECT_TEMPLATE_DENIED });
+
+    // Чужой администратор (не создатель закрытого проекта) — тоже отказ.
+    expect(wikiTemplateProjectScopeVerdict(otherAdmin, [7], true))
+      .toEqual({ ok: false, status: 403, error: WIKI_PRIVATE_PROJECT_TEMPLATE_DENIED });
+
+    // Создатель проекта без явного подтверждения — отказ; с подтверждением — разрешено.
+    expect(wikiTemplateProjectScopeVerdict(projectOwner, [7], false))
+      .toEqual({ ok: false, status: 403, error: WIKI_PRIVATE_PROJECT_TEMPLATE_DENIED });
+    expect(wikiTemplateProjectScopeVerdict(projectOwner, [7], true)).toEqual({ ok: true });
+
+    // Несколько закрытых проектов, где пользователь владеет только одним — отказ.
+    expect(wikiTemplateProjectScopeVerdict(projectOwner, [7, 99], true))
+      .toEqual({ ok: false, status: 403, error: WIKI_PRIVATE_PROJECT_TEMPLATE_DENIED });
   });
 });

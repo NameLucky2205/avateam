@@ -278,9 +278,9 @@ watch(locale, resetDemo);
       <div class="flex flex-wrap items-center justify-between gap-2">
         <div>
           <p class="font-semibold text-foreground">{{ L('#452 · Встроенная F1-справка Team ERP', '#452 · Built-in F1 Help Center') }}</p>
-          <p class="text-[11px] text-muted-foreground">{{ L('Спринт 18 · GitLab MR !305 · Релиз v0.7', 'Sprint 18 · GitLab MR !305 · Release v0.7') }}</p>
+          <p class="text-xs text-muted-foreground">{{ L('Спринт 18 · GitLab MR !305 · Релиз v0.7', 'Sprint 18 · GitLab MR !305 · Release v0.7') }}</p>
         </div>
-        <Badge :variant="devCol === 'done' ? 'soft-success' : devCol === 'qa' ? 'soft-warning' : 'soft-info'" class="text-[10px]">
+        <Badge :variant="devCol === 'done' ? 'soft-success' : devCol === 'qa' ? 'soft-warning' : 'soft-info'" class="text-xs">
           {{ devColLabel(devCol) }}
         </Badge>
       </div>
@@ -390,12 +390,12 @@ watch(locale, resetDemo);
       >
         <div class="flex w-full items-center justify-between text-xs">
           <span class="font-semibold text-foreground">{{ bar.month }}</span>
-          <Badge v-if="comparePrev" variant="soft-success" class="text-[10px]">+{{ Math.round(((bar.val - bar.prev) / bar.prev) * 100) }}%</Badge>
+          <Badge v-if="comparePrev" variant="soft-success" class="text-xs">+{{ Math.round(((bar.val - bar.prev) / bar.prev) * 100) }}%</Badge>
         </div>
         <div class="h-2 w-full overflow-hidden rounded-full bg-muted">
           <div class="h-full rounded-full bg-primary" :style="{ width: `${bar.pct}%` }"></div>
         </div>
-        <span class="text-[11px] tabular-nums text-muted-foreground">{{ L(`${bar.val} сделок`, `${bar.val} deals`) }}</span>
+        <span class="text-xs tabular-nums text-muted-foreground">{{ L(`${bar.val} сделок`, `${bar.val} deals`) }}</span>
       </Button>
     </div>
 
@@ -482,16 +482,32 @@ watch(locale, resetDemo);
     <div
       class="flex items-center justify-between rounded-lg border p-3 text-xs transition-colors"
       :class="previewCardTheme === 'dark'
-        ? 'border-[#343537] bg-[#161616] text-[#edeef1]'
+        ? 'border-[var(--ds-color-neutral-dark-6)] bg-[var(--ds-color-neutral-dark-2)] text-[var(--ds-color-neutral-dark-12)]'
         : previewCardTheme === 'hc'
-          ? 'border-2 border-[#0b57d0] bg-white text-black'
-          : 'border-[#d5d8de] bg-[#ffffff] text-[#111318]'"
+          ? 'border-2 border-[var(--ds-raw-high-contrast-accent-solid)] bg-[var(--ds-raw-high-contrast-bg-surface)] text-[var(--ds-raw-high-contrast-text-primary)]'
+          : 'border-[var(--ds-color-neutral-light-6)] bg-[var(--ds-raw-light-bg-surface)] text-[var(--ds-color-neutral-light-12)]'"
+      data-test="help-settings-theme-preview"
     >
       <div>
         <p class="font-semibold">{{ L('Предпросмотр интерфейса', 'Interface Preview') }} · {{ demoThemeLabel(previewCardTheme) }}</p>
-        <p class="text-[11px] opacity-80">{{ L('Все кнопки, карточки и панели автоматически подстраиваются под выбранную тему.', 'All buttons, cards, and panels automatically adapt to the selected theme.') }}</p>
+        <p
+          class="text-xs"
+          :class="previewCardTheme === 'dark'
+            ? 'text-[var(--ds-color-neutral-dark-11)]'
+            : previewCardTheme === 'hc'
+              ? 'text-[var(--ds-raw-high-contrast-text-secondary)]'
+              : 'text-[var(--ds-color-neutral-light-11)]'"
+        >{{ L('Все кнопки, карточки и панели автоматически подстраиваются под выбранную тему.', 'All buttons, cards, and panels automatically adapt to the selected theme.') }}</p>
       </div>
-      <ArrowRight class="size-4 shrink-0 opacity-70" />
+      <ArrowRight
+        class="size-4 shrink-0"
+        aria-hidden="true"
+        :class="previewCardTheme === 'dark'
+          ? 'text-[var(--ds-color-neutral-dark-11)]'
+          : previewCardTheme === 'hc'
+            ? 'text-[var(--ds-raw-high-contrast-text-secondary)]'
+            : 'text-[var(--ds-color-neutral-light-11)]'"
+      />
     </div>
   </HelpDemoShell>
 </template>

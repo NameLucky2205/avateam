@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createApp, nextTick, type App } from 'vue';
+import { createApp, h, nextTick, type App } from 'vue';
 import type { CalendarItem, CalendarReport } from '../api';
 import FinanceCalendar from './FinanceCalendar.vue';
 
@@ -155,5 +155,52 @@ describe('первый день дефицита в календаре', () => {
     expect(alert?.textContent).toContain('Подключение к 1С не настроено');
     expect(alert?.textContent).not.toContain('ONEC_BASE_URL');
     expect((alert?.textContent?.match(/Подключение к 1С не настроено/g) ?? []).length).toBe(1);
+  });
+
+  it('не рисует висячий знак ₽ при null остатке и отсутствии минимума', async () => {
+    const host = await mount({
+      ...report,
+      opening: null,
+      weeks: [{ ...report.weeks[0]!, closing: null, closingWithUsual: null }],
+    });
+    expect(host.textContent).not.toContain('— ₽');
+  });
+
+  it('открывает карточку контрагента и сделки/договора из CalendarItems и закрывает панель (Audit 4 #13)', async () => {
+    const opened: number[] = [];
+    const host = document.createElement('div');
+    document.body.append(host);
+    app = createApp({
+      render: () => h(FinanceCalendar, { 'onOpen-record': (id: number) => { opened.push(id); } }),
+    });
+    calendar.mockResolvedValueOnce({
+      ...report,
+      items: [
+        { ...item, ref: 'mapped', party: 'ООО Связанный', counterpartyId: 301, caseId: 401 },
+        { ...item, ref: 'plain', party: 'ООО Без Ссылки', counterpartyId: null, caseId: null },
+      ],
+    });
+    try {
+      app.mount(host);
+      await vi.waitFor(() => expect(host.querySelector(gapSelector)).not.toBeNull());
+      host.querySelector<HTMLButtonElement>('[aria-label^="Счета недели"]')!.click();
+      await vi.waitFor(() => expect(document.querySelector('[role=dialog]')).not.toBeNull(), { timeout: 5000 });
+      const dialog = document.querySelector('[role=dialog]')!;
+      const rows = dialog.querySelectorAll('tbody tr');
+      expect(rows[0]!.querySelectorAll('button')).toHaveLength(2);
+      expect(rows[1]!.querySelectorAll('button')).toHaveLength(0);
+      rows[0]!.querySelectorAll<HTMLButtonElement>('button')[1]!.click();
+      await vi.waitFor(() => expect(document.querySelector('[role=dialog]')).toBeNull());
+      expect(opened).toEqual([401]);
+
+      // Повторно открываем и переходим к контрагенту
+      host.querySelector<HTMLButtonElement>('[aria-label^="Счета недели"]')!.click();
+      await vi.waitFor(() => expect(document.querySelector('[role=dialog]')).not.toBeNull(), { timeout: 5000 });
+      document.querySelector('[role=dialog]')!.querySelectorAll('tbody tr')[0]!.querySelectorAll<HTMLButtonElement>('button')[0]!.click();
+      await vi.waitFor(() => expect(document.querySelector('[role=dialog]')).toBeNull());
+      expect(opened).toEqual([401, 301]);
+    } finally {
+      host.remove();
+    }
   });
 });

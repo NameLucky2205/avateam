@@ -62,6 +62,7 @@ const task = ref<FullTask | null>(null);
 const feed = computed<FeedAction[]>(() => (task.value?.actions ?? []).filter((a) => !a.isDeleted));
 const titleDraft = ref('');
 const newTag = ref('');
+const tagSaving = ref(false);
 // Сотрудники для назначения исполнителя — грузим один раз при первом открытии.
 const staff = ref<Person[]>([]);
 
@@ -113,20 +114,65 @@ function retryLoad(): void {
 }
 
 watch(() => [props.open, props.taskId] as const, ([open, id]) => {
-  if (id == null) { loadGuard.invalidate(); task.value = null; return; }
+  if (id == null) { loadGuard.invalidate(); task.value = null; newTag.value = ''; return; }
   // Чужую карточку под заголовком новой не держим: правки ушли бы не туда.
-  if (task.value && task.value.id !== id) task.value = null;
+  if (task.value && task.value.id !== id) { task.value = null; newTag.value = ''; }
   if (open) void loadTask(id);
 }, { immediate: true });
 
 /**
  * Перечитать карточку после правки. Билет не новый: перечитка не отменяет
  * загрузку в полёте, но и не затирает другую задачу, если её успели открыть.
+ * Ошибка перечитывания обрабатывается отдельно от сохранения (#694): уже
+ * принятые сервером правки не откатываются.
  */
-async function reloadTask(id: number): Promise<void> {
+async function reloadTask(id: number): Promise<boolean> {
   const ticket = loadGuard.peek();
-  const rec = await api.record(id);
-  if (loadGuard.isCurrent(ticket) && task.value?.id === id) task.value = rec;
+  try {
+    const rec = await api.record(id);
+    if (loadGuard.isCurrent(ticket) && task.value?.id === id) task.value = rec;
+    return true;
+  } catch (e) {
+    if (loadGuard.isCurrent(ticket) && task.value?.id === id) {
+      const detail = e instanceof Error && e.message.trim() ? `: ${e.message.trim()}` : '';
+      toast.error(tr('Изменения сохранены, но не удалось обновить карточку') + detail);
+    }
+    return false;
+  }
+}
+
+/**
+ * Применить к локальной карточке результат успешной правки до перечитывания,
+ * чтобы сбой последующего GET не оставлял форму в устаревшем состоянии (#694).
+ */
+function applyPatchedTask(
+  id: number,
+  updated: unknown,
+  body: Record<string, unknown>,
+  ticket: number,
+): void {
+  if (!loadGuard.isCurrent(ticket) || !task.value || task.value.id !== id) return;
+  const rec = updated && typeof updated === 'object' ? (updated as Partial<FullTask>) : null;
+  if (rec && rec.id === id) {
+    task.value = {
+      ...task.value,
+      ...rec,
+      actions: rec.actions ?? task.value.actions,
+      rights: rec.rights ?? task.value.rights,
+      assignees: rec.assignees ?? task.value.assignees,
+    };
+    return;
+  }
+  const nextData = body.data && typeof body.data === 'object'
+    ? { ...(task.value.data ?? {}), ...(body.data as Record<string, unknown>) }
+    : task.value.data;
+  task.value = {
+    ...task.value,
+    ...(typeof body.title === 'string' ? { title: body.title } : {}),
+    ...('dueAt' in body ? { dueAt: (body.dueAt as string | null) ?? null } : {}),
+    ...(typeof body.statusKey === 'string' ? { statusKey: body.statusKey } : {}),
+    data: nextData,
+  };
 }
 
 // ── статусы: начальный / завершающий ──
@@ -143,20 +189,26 @@ const someday = computed(() => (task.value ? isSomeday(task.value) : false));
 /** Задача «Разработки»: там срок не обязателен (решение владельца продукта). */
 const isDev = computed(() => (task.value?.data as Record<string, unknown> | undefined)?._dev === true);
 const tags = computed(() => (task.value ? tagsOf(task.value) : []));
+const taskAssignees = computed(() =>
+  task.value?.assignees.filter((a) => !a.role || a.role === 'assignee') ?? [],
+);
 
 /** Сохранить поля; true — если сервер принял. Ошибку показывает сама. */
 async function patch(body: Record<string, unknown>): Promise<boolean> {
   const id = task.value?.id;
   if (id == null || !mayEdit.value) return false;
+  const ticket = loadGuard.peek();
+  let updated: unknown;
   try {
-    await api.updateRecord(id, body);
-    await reloadTask(id);
-    emit('updated');
-    return true;
+    updated = await api.updateRecord(id, body);
   } catch (e) {
     toast.error(e instanceof Error ? e.message : tr('Не удалось сохранить задачу'));
     return false;
   }
+  applyPatchedTask(id, updated, body, ticket);
+  await reloadTask(id);
+  emit('updated');
+  return true;
 }
 
 async function toggleSomeday(): Promise<void> {
@@ -208,10 +260,20 @@ async function setPriority(level: number | null) {
 }
 
 async function addTag() {
-  const t = newTag.value.trim().replace(/^#/, '');
+  if (tagSaving.value || !mayEdit.value) return;
+  const raw = newTag.value;
+  const t = raw.trim().replace(/^#/, '');
   if (!t || tags.value.includes(t)) { newTag.value = ''; return; }
-  await patch({ data: { tags: [...tags.value, t] } });
-  newTag.value = '';
+  const targetId = task.value?.id;
+  tagSaving.value = true;
+  try {
+    const ok = await patch({ data: { tags: [...tags.value, t] } });
+    // Очищаем поле только после успешного сохранения и только если пользователь
+    // не начал печатать другой текст (#693).
+    if (ok && task.value?.id === targetId && newTag.value === raw) newTag.value = '';
+  } finally {
+    tagSaving.value = false;
+  }
 }
 async function removeTag(t: string) {
   await patch({ data: { tags: tags.value.filter((x) => x !== t) } });
@@ -262,22 +324,36 @@ function onDueBlur(e: Event) {
  */
 async function addAssignee(userId: number): Promise<void> {
   if (!task.value || !userId) return;
+  const id = task.value.id;
+  const ticket = loadGuard.peek();
   try {
-    const id = task.value.id;
-    await api.addAssignee(id, userId);
-    await reloadTask(id);
-    emit('updated');
-  } catch (e) { toast.error((e as Error).message); }
+    const nextAssignees = await api.addAssignee(id, userId);
+    if (loadGuard.isCurrent(ticket) && task.value?.id === id && Array.isArray(nextAssignees)) {
+      task.value = { ...task.value, assignees: nextAssignees };
+    }
+  } catch (e) {
+    toast.error((e as Error).message);
+    return;
+  }
+  await reloadTask(id);
+  emit('updated');
 }
 
 async function removeAssignee(userId: number): Promise<void> {
   if (!task.value) return;
+  const id = task.value.id;
+  const ticket = loadGuard.peek();
   try {
-    const id = task.value.id;
-    await api.removeAssignee(id, userId);
-    await reloadTask(id);
-    emit('updated');
-  } catch (e) { toast.error((e as Error).message); }
+    const nextAssignees = await api.removeAssignee(id, userId, 'assignee');
+    if (loadGuard.isCurrent(ticket) && task.value?.id === id && Array.isArray(nextAssignees)) {
+      task.value = { ...task.value, assignees: nextAssignees };
+    }
+  } catch (e) {
+    toast.error((e as Error).message);
+    return;
+  }
+  await reloadTask(id);
+  emit('updated');
 }
 
 async function quickDue(offset: number) {
@@ -314,21 +390,28 @@ const taskReturnBanner = computed<{ label: string; note: string | null } | null>
 });
 async function changeStatus(key: unknown) {
   if (typeof key !== 'string' || !task.value || key === task.value.statusKey) return;
+  const id = task.value.id;
+  const ticket = loadGuard.peek();
+  let transition: ReturnType<typeof beginTransition>;
+  let changed: unknown;
   try {
-    const id = task.value.id;
     // Задача с открытым блокером — тем же вопросом, что на доске «Разработки».
     if (isCompletingStatus(props.statuses.find((s) => s.key === key))
       && (!(await confirmBlockedClose(blockerDialog.value, id)) || task.value?.id !== id)) return;
-    const transition = beginTransition(id);
-    const changed = await withReturnReasonPrompt(
+    transition = beginTransition(id);
+    changed = await withReturnReasonPrompt(
       (returnAnswer) => transition.run((closeChildren) =>
         api.setStatus(id, key, undefined, returnAnswer ? { closeChildren, ...returnAnswer } : { closeChildren })),
       () => returnReasonDialog.value?.ask() ?? Promise.resolve(null),
     );
     if (!changed) return;
-    await reloadTask(id);
-    if (transition.current()) emit('updated');
-  } catch (e) { toast.error((e as Error).message); }
+  } catch (e) {
+    toast.error((e as Error).message);
+    return;
+  }
+  applyPatchedTask(id, changed, { statusKey: key }, ticket);
+  await reloadTask(id);
+  if (transition.current()) emit('updated');
 }
 async function toggleDone() {
   const target = isDone.value ? initialStatusKey.value : doneStatusKey.value;
@@ -497,7 +580,7 @@ async function toggleDone() {
               v-model="newTag"
               class="h-7 w-28 text-xs"
               :placeholder="tr('+ тег')"
-              :disabled="rights?.edit === false"
+              :disabled="rights?.edit === false || tagSaving"
               @keyup.enter="addTag"
             />
           </div>
@@ -508,7 +591,7 @@ async function toggleDone() {
           <span class="w-24 shrink-0 pt-1 text-xs font-medium text-muted-foreground">{{ tr('Исполнители') }}</span>
           <div class="flex flex-1 flex-wrap items-center gap-1.5">
             <span
-              v-for="a in task.assignees" :key="a.id"
+              v-for="a in taskAssignees" :key="a.id"
               class="inline-flex items-center gap-0.5 rounded-full bg-muted pl-2.5 pr-0.5 text-xs"
             >
               <span>{{ a.name }}</span>
@@ -525,11 +608,11 @@ async function toggleDone() {
                 <X class="size-3" />
               </Button>
             </span>
-            <span v-if="!task.assignees.length" class="text-xs text-muted-foreground">{{ tr('не назначены') }}</span>
+            <span v-if="!taskAssignees.length" class="text-xs text-muted-foreground">{{ tr('не назначены') }}</span>
             <!-- Поиск по имени и сотрудники выше агентов — как в полной
                  карточке (жучок №181): в прежнем списке без поиска нужного
                  сотрудника искали прокруткой под ИИ-агентами. -->
-            <PersonPickMenu v-if="mayAddMembers" :people="staff" :exclude="task.assignees.map((a) => a.id)" :title="tr('Добавить исполнителя')" @pick="addAssignee">
+            <PersonPickMenu v-if="mayAddMembers" :people="staff" :exclude="taskAssignees.map((a) => a.id)" :title="tr('Добавить исполнителя')" @pick="addAssignee">
               <Button
                 type="button"
                 variant="outline"

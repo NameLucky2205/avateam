@@ -58,6 +58,16 @@ function gatewaySays(...contents: string[]): void {
   }));
 }
 
+
+async function insertProposal(userId: number, tool: string, args: Record<string, unknown>): Promise<number> {
+  const { rows } = await pool.query(
+    `INSERT INTO ai_action_proposals (account_id, user_id, tool, args, args_hash, preview, expires_at)
+     VALUES (1, $1, $2, $3::jsonb, 'test', '{}'::jsonb, now() + interval '1 day') RETURNING id`,
+    [userId, tool, JSON.stringify(args)],
+  );
+  return Number(rows[0].id);
+}
+
 let sentBodies: Array<Record<string, unknown>> = [];
 
 async function ask(prompt: string): Promise<{ status: number; body: ChatAnswer }> {
@@ -71,7 +81,7 @@ async function ask(prompt: string): Promise<{ status: number; body: ChatAnswer }
 
 interface ChatAnswer {
   text?: string;
-  actions?: Array<{ tool: string; title: string; args: Record<string, unknown> }>;
+  actions?: Array<{ tool: string; title: string; args: Record<string, unknown>; proposalId?: number; preview?: unknown }>;
   error?: string;
 }
 
@@ -158,14 +168,11 @@ describe('ассистент не меняет данные молча', () => {
     const title = `АССИСТЕНТ-ОК-${Date.now()}`;
     const dueAt = new Date(Date.now() + 86400000).toISOString();
 
+    const proposalId = await insertProposal(actorId, 'create_record', { objectTypeKey: 'task', title, assigneeIds: [actorId], dueAt });
     const res = await fetch(`${base}/api/ai/act`, {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        tool: 'create_record',
-        version: 1,
-        args: { objectTypeKey: 'task', title, assigneeIds: [actorId], dueAt },
-      }),
+      body: JSON.stringify({ proposalId }),
     });
     const body = (await res.json()) as { ok?: boolean; result?: { id?: number } };
 
@@ -189,5 +196,13 @@ describe('ассистент не меняет данные молча', () => {
     });
 
     expect(res.status).toBe(400);
+  });
+
+  it('ответ ассистента сохраняет предложение и отдаёт его id', SLOW, async () => {
+    const title = `АССИСТЕНТ-ПРЕДЛ-${Date.now()}`;
+    gatewaySays(`<tool_call>{"name": "create_record", "arguments": {"objectTypeKey": "task", "title": "${title}", "assigneeIds": [${actorId}], "dueAt": "2026-10-02T12:00:00Z"}}</tool_call>`);
+    const { body } = await ask(`Создай задачу ${title}`);
+    expect(body.actions?.[0]?.proposalId).toEqual(expect.any(Number));
+    expect(body.actions?.[0]?.preview).toBeTruthy();
   });
 });

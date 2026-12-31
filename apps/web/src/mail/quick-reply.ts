@@ -16,10 +16,22 @@ export function quickReplyBase<T extends { direction: 'in' | 'out' }>(messages: 
 }
 
 /** Кому уйдёт ответ: отправителю входящего; у своего письма — тем же адресатам. */
-export function quickReplyRecipients(base: Pick<MailMessageDetail, 'direction' | 'from' | 'to'>, own: readonly string[]): MailAddress[] {
-  const mine = new Set(own.map(lower).filter(Boolean));
-  const list = base.direction === 'in' ? [base.from] : base.to;
-  return list.filter((a) => a.email && !mine.has(lower(a.email)));
+export function quickReplyRecipients(
+  base: Pick<MailMessageDetail, 'direction' | 'from' | 'to'> & { mailboxEmail?: string | null },
+  own: readonly string[],
+): MailAddress[] {
+  const mine = new Set([...own, base.mailboxEmail ?? ''].map(lower).filter(Boolean));
+  const fromKey = lower(base.from.email);
+  const fromIsMe = base.direction === 'out' || mine.has(fromKey);
+  const list = fromIsMe ? base.to : [base.from];
+  const seen = new Set<string>(mine);
+  if (fromIsMe && fromKey) seen.add(fromKey);
+  return list.filter((a) => {
+    const key = lower(a.email);
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 /** Текст поля → HTML письма: абзацы по пустой строке, переносы сохраняются. */

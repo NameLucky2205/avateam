@@ -22,6 +22,9 @@ export interface WebhookInfo {
   url: string;
   events: string[];
   active: boolean;
+  failureCount: number;
+  disabledAt: string | null;
+  lastError: string | null;
   createdAt: string;
 }
 
@@ -59,8 +62,15 @@ interface WebhookRow {
   secret: string;
   events: unknown;
   active: boolean;
+  failureCount?: number | null;
+  disabledAt?: Date | string | null;
+  lastError?: string | null;
   createdAt: Date;
 }
+
+const WEBHOOK_INFO_COLUMNS = `id, name, url, secret, events, active,
+       failure_count AS "failureCount", disabled_at AS "disabledAt", last_error AS "lastError",
+       created_at AS "createdAt"`;
 
 /** Сгенерировать случайный секрет вебхука ('whsec_' + hex). */
 function generateSecret(): string {
@@ -80,6 +90,9 @@ function toInfo(row: WebhookRow): WebhookInfo {
     url: row.url,
     events: toEventPatterns(row.events),
     active: row.active,
+    failureCount: Number(row.failureCount ?? 0),
+    disabledAt: row.disabledAt ? new Date(row.disabledAt).toISOString() : null,
+    lastError: row.lastError ?? null,
     createdAt: new Date(row.createdAt).toISOString(),
   };
 }
@@ -121,7 +134,7 @@ export async function listWebhooks(_viewer: Viewer): Promise<WebhookInfo[]> {
   const acc = await accountId();
   const rows = (
     await pool.query(
-      `SELECT id, name, url, secret, events, active, created_at AS "createdAt"
+      `SELECT ${WEBHOOK_INFO_COLUMNS}
          FROM webhooks
         WHERE account_id = $1
         ORDER BY id DESC`,
@@ -146,7 +159,7 @@ export async function createWebhook(viewer: Viewer, input: WebhookCreateInput): 
     await pool.query(
       `INSERT INTO webhooks (account_id, name, url, secret, events, created_by)
        VALUES ($1, $2, $3, $4, $5::jsonb, $6)
-       RETURNING id, name, url, secret, events, active, created_at AS "createdAt"`,
+       RETURNING ${WEBHOOK_INFO_COLUMNS}`,
       [acc, name, url, secret, JSON.stringify(events), viewer.userId]
     )
   ).rows[0] as WebhookRow;
@@ -156,8 +169,9 @@ export async function createWebhook(viewer: Viewer, input: WebhookCreateInput): 
 
 /**
  * Обновить вебхук (частично). Скоупится account_id — чужой не тронуть. Меняем
- * только переданные поля. Возвращает обновлённое представление (без секрета).
- * Бросает 404, если вебхук не найден в аккаунте.
+ * только переданные поля. Повторное включение (active: true) или смена url
+ * сбрасывают авто-отключение и счётчик сбоев (#490). Возвращает обновлённое
+ * представление (без секрета). Бросает 404, если вебхук не найден в аккаунте.
  */
 export async function updateWebhook(_viewer: Viewer, id: number, patch: WebhookUpdateInput): Promise<WebhookInfo> {
   const acc = await accountId();
@@ -182,12 +196,15 @@ export async function updateWebhook(_viewer: Viewer, id: number, patch: WebhookU
     sets.push(`active = $${i++}`);
     params.push(patch.active);
   }
+  if (patch.active === true || patch.url !== undefined) {
+    sets.push('disabled_at = NULL', 'failure_count = 0', 'last_error = NULL');
+  }
 
   if (!sets.length) {
     // Нечего менять — просто вернуть текущее состояние (или 404).
     const current = (
       await pool.query(
-        `SELECT id, name, url, secret, events, active, created_at AS "createdAt"
+        `SELECT ${WEBHOOK_INFO_COLUMNS}
            FROM webhooks WHERE id = $1 AND account_id = $2`,
         [id, acc]
       )
@@ -201,7 +218,7 @@ export async function updateWebhook(_viewer: Viewer, id: number, patch: WebhookU
     await pool.query(
       `UPDATE webhooks SET ${sets.join(', ')}
         WHERE id = $${i++} AND account_id = $${i}
-        RETURNING id, name, url, secret, events, active, created_at AS "createdAt"`,
+        RETURNING ${WEBHOOK_INFO_COLUMNS}`,
       params
     )
   ).rows[0] as WebhookRow | undefined;

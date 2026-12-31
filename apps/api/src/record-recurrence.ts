@@ -11,10 +11,11 @@
  *   сроком 15.10, закрытая 19.10, давала копию на 16.10, просроченную сразу.
  */
 import type pg from 'pg';
-import { shiftDate, zonedParts, zonedTimeToInstant, zonedWeekday, type ShiftFreq } from '@avateam/shared';
+import { shiftDate, zonedParts, zonedWeekday, type ShiftFreq } from '@avateam/shared';
 import { emit } from './events.js';
 import { cloneableData } from './record-clone.js';
 import { endOfZonedDay } from './record-dates.js';
+import { copyRecordPageInTx } from './record-page/model.js';
 
 export interface Recurrence {
   freq: ShiftFreq | 'yearly';
@@ -74,15 +75,15 @@ export function parseRecurrence(data: Readonly<Record<string, unknown>> | null |
 
 /** Сдвиг календарного дня/месяца сохраняет местное время и при переходе на летнее. */
 function calendarShift(base: Date, freq: Recurrence['freq'], amount: number, timeZone: string, monthDay?: number): Date {
-  const p = zonedParts(base, timeZone);
-  const local = new Date(Date.UTC(p.year, p.month - 1, p.day));
-  const shifted = shiftDate(local, freq === 'yearly' ? 'monthly' : freq, freq === 'yearly' ? amount * 12 : amount);
-  if (monthDay != null && (freq === 'monthly' || freq === 'yearly')) {
-    const last = new Date(Date.UTC(shifted.getUTCFullYear(), shifted.getUTCMonth() + 1, 0)).getUTCDate();
-    shifted.setUTCDate(Math.min(monthDay, last));
-  }
-  return zonedTimeToInstant(timeZone, shifted.getUTCFullYear(), shifted.getUTCMonth() + 1,
-    shifted.getUTCDate(), p.hour, p.minute, p.second);
+  return shiftDate(
+    base,
+    freq === 'yearly' ? 'monthly' : freq,
+    freq === 'yearly' ? amount * 12 : amount,
+    {
+      timeZone,
+      ...(monthDay != null && (freq === 'monthly' || freq === 'yearly') ? { anchorDay: monthDay } : {}),
+    },
+  );
 }
 
 export function recurrenceAllowsNext(rule: Recurrence, nextDue: Date, timeZone: string): boolean {
@@ -93,10 +94,15 @@ export function recurrenceAllowsNext(rule: Recurrence, nextDue: Date, timeZone: 
   return day <= rule.until;
 }
 
-/** Следующая копия помнит исходное число: февраль не сдвигает всю серию на 28-е. */
+/**
+ * Следующая копия помнит исходное число при расписании от срока: февраль не
+ * сдвигает серию с 29–31 на 28-е (#653). При fromCompletion период каждый раз
+ * отсчитывается от фактического завершения, поэтому автоматически вычисленный
+ * monthDay не закрепляется — сохраняется только явно заданный пользователем (#531).
+ */
 export function nextRecurrenceRule(rule: Recurrence, baseDue: Date | null, now: Date, timeZone: string): Recurrence {
-  const anchorDay = (rule.freq === 'monthly' || rule.freq === 'yearly') && rule.monthDay == null
-    ? zonedParts(rule.fromCompletion ? now : baseDue ?? now, timeZone).day : rule.monthDay;
+  const anchorDay = !rule.fromCompletion && (rule.freq === 'monthly' || rule.freq === 'yearly') && rule.monthDay == null
+    ? zonedParts(baseDue ?? now, timeZone).day : rule.monthDay;
   return { ...rule, ...(anchorDay != null ? { monthDay: anchorDay } : {}),
     ...(rule.count != null ? { occurrence: (rule.occurrence ?? 1) + 1 } : {}) };
 }
@@ -131,11 +137,14 @@ export function nextRecurrenceDue(
     }
     throw Object.assign(new Error('Не удалось рассчитать повтор задачи: проверьте дни недели и интервал'), { status: 400 });
   }
+  const anchorDay = r.monthDay ?? ((r.freq === 'monthly' || r.freq === 'yearly')
+    ? zonedParts(base, timeZone).day
+    : undefined);
   for (let step = 1; step <= MAX_CATCH_UP_STEPS; step += 1) {
-    const candidate = calendarShift(base, r.freq, r.interval * step, timeZone, r.monthDay);
+    const candidate = calendarShift(base, r.freq, r.interval * step, timeZone, anchorDay);
     if (candidate.getTime() > endOfToday) return candidate;
   }
-  return calendarShift(now, r.freq, r.interval, timeZone, r.monthDay);
+  return calendarShift(now, r.freq, r.interval, timeZone, anchorDay);
 }
 
 /**
@@ -158,6 +167,7 @@ interface SourceRow {
   data: Record<string, unknown> | null;
   dueAt: Date | null;
   startAt: Date | null;
+  hasRecordPage: boolean;
 }
 
 /**
@@ -184,7 +194,8 @@ export async function spawnRecurringCopy(
   const src = (await c.query(
     `SELECT r.object_type_id AS "objectTypeId", ot.status_set_id AS "statusSetId", r.title,
             r.team_id AS "teamId", r.project_id AS "projectId", r.counterparty_id AS "counterpartyId",
-            r.parent_id AS "parentId", r.data, r.due_at AS "dueAt", r.start_at AS "startAt"
+            r.parent_id AS "parentId", r.data, r.due_at AS "dueAt", r.start_at AS "startAt",
+            EXISTS (SELECT 1 FROM record_pages rp WHERE rp.account_id = r.account_id AND rp.record_id = r.id) AS "hasRecordPage"
        FROM records r JOIN object_types ot ON ot.id = r.object_type_id
       WHERE r.id = $1 AND r.account_id = $2`,
     [sourceId, acc],
@@ -203,7 +214,7 @@ export async function spawnRecurringCopy(
   const nextDue = nextRecurrenceDue(due, r, now, timeZone);
   if (!recurrenceAllowsNext(r, nextDue, timeZone)) return null;
   const nextStart = shiftedStart(src.startAt ? new Date(src.startAt) : null, due, nextDue);
-  const data = cloneableData(src.data);
+  const data = cloneableData(src.data, { hasRecordPage: src.hasRecordPage === true });
   data.recurrence = nextRecurrenceRule(r, due, now, timeZone);
 
   const ins = await c.query(
@@ -215,6 +226,9 @@ export async function spawnRecurringCopy(
      nextStart?.toISOString() ?? null, nextDue.toISOString(), sourceId],
   );
   const newId = Number(ins.rows[0].id);
+
+  // Копируем актуальное описание из record_pages в той же транзакции (#542).
+  await copyRecordPageInTx(c, acc, sourceId, newId, actorId);
 
   // Исполнители — те же (role='assignee'); наблюдатели остаются при исходной.
   // В порядке назначения: у повтора отвечает тот же, кто у исходной (0303).

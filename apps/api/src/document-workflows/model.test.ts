@@ -8,7 +8,12 @@ import type { Viewer } from '../records.js';
  * counterparty_id=$2`, `r.counterparty_id=$2`).
  */
 type Rules = Map<string, { canView: boolean; canEdit: boolean }>;
-const mocks = vi.hoisted(() => ({ query: vi.fn(), getRecord: vi.fn(), rules: new Map() as Rules }));
+const mocks = vi.hoisted(() => ({
+  query: vi.fn(),
+  getRecord: vi.fn(),
+  rules: new Map() as Rules,
+  withRecordActor: vi.fn((_actorId: number | null | undefined, fn: () => Promise<unknown>) => fn()),
+}));
 vi.mock('../db.js', () => ({ pool: { query: mocks.query }, tx: vi.fn() }));
 vi.mock('../metamodel.js', () => ({ accountId: async () => 1 }));
 vi.mock('../records.js', () => ({
@@ -18,8 +23,9 @@ vi.mock('../records.js', () => ({
     return `AND r.author_id IS DISTINCT FROM $${params.length}`;
   },
 }));
+vi.mock('../records/scope.js', () => ({ withRecordActor: mocks.withRecordActor }));
 vi.mock('../permissions.js', () => ({ can: async () => true, fieldRuleCache: () => async () => mocks.rules }));
-import { caseDetail } from './model.js';
+import { caseDetail, paymentLinesOf } from './model.js';
 
 const admin: Viewer = { userId: 81, role: 'admin', isStaff: true };
 const member: Viewer = { userId: 82, role: 'member', isStaff: true };
@@ -36,9 +42,15 @@ function invoice(id: number, patch: Record<string, unknown> = {}) {
     synced_at: '2026-10-10T00:00:00Z', match: 'contract', ...patch };
 }
 
+interface PaymentFixture {
+  id: number; number: string; paid_at: string | null; amount: string | null; currency: string | null;
+  invoice_number: string | null; invoice_id: number | null; invoice_owner_id: number | null;
+}
+
 interface World {
   termsAmount: string | null; caseData: Record<string, unknown>; partyVisible: boolean; templates: number;
   invoices: Array<ReturnType<typeof invoice>>; receipts: Array<Record<string, unknown>>;
+  paymentLines: PaymentFixture[];
   /** Карточки договоров, которых зритель не видит. */
   hiddenCases: number[];
   /** Договоры ERP, связанные с карточкой 7 (parent_id или record_links). */
@@ -89,6 +101,24 @@ function receiptsFor(list: Array<Record<string, unknown>>, params: unknown[]) {
   return list.filter(row => asked.has(`${row.source_key}:${row.contract_id}`)).map(row => ({ account_id: 1, provider: 'onec', ...row }));
 }
 
+function paymentLineRows(sql: string) {
+  const checksSeen = sql.includes('seen AS (SELECT r.id FROM records r') && sql.includes('deleted_at IS NULL');
+  return world.paymentLines.map(line => {
+    const visible = !checksSeen
+      ? true
+      : line.invoice_owner_id != null && !world.hiddenCases.includes(line.invoice_owner_id);
+    return {
+      id: line.id,
+      number: line.number,
+      paid_at: line.paid_at,
+      amount: line.amount,
+      currency: line.currency,
+      invoice_number: visible ? line.invoice_number : null,
+      invoice_id: visible ? line.invoice_id : null,
+    };
+  });
+}
+
 function fakeQuery(sql: string, params: unknown[] = []) {
   const rows = (list: unknown[]) => ({ rows: list, rowCount: list.length });
   if (sql.includes('status_set_id')) return rows([]);
@@ -97,6 +127,7 @@ function fakeQuery(sql: string, params: unknown[] = []) {
   if (sql.includes('FROM document_workflow_cases')) return rows([{ revision: 1, amount: world.termsAmount, currency: 'RUB', contact_id: null, notes: '', payment_terms: '' }]);
   if (sql.includes('UNION ALL')) return rows(invoiceRows(sql, params));
   if (sql.includes('COLLATE "C" AS source_key')) return rows(receiptsFor(world.receipts, params));
+  if (sql.includes('invoice_owner_id')) return rows(paymentLineRows(sql));
   if (sql.includes('record_links')) return rows(relatedRows(params));
   if (sql.includes('COALESCE(SUM(amount),0)')) return rows([]);
   if (sql.includes('s.active=false')) return rows(world.closed.filter(id => (params[0] as number[]).map(Number).includes(id)).map(id => ({ id })));
@@ -106,10 +137,11 @@ function fakeQuery(sql: string, params: unknown[] = []) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.rules = new Map();
-  world = { termsAmount: '200000.00', caseData: {}, partyVisible: true, templates: 1, invoices: [], receipts: [], hiddenCases: [],
+  world = { termsAmount: '200000.00', caseData: {}, partyVisible: true, templates: 1, invoices: [], receipts: [], paymentLines: [], hiddenCases: [],
     relatedContracts: [], kind: 'deal', closed: [] };
   mocks.query.mockImplementation(async (sql: string, params?: unknown[]) => fakeQuery(sql, params));
   mocks.getRecord.mockImplementation(async (id: number) => getRecord(id));
+  mocks.withRecordActor.mockImplementation((_actorId, fn) => fn());
 });
 
 describe('окно сделки: план суммы', () => {
@@ -238,5 +270,48 @@ describe('окно сделки: деньги связанных договор�
     world.relatedContracts = [21];
     world.invoices = [invoice(1), invoice(2, { record_id: 21, external_contract_id: 'c2' })];
     expect((await caseDetail(7, admin)).invoices.map(item => item.id)).toEqual([1]);
+  });
+});
+
+describe('#565 · поступления не раскрывают номер и id счёта недоступного договора', () => {
+  it('скрывает invoiceNumber и invoiceId для недоступного договора и бесхозного счёта, сохраняя саму строку поступления', async () => {
+    world.hiddenCases = [99, 444];
+    world.paymentLines = [
+      { id: 1, number: 'ПП-1', paid_at: '2026-10-10', amount: '5000.00', currency: 'RUB', invoice_number: 'СЧ-7', invoice_id: 701, invoice_owner_id: 7 },
+      { id: 2, number: 'ПП-2', paid_at: '2026-10-09', amount: '3000.00', currency: 'RUB', invoice_number: 'СЕКРЕТ-99', invoice_id: 999, invoice_owner_id: 99 },
+      { id: 3, number: 'ПП-3', paid_at: '2026-10-08', amount: '1500.00', currency: 'RUB', invoice_number: 'СЧ-КЛ', invoice_id: 301, invoice_owner_id: 3 },
+      { id: 4, number: 'ПП-4', paid_at: '2026-10-07', amount: '1000.00', currency: 'RUB', invoice_number: 'ЧУЖОЙ-КЛ', invoice_id: 404, invoice_owner_id: 444 },
+      { id: 5, number: 'ПП-5', paid_at: '2026-10-06', amount: '700.00', currency: 'RUB', invoice_number: 'СИРОТА', invoice_id: 505, invoice_owner_id: null },
+    ];
+    const detail = await caseDetail(7, member);
+    expect(detail.payments).toEqual([
+      { id: 1, number: 'ПП-1', paidAt: '2026-10-10', amount: 5000, currency: 'RUB', invoiceNumber: 'СЧ-7', invoiceId: 701 },
+      { id: 2, number: 'ПП-2', paidAt: '2026-10-09', amount: 3000, currency: 'RUB', invoiceNumber: null, invoiceId: null },
+      { id: 3, number: 'ПП-3', paidAt: '2026-10-08', amount: 1500, currency: 'RUB', invoiceNumber: 'СЧ-КЛ', invoiceId: 301 },
+      { id: 4, number: 'ПП-4', paidAt: '2026-10-07', amount: 1000, currency: 'RUB', invoiceNumber: null, invoiceId: null },
+      { id: 5, number: 'ПП-5', paidAt: '2026-10-06', amount: 700, currency: 'RUB', invoiceNumber: null, invoiceId: null },
+    ]);
+    const paySql = (mocks.query.mock.calls as Array<[string, unknown[]]>).find(([sql]) => sql.includes('invoice_owner_id'));
+    expect(paySql?.[0]).toContain('p.account_id');
+    expect(paySql?.[0]).toContain('seen AS (SELECT r.id FROM records r');
+    expect(paySql?.[0]).toContain('r.account_id=l.account_id');
+    expect(paySql?.[0]).toContain('r.deleted_at IS NULL');
+    expect(paySql?.[0]).toContain('r.author_id IS DISTINCT FROM $2');
+    expect(paySql?.[1]).toEqual([[7], member.userId]);
+    expect(mocks.withRecordActor).toHaveBeenCalledWith(member.userId, expect.any(Function));
+  });
+
+  it('прямой вызов paymentLinesOf выполняется в контексте withRecordActor и фильтрует seen по account_id', async () => {
+    world.paymentLines = [
+      { id: 10, number: 'ПП-10', paid_at: '2026-10-10', amount: '1200.00', currency: 'RUB', invoice_number: 'СЧ-10', invoice_id: 1001, invoice_owner_id: 7 },
+    ];
+    const lines = await paymentLinesOf([7], member);
+    expect(lines).toEqual([
+      { id: 10, number: 'ПП-10', paidAt: '2026-10-10', amount: 1200, currency: 'RUB', invoiceNumber: 'СЧ-10', invoiceId: 1001 },
+    ]);
+    expect(mocks.withRecordActor).toHaveBeenCalledWith(member.userId, expect.any(Function));
+    const paySql = (mocks.query.mock.calls as Array<[string, unknown[]]>).find(([sql]) => sql.includes('invoice_owner_id'));
+    expect(paySql?.[0]).toContain('p.account_id');
+    expect(paySql?.[0]).toContain('r.account_id=l.account_id');
   });
 });

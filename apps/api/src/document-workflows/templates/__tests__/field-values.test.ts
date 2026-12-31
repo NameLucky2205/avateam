@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { TEMPLATE_FIELDS } from '@avateam/shared';
-import { missingFields, templateFieldValues, type TemplateSource } from '../field-values.js';
+import { detectHiddenFields, missingFields, redactHiddenValues, templateFieldValues, type TemplateSource } from '../field-values.js';
 
 const NBSP = ' ';
 
@@ -121,5 +121,74 @@ describe('реквизиты одной строкой', () => {
 
   it('пустая карточка — «не заполнено», а не пустая строка', () => {
     expect(templateFieldValues(source({ party: { title: 'X', data: {} } })).get('party.requisites')).toBeNull();
+  });
+});
+
+describe('#719 · скрытые правами поля контрагента и нашей стороны', () => {
+  it('помечает party.requisites скрытым и очищает его, если скрыт расчётный счёт, а ИНН виден', () => {
+    const full = source({
+      party: { title: 'ООО «Ромашка»', data: { inn: '7701234567', bank_account: '40702810000000000001' } },
+    });
+    const visible = source({
+      party: { title: 'ООО «Ромашка»', data: { inn: '7701234567' } },
+    });
+    const rawValues = templateFieldValues(visible);
+    const everything = templateFieldValues(full);
+    const hidden = detectHiddenFields(visible, full, rawValues, everything);
+    const redacted = redactHiddenValues(rawValues, hidden);
+
+    expect(hidden.has('party.bank_account')).toBe(true);
+    expect(hidden.has('party.requisites')).toBe(true);
+    expect(hidden.has('party.inn')).toBe(false);
+    expect(redacted.get('party.requisites')).toBeNull();
+    expect(redacted.get('party.inn')).toBe('7701234567');
+  });
+
+  it('при скрытом юридическом адресе не подменяет его фактическим address (разным или совпадающим)', () => {
+    for (const actualAddress of ['г. Якутск, ул. Фактическая, 2', 'г. Москва, ул. Юридическая, 1']) {
+      const full = source({
+        party: { title: 'ООО «Ромашка»', data: { inn: '7701234567', legal_address: 'г. Москва, ул. Юридическая, 1', address: actualAddress } },
+      });
+      const visible = source({
+        party: { title: 'ООО «Ромашка»', data: { inn: '7701234567', address: actualAddress } },
+      });
+      const rawValues = templateFieldValues(visible);
+      const everything = templateFieldValues(full);
+      const hidden = detectHiddenFields(visible, full, rawValues, everything);
+      const redacted = redactHiddenValues(rawValues, hidden);
+
+      expect(hidden.has('party.legal_address')).toBe(true);
+      expect(hidden.has('party.requisites')).toBe(true);
+      expect(redacted.get('party.legal_address')).toBeNull();
+      expect(redacted.get('party.requisites')).toBeNull();
+    }
+  });
+
+  it('аналогично защищает our.requisites и our.legal_address при скрытых полях нашей организации', () => {
+    const full = source({
+      our: { title: 'ООО «Наша»', data: { inn: '7700000000', bank_account: '40702810999999999999', legal_address: 'г. Москва, Юр.', address: 'г. Якутск, Факт.' } },
+    });
+    const visible = source({
+      our: { title: 'ООО «Наша»', data: { inn: '7700000000', address: 'г. Якутск, Факт.' } },
+    });
+    const rawValues = templateFieldValues(visible);
+    const everything = templateFieldValues(full);
+    const hidden = detectHiddenFields(visible, full, rawValues, everything);
+    const redacted = redactHiddenValues(rawValues, hidden);
+
+    expect(hidden.has('our.bank_account')).toBe(true);
+    expect(hidden.has('our.legal_address')).toBe(true);
+    expect(hidden.has('our.requisites')).toBe(true);
+    expect(redacted.get('our.legal_address')).toBeNull();
+    expect(redacted.get('our.requisites')).toBeNull();
+  });
+
+  it('когда юридический адрес действительно не заполнен в полной карточке, запасной address работает без ложного скрытия', () => {
+    const full = source({ party: { title: 'ООО «Ромашка»', data: { inn: '7701234567', address: 'г. Москва' } } });
+    const rawValues = templateFieldValues(full);
+    const hidden = detectHiddenFields(full, full, rawValues, rawValues);
+
+    expect(hidden.size).toBe(0);
+    expect(rawValues.get('party.legal_address')).toBe('г. Москва');
   });
 });

@@ -192,7 +192,11 @@ const applyTool: McpTool = {
     const obj = asObject(args);
     const rule = await ownRule(viewer.userId, requireId(obj, 'id'));
     const source = optionalEnum(obj, 'sourceFolder', [...AGENT_FOLDERS, 'all'] as const) ?? 'inbox';
-    const mailboxId = optionalId(obj, 'mailboxId') ?? rule.imapAccountId ?? undefined;
+    const requestedMailboxId = optionalId(obj, 'mailboxId');
+    if (rule.imapAccountId != null && requestedMailboxId !== undefined && requestedMailboxId !== rule.imapAccountId) {
+      throw new InvalidToolArgs(t('Правило привязано к конкретному ящику и не может применяться к другому ящику'));
+    }
+    const mailboxId = rule.imapAccountId ?? requestedMailboxId ?? undefined;
     const scope = await resolveScope({ userId: viewer.userId, role: viewer.role }, mailboxId ?? null);
     if (mailboxId !== undefined && scope.kind === 'all') throw NOT_FOUND('Почтовый ящик');
     const options: RuleApplication = {

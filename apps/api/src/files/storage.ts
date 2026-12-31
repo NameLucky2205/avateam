@@ -9,7 +9,7 @@
 // один раз: один документ часто висит на нескольких договорах.
 
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, open, writeFile, stat, readFile, unlink } from 'node:fs/promises';
+import { lstat, mkdir, open, readFile, rename, stat, unlink } from 'node:fs/promises';
 import { createReadStream, type ReadStream } from 'node:fs';
 import path from 'node:path';
 
@@ -23,27 +23,69 @@ export interface StoredFile {
 
 /** Путь на диске по ключу хранения. Ключ наружу не отдаём — только id вложения. */
 export function absolutePath(storageKey: string): string {
+  if (!storageKey || storageKey.includes('\0')) {
+    throw new Error('Недопустимый путь файла');
+  }
   // Ключ формируем сами, но всё равно проверяем: путь обязан остаться внутри ROOT.
-  const abs = path.resolve(ROOT, storageKey);
-  if (!abs.startsWith(path.resolve(ROOT) + path.sep)) {
+  const root = path.resolve(ROOT);
+  const abs = path.resolve(root, storageKey);
+  const prefix = root.endsWith(path.sep) ? root : root + path.sep;
+  if (!abs.startsWith(prefix)) {
     throw new Error('Недопустимый путь файла');
   }
   return abs;
 }
 
-/** Сохранить содержимое. Если такой файл уже есть — повторно не пишем. */
+async function sha256OfFile(absPath: string): Promise<string> {
+  const hash = createHash('sha256');
+  const stream = createReadStream(absPath);
+  for await (const chunk of stream) {
+    hash.update(chunk);
+  }
+  return hash.digest('hex');
+}
+
+/**
+ * Атомарная запись: пишем во временный файл в том же каталоге, сбрасываем на
+ * диск и переименовываем в итоговый путь. При сбое (ENOSPC, обрыв процесса)
+ * недописанный временный файл удаляется, а итоговый путь остаётся нетронутым (#712).
+ */
+async function writeAtomic(storageKey: string, content: Buffer): Promise<void> {
+  const abs = absolutePath(storageKey);
+  await mkdir(path.dirname(abs), { recursive: true });
+  const tmpKey = path.join(path.dirname(storageKey), `.${path.basename(storageKey)}.${randomUUID()}.tmp`);
+  const tmpAbs = absolutePath(tmpKey);
+  let handle: Awaited<ReturnType<typeof open>> | null = null;
+  try {
+    handle = await open(tmpAbs, 'wx', 0o600);
+    await handle.writeFile(content);
+    await handle.sync();
+    await handle.close();
+    handle = null;
+    await rename(tmpAbs, abs);
+  } catch (error) {
+    if (handle) {
+      try { await handle.close(); } catch { /* ignore close error during cleanup */ }
+    }
+    try { await unlink(tmpAbs); } catch { /* ignore unlink error during cleanup */ }
+    throw error;
+  }
+}
+
+/** Сохранить содержимое. Если такой целый файл уже есть — повторно не пишем. */
 export async function putFile(content: Buffer): Promise<StoredFile> {
   const sha256 = createHash('sha256').update(content).digest('hex');
   const storageKey = path.join(sha256.slice(0, 2), sha256.slice(2, 4), sha256);
   const abs = absolutePath(storageKey);
   try {
-    const st = await stat(abs);
-    return { storageKey, sha256, size: st.size };
+    const st = await lstat(abs);
+    if (st.isFile() && st.size === content.length && (await sha256OfFile(abs)) === sha256) {
+      return { storageKey, sha256, size: content.length };
+    }
   } catch {
-    // файла нет — пишем
+    // файла нет или недоступен — пишем атомарно
   }
-  await mkdir(path.dirname(abs), { recursive: true });
-  await writeFile(abs, content);
+  await writeAtomic(storageKey, content);
   return { storageKey, sha256, size: content.length };
 }
 
@@ -54,19 +96,7 @@ export async function putFile(content: Buffer): Promise<StoredFile> {
 export async function putVersionFile(content: Buffer): Promise<StoredFile> {
   const sha256 = createHash('sha256').update(content).digest('hex');
   const storageKey = path.join('versions', sha256.slice(0, 2), randomUUID());
-  const abs = absolutePath(storageKey);
-  await mkdir(path.dirname(abs), { recursive: true });
-  const handle = await open(abs, 'wx', 0o600);
-  try {
-    try {
-      await handle.writeFile(content);
-    } finally {
-      await handle.close();
-    }
-  } catch (error) {
-    await removeFile(storageKey);
-    throw error;
-  }
+  await writeAtomic(storageKey, content);
   return { storageKey, sha256, size: content.length };
 }
 

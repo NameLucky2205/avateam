@@ -18,6 +18,11 @@ import { tools as mcpTools } from '../mcp/tools.js';
 import type { McpTool } from '../mcp/args.js';
 import type { Viewer } from '../records.js';
 import { normalizeToolArguments } from './tool-arguments.js';
+import {
+  CHAT_ANALYSIS_READ_TOOLS,
+  CHAT_ANALYSIS_TOOL_DEF,
+  CHAT_ANALYSIS_TOOL_NAME,
+} from './chat-code-tool.js';
 
 /**
  * Что даём модели в чате. Служебное хозяйство агентов (свои минуты, токены,
@@ -33,11 +38,7 @@ const CHAT_TOOL_NAMES: readonly string[] = [
 ];
 
 /** Инструменты, которые ассистент исполняет сам, ничего не спрашивая. */
-const READ_TOOL_NAMES: readonly string[] = [
-  'search_records', 'my_tasks', 'get_record', 'list_records', 'list_object_types',
-  'list_boards', 'board_cards', 'list_users',
-  'wiki_search', 'wiki_get',
-];
+const READ_TOOL_NAMES: readonly string[] = CHAT_ANALYSIS_READ_TOOLS;
 
 /** Сколько символов аргумента показываем в описании действия. */
 const ARG_CLIP = 80;
@@ -49,11 +50,14 @@ export function chatTools(): McpTool[] {
 
 /** Описания для провайдера: имя, назначение, схема аргументов. */
 export function chatToolDefs(): ToolDef[] {
-  return chatTools().map((t) => ({
-    name: t.name,
-    description: t.description,
-    parameters: t.inputSchema as unknown as Record<string, unknown>,
-  }));
+  return [
+    ...chatTools().map((t) => ({
+      name: t.name,
+      description: t.description,
+      parameters: t.inputSchema as unknown as Record<string, unknown>,
+    })),
+    CHAT_ANALYSIS_TOOL_DEF,
+  ];
 }
 
 /**
@@ -63,7 +67,7 @@ export function chatToolDefs(): ToolDef[] {
  * список забудут дополнить — он попадёт под подтверждение, а не мимо него.
  */
 export function isWriteTool(name: string): boolean {
-  return !READ_TOOL_NAMES.includes(name);
+  return name !== CHAT_ANALYSIS_TOOL_NAME && !READ_TOOL_NAMES.includes(name);
 }
 
 /** Найти инструмент чата по имени. */

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { PRESENCE_HINT, presenceText, type UserPresence } from './activity-types';
+import { ACTIVITY_LABELS, PRESENCE_HINT, presenceText, type UserPresence } from './activity-types';
 
 const base: UserPresence = { userId: 1, online: false, lastActiveAt: null, lastLoginAt: null, lastApiAt: null };
 
@@ -18,5 +18,13 @@ describe('presenceText: статус «В сети» (окно 5 минут дл
   it('подсказка называет окно 5 минут и API', () => {
     expect(PRESENCE_HINT).toContain('5 минут');
     expect(PRESENCE_HINT).toContain('API');
+  });
+});
+
+describe('ACTIVITY_LABELS (#752)', () => {
+  it('содержит подписи для action.added, record.assignee_changed и сохраняет исторический record.comment_added', () => {
+    expect(ACTIVITY_LABELS['action.added']).toBe('Действие в ленте');
+    expect(ACTIVITY_LABELS['record.assignee_changed']).toBe('Сменён исполнитель');
+    expect(ACTIVITY_LABELS['record.comment_added']).toBe('Добавлен комментарий');
   });
 });

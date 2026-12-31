@@ -32,7 +32,8 @@ type FinanceGroupId = 'cash' | 'planning' | 'settlements' | 'control';
 interface FinanceTabMeta { id: FinanceTab; label: string; hint?: string }
 interface FinanceGroup { id: FinanceGroupId; label: string; tabs: readonly FinanceTab[] }
 
-const TABS: ReadonlyArray<FinanceTabMeta> = [
+const TAB_IDS: ReadonlyArray<FinanceTab> = ['overview', 'money', 'bank', 'calendar', 'bdr', 'moneyPlan', 'liquidity', 'debts', 'payroll', 'control'];
+const TABS = computed<ReadonlyArray<FinanceTabMeta>>(() => [
   { id: 'overview', label: tr('Обзор') },
   { id: 'money', label: tr('Деньги · УНФ') },
   { id: 'bank', label: tr('Банк · Бухгалтерия') },
@@ -43,28 +44,28 @@ const TABS: ReadonlyArray<FinanceTabMeta> = [
   { id: 'debts', label: tr('Долги'), hint: tr('Дебиторка и кредиторка') },
   { id: 'payroll', label: tr('Зарплата и премии') },
   { id: 'control', label: tr('Контроль 1С') },
-];
-const TAB_BY_ID: Readonly<Record<FinanceTab, FinanceTabMeta>> = Object.fromEntries(
-  TABS.map((t) => [t.id, t]),
-) as Record<FinanceTab, FinanceTabMeta>;
+]);
+const TAB_BY_ID = computed<Readonly<Record<FinanceTab, FinanceTabMeta>>>(() => Object.fromEntries(
+  TABS.value.map((t) => [t.id, t]),
+) as Record<FinanceTab, FinanceTabMeta>);
 
-const GROUPS: ReadonlyArray<FinanceGroup> = [
+const GROUPS = computed<ReadonlyArray<FinanceGroup>>(() => [
   { id: 'cash', label: tr('Деньги и сводка'), tabs: ['overview', 'money', 'bank', 'calendar'] },
   { id: 'planning', label: tr('Прибыль и планы'), tabs: ['bdr', 'moneyPlan', 'liquidity'] },
   { id: 'settlements', label: tr('Расчёты'), tabs: ['debts', 'payroll'] },
   { id: 'control', label: tr('Контроль'), tabs: ['control'] },
-];
+]);
 
 const TAB_KEY = 'avateam.finance.tab';
 const WIDE_TABS = new Set<FinanceTab>(['bdr', 'money', 'moneyPlan', 'debts', 'calendar']);
 function tabFromHash(): FinanceTab | null {
   const raw = readHash('ftab');
-  return raw ? (TABS.find((t) => t.id === raw)?.id ?? null) : null;
+  return raw ? (TAB_IDS.find((id) => id === raw) ?? null) : null;
 }
 function savedTab(): FinanceTab {
   try {
     const t = localStorage.getItem(TAB_KEY);
-    return TABS.find((item) => item.id === t)?.id ?? 'overview';
+    return TAB_IDS.find((id) => id === t) ?? 'overview';
   } catch { return 'overview'; }
 }
 const tab = ref<FinanceTab>(tabFromHash() ?? savedTab());
@@ -77,13 +78,13 @@ const lastTabByGroup = reactive<Partial<Record<FinanceGroupId, FinanceTab>>>({
 });
 
 function groupOf(t: FinanceTab): FinanceGroup {
-  return GROUPS.find((g) => g.tabs.includes(t)) ?? GROUPS[0]!;
+  return GROUPS.value.find((g) => g.tabs.includes(t)) ?? GROUPS.value[0]!;
 }
 const activeGroup = computed<FinanceGroup>(() => groupOf(tab.value));
 function visibleTabsOfGroup(group: FinanceGroup): FinanceTabMeta[] {
   return group.tabs
     .filter((id) => id !== 'payroll' || payrollAllowed.value)
-    .map((id) => TAB_BY_ID[id]);
+    .map((id) => TAB_BY_ID.value[id]);
 }
 const activeGroupTabs = computed<FinanceTabMeta[]>(() => visibleTabsOfGroup(activeGroup.value));
 
@@ -112,6 +113,10 @@ function syncTabFromHash(): void {
   if (tab.value !== next) tab.value = next;
 }
 
+const { report: data, loading, refreshing, error, load, rejectIfDenied } = useFinanceLoad<FinanceOverview>(
+  (fresh) => api.finance.overview(fresh), tr('Не удалось загрузить финансы'),
+);
+
 // Сохранённая вкладка могла остаться от другого пользователя. Пока сервер
 // не подтвердит право, даже компонент персональных начислений не загружаем.
 function revokePayroll() {
@@ -128,9 +133,9 @@ async function checkAccess() {
     const granted = await api.finance.access();
     if (granted.canReadPayroll) payrollAllowed.value = true;
     else revokePayroll();
-  } catch {
+  } catch (e) {
     revokePayroll();
-    accessError.value = true;
+    if (!rejectIfDenied(e)) accessError.value = true;
   }
 }
 watch(tab, (t) => {
@@ -138,10 +143,6 @@ watch(tab, (t) => {
   try { localStorage.setItem(TAB_KEY, t); } catch { /* приватный режим — вкладка просто не запомнится */ }
   if (t === 'overview' && !data.value && !loading.value) void load();
 });
-
-const { report: data, loading, refreshing, error, load } = useFinanceLoad<FinanceOverview>(
-  (fresh) => api.finance.overview(fresh), tr('Не удалось загрузить финансы'),
-);
 
 onMounted(() => {
   if (tab.value !== 'overview' && !tabFromHash()) {
@@ -162,6 +163,12 @@ onBeforeUnmount(() => {
 function money(v: number | null): string { return v === null ? '—' : formatNumber(v, { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
 
 const cur = computed(() => data.value?.currency === 'RUB' ? '₽' : (data.value?.currency ?? ''));
+
+function moneyCur(v: number | null): string {
+  if (v === null) return '—';
+  const formatted = money(v);
+  return cur.value ? `${formatted} ${cur.value}` : formatted;
+}
 
 const monthNet = computed(() => {
   const overview = data.value;
@@ -191,7 +198,9 @@ function fmtMonthShort(m: string): string {
 const monthLabel = computed(() => {
   const [y, m] = (data.value?.month ?? '').split('-').map(Number);
   const d = y && m ? new Date(y, m - 1, 15) : new Date();
-  return d.toLocaleDateString('ru', { month: 'long', year: 'numeric' }).replace(/\s+г\.$/u, '\u00A0г.');
+  const locale = intlLocale();
+  const formatted = d.toLocaleDateString(locale, { month: 'long', year: 'numeric' });
+  return locale.startsWith('ru') ? formatted.replace(/\s+г\.$/u, '\u00A0г.') : formatted;
 });
 
 const cashflowMax = computed(() => {
@@ -256,7 +265,7 @@ function catShare(list: { value: number }[], v: number): number {
         :disabled="editing && tab !== t.id"
         :aria-selected="tab === t.id"
         :title="t.hint"
-        class="-mb-px rounded-b-none border-0 border-b-2 px-3 py-1.5 text-sm"
+        class="-mb-px rounded-none border-0 border-b-2 px-3 py-1.5 text-sm"
         :class="tab === t.id ? 'border-primary font-medium text-foreground' : 'border-transparent text-muted-foreground hover:border-border hover:text-foreground'"
         @click="selectTab(t.id)"
       >{{ t.label }}</Button>
@@ -272,12 +281,12 @@ function catShare(list: { value: number }[], v: number): number {
       <FinancePayroll v-if="payrollAllowed" @denied="revokePayroll" @editing="editing = $event" />
       <p v-else role="status" class="py-12 text-center text-muted-foreground">{{ tr('Проверяем доступ…') }}</p>
     </template>
-    <FinancePlan v-else-if="tab === 'bdr'" key="bdr" kind="bdr" />
-    <FinancePlan v-else-if="tab === 'moneyPlan'" key="money" kind="money" />
-    <FinanceMoney v-else-if="tab === 'money'" />
+    <FinancePlan v-else-if="tab === 'bdr'" key="bdr" kind="bdr" @editing="editing = $event" />
+    <FinancePlan v-else-if="tab === 'moneyPlan'" key="money" kind="money" @editing="editing = $event" />
+    <FinanceMoney v-else-if="tab === 'money'" @open-record="emit('open-record', $event)" />
     <FinanceBank v-else-if="tab === 'bank'" />
-    <FinanceDebts v-else-if="tab === 'debts'" />
-    <FinanceCalendar v-else-if="tab === 'calendar'" />
+    <FinanceDebts v-else-if="tab === 'debts'" @open-record="emit('open-record', $event)" />
+    <FinanceCalendar v-else-if="tab === 'calendar'" @open-record="emit('open-record', $event)" />
     <FinanceLiquidity v-else-if="tab === 'liquidity'" />
     <div v-else-if="loading" class="grid place-items-center py-20 text-muted-foreground">
       <Loader2 class="size-6 animate-spin" />
@@ -296,27 +305,28 @@ function catShare(list: { value: number }[], v: number): number {
             <div class="mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               <!-- Настоящий остаток из 1С (регистр «Денежные средства»). ПланФакт
                    остатка не отдавал, и раньше здесь стояло движение за период. -->
-              <Wallet class="size-3.5 shrink-0" /> {{ tr('Остаток на счетах') }} </div>
-            <div class="whitespace-nowrap text-xl font-bold tabular-nums xl:text-2xl">{{ money(data.totalBalance) }} {{ cur }}</div>
+              <Wallet class="size-3.5 shrink-0" /> {{ tr('Остаток на счетах') }}
+            </div>
+            <div class="whitespace-nowrap text-xl font-bold tabular-nums xl:text-2xl">{{ moneyCur(data.totalBalance) }}</div>
           </div>
           <div class="min-w-0 rounded-card border border-border bg-card p-4 shadow-card">
             <div class="mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               <TrendingUp class="size-3.5 shrink-0 text-[var(--tone-success-fg)]" /> <span>{{ tr('Поступления ·') }} <span class="whitespace-nowrap">{{ monthLabel }}</span></span>
             </div>
-            <div class="whitespace-nowrap text-xl font-bold tabular-nums text-[var(--tone-success-fg)] xl:text-2xl">{{ money(data.monthIncome) }} {{ cur }}</div>
+            <div class="whitespace-nowrap text-xl font-bold tabular-nums text-[var(--tone-success-fg)] xl:text-2xl">{{ moneyCur(data.monthIncome) }}</div>
           </div>
           <div class="min-w-0 rounded-card border border-border bg-card p-4 shadow-card">
             <div class="mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               <TrendingDown class="size-3.5 shrink-0 text-[var(--tone-danger-fg)]" /> <span>{{ tr('Выплаты ·') }} <span class="whitespace-nowrap">{{ monthLabel }}</span></span>
             </div>
-            <div class="whitespace-nowrap text-xl font-bold tabular-nums text-[var(--tone-danger-fg)] xl:text-2xl">{{ money(data.monthOutcome) }} {{ cur }}</div>
+            <div class="whitespace-nowrap text-xl font-bold tabular-nums text-[var(--tone-danger-fg)] xl:text-2xl">{{ moneyCur(data.monthOutcome) }}</div>
           </div>
           <div class="min-w-0 rounded-card border border-border bg-card p-4 shadow-card">
             <div class="mb-1 flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
               <ArrowLeftRight class="size-3.5 shrink-0" /> <span>{{ tr('Чистый поток ·') }} <span class="whitespace-nowrap">{{ monthLabel }}</span></span>
             </div>
             <div class="whitespace-nowrap text-xl font-bold tabular-nums xl:text-2xl" :class="monthNet === null ? '' : monthNet >= 0 ? 'text-[var(--tone-success-fg)]' : 'text-[var(--tone-danger-fg)]'">
-              {{ monthNet !== null && monthNet >= 0 ? '+' : '' }}{{ money(monthNet) }} {{ cur }}
+              {{ monthNet !== null && monthNet >= 0 ? '+' : '' }}{{ moneyCur(monthNet) }}
             </div>
           </div>
           <div class="min-w-0 rounded-card border border-border bg-card p-4 shadow-card">
@@ -326,8 +336,8 @@ function catShare(list: { value: number }[], v: number): number {
             <div
               class="whitespace-nowrap text-xl font-bold tabular-nums xl:text-2xl"
               :class="data.profit === null ? 'text-muted-foreground' : data.profit.profit >= 0 ? 'text-[var(--tone-success-fg)]' : 'text-[var(--tone-danger-fg)]'"
-              :title="data.profit ? tr('Доходы {v0} {v1}, расходы {v2} {v3} — по начислению, из БДР', { v0: money(data.profit.income), v1: cur, v2: money(data.profit.expense), v3: cur }) : tr('БДР не собран')"
-            >{{ money(data.profit?.profit ?? null) }} {{ cur }}</div>
+              :title="data.profit ? tr('Доходы {v0}, расходы {v1} — по начислению, из БДР', { v0: moneyCur(data.profit.income), v1: moneyCur(data.profit.expense) }) : tr('БДР не собран')"
+            >{{ moneyCur(data.profit?.profit ?? null) }}</div>
           </div>
         </div>
 
@@ -377,7 +387,7 @@ function catShare(list: { value: number }[], v: number): number {
                   class="shrink-0 font-medium tabular-nums"
                   :class="(a.balance ?? 0) < 0 ? 'text-[var(--tone-danger-fg)]' : ''"
                   :title="(a.balance ?? 0) < 0 ? tr('Отрицательный остаток в 1С: похоже, загружены не все выписки по счёту') : ''"
-                >{{ money(a.balance) }} {{ cur }}</span>
+                >{{ moneyCur(a.balance) }}</span>
               </li>
             </ul>
           </section>
@@ -390,14 +400,16 @@ function catShare(list: { value: number }[], v: number): number {
             <div class="flex flex-wrap gap-3">
               <div class="rounded-lg bg-muted/50 p-3">
                 <div class="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  <Users class="size-3.5" /> {{ tr('Зарплата за 12 месяцев') }} </div>
-                <div class="whitespace-nowrap text-xl font-bold tabular-nums">{{ money(data.payroll.salaryTotal) }} {{ cur }}</div>
+                  <Users class="size-3.5" /> {{ tr('Зарплата за 12 месяцев') }}
+                </div>
+                <div class="whitespace-nowrap text-xl font-bold tabular-nums">{{ moneyCur(data.payroll.salaryTotal) }}</div>
                 <div class="text-xs text-muted-foreground">{{ tr('статья ДДС «Зарплата»; самозанятые — в оплате поставщикам') }}</div>
               </div>
               <div class="rounded-lg bg-muted/50 p-3">
                 <div class="flex items-center gap-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                  <Landmark class="size-3.5" /> {{ tr('Налоги за 12 месяцев') }} </div>
-                <div class="whitespace-nowrap text-xl font-bold tabular-nums">{{ money(data.payroll.taxTotal) }} {{ cur }}</div>
+                  <Landmark class="size-3.5" /> {{ tr('Налоги за 12 месяцев') }}
+                </div>
+                <div class="whitespace-nowrap text-xl font-bold tabular-nums">{{ moneyCur(data.payroll.taxTotal) }}</div>
                 <div class="text-xs text-muted-foreground">{{ tr('налоги и взносы государству') }}</div>
               </div>
             </div>

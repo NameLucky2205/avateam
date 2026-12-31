@@ -46,10 +46,29 @@ export async function readContractTemplate(kind: ContractKindKey): Promise<Buffe
 
 type Ready = DocxTemplate & { current: NonNullable<DocxTemplate['current']> };
 
-async function templateIdOf(kind: ContractKindKey): Promise<number | null> {
-  const row = (await pool.query('SELECT id FROM document_templates WHERE account_id = $1 AND system_key = $2',
-    [await accountId(), kind])).rows[0];
-  return row ? Number(row.id) : null;
+function templateDisabledError(name: string): never {
+  throw Object.assign(
+    new Error(t('Шаблон «{v0}» выключен в настройках шаблонов документов — включите его, чтобы формировать договор', { v0: name })),
+    { status: 409, code: 'template_disabled' },
+  );
+}
+
+async function existingTemplateState(kind: ContractKindKey): Promise<{ id: number; name: string; isActive: boolean } | null> {
+  const row = (await pool.query<{ id: number | string; name: string; is_active: boolean }>(
+    'SELECT id, name, is_active FROM document_templates WHERE account_id = $1 AND system_key = $2',
+    [await accountId(), kind],
+  )).rows[0];
+  return row ? { id: Number(row.id), name: String(row.name), isActive: Boolean(row.is_active) } : null;
+}
+
+/**
+ * Проверить готовность шаблона ДО первой записи (#553): файл на месте и, если
+ * шаблон уже заведён в аккаунте, он активен (не выключен в настройках).
+ */
+export async function assertContractTemplateReady(kind: ContractKindKey): Promise<void> {
+  await readContractTemplate(kind);
+  const existing = await existingTemplateState(kind);
+  if (existing && !existing.isActive) templateDisabledError(existing.name);
 }
 
 /** sha256 файла репозитория, из которого сделана последняя «встроенная» версия шаблона. */
@@ -69,7 +88,9 @@ export async function ensureContractTemplate(kind: ContractKindKey, userId: numb
   const buf = await readContractTemplate(kind);
   const sha256 = createHash('sha256').update(buf).digest('hex');
   const source = { kind: 'builtin' as const, sha256 };
-  let id = await templateIdOf(kind);
+  const existing = await existingTemplateState(kind);
+  if (existing && !existing.isActive) templateDisabledError(existing.name);
+  let id: number | null = existing?.id ?? null;
   if (id == null) {
     try {
       id = (await createDocxTemplate({
@@ -78,7 +99,9 @@ export async function ensureContractTemplate(kind: ContractKindKey, userId: numb
       }, buf, def.templateFile, userId, source)).id;
     } catch (error) {
       if ((error as { code?: string }).code !== '23505') throw error;
-      id = await templateIdOf(kind);
+      const raced = await existingTemplateState(kind);
+      if (raced && !raced.isActive) templateDisabledError(raced.name);
+      id = raced?.id ?? null;
       if (id == null) throw error;
     }
   } else if ((await lastBuiltinSha(id)) !== sha256) {
@@ -87,8 +110,6 @@ export async function ensureContractTemplate(kind: ContractKindKey, userId: numb
   // getDocxTemplate нормализует и сохраняет фактическое правило нумерации встроенного шаблона.
   const template = await getDocxTemplate(id);
   if (!template?.current) throw Object.assign(new Error(t('Шаблон договора «{v0}» не удалось подготовить', { v0: def.label })), { status: 409 });
-  if (!template.isActive) {
-    throw Object.assign(new Error(t('Шаблон «{v0}» выключен в настройках шаблонов документов — включите его, чтобы формировать договор', { v0: template.name })), { status: 409 });
-  }
+  if (!template.isActive) templateDisabledError(template.name);
   return template as Ready;
 }

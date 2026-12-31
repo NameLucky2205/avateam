@@ -14,12 +14,16 @@ import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/components/ui/sonner';
 import { confirmAction, TEAM_FEED_HELP } from '@/lib/action-help';
 import { partialLoad } from '@/lib/partial-load';
 import MailToggle from '../../mail/settings/MailToggle.vue';
 import { req } from '../../http';
-import { formatReaction, slaSettingsError, type SlaSettings, type TicketSlaStatus } from '@avateam/shared';
+import {
+  SLA_LEVEL_KEYS, canonicalSlaLevel, formatReaction, slaSettingsError,
+  type SlaLevelLimits, type SlaSettings, type TicketSlaStatus,
+} from '@avateam/shared';
 import { api, type TeamRow } from '../../api';
 import HelpdeskRoutingPanel from './HelpdeskRoutingPanel.vue';
 import HelpdeskSlaPreview from './HelpdeskSlaPreview.vue';
@@ -69,10 +73,10 @@ function message(e: unknown): string {
   return e instanceof Error ? e.message : tr('Непредвиденная ошибка');
 }
 
+const TEAM_DEFAULT = '__default__';
 const teams = ref<TeamRow[]>([]);
 
 // ─── SLA: рабочее время и лимиты по уровню клиента ──────────────────────────
-const SLA_LEVELS = [tr('Приоритетный'), tr('Стандартный'), tr('Базовый')] as const;
 const WEEK = [[1, tr('Пн')], [2, tr('Вт')], [3, tr('Ср')], [4, tr('Чт')], [5, tr('Пт')], [6, tr('Сб')], [7, tr('Вс')]] as const;
 interface SlaDraft {
   workHours: boolean; timeZone: string; days: number[]; from: string; to: string; overnight: boolean;
@@ -81,11 +85,22 @@ interface SlaDraft {
 const slaDraft = ref<SlaDraft | null>(null);
 const slaSaving = ref(false);
 
+function levelLimitsFrom(levels: SlaSettings['levels'], canonical: string): SlaLevelLimits | undefined {
+  if (Object.hasOwn(levels, canonical)) return levels[canonical];
+  for (const [key, value] of Object.entries(levels)) {
+    if (canonicalSlaLevel(key) === canonical) return value;
+  }
+  return undefined;
+}
+
 function toDraft(s: SlaSettings): SlaDraft {
-  const levels = Object.fromEntries(SLA_LEVELS.map((l) => [l, {
-    new: s.levels[l]?.new != null ? String(s.levels[l]!.new) : '',
-    in_progress: s.levels[l]?.in_progress != null ? String(s.levels[l]!.in_progress) : '',
-  }]));
+  const levels = Object.fromEntries(SLA_LEVEL_KEYS.map((l) => {
+    const limits = levelLimitsFrom(s.levels, l);
+    return [l, {
+      new: limits?.new != null ? String(limits.new) : '',
+      in_progress: limits?.in_progress != null ? String(limits.in_progress) : '',
+    }];
+  }));
   return {
     workHours: s.schedule != null, timeZone: s.schedule?.timeZone ?? 'Europe/Moscow',
     overnight: s.schedule?.overnight === true,
@@ -106,7 +121,7 @@ function slaBody(d: SlaDraft): SlaSettings {
       timeZone: d.timeZone, days: d.days, from: d.from, to: d.to,
       ...(d.overnight ? { overnight: true } : {}),
     } : null,
-    levels: Object.fromEntries(SLA_LEVELS.map((l) => [l, { new: num(d.levels[l]!.new), in_progress: num(d.levels[l]!.in_progress) }])),
+    levels: Object.fromEntries(SLA_LEVEL_KEYS.map((l) => [l, { new: num(d.levels[l]!.new), in_progress: num(d.levels[l]!.in_progress) }])),
   };
 }
 
@@ -159,6 +174,8 @@ async function loadStats(days: number): Promise<void> {
 
 // ─── Шаблоны ответов клиенту ─────────────────────────────────────────────────
 interface TemplateDraft { id: string; title: string; text: string }
+interface TemplateItemError { field: 'title' | 'text'; message: string }
+let templateSeq = 0;
 const templates = ref<TemplateDraft[]>([]);
 const templatesSaving = ref(false);
 /**
@@ -166,20 +183,53 @@ const templatesSaving = ref(false);
  * целиком, и «пустой» список поверх настоящего стёр бы все шаблоны.
  */
 const templatesError = ref('');
+const templatesValidationShown = ref(false);
 const TEMPLATE_HINT = tr('Подстановки: {{клиент}} — имя клиента, {{номер}} — номер обращения, {{оператор}} — кто отвечает.');
 
+/**
+ * Проверка одного шаблона (GitLab #569):
+ *  - полностью пустой шаблон (пусты и название, и текст) допускается и отбрасывается при сохранении;
+ *  - частично заполненный (есть только название или только текст) блокирует сохранение с ошибкой,
+ *    чтобы не удалять введённые данные молча.
+ */
+function templateItemError(item: TemplateDraft): TemplateItemError | null {
+  const hasTitle = item.title.trim().length > 0;
+  const hasText = item.text.trim().length > 0;
+  if (!hasTitle && !hasText) return null;
+  if (!hasTitle) return { field: 'title', message: tr('У шаблона нужно название') };
+  if (!hasText) return { field: 'text', message: tr('Шаблон пустой') };
+  return null;
+}
+
+const templateErrors = computed(() => {
+  const out = new Map<string, TemplateItemError>();
+  if (!templatesValidationShown.value) return out;
+  for (const item of templates.value) {
+    const issue = templateItemError(item);
+    if (issue) out.set(item.id, issue);
+  }
+  return out;
+});
+
 function addTemplate(): void {
-  templates.value = [...templates.value, { id: `t${Date.now()}`, title: '', text: '' }];
+  templates.value = [...templates.value, { id: `t${Date.now()}_${++templateSeq}`, title: '', text: '' }];
 }
 function removeTemplate(id: string): void {
   templates.value = templates.value.filter((t) => t.id !== id);
 }
 async function saveTemplates(): Promise<void> {
-  if (templatesError.value) return;
+  if (templatesError.value || templatesSaving.value) return;
+  const hasPartial = templates.value.some((item) => templateItemError(item) !== null);
+  if (hasPartial) {
+    templatesValidationShown.value = true;
+    return;
+  }
   templatesSaving.value = true;
   try {
-    const clean = templates.value.filter((t) => t.title.trim() && t.text.trim());
+    // Отбрасываем только полностью пустые черновики (оба поля пусты).
+    const clean = templates.value.filter((item) => item.title.trim() || item.text.trim());
     templates.value = await req<TemplateDraft[]>('/api/helpdesk/reply-templates', { method: 'PUT', body: JSON.stringify(clean) });
+    templatesValidationShown.value = false;
     toast.success(tr('Шаблоны ответов сохранены'));
   } catch (e) {
     toast.error(message(e));
@@ -237,6 +287,7 @@ async function load(): Promise<void> {
   loading.value = true;
   error.value = '';
   templatesError.value = '';
+  templatesValidationShown.value = false;
   try {
     // Без списка команд выбор у ящика показал бы «по умолчанию» вместо
     // настоящей команды — говорим, что список не пришёл.
@@ -354,10 +405,10 @@ onMounted(load);
             <th class="pr-3 font-normal">{{ tr('Уровень') }}</th><th class="pr-3 font-normal">{{ tr('«Новое», мин') }}</th><th class="font-normal">{{ tr('«В работе», мин') }}</th>
           </tr></thead>
           <tbody>
-            <tr v-for="l in SLA_LEVELS" :key="l">
-              <td class="py-1 pr-3">{{ l }}</td>
-              <td class="py-1 pr-3"><input v-model="slaDraft.levels[l]!.new" inputmode="numeric" class="h-8 w-24 rounded-md border border-input bg-background px-2" :aria-label="tr('{v0}: лимит «Новое», минут', { v0: l })" :placeholder="statusLimit('new')" /></td>
-              <td class="py-1"><input v-model="slaDraft.levels[l]!.in_progress" inputmode="numeric" class="h-8 w-24 rounded-md border border-input bg-background px-2" :aria-label="tr('{v0}: лимит «В работе», минут', { v0: l })" :placeholder="statusLimit('in_progress')" /></td>
+            <tr v-for="l in SLA_LEVEL_KEYS" :key="l">
+              <td class="py-1 pr-3">{{ tr(l) }}</td>
+              <td class="py-1 pr-3"><input v-model="slaDraft.levels[l]!.new" inputmode="numeric" class="h-8 w-24 rounded-md border border-input bg-background px-2" :aria-label="tr('{v0}: лимит «Новое», минут', { v0: tr(l) })" :placeholder="statusLimit('new')" /></td>
+              <td class="py-1"><input v-model="slaDraft.levels[l]!.in_progress" inputmode="numeric" class="h-8 w-24 rounded-md border border-input bg-background px-2" :aria-label="tr('{v0}: лимит «В работе», минут', { v0: tr(l) })" :placeholder="statusLimit('in_progress')" /></td>
             </tr>
           </tbody>
         </table>
@@ -387,7 +438,7 @@ onMounted(load);
         </div>
         <p v-if="slaProblem" role="alert" class="text-xs text-destructive">{{ slaProblem }}</p>
         <HelpdeskSlaPreview v-show="!slaProblem" :settings="slaProblem ? null : draftSettings"
-          :statuses="data.slaStatuses ?? []" :levels="SLA_LEVELS" />
+          :statuses="data.slaStatuses ?? []" :levels="SLA_LEVEL_KEYS" />
         <Button type="button" variant="default" size="sm" :disabled="slaSaving || !!slaProblem" @click="saveSla">{{ slaSaving ? tr('Сохраняем…') : tr('Сохранить SLA') }}</Button>
       </section>
 
@@ -398,14 +449,21 @@ onMounted(load);
         <p v-if="templatesError" class="text-xs text-destructive">{{ templatesError }}</p>
         <div v-for="t in templates" :key="t.id" class="space-y-1.5 rounded-lg border p-3">
           <div class="flex items-center gap-2">
-            <input v-model="t.title" class="h-8 flex-1 rounded-md border border-input bg-background px-2 text-sm"
+            <input v-model="t.title"
+              :class="['h-8 flex-1 rounded-md border bg-background px-2 text-sm', templateErrors.get(t.id)?.field === 'title' ? 'border-destructive' : 'border-input']"
+              :aria-invalid="templateErrors.get(t.id)?.field === 'title' ? 'true' : undefined"
               :placeholder="tr('Название, например «Приняли обращение»')" maxlength="80" :aria-label="tr('Название шаблона')" />
             <Button type="button" variant="destructive-soft" size="xs" @click="removeTemplate(t.id)">{{ tr('Удалить') }}</Button>
           </div>
           <textarea v-model="t.text" rows="3" maxlength="4000"
-            class="w-full rounded-md border border-input bg-background px-2 py-1.5 text-sm"
+            :class="['w-full rounded-md border bg-background px-2 py-1.5 text-sm', templateErrors.get(t.id)?.field === 'text' ? 'border-destructive' : 'border-input']"
+            :aria-invalid="templateErrors.get(t.id)?.field === 'text' ? 'true' : undefined"
             :placeholder="tr('Здравствуйте, {{клиент}}! Обращение №{{номер}} принято, ответим в течение часа.')" :aria-label="tr('Текст шаблона')" />
+          <p v-if="templateErrors.get(t.id)" role="alert" class="text-xs text-destructive">{{ templateErrors.get(t.id)!.message }}</p>
         </div>
+        <p v-if="templateErrors.size" role="alert" class="text-xs text-destructive">
+          {{ tr('Заполните название и текст у всех шаблонов или удалите незаполненные') }}
+        </p>
         <div class="flex gap-2">
           <Button type="button" variant="outline" size="sm" :disabled="templates.length >= 50" @click="addTemplate">{{ tr('Добавить шаблон') }}</Button>
           <Button type="button" variant="default" size="sm" :disabled="templatesSaving || !!templatesError" @click="saveTemplates">{{ templatesSaving ? tr('Сохраняем…') : tr('Сохранить шаблоны') }}</Button>
@@ -439,18 +497,23 @@ onMounted(load);
                 :checked="box.teamFeed || box.supportLine"
                 :disabled="box.supportLine || savingBox != null"
                 @change="saveTeamFeed(box, $event.target as HTMLInputElement)"
-              /> {{ tr('Переписка видна команде') }} </label>
-            <select
+              />
+              {{ tr('Переписка видна команде') }}
+            </label>
+            <Select
               v-if="box.supportLine"
-              class="h-8 rounded-md border border-input bg-background px-2 text-xs"
-              :value="box.teamId ?? ''"
+              :model-value="box.teamId != null ? String(box.teamId) : TEAM_DEFAULT"
               :disabled="savingBox != null"
-              :aria-label="tr('Команда обращений ящика {v0}', { v0: box.address })"
-              @change="saveMailbox(box, { teamId: ($event.target as HTMLSelectElement).value ? Number(($event.target as HTMLSelectElement).value) : null })"
+              @update:model-value="saveMailbox(box, { teamId: $event === TEAM_DEFAULT ? null : Number($event) })"
             >
-              <option value="">{{ tr('Команда по умолчанию') }}</option>
-              <option v-for="t in teams" :key="t.id" :value="t.id">{{ tr('Команда «') }}{{ t.name }}»</option>
-            </select>
+              <SelectTrigger class="h-8 w-48 text-xs" :aria-label="tr('Команда обращений ящика {v0}', { v0: box.address })">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem :value="TEAM_DEFAULT">{{ tr('Команда по умолчанию') }}</SelectItem>
+                <SelectItem v-for="t in teams" :key="t.id" :value="String(t.id)">{{ tr('Команда «') }}{{ t.name }}»</SelectItem>
+              </SelectContent>
+            </Select>
           </li>
         </ul>
       </section>

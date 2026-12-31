@@ -7,10 +7,12 @@
 // во вчерашний день.
 import { computed, onMounted, ref } from 'vue';
 import { req } from '../http';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/components/ui/sonner';
-import { Loader2, Globe2, AlertTriangle } from '@/components/icons';
+import { Loader2, Globe2 } from '@/components/icons';
 import { t, intlLocale } from '@/i18n';
 
 interface AccountInfo { id: number; name: string; timezone: string }
@@ -103,13 +105,9 @@ onMounted(load);
       <Loader2 class="size-5 animate-spin" />
     </div>
 
-    <div
-      v-else-if="error"
-      class="flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm text-destructive"
-    >
-      <AlertTriangle class="mt-0.5 size-4 shrink-0" />
-      <span>{{ error }}</span>
-    </div>
+    <Banner v-else-if="error" tone="danger">
+      {{ error }}
+    </Banner>
 
     <template v-else>
       <div class="space-y-1.5">
@@ -118,13 +116,14 @@ onMounted(load);
           <span class="grid size-9 shrink-0 place-items-center rounded-md bg-muted text-muted-foreground">
             <Globe2 class="size-4" />
           </span>
-          <select
-            id="tz"
-            v-model="chosen"
-            class="h-9 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-sm"
-          >
-            <option v-for="z in zoneOptions" :key="z" :value="z">{{ z }}</option>
-          </select>
+          <Select :model-value="chosen || undefined" :disabled="saving" @update:model-value="chosen = String($event ?? '')">
+            <SelectTrigger id="tz" class="h-9 min-w-0 flex-1" :aria-label="t('Часовой пояс организации')">
+              <SelectValue :placeholder="t('Выберите часовой пояс')" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="z in zoneOptions" :key="z" :value="z">{{ z }}</SelectItem>
+            </SelectContent>
+          </Select>
         </div>
         <p v-if="nowThere" class="text-xs text-muted-foreground"> {{ t('Сейчас там:') }} {{ nowThere }}
         </p>

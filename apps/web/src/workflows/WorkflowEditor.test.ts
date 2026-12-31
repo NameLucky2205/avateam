@@ -129,4 +129,67 @@ describe('WorkflowEditor step validation', () => {
     expect(host?.querySelector('input[type="checkbox"]')).toBeNull();
     expect(host?.querySelector('button[role="checkbox"]')).not.toBeNull();
   });
+
+  it('#560 и #559: сохраняет типизированные значения checkbox, multilist и reference в set_field и показывает подсказку JSON для http_request', async () => {
+    reqMock.mockImplementation(async (url: string) => {
+      if (url === '/api/object-types') return [{ key: 'deal', name: 'Сделка' }];
+      if (url === '/api/object-types/deal') {
+        return {
+          key: 'deal',
+          name: 'Сделка',
+          statuses: [{ key: 'new', name: 'Новая' }],
+          fields: [
+            { key: 'approved', name: 'Согласовано', type: 'checkbox', options: null },
+            { key: 'tags', name: 'Теги', type: 'multilist', options: { values: ['vip', 'urgent'] } },
+            { key: 'client', name: 'Контакт', type: 'contact', options: null },
+            { key: 'total_calc', name: 'Итого', type: 'calc', options: null },
+          ],
+        };
+      }
+      return { id: 50 };
+    });
+
+    mount({
+      id: 50,
+      name: 'Типизированные поля',
+      trigger: { type: 'record_event', objectTypeKey: 'deal', event: 'created' },
+      active: true,
+      createdAt: '2026-12-30T10:00:00Z',
+      steps: [
+        { id: 's-bool', type: 'set_field', config: { fieldKey: 'approved', value: true } },
+        { id: 's-multi', type: 'set_field', config: { fieldKey: 'tags', value: ['vip'] } },
+        { id: 's-ref', type: 'set_field', config: { fieldKey: 'client', value: '' } },
+        { id: 's-http', type: 'http_request', config: { url: 'https://example.com/hook', method: 'POST', bodyTemplate: '{"title": "{{title}}"}' } },
+      ],
+    });
+    await flush();
+
+    // #559: подсказка про автоматическое JSON-экранирование видна на шаге http_request
+    expect(host?.textContent).toContain('В JSON-теле спецсимволы экранируются автоматически.');
+
+    // #560: multilist рисует чекбоксы для опций 'vip' и 'urgent'; включаем 'urgent'
+    const labels = Array.from(host?.querySelectorAll('label') ?? []);
+    const urgentLabel = labels.find((l) => l.textContent?.trim() === 'urgent');
+    const urgentCheckbox = urgentLabel?.querySelector<HTMLButtonElement>('button[role="checkbox"]');
+    expect(urgentCheckbox).not.toBeNull();
+    urgentCheckbox!.click();
+    await flush();
+
+    // #560: ссылочное поле принимает ID записи числом
+    const refInput = host!.querySelector<HTMLInputElement>('input[inputmode="numeric"]')!;
+    expect(refInput).not.toBeNull();
+    refInput.value = '42';
+    refInput.dispatchEvent(new Event('input', { bubbles: true }));
+    await flush();
+
+    button('Сохранить').click();
+    await flush();
+
+    const patchCall = reqMock.mock.calls.find(([url, init]) => url === '/api/workflows/50' && init?.method === 'PATCH');
+    expect(patchCall).toBeDefined();
+    const sent = JSON.parse(String(patchCall![1].body));
+    expect(sent.steps[0].config).toEqual({ fieldKey: 'approved', value: true });
+    expect(sent.steps[1].config).toEqual({ fieldKey: 'tags', value: ['vip', 'urgent'] });
+    expect(sent.steps[2].config).toEqual({ fieldKey: 'client', value: 42 });
+  });
 });

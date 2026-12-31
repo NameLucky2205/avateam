@@ -78,22 +78,23 @@ function mailHint(status: ChannelStatusSummary): string {
 
 /** Подсказка одной строкой: «Telegram: 1 бот, последнее сообщение 23.11.2026, 14:40». */
 export function channelStateHint(status: ChannelStatusSummary): string {
-  if (status.channel === 'email' && status.mailSync && status.state !== 'disconnected') return `${status.label} — ${mailHint(status)}`;
-  if (status.state === 'error' && status.lastError) return t('{v0}: ошибка — {v1}', { v0: status.label, v1: status.lastError });
-  if (status.state !== 'connected') return t('{v0}: не подключён', { v0: status.label });
-  return `${status.label}: ${pointsLabel(status.channel, status.points)}, ${lastInboundLabel(status.channel, status.lastInboundAt)}`;
+  const label = t(status.label);
+  if (status.channel === 'email' && status.mailSync && status.state !== 'disconnected') return `${label} — ${mailHint(status)}`;
+  if (status.state === 'error' && status.lastError) return t('{v0}: ошибка — {v1}', { v0: label, v1: status.lastError });
+  if (status.state !== 'connected') return t('{v0}: не подключён', { v0: label });
+  return `${label}: ${pointsLabel(status.channel, status.points)}, ${lastInboundLabel(status.channel, status.lastInboundAt)}`;
 }
 
 /** Строка для администратора под фильтром: кто не подключён и где ошибка; пусто — всё в порядке. */
 export function channelAttention(statuses: readonly ChannelStatusSummary[]): string {
-  const off = statuses.filter((s) => s.state === 'disconnected').map((s) => s.label);
+  const off = statuses.filter((s) => s.state === 'disconnected').map((s) => t(s.label));
   const mail = statuses.find((s) => s.channel === 'email' && s.mailSync && s.state !== 'disconnected');
   const issues = mail && mailIssues(mail);
-  const broken = statuses.filter((s) => s.state === 'error' && s !== mail).map((s) => `${s.label} — ${s.lastError || t('ошибка платформы')}`);
+  const broken = statuses.filter((s) => s.state === 'error' && s !== mail).map((s) => `${t(s.label)} — ${s.lastError || t('ошибка платформы')}`);
   const parts = [
     off.length ? t('Не подключены: {v0}.', { v0: off.join(', ') }) : '',
     broken.length ? t('Ошибка: {v0}.', { v0: broken.join('; ') }) : '',
-    mail && issues ? `${mail.label} — ${issues}.` : '',
+    mail && issues ? `${t(mail.label)} — ${issues}.` : '',
   ].filter(Boolean);
   return parts.join(' ');
 }

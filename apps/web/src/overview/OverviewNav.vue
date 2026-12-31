@@ -7,6 +7,7 @@
 //
 // Поддерживает компактный режим (только иконки, сохраняется в localStorage),
 // чтобы «Обзор» мог раскрываться практически во всю ширину экрана без бокового хрома.
+import { computed } from 'vue';
 import { useOverview } from './use-overview';
 import { Button } from '@/components/ui/button';
 import {
@@ -14,8 +15,17 @@ import {
 } from '@/components/icons';
 import { t } from '@/i18n';
 
+const props = withDefaults(defineProps<{
+  /** Переопределяет компактный режим (например, false в мобильной выдвижной панели). */
+  compact?: boolean | null;
+}>(), {
+  compact: null,
+});
+
 const ov = useOverview();
 const { sections, visibleCount, navCompact } = ov;
+const isCompact = computed(() => (props.compact !== null ? props.compact : navCompact.value));
+const canToggleCompact = computed(() => props.compact === null);
 
 const SECTION_GLASS: Readonly<Record<string, GlassIconName>> = {
   kpi: 'overview',
@@ -35,14 +45,15 @@ function sectionGlass(key: string): GlassIconName {
 </script>
 
 <template>
-  <aside
+  <div
     class="flex w-full flex-col gap-2"
-    :class="navCompact ? 'items-center px-0' : 'px-0.5'"
-    :data-compact="navCompact ? 'true' : 'false'"
+    :class="isCompact ? 'items-center px-0' : 'px-0.5'"
+    :data-compact="isCompact ? 'true' : 'false'"
   >
     <!-- Компактный режим: только кнопка разворачивания и быстрые якоря-иконки -->
-    <template v-if="navCompact">
+    <template v-if="isCompact">
       <Button
+        v-if="canToggleCompact"
         type="button"
         variant="ghost"
         size="icon-sm"
@@ -55,21 +66,21 @@ function sectionGlass(key: string): GlassIconName {
       >
         <PanelLeftOpen class="size-4" />
       </Button>
-      <div class="flex flex-col items-center gap-1" role="list" :aria-label="t('Виджеты обзора')">
-        <Button
-          v-for="sec in sections"
-          :key="sec.key"
-          type="button"
-          variant="ghost"
-          size="icon-sm"
-          :class="ov.isVisible(sec.key) ? '' : 'opacity-45'"
-          :title="`${t(sec.label)}${ov.isVisible(sec.key) ? '' : t(' (скрыт)')}`"
-          :aria-label="`${t(sec.label)}${ov.isVisible(sec.key) ? '' : t(' (скрыт)')}`"
-          @click="ov.isVisible(sec.key) ? ov.scrollToSection(sec.key) : ov.toggleSection(sec.key)"
-        >
-          <GlassIcon :name="sectionGlass(sec.key)" :size="19" />
-        </Button>
-      </div>
+      <ul class="flex flex-col items-center gap-1" :aria-label="t('Виджеты обзора')">
+        <li v-for="sec in sections" :key="sec.key">
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-sm"
+            :class="ov.isVisible(sec.key) ? '' : 'opacity-45'"
+            :title="`${t(sec.label)}${ov.isVisible(sec.key) ? '' : t(' (скрыт)')}`"
+            :aria-label="`${t(sec.label)}${ov.isVisible(sec.key) ? '' : t(' (скрыт)')}`"
+            @click="ov.isVisible(sec.key) ? ov.scrollToSection(sec.key) : ov.toggleSection(sec.key)"
+          >
+            <GlassIcon :name="sectionGlass(sec.key)" :size="19" />
+          </Button>
+        </li>
+      </ul>
     </template>
 
     <!-- Полный режим: навигатор (клик по строке) + видимость (клик по глазу) -->
@@ -81,6 +92,7 @@ function sectionGlass(key: string): GlassIconName {
             {{ visibleCount }} / {{ sections.length }}
           </span>
           <Button
+            v-if="canToggleCompact"
             type="button"
             variant="ghost"
             size="icon-xs"
@@ -127,5 +139,5 @@ function sectionGlass(key: string): GlassIconName {
         </div>
       </div>
     </section>
-  </aside>
+  </div>
 </template>

@@ -22,7 +22,15 @@ const emit = defineEmits<{
 }>();
 const days = computed(() => monthDays(props.date));
 const label = computed(() => monthYearLabel(props.date, Boolean(props.navigation)));
-const weekdays = [t('П'), t('В'), t('С'), t('Ч'), t('П'), t('С'), t('В')];
+// Фиксированная неделя Пн–Вс (5–11 января 2026 UTC): Intl даёт однозначные
+// однобуквенные подписи в любой локали («П В С Ч П С В» / «M T W T F S S»)
+// без коллизии однобуквенных ключей i18n (GitLab #641).
+const WEEKDAY_DATES = [5, 6, 7, 8, 9, 10, 11].map((day) => new Date(Date.UTC(2026, 0, day)));
+const weekdays = computed<string[]>(() => {
+  const locale = intlLocale();
+  const fmt = new Intl.DateTimeFormat(locale, { weekday: 'narrow', timeZone: 'UTC' });
+  return WEEKDAY_DATES.map((d) => fmt.format(d).toLocaleUpperCase(locale));
+});
 const isToday = (day: Date): boolean => isCalendarToday(day, props.timeZone);
 </script>
 
@@ -57,7 +65,7 @@ const isToday = (day: Date): boolean => isCalendarToday(day, props.timeZone);
       </ButtonGroup>
     </div>
     <div class="grid grid-cols-7 text-center text-xs text-muted-foreground">
-      <span v-for="(label, index) in weekdays" :key="index" class="pb-1.5" aria-hidden="true">{{ label }}</span>
+      <span v-for="(weekday, index) in weekdays" :key="index" class="pb-1.5" aria-hidden="true">{{ weekday }}</span>
       <Button
         v-for="day in days"
         :key="dayKey(day)"

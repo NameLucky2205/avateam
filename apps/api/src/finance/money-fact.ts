@@ -4,7 +4,9 @@
 // или справочника не роняет отчёт: что получено — показываем, что нет — пишем
 // в `error`. В 1С одновременно не больше трёх запросов: сессии Фреша не бесконечны.
 
-import { formatOnecConfigError, onecReaderFor } from '../integrations/onec-documents.js';
+import { t } from '@avateam/shared';
+import { onecReaderFor } from '../integrations/onec-documents.js';
+import { localizeOnecConfigError } from './fact-cache.js';
 import type {
   OnecCashMethodTurnover, OnecCatalogItem, OnecMoneyBalance, OnecMoneyMovement, OnecMoneyParty, OnecMoneyPlace, OnecMoneyRecord,
   OnecPartyCatalog, OnecReader,
@@ -64,7 +66,7 @@ export function resetMoneyCache(): void {
   for (const c of [monthCache, recordCache, balanceCache, catalogCache, titleCache, partyCache, lastRefresh]) c.clear();
 }
 
-const message = (e: unknown) => (e instanceof Error ? e.message : 'ошибка чтения 1С');
+const message = (e: unknown) => (e instanceof Error ? e.message : t('ошибка чтения 1С'));
 const label = (m: MonthKey) => `${String(m.month).padStart(2, '0')}.${m.year}`;
 const alive = <T>(hit: Cached<T> | undefined, ttl: number, now: number): hit is Cached<T> => !!hit && now - hit.at < ttl;
 /** Справочник неполон, но моложе 30 с — не перечитываем: битую ссылку не тянем на каждом запросе. */
@@ -173,11 +175,11 @@ async function reference(
   parties: boolean, extraPlaces: readonly OnecMoneyPlace[] = [],
 ): Promise<MoneyReference> {
   const cat = await catalogs(reader, accountId, now, rows).catch((e: unknown): Catalogs => {
-    problems.push(`Статьи ДДС и сценарии из 1С не получены: ${message(e)}`);
+    problems.push(t('Статьи ДДС и сценарии из 1С не получены: {v0}', { v0: message(e) }));
     return { items: new Map(), scenarios: [] };
   });
   const places = await placeTitles(reader, accountId, [...extraPlaces, ...rows.map((r) => r.place)], now).catch((e: unknown) => {
-    problems.push(`Названия счетов и касс из 1С не получены: ${message(e)}`);
+    problems.push(t('Названия счетов и касс из 1С не получены: {v0}', { v0: message(e) }));
     return new Map<string, string>();
   });
   // Названия — только тех, кто попадёт в таблицу: без плановых движений и переводов между своими счетами.
@@ -185,7 +187,7 @@ async function reference(
   const shown = rows.filter((r) => isFact(r.scenarioRef) && !isTransferItem(r.itemRef ? cat.items.get(r.itemRef) : undefined));
   const party = parties
     ? await partyTitles(reader, accountId, shown.map((r) => r.party), now).catch((e: unknown) => {
-      problems.push(`Названия контрагентов из 1С не получены: ${message(e)}`);
+      problems.push(t('Названия контрагентов из 1С не получены: {v0}', { v0: message(e) }));
       return new Map<string, string>();
     })
     : new Map<string, string>();
@@ -193,11 +195,11 @@ async function reference(
 }
 
 function openReader(accountId: number, opts: Options): OnecReader | string {
-  try { return (opts.readerFor ?? defaultReader)(accountId); } catch (e) { return formatOnecConfigError(e); }
+  try { return (opts.readerFor ?? defaultReader)(accountId); } catch (e) { return localizeOnecConfigError(e); }
 }
 const emptyReference = (): MoneyReference => ({ items: new Map(), scenarios: [], placeTitles: new Map(), partyTitles: new Map() });
 const joinErrors = (monthErrors: string[], problems: string[]) => {
-  const all = [...(monthErrors.length ? [`Не получены месяцы из 1С — ${[...monthErrors].sort().join('; ')}`] : []), ...problems];
+  const all = [...(monthErrors.length ? [t('Не получены месяцы из 1С — {v0}', { v0: [...monthErrors].sort().join('; ') })] : []), ...problems];
   for (const p of problems) lg.warn({ err: p }, 'Деньги: часть данных 1С не получена');
   return all.length ? all.join('. ') : null;
 };
@@ -224,7 +226,7 @@ export async function moneyFact(
     async (): Promise<MoneyMonth> => ({ key: m.key, movements: await movements(m), fetchedAt: new Date(now()).toISOString() })));
   const months = got.map((g) => g.value);
   const bal = await balances(reader, accountId, now).catch((e: unknown) => {
-    problems.push(`Остатки денег из 1С не получены: ${message(e)}`);
+    problems.push(t('Остатки денег из 1С не получены: {v0}', { v0: message(e) }));
     return null;
   });
   const rows = months.flatMap((m) => m.movements);
@@ -257,6 +259,6 @@ export async function moneyPartyTitles(
   if (typeof reader === 'string') return { titles: new Map(), error: reader };
   try { return { titles: await partyTitles(reader, accountId, parties, now), error: null }; } catch (e) {
     lg.warn({ err: message(e) }, 'Деньги: названия контрагентов из 1С не получены');
-    return { titles: new Map(), error: `Названия контрагентов из 1С не получены: ${message(e)}` };
+    return { titles: new Map(), error: t('Названия контрагентов из 1С не получены: {v0}', { v0: message(e) }) };
   }
 }

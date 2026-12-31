@@ -101,7 +101,7 @@ const sourceLabel = { mail: t('Письмо'), record: t('Задача'), commen
     <div class="flex items-center gap-2 px-4 pb-2 pt-4">
       <GlassIcon name="inbox" :size="19" />
       <h3 class="text-sm font-semibold">{{ t('Предложения') }}</h3>
-      <span v-if="items.length" class="ml-auto rounded-full bg-muted px-1.5 py-0.5 text-[10px] tabular-nums text-muted-foreground">{{ items.length }}</span>
+      <span v-if="items.length" class="ml-auto rounded-full bg-muted px-1.5 py-0.5 text-xs tabular-nums text-muted-foreground">{{ items.length }}</span>
       <Loader2 v-if="loading" class="ml-auto size-3.5 animate-spin text-muted-foreground" :aria-label="t('Загружаем предложения')" />
     </div>
     <div class="px-3 pb-3">
@@ -126,11 +126,11 @@ const sourceLabel = { mail: t('Письмо'), record: t('Задача'), commen
       <div v-else-if="!items.length && !error" class="px-4 py-6 text-center text-xs leading-relaxed text-muted-foreground">
         <GlassIcon name="inbox" :size="40" class="mx-auto mb-2.5" />
         <p>{{ t('Новых предложений нет') }}</p>
-        <p class="mt-1 text-[11px]">{{ t('Встречи из писем, задач и комментариев появятся здесь.') }}</p>
+        <p class="mt-1 text-xs">{{ t('Встречи из писем, задач и комментариев появятся здесь.') }}</p>
       </div>
       <TooltipProvider :delay-duration="200">
       <article v-for="item in items" :key="item.id" class="border-t border-border/70 px-4 py-3" :data-suggestion-id="item.id">
-        <div class="mb-1.5 flex items-center gap-1.5 text-[10px] text-muted-foreground">
+        <div class="mb-1.5 flex items-center gap-1.5 text-xs text-muted-foreground">
           <component :is="sourceIcon[item.source]" class="size-3 shrink-0" />
           <span class="min-w-0 flex-1 truncate" :title="item.sourceTitle">{{ sourceLabel[item.source] }} · {{ item.sourceTitle }}</span>
           <Button
@@ -159,25 +159,25 @@ const sourceLabel = { mail: t('Письмо'), record: t('Задача'), commen
             </TooltipTrigger>
             <TooltipContent side="right" align="start" class="max-w-[min(440px,calc(100vw-2rem))] space-y-2 border border-border bg-popover p-3 text-popover-foreground shadow-popover">
               <p class="whitespace-normal break-words text-sm font-semibold">{{ item.title }}</p>
-              <p class="whitespace-normal break-words text-[11px] text-muted-foreground">{{ sourceLabel[item.source] }} · {{ item.sourceTitle }}</p>
+              <p class="whitespace-normal break-words text-xs text-muted-foreground">{{ sourceLabel[item.source] }} · {{ item.sourceTitle }}</p>
               <p class="text-xs">{{ dateTime(item.startAt, item.allDay) }}<span v-if="item.endAt"> — {{ dateTime(item.endAt, item.allDay) }}</span></p>
-              <p class="text-[10px] text-muted-foreground">{{ timeZone }}</p>
+              <p class="text-xs text-muted-foreground">{{ timeZone }}</p>
               <p v-if="item.preview" class="max-h-32 overflow-hidden whitespace-pre-wrap break-words text-xs leading-relaxed">{{ item.preview }}</p>
-              <p v-if="item.platformName || item.location" class="whitespace-normal break-words text-[11px] text-muted-foreground">{{ item.platformName || item.location }}</p>
-              <p class="text-[10px] text-muted-foreground">{{ t('Нажмите, чтобы прочитать приглашение целиком.') }}</p>
+              <p v-if="item.platformName || item.location" class="whitespace-normal break-words text-xs text-muted-foreground">{{ item.platformName || item.location }}</p>
+              <p class="text-xs text-muted-foreground">{{ t('Нажмите, чтобы прочитать приглашение целиком.') }}</p>
             </TooltipContent>
           </Tooltip>
         </h4>
-        <p class="mt-1 text-[11px]" :class="item.startAt ? 'text-muted-foreground' : 'text-status-warning-fg'">{{ when(item) }}</p>
-        <p v-if="item.preview" class="mt-1.5 line-clamp-2 text-[11px] leading-relaxed text-muted-foreground">{{ item.preview }}</p>
-        <span v-if="item.platformName" class="mt-1.5 inline-flex items-center gap-1 text-[10px] text-muted-foreground"><Video class="size-3" /> {{ item.platformName }}</span>
+        <p class="mt-1 text-xs" :class="item.startAt ? 'text-muted-foreground' : 'text-status-warning-fg'">{{ when(item) }}</p>
+        <p v-if="item.preview" class="mt-1.5 line-clamp-2 text-xs leading-relaxed text-muted-foreground">{{ item.preview }}</p>
+        <span v-if="item.platformName" class="mt-1.5 inline-flex items-center gap-1 text-xs text-muted-foreground"><Video class="size-3" /> {{ item.platformName }}</span>
         <div class="mt-2 flex items-center gap-2">
-          <Button type="button" variant="secondary" size="xs" class="gap-1 px-2 text-[11px] [&_svg:not(.v5b-glass-icon)]:size-3" :disabled="busyId === item.id" @click="emit('accept', item)"><CalendarPlus class="size-3" /> {{ t('Добавить') }}</Button>
+          <Button type="button" variant="secondary" size="xs" class="gap-1 px-2 text-xs [&_svg:not(.v5b-glass-icon)]:size-3" :disabled="busyId === item.id" @click="emit('accept', item)"><CalendarPlus class="size-3" /> {{ t('Добавить') }}</Button>
           <Button
             type="button"
             variant="ghost"
             size="xs"
-            class="h-6 rounded px-1.5 text-[11px] text-muted-foreground hover:text-foreground"
+            class="h-6 rounded px-1.5 text-xs text-muted-foreground hover:text-foreground"
             :aria-label="t('Прочитать приглашение: {v0}', { v0: item.title })"
             @click="showDetails(item)"
           >{{ t('Подробнее') }}</Button>
@@ -186,13 +186,13 @@ const sourceLabel = { mail: t('Письмо'), record: t('Задача'), commen
             type="button"
             variant="ghost"
             size="xs"
-            class="ml-auto h-6 gap-1 rounded px-1.5 text-[10px] text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3"
+            class="ml-auto h-6 gap-1 rounded px-1.5 text-xs text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3"
             @click="emit('record', item.recordId)"
           >{{ t('Задача') }} <ExternalLink class="size-3" /></Button>
         </div>
       </article>
       </TooltipProvider>
-      <p v-if="truncated" class="border-t border-border px-4 py-3 text-[11px] text-muted-foreground">{{ t('Показана часть предложений. После добавления или скрытия загрузятся следующие.') }}</p>
+      <p v-if="truncated" class="border-t border-border px-4 py-3 text-xs text-muted-foreground">{{ t('Показана часть предложений. После добавления или скрытия загрузятся следующие.') }}</p>
     </div>
   </section>
 

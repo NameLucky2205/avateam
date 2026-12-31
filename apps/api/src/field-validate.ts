@@ -14,9 +14,10 @@
 // (обязательность — отдельная механика, не задача проверки типов).
 
 import {
-  dateRangeProblem, decimalOrNull, isEmail, normalizeDateFieldValue, numberFieldError, phoneError, requisiteError, REQUISITE_KEYS,
+  dateRangeProblem, decimalOrNull, isEmail, normalizeDateFieldValue, numberFieldError, phoneError, requisiteError, REQUISITE_KEYS, t,
 } from '@avateam/shared';
 import type { FieldRow } from './metamodel.js';
+import { isValidRecordDateString } from './record-dates.js';
 
 type SimpleField = Pick<FieldRow, 'key' | 'name' | 'type' | 'options'>;
 
@@ -35,6 +36,7 @@ function isEmpty(value: unknown): boolean {
   if (value === null || value === undefined) return true;
   if (typeof value === 'string') return value.trim() === '';
   if (Array.isArray(value)) return value.length === 0;
+  if (typeof value === 'object') return Object.values(value).every((v) => isEmpty(v));
   return false;
 }
 
@@ -68,16 +70,31 @@ export function validateRequiredFields(
   }
 }
 
-/** Разрешённые значения list/multilist из options.values; null — список не задан. */
+function hasDirectoryBinding(options: unknown): boolean {
+  if (!options || typeof options !== 'object') return false;
+  const raw = (options as { directoryId?: unknown }).directoryId;
+  const id = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
+  return Number.isInteger(id) && id > 0;
+}
+
+/**
+ * Разрешённые значения list/multilist из options.values; null — свободный список
+ * без заданных вариантов. Если поле привязано к справочнику (options.directoryId),
+ * пустой список значений означает пустой/удалённый справочник — возвращаем `[]`,
+ * а не `null`, чтобы API не принимал произвольные строки (#610).
+ */
 function allowedListValues(options: unknown): string[] | null {
   if (!options || typeof options !== 'object') return null;
   const vals = (options as { values?: unknown }).values;
+  if (hasDirectoryBinding(options)) {
+    return Array.isArray(vals) ? vals.map(String) : [];
+  }
   if (!Array.isArray(vals) || vals.length === 0) return null;
   return vals.map(String);
 }
 
 function isParsableDate(v: unknown): boolean {
-  return typeof v === 'string' && !Number.isNaN(Date.parse(v));
+  return typeof v === 'string' && v.trim() !== '' && isValidRecordDateString(v);
 }
 
 const isDateField = (f: SimpleField): boolean => f.type === 'date' || f.type === 'datetime';
@@ -138,6 +155,7 @@ export function validateFieldData(
         break;
       case 'phone': {
         if (typeof value !== 'string') fail(`Поле «${label}» должно быть строкой`);
+        if (value.length > 500) fail(`Поле «${label}» слишком длинное (максимум 500 символов)`);
         const phone = phoneError(value);
         if (phone) fail(phone);
         break;
@@ -166,7 +184,12 @@ export function validateFieldData(
       case 'list': {
         if (typeof value !== 'string') fail(`Поле «${label}» должно быть значением из списка`);
         const allowed = allowedListValues(f.options);
-        if (allowed && !allowed.includes(value)) fail(`Недопустимое значение поля «${label}»`);
+        if (allowed && !allowed.includes(value)) {
+          if (allowed.length === 0) {
+            fail(t('Недопустимое значение поля «{v0}»: в справочнике нет значений', { v0: label }));
+          }
+          fail(`Недопустимое значение поля «${label}»`);
+        }
         break;
       }
       case 'multilist': {
@@ -175,7 +198,12 @@ export function validateFieldData(
         }
         const allowed = allowedListValues(f.options);
         const outsider = allowed ? (value as string[]).find((x) => !allowed.includes(x)) : undefined;
-        if (outsider !== undefined) fail(`Недопустимое значение поля «${label}»: ${outsider}`);
+        if (outsider !== undefined) {
+          if (allowed && allowed.length === 0) {
+            fail(t('Недопустимое значение поля «{v0}»: в справочнике нет значений', { v0: label }));
+          }
+          fail(`Недопустимое значение поля «${label}»: ${outsider}`);
+        }
         break;
       }
       case 'directory':

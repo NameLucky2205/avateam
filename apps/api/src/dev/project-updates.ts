@@ -24,6 +24,7 @@ import {
 import {
   WEEKLY_UPDATE_CADENCE_DAYS,
   diffProjectPlans,
+  filterPlanTasksByAllowedIds,
   formatProjectHistorySummary,
   isUpdateOverdue,
   type ProjectHealth,
@@ -521,25 +522,29 @@ export async function getProjectSnapshotDiff(
     : await loadSnapshotState(acc, projectId, opts.toId);
 
   // Снимки общие для проекта. Перед сравнением применяем текущие права
-  // к обеим сторонам, чтобы скрытая задача не попала и в список удалённых.
+  // к обеим сторонам, чтобы скрытая задача не попала и в список удалённых
+  // и не утекала через счётчики. Мягко удалённые задачи (deleted_at IS NOT NULL)
+  // проверяем по тем же правам, не отбрасывая их, чтобы доступные зрителю
+  // удалённые задачи оставались в removedTasks (#523).
   const ids = [...new Set([...fromPlan.tasks, ...toPlan.tasks].map((t) => t.id))];
+  let allowed = new Set<number>();
   if (ids.length > 0) {
     const params: unknown[] = [acc, ids];
     const readScope = recordReadScopeSql(viewer, params, await readScopeForRecords(viewer, ids));
     const visible = await pool.query<{ id: number }>(
       `SELECT r.id FROM records r
-        WHERE r.account_id = $1 AND r.id = ANY($2::bigint[]) AND r.deleted_at IS NULL ${readScope}`,
+        WHERE r.account_id = $1 AND r.id = ANY($2::bigint[]) ${readScope}`,
       params,
     );
-    const allowed = new Set(visible.rows.map((r) => Number(r.id)));
-    fromPlan.tasks = fromPlan.tasks.filter((t) => allowed.has(t.id));
-    toPlan.tasks = toPlan.tasks.filter((t) => allowed.has(t.id));
+    allowed = new Set(visible.rows.map((r) => Number(r.id)));
   }
+  const filteredFrom = filterPlanTasksByAllowedIds(fromPlan, allowed);
+  const filteredTo = filterPlanTasksByAllowedIds(toPlan, allowed);
 
   return {
     projectId,
-    from: planMeta(fromPlan),
-    to: planMeta(toPlan),
-    diff: diffProjectPlans(fromPlan, toPlan),
+    from: planMeta(filteredFrom),
+    to: planMeta(filteredTo),
+    diff: diffProjectPlans(filteredFrom, filteredTo),
   };
 }

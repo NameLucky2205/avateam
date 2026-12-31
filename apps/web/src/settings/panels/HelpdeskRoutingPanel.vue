@@ -26,12 +26,30 @@ interface Rule {
 interface Settings { rules: Rule[]; operatorSkills: Array<{ userId: number; skills: string[]; shift?: Shift }>; warningMinutes: number }
 const data = ref<Settings>({ rules: [], operatorSkills: [], warningMinutes: 15 });
 const staff = ref<Person[]>([]);
+const peopleById = ref<Map<number, Person>>(new Map());
 const operators = ref<DraftOperator[]>([]);
 const words = ref<Record<string, string>>({});
 const loading = ref(true);
 const busy = ref(false);
 const error = ref('');
 const split = (text: string): string[] => text.split(',').map((value) => value.trim()).filter(Boolean);
+const activeStaffIds = computed(() => new Set(staff.value.map((person) => person.id)));
+
+function unavailableLabel(userId: number): string {
+  const person = peopleById.value.get(userId);
+  const name = (person?.name ?? '').trim() || person?.login || '';
+  return name
+    ? t('{name} (неактивен)', { name })
+    : t('Сотрудник №{id} (недоступен)', { id: userId });
+}
+
+function unavailableOperators(rule: Rule): number[] {
+  return rule.operatorIds.filter((id) => !activeStaffIds.value.has(id));
+}
+
+function removeOperator(rule: Rule, userId: number): void {
+  rule.operatorIds = rule.operatorIds.filter((id) => id !== userId);
+}
 
 async function load(): Promise<void> {
   loading.value = true; error.value = '';
@@ -40,6 +58,7 @@ async function load(): Promise<void> {
     data.value = { ...settings, rules: settings.rules.map((rule) => ({
       ...rule, botId: rule.botId ?? null, mailboxId: rule.mailboxId ?? null,
     })) };
+    peopleById.value = new Map(people.map((person) => [person.id, person]));
     staff.value = people.filter((person) => person.kind === 'staff' && person.status === 'active' && person.type === 'user')
       .sort((a, b) => a.name.localeCompare(b.name, intlLocale()));
     const profiles = new Map(settings.operatorSkills.map((profile) => [profile.userId, profile]));
@@ -81,12 +100,15 @@ async function save(): Promise<void> {
   }
   busy.value = true;
   try {
-    data.value = await req<Settings>('/api/helpdesk/routing', { method: 'PUT', body: JSON.stringify({
+    const saved = await req<Settings>('/api/helpdesk/routing', { method: 'PUT', body: JSON.stringify({
       ...data.value,
       rules: data.value.rules.map((rule) => ({ ...rule, keywords: split(words.value[rule.id] ?? '') })),
       operatorSkills: operators.value.map((person) => ({ userId: person.id, skills: split(person.skills), shift: person.shift }))
         .filter((person) => person.skills.length || person.shift),
     }) });
+    data.value = { ...saved, rules: saved.rules.map((rule) => ({
+      ...rule, botId: rule.botId ?? null, mailboxId: rule.mailboxId ?? null,
+    })) };
     toast.success(t('Правила распределения сохранены'));
   } catch (e) { toast.error(e instanceof Error ? e.message : t('Не удалось сохранить правила')); }
   finally { busy.value = false; }
@@ -144,7 +166,41 @@ async function save(): Promise<void> {
         </label>
         <TaskRecordPicker v-model="rule.clientIds" :types="['contact', 'counterparty']" :label="t('Клиенты (пусто — любые)')" multiple />
         <div class="grid gap-2 sm:grid-cols-2"><label class="block text-xs text-muted-foreground">{{ t('Ключевые слова через запятую') }}<Input v-model="words[rule.id]" /></label><label class="block text-xs text-muted-foreground">{{ t('Нужный навык') }}<Input v-model="rule.skill" maxlength="80" :placeholder="t('Любой навык')" /></label></div>
-        <div class="grid gap-2 sm:grid-cols-2"><label class="block text-xs text-muted-foreground">{{ t('Операторы (пусто — вся линия)') }}<select v-model="rule.operatorIds" multiple class="h-24 w-full rounded-md border bg-background px-2 text-sm"><option v-for="person in staff" :key="person.id" :value="person.id">{{ person.name || person.login }}</option></select></label><label class="block text-xs text-muted-foreground">{{ t('Ответственный за эскалацию') }}<select v-model="rule.responsibleId" class="h-9 w-full rounded-md border bg-background px-2 text-sm"><option :value="null">{{ t('Руководители поддержки') }}</option><option v-for="person in staff" :key="person.id" :value="person.id">{{ person.name || person.login }}</option></select></label></div>
+        <div class="grid gap-2 sm:grid-cols-2">
+          <div class="space-y-1">
+            <label class="block text-xs text-muted-foreground">{{ t('Операторы (пусто — вся линия)') }}
+              <select v-model="rule.operatorIds" multiple class="h-24 w-full rounded-md border bg-background px-2 text-sm">
+                <option v-for="uid in unavailableOperators(rule)" :key="'inactive-' + uid" :value="uid" disabled>{{ unavailableLabel(uid) }}</option>
+                <option v-for="person in staff" :key="person.id" :value="person.id">{{ person.name || person.login }}</option>
+              </select>
+            </label>
+            <div v-if="unavailableOperators(rule).length" class="flex flex-wrap gap-1.5 pt-0.5">
+              <span
+                v-for="uid in unavailableOperators(rule)"
+                :key="'badge-' + uid"
+                class="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-800 dark:text-amber-300"
+              >
+                <span>{{ unavailableLabel(uid) }}</span>
+                <Button type="button" size="xs" variant="ghost" @click="removeOperator(rule, uid)">{{ t('Убрать') }}</Button>
+              </span>
+            </div>
+          </div>
+          <div class="space-y-1">
+            <label class="block text-xs text-muted-foreground">{{ t('Ответственный за эскалацию') }}
+              <select v-model="rule.responsibleId" class="h-9 w-full rounded-md border bg-background px-2 text-sm">
+                <option :value="null">{{ t('Руководители поддержки') }}</option>
+                <option v-if="rule.responsibleId != null && !activeStaffIds.has(rule.responsibleId)" :value="rule.responsibleId" disabled>{{ unavailableLabel(rule.responsibleId) }}</option>
+                <option v-for="person in staff" :key="person.id" :value="person.id">{{ person.name || person.login }}</option>
+              </select>
+            </label>
+            <div v-if="rule.responsibleId != null && !activeStaffIds.has(rule.responsibleId)" class="flex flex-wrap gap-1.5 pt-0.5">
+              <span class="inline-flex items-center gap-1 rounded border border-amber-500/40 bg-amber-500/10 px-2 py-0.5 text-xs text-amber-800 dark:text-amber-300">
+                <span>{{ unavailableLabel(rule.responsibleId) }}</span>
+                <Button type="button" size="xs" variant="ghost" @click="rule.responsibleId = null">{{ t('Сбросить') }}</Button>
+              </span>
+            </div>
+          </div>
+        </div>
       </div>
       <div class="flex flex-wrap gap-2"><Button variant="outline" :disabled="busy || data.rules.length >= 100" @click="add">{{ t('Добавить правило') }}</Button><Button :disabled="busy" @click="save">{{ busy ? t('Сохранение…') : t('Сохранить правила') }}</Button></div>
     </template>

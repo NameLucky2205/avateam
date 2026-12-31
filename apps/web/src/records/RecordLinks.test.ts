@@ -102,4 +102,46 @@ describe('форма связей записи', () => {
     await flush();
     expect(onOpenRecord).toHaveBeenCalledWith(99);
   });
+
+  it('удаление входящей связи (dir="in") перечитывает связи текущей записи, а не подменяет их связями источника (#749)', async () => {
+    const incomingAB = link({ id: 7, fromId: 100, toId: 10, dir: 'in', otherId: 100, otherTitle: 'Задача A' });
+    const outgoingBD = link({ id: 8, fromId: 10, toId: 40, dir: 'out', otherId: 40, otherTitle: 'Задача D' });
+    const foreignAC = link({ id: 9, fromId: 100, toId: 30, dir: 'out', otherId: 30, otherTitle: 'Чужая C' });
+
+    mocks.recordLinks
+      .mockResolvedValueOnce([incomingAB, outgoingBD])
+      .mockResolvedValueOnce([outgoingBD]);
+    // Имитируем ответ DELETE /api/links/:id, возвращающий связи записи-источника A
+    mocks.deleteLink.mockResolvedValueOnce([foreignAC]);
+
+    await mount();
+    host.querySelector<HTMLButtonElement>('[data-test="link-remove"]')!.click();
+    await flush();
+
+    expect(mocks.deleteLink).toHaveBeenCalledWith(7);
+    expect(mocks.recordLinks).toHaveBeenCalledTimes(2);
+    expect(mocks.recordLinks).toHaveBeenLastCalledWith(10);
+    expect(onChanged).toHaveBeenCalledWith([outgoingBD]);
+    expect(host.textContent).toContain('Задача D');
+    expect(host.textContent).not.toContain('Чужая C');
+  });
+
+  it('при сбое перечитывания после удаления входящей связи убирает её локально и не подставляет чужие связи (#749)', async () => {
+    const incomingAB = link({ id: 7, fromId: 100, toId: 10, dir: 'in', otherId: 100, otherTitle: 'Задача A' });
+    const outgoingBD = link({ id: 8, fromId: 10, toId: 40, dir: 'out', otherId: 40, otherTitle: 'Задача D' });
+    const foreignAC = link({ id: 9, fromId: 100, toId: 30, dir: 'out', otherId: 30, otherTitle: 'Чужая C' });
+
+    mocks.recordLinks
+      .mockResolvedValueOnce([incomingAB, outgoingBD])
+      .mockRejectedValueOnce(new Error('network'));
+    mocks.deleteLink.mockResolvedValueOnce([foreignAC]);
+
+    await mount();
+    host.querySelector<HTMLButtonElement>('[data-test="link-remove"]')!.click();
+    await flush();
+
+    expect(onChanged).toHaveBeenCalledWith([outgoingBD]);
+    expect(host.textContent).toContain('Задача D');
+    expect(host.textContent).not.toContain('Чужая C');
+  });
 });

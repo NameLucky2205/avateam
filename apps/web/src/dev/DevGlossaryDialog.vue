@@ -74,7 +74,7 @@ function onOpenChange(next: boolean): void {
             >
               <div class="flex flex-wrap items-baseline justify-between gap-2">
                 <dt class="text-sm font-semibold text-foreground">{{ item.term }}</dt>
-                <span class="text-[11px] text-muted-foreground">{{ item.screens }}</span>
+                <span class="text-xs text-muted-foreground">{{ item.screens }}</span>
               </div>
               <dd class="mt-1 leading-snug text-foreground">{{ item.short }}</dd>
               <dd class="mt-1 leading-snug text-muted-foreground">{{ item.rule }}</dd>

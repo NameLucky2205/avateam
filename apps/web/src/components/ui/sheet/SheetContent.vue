@@ -16,8 +16,10 @@ import { type SheetVariants, sheetVariants } from '.';
 import { t } from '@/i18n';
 
 // side — сторона, с которой выезжает панель (по умолчанию 'right').
-// description — скрытое описание для скринридеров (убирает a11y-warning reka,
-// когда явного SheetDescription нет). Можно переопределить осмысленным текстом.
+// description — скрытое описание для скринридеров (убирает a11y-warning reka).
+// Можно переопределить осмысленным текстом.
+defineOptions({ inheritAttrs: false });
+
 const props = withDefaults(
   defineProps<
     DialogContentProps & {
@@ -46,12 +48,13 @@ const forwarded = useForwardPropsEmits(delegated, emits);
 <template>
   <DialogPortal>
     <DialogOverlay
+      :data-bug-ignore="$attrs['data-bug-ignore']"
       :class="cn(
         'fixed inset-0 z-[var(--z-drawer,50)] data-[state=open]:motion-enter data-[state=closed]:motion-exit motion-safe:data-[state=open]:animate-in motion-safe:data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
         props.overlayClass ?? 'bg-black/45 backdrop-blur-[3px]',
       )"
     />
-    <DialogContent v-bind="forwarded" :class="cn(sheetVariants({ side: props.side }), props.class)">
+    <DialogContent v-bind="{ ...forwarded, ...$attrs }" :class="cn(sheetVariants({ side: props.side }), props.class)">
       <DialogDescription class="sr-only">{{ props.description ?? t('Боковая панель') }}</DialogDescription>
       <slot />
       <DialogClose

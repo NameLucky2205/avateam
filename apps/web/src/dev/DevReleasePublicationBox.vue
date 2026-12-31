@@ -27,23 +27,24 @@ const emit = defineEmits<{
   (e: 'open-record', id: number): void;
 }>();
 
-const SECTION_OPTIONS = [
-  { value: t('Разработка'), label: t('Разработка') },
-  { value: t('Задачи и проекты'), label: t('Задачи и проекты') },
-  { value: t('Обращения'), label: t('Обращения') },
-  { value: t('Сделки и клиенты'), label: t('Сделки и клиенты') },
-  { value: t('Договоры и документы'), label: t('Договоры и документы') },
-  { value: t('Финансы'), label: t('Финансы') },
-  { value: t('Почта'), label: t('Почта') },
-  { value: t('Календарь'), label: t('Календарь') },
-  { value: t('Отчёты'), label: t('Отчёты') },
-  { value: t('Общее'), label: t('Общее') },
-];
+// Канонические ключи разделов CHANGE_SECTIONS на сервере — не переводятся (#750).
+const SECTION_OPTIONS = computed(() => [
+  { value: 'Разработка', label: t('Разработка') }, // i18n-ignore
+  { value: 'Задачи и проекты', label: t('Задачи и проекты') }, // i18n-ignore
+  { value: 'Обращения', label: t('Обращения') }, // i18n-ignore
+  { value: 'Сделки и клиенты', label: t('Сделки и клиенты') }, // i18n-ignore
+  { value: 'Договоры и документы', label: t('Договоры и документы') }, // i18n-ignore
+  { value: 'Финансы', label: t('Финансы') }, // i18n-ignore
+  { value: 'Почта', label: t('Почта') }, // i18n-ignore
+  { value: 'Календарь', label: t('Календарь') }, // i18n-ignore
+  { value: 'Отчёты', label: t('Отчёты') }, // i18n-ignore
+  { value: 'Общее', label: t('Общее') }, // i18n-ignore
+]);
 
-const KIND_OPTIONS: Array<{ value: 'new' | 'fix'; label: string }> = [
+const KIND_OPTIONS = computed<Array<{ value: 'new' | 'fix'; label: string }>>(() => [
   { value: 'new', label: t('Новое') },
   { value: 'fix', label: t('Исправлено') },
-];
+]);
 
 const view = ref<ReleasePublicationView | null>(null);
 const loading = ref(false);
@@ -54,7 +55,7 @@ const publishing = ref(false);
 
 const draftTitle = ref('');
 const draftBody = ref('');
-const section = ref(t('Разработка'));
+const section = ref('Разработка'); // i18n-ignore — канонический ключ CHANGE_SECTIONS (#750)
 const kind = ref<'new' | 'fix'>('new');
 
 const canManage = computed(() => Boolean(props.canEdit || view.value?.canManage));

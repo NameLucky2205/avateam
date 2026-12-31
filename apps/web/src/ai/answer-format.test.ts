@@ -39,6 +39,14 @@ describe('разметка ответа', () => {
     expect(renderAnswer('Ключ типа — `task`')).toContain('<code>task</code>');
   });
 
+  it('не применяет жирный, курсив, URL и #id внутри inline-кода', () => {
+    const html = renderAnswer('Пример `**bold** *em* https://x.test #60225` и **снаружи** #60225');
+    expect(html).toContain('<code>**bold** *em* https://x.test #60225</code>');
+    expect(html).toContain('<strong>снаружи</strong>');
+    expect(html.match(/data-record-id="60225"/g)).toHaveLength(1);
+    expect(html).not.toContain('href="https://x.test"');
+  });
+
   it('обычный абзац остаётся абзацем', () => {
     expect(renderAnswer('В проекте 42 задачи.')).toBe('<p>В проекте 42 задачи.</p>');
   });

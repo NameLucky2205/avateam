@@ -15,6 +15,7 @@ import {
   type ReleaseForecastResponse,
   type WorkloadForecastResponse,
 } from '../api';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import DevCapacityModal from './DevCapacityModal.vue';
 import DevExportMenu from './DevExportMenu.vue';
@@ -36,11 +37,13 @@ import {
 } from '@/components/icons';
 import { dayWithYear } from './dev-dates';
 import { weekLoadText } from './report-labels';
-import { t as tr } from '@/i18n';
+import { t as tr, tc } from '@/i18n';
 
 const props = defineProps<{
   boards?: Board[];
   projectId?: number | null;
+  /** Проекты выбранного продукта; null или нет — все проекты. */
+  projectIds?: ReadonlySet<number> | null;
   /** Срез отчёта: загрузка и темп считаются по тем же задачам, что отчёт руководителя. */
   slice?: ReportSlice;
   discipline?: string | null;
@@ -49,6 +52,20 @@ const props = defineProps<{
 const emit = defineEmits<{
   (e: 'open-record', id: number): void;
 }>();
+
+const effectiveProjectId = computed<number | null>(() => {
+  if (props.projectId != null) return props.projectId;
+  if (props.projectIds && props.projectIds.size === 1) return [...props.projectIds][0]!;
+  return null;
+});
+
+/** Многопроектный (или пустой) набор продукта — передаётся на сервер как projectIds. */
+const multiProjectIds = computed<ReadonlySet<number> | null>(() =>
+  (props.projectId == null && props.projectIds != null && props.projectIds.size !== 1 ? props.projectIds : null),
+);
+const projectIdsKey = computed(() =>
+  (props.projectIds ? `set:${[...props.projectIds].sort((a, b) => a - b).join(',')}` : 'all'),
+);
 
 const activeActorKind = ref<ActorKind>('human');
 const workload = ref<WorkloadForecastResponse | null>(null);
@@ -124,7 +141,7 @@ function chanceBadgeClass(pct: number | null): string {
   if (pct == null) return 'bg-muted text-muted-foreground';
   if (pct >= 75) return 'bg-status-success-bg text-status-success-fg';
   if (pct >= 40) return 'bg-primary/10 text-primary';
-  return 'bg-destructive/15 text-destructive';
+  return 'bg-[var(--v5b-destructive-soft-bg)] text-[var(--v5b-destructive-soft-fg)]';
 }
 
 function defaultTargetFor(fromUserId: number): number {
@@ -154,11 +171,23 @@ async function loadAll(): Promise<void> {
   loading.value = true;
   error.value = '';
   try {
-    const projectId = props.projectId ?? undefined;
+    const projectId = effectiveProjectId.value ?? undefined;
+    const projectIds = multiProjectIds.value ?? undefined;
     const boardIdNum = selectedReleaseBoardId.value ? Number(selectedReleaseBoardId.value) : undefined;
     const [w, rel] = await Promise.all([
-      api.devForecast.workload({ projectId, slice: props.slice, discipline: props.discipline }),
-      api.devForecast.releaseForecast({ boardId: boardIdNum, projectId, slice: props.slice, discipline: props.discipline }),
+      api.devForecast.workload({
+        projectId,
+        ...(projectIds ? { projectIds } : {}),
+        slice: props.slice,
+        discipline: props.discipline,
+      }),
+      api.devForecast.releaseForecast({
+        boardId: boardIdNum,
+        projectId,
+        ...(projectIds ? { projectIds } : {}),
+        slice: props.slice,
+        discipline: props.discipline,
+      }),
     ]);
 
     if (!loadGuard.isCurrent(ticket)) return;
@@ -181,10 +210,13 @@ async function reloadReleaseForecast(): Promise<void> {
   actionError.value = '';
   try {
     const boardIdNum = selectedReleaseBoardId.value ? Number(selectedReleaseBoardId.value) : undefined;
+    const projectIds = multiProjectIds.value ?? undefined;
     const result = await api.devForecast.releaseForecast({
       boardId: boardIdNum,
-      projectId: props.projectId ?? undefined,
-      slice: props.slice, discipline: props.discipline,
+      projectId: effectiveProjectId.value ?? undefined,
+      ...(projectIds ? { projectIds } : {}),
+      slice: props.slice,
+      discipline: props.discipline,
     });
     if (forecastGuard.isCurrent(ticket)) releaseForecast.value = result;
   } catch (e) {
@@ -221,7 +253,7 @@ async function onCapacitySaved(): Promise<void> {
   await loadAll();
 }
 
-watch(() => props.projectId, () => {
+watch([effectiveProjectId, projectIdsKey], () => {
   selectedReleaseBoardId.value = '';
   void loadAll();
 });
@@ -235,37 +267,20 @@ onMounted(() => { void loadAll(); });
     <div v-if="loading && !workload" class="flex items-center gap-2 p-6 text-sm text-muted-foreground">
       <Loader2 class="size-4 animate-spin" /> {{ tr('Рассчитываем загрузку и прогноз Монте-Карло…') }} </div>
 
-    <div
-      v-else-if="error"
-      role="alert"
-      class="flex items-center gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive"
-    >
-      <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button
-        type="button"
-        variant="outline"
-        size="xs"
-        class="h-auto shrink-0 rounded-md border-destructive/40 bg-transparent px-2 py-0.5 text-xs font-normal text-destructive shadow-none hover:border-destructive/60 hover:bg-destructive/10 active:bg-destructive/20"
-        @click="loadAll"
-      > {{ tr('Повторить') }} </Button>
-    </div>
+    <Banner v-else-if="error" tone="danger">
+      {{ error }}
+      <template #actions>
+        <Button type="button" variant="destructive-soft" size="xs" @click="loadAll">
+          {{ tr('Повторить') }}
+        </Button>
+      </template>
+    </Banner>
 
     <template v-else-if="workload">
       <!-- Уведомления о действиях без window.alert -->
-      <div
-        v-if="actionError"
-        role="alert"
-        class="flex items-center justify-between gap-2 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-      >
-        <span>{{ actionError }}</span>
-        <Button
-          type="button"
-          variant="link"
-          size="xs"
-          class="h-auto min-h-6 min-w-6 border-0 px-1 py-0 text-xs font-normal text-destructive underline"
-          @click="actionError = ''"
-        >{{ tr('Скрыть') }}</Button>
-      </div>
+      <Banner v-if="actionError" tone="danger" dismissible @dismiss="actionError = ''">
+        {{ actionError }}
+      </Banner>
       <div
         v-if="actionMessage"
         role="status"
@@ -296,7 +311,8 @@ onMounted(() => { void loadAll(); });
             :class="activeActorKind === 'human' ? 'bg-background text-foreground shadow-sm hover:bg-background active:bg-background' : 'text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent'"
             @click="activeActorKind = 'human'"
           >
-            <Users class="size-3.5" /> {{ tr('Люди (') }}{{ workload.summary.humanCount }})
+            <Users class="size-3.5" />
+            {{ tr('Люди (') }}{{ workload.summary.humanCount }})
           </Button>
           <Button
             type="button"
@@ -309,14 +325,16 @@ onMounted(() => { void loadAll(); });
             :class="activeActorKind === 'agent' ? 'bg-background text-foreground shadow-sm hover:bg-background active:bg-background' : 'text-muted-foreground hover:bg-transparent hover:text-foreground active:bg-transparent'"
             @click="activeActorKind = 'agent'"
           >
-            <Bot class="size-3.5" /> {{ tr('ИИ-агенты (') }}{{ workload.summary.agentCount }})
+            <Bot class="size-3.5" />
+            {{ tr('ИИ-агенты (') }}{{ workload.summary.agentCount }})
           </Button>
         </div>
 
         <div v-if="activeActorKind === 'human'" class="flex flex-wrap items-center gap-4 text-xs text-muted-foreground" data-test="humans-summary">
           <span>{{ tr('Открыто на людях:') }} <b class="text-foreground tabular-nums">{{ workload.summary.humanOpenTasks }}</b></span>
           <span>{{ tr('Скорость команды (12 нед.):') }} <b class="text-foreground tabular-nums">{{ workload.summary.humanWeeklyThroughput }} {{ tr('зад./нед.') }}</b></span>
-          <span :class="workload.summary.overloadedHumanCount > 0 ? 'font-medium text-destructive' : ''"> {{ tr('Перегружено:') }} <b class="tabular-nums">{{ workload.summary.overloadedHumanCount }}</b>
+          <span :class="workload.summary.overloadedHumanCount > 0 ? 'font-medium text-destructive' : ''">
+            {{ tr('Перегружено:') }} <b class="tabular-nums">{{ workload.summary.overloadedHumanCount }}</b>
           </span>
         </div>
         <div v-else class="flex flex-wrap items-center gap-4 text-xs text-muted-foreground" data-test="agents-summary">
@@ -328,7 +346,7 @@ onMounted(() => { void loadAll(); });
           :cards="exportCards"
           :disabled="loading || !!incompleteActor"
           :label="tr('Выгрузить задачи')"
-          fallback-name="Загрузка"
+          :fallback-name="tc('workload', 'Загрузка')"
         />
         <p v-if="incompleteActor && !loading" role="status" data-test="workload-export-warning" class="w-full text-xs text-muted-foreground"> {{ tr('Выгрузка недоступна. У исполнителя «') }}{{ incompleteActor.name }}{{ tr('» показано') }} {{ incompleteActor.openTasks.length }} {{ tr('из') }} {{ incompleteActor.openCount }} {{ tr('открытых задач.') }} </p>
       </div>
@@ -345,7 +363,7 @@ onMounted(() => { void loadAll(); });
             :key="person.userId"
             :data-test="`workload-row-${person.userId}`"
             class="p-3 transition-colors"
-            :class="person.overloaded ? 'bg-destructive/5' : ''"
+            :class="person.overloaded ? 'bg-[var(--v5b-destructive-soft-bg)]' : ''"
           >
             <div class="flex flex-wrap items-center gap-3">
               <!-- Кнопка раскрытия задач + имя + статусные метки -->
@@ -356,6 +374,7 @@ onMounted(() => { void loadAll(); });
                   size="icon-xs"
                   :data-test="`toggle-tasks-${person.userId}`"
                   :aria-expanded="expandedUsers.has(person.userId)"
+                  :aria-label="expandedUsers.has(person.userId) ? tr('Скрыть открытые задачи: {v0}', { v0: person.name }) : tr('Показать открытые задачи: {v0}', { v0: person.name })"
                   :disabled="person.openTasks.length === 0"
                   class="size-6 shrink-0 rounded border-border bg-transparent text-muted-foreground shadow-none hover:bg-transparent active:bg-transparent enabled:hover:bg-muted enabled:active:bg-surface-selected disabled:pointer-events-auto disabled:cursor-default disabled:bg-transparent disabled:opacity-40 motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
                   :title="person.openTasks.length ? tr('Показать открытые задачи и переназначить') : tr('Открытых задач нет')"
@@ -371,7 +390,7 @@ onMounted(() => { void loadAll(); });
                     <span
                       v-if="person.overloaded"
                       data-test="overload-badge"
-                      class="inline-flex items-center gap-1 rounded bg-destructive/15 px-1.5 py-0.5 text-xs font-semibold text-destructive"
+                      class="inline-flex items-center gap-1 rounded bg-[var(--v5b-destructive-soft-bg)] px-1.5 py-0.5 text-xs font-semibold text-[var(--v5b-destructive-soft-fg)]"
                       :title="tr('Нагрузка превышает недельную ёмкость (предупреждение, не блокирует назначение)')"
                     >
                       <AlertTriangle class="size-3" /> {{ tr('Перегруз') }} </span>
@@ -561,7 +580,7 @@ onMounted(() => { void loadAll(); });
               :endpoint="`/api/dev/export/board/${selectedReleaseBoardId}`"
               :disabled="loading || forecastLoading || Number(selectedReleaseBoardId) !== releaseForecast?.boardId"
               :label="tr('Выгрузить доску')"
-              fallback-name="Доска прогноза"
+              :fallback-name="tr('Доска прогноза')"
             />
           </div>
 
@@ -569,7 +588,8 @@ onMounted(() => { void loadAll(); });
             <div class="mb-3 flex flex-wrap items-center gap-3 text-xs text-muted-foreground">
               <span>{{ tr('Осталось задач:') }} <b class="text-foreground tabular-nums">{{ releaseForecast.remainingTasks }}</b></span>
               <span>{{ tr('Скорость людей:') }} <b class="text-foreground tabular-nums">{{ releaseForecast.teamWeeklyThroughput }} {{ tr('зад./нед.') }}</b></span>
-              <span v-if="releaseForecast.targetDate"> {{ tr('Срок доски:') }} <b class="text-foreground">{{ dayWithYear(releaseForecast.targetDate) }}</b>
+              <span v-if="releaseForecast.targetDate">
+                {{ tr('Срок доски:') }} <b class="text-foreground">{{ dayWithYear(releaseForecast.targetDate) }}</b>
               </span>
             </div>
 
@@ -593,12 +613,15 @@ onMounted(() => { void loadAll(); });
                   class="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-xs font-semibold"
                   :class="chanceBadgeClass(releaseForecast.chanceByTargetPct)"
                 >
-                  <CheckCircle2 class="size-3.5" /> {{ tr('Шанс успеть к сроку:') }} {{ releaseForecast.chanceByTargetPct }}%
+                  <CheckCircle2 class="size-3.5" />
+                  {{ tr('Шанс успеть к сроку:') }} {{ releaseForecast.chanceByTargetPct }}%
                 </span>
               </div>
 
               <div v-if="releaseForecast.histogram.length > 0" class="space-y-1.5" data-test="release-histogram">
-                <div class="text-xs font-medium text-muted-foreground"> {{ tr('Гистограмма вероятности завершения по неделям:') }} </div>
+                <div class="text-xs font-medium text-muted-foreground">
+                  {{ tr('Гистограмма вероятности завершения по неделям:') }}
+                </div>
                 <div
                   v-for="bucket in releaseForecast.histogram"
                   :key="bucket.weekOffset"
@@ -623,7 +646,7 @@ onMounted(() => { void loadAll(); });
           </template>
         </section>
 
-        <DevWhatIf :project-id="projectId" :slice="slice" :discipline="discipline" :version="loads" />
+        <DevWhatIf :project-id="effectiveProjectId" :project-ids="multiProjectIds" :slice="slice" :discipline="discipline" :version="loads" />
       </div>
     </template>
 

@@ -324,12 +324,121 @@ export async function recordGitLinks(recordId: number, db: Db = pool): Promise<R
   return out;
 }
 
-/** При объединении записей связи с кодом переезжают в цель, дубли не плодятся (records-merge.ts). */
+/**
+ * Совпадение связи в источнике `s` и цели `t`: для коммитов — по префиксу SHA
+ * (7-значный и 40-значный хеш одного коммита считаются одной связью, #644),
+ * для веток и MR — точное совпадение `ref`.
+ */
+const SAME_GIT_LINK_SQL = `t.account_id = s.account_id AND t.repo_id = s.repo_id AND t.kind = s.kind
+  AND (t.ref = s.ref
+    OR (s.kind = 'commit' AND (left(t.ref, length(s.ref)) = s.ref OR left(s.ref, length(t.ref)) = t.ref)))`;
+
+/**
+ * При объединении записей связи с кодом переезжают в цель, дубли не плодятся (records-merge.ts).
+ * При совпадении связи (включая короткий и полный SHA коммита, #644) целевая строка
+ * сохраняет более длинный хеш, объединяет `resolving = t.resolving OR s.resolving` (#645)
+ * и дозаполняет недостающие метаданные из источника.
+ */
 export async function moveGitLinks(c: pg.PoolClient, sourceId: number, targetId: number): Promise<void> {
+  if (sourceId === targetId) return;
+  await c.query(
+    `WITH matched AS (
+       SELECT DISTINCT ON (s.id)
+         s.id AS src_id,
+         t.id AS tgt_id,
+         s.ref AS s_ref,
+         s.title AS s_title,
+         s.author AS s_author,
+         s.agent AS s_agent,
+         s.agent_user_id AS s_agent_user_id,
+         s.created_by AS s_created_by,
+         s.source AS s_source,
+         s.state AS s_state,
+         s.target_branch AS s_target_branch,
+         s.head_sha AS s_head_sha,
+         s.landed_at AS s_landed_at,
+         s.landed_event_id AS s_landed_event_id,
+         s.notified_at AS s_notified_at,
+         s.missing AS s_missing,
+         s.legacy AS s_legacy,
+         s.resolving AS s_resolving
+       FROM git_links s
+       JOIN git_links t
+         ON t.record_id = $2 AND ${SAME_GIT_LINK_SQL}
+       WHERE s.record_id = $1
+       ORDER BY s.id, (t.ref = s.ref) DESC, length(t.ref) DESC, t.id ASC
+     ),
+     merged AS (
+       SELECT
+         tgt_id,
+         (array_agg(s_ref ORDER BY length(s_ref) DESC, src_id ASC))[1] AS s_ref,
+         COALESCE((array_agg(s_title ORDER BY src_id ASC) FILTER (WHERE s_title <> ''))[1], '') AS s_title,
+         (array_agg(s_author ORDER BY src_id ASC) FILTER (WHERE s_author IS NOT NULL))[1] AS s_author,
+         (array_agg(s_agent ORDER BY src_id ASC) FILTER (WHERE s_agent IS NOT NULL))[1] AS s_agent,
+         (array_agg(s_agent_user_id ORDER BY src_id ASC) FILTER (WHERE s_agent_user_id IS NOT NULL))[1] AS s_agent_user_id,
+         (array_agg(s_created_by ORDER BY src_id ASC) FILTER (WHERE s_created_by IS NOT NULL))[1] AS s_created_by,
+         bool_or(s_source = 'webhook') AS has_webhook,
+         bool_or(s_state = 'merged') AS has_merged_state,
+         (array_agg(s_state ORDER BY src_id ASC) FILTER (WHERE s_state IS NOT NULL))[1] AS s_state,
+         (array_agg(s_target_branch ORDER BY src_id ASC) FILTER (WHERE s_target_branch IS NOT NULL))[1] AS s_target_branch,
+         (array_agg(s_head_sha ORDER BY src_id ASC) FILTER (WHERE s_head_sha IS NOT NULL))[1] AS s_head_sha,
+         min(s_landed_at) AS s_landed_at,
+         min(s_landed_event_id) AS s_landed_event_id,
+         min(s_notified_at) AS s_notified_at,
+         bool_and(s_missing) AS all_missing,
+         (array_agg(s_legacy ORDER BY src_id ASC) FILTER (WHERE s_legacy IS NOT NULL))[1] AS s_legacy,
+         bool_or(s_resolving) AS s_resolving
+       FROM matched
+       GROUP BY tgt_id
+     )
+     UPDATE git_links t
+        SET ref = CASE
+                    WHEN t.kind = 'commit' AND length(m.s_ref) > length(t.ref)
+                     AND NOT EXISTS (
+                       SELECT 1 FROM git_links dup
+                        WHERE dup.record_id = t.record_id AND dup.repo_id = t.repo_id
+                          AND dup.kind = t.kind AND dup.ref = m.s_ref AND dup.id <> t.id
+                     )
+                    THEN m.s_ref
+                    ELSE t.ref
+                  END,
+            title = CASE WHEN t.title = '' THEN m.s_title ELSE t.title END,
+            author = COALESCE(t.author, m.s_author),
+            agent = COALESCE(t.agent, m.s_agent),
+            agent_user_id = COALESCE(t.agent_user_id, m.s_agent_user_id),
+            created_by = COALESCE(t.created_by, m.s_created_by),
+            source = CASE WHEN m.has_webhook THEN 'webhook' ELSE t.source END,
+            state = CASE WHEN t.state = 'merged' OR m.has_merged_state THEN 'merged' ELSE COALESCE(t.state, m.s_state) END,
+            target_branch = COALESCE(t.target_branch, m.s_target_branch),
+            head_sha = COALESCE(t.head_sha, m.s_head_sha),
+            landed_at = CASE
+                          WHEN t.landed_at IS NULL THEN m.s_landed_at
+                          WHEN m.s_landed_at IS NULL THEN t.landed_at
+                          ELSE LEAST(t.landed_at, m.s_landed_at)
+                        END,
+            landed_event_id = CASE
+                                WHEN t.landed_event_id IS NULL THEN m.s_landed_event_id
+                                WHEN m.s_landed_event_id IS NULL THEN t.landed_event_id
+                                ELSE LEAST(t.landed_event_id, m.s_landed_event_id)
+                              END,
+            notified_at = COALESCE(t.notified_at, m.s_notified_at),
+            missing = t.missing AND m.all_missing,
+            legacy = COALESCE(t.legacy, m.s_legacy),
+            resolving = t.resolving OR m.s_resolving,
+            updated_at = now()
+       FROM merged m
+      WHERE t.id = m.tgt_id`,
+    [sourceId, targetId]);
   await c.query(
     `UPDATE git_links s SET record_id = $2, updated_at = now()
       WHERE s.record_id = $1
         AND NOT EXISTS (SELECT 1 FROM git_links t
-                         WHERE t.record_id = $2 AND t.repo_id = s.repo_id AND t.kind = s.kind AND t.ref = s.ref)`,
+                         WHERE t.record_id = $2 AND ${SAME_GIT_LINK_SQL})`,
+    [sourceId, targetId]);
+  await c.query(
+    `DELETE FROM git_links s
+      WHERE s.record_id = $1
+        AND EXISTS (SELECT 1 FROM git_links t
+                     WHERE t.record_id = $2 AND ${SAME_GIT_LINK_SQL})`,
     [sourceId, targetId]);
 }

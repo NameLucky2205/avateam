@@ -116,4 +116,42 @@ describe('печать задачи из модального окна', () => {
     expect(() => printTask(data)).toThrow('Печать недоступна');
     expect(document.querySelector('iframe')).toBeNull();
   });
+
+  it('печатает договор и другие не-задачи в чистом документе без чек-листа и шапки приложения (#512)', () => {
+    document.body.innerHTML = '<nav>Верхнее меню</nav><aside>Фильтры</aside><form><textarea>Комментарий</textarea></form>';
+    const print = vi.fn();
+    setupPrint(print);
+    printTask({
+      id: 60806,
+      typeName: 'Договор',
+      includeChecklist: false,
+      showEmptyDescription: false,
+      title: 'Договор поставки №100',
+      fields: [
+        ['Статус', 'Действующий'],
+        ['Контрагент', 'ООО «Вектор»'],
+        ['Пустое поле', ''],
+      ],
+      description: '',
+      checklist: [],
+      comments: [comment(10, { text: 'Согласовано юристом' })],
+      authorOf: () => 'Олег',
+      people: new Map(),
+    });
+    expect(print).toHaveBeenCalledOnce();
+    const iframe = document.querySelector('iframe')!;
+    expect(iframe.title).toBe('Печатная форма: Договор');
+    const doc = iframe.contentWindow!.document;
+    expect(doc.title).toBe('Договор №60806');
+    expect(doc.body.textContent).toContain('Договор №60806');
+    expect(doc.body.textContent).toContain('Договор поставки №100');
+    expect(doc.body.textContent).toContain('ООО «Вектор»');
+    expect(doc.body.textContent).toContain('Согласовано юристом');
+    expect(doc.body.textContent).not.toContain('Пустое поле');
+    expect(doc.body.textContent).not.toContain('Чек-лист');
+    expect(doc.body.textContent).not.toContain('Описание');
+    expect(doc.body.textContent).not.toMatch(/Верхнее меню|Фильтры/);
+    iframe.contentWindow!.dispatchEvent(new Event('afterprint'));
+    expect(document.querySelector('iframe')).toBeNull();
+  });
 });

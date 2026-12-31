@@ -3,10 +3,10 @@ import type { CommunicationQueueEntry } from '@avateam/shared';
 import type { Viewer } from '../records.js';
 
 const mocks = vi.hoisted(() => ({
-  entry: vi.fn(), detail: vi.fn(), visible: vi.fn(), can: vi.fn(), take: vi.fn(), holder: vi.fn(), query: vi.fn(),
+  entry: vi.fn(), detail: vi.fn(), visible: vi.fn(), isAuditor: vi.fn(), can: vi.fn(), take: vi.fn(), holder: vi.fn(), query: vi.fn(),
 }));
 vi.mock('./communication-queue.js', () => ({ communicationQueueEntry: mocks.entry, communicationQueueDetail: mocks.detail }));
-vi.mock('../records.js', () => ({ recordVisibleTo: mocks.visible }));
+vi.mock('../records.js', () => ({ recordVisibleTo: mocks.visible, isRecordAuditor: mocks.isAuditor }));
 vi.mock('../permissions.js', () => ({ can: mocks.can }));
 vi.mock('../helpdesk/queue.js', () => ({ takeTicket: mocks.take }));
 vi.mock('../helpdesk/rights.js', () => ({ assertMayHandleTicket: mocks.holder }));
@@ -21,7 +21,7 @@ const entry = { actionId: 10, recordId: 20, recordTypeKey: 'ticket', channel: 't
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.entry.mockResolvedValue(entry); mocks.detail.mockResolvedValue({ entry, timeline: [] });
-  mocks.visible.mockResolvedValue(true); mocks.can.mockResolvedValue(true); mocks.holder.mockResolvedValue(undefined);
+  mocks.visible.mockResolvedValue(true); mocks.isAuditor.mockResolvedValue(false); mocks.can.mockResolvedValue(true); mocks.holder.mockResolvedValue(undefined);
   mocks.query.mockImplementation(async (sql: string) => ({ rowCount: 1, rows:
     sql.startsWith('SELECT id FROM records') ? [{ id: 20 }]
       : sql.includes('SELECT a.id AS "actionId"') ? [{ actionId: 10, recordId: 20, channel: 'telegram', direction: 'in',
@@ -46,6 +46,21 @@ describe('ручная обработка клиентской коммуник�
     mocks.entry.mockResolvedValueOnce({ ...entry, permissions: { ...entry.permissions, canHandle: false } });
     await expect(handleCommunication(actor, 10, 'handled', 'Связались')).rejects.toMatchObject({ status: 403 });
     expect(mocks.query).not.toHaveBeenCalled();
+  });
+  it('отказывает наблюдателю записи (record_assignees.role = auditor) в обработке и взятии обращения (#574)', async () => {
+    mocks.isAuditor.mockResolvedValueOnce(true);
+    mocks.entry.mockResolvedValueOnce({ ...entry, permissions: { canHandle: true, canTake: true, canReply: true } });
+    await expect(handleCommunication(actor, 10, 'in_progress')).rejects.toMatchObject({ status: 403 });
+    expect(mocks.isAuditor).toHaveBeenCalledWith(20, 7);
+    expect(mocks.take).not.toHaveBeenCalled();
+    expect(mocks.query).not.toHaveBeenCalled();
+  });
+  it('отказывает наблюдателю записи, даже если роль добавлена конкурентно до транзакции (#574)', async () => {
+    const fallback = mocks.query.getMockImplementation()!;
+    mocks.query.mockImplementation(async (sql: string, ...rest: unknown[]) =>
+      sql.includes("role='auditor'") ? { rows: [{ '?column?': 1 }], rowCount: 1 } : fallback(sql, ...rest));
+    await expect(handleCommunication(actor, 10, 'handled', 'Связались')).rejects.toMatchObject({ status: 403 });
+    expect(mocks.query.mock.calls.some(([sql]) => String(sql).startsWith('INSERT INTO record_actions'))).toBe(false);
   });
   it('сохраняет актору и выбранную границу события, не закрывая новое входящее или обращение', async () => {
     await handleCommunication(actor, 10, 'handled', 'Перезвонили клиенту');

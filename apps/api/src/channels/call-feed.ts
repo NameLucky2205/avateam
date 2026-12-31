@@ -13,8 +13,11 @@ export interface CallFeedFields { recording?: RecordingState; userId?: number; u
 export function callFeedFields(row: Record<string, unknown>, isStaff: boolean): CallFeedFields {
   if (row.type !== 'call') return {};
   const starter = objectOf(row.callInitiatedBy); const starterId = row.userId == null ? idOf(starter.id) : null;
+  const recording: RecordingState = row.callRecordingStatus === 'expired'
+    ? 'expired'
+    : recordingStateOf(row.callRecordingAvailable === 'true', row.callRecordingStatus);
   return {
-    ...(isStaff ? { recording: recordingStateOf(row.callRecordingAvailable === 'true', row.callRecordingStatus) } : {}),
+    ...(isStaff ? { recording } : {}),
     ...(starterId ? { userId: starterId, userName: textOf(starter.name) ?? `Сотрудник #${starterId}` } : {}),
   };
 }

@@ -11,6 +11,7 @@ import {
   AVATAR_DISPLAY_SIZES,
   SUPPORTED_LOCALES,
   normalizeLocale,
+  t,
   type AvatarDisplaySize,
   type Locale,
 } from '@avateam/shared';
@@ -141,8 +142,16 @@ export async function patchOwnProfile(owner: ProfileOwner, input: unknown, db?: 
       owner.accountId,
       owner.userId,
     ];
-    const updated = await connection.query(`UPDATE users SET ${assignments.join(',')}
-      WHERE account_id=$${values.length - 1} AND id=$${values.length} RETURNING id`, values);
+    let updated;
+    try {
+      updated = await connection.query(`UPDATE users SET ${assignments.join(',')}
+        WHERE account_id=$${values.length - 1} AND id=$${values.length} RETURNING id`, values);
+    } catch (err) {
+      if (err && typeof err === 'object' && (err as { code?: unknown }).code === '23505') {
+        throw Object.assign(new Error(t('Этот e-mail уже используется для входа. Укажите другой адрес')), { status: 409 });
+      }
+      throw err;
+    }
     if (!updated.rows.length) throw notFound();
     if (patch.name !== undefined || patch.surname !== undefined) {
       // Как в административной карточке: получатели писем видят актуальное имя.
@@ -183,4 +192,43 @@ export async function patchOwnProfile(owner: ProfileOwner, input: unknown, db?: 
     lg.info({ userId: owner.userId, accountId: owner.accountId, revokedSessions: revoked }, 'e-mail изменён владельцем учётной записи');
   }
   return result.profile;
+}
+
+/**
+ * Проверить уникальность e-mail/логина глобально по всем type='user' (вход в
+ * auth/routes.ts ищет по обоим полям без учёта регистра до выбора аккаунта, #650).
+ * Использует тот же advisory lock, что и patchOwnProfile, с сортировкой ключей
+ * для защиты от взаимных блокировок.
+ */
+export async function assertLoginIdentitiesFree(
+  c: Db,
+  checks: readonly { value: string; message: string }[],
+  exclude: { accountId: number; userId: number } | null,
+  identityDb: Db = { query: bypassQuery },
+): Promise<void> {
+  const byKey = new Map<string, string>();
+  for (const item of checks) {
+    const normalized = item.value.trim().toLowerCase();
+    if (normalized && !byKey.has(normalized)) byKey.set(normalized, item.message);
+  }
+  const sortedKeys = [...byKey.keys()].sort();
+  for (const key of sortedKeys) {
+    await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1,0))', [`user-profile-email:${key}`]);
+  }
+  for (const key of sortedKeys) {
+    const sql = exclude
+      ? `SELECT EXISTS(SELECT 1 FROM users WHERE type='user'
+           AND (lower(email)=$1 OR lower(login)=$1)
+           AND NOT (account_id=$2 AND id=$3)) AS taken`
+      : `SELECT EXISTS(SELECT 1 FROM users WHERE type='user'
+           AND (lower(email)=$1 OR lower(login)=$1)) AS taken`;
+    const params = exclude ? [key, exclude.accountId, exclude.userId] : [key];
+    const identity = (await identityDb.query(sql, params)).rows[0] as { taken?: unknown } | undefined;
+    if (typeof identity?.taken !== 'boolean') {
+      throw new Error(t('Не удалось проверить доступность адреса входа'));
+    }
+    if (identity.taken) {
+      throw Object.assign(new Error(byKey.get(key)!), { status: 409 });
+    }
+  }
 }

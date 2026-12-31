@@ -85,8 +85,16 @@ function parseOnecTenantConfig(accountId: number, env: Environment): OnecTenantC
 function effectiveEnvForAccount(accountId: number, env: Environment): Environment {
   const tenant = parseOnecTenantConfig(accountId, env);
   if (!tenant) return env;
+  // Тенант из ONEC_TENANTS_JSON не должен наследовать глобальные настройки
+  // 1С:Бухгалтерии другого аккаунта (#481).
+  const {
+    ONEC_ACCOUNTING_BASE_URL: _globalAccountingBaseUrl,
+    ONEC_ACCOUNTING_USERNAME: _globalAccountingUsername,
+    ONEC_ACCOUNTING_PASSWORD: _globalAccountingPassword,
+    ...rest
+  } = env;
   return {
-    ...env,
+    ...rest,
     ONEC_ACCOUNT_ID: String(tenant.accountId),
     ONEC_BASE_URL: tenant.baseUrl,
     ...(tenant.accountingBaseUrl ? { ONEC_ACCOUNTING_BASE_URL: tenant.accountingBaseUrl } : {}),
@@ -232,7 +240,7 @@ export function normalizeOnecDocument(kind: 'contract' | 'invoice', row: OnecDoc
   const counterpartyRef = sourceRef(row, kind === 'contract' ? ['Контрагент_Key', 'Владелец_Key', 'Owner'] : ['Контрагент_Key']);
   const currencyRef = sourceRef(row, ['ВалютаДокумента_Key', 'Валюта_Key']);
   // Currency comes only from the source: an explicit code or the 1C currency directory.
-  const currencyCode = text(row.КодВалюты, 3);
+  const currencyCode = text(row.КодВалюты, 3)?.toUpperCase() ?? null;
   const currency = currencyCode && /^[A-Z]{3}$/.test(currencyCode) ? currencyCode
     : currencyRef ? currencyByRef.get(currencyRef) ?? null : null;
   return {
@@ -285,6 +293,12 @@ export async function propagateContractLinks(db: Db, accountId: number, sourceKe
       WHERE c.account_id=i.account_id AND c.provider=i.provider AND c.source_key=i.source_key
         AND c.kind='contract' AND c.external_id=i.external_contract_id)
     WHERE i.account_id=$1 AND i.provider='onec' AND i.source_key=$2 AND i.kind IN ('invoice','payment')${only}`, params);
+  // Взыскание следует за счётом при ручной и автоматической перепривязке договора 1С (#554).
+  await db.query(`UPDATE crm_collections c SET record_id=i.record_id
+    FROM document_workflow_external_documents i
+    WHERE c.account_id=$1 AND c.invoice_id=i.id
+      AND i.account_id=$1 AND i.provider='onec' AND i.source_key=$2 AND i.kind='invoice'
+      AND i.record_id IS NOT NULL AND c.record_id IS DISTINCT FROM i.record_id${only}`, params);
 }
 
 /** Caller supplies a transaction: imported snapshots and invoice links commit together. */

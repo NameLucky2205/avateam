@@ -6,7 +6,7 @@ import { formatMailMoment } from '../../mail/mail-types';
 // логин+пароль, сервер входящих (IMAP) и сервер исходящих (SMTP) в одной форме.
 // Под капотом настраивает и приём, и отправку. Пароль наружу не отдаётся (пустое поле
 // при правке = «не менять»). При отключении «Оставлять копии» — подтверждение удаления.
-import { computed, onMounted, reactive, ref } from 'vue';
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue';
 import { api, type MailMailbox, type MailMailboxInput } from '../../api';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
@@ -33,6 +33,17 @@ import { explainMailError } from './mail-errors';
 
 // Результат живой проверки соединения по строкам (id → ok/fail) — поверх статуса из БД.
 const liveCheck = ref<Map<number, 'ok' | 'fail'>>(new Map());
+
+function setLiveCheck(id: number, state: 'ok' | 'fail'): void {
+  liveCheck.value = new Map(liveCheck.value).set(id, state);
+}
+
+function clearLiveCheck(id: number): void {
+  if (!liveCheck.value.has(id)) return;
+  const next = new Map(liveCheck.value);
+  next.delete(id);
+  liveCheck.value = next;
+}
 
 type BoxStatus = { kind: 'ok' | 'fail' | 'warn' | 'unknown'; label: string };
 
@@ -79,8 +90,10 @@ const STATUS_DOT: Record<BoxStatus['kind'], string> = {
   unknown: 'bg-muted-foreground/40',
 };
 
+type MailboxItem = MailMailbox & { smtpUser?: string | null };
+
 /** Проверить соединение сохранёнными реквизитами (пустой пароль → берётся сохранённый). */
-async function checkConnection(b: MailMailbox): Promise<void> {
+async function checkConnection(b: MailboxItem): Promise<void> {
   if (testingRowId.value !== null) return;
   testingRowId.value = b.id;
   try {
@@ -89,11 +102,12 @@ async function checkConnection(b: MailMailbox): Promise<void> {
       incomingHost: b.incomingHost, incomingPort: b.incomingPort, incomingSsl: b.incomingSsl, folder: b.folder,
       outgoingHost: b.outgoingHost, outgoingPort: b.outgoingPort, outgoingSsl: b.outgoingSsl,
       smtpUseIncoming: b.smtpUseIncoming,
+      ...(!b.smtpUseIncoming && b.smtpUser ? { smtpUser: b.smtpUser } : {}),
     });
-    liveCheck.value = new Map(liveCheck.value).set(b.id, 'ok');
+    setLiveCheck(b.id, 'ok');
     toast.success(tr('Связь с сервером есть'), { description: tr('{v0} — приём и отправка отвечают', { v0: b.email }) });
   } catch (e) {
-    liveCheck.value = new Map(liveCheck.value).set(b.id, 'fail');
+    setLiveCheck(b.id, 'fail');
     toast.error(tr('Нет связи с сервером'), { description: e instanceof Error ? e.message : undefined });
   } finally {
     testingRowId.value = null;
@@ -240,6 +254,7 @@ function applyProvider(p: ProviderKey): void {
     form.outgoingPort = preset.smtpPort ?? 465;
     form.outgoingSsl = true;
     form.smtpUseIncoming = true;
+    form.smtpPass = '';
   }
 }
 
@@ -269,6 +284,7 @@ const saving = ref(false);
 const testing = ref(false);
 const discovering = ref(false);
 const discoveredFolders = ref<{ path: string; role: string | null }[]>([]);
+let discoverSeq = 0;
 const selectableFolders = computed(() => discoveredFolders.value.filter((f) => f.path.length > 0));
 // Reka UI SelectItem запрещает value="", поэтому «не забирать» кодируем маркером.
 const FOLDER_NONE = '__none__';
@@ -278,16 +294,28 @@ const fromSelectFolder = (value: unknown): string => {
   return s === FOLDER_NONE ? '' : s;
 };
 
+function cancelFolderDiscovery(): void {
+  discoverSeq += 1;
+  discovering.value = false;
+  discoveredFolders.value = [];
+}
+
 async function discoverFolders(): Promise<void> {
-  if (editingId.value == null || discovering.value) return;
+  const targetId = editingId.value;
+  if (targetId == null || discovering.value) return;
+  const seq = ++discoverSeq;
   discovering.value = true;
   try {
-    discoveredFolders.value = await api.mail.mailboxFolders(editingId.value);
-    toast.success(tr('Сервер сообщил о {v0} папках', { v0: discoveredFolders.value.length }));
+    const folders = await api.mail.mailboxFolders(targetId);
+    // Запоздавший ответ после переключения ящика/сброса формы отбрасываем (#688).
+    if (seq !== discoverSeq || editingId.value !== targetId) return;
+    discoveredFolders.value = folders;
+    toast.success(tr('Сервер сообщил о {v0} папках', { v0: folders.length }));
   } catch (e) {
+    if (seq !== discoverSeq || editingId.value !== targetId) return;
     toast.error(e instanceof Error ? e.message : tr('Не удалось получить папки с сервера'));
   } finally {
-    discovering.value = false;
+    if (seq === discoverSeq) discovering.value = false;
   }
 }
 
@@ -295,10 +323,11 @@ function resetForm(): void {
   Object.assign(form, emptyForm());
   editingId.value = null;
   provider.value = 'custom';
-  discoveredFolders.value = [];
+  cancelFolderDiscovery();
 }
 
 onMounted(() => { void load(); });
+onBeforeUnmount(() => { discoverSeq += 1; });
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const emailValid = computed<boolean>(() => EMAIL_RE.test(form.email.trim()));
@@ -315,6 +344,10 @@ function onOutgoingSsl(v: boolean): void {
   form.outgoingSsl = v;
   if (!v && form.outgoingPort === 465) form.outgoingPort = 587;
 }
+function onSmtpUseIncoming(v: boolean): void {
+  form.smtpUseIncoming = v;
+  if (v) form.smtpPass = '';
+}
 
 // Отключение «оставлять копии» = включение удаления писем с сервера — переспрашиваем.
 async function onLeaveCopies(v: boolean): Promise<void> {
@@ -327,22 +360,23 @@ async function onLeaveCopies(v: boolean): Promise<void> {
   form.leaveCopies = !ok; // отказ → копии остаются (галочка не снимается)
 }
 
-function startEdit(b: MailMailbox): void {
+function startEdit(b: MailboxItem): void {
+  cancelFolderDiscovery();
   editingId.value = b.id;
-  provider.value = detectProvider(b.incomingHost);
+  provider.value = b.smtpUseIncoming ? detectProvider(b.incomingHost) : 'custom';
   Object.assign(form, {
     name: b.name, email: b.email, password: '',
     incomingHost: b.incomingHost, incomingPort: b.incomingPort, incomingSsl: b.incomingSsl, folder: b.folder, spamFolder: b.spamFolder ?? '__auto__',
     sentFolder: b.sentFolder ?? '__auto__', appendSent: b.appendSent,
     leaveCopies: b.leaveCopies, enabled: b.enabled,
     outgoingHost: b.outgoingHost, outgoingPort: b.outgoingPort, outgoingSsl: b.outgoingSsl,
-    smtpUseIncoming: b.smtpUseIncoming, smtpUser: '', smtpPass: '',
+    smtpUseIncoming: b.smtpUseIncoming, smtpUser: b.smtpUseIncoming ? '' : (b.smtpUser ?? ''), smtpPass: '',
     isDefault: b.isDefault,
   });
-  discoveredFolders.value = [];
 }
 
 function buildInput(): MailMailboxInput {
+  const smtpUser = form.smtpUser.trim();
   return {
     name: form.name.trim(),
     email: form.email.trim(),
@@ -360,7 +394,7 @@ function buildInput(): MailMailboxInput {
     outgoingPort: Number(form.outgoingPort) || 465,
     outgoingSsl: form.outgoingSsl,
     smtpUseIncoming: form.smtpUseIncoming,
-    ...(form.smtpUseIncoming ? {} : { smtpUser: form.smtpUser.trim(), ...(form.smtpPass ? { smtpPass: form.smtpPass } : {}) }),
+    ...(form.smtpUseIncoming ? {} : { ...(smtpUser ? { smtpUser } : {}), ...(form.smtpPass ? { smtpPass: form.smtpPass } : {}) }),
     isDefault: form.isDefault,
   };
 }
@@ -373,6 +407,11 @@ async function persist(): Promise<number | null> {
     const saved = editingId.value != null
       ? await api.mail.updateMailbox(editingId.value, input)
       : await api.mail.createMailbox(input);
+    // Запоминаем id созданного ящика до проверки соединения: при ошибке теста
+    // повторное сохранение обновит его, а не создаст дубликат (#686).
+    editingId.value = saved.id;
+    // Настройки ящика обновились — прежний результат ручной проверки устарел (#689).
+    clearLiveCheck(saved.id);
     await load();
     return saved.id;
   } catch (e) {
@@ -394,9 +433,11 @@ async function onSaveAndTest(): Promise<void> {
   testing.value = true;
   try {
     await api.mail.testMailbox({ ...buildInput(), id });
+    setLiveCheck(id, 'ok');
     toast.success(tr('Соединение успешно'), { description: `${form.email.trim()} — IMAP + SMTP` });
-    resetForm();
+    if (editingId.value === id) resetForm();
   } catch (e) {
+    setLiveCheck(id, 'fail');
     toast.error(tr('Не удалось подключиться'), { description: e instanceof Error ? e.message : undefined });
   } finally {
     testing.value = false;
@@ -423,9 +464,12 @@ async function syncNow(b: MailMailbox): Promise<void> {
   syncingId.value = b.id;
   try {
     const res = await api.mail.syncMailbox(b.id);
+    // Успешная синхронизация снимает устаревший статус прошлой ручной проверки (#689).
+    clearLiveCheck(b.id);
     toast.success(res.inserted > 0 ? tr('Принято новых писем: {v0}', { v0: res.inserted }) : tr('Новых писем нет'), { description: b.email });
     await load();
   } catch (e) {
+    setLiveCheck(b.id, 'fail');
     toast.error(tr('Ошибка синхронизации'), { description: e instanceof Error ? e.message : undefined });
   } finally {
     syncingId.value = null;
@@ -438,6 +482,7 @@ async function removeBox(b: MailMailbox): Promise<void> {
   deletingId.value = b.id;
   try {
     await api.mail.deleteMailbox(b.id);
+    clearLiveCheck(b.id);
     toast.success(tr('Ящик «{v0}» удалён', { v0: b.email }));
     if (editingId.value === b.id) resetForm();
     await load();
@@ -511,17 +556,17 @@ const busy = computed<boolean>(() => saving.value || testing.value);
           <div class="min-w-0 flex-1">
             <div class="flex min-w-0 flex-wrap items-center gap-x-1.5 gap-y-1">
               <span class="min-w-0 truncate text-sm font-medium text-foreground">{{ b.email }}</span>
-              <span v-if="b.isDefault" class="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"><Star class="size-2.5" /> {{ tr('по умолчанию') }}</span>
-              <span v-if="b.authType === 'oauth'" class="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary">
+              <span v-if="b.isDefault" class="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary"><Star class="size-2.5" /> {{ tr('по умолчанию') }}</span>
+              <span v-if="b.authType === 'oauth'" class="inline-flex shrink-0 items-center gap-0.5 rounded-full bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary">
                 <LogIn class="size-2.5" /> {{ tr('через') }} {{ b.oauthProvider === 'google' ? 'Google' : b.oauthProvider === 'microsoft' ? 'Microsoft' : tr('Яндекс') }}
               </span>
-              <span v-if="!b.enabled" class="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-[10px] font-medium text-muted-foreground">{{ tr('приём выкл') }}</span>
+              <span v-if="!b.enabled" class="shrink-0 rounded-full bg-muted px-1.5 py-0.5 text-xs font-medium text-muted-foreground">{{ tr('приём выкл') }}</span>
               <Button
                 type="button"
                 variant="ghost"
                 size="xs"
                 :selected="b.teamFeed || b.supportLine"
-                class="h-auto shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-medium disabled:pointer-events-auto disabled:cursor-default"
+                class="h-auto min-h-6 shrink-0 rounded-full px-2 py-0.5 text-xs font-medium disabled:pointer-events-auto disabled:cursor-default"
                 :class="b.teamFeed || b.supportLine ? 'bg-primary/10 text-primary disabled:text-primary' : 'bg-muted text-muted-foreground hover:text-foreground'"
                 :data-test="`team-feed-${b.id}`"
                 :aria-pressed="b.teamFeed || b.supportLine"
@@ -532,7 +577,7 @@ const busy = computed<boolean>(() => saving.value || testing.value);
                 @click="toggleTeamFeed(b)"
               >{{ b.supportLine ? tr('ящик поддержки') : b.teamFeed ? tr('рабочий: виден команде') : tr('личный') }}</Button>
               <!-- статус связи с сервером (как «Подключено» в Outlook) -->
-              <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted/60 px-1.5 py-0.5 text-[10px] font-medium"
+              <span class="inline-flex shrink-0 items-center gap-1 rounded-full bg-muted/60 px-1.5 py-0.5 text-xs font-medium"
                 :class="statusOf(b).kind === 'fail' ? 'text-destructive'
                   : statusOf(b).kind === 'warn' ? 'text-status-warning-fg'
                   : statusOf(b).kind === 'ok' ? 'text-status-success-fg' : 'text-muted-foreground'">
@@ -540,28 +585,32 @@ const busy = computed<boolean>(() => saving.value || testing.value);
                 {{ statusOf(b).label }}
               </span>
             </div>
-            <div class="truncate text-[11px] text-muted-foreground">
+            <div class="truncate text-xs text-muted-foreground">
               IMAP {{ b.incomingHost }}:{{ b.incomingPort }} · SMTP {{ b.outgoingHost }}:{{ b.outgoingPort }} · {{ fmtSync(b.lastSyncAt) }}
               <!-- Дата последнего письма отвечает на вопрос, который к «Подключено»
                    не сводится: доходит ли до нас почта вообще. -->
               <template v-if="b.lastInboundAt"> {{ tr('· последнее письмо') }} {{ fmtSync(b.lastInboundAt) }}</template>
             </div>
-            <div class="truncate text-[11px] text-muted-foreground" :title="b.sentFolder ?? undefined">{{ sentLine(b) }}</div>
-            <div v-if="b.sentError" class="text-[11px] text-status-warning-fg" :title="b.sentError">{{ b.sentError }}</div>
+            <div class="truncate text-xs text-muted-foreground" :title="b.sentFolder ?? undefined">{{ sentLine(b) }}</div>
+            <div v-if="b.sentError" class="text-xs text-status-warning-fg" :title="b.sentError">{{ b.sentError }}</div>
             <!-- Связь есть, а писем нет: чаще всего ящик переехал к другому
                  провайдеру, а настройка осталась от прежнего. Если DNS домена
                  это подтверждает, показываем прямой разбор вместо догадки. -->
-            <div v-if="b.serverHint" class="text-[11px] text-status-warning-fg">
+            <div v-if="b.serverHint" class="text-xs text-status-warning-fg">
               {{ b.serverHint }}
             </div>
             <div
               v-else-if="statusOf(b).kind === 'warn'"
-              class="text-[11px] text-status-warning-fg"
-            > {{ tr('Соединение проходит, но писем не приходит.') }} <span class="text-muted-foreground"> {{ tr('Проверьте, тот ли это сервер: у переехавшего ящика адрес IMAP меняется.') }} </span>
+              class="text-xs text-status-warning-fg"
+            >
+              {{ tr('Соединение проходит, но писем не приходит.') }}
+              <span class="text-muted-foreground">
+                {{ tr('Проверьте, тот ли это сервер: у переехавшего ящика адрес IMAP меняется.') }}
+              </span>
             </div>
             <!-- Ошибку подключения объясняем словами, а сырой текст держим в
                  подсказке: по «wrong version number» решение не принимается. -->
-            <div v-if="b.lastError" class="text-[11px] text-destructive" :title="b.lastError">
+            <div v-if="b.lastError" class="text-xs text-destructive" :title="b.lastError">
               <template v-if="explainMailError(b.lastError)">
                 {{ explainMailError(b.lastError)!.title }}.
                 <span class="text-muted-foreground">{{ explainMailError(b.lastError)!.hint }}</span>
@@ -599,7 +648,7 @@ const busy = computed<boolean>(() => saving.value || testing.value);
           type="button"
           variant="ghost"
           size="xs"
-          class="h-auto gap-1 px-1.5 py-0.5 text-[11px] text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3"
+          class="h-auto min-h-6 gap-1 px-1.5 py-0.5 text-xs text-muted-foreground hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3"
           @click="resetForm"
         ><Plus class="size-3" /> {{ tr('Новый') }}</Button>
       </div>
@@ -628,14 +677,14 @@ const busy = computed<boolean>(() => saving.value || testing.value);
             <Loader2 v-if="oauthBusy" class="size-4 animate-spin" />
             <LogIn v-else class="size-4" /> {{ tr('Войти через') }} {{ OAUTH_OF[provider]?.title }}
           </Button>
-          <span class="text-[11px] text-muted-foreground">
+          <span class="text-xs text-muted-foreground">
             {{ oauthConfigured[OAUTH_OF[provider]!.key]
               ? tr('откроется окно провайдера — подтвердите, что это вы, и ящик подключится сам')
               : tr('требуются ключи приложения на сервере — кнопка подскажет, чего не хватает') }}
           </span>
         </div>
 
-        <p v-if="PROVIDERS[provider].hint" class="rounded-md border border-status-warning-border bg-status-warning-bg px-2.5 py-2 text-[11px] leading-snug text-muted-foreground">
+        <p v-if="PROVIDERS[provider].hint" class="rounded-md border border-status-warning-border bg-status-warning-bg px-2.5 py-2 text-xs leading-snug text-muted-foreground">
           {{ OAUTH_OF[provider] ? tr('Запасной путь без окна входа: ') : '' }}{{ PROVIDERS[provider].hint }}
           <a
             v-if="PROVIDERS[provider].appPassUrl"
@@ -655,7 +704,7 @@ const busy = computed<boolean>(() => saving.value || testing.value);
         <div class="space-y-1.5">
           <Label for="mb-email" class="text-xs text-muted-foreground">{{ tr('Адрес эл. почты') }}</Label>
           <Input id="mb-email" v-model="form.email" type="email" autocomplete="off" placeholder="a@company.ru" />
-          <p v-if="form.email.trim() && !emailValid" class="text-[11px] text-destructive">{{ tr('Укажите корректный e-mail.') }}</p>
+          <p v-if="form.email.trim() && !emailValid" class="text-xs text-destructive">{{ tr('Укажите корректный e-mail.') }}</p>
         </div>
       </div>
       <div class="space-y-1.5">
@@ -664,7 +713,8 @@ const busy = computed<boolean>(() => saving.value || testing.value);
       </div>
 
       <!-- у известного провайдера сервера настроены — показываем строку-резюме -->
-      <div v-if="provider !== 'custom'" class="rounded-lg border border-border bg-background px-3 py-2 text-[11px] text-muted-foreground"> {{ tr('Сервера настроены автоматически: IMAP') }} {{ form.incomingHost }}:{{ form.incomingPort }} · SMTP {{ form.outgoingHost }}:{{ form.outgoingPort }}
+      <div v-if="provider !== 'custom'" class="rounded-lg border border-border bg-background px-3 py-2 text-xs text-muted-foreground">
+        {{ tr('Сервера настроены автоматически: IMAP') }} {{ form.incomingHost }}:{{ form.incomingPort }} · SMTP {{ form.outgoingHost }}:{{ form.outgoingPort }}
       </div>
 
       <!-- входящий сервер -->
@@ -686,7 +736,7 @@ const busy = computed<boolean>(() => saving.value || testing.value);
             <Input id="mb-folder" v-model="form.folder" autocomplete="off" placeholder="INBOX" />
           </div>
           <label class="flex cursor-pointer items-center gap-2 rounded-md border border-border px-2.5 py-2 text-sm">
-            <Checkbox :model-value="form.incomingSsl" @update:model-value="onIncomingSsl($event === true)" />
+            <Checkbox :aria-label="tr('SSL/TLS для сервера входящих (IMAP)')" :model-value="form.incomingSsl" @update:model-value="onIncomingSsl($event === true)" />
             <span>SSL/TLS</span>
           </label>
         </div>
@@ -768,8 +818,16 @@ const busy = computed<boolean>(() => saving.value || testing.value);
         </div>
         <p class="text-xs text-muted-foreground">{{ tr('Письма, отправленные не из Team ERP — из Outlook, с телефона, из веб-почты, — забираются из папки «Отправленные» и встают в ту же переписку.') }}</p>
         <label class="flex items-start gap-2 text-sm" :class="appendSentByServer ? 'opacity-60' : 'cursor-pointer'">
-          <Checkbox class="mt-0.5" :model-value="form.appendSent && !appendSentByServer" :disabled="appendSentByServer" @update:model-value="form.appendSent = $event === true" />
-          <span> {{ tr('Сохранять отправленное из ERP в папку «Отправленные» на сервере') }} <span class="block text-[11px] text-muted-foreground">
+          <Checkbox
+            class="mt-0.5"
+            :aria-label="tr('Сохранять отправленное из ERP в папку «Отправленные» на сервере')"
+            :model-value="form.appendSent && !appendSentByServer"
+            :disabled="appendSentByServer"
+            @update:model-value="form.appendSent = $event === true"
+          />
+          <span>
+            {{ tr('Сохранять отправленное из ERP в папку «Отправленные» на сервере') }}
+            <span class="block text-xs text-muted-foreground">
               {{ appendSentByServer
                 ? tr('Microsoft кладёт копию сама — галочка не нужна.')
                 : tr('Включайте, если письма из ERP не видны в «Отправленных» Outlook или телефона. Gmail и Microsoft 365 кладут копию сами — для них включать не нужно, будет две копии.') }}
@@ -780,11 +838,11 @@ const busy = computed<boolean>(() => saving.value || testing.value);
 
       <!-- поведение приёма: видно при любом провайдере -->
       <label class="flex cursor-pointer items-center gap-2 text-sm">
-        <Checkbox :model-value="form.leaveCopies" @update:model-value="onLeaveCopies($event === true)" />
+        <Checkbox :aria-label="tr('Оставлять копии сообщений на сервере')" :model-value="form.leaveCopies" @update:model-value="onLeaveCopies($event === true)" />
         <span>{{ tr('Оставлять копии сообщений на сервере') }}</span>
       </label>
       <label class="flex cursor-pointer items-center gap-2 text-sm">
-        <Checkbox :model-value="form.enabled" @update:model-value="form.enabled = $event === true" />
+        <Checkbox :aria-label="tr('Забирать письма автоматически (фоновый поллер)')" :model-value="form.enabled" @update:model-value="form.enabled = $event === true" />
         <span>{{ tr('Забирать письма автоматически (фоновый поллер)') }}</span>
       </label>
 
@@ -802,11 +860,11 @@ const busy = computed<boolean>(() => saving.value || testing.value);
           </div>
         </div>
         <label class="flex cursor-pointer items-center gap-2 text-sm">
-          <Checkbox :model-value="form.outgoingSsl" @update:model-value="onOutgoingSsl($event === true)" />
+          <Checkbox :aria-label="tr('SSL/TLS для сервера исходящих (SMTP)')" :model-value="form.outgoingSsl" @update:model-value="onOutgoingSsl($event === true)" />
           <span>SSL/TLS (465 — SSL, 587 — STARTTLS)</span>
         </label>
         <label class="flex cursor-pointer items-center gap-2 text-sm">
-          <Checkbox :model-value="form.smtpUseIncoming" @update:model-value="form.smtpUseIncoming = $event === true" />
+          <Checkbox :aria-label="tr('Использовать данные сервера входящей почты')" :model-value="form.smtpUseIncoming" @update:model-value="onSmtpUseIncoming($event === true)" />
           <span>{{ tr('Использовать данные сервера входящей почты') }}</span>
         </label>
         <div v-if="!form.smtpUseIncoming" class="grid grid-cols-2 gap-2 border-t pt-2.5">
@@ -822,7 +880,7 @@ const busy = computed<boolean>(() => saving.value || testing.value);
       </div>
 
       <label class="flex cursor-pointer items-center gap-2 text-sm">
-        <Checkbox :model-value="form.isDefault" @update:model-value="form.isDefault = $event === true" />
+        <Checkbox :aria-label="tr('Использовать по умолчанию для отправки')" :model-value="form.isDefault" @update:model-value="form.isDefault = $event === true" />
         <span>{{ tr('Использовать по умолчанию для отправки') }}</span>
       </label>
 

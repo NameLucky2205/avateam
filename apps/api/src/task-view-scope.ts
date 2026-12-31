@@ -1,5 +1,6 @@
 import { pool } from './db.js';
 import { accountId } from './metamodel.js';
+import { assigneeAtSql, authorAtSql } from './overview-asof.js';
 import type { Viewer } from './records.js';
 
 /** Личный срез задач отделён от прав доступа к самим записям. */
@@ -89,4 +90,23 @@ export function taskViewScopeSql(
     NOT EXISTS (SELECT 1 FROM object_types task_type
       WHERE task_type.id = r.object_type_id AND task_type.account_id = r.account_id AND task_type.key = 'task')
     OR ${executor})`;
+}
+
+/**
+ * Исторический AND-фрагмент для среза задач на момент `atParam` (#614).
+ * Симметричен `taskViewScopeSql`: «Я постановщик» проверяет постановщика на момент
+ * по ленте, «Наблюдаю» — роль auditor на момент, «Мои»/«Сотрудника» — assignee.
+ */
+export function taskViewScopeAtSql(
+  scope: ResolvedTaskViewScope, params: unknown[], atParam: string, onlyTasks = false,
+): string {
+  if (scope.mode === 'all') return '';
+  const userParam = `$${params.push(scope.userId)}`;
+  const executor = scope.mode === 'created'
+    ? authorAtSql(userParam, atParam)
+    : assigneeAtSql(userParam, atParam, scope.mode === 'watching' ? 'auditor' : 'assignee');
+  return onlyTasks ? `AND ${executor}` : `AND (
+    NOT EXISTS (SELECT 1 FROM object_types task_type
+      WHERE task_type.id = r.object_type_id AND task_type.account_id = r.account_id AND task_type.key = 'task')
+    OR (${executor}))`;
 }

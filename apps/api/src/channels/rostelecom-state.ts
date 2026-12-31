@@ -170,12 +170,15 @@ export function mergeRostelecomCallMetadata(
       targetName: event.targetName || known?.targetName });
   }
   const route = [...steps.values()].sort((a, b) => Date.parse(a.occurredAt) - Date.parse(b.occurredAt));
+  const previousRecording = (previous as PhoneCallMetadata & { recording?: { status?: string } }).recording;
+  const recordingExpired = previousRecording?.status === 'expired';
   return { ...previous, ...incoming, outcome,
     outcomeSource: (hasOperator ? chosenAnswer.outcomeSource : authoritative.outcomeSource) ?? 'unknown', answerEvidence: hasOperator ? 'operator' : outcome === 'answered' ? 'pbx' : 'unknown',
     durationSeconds: authoritative.durationSeconds ?? incoming.durationSeconds ?? previous.durationSeconds ?? null,
     requestedNumber: authoritative.requestedNumber ?? incoming.requestedNumber ?? previous.requestedNumber ?? null,
     answeredBy, answeredAt: chosenAnswer.answeredAt ?? incoming.answeredAt ?? previous.answeredAt ?? null,
-    recordingAvailable: previous.recordingAvailable || incoming.recordingAvailable,
+    recordingAvailable: recordingExpired ? false : (previous.recordingAvailable || incoming.recordingAvailable),
+    ...(recordingExpired ? { recording: previousRecording } : {}),
     historyComplete: previous.historyComplete === true || incoming.historyComplete === true, route,
   };
 }

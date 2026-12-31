@@ -27,10 +27,11 @@ import { sectionOpen } from './auth';
 import { taskScopeKey } from './tasks/task-view-scope';
 import { rangeForPeriod, granularityForPeriod, type DateRange } from './overview/overview-range';
 import { previousPeriodLabel } from './overview/overview-format';
+import { Banner } from '@/components/ui/banner';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import {
-  RefreshCw, AlertTriangle, GlassIcon,
+  RefreshCw, GlassIcon,
 } from '@/components/icons';
 import { t } from '@/i18n';
 
@@ -89,7 +90,7 @@ async function loadOverview(): Promise<void> {
     }
   } catch (e) {
     if (generation === requestGeneration) {
-      error.value = e instanceof Error ? e.message : t('Не удалось загрузить обзор');
+      error.value = e instanceof Error && e.message ? e.message : t('Не удалось загрузить обзор');
       data.value = null;
     }
   } finally {
@@ -242,13 +243,14 @@ const myDay = computed(() => data.value?.myDay ?? { todayTasks: [], overdueTasks
     </header>
 
     <!-- Ошибка -->
-    <div
-      v-if="error"
-      class="mb-4 flex items-start gap-2 rounded-md border border-[var(--tone-danger-border)] bg-[var(--tone-danger-bg)] px-3 py-2.5 text-sm text-[var(--tone-danger-fg)]"
-    >
-      <AlertTriangle class="mt-0.5 size-4 shrink-0" />
-      <span>{{ error }}</span>
-    </div>
+    <Banner v-if="error" tone="danger" class="mb-4">
+      {{ error }}
+      <template #actions>
+        <Button type="button" variant="outline" size="sm" :disabled="loading" @click="loadOverview">
+          {{ t('Повторить') }}
+        </Button>
+      </template>
+    </Banner>
 
     <!--
       Скелет первичной загрузки — только для секций, которые ЗАВИСЯТ от
@@ -305,9 +307,9 @@ const myDay = computed(() => data.value?.myDay ?? { todayTasks: [], overdueTasks
 
     </template>
 
-    <!-- Полностью пустое состояние (нет данных и не грузим) -->
+    <!-- Полностью пустое состояние (нет данных, нет ошибки и не грузим) -->
     <Card
-      v-else-if="!loading"
+      v-else-if="!loading && !error"
       class="mb-6 grid place-items-center px-6 py-16 text-center"
     >
       <GlassIcon name="overview" :size="56" class="mb-3" />

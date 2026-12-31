@@ -8,6 +8,7 @@
 // Давность — по FIFO: оплаты гасят самые старые долги, поэтому открытый
 // остаток — это последние начисления; что записями за год не покрыто — старше года.
 
+import { t } from '@avateam/shared';
 import type { OnecSettlementBalance, OnecSettlementKind, OnecSettlementRecord } from '../integrations/onec.js';
 import { AGE_COLUMNS, addAt, ageIndex, daysBetween, round2, zeroAges } from './age.js';
 
@@ -22,6 +23,10 @@ export interface DebtRow {
   amount: number;
   /** Суммы по давности: до 30 дней, 31–90, 91–365, старше года; вместе — amount. */
   byAge: number[];
+  /** Карточка контрагента в ERP (если однозначно сопоставлена). */
+  counterpartyId?: number | null;
+  /** Сделка или договор в ERP (если у контрагента однозначно привязана одна карточка). */
+  caseId?: number | null;
 }
 export interface DebtTotal { amount: number; byAge: number[]; byGroup: Record<OnecSettlementKind, number>; count: number }
 export interface DebtsReport {
@@ -85,7 +90,7 @@ function rowsOf(group: OnecSettlementKind, input: DebtsInput): DebtRow[] {
   return s.balances.filter((b) => Math.abs(b.amount) >= MIN_AMOUNT).map((b) => {
     const positive = b.amount > 0, amount = round2(Math.abs(b.amount));
     const accruals = (byParty.get(b.partyRef) ?? []).filter((r) => grows(r, positive));
-    const title = (b.partyRef && input.titles.get(b.partyRef)) || (b.partyRef ? 'Без названия в 1С' : 'Контрагент не указан');
+    const title = (b.partyRef && input.titles.get(b.partyRef)) || (b.partyRef ? t('Без названия в 1С') : t('Контрагент не указан'));
     return { side: sideOf(group, b.amount), group, ref: b.partyRef, title, amount, byAge: ageBuckets(amount, accruals, input.today) };
   });
 }

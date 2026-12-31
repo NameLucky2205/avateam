@@ -4,6 +4,7 @@ import { createApp, h, nextTick, ref, type App } from 'vue';
 vi.mock('../http', () => ({ req: vi.fn() }));
 vi.mock('../auth', async () => ({ currentUser: (await import('vue')).ref(null) }));
 vi.mock('@/components/ui/sonner', () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
+vi.mock('@/lib/action-help', () => ({ confirmAction: vi.fn(async () => true) }));
 vi.mock('@/components/ui/dialog', async () => {
   const { defineComponent, h } = await import('vue');
   const slot = defineComponent({ setup: (_, { slots }) => () => h('div', slots.default?.()) });
@@ -17,6 +18,8 @@ vi.mock('../profile/AvatarEditor.vue', async () => {
 });
 import { req } from '../http';
 import { currentUser } from '../auth';
+import { toast } from '@/components/ui/sonner';
+import { confirmAction } from '@/lib/action-help';
 import type { AdminUser } from './admin-types';
 import type { NamedPermissionRole, PermissionRoleUser } from '@/constructors/permission-roles-api';
 import UserForm from './UserForm.vue';
@@ -299,5 +302,212 @@ describe('карточка пользователя с фото и группа�
     expect(host?.querySelector<HTMLInputElement>('#uf-name')?.value).toBe('Анна');
     button('Сохранить').click(); await flush();
     expect(vi.mocked(req).mock.calls.some(([url]) => url.startsWith('/api/permission-role-users/'))).toBe(false);
+  });
+
+  it('не эмитит saved и не закрывает модалку, если назначение роли при создании завершилось ошибкой', async () => {
+    const onSaved = vi.fn();
+    vi.mocked(req).mockImplementation(async (url, init) => {
+      if (url === '/api/admin/users' && !init?.method) return users;
+      if (url === '/api/admin/users' && init?.method === 'POST') return user(99, { login: 'role.fail' });
+      if (url === '/api/permission-roles') return roles;
+      if (url.startsWith('/api/permission-role-users/') && init?.method === 'PUT') throw new Error('Роль недоступна');
+      if (url === '/api/teams' || url.endsWith('/keys')) return [];
+      return users[0];
+    });
+    host = document.createElement('div');
+    document.body.append(host);
+    app = createApp({ setup: () => () => h(UserForm, { userId: null, onSaved }) });
+    app.mount(host);
+    await flush();
+
+    await input('uf-login', 'role.fail');
+    await input('uf-name', 'Тест');
+    await input('uf-password', 'secure1234');
+    await chooseRoleOption('Разработчик');
+    button('Создать пользователя').click();
+    await flush();
+
+    expect(onSaved).not.toHaveBeenCalled();
+  });
+
+  it('исключает клиентов и деактивированных пользователей из кандидатов в ответственные за ИИ-агента', async () => {
+    users = [
+      user(2, { kind: 'agent', name: 'Бот' }),
+      user(3, { kind: 'staff', status: 'active', name: 'Активный Сотрудник', surname: '' }),
+      user(4, { kind: 'client', status: 'active', name: 'Внешний Клиент', surname: '' }),
+      user(5, { kind: 'staff', status: 'disabled', name: 'Отключённый Сотрудник', surname: '' }),
+    ];
+    mount(2);
+    await flush();
+    const ownerTrigger = host!.querySelector<HTMLButtonElement>('[role="combobox"][aria-label="Ответственный за агента"]')
+      ?? [...host!.querySelectorAll<HTMLButtonElement>('[role="combobox"]')].find((el) => el.textContent?.includes('не назначен') || el.id === 'uf-agent-owner');
+    expect(ownerTrigger).toBeTruthy();
+    ownerTrigger!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await flush();
+    const labels = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')].map((el) => el.textContent?.trim());
+    expect(labels.some((l) => l?.includes('Активный Сотрудник'))).toBe(true);
+    expect(labels.some((l) => l?.includes('Внешний Клиент'))).toBe(false);
+    expect(labels.some((l) => l?.includes('Отключённый Сотрудник'))).toBe(false);
+  });
+
+  it('не позволяет сохранить очищенный адрес существующего почтового ящика и не закрывает диалог (#683)', async () => {
+    const onSaved = vi.fn();
+    users = [user(2, { mailbox: 'old@avateam.ru' })];
+    host = document.createElement('div');
+    document.body.append(host);
+    app = createApp({ setup: () => () => h(UserForm, { userId: 2, onSaved }) });
+    app.mount(host);
+    await flush();
+
+    await input('uf-mailbox-edit', '   ');
+    expect(host.textContent).toContain('Адрес почтового ящика не может быть пустым');
+    expect(host.querySelector('#uf-mailbox-edit-error')?.getAttribute('role')).toBe('alert');
+    expect(button('Сохранить').disabled).toBe(true);
+
+    button('Сохранить').click();
+    await flush();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(toast.success).not.toHaveBeenCalled();
+    expect(vi.mocked(req).mock.calls.some(([, init]) => init?.method === 'PATCH')).toBe(false);
+
+    await input('uf-mailbox-edit', 'fixed@avateam.ru');
+    expect(button('Сохранить').disabled).toBe(false);
+    button('Сохранить').click();
+    await flush();
+    expect(req).toHaveBeenCalledWith('/api/admin/users/2/mailbox', {
+      method: 'PATCH',
+      body: JSON.stringify({ address: 'fixed@avateam.ru' }),
+    });
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('после ошибки назначения роли при создании запоминает id, уведомляет список и на повторе не шлёт второй POST (#682)', async () => {
+    const onSaved = vi.fn();
+    const onChanged = vi.fn();
+    let assignCalls = 0;
+    vi.mocked(req).mockImplementation(async (url, init) => {
+      if (url === '/api/admin/users' && !init?.method) return users;
+      if (url === '/api/admin/users' && init?.method === 'POST') return user(99, { login: 'role.fail', mailbox: 'role.fail@avateam.ru' });
+      if (url === '/api/permission-roles') return roles;
+      if (url === '/api/permission-role-users/99' && init?.method === 'PUT') {
+        assignCalls += 1;
+        if (assignCalls === 1) throw new Error('Временный сбой роли');
+        return { ok: true };
+      }
+      if (url === '/api/teams' || url.endsWith('/keys')) return [];
+      return users[0];
+    });
+    host = document.createElement('div');
+    document.body.append(host);
+    app = createApp({ setup: () => () => h(UserForm, { userId: null, onSaved, onChanged }) });
+    app.mount(host);
+    await flush();
+
+    await input('uf-login', 'role.fail');
+    await input('uf-name', 'Тест');
+    await input('uf-password', 'secure1234');
+    await chooseRoleOption('Разработчик');
+    button('Создать пользователя').click();
+    await flush();
+
+    // Пользователь создан, но роль не назначена: список обновлён через changed, диалог открыт.
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(host.querySelector<HTMLInputElement>('#uf-login')?.disabled).toBe(true);
+
+    // Повторное нажатие «Сохранить» назначает роль уже созданному id=99 без повторного POST и лишнего PATCH.
+    vi.mocked(req).mockClear();
+    button('Сохранить').click();
+    await flush();
+
+    expect(vi.mocked(req).mock.calls.some(([url, init]) => url === '/api/admin/users' && init?.method === 'POST')).toBe(false);
+    expect(vi.mocked(req).mock.calls.some(([url, init]) => url === '/api/admin/users/99' && init?.method === 'PATCH')).toBe(false);
+    expect(req).toHaveBeenCalledWith('/api/permission-role-users/99', {
+      method: 'PUT',
+      body: JSON.stringify({ roleId: 10 }),
+    });
+    expect(onSaved).toHaveBeenCalledTimes(1);
+  });
+
+  it('позволяет снять назначенного ответственного сотрудника у агента (#681)', async () => {
+    users = [
+      user(2, { kind: 'agent', name: 'Бот', agent: { ownerId: 3, ownerName: 'Иван Сотрудник', host: 'srv', model: 'Opus' } }),
+      user(3, { kind: 'staff', status: 'active', name: 'Иван', surname: 'Сотрудник' }),
+    ];
+    mount(2);
+    await flush();
+
+    const ownerTrigger = host!.querySelector<HTMLButtonElement>('#uf-agent-owner')!;
+    expect(ownerTrigger.textContent).toContain('Иван Сотрудник');
+    ownerTrigger.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true }));
+    await flush();
+    const clearOption = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')]
+      .find((el) => el.textContent?.trim() === '— не назначен —');
+    expect(clearOption).toBeTruthy();
+    clearOption!.dispatchEvent(new PointerEvent('pointerup', { bubbles: true, button: 0 }));
+    clearOption!.click();
+    await flush();
+
+    button('Сохранить').click();
+    await flush();
+    const patch = vi.mocked(req).mock.calls.find(([url, init]) => url === '/api/admin/users/2' && init?.method === 'PATCH');
+    expect(JSON.parse(patch?.[1]?.body as string).agent).toEqual({ ownerId: null, host: 'srv', model: 'Opus' });
+  });
+
+  it('деактивация и разблокировка не закрывают карточку и сохраняют несохранённые правки полей (#680)', async () => {
+    const onSaved = vi.fn();
+    const onChanged = vi.fn();
+    vi.mocked(confirmAction).mockResolvedValue(true);
+    users = [user(2, { status: 'active', jobTitle: 'Инженер', description: 'Старое' })];
+    vi.mocked(req).mockImplementation(async (url, init) => {
+      if (url === '/api/admin/users' && !init?.method) return users;
+      if (url === '/api/admin/users/2' && init?.method === 'PATCH') {
+        const body = JSON.parse(String(init.body));
+        users = [user(2, { ...users[0], ...body })];
+        return users[0];
+      }
+      if (url === '/api/permission-roles') return roles;
+      if (url === '/api/permission-role-users') return roleUsers;
+      if (url === '/api/teams' || url.endsWith('/keys')) return [];
+      return users[0];
+    });
+    host = document.createElement('div');
+    document.body.append(host);
+    app = createApp({ setup: () => () => h(UserForm, { userId: 2, onSaved, onChanged }) });
+    app.mount(host);
+    await flush();
+
+    await input('uf-job-title', 'Ведущий инженер');
+    const descEl = host.querySelector<HTMLTextAreaElement>('#uf-description')!;
+    descEl.value = 'Новое описание';
+    descEl.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+
+    // Деактивация: PATCH status, emit('changed'), НЕ emit('saved'), правки в форме целы.
+    button('Деактивировать').click();
+    await flush();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(onChanged).toHaveBeenCalledTimes(1);
+    expect(host.querySelector<HTMLInputElement>('#uf-job-title')?.value).toBe('Ведущий инженер');
+    expect(host.querySelector<HTMLTextAreaElement>('#uf-description')?.value).toBe('Новое описание');
+    expect(button('Разблокировать')).toBeTruthy();
+
+    // Разблокировка в этой же карточке тоже не закрывает диалог и не сбрасывает правки.
+    button('Разблокировать').click();
+    await flush();
+    expect(onSaved).not.toHaveBeenCalled();
+    expect(onChanged).toHaveBeenCalledTimes(2);
+    expect(host.querySelector<HTMLInputElement>('#uf-job-title')?.value).toBe('Ведущий инженер');
+    expect(host.querySelector<HTMLTextAreaElement>('#uf-description')?.value).toBe('Новое описание');
+
+    // Последующее «Сохранить» отправляет несохранённые правки и закрывает диалог через saved.
+    button('Сохранить').click();
+    await flush();
+    const saveCall = vi.mocked(req).mock.calls.filter(([url, init]) => url === '/api/admin/users/2' && init?.method === 'PATCH').at(-1);
+    expect(JSON.parse(saveCall?.[1]?.body as string)).toMatchObject({
+      jobTitle: 'Ведущий инженер',
+      description: 'Новое описание',
+    });
+    expect(onSaved).toHaveBeenCalledTimes(1);
   });
 });

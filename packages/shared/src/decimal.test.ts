@@ -1,7 +1,12 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   MONEY_DEFAULT_MAX, decimalOrNull, formatDecimalPlain, numberFieldBounds, numberFieldError, parseDecimal,
 } from './decimal';
+import { setDefaultLocale } from './i18n/core';
+
+afterEach(() => {
+  setDefaultLocale('ru');
+});
 
 const money = (options: Record<string, unknown> = {}) => ({ key: 'amount', name: 'Сумма сделки', type: 'money', options });
 const number = (options: Record<string, unknown> = {}) => ({ key: 'n', name: 'Вероятность, %', type: 'number', options });
@@ -86,5 +91,62 @@ describe('formatDecimalPlain', () => {
     expect(formatDecimalPlain(1234567.5)).toBe('1 234 567,5');
     expect(formatDecimalPlain(-1000)).toBe('-1 000');
     expect(formatDecimalPlain(0)).toBe('0');
+  });
+
+  it('в локали en разделяет тысячи запятой и дробь точкой', () => {
+    setDefaultLocale('en');
+    expect(formatDecimalPlain(1234)).toBe('1,234');
+    expect(formatDecimalPlain(1234567.89)).toBe('1,234,567.89');
+    expect(formatDecimalPlain(-5234)).toBe('-5,234');
+  });
+});
+
+describe('EN locale thousands-separator parsing (#755)', () => {
+  it('в локали en «5,234» разбирается как 5234 (а не 5.234), а «1,234,567.89» — как 1234567.89', () => {
+    setDefaultLocale('en');
+    expect(parseDecimal('5,234')).toEqual({ ok: true, value: 5234, fractionDigits: 0 });
+    expect(decimalOrNull('5,234')).toBe(5234);
+    expect(decimalOrNull('-5,234')).toBe(-5234);
+    expect(decimalOrNull('−5,234')).toBe(-5234);
+    expect(decimalOrNull(' 5,234 ')).toBe(5234);
+    expect(parseDecimal('1,234,567')).toEqual({ ok: true, value: 1234567, fractionDigits: 0 });
+    expect(parseDecimal('1,234,567.89')).toEqual({ ok: true, value: 1234567.89, fractionDigits: 2 });
+    expect(parseDecimal('1,234.5')).toEqual({ ok: true, value: 1234.5, fractionDigits: 1 });
+    expect(parseDecimal('1,000,000,000,000')).toEqual({ ok: true, value: 1_000_000_000_000, fractionDigits: 0 });
+
+    // Round-trip formatDecimalPlain → parseDecimal в локали en
+    for (const n of [0, 42, 1234, 5234, -1234.5, 1234567.89, 1_000_000_000_000]) {
+      expect(decimalOrNull(formatDecimalPlain(n))).toBe(n);
+    }
+  });
+
+  it('в локали en проходит numberFieldError для money и number с запятыми тысяч', () => {
+    setDefaultLocale('en');
+    expect(numberFieldError(money(), '5,234')).toBeNull();
+    expect(numberFieldError(money(), '1,234,567.89')).toBeNull();
+    expect(numberFieldError(money(), '1,234.50')).toBeNull();
+    expect(numberFieldError(money(), '1,234.567')).toMatch(/2/);
+    expect(numberFieldError(number(), '5,234')).toBeNull();
+    expect(numberFieldError(number({ integer: true }), '5,234')).toBeNull();
+    expect(parseDecimal('1,234,567,890,123,456')).toEqual({ ok: false, error: 'too_long' });
+    expect(parseDecimal('1,234.1234567')).toEqual({ ok: false, error: 'fraction' });
+  });
+
+  it('в локали en отклоняет оборванную группировку и ведущий ноль перед запятой, не искажая порядок', () => {
+    setDefaultLocale('en');
+    for (const raw of ['5,25', '5,00', '0,234', '00,234', '12,34.50', '1.234,50', '1 234,567.89']) {
+      expect(parseDecimal(raw), raw).toEqual({ ok: false, error: 'format' });
+    }
+    // Явная русская запись с пробелом между разрядами остаётся понятной при вставке
+    expect(decimalOrNull('1 234,56')).toBe(1234.56);
+    expect(decimalOrNull('1 234.56')).toBe(1234.56);
+  });
+
+  it('в локали ru сохраняет разбор «1 234,56» и «5,25» и «5,234» как десятичной дроби', () => {
+    setDefaultLocale('ru');
+    expect(decimalOrNull('1 234,56')).toBe(1234.56);
+    expect(decimalOrNull('5,25')).toBe(5.25);
+    expect(decimalOrNull('5,234')).toBe(5.234);
+    expect(parseDecimal('1,234.50')).toEqual({ ok: false, error: 'format' });
   });
 });

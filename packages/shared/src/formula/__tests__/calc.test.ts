@@ -170,4 +170,22 @@ describe('computeCalcValues', () => {
     expect(result.b).toBe(20);
     expect(result.c).toBe(21);
   });
+
+  it('передаёт часовой пояс и момент now в TODAY() при пакетном расчёте (#728)', () => {
+    const now = new Date('2026-12-26T16:00:00.000Z'); // 01:00 27.12 в Якутске (UTC+9)
+    const result = computeCalcValues(
+      [
+        { key: 'today', formula: 'TODAY()', output: 'date' },
+        { key: 'overdue', formula: 'DAYS_BETWEEN(due, TODAY())', output: 'number' },
+        { key: 'next', formula: 'ADD_DAYS(TODAY(), 3)', output: 'date' },
+      ],
+      { due: '2026-12-26' },
+      { timeZone: 'Asia/Yakutsk', now },
+    );
+    expect(result).toEqual({
+      today: '2026-12-27',
+      overdue: 1,
+      next: '2026-12-30',
+    });
+  });
 });

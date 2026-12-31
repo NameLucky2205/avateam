@@ -1,5 +1,28 @@
-import { describe, expect, it } from 'vitest';
-import { contractFromOnec, linkState, onecContractTitle, sameClient, seesUnmatchedOnec } from './onec-links.js';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const mocks = vi.hoisted(() => ({
+  query: vi.fn(),
+  txQuery: vi.fn(),
+  can: vi.fn(),
+  createRecord: vi.fn(),
+  deleteRecord: vi.fn(),
+  getRecord: vi.fn(),
+  propagateContractLinks: vi.fn(),
+}));
+vi.mock('../db.js', () => ({
+  pool: { query: mocks.query },
+  tx: async (fn: (db: { query: typeof mocks.txQuery }) => Promise<unknown>) => fn({ query: mocks.txQuery }),
+}));
+vi.mock('../permissions.js', () => ({ can: mocks.can }));
+vi.mock('../records.js', () => ({
+  createRecord: mocks.createRecord,
+  deleteRecord: mocks.deleteRecord,
+  getRecord: mocks.getRecord,
+}));
+vi.mock('../integrations/onec-documents.js', () => ({
+  propagateContractLinks: mocks.propagateContractLinks,
+}));
+import { contractFromOnec, createContractFromOnec, linkState, onecContractTitle, sameClient, seesUnmatchedOnec } from './onec-links.js';
 
 describe('договор 1С: состояние привязки', () => {
   it('ручное решение главнее автоматического, а ручное «отвязать» — тоже решение', () => {
@@ -45,5 +68,65 @@ describe('договор 1С без клиента в ERP', () => {
     expect(seesUnmatchedOnec('owner')).toBe(true);
     expect(seesUnmatchedOnec('admin')).toBe(true);
     expect(seesUnmatchedOnec('member')).toBe(false);
+  });
+});
+
+describe('#564 · повторное создание договора ERP из договора 1С после удаления прежнего в Корзину', () => {
+  const viewer = { userId: 81, role: 'admin' as const, isStaff: true };
+  const docRow = (patch: Record<string, unknown> = {}) => ({
+    id: 12,
+    source_key: 'src-1',
+    external_id: 'ext-c1',
+    number: 'В-42',
+    issued_at: '2026-02-25',
+    amount: '150000.00',
+    record_id: 500,
+    live_record_id: null,
+    counterparty_id: 3,
+    inn: '7700000016',
+    manual_linked_at: '2026-03-01T00:00:00Z',
+    ...patch,
+  });
+
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mocks.can.mockResolvedValue(true);
+    mocks.getRecord.mockResolvedValue({ id: 3, objectTypeKey: 'counterparty' });
+    mocks.createRecord.mockResolvedValue({ id: 777 });
+    mocks.deleteRecord.mockResolvedValue(undefined);
+    mocks.propagateContractLinks.mockResolvedValue(undefined);
+  });
+
+  it('разрешает создать новый договор ERP, если прежний договор удалён (live_record_id = null), и атомарно заменяет привязку', async () => {
+    mocks.query.mockResolvedValueOnce({ rows: [docRow()] });
+    mocks.txQuery.mockResolvedValueOnce({ rows: [{ account_id: 1 }] });
+
+    const created = await createContractFromOnec(12, viewer);
+    expect(created).toEqual({ recordId: 777 });
+    expect(mocks.createRecord).toHaveBeenCalledOnce();
+    const [updateSql, updateParams] = mocks.txQuery.mock.calls[0] as [string, unknown[]];
+    expect(updateSql).toContain('record_id IS NULL OR NOT EXISTS');
+    expect(updateSql).toContain('r.deleted_at IS NULL');
+    expect(updateParams).toEqual([12, 777, 81]);
+    expect(mocks.propagateContractLinks).toHaveBeenCalledWith(expect.anything(), 1, 'src-1', ['ext-c1']);
+    expect(mocks.deleteRecord).not.toHaveBeenCalled();
+  });
+
+  it('отклоняет с 409, если договор 1С привязан к действующей (неудалённой) карточке ERP', async () => {
+    mocks.query.mockResolvedValueOnce({ rows: [docRow({ live_record_id: 500 })] });
+
+    await expect(createContractFromOnec(12, viewer)).rejects.toMatchObject({ status: 409 });
+    expect(mocks.createRecord).not.toHaveBeenCalled();
+    expect(mocks.txQuery).not.toHaveBeenCalled();
+  });
+
+  it('при гонке (прежнюю карточку восстановили или договор успели привязать) удаляет лишнюю карточку и возвращает 409', async () => {
+    mocks.query.mockResolvedValueOnce({ rows: [docRow()] });
+    mocks.txQuery.mockResolvedValueOnce({ rows: [] });
+
+    await expect(createContractFromOnec(12, viewer)).rejects.toMatchObject({ status: 409 });
+    expect(mocks.createRecord).toHaveBeenCalledOnce();
+    expect(mocks.deleteRecord).toHaveBeenCalledWith(777, viewer);
+    expect(mocks.propagateContractLinks).not.toHaveBeenCalled();
   });
 });

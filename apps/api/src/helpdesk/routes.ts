@@ -185,7 +185,8 @@ helpdeskRouter.get('/helpdesk/reply-templates', wrap(async (req, res) => {
 }));
 
 helpdeskRouter.put('/helpdesk/reply-templates', admin, wrap(async (req, res) => {
-  return res.json(await saveReplyTemplates(await accountId(), helpdeskReplyTemplatesSchema.parse(req.body)));
+  const templates = helpdeskReplyTemplatesSchema.parse(req.body);
+  return res.json(await saveReplyTemplates(await accountId(), templates));
 }));
 
 /** Время реакции операторов и очередь сейчас — для руководителя (owner/admin). */

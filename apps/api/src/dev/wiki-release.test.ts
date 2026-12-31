@@ -176,6 +176,62 @@ describe('wiki-release service (GitLab #398)', () => {
     expect(page!.related.map((r) => r.kind)).toEqual(['release', 'version']);
   });
 
+  it('#529: находит последнюю тестовую выкладку в SQL до LIMIT 1 даже после 40+ продовых/preview выкладок и без дублирования через JOIN project_repos', async () => {
+    readReleaseCardMock.mockResolvedValueOnce(SAMPLE_CARD);
+    readReleaseTasksMock.mockResolvedValueOnce({ tasks: [] });
+    projectsOfProductMock.mockResolvedValueOnce([10, 11, 12]);
+    visibleProjectsAmongMock.mockResolvedValueOnce(new Set([10, 11, 12]));
+
+    // 45 свежих нетестовых выкладок поверх одной тестовой выкладки в истории.
+    const allDeploys = [
+      ...Array.from({ length: 45 }, (_, i) => ({
+        id: String(200 - i),
+        environment: i % 2 === 0 ? 'production' : `preview-${i}`,
+        tier: i % 2 === 0 ? 'production' : 'other',
+        ref: `refs/tags/v2.4.${45 - i}`,
+        sha: `prod${String(i).padStart(36, '0')}`,
+        at: new Date(Date.UTC(2026, 4, 1, 12, 45 - i)),
+      })),
+      {
+        id: '100',
+        environment: 'staging',
+        tier: 'staging',
+        ref: 'refs/tags/v2.4.0-rc2',
+        sha: 'abcdef1234567890abcdef1234567890abcdef12',
+        at: new Date('2026-04-21T12:00:00Z'),
+      },
+    ];
+
+    poolQueryMock
+      .mockResolvedValueOnce({ rows: [{ updated_at: new Date('2026-04-20T10:00:00Z') }] })
+      .mockResolvedValueOnce({ rows: [] })
+      .mockImplementationOnce(async (sql: string, params: unknown[]) => {
+        expect(sql).toContain('FROM git_deployments d');
+        expect(sql).toContain('EXISTS (');
+        expect(sql).not.toContain('JOIN project_repos');
+        expect(sql).toContain("lower(COALESCE(d.tier, '')) IN ('staging', 'testing')");
+        expect(sql).toContain("lower(COALESCE(d.environment, '')) IN ('test', 'testing', 'staging', 'stage')");
+        expect(sql).toContain('LIMIT 1');
+        expect(sql).not.toContain('LIMIT 40');
+        expect(params).toEqual([1, [10, 11, 12]]);
+
+        // Имитация SQL-фильтрации по isTestDeploySql + LIMIT 1 поверх 45+ нетестовых записей.
+        const filtered = allDeploys.filter((d) => {
+          const t = d.tier.toLowerCase();
+          const e = d.environment.toLowerCase();
+          return !(t === 'production' || e === 'production' || e === 'prod')
+            && (['staging', 'testing'].includes(t) || ['test', 'testing', 'staging', 'stage'].includes(e));
+        });
+        return { rows: filtered.slice(0, 1) };
+      });
+
+    const page = await readWikiReleasePage(101, STAFF);
+    expect(page).not.toBeNull();
+    expect(page!.kpi.testVersion).toBe('2.4.0-rc2');
+    expect(page!.kpi.testVersionKey).toBe('deploy:100');
+    expect(page!.kpi.testVersionAt).toBe('2026-04-21T12:00:00.000Z');
+  });
+
   it('ensureWikiReleasePage для приватного продукта создаёт restricted-страницу с dev_wiki_access и проверкой секретов', async () => {
     readReleaseCardMock.mockResolvedValue(SAMPLE_CARD);
     readReleaseTasksMock.mockResolvedValueOnce({ tasks: [] });

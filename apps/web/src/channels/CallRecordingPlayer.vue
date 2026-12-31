@@ -69,6 +69,7 @@ async function retry(): Promise<void> {
       <p v-if="error" class="mt-1 text-destructive" role="alert">{{ error }} <Button type="button" variant="link" size="xs" class="h-auto p-0 text-destructive underline hover:text-destructive" @click="load">{{ t('Повторить') }}</Button></p>
     </template>
     <span v-else-if="retried" class="text-muted-foreground" role="status" data-test="call-recording-retried">{{ t('Запись запрошена у АТС повторно. Обновите карточку через минуту.') }}</span>
+    <span v-else-if="state === 'expired'" class="text-muted-foreground" data-test="call-recording-state">{{ recordingLabel(state) }}</span>
     <template v-else-if="state === 'failed'">
       <span class="text-muted-foreground" data-test="call-recording-state">{{ recordingLabel(state) }}</span>
       <Button type="button" variant="outline" size="xs" class="ml-2 h-auto px-2 py-1 text-primary shadow-none" :disabled="retrying" data-test="call-recording-retry" @click="retry">

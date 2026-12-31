@@ -9,7 +9,7 @@
  * Значения переменных наружу не отдаются — только факт, что они заданы, имена
  * переменных и адрес приёма. Токен бота остаётся на сервере.
  */
-import type { ChannelStatusSummary } from '@avateam/shared';
+import { i18n, t, type ChannelStatusSummary } from '@avateam/shared';
 import { CHANNEL_LABEL, type Channel } from './inbound.js';
 import type { ChannelHealthMap } from './health.js';
 
@@ -42,35 +42,35 @@ const DEFINITIONS: ReadonlyArray<{
     envVars: ['MS_MAIL_CLIENT_ID'],
     inboundPath: '/api/inbound/email/webhook',
     canSend: true,
-    hint: 'Для подключения ящиков нужен MS_MAIL_CLIENT_ID (приложение Azure AD).',
+    hint: i18n('Для подключения ящиков нужен MS_MAIL_CLIENT_ID (приложение Azure AD).'),
   },
   {
     channel: 'telegram',
     envVars: ['TELEGRAM_BOT_TOKEN'],
     inboundPath: '/api/inbound/telegram/webhook',
     canSend: true,
-    hint: 'Добавьте и подключите бота в «Настройки → Каналы».',
+    hint: i18n('Добавьте и подключите бота в «Настройки → Каналы».'),
   },
   {
     channel: 'whatsapp',
     envVars: ['WHATSAPP_TOKEN', 'WHATSAPP_PHONE_ID'],
     inboundPath: '/api/inbound/whatsapp/webhook',
     canSend: true,
-    hint: 'Подключите интеграцию Wazzup в «Настройки → Каналы».',
+    hint: i18n('Подключите интеграцию Wazzup в «Настройки → Каналы».'),
   },
   {
     channel: 'max',
     envVars: ['MAX_BOT_TOKEN'],
     inboundPath: '/api/inbound/max/webhook',
     canSend: true,
-    hint: 'Добавьте и подключите бота в «Настройки → Каналы».',
+    hint: i18n('Добавьте и подключите бота в «Настройки → Каналы».'),
   },
   {
     channel: 'phone',
     envVars: ['ROSTELECOM_CLIENT_ID', 'ROSTELECOM_SIGNING_KEY', 'ROSTELECOM_DOMAIN'],
     inboundPath: '/api/inbound/phone/rostelecom',
     canSend: false,
-    hint: 'Для приёма звонков подключите «Интеграционный API» Ростелекома и задайте идентификатор, ключ подписи и домен АТС на сервере.',
+    hint: i18n('Для приёма звонков подключите «Интеграционный API» Ростелекома и задайте идентификатор, ключ подписи и домен АТС на сервере.'),
   },
 ];
 
@@ -89,18 +89,18 @@ export function channelStatuses(health: ChannelHealthMap = {}): ChannelStatus[] 
     const state = !configured ? 'disconnected' : errors.length ? 'error' : 'connected';
     return {
       channel: d.channel,
-      label: CHANNEL_LABEL[d.channel] ?? d.channel,
+      label: t(CHANNEL_LABEL[d.channel] ?? d.channel),
       state,
       configured,
       canSend: d.canSend && configured,
       envVars: d.envVars,
       inboundPath: d.inboundPath,
-      hint: configured ? '' : d.hint,
+      hint: configured ? '' : t(d.hint),
       points,
       bots: points,
       ...(d.channel === 'email' && own.mailSync ? { mailSync: own.mailSync } : {}),
       lastInboundAt: own.lastInboundAt ?? null,
-      lastError: errors[0] ?? '',
+      lastError: errors[0] ? t(errors[0]) : '',
     };
   });
 }

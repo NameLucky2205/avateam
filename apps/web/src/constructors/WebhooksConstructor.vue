@@ -10,7 +10,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { toast } from '@/components/ui/sonner';
-import { Plus, Trash2, Copy, Webhook, Send, AlertTriangle } from '@/components/icons';
+import { Plus, Trash2, Copy, Webhook, Send, AlertTriangle, RotateCcw } from '@/components/icons';
 import { t } from '@/i18n';
 
 // Вкладка «Webhooks»: AVATEAM шлёт подписанный (HMAC-SHA256) POST на внешний URL
@@ -22,6 +22,9 @@ interface WebhookInfo {
   url: string;
   events: string[];
   active: boolean;
+  failureCount: number;
+  disabledAt: string | null;
+  lastError: string | null;
   createdAt: string;
 }
 interface CreatedWebhook extends WebhookInfo {
@@ -55,6 +58,7 @@ const creating = ref(false);
 
 // Только что созданный вебхук: показываем secret один раз.
 const freshSecret = ref<CreatedWebhook | null>(null);
+const revealSecret = ref(false);
 
 // Идентификаторы вебхуков, по которым идёт операция (toggle/test), для блокировки кнопок.
 const busy = ref<Set<number>>(new Set());
@@ -111,6 +115,7 @@ async function create(): Promise<void> {
       method: 'POST',
       body: JSON.stringify({ name, url, events: [...newEvents.value] }),
     });
+    revealSecret.value = false;
     freshSecret.value = created;
     newName.value = '';
     newUrl.value = '';
@@ -124,10 +129,17 @@ async function create(): Promise<void> {
   }
 }
 
-async function toggleActive(wh: WebhookInfo): Promise<void> {
+function isAutoDisabled(wh: WebhookInfo): boolean {
+  return Boolean(wh.disabledAt);
+}
+
+function isEffectivelyActive(wh: WebhookInfo): boolean {
+  return wh.active && !wh.disabledAt;
+}
+
+async function setActive(wh: WebhookInfo, nextActive: boolean): Promise<void> {
   if (busy.value.has(wh.id)) return;
   setBusy(wh.id, true);
-  const nextActive = !wh.active;
   try {
     const updated = await req<WebhookInfo>(`/api/webhooks/${wh.id}`, {
       method: 'PATCH',
@@ -140,6 +152,14 @@ async function toggleActive(wh: WebhookInfo): Promise<void> {
   } finally {
     setBusy(wh.id, false);
   }
+}
+
+async function toggleActive(wh: WebhookInfo): Promise<void> {
+  await setActive(wh, !isEffectivelyActive(wh));
+}
+
+async function reenable(wh: WebhookInfo): Promise<void> {
+  await setActive(wh, true);
 }
 
 async function remove(wh: WebhookInfo): Promise<void> {
@@ -161,8 +181,14 @@ async function test(wh: WebhookInfo): Promise<void> {
     const { delivered } = await req<{ delivered: boolean }>(`/api/webhooks/${wh.id}/test`, {
       method: 'POST',
     });
-    if (delivered) toast.success(t('Тестовое событие доставлено (HTTP 2xx)'));
-    else toast.error(t('Доставка не удалась — проверьте URL получателя'));
+    if (delivered) {
+      toast.success(t('Тестовое событие доставлено (HTTP 2xx)'));
+      if (wh.disabledAt || wh.failureCount > 0 || wh.lastError) {
+        webhooks.value = webhooks.value.map((w) =>
+          w.id === wh.id ? { ...w, disabledAt: null, failureCount: 0, lastError: null } : w,
+        );
+      }
+    } else toast.error(t('Доставка не удалась — проверьте URL получателя'));
   } catch (e) {
     toast.error(message(e));
   } finally {
@@ -199,11 +225,24 @@ onMounted(load);
           <CardTitle class="text-base">{{ t('Секрет вебхука «') }}{{ freshSecret.name }}»</CardTitle>
         </CardHeader>
         <CardContent class="flex flex-col gap-2">
-          <p class="text-sm text-status-warning-fg"> {{ t('Сохраните секрет сейчас — он показывается') }} <strong>{{ t('один раз') }}</strong>{{ t('. Им проверяется подпись') }} <code class="rounded bg-muted px-1">X-AvaTeam-Signature</code> {{ t('на стороне получателя.') }} </p>
-          <div class="flex items-center gap-2">
-            <Input :model-value="freshSecret.secret" readonly class="h-9 font-mono text-sm" />
-            <Button type="button" variant="default" size="sm" class="shrink-0" @click="copyText(freshSecret.secret, t('Секрет'))">
-              <Copy class="size-4" /> {{ t('Копировать') }} </Button>
+          <p class="text-sm text-status-warning-fg">
+            {{ t('Сохраните секрет сейчас — он показывается') }} <strong>{{ t('один раз') }}</strong>{{ t('. Им проверяется подпись') }} <code class="rounded bg-muted px-1">X-AvaTeam-Signature</code> {{ t('на стороне получателя.') }}
+          </p>
+          <div class="flex flex-wrap items-center gap-2">
+            <Input
+              :model-value="freshSecret.secret"
+              :type="revealSecret ? 'text' : 'password'"
+              :aria-label="t('Одноразовый показ секрета вебхука')"
+              readonly
+              autocomplete="off"
+              class="h-9 min-w-[160px] flex-1 font-mono text-sm"
+            />
+            <Button type="button" variant="outline" size="default" :aria-pressed="revealSecret" @click="revealSecret = !revealSecret">
+              {{ revealSecret ? t('Скрыть секрет') : t('Показать секрет') }}
+            </Button>
+            <Button type="button" variant="default" size="default" class="shrink-0" @click="copyText(freshSecret.secret, t('Секрет'))">
+              <Copy class="size-4" /> {{ t('Копировать') }}
+            </Button>
           </div>
           <div>
             <Button type="button" variant="ghost" size="sm" @click="dismissFresh">{{ t('Я сохранил секрет') }}</Button>
@@ -224,12 +263,30 @@ onMounted(load);
                   <div class="flex items-center gap-2">
                     <span class="truncate text-sm font-medium text-foreground">{{ wh.name }}</span>
                     <span
+                      v-if="isAutoDisabled(wh)"
+                      class="rounded-full bg-status-danger-bg px-2 py-0.5 text-xs font-medium text-status-danger-fg"
+                    >{{ t('авто-отключён') }}</span>
+                    <span
+                      v-else
                       :class="wh.active
                         ? 'rounded-full bg-status-success-bg px-2 py-0.5 text-xs font-medium text-status-success-fg'
                         : 'rounded-full bg-muted px-2 py-0.5 text-xs font-medium text-muted-foreground'"
                     >{{ wh.active ? t('активен') : t('выключен') }}</span>
                   </div>
                   <div class="truncate font-mono text-xs text-muted-foreground">{{ wh.url }}</div>
+                  <div
+                    v-if="wh.disabledAt"
+                    class="mt-1.5 rounded-md border border-status-warning-border bg-status-warning-bg px-2.5 py-1.5 text-xs text-status-warning-fg"
+                  >
+                    <div>{{ t('Отключён автоматически {v0} после серии сбоев ({v1})', { v0: formatDate(wh.disabledAt), v1: wh.failureCount }) }}</div>
+                    <div v-if="wh.lastError" class="mt-0.5 break-words font-mono">{{ t('Последняя ошибка: {v0}', { v0: wh.lastError }) }}</div>
+                  </div>
+                  <div
+                    v-else-if="wh.failureCount > 0"
+                    class="mt-1 text-xs text-status-warning-fg"
+                  >
+                    {{ t('Ошибок подряд: {v0}', { v0: wh.failureCount }) }}<template v-if="wh.lastError"> · {{ wh.lastError }}</template>
+                  </div>
                   <div class="mt-1 flex flex-wrap gap-1">
                     <span
                       v-for="ev in wh.events" :key="ev"
@@ -243,15 +300,24 @@ onMounted(load);
                     type="button"
                     variant="outline"
                     size="xs"
-                    :selected="wh.active"
-                    :aria-pressed="wh.active"
+                    :selected="isEffectivelyActive(wh)"
+                    :aria-pressed="isEffectivelyActive(wh)"
                     :disabled="busy.has(wh.id)"
-                    :class="!wh.active ? 'text-muted-foreground' : ''"
+                    :class="!isEffectivelyActive(wh) ? 'text-muted-foreground' : ''"
                     @click="toggleActive(wh)"
-                  >{{ wh.active ? t('Вкл') : t('Выкл') }}</Button>
+                  >{{ isEffectivelyActive(wh) ? t('Вкл') : t('Выкл') }}</Button>
                 </div>
               </div>
               <ButtonGroup :attached="false" class="gap-2" :aria-label="t('Действия с вебхуком {v0}', { v0: wh.name })">
+                <Button
+                  v-if="isAutoDisabled(wh)"
+                  type="button"
+                  variant="default"
+                  size="sm"
+                  :disabled="busy.has(wh.id)"
+                  @click="reenable(wh)"
+                >
+                  <RotateCcw class="size-4" /> {{ t('Включить снова') }} </Button>
                 <Button type="button" variant="outline" size="sm" :disabled="busy.has(wh.id)" @click="test(wh)">
                   <Send class="size-4" /> {{ t('Тест') }} </Button>
                 <Button
@@ -293,6 +359,7 @@ onMounted(load);
             >
               <Checkbox
                 :model-value="newEvents.has(opt.value)"
+                :aria-label="opt.label"
                 @update:model-value="toggleNewEvent(opt.value)"
               />
               <span>{{ opt.label }}</span>

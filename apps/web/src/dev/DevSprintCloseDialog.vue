@@ -200,7 +200,7 @@ function submit(): void {
                     class="h-auto rounded-full px-2.5 py-0.5 text-sm font-normal"
                     :data-test="`sprint-close-reason-${r.key}-${row.id}`"
                     @click="pickReason(row.id, r.key)"
-                  >{{ r.label }}</Button>
+                  >{{ tr(r.label) }}</Button>
                 </div>
                 <Input
                   v-if="choiceOf(row.id).reason === 'other'" :model-value="choiceOf(row.id).note" maxlength="500"

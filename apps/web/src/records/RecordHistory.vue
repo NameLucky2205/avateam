@@ -25,9 +25,28 @@ const props = defineProps<{
 const entries = ref<RecordHistoryEntry[]>([]);
 const loading = ref(false);
 const error = ref('');
+let loadSeq = 0;
 
 // Максимальная длина показываемого значения поля (длинные обрезаем).
 const MAX_VALUE_LEN = 120;
+
+const TYPE_LABELS: Readonly<Record<string, string>> = {
+  contact: tr('Контакт'),
+  company: tr('Компания'),
+  counterparty: tr('Контрагент'),
+  deal: tr('Сделка'),
+  task: tr('Задача'),
+  project: tr('Проект'),
+  ticket: tr('Обращение'),
+  contract: tr('Договор'),
+  lead: tr('Лид'),
+  employee: tr('Сотрудник'),
+};
+
+function typeName(key: string | null | undefined): string {
+  if (!key) return '—';
+  return TYPE_LABELS[key] ?? key;
+}
 
 function message(e: unknown): string {
   return e instanceof Error ? e.message : tr('Непредвиденная ошибка');
@@ -35,16 +54,19 @@ function message(e: unknown): string {
 
 /** silent — без скелетона: дописываем к уже показанной истории. */
 async function load(recordId: number, silent = false): Promise<void> {
+  const seq = ++loadSeq;
   loading.value = !silent;
   error.value = '';
   try {
     const next = await api.recordChanges(recordId);
-    if (recordId === props.recordId) entries.value = next;
+    if (seq !== loadSeq || recordId !== props.recordId) return;
+    entries.value = next;
   } catch (e) {
+    if (seq !== loadSeq || recordId !== props.recordId) return;
     error.value = message(e);
     entries.value = [];
   } finally {
-    loading.value = false;
+    if (seq === loadSeq && recordId === props.recordId) loading.value = false;
   }
 }
 
@@ -263,10 +285,10 @@ function checklistLines(change: RecordHistoryChange): string[] {
             <span class="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
               <Replace class="size-3.5" /> {{ tr('Тип изменён') }} </span>
             <Badge variant="outline" class="font-normal text-muted-foreground line-through">
-              {{ entry.fromTypeKey || '—' }}
+              {{ typeName(entry.fromTypeKey) }}
             </Badge>
             <ArrowRightLeft class="size-3 shrink-0 text-muted-foreground" />
-            <Badge variant="secondary" class="font-medium">{{ entry.toTypeKey || '—' }}</Badge>
+            <Badge variant="secondary" class="font-medium">{{ typeName(entry.toTypeKey) }}</Badge>
           </div>
 
           <!-- assignee, merge: готовая строка с сервера («присоединил запись #12 «…»») -->

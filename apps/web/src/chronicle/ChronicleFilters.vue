@@ -9,6 +9,7 @@ import { EVENT_TYPES, type EventTypeIcon } from './chronicle-filter';
 import { Button } from '@/components/ui/button';
 import { ButtonGroup } from '@/components/ui/button-group';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import {
   Cog,
   GitBranch,
@@ -76,7 +77,7 @@ function onReset(): void {
   searchInput.value = '';
 }
 
-// ── автор: строковый прокси для нативного select ('all' = любой) ──
+// ── автор: строковый прокси для DS Select ('all' = любой) ──
 const authorValue = computed<string>({
   get: () => (filters.authorId == null ? 'all' : String(filters.authorId)),
   set: (v: string) => {
@@ -86,7 +87,7 @@ const authorValue = computed<string>({
 </script>
 
 <template>
-  <aside class="flex w-full flex-col gap-3">
+  <div class="flex w-full flex-col gap-3">
     <!-- только моё -->
     <Button
       type="button"
@@ -103,7 +104,9 @@ const authorValue = computed<string>({
 
     <!-- период (серверный) -->
     <section class="rounded-card border border-border bg-card p-1.5 shadow-card">
-      <div class="px-1.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('Период') }} </div>
+      <div class="px-1.5 pb-1 pt-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        {{ t('Период') }}
+      </div>
       <ButtonGroup orientation="vertical" :attached="false" :aria-label="t('Период')" class="flex w-full gap-0.5">
         <Button
           v-for="p in PERIOD_PRESETS"
@@ -123,11 +126,13 @@ const authorValue = computed<string>({
     </section>
 
     <!-- поиск -->
-    <Input v-model="searchInput" :placeholder="t('Поиск в событиях…')" />
+    <Input v-model="searchInput" :aria-label="t('Поиск в событиях')" :placeholder="t('Поиск в событиях…')" />
 
     <!-- тип события -->
     <section class="rounded-card border border-border bg-card p-1.5 shadow-card">
-      <div class="px-1.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('Тип события') }} </div>
+      <div class="px-1.5 pb-1 pt-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        {{ t('Тип события') }}
+      </div>
       <ButtonGroup orientation="vertical" :attached="false" :aria-label="t('Тип события')" class="flex w-full gap-0.5">
         <Button
           v-for="g in EVENT_TYPES"
@@ -144,7 +149,7 @@ const authorValue = computed<string>({
           <component :is="ICONS[g.icon]" class="size-4 shrink-0" aria-hidden="true" />
           <span class="min-w-0 flex-1 truncate">{{ t(g.label) }}</span>
           <span
-            class="grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums"
+            class="grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-xs font-semibold tabular-nums"
             :class="
               filters.eventTypes.has(g.key)
                 ? 'bg-primary text-primary-foreground'
@@ -162,7 +167,9 @@ const authorValue = computed<string>({
       v-if="objectTypes.length"
       class="rounded-card border border-border bg-card p-1.5 shadow-card"
     >
-      <div class="px-1.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('Тип объекта') }} </div>
+      <div class="px-1.5 pb-1 pt-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        {{ t('Тип объекта') }}
+      </div>
       <ButtonGroup
         orientation="vertical"
         :attached="false"
@@ -183,7 +190,7 @@ const authorValue = computed<string>({
         >
           <span class="min-w-0 flex-1 truncate">{{ t.name }}</span>
           <span
-            class="grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-[11px] font-semibold tabular-nums"
+            class="grid h-5 min-w-5 place-items-center rounded-full px-1.5 text-xs font-semibold tabular-nums"
             :class="
               filters.objectTypes.has(t.key)
                 ? 'bg-primary text-primary-foreground'
@@ -198,18 +205,27 @@ const authorValue = computed<string>({
 
     <!-- автор -->
     <section class="rounded-card border border-border bg-card p-1.5 shadow-card">
-      <div class="px-1.5 pb-1 pt-1 text-[10px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('Автор') }} </div>
+      <div class="px-1.5 pb-1 pt-1 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        {{ t('Автор') }}
+      </div>
       <!-- При «Только моё» выбор автора заблокирован: два фильтра по автору
            противоречили друг другу, и лента оставалась пустой без объяснения. -->
-      <select
-        v-model="authorValue"
+      <Select
+        :model-value="authorValue"
         :disabled="filters.onlyMine"
-        class="h-9 w-full rounded-md border border-input bg-transparent px-2.5 text-sm shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 disabled:opacity-50"
+        @update:model-value="authorValue = String($event ?? 'all')"
       >
-        <option value="all">{{ t('Все авторы') }}</option>
-        <option v-for="u in users" :key="u.id" :value="String(u.id)">{{ u.name }}</option>
-      </select>
-      <p v-if="filters.onlyMine" class="px-1.5 pb-1 pt-1 text-[11px] text-muted-foreground"> {{ t('Включено «Только моё» — лента показывает ваши события.') }} </p>
+        <SelectTrigger class="h-9 w-full" :aria-label="t('Автор события')">
+          <SelectValue :placeholder="t('Все авторы')" />
+        </SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">{{ t('Все авторы') }}</SelectItem>
+          <SelectItem v-for="u in users" :key="u.id" :value="String(u.id)">{{ u.name }}</SelectItem>
+        </SelectContent>
+      </Select>
+      <p v-if="filters.onlyMine" class="px-1.5 pb-1 pt-1 text-xs text-muted-foreground">
+        {{ t('Включено «Только моё» — лента показывает ваши события.') }}
+      </p>
     </section>
 
     <!-- сброс -->
@@ -224,5 +240,5 @@ const authorValue = computed<string>({
       <RotateCcw class="size-4" aria-hidden="true" />
       <span>{{ t('Сбросить фильтры') }}</span>
     </Button>
-  </aside>
+  </div>
 </template>

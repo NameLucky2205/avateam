@@ -60,9 +60,9 @@ async function sourceCte(viewer: Viewer, q: CommunicationQueueQuery, params: unk
   const botProject = notHiddenSql('cb.project_id', scope.hiddenIds ?? [], params);
   let filters = '';
   const bind = (value: unknown): string => `$${params.push(value)}`;
+  const viewerUserParam = bind(viewer.userId);
   if (viewer.role === 'member') {
-    const user = bind(viewer.userId);
-    filters += ` AND (r.author_id=${user} OR EXISTS(SELECT 1 FROM record_assignees mine WHERE mine.record_id=r.id AND mine.user_id=${user}))`;
+    filters += ` AND (r.author_id=${viewerUserParam} OR EXISTS(SELECT 1 FROM record_assignees mine WHERE mine.record_id=r.id AND mine.user_id=${viewerUserParam}))`;
   }
   if (q.teamId != null) filters += ` AND r.team_id=${bind(q.teamId)}`;
   // Canonicalize across all eligible copies before applying actionId/channel filters.
@@ -96,6 +96,7 @@ async function sourceCte(viewer: Viewer, q: CommunicationQueueQuery, params: unk
       cb.id AS "botId",cb.title AS "botTitle",cb.username AS "botUsername",
       st.key AS "ticketStatusKey",st.name AS "ticketStatusTitle",st.active AS "ticketStatusActive",
       COALESCE(owners.people,'[]'::jsonb) AS assignees,
+      EXISTS(SELECT 1 FROM record_assignees aud WHERE aud.record_id=d."recordId" AND aud.user_id=${viewerUserParam} AND aud.role='auditor') AS "isViewerAuditor",
       reply.id AS "answerActionId",reply.answer_at AS "answeredAt",reply.author_id AS "answeredById",reply.author_name AS "answeredByName",
       CASE WHEN d.channel='phone' AND d.payload->'call'->>'outcome'='answered' AND ${operatorProof('d')} THEN 'answered'
         WHEN reply.delivery='sent' THEN 'answered' WHEN reply.delivery IN('queued','failed') THEN reply.delivery
@@ -172,12 +173,13 @@ async function mapEntries(rows: Row[], viewer: Viewer): Promise<CommunicationQue
   const editable = new Map<string, boolean>();
   for (const row of rows) {
     const key = String(row.recordTypeKey);
-    if (!editable.has(key)) editable.set(key, viewer.isStaff && String(viewer.role) !== 'auditor' && await can(key, viewer.role, 'edit'));
+    if (!editable.has(key)) editable.set(key, viewer.isStaff && await can(key, viewer.role, 'edit'));
   }
   return rows.map((row) => {
     const payload = objectOf(row.payload); const call = normalizeCall(payload.call);
     const assignees = people(row.assignees); const recordTypeKey = String(row.recordTypeKey);
-    const allowed = Boolean(editable.get(recordTypeKey)) && !ticketHandlerRefusal(assignees, viewer);
+    const isAuditor = row.isViewerAuditor === true;
+    const allowed = !isAuditor && Boolean(editable.get(recordTypeKey)) && !ticketHandlerRefusal(assignees, viewer);
     const ownAnswered = row.channel === 'phone' && call?.outcome === 'answered' && call.answerEvidence === 'operator';
     const responseAnswered = row.responseStatus === 'answered';
     const byId = !responseAnswered ? null : ownAnswered ? call.answeredBy?.employeeId : idOf(row.answeredById);

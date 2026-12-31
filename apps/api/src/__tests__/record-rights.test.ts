@@ -5,7 +5,8 @@ import { describe, expect, it } from 'vitest';
 import {
   changeVerdict, deleteVerdict, logTimeVerdict, recordRights, removeMemberVerdict, timeEntryVerdict,
   LAST_ASSIGNEE_DENIED, OBSERVER_READ_ONLY, REMOVE_OTHERS_DENIED, TASK_CHANGE_DENIED, TASK_DELETE_DENIED,
-  TIME_ENTRY_DENIED, TIME_FOR_OTHERS_DENIED, TYPE_DELETE_DENIED, type RecordActor,
+  TASK_RESTORE_DENIED, TIME_ENTRY_DENIED, TIME_FOR_OTHERS_DENIED, TYPE_DELETE_DENIED, TYPE_RESTORE_DENIED,
+  type RecordActor,
 } from '../record-rights.js';
 
 const actor = (patch: Partial<RecordActor> = {}): RecordActor => ({
@@ -60,6 +61,21 @@ describe('удалить задачу (№231)', () => {
 
   it('наблюдатель не удаляет', () => {
     expect(deleteVerdict(actor({ recordRoles: ['auditor'], isAuthor: true }), { isTask: true, canDeleteType: true }).ok).toBe(false);
+  });
+
+  it('восстановление из Корзины (#497) использует те же правила deleteVerdict с точными текстами отказа', () => {
+    expect(deleteVerdict(actor({ isAuthor: true }), { isTask: true, canDeleteType: false, action: 'restore' }))
+      .toEqual({ ok: false, status: 403, error: TYPE_RESTORE_DENIED });
+    expect(deleteVerdict(actor({ recordRoles: ['auditor'], isAuthor: true }), { isTask: true, canDeleteType: true, action: 'restore' }))
+      .toEqual({ ok: false, status: 403, error: OBSERVER_READ_ONLY });
+    expect(deleteVerdict(actor({ recordRoles: ['assignee'] }), { isTask: true, canDeleteType: true, action: 'restore' }))
+      .toEqual({ ok: false, status: 403, error: TASK_RESTORE_DENIED });
+    expect(deleteVerdict(actor({ isAuthor: true }), { isTask: true, canDeleteType: true, action: 'restore' }))
+      .toEqual({ ok: true });
+    expect(deleteVerdict(actor({ accountRole: 'admin' }), { isTask: true, canDeleteType: true, action: 'restore' }))
+      .toEqual({ ok: true });
+    expect(deleteVerdict(actor(), { isTask: false, canDeleteType: true, action: 'restore' }))
+      .toEqual({ ok: true });
   });
 });
 

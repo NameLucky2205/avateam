@@ -8,7 +8,8 @@ import { auditPermissionChange, hasPermissionRole } from './permission-context.j
 import { t } from '@avateam/shared';
 
 const ruleSchema = z.object({ objectTypeId: z.number().int().positive(), canView: z.boolean(), canCreate: z.boolean(),
-  canEdit: z.boolean(), canDelete: z.boolean(), rowScope: z.enum(['all','own','team']) }).strict();
+  canEdit: z.boolean(), canDelete: z.boolean(), rowScope: z.enum(['all','own','team']),
+  roleId: z.number().int().positive().optional() }).strict().transform(({ roleId: _roleId, ...rule }) => rule);
 const createSchema = z.object({ name: z.string().trim().min(1).max(100), kind: z.enum(['custom','agent']).default('custom') }).strict();
 const updateSchema = z.object({ name: z.string().trim().min(1).max(100), active: z.boolean(), rules: boundedArray(ruleSchema, 1000) }).strict();
 const idSchema = z.coerce.number().int().positive();
@@ -34,7 +35,10 @@ permissionRolesRouter.get('/permission-roles', wrap(async (_req, res) => {
   const rules = (await pool.query(`SELECT permission_role_id AS "roleId",object_type_id AS "objectTypeId",can_view AS "canView",
     can_create AS "canCreate",can_edit AS "canEdit",can_delete AS "canDelete",row_scope AS "rowScope"
     FROM permission_role_rules WHERE account_id=$1`, [acc])).rows;
-  res.json(roles.map((role) => ({ ...role, rules: rules.filter((rule) => rule.roleId === role.id) })));
+  res.json(roles.map((role) => ({
+    ...role,
+    rules: rules.filter((rule) => rule.roleId === role.id).map(({ roleId: _roleId, ...rule }) => rule),
+  })));
 }));
 
 permissionRolesRouter.post('/permission-roles', wrap(async (req, res) => {

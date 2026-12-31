@@ -87,6 +87,29 @@ function likePattern(q: string): string {
   return `%${escaped}%`;
 }
 
+const CYR_FOLD_FROM = 'АБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯё';
+const CYR_FOLD_TO = 'абвгдеежзийклмнопрстуфхцчшщъыьэюяе';
+
+/**
+ * Нормализация имени для сверки отображаемого автора из Planfix с пользователем (#617).
+ * Явный translate кириллицы + lower() гарантирует корректный case-folding и
+ * сворачивание Ё/ё → е даже при LC_CTYPE=C.
+ */
+function normalizePersonNameSql(expr: string): string {
+  return `translate(lower(btrim(regexp_replace(${expr}, '[[:space:]' || chr(160) || chr(8239) || ']+', ' ', 'g'))), '${CYR_FOLD_FROM}', '${CYR_FOLD_TO}')`;
+}
+
+const PLANFIX_AUTHOR_TRIM_SQL = `NULLIF(btrim(regexp_replace(COALESCE(a.payload->>'author', ''), '[[:space:]' || chr(160) || chr(8239) || ']+', ' ', 'g')), '')`;
+/** Комментарий импортирован из Planfix и несёт непустое имя настоящего автора в payload. */
+const HAS_PLANFIX_AUTHOR_SQL = `(a.payload ? '_planfix' AND ${PLANFIX_AUTHOR_TRIM_SQL} IS NOT NULL)`;
+
+function planfixAuthorMatchesUserSql(userAlias: string): string {
+  return `NULLIF(btrim(COALESCE(${userAlias}.name, '') || ' ' || COALESCE(${userAlias}.surname, '')), '') IS NOT NULL`
+    + ` AND ${normalizePersonNameSql("COALESCE(a.payload->>'author', '')")} IN (`
+    + `${normalizePersonNameSql(`COALESCE(${userAlias}.name, '') || ' ' || COALESCE(${userAlias}.surname, '')`)}, `
+    + `${normalizePersonNameSql(`COALESCE(${userAlias}.surname, '') || ' ' || COALESCE(${userAlias}.name, '')`)})`;
+}
+
 /** Условия WHERE и их параметры: собираются один раз — для ленты и для счётчиков. */
 interface Where {
   sql: string;
@@ -156,7 +179,14 @@ function buildWhere(
 
   if (opts?.authorId != null) {
     params.push(opts.authorId);
-    sql += ` AND a.author_id = $${params.length}`;
+    const idx = params.length;
+    // Для импортированных из Planfix комментариев a.author_id указывает на
+    // владельца импорта, а отображается payload->>'author' (#617). Фильтр по
+    // автору и «Только моё» должны сверяться с отображаемым автором.
+    sql += ` AND (`
+      + `(NOT ${HAS_PLANFIX_AUTHOR_SQL} AND a.author_id = $${idx})`
+      + ` OR (${HAS_PLANFIX_AUTHOR_SQL} AND EXISTS (`
+      + `SELECT 1 FROM users tu WHERE tu.id = $${idx} AND tu.account_id = $1 AND ${planfixAuthorMatchesUserSql('tu')})))`;
   }
 
   const q = (opts?.q ?? '').trim();
@@ -170,11 +200,17 @@ function buildWhere(
      * заставляло читать всю ленту: поиск шёл минутами. Текст действия сверяем
      * напрямую (по нему есть триграммный индекс), а совпадения по названию
      * записи и по имени автора ищем подзапросами — каждый по своему индексу.
+     * Для комментариев Planfix с payload->>'author' ищем именно по этому имени,
+     * а не по владельцу импорта из a.author_id (#617).
      */
     sql += ` AND (a.text ILIKE $${idx} ESCAPE '\\'`
-      + ` OR r.id IN (SELECT id FROM records WHERE title ILIKE $${idx} ESCAPE '\\')`
-      + ` OR a.author_id IN (SELECT id FROM users`
-      + `                     WHERE (name || ' ' || surname) ILIKE $${idx} ESCAPE '\\'))`;
+      + ` OR r.id IN (SELECT id FROM records WHERE account_id = $1 AND deleted_at IS NULL AND title ILIKE $${idx} ESCAPE '\\')`
+      + ` OR (NOT ${HAS_PLANFIX_AUTHOR_SQL}`
+      + `     AND a.author_id IN (SELECT id FROM users`
+      + `                          WHERE account_id = $1`
+      + `                            AND ((COALESCE(name, '') || ' ' || COALESCE(surname, '')) ILIKE $${idx} ESCAPE '\\'`
+      + `                              OR (COALESCE(surname, '') || ' ' || COALESCE(name, '')) ILIKE $${idx} ESCAPE '\\')))`
+      + ` OR (${HAS_PLANFIX_AUTHOR_SQL} AND ${PLANFIX_AUTHOR_TRIM_SQL} ILIKE $${idx} ESCAPE '\\'))`;
   }
 
   return { sql, params };
@@ -186,7 +222,7 @@ const FROM_SQL = `
   JOIN records r ON r.id = a.record_id
   JOIN object_types ot ON ot.id = r.object_type_id
   LEFT JOIN users u ON u.id = a.author_id
- WHERE r.account_id = $1`;
+ WHERE r.account_id = $1 AND r.deleted_at IS NULL AND a.is_deleted = false`;
 
 /** Счётчики по одной грани: ключ → сколько событий. */
 /** Потолок пересчёта при поиске: выше него точное число ничего не добавляет. */
@@ -231,7 +267,13 @@ function itemsSelect(viewer: Viewer): string {
     : '';
   return `a.id AS "actionId", a.record_id AS "recordId", r.title AS "recordTitle",
         ot.key AS "objectTypeKey", a.type, a.direction, a.channel, a.text,
-        a.author_id AS "authorId",
+        CASE WHEN ${HAS_PLANFIX_AUTHOR_SQL} THEN
+          (SELECT tu.id FROM users tu
+            WHERE tu.account_id = $1 AND ${planfixAuthorMatchesUserSql('tu')}
+            ORDER BY (tu.id = a.author_id) DESC, tu.id ASC
+            LIMIT 1)
+          ELSE a.author_id
+        END AS "authorId",
         /*
          * У перенесённых из Planfix комментариев автор указан в payload:
          * импорт проставил всем author_id владельца аккаунта, и в Хронике
@@ -239,7 +281,7 @@ function itemsSelect(viewer: Viewer): string {
          * приехало вместе с комментарием — его и показываем.
          */
         COALESCE(
-          CASE WHEN a.payload ? '_planfix' THEN NULLIF(btrim(a.payload->>'author'), '') END,
+          CASE WHEN a.payload ? '_planfix' THEN ${PLANFIX_AUTHOR_TRIM_SQL} END,
           NULLIF(btrim(COALESCE(u.name, '') || ' ' || COALESCE(u.surname, '')), '')
         ) AS "authorName",
         a.created_at AS "createdAt",

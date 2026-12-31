@@ -15,6 +15,7 @@ import {
   Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
+import { Checkbox } from '@/components/ui/checkbox';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/sonner';
 import { Bookmark, Check, ChevronDown, Globe, Lock, Plus, Trash2, Users } from '@/components/icons';
@@ -165,7 +166,7 @@ async function removeView(view: BoardSavedView): Promise<void> {
           type="button"
           variant="outline"
           size="sm"
-          class="h-7 gap-1.5 px-2.5 text-xs font-normal [&_svg:not(.v5b-glass-icon)]:size-3.5"
+          class="gap-1.5 px-2.5 text-xs font-normal [&_svg:not(.v5b-glass-icon)]:size-3.5"
           :disabled="boardId == null"
           data-test="board-views-trigger"
         >
@@ -203,24 +204,26 @@ async function removeView(view: BoardSavedView): Promise<void> {
                 size="icon-xs"
                 class="size-6 shrink-0 rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
                 :title="t('Сделать общим для команды')"
+                :aria-label="t('Сделать вид «{v0}» общим для команды', { v0: v.name })"
                 :disabled="busyId === v.id"
                 :data-test="`board-view-share-${v.id}`"
                 @click.stop="toggleShare(v)"
               >
-                <Globe class="size-3.5" />
+                <Globe class="size-3.5" aria-hidden="true" />
               </Button>
               <Button
                 v-if="v.canDelete !== false"
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                class="size-6 shrink-0 rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                class="size-6 shrink-0 rounded text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
                 :title="t('Удалить вид')"
+                :aria-label="t('Удалить вид «{v0}»', { v0: v.name })"
                 :disabled="busyId === v.id"
                 :data-test="`board-view-delete-${v.id}`"
                 @click.stop="removeView(v)"
               >
-                <Trash2 class="size-3.5" />
+                <Trash2 class="size-3.5" aria-hidden="true" />
               </Button>
             </div>
           </template>
@@ -250,24 +253,26 @@ async function removeView(view: BoardSavedView): Promise<void> {
                 size="icon-xs"
                 class="size-6 shrink-0 rounded text-muted-foreground hover:bg-accent hover:text-foreground disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
                 :title="t('Сделать личным')"
+                :aria-label="t('Сделать вид «{v0}» личным', { v0: v.name })"
                 :disabled="busyId === v.id"
                 :data-test="`board-view-share-${v.id}`"
                 @click.stop="toggleShare(v)"
               >
-                <Lock class="size-3.5" />
+                <Lock class="size-3.5" aria-hidden="true" />
               </Button>
               <Button
                 v-if="v.canDelete === true"
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                class="size-6 shrink-0 rounded text-muted-foreground hover:bg-destructive/10 hover:text-destructive disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                class="size-6 shrink-0 rounded text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] disabled:pointer-events-auto [&_svg:not(.v5b-glass-icon)]:size-3.5"
                 :title="t('Удалить вид')"
+                :aria-label="t('Удалить вид «{v0}»', { v0: v.name })"
                 :disabled="busyId === v.id"
                 :data-test="`board-view-delete-${v.id}`"
                 @click.stop="removeView(v)"
               >
-                <Trash2 class="size-3.5" />
+                <Trash2 class="size-3.5" aria-hidden="true" />
               </Button>
             </div>
           </template>
@@ -307,12 +312,12 @@ async function removeView(view: BoardSavedView): Promise<void> {
             />
           </div>
 
-          <label class="flex cursor-pointer items-center gap-2 text-xs text-foreground">
-            <input
-              v-model="saveShared"
-              type="checkbox"
-              class="size-3.5 rounded border-input accent-primary"
+          <label class="flex min-h-7 cursor-pointer items-center gap-2 text-xs text-foreground">
+            <Checkbox
+              :model-value="saveShared"
+              :aria-label="t('Общий вид (виден всем участникам этой доски)')"
               data-test="board-view-shared-checkbox"
+              @update:model-value="(v) => (saveShared = v === true)"
             />
             <span>{{ t('Общий вид (виден всем участникам этой доски)') }}</span>
           </label>

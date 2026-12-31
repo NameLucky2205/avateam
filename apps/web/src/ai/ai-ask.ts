@@ -9,6 +9,8 @@ import { t } from '@/i18n';
 /** Один обмен в разговоре. */
 export interface AskExchange {
   id: number;
+  /** ID сообщения ассистента на сервере (для фиксации выполненных действий и кэша ПДн). */
+  messageId?: number;
   prompt: string;
   answer: string | null;
   error: string | null;
@@ -20,6 +22,8 @@ export interface AskExchange {
   actions?: AiAction[];
   /** Записи, которых ассистент касался: ответ должен открываться в один клик. */
   references?: AiRecordRef[];
+  /** Число уникальных ПДн (152-ФЗ), замаскированных перед вызовом LLM и восстановленных локально. */
+  piiRedactedCount?: number;
   /** Индексы уже выполненных действий: повторное нажатие создало бы дубль. */
   doneActions: number[];
   /** Почему не получилось выполнить действие (сообщение от сервера). */
@@ -33,6 +37,15 @@ export function appendPending(history: readonly AskExchange[], id: number, promp
   }];
 }
 
+function executedIndexes(actions?: readonly AiAction[]): number[] {
+  if (!actions?.length) return [];
+  const done: number[] = [];
+  for (let i = 0; i < actions.length; i++) {
+    if (actions[i]?.executed === true) done.push(i);
+  }
+  return done;
+}
+
 /** Пометить обмен успешным ответом. Не мутирует history; чужие id не трогает. */
 export function resolveExchange(
   history: readonly AskExchange[],
@@ -40,16 +53,20 @@ export function resolveExchange(
   answer: string,
   actions?: AiAction[],
   references?: AiRecordRef[],
+  piiRedactedCount?: number,
+  messageId?: number,
 ): AskExchange[] {
   return history.map((ex) => (ex.id === id
     ? {
       ...ex,
+      ...(messageId != null ? { messageId } : {}),
       answer,
       error: null,
       loading: false,
       ...(actions && actions.length > 0 ? { actions } : {}),
       ...(references && references.length > 0 ? { references } : {}),
-      doneActions: [],
+      ...(piiRedactedCount && piiRedactedCount > 0 ? { piiRedactedCount } : {}),
+      doneActions: executedIndexes(actions),
       actionError: null,
     }
     : ex));
@@ -63,7 +80,11 @@ export function failExchange(history: readonly AskExchange[], id: number, error:
 /** Отметить действие выполненным: второй раз его предлагать нельзя. */
 export function markActionDone(history: readonly AskExchange[], id: number, index: number): AskExchange[] {
   return history.map((ex) => (ex.id === id
-    ? { ...ex, doneActions: [...ex.doneActions, index], actionError: null }
+    ? {
+      ...ex,
+      doneActions: ex.doneActions.includes(index) ? ex.doneActions : [...ex.doneActions, index],
+      actionError: null,
+    }
     : ex));
 }
 
@@ -80,10 +101,12 @@ export function markActionFailed(
 /** Восстановить историю разговора, сохранённого на сервере. */
 export function exchangesFromHistory(
   messages: ReadonlyArray<{
+    id?: number;
     role: 'user' | 'assistant';
     content: string;
     actions?: AiAction[];
     references?: AiRecordRef[];
+    piiRedactedCount?: number;
   }>,
 ): AskExchange[] {
   const out: AskExchange[] = [];
@@ -101,17 +124,21 @@ export function exchangesFromHistory(
      * приветствия ассистента, а переписку могли подрезать по числу сообщений.
      */
     const last = out.at(-1);
+    const doneActions = executedIndexes(m.actions);
     const extras = {
+      ...(m.id != null ? { messageId: m.id } : {}),
       ...(m.actions ? { actions: m.actions } : {}),
       ...(m.references ? { references: m.references } : {}),
+      ...(m.piiRedactedCount && m.piiRedactedCount > 0 ? { piiRedactedCount: m.piiRedactedCount } : {}),
+      doneActions,
     };
     if (last && last.answer === null) {
       out[out.length - 1] = { ...last, answer: m.content, ...extras };
     } else {
       out.push({
         id: id++, prompt: '', answer: m.content, error: null, loading: false,
+        actionError: null,
         ...extras,
-        doneActions: [], actionError: null,
       });
     }
   }

@@ -22,6 +22,7 @@ import {
   DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
@@ -174,7 +175,7 @@ const templatesParentId = ref<number | null>(null);
 const freshnessBusy = ref(false);
 const ownershipPopoverOpen = ref(false);
 const ownershipOwnerDraft = ref<number | null>(null);
-const ownershipIntervalDraft = ref<number | null>(90);
+const ownershipIntervalDraft = ref<number | null>(null);
 
 const REVIEW_INTERVAL_OPTIONS: ReadonlyArray<{ value: number | null; label: string }> = [
   { value: null, label: t('Без срока пересмотра') },
@@ -238,18 +239,30 @@ async function toggleTemplateFlag(meta: WikiPageMeta): Promise<void> {
 function openOwnershipPopover(): void {
   if (!page.value) return;
   ownershipOwnerDraft.value = page.value.ownerId ?? null;
-  ownershipIntervalDraft.value = page.value.reviewIntervalDays ?? 90;
+  ownershipIntervalDraft.value = page.value.reviewIntervalDays ?? null;
   ownershipPopoverOpen.value = true;
 }
 
 async function saveOwnership(): Promise<void> {
   if (!page.value || freshnessBusy.value || !api.kbHealth?.updateOwnership) return;
+  const currentOwnerId = page.value.ownerId ?? null;
+  const currentInterval = page.value.reviewIntervalDays ?? null;
+  const ownerChanged = ownershipOwnerDraft.value !== currentOwnerId;
+  const intervalChanged = ownershipIntervalDraft.value !== currentInterval;
+  const clearingStuckDue = !ownerChanged && ownershipIntervalDraft.value === null && page.value.reviewDueAt != null;
+
+  const patch: { ownerId?: number | null; reviewIntervalDays?: number | null } = {};
+  if (ownerChanged) patch.ownerId = ownershipOwnerDraft.value;
+  if (intervalChanged || clearingStuckDue) patch.reviewIntervalDays = ownershipIntervalDraft.value;
+
+  if (Object.keys(patch).length === 0) {
+    ownershipPopoverOpen.value = false;
+    return;
+  }
+
   freshnessBusy.value = true;
   try {
-    const info = await api.kbHealth.updateOwnership(page.value.id, {
-      ownerId: ownershipOwnerDraft.value,
-      reviewIntervalDays: ownershipIntervalDraft.value,
-    });
+    const info = await api.kbHealth.updateOwnership(page.value.id, patch);
     page.value = {
       ...page.value,
       ownerId: info.ownerId,
@@ -264,7 +277,9 @@ async function saveOwnership(): Promise<void> {
       ownerId: info.ownerId,
       ownerName: info.ownerName,
       freshnessStatus: info.freshnessStatus,
+      verifiedAt: info.verifiedAt,
       reviewDueAt: info.reviewDueAt,
+      reviewIntervalDays: info.reviewIntervalDays,
     } : p));
     ownershipPopoverOpen.value = false;
     toast.success(t('Владелец и срок пересмотра сохранены'));
@@ -294,7 +309,9 @@ async function verifyCurrentPage(): Promise<void> {
       ownerId: info.ownerId,
       ownerName: info.ownerName,
       freshnessStatus: info.freshnessStatus,
+      verifiedAt: info.verifiedAt,
       reviewDueAt: info.reviewDueAt,
+      reviewIntervalDays: info.reviewIntervalDays,
     } : p));
     toast.success(t('Актуальность статьи подтверждена'));
   } catch (e) {
@@ -413,6 +430,40 @@ const createParentOptions = computed<Array<{ node: WikiPageMeta; depth: number }
  * статей внутри статей («Продукт → Инциденты → Отчёт»), и правило «только в
  * папку» означало бы, что перенести такую ветку нельзя, хотя она уже так лежит.
  */
+/**
+ * IDs всех закрытых списком узлов на пути от nodeId к корню.
+ * excludeSelf=true — только предки (для переносимой страницы),
+ * excludeSelf=false — включая сам узел (для целевого родителя).
+ */
+function restrictedBranchIdsOf(nodeId: number | null, excludeSelf = false): number[] {
+  if (nodeId == null) return [];
+  const ancestors = ancestorsOf(pages.value, nodeId);
+  const chain = excludeSelf
+    ? ancestors
+    : [...ancestors, ...pages.value.filter((p) => p.id === nodeId)];
+  return chain.filter((n) => n.accessMode === 'restricted').map((n) => n.id);
+}
+
+function sameIdSet(a: readonly number[], b: readonly number[]): boolean {
+  return a.length === b.length && a.every((id) => b.includes(id));
+}
+
+/** #779: переносить за пределы закрытой ветки может автор страницы или администратор. */
+const canMoveOutsideRestrictedScope = computed(() =>
+  !page.value || isManager.value || page.value.canManageAccess !== false,
+);
+
+function canMoveCurrentPageTo(targetParentId: number | null): boolean {
+  if (!page.value) return false;
+  if (canMoveOutsideRestrictedScope.value) return true;
+  if (page.value.accessMode === 'restricted') {
+    return targetParentId === (page.value.parentId ?? null);
+  }
+  const sourceRestricted = restrictedBranchIdsOf(page.value.id, true);
+  const targetRestricted = restrictedBranchIdsOf(targetParentId, false);
+  return sameIdSet(sourceRestricted, targetRestricted);
+}
+
 const parentOptions = computed<Array<{ node: WikiPageMeta; depth: number }>>(() => {
   if (!page.value) return [];
   const forbidden = descendantIds(pages.value, page.value.id);
@@ -420,7 +471,7 @@ const parentOptions = computed<Array<{ node: WikiPageMeta; depth: number }>>(() 
   // В порядке дерева и с отступом: position теперь считается внутри родителя,
   // и плоская сортировка по ней перемешала бы ветки между собой.
   return buildWikiRows(pages.value, new Set())
-    .filter((r) => !forbidden.has(r.node.id))
+    .filter((r) => !forbidden.has(r.node.id) && canMoveCurrentPageTo(r.node.id))
     .map((r) => ({ node: r.node, depth: r.depth }));
 });
 const boardBlocks = computed<BoardBlock[]>(() =>
@@ -520,20 +571,40 @@ watch(() => props.projectId, (next, prev) => {
   activeReleaseBoardId.value = null;
   repoDocsOpen.value = false;
   activeRepoFileId.value = null;
+  healthOpen.value = false;
   void loadProjectReleases();
   void loadProjectRepoDocs();
   if (prev !== undefined && next !== prev && (props.projectScoped || onlyProjectScope.value)) {
+    pageGuard.invalidate();
+    pageLoading.value = false;
     page.value = null;
     selectedId.value = null;
+    titleEditing.value = false;
+    isEditing.value = false;
+    editorDirty.value = false;
+    historyOpen.value = false;
     void loadList(null);
   }
 }, { immediate: true });
 
-watch(onlyProjectScope, () => {
+async function switchProjectScope(next: boolean): Promise<void> {
+  if (next === onlyProjectScope.value) return;
+  if (!(await confirmDiscardIfDirty())) return;
+  pageGuard.invalidate();
+  onlyProjectScope.value = next;
+  healthOpen.value = false;
+  repoDocsOpen.value = false;
+  activeRepoFileId.value = null;
+  activeReleaseBoardId.value = null;
+  pageLoading.value = false;
   page.value = null;
   selectedId.value = null;
-  void loadList(null);
-});
+  titleEditing.value = false;
+  isEditing.value = false;
+  editorDirty.value = false;
+  historyOpen.value = false;
+  await loadList(null);
+}
 async function openReleaseWiki(boardId: number): Promise<void> {
   if (!(await confirmDiscardIfDirty())) return;
   healthOpen.value = false;
@@ -575,8 +646,14 @@ function openAccess(meta: WikiPageMeta): void {
   accessOpen.value = true;
 }
 async function onAccessSaved(saved: WikiAccess): Promise<void> {
-  // Подпись кнопки на открытой странице — сразу; дерево (значок замка) — перечитать.
-  if (page.value && accessFor.value?.id === page.value.id) page.value = { ...page.value, accessMode: saved.mode };
+  const targetId = accessFor.value?.id ?? null;
+  // Подпись кнопки на открытой странице и значок замка в дереве обновляем сразу.
+  if (page.value && targetId === page.value.id) page.value = { ...page.value, accessMode: saved.mode };
+  if (targetId != null) {
+    pages.value = pages.value.map((p) => (p.id === targetId ? { ...p, accessMode: saved.mode } : p));
+  }
+  // Во время редактирования не вызываем loadList/openPage — иначе сотрутся несохранённые правки текста.
+  if (isEditing.value) return;
   await loadList(page.value?.id ?? null);
 }
 
@@ -681,6 +758,9 @@ async function openPage(id: number, push = false): Promise<void> {
   if (!activeComponent) return;
   const ticket = pageGuard.begin();
   activeReleaseBoardId.value = null;
+  healthOpen.value = false;
+  repoDocsOpen.value = false;
+  activeRepoFileId.value = null;
   selectedId.value = id;
   pageLoading.value = true;
   missingPageId.value = null;
@@ -724,7 +804,10 @@ async function confirmDiscardIfDirty(): Promise<boolean> {
 async function openRoot(push = false): Promise<void> {
   if (push && !(await confirmDiscardIfDirty())) return;
   pageGuard.invalidate();
+  activeReleaseBoardId.value = null;
   healthOpen.value = false;
+  repoDocsOpen.value = false;
+  activeRepoFileId.value = null;
   pageLoading.value = false;
   page.value = null;
   selectedId.value = null;
@@ -863,6 +946,9 @@ async function confirmCreate(): Promise<void> {
 async function renameNode(id: number, title: string): Promise<void> {
   try {
     await api.boards.patchWikiPage(id, { title });
+    if (page.value?.id === id) page.value = { ...page.value, title };
+    pages.value = pages.value.map((p) => (p.id === id ? { ...p, title } : p));
+    if (isEditing.value) return;
     await loadList(page.value?.id);
   } catch (e) {
     toast.error(e instanceof Error ? e.message : t('Не удалось переименовать'));
@@ -878,7 +964,15 @@ async function moveNode(id: number, to: WikiPlacement): Promise<void> {
   const where = to.parentId == null ? t('на верхний уровень') : t('в «{v0}»', { v0: titleOf(to.parentId) });
   try {
     await api.boards.moveWikiPage(id, to);
-    await loadList(page.value?.id);
+    if (isEditing.value) {
+      if (page.value?.id === id) page.value = { ...page.value, parentId: to.parentId };
+      const loaded = effectiveProjectId.value != null
+        ? await api.boards.wikiPages(props.space, effectiveProjectId.value)
+        : await api.boards.wikiPages(props.space);
+      if (activeComponent) pages.value = loaded;
+    } else {
+      await loadList(page.value?.id);
+    }
     toast.success(to.beforeId == null ? t('Перенесено {v0}', { v0: where }) : t('Перенесено {v0}, перед «{v1}»', { v0: where, v1: titleOf(to.beforeId) }));
   } catch (e) {
     toast.error(e instanceof Error ? e.message : t('Не удалось перенести'));
@@ -887,8 +981,12 @@ async function moveNode(id: number, to: WikiPlacement): Promise<void> {
 
 /** Избранное — личное: своё у каждого, поэтому список перечитываем сразу. */
 async function toggleFavorite(meta: WikiPageMeta): Promise<void> {
+  const next = !meta.isFavorite;
   try {
-    await api.boards.favoriteWikiPage(meta.id, !meta.isFavorite);
+    await api.boards.favoriteWikiPage(meta.id, next);
+    if (page.value?.id === meta.id) page.value = { ...page.value, isFavorite: next };
+    pages.value = pages.value.map((p) => (p.id === meta.id ? { ...p, isFavorite: next } : p));
+    if (isEditing.value) return;
     await loadList(page.value?.id);
   } catch (e) {
     toast.error(e instanceof Error ? e.message : t('Не удалось изменить избранное'));
@@ -937,7 +1035,11 @@ async function setAdminOnly(meta: WikiPageMeta, on: boolean): Promise<void> {
   }))) return;
   try {
     await api.boards.patchWikiPage(meta.id, { adminOnly: on });
-    await loadList(page.value?.id);
+    if (page.value?.id === meta.id) {
+      page.value = { ...page.value, adminOnly: on, restricted: on || closedByAncestor.value };
+    }
+    pages.value = pages.value.map((p) => (p.id === meta.id ? { ...p, adminOnly: on, restricted: on || p.restricted } : p));
+    if (!isEditing.value) await loadList(page.value?.id);
     toast.success(on ? t('Видят только администраторы') : isHelpdesk.value ? t('Видят команды с доступом') : t('Снова видят все сотрудники'));
   } catch (e) {
     toast.error(e instanceof Error ? e.message : t('Не удалось изменить доступ'));
@@ -951,6 +1053,8 @@ async function setIcon(icon: WikiIcon | null): Promise<void> {
   try {
     await api.boards.patchWikiPage(id, { icon });
     page.value = { ...page.value, icon };
+    pages.value = pages.value.map((p) => (p.id === id ? { ...p, icon } : p));
+    if (isEditing.value) return;
     await loadList(id);
   } catch (e) {
     toast.error(e instanceof Error ? e.message : t('Не удалось поставить иконку'));
@@ -958,7 +1062,9 @@ async function setIcon(icon: WikiIcon | null): Promise<void> {
 }
 
 const parentSelectOptions = computed<Array<{ value: number | null; label: string }>>(() => [
-  { value: null, label: isHelpdesk.value ? t('— корень базы знаний —') : t('— корень вики —') },
+  ...(canMoveCurrentPageTo(null)
+    ? [{ value: null, label: isHelpdesk.value ? t('— корень базы знаний —') : t('— корень вики —') }]
+    : []),
   ...parentOptions.value.map((opt) => ({
     value: opt.node.id,
     label: `${'\u00A0\u00A0'.repeat(opt.depth)}${opt.node.title}${opt.node.kind === 'folder' ? t(' (папка)') : ''}`,
@@ -1088,8 +1194,8 @@ watch(() => props.initialPageId, (id) => {
 </script>
 
 <template>
-  <div class="flex min-h-0 min-w-0 flex-1 gap-4 overflow-hidden" :class="isHelpdesk ? 'max-sm:flex-col max-sm:gap-2' : ''">
-    <div class="flex min-h-0 shrink-0 flex-col gap-2" :class="isHelpdesk ? 'max-sm:w-full' : ''">
+  <div class="flex min-h-0 min-w-0 flex-1 gap-4 overflow-hidden max-sm:flex-col max-sm:gap-2" data-test="wiki-layout">
+    <div class="flex min-h-0 shrink-0 flex-col gap-2 max-sm:w-full" data-test="wiki-sidebar">
       <DevWikiTree
         ref="treeRef"
         :pages="pages"
@@ -1112,7 +1218,7 @@ watch(() => props.initialPageId, (id) => {
       />
       <section
         v-if="!isHelpdesk && projectId != null && projectReleases.length"
-        class="w-64 shrink-0 overflow-hidden rounded-lg border border-border bg-card text-xs"
+        class="w-64 shrink-0 overflow-hidden rounded-lg border border-border bg-card text-xs max-sm:w-full"
         data-test="wiki-project-releases"
       >
         <Button
@@ -1138,13 +1244,13 @@ watch(() => props.initialPageId, (id) => {
             @click="openReleaseWiki(rel.boardId)"
           >
             <span class="min-w-0 truncate">{{ [rel.version, rel.name].filter(Boolean).join(' · ') }}</span>
-            <span class="shrink-0 text-[11px] text-muted-foreground">{{ releaseStateBadge(rel.state) }}</span>
+            <span class="shrink-0 text-xs text-muted-foreground">{{ releaseStateBadge(rel.state) }}</span>
           </Button>
         </div>
       </section>
       <section
         v-if="showRepoDocsSidebar"
-        class="w-64 shrink-0 overflow-hidden rounded-lg border border-border bg-card text-xs"
+        class="w-64 shrink-0 overflow-hidden rounded-lg border border-border bg-card text-xs max-sm:w-full"
         data-test="wiki-repo-docs"
       >
         <Button
@@ -1195,10 +1301,10 @@ watch(() => props.initialPageId, (id) => {
       </section>
     </div>
 
-    <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pr-1">
+    <div class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden pr-1 max-sm:pr-0">
       <div class="mb-3 shrink-0 space-y-2" data-test="wiki-search-box">
         <div class="flex flex-wrap items-center gap-2">
-          <div class="relative min-w-48 max-w-lg flex-1">
+          <div class="relative min-w-0 max-w-lg flex-1 basis-40 sm:min-w-48">
             <Search class="pointer-events-none absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden="true" />
             <Input
               v-model="articleQuery"
@@ -1206,7 +1312,7 @@ watch(() => props.initialPageId, (id) => {
               :aria-label="isHelpdesk ? t('Поиск по базе знаний') : t('Поиск по вики')"
               :placeholder="isHelpdesk ? t('Найти решение или статью…') : t('Поиск по статьям вики…')"
               maxlength="200"
-              class="pl-8"
+              class="h-8 pl-8"
               @search="onArticleSearchEvent"
               @keydown.esc="clearArticleSearch"
             />
@@ -1219,13 +1325,13 @@ watch(() => props.initialPageId, (id) => {
             size="sm"
             :aria-label="t('Область дерева вики')"
             data-test="wiki-project-scope-toggle"
-            @update:model-value="onlyProjectScope = $event === 'project'"
+            @update:model-value="switchProjectScope($event === 'project')"
           />
           <Button
             type="button"
             size="sm"
             :variant="healthOpen ? 'default' : 'outline'"
-            class="h-8 shrink-0 text-xs"
+            class="shrink-0 text-xs"
             data-test="wiki-health-toggle"
             @click="toggleHealthPanel"
           >
@@ -1301,17 +1407,19 @@ watch(() => props.initialPageId, (id) => {
       <!-- Список не загрузился: «Пока пусто — создайте первую папку» здесь
            было бы неправдой — статьи есть, до них не достучались (аудит QA
            16.10.2026, M9). -->
-      <div v-else-if="error && !pages.length" class="m-4 flex items-start gap-3 rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-        <AlertTriangle class="mt-0.5 size-4 shrink-0" />
-        <span class="min-w-0 flex-1">{{ error }}</span>
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          class="h-auto shrink-0 rounded-md border-destructive/40 bg-transparent px-2 py-0.5 text-xs font-normal text-destructive shadow-none hover:border-destructive/60 hover:bg-destructive/10 active:bg-destructive/15"
-          @click="loadList()"
-        > {{ t('Повторить') }} </Button>
-      </div>
+      <Banner v-else-if="error && !pages.length" tone="danger" class="m-4">
+        {{ error }}
+        <template #actions>
+          <Button
+            type="button"
+            variant="destructive-soft"
+            size="xs"
+            @click="loadList()"
+          >
+            {{ t('Повторить') }}
+          </Button>
+        </template>
+      </Banner>
 
       <!-- корень: обзор папок и страниц верхнего уровня -->
       <div v-else-if="!page" class="min-h-0 flex-1 overflow-y-auto">
@@ -1750,20 +1858,21 @@ watch(() => props.initialPageId, (id) => {
                   type="button"
                   variant="ghost"
                   size="icon-xs"
-                  class="ml-auto size-6 rounded-sm border-0 text-muted-foreground hover:bg-muted hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                  class="ml-auto size-6 rounded-sm border-0 text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] [&_svg:not(.v5b-glass-icon)]:size-3.5"
                   :title="t('Убрать блок')"
+                  :aria-label="t('Убрать блок доски')"
                   @click="removeBoardBlock(i)"
                 >
-                  <X class="size-3.5" />
+                  <X class="size-3.5" aria-hidden="true" />
                 </Button>
               </div>
               <DevWikiBoardBlock :block="b" @open-record="(id) => emit('open-record', id)" />
             </div>
           </div>
 
-          <div class="flex min-h-0 flex-1 flex-col gap-4 overflow-hidden xl:flex-row">
+          <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-hidden xl:flex-row">
             <div ref="articleBodyEl" class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden">
-              <div class="min-h-0 flex-1 overflow-hidden rounded-lg border border-border" data-test="wiki-article-editor">
+              <div class="min-h-0 min-w-0 flex-1 overflow-hidden rounded-lg border border-border" data-test="wiki-article-editor">
                 <RecordPageEditor
                   v-if="pageSource"
                   ref="editorRef"
@@ -1786,7 +1895,7 @@ watch(() => props.initialPageId, (id) => {
                 :space="props.space"
                 :users="users"
                 :pages="livePages"
-                @open-page="selectPage"
+                @open-page="openBacklink"
               />
               <!-- комментарии читателей: править страницу может не каждый, сказать автору — каждый (жучок №238) -->
               <WikiComments :page-id="page.id" />
@@ -1829,6 +1938,7 @@ watch(() => props.initialPageId, (id) => {
       :parent-options="createParentSelectOptions"
       :default-parent-id="templatesParentId"
       :project-id="effectiveProjectId"
+      :pages="livePages"
       @created="onCreatedFromTemplate"
     />
 

@@ -9,12 +9,15 @@
  * Сводка никуда не сохраняется — ни в ленту, ни в запись: это подсказка
  * человеку, а не событие.
  */
-import { AiUnavailableError, getAiProvider, stripReasoning } from '../ai/provider.js';
+import { intlLocale, isLegacyOnecInvoice, remainingReceivable, t } from '@avateam/shared';
+import { AiUnavailableError, stripReasoning } from '../ai/provider.js';
+import { resolveAiProvider } from '../ai/providers-registry.js';
 import { getContactHistory, type ContactHistoryAction } from '../contacts.js';
 import { log } from '../logger.js';
 import { getRecord, type Viewer } from '../records.js';
+import { datesTimeZone } from '../user-timezone.js';
 import {
-  SUMMARY_SYSTEM, factsOnly, numberFacts, parseSummary, summaryPrompt,
+  SUMMARY_SYSTEM, factsOnly, formatSummaryDate, numberFacts, parseSummary, summaryPrompt,
   type ClientSummary, type FactKind, type FactSource,
 } from './client-summary-rules.js';
 import { companyOverview } from './company-overview.js';
@@ -44,38 +47,55 @@ function actionFact(action: ContactHistoryAction): FactSource[] {
 }
 
 /** Открытые обращения и неоплаченные счета — только у контрагента: у человека их нет. */
-async function businessFacts(contactId: number, viewer: Viewer): Promise<FactSource[]> {
+async function businessFacts(contactId: number, viewer: Viewer, timeZone: string): Promise<FactSource[]> {
   const overview = await companyOverview(contactId, viewer);
   const tickets = overview.records
     .filter((r) => r.open && (r.objectTypeKey === 'ticket' || r.objectTypeKey === 'deal' || r.objectTypeKey === 'contract'))
-    .map((r): FactSource => ({
-      kind: r.objectTypeKey === 'ticket' ? 'ticket' : 'record', recordId: r.id, messageId: null,
-      title: r.title, date: r.updatedAt, text: [r.statusName, r.dueAt ? `срок ${r.dueAt.slice(0, 10)}` : ''].filter(Boolean).join(', '),
-    }));
-  const invoices = overview.invoices
-    .filter((i) => i.amount != null && (i.paid ?? 0) < i.amount && !i.ownerClosed)
-    .map((i): FactSource => ({
-      kind: 'invoice', recordId: i.caseId ?? contactId, messageId: null, title: `Счёт ${i.number ?? ''}`.trim(), date: i.issuedAt ?? null,
-      text: `не оплачен: ${i.amount! - (i.paid ?? 0)} ${i.currency ?? ''}${i.dueAt ? `, срок ${String(i.dueAt).slice(0, 10)}` : ''}`.trim(),
-    }));
+    .map((r): FactSource => {
+      const due = formatSummaryDate(r.dueAt, timeZone);
+      return {
+        kind: r.objectTypeKey === 'ticket' ? 'ticket' : 'record', recordId: r.id, messageId: null,
+        title: r.title, date: r.updatedAt, text: [r.statusName, due ? t('срок {v0}', { v0: due }) : ''].filter(Boolean).join(', '),
+      };
+    });
+  const invoices: FactSource[] = [];
+  for (const i of overview.invoices) {
+    if (i.ownerClosed || isLegacyOnecInvoice(i)) continue;
+    const remaining = remainingReceivable(i.amount, i.paid, i.writtenOffAmount);
+    if (remaining == null || remaining < 0.5) continue;
+    const formatted = remaining.toLocaleString(intlLocale(), { maximumFractionDigits: 2 });
+    const amountPart = [formatted, i.currency ?? ''].filter(Boolean).join(' ');
+    const due = formatSummaryDate(i.dueAt == null ? null : String(i.dueAt), timeZone);
+    invoices.push({
+      kind: 'invoice',
+      recordId: i.caseId ?? contactId,
+      messageId: null,
+      title: i.number ? t('Счёт {v0}', { v0: i.number }) : t('Счёт'),
+      date: i.issuedAt ?? null,
+      text: due
+        ? t('не оплачен: {v0}, срок {v1}', { v0: amountPart, v1: due })
+        : t('не оплачен: {v0}', { v0: amountPart }),
+    });
+  }
   return [...tickets, ...invoices];
 }
 
 export async function clientSummary(contactId: number, viewer: Viewer): Promise<ClientSummary> {
-  if (!viewer.isStaff) throw fail(403, 'Сводка по клиенту доступна только сотрудникам');
+  if (!viewer.isStaff) throw fail(403, t('Сводка по клиенту доступна только сотрудникам'));
   const client = await getRecord(contactId, viewer);
-  if (!client || !['contact', 'counterparty'].includes(client.objectTypeKey)) throw fail(404, 'Контакт не найден');
+  if (!client || !['contact', 'counterparty'].includes(client.objectTypeKey)) throw fail(404, t('Контакт не найден'));
 
+  const timeZone = await datesTimeZone(viewer.userId);
   const history = await getContactHistory(contactId, viewer);
-  const business = client.objectTypeKey === 'counterparty' ? await businessFacts(contactId, viewer) : [];
+  const business = client.objectTypeKey === 'counterparty' ? await businessFacts(contactId, viewer, timeZone) : [];
   const facts = numberFacts([...history.actions.flatMap(actionFact), ...business]);
-  if (!facts.length) return factsOnly([], 'По этому клиенту ещё нет общения, обращений и счетов — сводить нечего.');
+  if (!facts.length) return factsOnly([], t('По этому клиенту ещё нет общения, обращений и счетов — сводить нечего.'));
 
   let answer: string;
   try {
     // chat(), а не complete(): он сообщает о недоступности ошибкой, а не строкой-заглушкой.
-    const result = await getAiProvider().chat({
-      messages: [{ role: 'system', content: SUMMARY_SYSTEM }, { role: 'user', content: summaryPrompt(client.title, facts) }],
+    const result = await (await resolveAiProvider()).chat({
+      messages: [{ role: 'system', content: SUMMARY_SYSTEM }, { role: 'user', content: summaryPrompt(client.title, facts, timeZone) }],
       maxTokens: SUMMARY_MAX_TOKENS, temperature: 0,
     });
     answer = stripReasoning(result.text ?? '');
@@ -83,9 +103,9 @@ export async function clientSummary(contactId: number, viewer: Viewer): Promise<
     if (!(err instanceof AiUnavailableError)) throw err;
     // В журнал — только вид сбоя: тело ответа шлюза может повторять текст писем.
     lg.warn({ kind: err.kind, contactId }, 'сводка по клиенту: ИИ недоступен');
-    return factsOnly(facts, `${err.message} Ниже — последние события по клиенту без выводов.`);
+    return factsOnly(facts, t('{v0} Ниже — последние события по клиенту без выводов.', { v0: err.message }));
   }
   const parsed = parseSummary(answer, facts);
-  if (!parsed) return factsOnly(facts, 'ИИ не дал сводку со ссылками на источники. Ниже — последние события по клиенту без выводов.');
+  if (!parsed) return factsOnly(facts, t('ИИ не дал сводку со ссылками на источники. Ниже — последние события по клиенту без выводов.'));
   return { ...parsed, facts, ai: true, note: null };
 }

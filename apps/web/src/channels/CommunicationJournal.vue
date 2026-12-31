@@ -10,6 +10,7 @@ import { ButtonGroup } from '@/components/ui/button-group';
 import { Banner } from '@/components/ui/banner';
 import { Toolbar } from '@/components/ui/toolbar';
 import { Input } from '@/components/ui/input';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ChevronLeft, ChevronRight, Loader2, MessageSquare, RefreshCw, Search, Settings } from '@/components/icons';
@@ -84,7 +85,7 @@ const statuses: ReadonlyArray<{ key: QueueFilter; title: string; counter: 'all' 
 const rangeText = computed(() => !page.value ? '—' : !page.value.total ? t('Ничего не найдено') : t('{v0}–{v1} из {v2}', { v0: offset.value + 1, v1: offset.value + page.value.entries.length, v2: page.value.total }));
 // Список не сжимается уже своей подписи: «Любой результат» и «Все направления»
 // обрезались, когда поиск забирал ширину. Свободное место отдаётся поиску.
-const selectClass = 'h-9 shrink-0 rounded-md border border-control bg-background pl-2 pr-7 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring max-sm:flex-1';
+const selectTriggerClass = 'h-9 w-auto shrink-0 max-sm:flex-1';
 const groups = computed(() => page.value ? groupCommunicationsByDay(page.value.entries) : []);
 const hasNext = computed(() => page.value != null && offset.value + page.value.entries.length < page.value.total);
 const hasFilters = computed(() => channel.value !== 'all' || direction.value !== 'all' || response.value !== 'all' || outcome.value !== 'all' || Boolean(searchInput.value || from.value || to.value));
@@ -238,15 +239,46 @@ onBeforeUnmount(() => { alive = false; listGuard.invalidate(); detailGuard.inval
     </div>
     <p v-if="canConfigure && attention" class="-mt-1 mb-3 flex flex-wrap items-center gap-x-2 text-xs text-muted-foreground" data-channel-attention>
       <span>{{ attention }}</span>
-      <Button type="button" variant="link" size="xs" class="h-auto p-0 font-normal" @click="emit('open-settings', 'channels')">{{ t('Настроить →') }}</Button>
+      <Button type="button" variant="link" size="xs" class="h-auto min-h-6 px-1 py-0.5 font-normal" @click="emit('open-settings', 'channels')">{{ t('Настроить →') }}</Button>
     </p>
 
     <Toolbar variant="plain" :aria-label="t('Фильтры журнала')" class="mb-4">
       <label class="relative min-w-48 flex-1"><span class="sr-only">{{ t('Поиск по клиенту, номеру или тексту') }}</span><Search class="pointer-events-none absolute left-3 top-2.5 size-4 text-muted-foreground" /><Input v-model="searchInput" class="pl-9" :placeholder="t('Клиент, номер или текст')" /></label>
-      <select v-model="response" :aria-label="t('Результат связи')" :class="selectClass"><option value="all">{{ t('Любой результат') }}</option><option value="answered">{{ t('Есть ответ') }}</option><option value="unanswered">{{ t('Нет ответа') }}</option><option value="unknown">{{ t('Результат неизвестен') }}</option><option value="queued">{{ t('Ответ в очереди') }}</option><option value="failed">{{ t('Ошибка отправки') }}</option></select>
-      <select v-if="channel === 'phone'" v-model="outcome" :aria-label="t('Результат звонка')" :class="selectClass"><option value="all">{{ t('Все звонки') }}</option><option value="missed">{{ t('Пропущенные') }}</option><option value="answered">{{ t('Соединение установлено') }}</option><option value="not_answered">{{ t('Не дозвонились') }}</option><option value="unknown">{{ t('Результат неизвестен') }}</option></select>
-      <select v-model="direction" :aria-label="t('Направление')" :class="selectClass"><option value="all">{{ t('Все направления') }}</option><option value="in">{{ t('Входящие') }}</option><option value="out">{{ t('Исходящие') }}</option></select>
-      <select v-model="period" :aria-label="t('Период')" :class="selectClass"><option v-for="item in COMMUNICATION_PERIODS" :key="item.key" :value="item.key">{{ t(item.label) }}</option></select>
+      <Select :model-value="response" @update:model-value="response = String($event ?? 'all')">
+        <SelectTrigger :aria-label="t('Результат связи')" :class="selectTriggerClass"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">{{ t('Любой результат') }}</SelectItem>
+          <SelectItem value="answered">{{ t('Есть ответ') }}</SelectItem>
+          <SelectItem value="unanswered">{{ t('Нет ответа') }}</SelectItem>
+          <SelectItem value="unknown">{{ t('Результат неизвестен') }}</SelectItem>
+          <SelectItem value="queued">{{ t('Ответ в очереди') }}</SelectItem>
+          <SelectItem value="failed">{{ t('Ошибка отправки') }}</SelectItem>
+        </SelectContent>
+      </Select>
+      <Select v-if="channel === 'phone'" :model-value="outcome" @update:model-value="outcome = String($event ?? 'all')">
+        <SelectTrigger :aria-label="t('Результат звонка')" :class="selectTriggerClass"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">{{ t('Все звонки') }}</SelectItem>
+          <SelectItem value="missed">{{ t('Пропущенные') }}</SelectItem>
+          <SelectItem value="answered">{{ t('Соединение установлено') }}</SelectItem>
+          <SelectItem value="not_answered">{{ t('Не дозвонились') }}</SelectItem>
+          <SelectItem value="unknown">{{ t('Результат неизвестен') }}</SelectItem>
+        </SelectContent>
+      </Select>
+      <Select :model-value="direction" @update:model-value="direction = String($event ?? 'all')">
+        <SelectTrigger :aria-label="t('Направление')" :class="selectTriggerClass"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem value="all">{{ t('Все направления') }}</SelectItem>
+          <SelectItem value="in">{{ t('Входящие') }}</SelectItem>
+          <SelectItem value="out">{{ t('Исходящие') }}</SelectItem>
+        </SelectContent>
+      </Select>
+      <Select :model-value="period" @update:model-value="period = String($event ?? 'all') as CommunicationPeriod">
+        <SelectTrigger :aria-label="t('Период')" :class="selectTriggerClass"><SelectValue /></SelectTrigger>
+        <SelectContent>
+          <SelectItem v-for="item in COMMUNICATION_PERIODS" :key="item.key" :value="item.key">{{ t(item.label) }}</SelectItem>
+        </SelectContent>
+      </Select>
       <template v-if="period === 'custom'">
         <label class="flex items-center gap-1.5 text-xs text-muted-foreground">{{ t('с') }}<Input v-model="from" type="date" :aria-label="t('Дата начала')" class="w-36 text-foreground" /></label>
         <label class="flex items-center gap-1.5 text-xs text-muted-foreground">{{ t('по') }}<Input v-model="to" type="date" :aria-label="t('Дата окончания')" class="w-36 text-foreground" /></label>

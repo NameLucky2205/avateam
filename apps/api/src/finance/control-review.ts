@@ -14,6 +14,14 @@ type Input = z.infer<typeof reviewSchema>;
 type ReviewRow = Pick<Input, 'id' | 'status' | 'comment'> & { version: string; updatedAt: Date; taskId: string | null };
 
 const columns = `finding_id AS id, status, comment_text AS comment, version::text, updated_at AS "updatedAt", task_id::text AS "taskId"`;
+const liveTaskExistsSql = `EXISTS (
+  SELECT 1 FROM records t
+    JOIN object_types ot ON ot.id = t.object_type_id
+   WHERE t.id = fin_control_reviews.task_id
+     AND t.account_id = fin_control_reviews.account_id
+     AND ot.key = 'task'
+     AND t.deleted_at IS NULL
+)`;
 
 function requireAccount(): number {
   const account = currentAccountId();
@@ -46,9 +54,19 @@ function toReview(r: ReviewRow, visible: Set<number>) {
 
 export async function controlReviews(month: string, ids: string[], viewer: Viewer) {
   if (!ids.length) return {};
+  // Мягко удалённая задача (в корзине, deleted_at IS NOT NULL) больше не
+  // считается привязанной к проверке, чтобы можно было привязать новую (#576).
   const { rows } = await pool.query<ReviewRow>(
-    `SELECT ${columns} FROM fin_control_reviews
-     WHERE account_id=$1 AND period_month=$2 AND finding_id=ANY($3::text[])`,
+    `SELECT r.finding_id AS id, r.status, r.comment_text AS comment, r.version::text,
+            r.updated_at AS "updatedAt", live_task.id::text AS "taskId"
+       FROM fin_control_reviews r
+       LEFT JOIN (
+         SELECT t.id, t.account_id
+           FROM records t
+           JOIN object_types ot ON ot.id = t.object_type_id
+          WHERE ot.key = 'task' AND t.deleted_at IS NULL
+       ) live_task ON live_task.id = r.task_id AND live_task.account_id = r.account_id
+      WHERE r.account_id=$1 AND r.period_month=$2 AND r.finding_id=ANY($3::text[])`,
     [requireAccount(), month, ids],
   );
   const visible = await visibleTaskIds(rows.flatMap(r => r.taskId ? [Number(r.taskId)] : []), viewer);
@@ -62,8 +80,9 @@ export async function saveReview(input: Input, viewer: Viewer) {
     throw Object.assign(new Error('Задача не найдена или нет доступа к ней.'), { status: 404 });
   }
   const params = [account, input.month, input.id, input.status, input.comment, viewer.userId, taskId];
-  // Пустая ссылка сохраняет связь с задачей, в том числе когда сама карточка
-  // скрыта от проверяющего. Версия препятствует перезаписи чужого результата.
+  // Пустая ссылка сохраняет связь с живой задачей, в том числе когда сама
+  // карточка скрыта от проверяющего. Если прежняя задача мягко удалена в корзину,
+  // разрешаем привязать новую (или очищаем ссылку) без ложного 409 (#576).
   const result = input.version === null
     ? await pool.query<ReviewRow>(
       `INSERT INTO fin_control_reviews (account_id,period_month,finding_id,status,comment_text,updated_by,task_id)
@@ -71,9 +90,11 @@ export async function saveReview(input: Input, viewer: Viewer) {
     : await pool.query<ReviewRow>(
       `UPDATE fin_control_reviews
           SET status=$4, comment_text=$5, updated_by=$6, updated_at=clock_timestamp(),
-              task_id=coalesce(task_id,$7), version=version+1
+              task_id=CASE WHEN task_id IS NOT NULL AND ${liveTaskExistsSql} THEN task_id ELSE $7 END,
+              version=version+1
         WHERE account_id=$1 AND period_month=$2 AND finding_id=$3 AND version::text=$8
-          AND ($7::bigint IS NULL OR task_id IS NULL OR task_id=$7) RETURNING ${columns}`,
+          AND ($7::bigint IS NULL OR task_id IS NULL OR task_id=$7 OR NOT ${liveTaskExistsSql})
+        RETURNING ${columns}`,
       [...params, input.version]);
   const row = result.rows[0];
   if (!row) throw Object.assign(new Error('Проверку уже изменили. Обновите список и сравните результат.'), { status: 409 });

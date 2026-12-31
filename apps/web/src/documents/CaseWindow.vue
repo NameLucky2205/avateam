@@ -32,7 +32,7 @@ const emit = defineEmits<{
   'open-templates': [];
 }>();
 
-const today = ref(localToday());
+const today = ref(localToday(new Date(), props.timeZone));
 const heading = ref<HTMLElement | null>(null);
 const side = ref<'money' | 'docs' | 'client'>('money');
 const feedKind = ref<FeedKind | 'all'>('all');
@@ -124,8 +124,9 @@ watch(recipients, list => {
   recipientId.value = preferred?.id ?? null;
 }, { immediate: true });
 const recipient = computed(() => recipients.value.find(item => item.id === recipientId.value) ?? null);
+watch(() => props.timeZone, zone => { today.value = localToday(new Date(), zone); });
 // Ниже полей ответа: immediate-watch сразу трогает composerText.
-watch(() => props.detail?.record.id, () => { today.value = localToday(); composerText.value = ''; cc.value = ''; attachIds.value = []; void loadHistory(); }, { immediate: true });
+watch(() => props.detail?.record.id, () => { today.value = localToday(new Date(), props.timeZone); composerText.value = ''; cc.value = ''; attachIds.value = []; void loadHistory(); }, { immediate: true });
 onBeforeUnmount(() => { historyVersion += 1; clearTimeout(toastTimer); });
 
 async function send(): Promise<void> {
@@ -288,10 +289,10 @@ const SIDE_TABS = computed(() => [['money', t('Деньги'), null], ['docs', t
         </div>
         <div class="cw-side-body" role="tabpanel">
           <template v-if="side === 'money'">
-            <CaseMoney :key="`money-${detail.record.id}`" :detail="detail" :today="today" :time-zone="timeZone" @edit="emit('edit')" @changed="message => { flash(message); emit('refresh') }" />
+            <CaseMoney :key="`money-${detail.record.id}`" :detail="detail" :today="today" :time-zone="timeZone" @edit="emit('edit')" @changed="message => { flash(message); emit('refresh') }" @open-record="id => emit('open-record', id)" />
             <CollectionPanel :key="`collection-${detail.record.id}`" :record-id="detail.record.id" :may-edit="detail.capabilities.canEdit" @changed="emit('refresh')" @open-record="id => emit('open-record', id)" />
           </template>
-          <WorkflowDocuments v-else-if="side === 'docs'" :key="`docs-${detail.record.id}`" :detail="detail" :time-zone="timeZone" @saved="value => emit('saved', value)" @open-record="id => emit('open-record', id)" @open-templates="emit('open-templates')" />
+          <WorkflowDocuments v-else-if="side === 'docs'" :key="`docs-${detail.record.id}`" :detail="detail" :time-zone="timeZone" @saved="value => emit('saved', value)" @refresh="emit('refresh')" @open-record="id => emit('open-record', id)" @open-templates="emit('open-templates')" />
           <WorkflowClient v-else :key="`client-${detail.record.id}`" :detail="detail" @refresh="emit('refresh')" @open-record="id => emit('open-record', id)" />
         </div>
       </aside>

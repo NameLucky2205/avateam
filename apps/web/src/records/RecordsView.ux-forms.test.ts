@@ -12,6 +12,7 @@ const { api, toast, user } = vi.hoisted(() => ({
     users: vi.fn(),
     dadataConfigured: vi.fn(),
     createRecord: vi.fn(),
+    directory: vi.fn(),
     calendar: { preferences: vi.fn() },
     findDuplicates: vi.fn(),
   },
@@ -94,6 +95,7 @@ beforeEach(() => {
   api.users.mockResolvedValue([]);
   api.dadataConfigured.mockResolvedValue({ configured: false });
   api.createRecord.mockResolvedValue({ id: 502 });
+  api.directory.mockResolvedValue({ id: 1, name: 'Справочник', values: [] });
   api.calendar.preferences.mockResolvedValue({ timeZone: 'Asia/Yakutsk', personalTimeZone: 'Asia/Yakutsk', organizationTimeZone: 'Europe/Moscow' });
   api.findDuplicates.mockResolvedValue([]);
 });
@@ -586,5 +588,181 @@ describe('RecordsView UX forms, errors and date cells (#209, #211, #213, #214, #
     expect(dueCell.className).toContain('whitespace-nowrap');
     expect(dueCell.className).toContain('tabular-nums');
     expect(dueCell.className).not.toContain('truncate');
+  });
+});
+
+describe('#672 & #696 RecordsView custom money/currency and non-text fields in create form', () => {
+  it('#672: поле money и составное поле currency используют валюту CNY из options.currency в таблице, итогах и форме создания', async () => {
+    api.objectType.mockResolvedValue({
+      key: 'deal',
+      name: 'Сделки',
+      fields: [
+        { id: 1, key: 'cny_money', name: 'Деньги CNY', type: 'money', position: 0, options: { currency: 'CNY' } },
+        { id: 2, key: 'cny_sum', name: 'Сумма CNY', type: 'currency', position: 1, options: { currency: 'CNY' } },
+      ],
+      statuses: [
+        { id: 1, key: 'work', name: 'Обработка', color: '#3b82f6', active: true, position: 0 },
+        { id: 2, key: 'new', name: 'Новая', color: '#22c55e', active: true, position: 1 },
+      ],
+    });
+    api.searchRecords.mockResolvedValue({
+      data: [
+        {
+          ...sampleRow,
+          id: 10,
+          objectTypeKey: 'deal',
+          statusKey: 'work',
+          statusName: 'Обработка',
+          data: { cny_money: 100, cny_sum: { amount: 250, code: 'CNY' } },
+        },
+        {
+          ...sampleRow,
+          id: 11,
+          objectTypeKey: 'deal',
+          statusKey: 'new',
+          statusName: 'Новая',
+          data: { cny_money: 50, cny_sum: { amount: 150, code: 'CNY' } },
+        },
+      ],
+      meta: { total: 2, page: 1, limit: 200 },
+    });
+    mount('deal');
+    await flush();
+
+    // В таблице и сумме группы используется валюта поля (CNY -> ¥), а не RUB (₽)
+    const rowsText = [...host!.querySelectorAll('tr[data-kind="row"]')].map((r) => r.textContent ?? '').join(' ');
+    expect(rowsText).toContain('100\u00a0¥');
+    expect(rowsText).toContain('50\u00a0¥');
+    expect(rowsText).not.toContain('₽');
+    const headersText = [...host!.querySelectorAll('tr[data-kind="header"]')].map((r) => r.textContent ?? '').join(' ');
+    expect(headersText).toContain('100\u00a0¥');
+    expect(headersText).not.toContain('₽');
+
+    // Открываем форму создания: money показывает ¥, currency предзаполняет code = CNY
+    findButton('Создать')!.click();
+    await flush();
+
+    const form = document.querySelector<HTMLFormElement>('form')!;
+    expect(form.querySelector('[data-test="create-money-currency-cny_money"]')?.textContent?.trim()).toBe('¥');
+
+    const codeInput = form.querySelector<HTMLInputElement>('[data-composite-sub="cny_sum.code"]')!;
+    const amountInput = form.querySelector<HTMLInputElement>('[data-composite-sub="cny_sum.amount"]')!;
+    expect(codeInput.value).toBe('CNY');
+
+    await setInputValue(form.querySelector<HTMLInputElement>('[data-create-field="title"]')!, 'Сделка в юанях');
+    await setInputValue(form.querySelector<HTMLInputElement>('[data-create-field="data.cny_money"]')!, '100');
+    await setInputValue(amountInput, '100');
+
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await flush();
+
+    expect(api.createRecord).toHaveBeenCalledTimes(1);
+    expect(api.createRecord.mock.calls[0]?.[0]).toMatchObject({
+      objectTypeKey: 'deal',
+      title: 'Сделка в юанях',
+      data: {
+        cny_money: 100,
+        cny_sum: { amount: 100, code: 'CNY' },
+      },
+    });
+  });
+
+  it('#696: нетекстовые поля (multilist, contact, employee, directory, address, period, location, file, calc) рендерят правильные контролы и отправляют типизированные значения', async () => {
+    vi.useFakeTimers();
+    try {
+      api.objectType.mockResolvedValue({
+        key: 'contract',
+        name: 'Договоры',
+        fields: [
+          { id: 1, key: 'tags_set', name: 'Категории', type: 'multilist', position: 0, options: { values: ['Альфа', 'Бета', 'Гамма'], required: true } },
+          { id: 2, key: 'client_ref', name: 'Контакт клиента', type: 'contact', position: 1, options: { required: true } },
+          { id: 3, key: 'manager', name: 'Менеджер', type: 'employee', position: 2, options: {} },
+          { id: 4, key: 'dir_ref', name: 'Справочник', type: 'directory', position: 3, options: {} },
+          { id: 5, key: 'addr', name: 'Адрес доставки', type: 'address', position: 4, options: {} },
+          { id: 6, key: 'window', name: 'Срок действия', type: 'period', position: 5, options: {} },
+          { id: 7, key: 'place', name: 'Локация', type: 'location', position: 6, options: {} },
+          { id: 8, key: 'docs', name: 'Вложения', type: 'file', position: 7, options: {} },
+          { id: 9, key: 'total_calc', name: 'Расчёт', type: 'calc', position: 8, options: { formula: '1 + 1' } },
+        ],
+        statuses: [{ id: 1, key: 'active', name: 'Действующий', color: '#22c55e', active: true, position: 0 }],
+      });
+      api.users.mockResolvedValue([{ id: 42, name: 'Мария', surname: 'Иванова', login: 'm.ivanova', role: 'member', status: 'active' }]);
+      mount('contract');
+      await flush();
+
+      findButton('Создать')!.click();
+      await flush();
+
+      const form = document.querySelector<HTMLFormElement>('form')!;
+      // calc-поле не показывается в форме создания
+      expect(form.querySelector('[data-create-field="data.total_calc"]')).toBeNull();
+      // file не рендерит текстовый input
+      expect(form.querySelector('input[data-create-field="data.docs"]')).toBeNull();
+      expect(form.textContent).toContain('Файлы можно прикрепить в карточке после создания');
+      // multilist рендерит чекбоксы вместо текстового input
+      expect(form.querySelector('input[type="text"][data-create-field="data.tags_set"]')).toBeNull();
+      const multilistGroup = form.querySelector<HTMLElement>('[data-create-field="data.tags_set"]')!;
+      const checkboxes = [...multilistGroup.querySelectorAll<HTMLInputElement>('input[type="checkbox"]')];
+      expect(checkboxes).toHaveLength(3);
+
+      // Отправка без заполнения обязательных multilist и contact останавливается inline без POST
+      await setInputValue(form.querySelector<HTMLInputElement>('[data-create-field="title"]')!, 'Договор #696');
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await flush();
+      expect(api.createRecord).not.toHaveBeenCalled();
+      expect(form.querySelector('#create-err-tags_set')?.textContent).toContain('Поле «Категории» обязательно');
+      expect(form.querySelector('#create-err-client_ref')?.textContent).toContain('Поле «Контакт клиента» обязательно');
+
+      // Выбираем два значения в multilist
+      checkboxes[0]!.click();
+      checkboxes[2]!.click();
+      await flush();
+
+      // Выбираем контакт через RecordRefPicker
+      api.searchRecords.mockResolvedValueOnce({
+        data: [{ ...sampleRow, id: 777, title: 'Иван Петров', objectTypeKey: 'contact' }],
+        meta: { total: 1, page: 1, limit: 8 },
+      });
+      const contactBox = form.querySelector<HTMLElement>('[data-create-field="data.client_ref"]')!;
+      [...contactBox.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'указать')!.click();
+      await flush();
+      const refSearch = contactBox.querySelector<HTMLInputElement>('input[aria-label="Найти запись"]')!;
+      await setInputValue(refSearch, 'Иван');
+      await vi.advanceTimersByTimeAsync(350);
+      await flush();
+      [...contactBox.querySelectorAll('button')].find((b) => b.textContent?.includes('#777'))!.click();
+      await flush();
+
+      // Вводим числовой ID в поле directory (без directoryId)
+      await setInputValue(form.querySelector<HTMLInputElement>('[data-create-field="data.dir_ref"]')!, '15');
+
+      // Заполняем составное поле address (с пробелами внутри строки)
+      await setInputValue(form.querySelector<HTMLInputElement>('[data-composite-sub="addr.city"]')!, 'Москва');
+      await setInputValue(form.querySelector<HTMLInputElement>('[data-composite-sub="addr.street"]')!, 'ул. Тверская, 1');
+
+      // Заполняем period и location
+      await setInputValue(form.querySelector<HTMLInputElement>('[data-period-part="window.from"]')!, '2026-05-01');
+      await setInputValue(form.querySelector<HTMLInputElement>('[data-period-part="window.to"]')!, '2026-05-31');
+      await setInputValue(form.querySelector<HTMLInputElement>('[data-create-field="data.place"]')!, 'Офис 12');
+
+      form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await flush();
+
+      expect(api.createRecord).toHaveBeenCalledTimes(1);
+      expect(api.createRecord.mock.calls[0]?.[0]).toMatchObject({
+        objectTypeKey: 'contract',
+        title: 'Договор #696',
+        data: {
+          tags_set: ['Альфа', 'Гамма'],
+          client_ref: 777,
+          dir_ref: 15,
+          addr: { city: 'Москва', street: 'ул. Тверская, 1' },
+          window: { from: '2026-05-01', to: '2026-05-31' },
+          place: { address: 'Офис 12' },
+        },
+      });
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

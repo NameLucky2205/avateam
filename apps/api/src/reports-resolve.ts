@@ -4,6 +4,7 @@
 // справочник метрик, а report-metrics.ts берёт из reports.ts схему метрики —
 // прямая связь в обе стороны дала бы циклический импорт. Здесь же сходятся
 // оба, и вызывается это на границе HTTP (server.ts), до всякой агрегации.
+import { t } from '@avateam/shared';
 import type { ReportConfig } from './reports.js';
 import type { Role } from './auth/sessions.js';
 import { getReportMetric } from './report-metrics.js';
@@ -30,6 +31,12 @@ export async function resolveReportConfig(config: ReportConfig, role: Role = 'me
   if (!def) {
     throw Object.assign(
       new Error('Сохранённая метрика не найдена — возможно, её удалили'),
+      { status: 400 }
+    );
+  }
+  if (def.objectTypeKey != null && def.objectTypeKey !== config.objectTypeKey) {
+    throw Object.assign(
+      new Error(t('Сохранённая метрика относится к другому типу объекта')),
       { status: 400 }
     );
   }

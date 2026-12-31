@@ -83,7 +83,7 @@ export async function getObjectTypeByKey(key: string): Promise<ObjectType | null
 }
 
 /** Прочитать положительный directoryId из options поля; иначе null. */
-function directoryIdOf(options: unknown): number | null {
+export function directoryIdOf(options: unknown): number | null {
   if (!options || typeof options !== 'object') return null;
   const raw = (options as Record<string, unknown>).directoryId;
   const id = typeof raw === 'number' ? raw : typeof raw === 'string' ? Number(raw) : NaN;
@@ -113,9 +113,10 @@ async function resolveDirectoryFields(acc: number, fields: FieldRow[]): Promise<
 
   const byDir = new Map<number, { value: string; color: string | null }[]>();
   for (const r of rows) {
-    const list = byDir.get(r.directoryId) ?? [];
+    const dirId = Number(r.directoryId);
+    const list = byDir.get(dirId) ?? [];
     list.push({ value: r.value, color: r.color });
-    byDir.set(r.directoryId, list);
+    byDir.set(dirId, list);
   }
 
   return fields.map((f) => {

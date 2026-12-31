@@ -134,7 +134,7 @@ async function remove(member: ProjectMember): Promise<void> {
       </p>
       <ul v-else class="divide-y divide-border border-y border-border">
         <li v-for="m in members" :key="m.userId" class="flex flex-wrap items-center gap-x-3 gap-y-2 py-2.5" data-test="team-member">
-          <PersonAvatar :name="m.name" :kind="m.isAgent ? 'agent' : 'person'" class="size-7 text-[10px]" aria-hidden="true" />
+          <PersonAvatar :name="m.name" :kind="m.isAgent ? 'agent' : 'person'" class="size-7 text-xs" aria-hidden="true" />
           <div class="min-w-0 flex-1 basis-40">
             <p class="truncate text-sm font-medium">{{ m.name }}<span v-if="m.isAgent" class="font-normal text-muted-foreground"> {{ t('· агент') }}</span></p>
             <p v-if="m.blocked" class="text-muted-foreground">{{ t('учётная запись заблокирована') }}</p>
@@ -153,7 +153,7 @@ async function remove(member: ProjectMember): Promise<void> {
               <DropdownMenuItem
                 v-for="role in PROJECT_ROLES" :key="role.key" class="gap-2" role="menuitemcheckbox" :aria-checked="m.roles.includes(role.key)"
                 @select.prevent="toggleRole(m, role.key)"
-              ><Check class="size-3.5" :class="m.roles.includes(role.key) ? 'opacity-100' : 'opacity-0'" /> {{ role.label }}</DropdownMenuItem>
+              ><Check class="size-3.5" :class="m.roles.includes(role.key) ? 'opacity-100' : 'opacity-0'" /> {{ t(role.label) }}</DropdownMenuItem>
             </DropdownMenuContent>
           </DropdownMenu>
           <DevSelect

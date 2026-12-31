@@ -1,5 +1,5 @@
 import { pool } from '../db.js';
-import { accountId, getObjectTypeByKey, type ObjectType } from '../metamodel.js';
+import { accountId, accountTimezone, getObjectTypeByKey, type ObjectType } from '../metamodel.js';
 import { RECORD_OPEN_SQL } from '../record-open.js';
 import { containsPattern } from '../sql-like.js';
 import {
@@ -9,7 +9,14 @@ import {
   assertFieldsViewable,
   hiddenFieldKeys,
 } from '../permissions.js';
-import { compileFilter, compileSort, filterDataKeys, sortDataKeys, withoutHiddenSort } from '../filter.js';
+import {
+  compileFilter,
+  compileSort,
+  filterDataKeys,
+  filterHasDateOnly,
+  sortDataKeys,
+  withoutHiddenSort,
+} from '../filter.js';
 import { resolveTaskViewScope, taskViewScopeSql, type TaskViewOptions } from '../task-view-scope.js';
 import { readScopeOf, type ReadScope } from '../dev/project-access.js';
 import {
@@ -195,11 +202,20 @@ export const SEARCH_FROM = `
  *
  * Нет can_view — возвращаем null для пустой выдачи. Неизвестный тип — 404.
  */
+function fieldTypesOf(ot: ObjectType | null): Map<string, string> | undefined {
+  if (!ot?.fields?.length) return undefined;
+  const map = new Map<string, string>();
+  for (const f of ot.fields) {
+    if (f.key && f.type) map.set(f.key, f.type);
+  }
+  return map.size > 0 ? map : undefined;
+}
+
 export async function buildSearchWhere(
   viewer: Viewer,
   opts: TaskViewOptions & { objectTypeKey?: string; filter?: unknown },
   params: unknown[]
-): Promise<{ sql: string; objectType: ObjectType | null; readScope: ReadScope } | null> {
+): Promise<{ sql: string; objectType: ObjectType | null; readScope: ReadScope; timeZone?: string } | null> {
   const acc = await accountId();
   params.push(acc);
   // Корзина: мягко удалённые записи (records.deleted_at) исключаются из поиска
@@ -236,10 +252,12 @@ export async function buildSearchWhere(
   // числу найденных записей значение подбирается не хуже, чем по колонке.
   await assertFieldsViewable(ot?.id ?? null, viewer.role, filterDataKeys(opts.filter));
   // Пользовательский фильтр (Filter DSL → параметризованный SQL).
-  const compiled = compileFilter(opts.filter, params);
+  const fieldTypes = fieldTypesOf(ot);
+  const timeZone = filterHasDateOnly(opts.filter) ? await accountTimezone() : undefined;
+  const compiled = compileFilter(opts.filter, params, { timeZone, fieldTypes });
   if (compiled.sql && compiled.sql !== 'TRUE') where.push(`(${compiled.sql})`);
 
-  return { sql: where.join(' AND '), objectType: ot, readScope };
+  return { sql: where.join(' AND '), objectType: ot, readScope, timeZone };
 }
 
 /**
@@ -357,12 +375,16 @@ async function countRecordsByBucketsInPermissionContext(viewer: Viewer, opts: Co
   const hidden = await hiddenFieldKeys(built.objectType?.id ?? null, viewer.role, [...bucketKeys.values()].flat());
   const touchesHidden = (name: string): boolean => bucketKeys.get(name)!.some((k) => hidden.has(k));
 
+  const fieldTypes = fieldTypesOf(built.objectType);
+  const needsBucketTz = names.some((name) => !touchesHidden(name) && filterHasDateOnly(opts.buckets[name]));
+  const bucketTimeZone = built.timeZone ?? (needsBucketTz ? await accountTimezone() : undefined);
+
   // Имя корзины в SQL не попадает: подставляем позиционный псевдоним b0..bN, а
   // соответствие «псевдоним → имя» держим на нашей стороне. Так имя корзины,
   // пришедшее от клиента, физически не может стать частью запроса.
   const selects = names.map((name, i) => {
     if (touchesHidden(name)) return `0 AS "b${i}"`;
-    const compiled = compileFilter(opts.buckets[name], params);
+    const compiled = compileFilter(opts.buckets[name], params, { timeZone: bucketTimeZone, fieldTypes });
     const cond = compiled.sql && compiled.sql !== 'TRUE' ? compiled.sql : 'TRUE';
     return `count(*) FILTER (WHERE ${cond})::int AS "b${i}"`;
   });

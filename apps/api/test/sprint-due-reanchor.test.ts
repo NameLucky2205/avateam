@@ -99,4 +99,34 @@ describe('пересчёт сроков из спринта при смене п
     expect(moved.map((m) => m.recordId)).not.toContain(recordId);
     expect(await dueOf(recordId)).toBe(oldEnd);
   });
+
+  it('#737: срок от дополнительной доски пересчитывается при совпадении дат окончания с основной доской', SLOW, async () => {
+    const boardA = await createBoard(
+      { name: `${MARK}-primary-A`, kind: 'sprint', startsOn: '2030-07-01', endsOn: '2030-08-31' }, actorId,
+    );
+    const boardB = await createBoard(
+      { name: `${MARK}-extra-B`, kind: 'sprint', startsOn: '2030-07-01', endsOn: '2030-07-31' }, actorId,
+    );
+
+    const oldEnd = sprintEndInstant('2030-07-31', fromTz)!.toISOString();
+    const newEnd = sprintEndInstant('2030-07-31', toTz)!.toISOString();
+
+    // 1. Помещаем задачу на основную доску A (срок 2030-08-31).
+    const { recordId } = await createCardInColumn(
+      { columnId: backlog(boardA), title: `${MARK}-multi-board` }, actorId,
+    );
+    // 2. Добавляем ту же задачу на дополнительную доску B с более ранним окончанием (2030-07-31) →
+    //    срок перезаписывается с source='sprint', boardId=boardB.id.
+    await moveRecord(recordId, backlog(boardB), actorId);
+    expect(await dueOf(recordId)).toBe(oldEnd);
+
+    // 3. Меняем дату окончания основной доски A так, чтобы она совпала с B (2030-07-31).
+    await pool.query('UPDATE boards SET ends_on = $1 WHERE id = $2', ['2030-07-31', boardA.id]);
+
+    // 4. Смена часового пояса должна найти совпадение по boardId=B и пересчитать срок.
+    const moved = await tx((c) => reanchorSprintDues(c, { accountId: acc, fromTz, toTz, actorId }));
+    const entry = moved.find((m) => m.recordId === recordId);
+    expect(entry).toMatchObject({ recordId, boardId: boardB.id, oldDue: oldEnd, newDue: newEnd });
+    expect(await dueOf(recordId)).toBe(newEnd);
+  });
 });

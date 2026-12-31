@@ -22,14 +22,19 @@ const dateOnly = (value: unknown): string | null => typeof value === 'string' ? 
  */
 export async function onecContractsOf(ids: number[], partyId: number | null): Promise<WorkflowOnecContract[]> {
   const rows = (await pool.query(`SELECT c.id,c.number,to_char(c.issued_at,'YYYY-MM-DD') AS issued_at,c.amount,c.currency,
-      c.record_id,c.manual_record_id,c.manual_linked_at,NULLIF(trim(concat_ws(' ',u.name,u.surname)),'') AS linked_by,
+      CASE WHEN r.id IS NOT NULL THEN c.record_id END AS record_id,
+      CASE WHEN c.manual_record_id IS NULL OR r.id IS NOT NULL THEN c.manual_record_id END AS manual_record_id,
+      CASE WHEN c.manual_record_id IS NULL OR r.id IS NOT NULL THEN c.manual_linked_at END AS manual_linked_at,
+      NULLIF(trim(concat_ws(' ',u.name,u.surname)),'') AS linked_by,
       (SELECT count(*)::int FROM document_workflow_external_documents i
         WHERE i.account_id=c.account_id AND i.provider=c.provider AND i.source_key=c.source_key AND i.kind='invoice'
           AND i.external_contract_id=c.external_id AND i.state<>'not_in_latest_sync') AS invoices
-    FROM document_workflow_external_documents c LEFT JOIN users u ON u.id=c.manual_linked_by
+    FROM document_workflow_external_documents c
+    LEFT JOIN records r ON r.id=c.record_id AND r.account_id=c.account_id AND r.deleted_at IS NULL
+    LEFT JOIN users u ON u.id=c.manual_linked_by
     WHERE c.kind='contract' AND c.state<>'not_in_latest_sync'
-      AND (c.record_id = ANY($1::bigint[]) OR ($2::bigint IS NOT NULL AND c.counterparty_id=$2 AND c.record_id IS NULL))
-    ORDER BY (c.record_id IS NULL),c.issued_at DESC NULLS LAST,c.id DESC LIMIT ${CONTRACT_LIMIT}`, [ids, partyId])).rows;
+      AND (r.id = ANY($1::bigint[]) OR ($2::bigint IS NOT NULL AND c.counterparty_id=$2 AND r.id IS NULL))
+    ORDER BY (r.id IS NULL),c.issued_at DESC NULLS LAST,c.id DESC LIMIT ${CONTRACT_LIMIT}`, [ids, partyId])).rows;
   return rows.map(row => ({
     id: Number(row.id), number: row.number ?? '', issuedAt: dateOnly(row.issued_at),
     amount: row.amount == null ? null : Number(row.amount), currency: row.currency ?? null,

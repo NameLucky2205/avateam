@@ -33,6 +33,7 @@ const emit = defineEmits<{
   (e: 'moveThread', folder: MailFolderKey): void;
   (e: 'convert', target: 'task' | 'lead' | 'deal' | 'contract' | 'ticket'): void;
   (e: 'openContact', contactId: number): void;
+  (e: 'stepCreated'): void;
 }>();
 
 function close(): void {
@@ -68,6 +69,7 @@ function close(): void {
         @move-thread="(f) => emit('moveThread', f)"
         @convert="(t) => emit('convert', t)"
         @open-contact="(id) => emit('openContact', id)"
+        @step-created="emit('stepCreated')"
         @close="close"
       />
     </DialogContent>

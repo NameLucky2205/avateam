@@ -52,8 +52,10 @@ type EditorApi = {
   focus: () => void;
   setText: (text: string) => void;
   setHtml: (html: string) => void;
+  appendText?: (text: string) => void;
 };
 const editorRef = ref<EditorApi | null>(null);
+const pendingInserts: string[] = [];
 // Пустой ли черновик — редактор сообщает через своё состояние; держим копию,
 // чтобы кнопка «Отправить» включалась и выключалась без опроса каждого нажатия.
 const hasText = ref(false);
@@ -88,6 +90,7 @@ async function removeDraftFile(file: RecordAttachment): Promise<void> {
 watch(() => props.recordId, (_nextId, prevId) => {
   finishMarkup();
   uploadGeneration += 1;
+  pendingInserts.length = 0;
   if (files.value.length && prevId != null) {
     discardDraftFiles(prevId);
   } else {
@@ -160,16 +163,35 @@ function onEditorInput(): void {
   if (props.draftKey && draft) saveDraft(draftStore, props.draftKey, draft.html, draft.text);
 }
 
+function applyInsertText(editor: EditorApi, trimmed: string): void {
+  if (typeof editor.appendText === 'function') {
+    editor.appendText(trimmed);
+  } else {
+    const current = editor.read().text.trim();
+    const next = current ? `${current}\n\n${trimmed}` : trimmed;
+    editor.setText(next);
+  }
+  const draft = editor.read();
+  hasText.value = Boolean(draft.text);
+  if (props.draftKey) saveDraft(draftStore, props.draftKey, draft.html, draft.text);
+}
+
 /*
  * Черновик записи — в редактор, когда редактор готов и когда сменилась запись.
  * Текст прежней записи к этому времени уже сохранён под её ключом (на каждом
  * вводе), поэтому замена содержимого его не теряет.
  */
-watch([() => props.draftKey, editorRef], ([key, editor]) => {
+watch([() => props.draftKey, editorRef], ([key, editor], prev) => {
+  if (prev && key !== prev[0]) pendingInserts.length = 0;
   if (!editor) return;
   const html = key ? loadDraft(draftStore, key) : null;
   editor.setHtml(html ?? '');
-  hasText.value = Boolean(editor.read().text);
+  if (pendingInserts.length) {
+    const queued = pendingInserts.splice(0);
+    for (const item of queued) applyInsertText(editor, item);
+  } else {
+    hasText.value = Boolean(editor.read().text);
+  }
 }, { immediate: true });
 
 function send(): void {
@@ -184,6 +206,7 @@ function send(): void {
 /** Родитель подтверждает сохранение: при ошибке текст и файлы остаются для повтора. */
 function sent(): void {
   draftVersion++;
+  pendingInserts.length = 0;
   editorRef.value?.clear();
   if (props.draftKey) clearDraft(draftStore, props.draftKey);
   hasText.value = false;
@@ -200,22 +223,22 @@ defineExpose({
   /** Заполнить черновик извне (ИИ-черновик возвращает текст). */
   setDraft(text: string): void {
     draftVersion++;
+    pendingInserts.length = 0;
     editorRef.value?.setText(text);
     hasText.value = Boolean(text.trim());
   },
-  /** Вставить фрагмент в черновик (например, статью из Базы знаний). */
+  /** Вставить фрагмент в черновик (например, статью из Базы знаний), сохраняя форматирование и упоминания (#668). */
   insertText(value: string): void {
     const trimmed = value.trim();
     if (!trimmed) return;
     draftVersion++;
-    const current = editorRef.value?.read().text.trim() ?? '';
-    const next = current ? `${current}\n\n${trimmed}` : trimmed;
-    editorRef.value?.setText(next);
-    hasText.value = Boolean(next.trim());
-    if (props.draftKey) {
-      const draft = editorRef.value?.read();
-      if (draft) saveDraft(draftStore, props.draftKey, draft.html, draft.text);
+    const editor = editorRef.value;
+    if (!editor) {
+      pendingInserts.push(trimmed);
+      hasText.value = true;
+      return;
     }
+    applyInsertText(editor, trimmed);
   },
   focus(): void { editorRef.value?.focus(); },
   sent,

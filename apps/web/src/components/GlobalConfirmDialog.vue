@@ -86,6 +86,7 @@ function onTextareaKeydown(e: KeyboardEvent): void {
   <Dialog :open="open" @update:open="onOpenChange">
     <DialogContent
       v-if="active"
+      :role="active.kind === 'confirm' ? 'alertdialog' : 'dialog'"
       class="z-[var(--z-confirm,80)] max-w-md"
       overlay-class="z-[var(--z-confirm,80)]"
       :description="active.message || active.title"
@@ -108,6 +109,7 @@ function onTextareaKeydown(e: KeyboardEvent): void {
             v-if="active.multiline"
             v-model="draft"
             data-test="global-dialog-input"
+            :aria-label="active.placeholder || active.title"
             :placeholder="active.placeholder"
             :aria-invalid="validationError ? 'true' : undefined"
             rows="4"
@@ -117,6 +119,7 @@ function onTextareaKeydown(e: KeyboardEvent): void {
             v-else
             v-model="draft"
             data-test="global-dialog-input"
+            :aria-label="active.placeholder || active.title"
             :placeholder="active.placeholder"
             :aria-invalid="validationError ? 'true' : undefined"
           />

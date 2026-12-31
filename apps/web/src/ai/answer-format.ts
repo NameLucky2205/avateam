@@ -16,7 +16,7 @@ import { normalizeAssistantRecordLinks } from '@avateam/shared';
 /** Номер записи в тексте: «#60225» отдельным словом, а не «telegram#12». */
 const RECORD_MENTION = /(^|[\s(«"'>])#(\d{1,9})\b/g;
 /** Ссылка целиком: только http(s), никаких javascript: и data:. */
-const URL_RE = /\bhttps?:\/\/[^\s<>"')]+/g;
+const URL_RE = /\bhttps?:\/\/[^\s<>"')\uE000\uE001]+/g;
 
 /** Собрать безопасный HTML ответа. */
 export function renderAnswer(text: string, knownRecordIds: Iterable<number> = []): string {
@@ -85,8 +85,17 @@ export function renderAnswer(text: string, knownRecordIds: Iterable<number> = []
 function inline(text: string): string {
   let out = escapeHtml(text);
 
-  // Код — первым: внутри него разметка не работает.
-  out = out.replace(/`([^`]+)`/g, '<code>$1</code>');
+  // Код — первым: выносим в непрозрачные плейсхолдеры до остальных правил,
+  // чтобы внутри `code` не срабатывали жирный/курсив, ссылки и номера записей.
+  const codeSpans: string[] = [];
+  let marker = '\uE000';
+  while (out.includes(marker)) marker += '\uE001';
+  out = out.replace(/`([^`]+)`/g, (_m, code: string) => {
+    const idx = codeSpans.length;
+    codeSpans.push(`<code>${code}</code>`);
+    return `${marker}CODE_${idx}${marker}`;
+  });
+
   out = out.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
   out = out.replace(/(^|[^*])\*([^*\n]+)\*(?!\*)/g, '$1<em>$2</em>');
 
@@ -96,6 +105,11 @@ function inline(text: string): string {
     (_m, before: string, id: string) =>
       `${before}<a href="#" class="ai-record-link" data-record-id="${id}">#${id}</a>`,
   );
+
+  if (codeSpans.length > 0) {
+    const restoreRe = new RegExp(`${marker}CODE_(\\d+)${marker}`, 'g');
+    out = out.replace(restoreRe, (_m, idx: string) => codeSpans[Number(idx)] ?? '');
+  }
   return out;
 }
 

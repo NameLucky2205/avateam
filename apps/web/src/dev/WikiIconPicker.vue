@@ -46,8 +46,17 @@ async function uploadIcon(event: Event): Promise<void> {
 
 <template>
   <Popover v-model:open="open">
-    <PopoverTrigger class="rounded p-0.5 transition-colors hover:bg-muted" :title="t('Иконка статьи')">
-      <slot />
+    <PopoverTrigger as-child>
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon-xs"
+        class="size-auto min-h-6 min-w-6 rounded border-0 p-0.5 transition-colors hover:bg-muted motion-safe:active:translate-y-0"
+        :title="t('Иконка статьи')"
+        :aria-label="t('Изменить иконку статьи')"
+      >
+        <slot />
+      </Button>
     </PopoverTrigger>
     <PopoverContent align="start" class="w-72 p-3">
       <p class="mb-1.5 text-xs font-medium text-muted-foreground">{{ t('Значок') }}</p>
@@ -60,6 +69,7 @@ async function uploadIcon(event: Event): Promise<void> {
           size="icon-xs"
           class="rounded border-0 text-base font-normal hover:bg-muted motion-safe:active:translate-y-0"
           :title="t(e.name)"
+          :aria-label="t(e.name)"
           @click="pick({ kind: 'emoji', char: e.char })"
         >{{ e.char }}</Button>
       </div>
@@ -75,6 +85,7 @@ async function uploadIcon(event: Event): Promise<void> {
           class="size-6 rounded border-0 p-0 ring-offset-1 hover:bg-transparent hover:ring-2 hover:ring-primary active:bg-transparent motion-safe:active:translate-y-0"
           :style="{ backgroundColor: hex }"
           :title="hex"
+          :aria-label="t('Цвет иконки {v0}', { v0: hex })"
           @click="pick({ kind: 'color', hex })"
         />
       </div>

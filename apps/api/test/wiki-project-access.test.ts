@@ -11,10 +11,13 @@ import {
   getPage,
   listPages,
   listTemplates,
+  patchPage,
 } from '../src/dev/wiki.js';
 import { searchWikiPages } from '../src/dev/wiki-search.js';
 import { listPageBacklinks } from '../src/dev/wiki-links.js';
 import { setWikiAccess } from '../src/dev/wiki-page-access.js';
+import { resolveWikiAttachment, storeWikiAttachment } from '../src/files/wiki-attachments.js';
+import { resolveWikiImage, storeWikiImage } from '../src/files/wiki-images.js';
 import { testActorId } from './task-fixture.js';
 
 const SLOW = { timeout: 60000 };
@@ -204,6 +207,193 @@ describe('Шаблоны вики (is_template) (#309)', () => {
       expect(childCopy?.title).toBe(`${MARK} TemplateSubpage`);
       expect(childCopy?.isTemplate).toBe(false);
       expect(Number(childCopy?.projectId)).toBe(publicProj);
+    });
+  });
+
+  it('#763: статья из шаблона приватного проекта по умолчанию сохраняет этот проект и блокирует утечку в общую вики', SLOW, async () => {
+    await runWithAccount(acc, async () => {
+      const privateProj = await createProject('PrivTpl763', accountOwner, {
+        mode: 'selected',
+        userIds: [grantedMember.userId],
+      });
+      const publicProj = await createProject('PubTpl763', accountOwner, { mode: 'all', userIds: [] });
+      const publicFolder = await createPage(
+        { title: `${MARK} PublicFolder763`, kind: 'folder', projectId: publicProj, blocks: [] },
+        accountOwner,
+      );
+
+      // 1) Шаблон с прямым project_id приватного проекта + подстраница + картинка + вложение.
+      const privTpl = await createPage(
+        {
+          title: `${MARK} PrivTplRoot`,
+          projectId: privateProj,
+          isTemplate: true,
+          blocks: [{ type: 'text', html: `<p>Приватные данные ${MARK}763</p>` }],
+        },
+        accountOwner,
+      );
+      await createPage(
+        {
+          title: `${MARK} PrivTplSub`,
+          parentId: Number(privTpl.id),
+          blocks: [{ type: 'text', html: `<p>Приватная подстраница ${MARK}763</p>` }],
+        },
+        accountOwner,
+      );
+      const png = Buffer.concat([
+        Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'),
+        Buffer.from(`${MARK}-763-${Math.random()}`),
+      ]);
+      const img = await storeWikiImage(accountOwner, Number(privTpl.id), png, 'priv.png');
+      const att = await storeWikiAttachment(accountOwner, Number(privTpl.id), Buffer.from(`Секрет проекта ${MARK}763`), 'budget.txt');
+
+      // 2) Шаблон, унаследовавший приватный проект только от папки-предка (собственный project_id = NULL).
+      const privFolder = await createPage(
+        { title: `${MARK} PrivFolder763`, kind: 'folder', projectId: privateProj, blocks: [] },
+        accountOwner,
+      );
+      const inheritedTpl = await createPage(
+        {
+          title: `${MARK} InheritedPrivTpl`,
+          parentId: Number(privFolder.id),
+          isTemplate: true,
+          blocks: [{ type: 'text', html: `<p>Унаследованный секрет ${MARK}763</p>` }],
+        },
+        accountOwner,
+      );
+      await pool.query('UPDATE dev_wiki_pages SET project_id = NULL WHERE id = $1', [inheritedTpl.id]);
+
+      // listTemplates отдаёт проектный контекст и признак закрытого проекта для обоих шаблонов.
+      const templatesForMember = await listTemplates(grantedMember);
+      expect(templatesForMember.find((t) => t.id === Number(privTpl.id))).toMatchObject({
+        projectId: privateProj,
+        projectRestricted: true,
+      });
+      expect(templatesForMember.find((t) => t.id === Number(inheritedTpl.id))).toMatchObject({
+        projectId: privateProj,
+        projectRestricted: true,
+      });
+
+      // Участник А создаёт статью в корне общей вики БЕЗ projectId — копия остаётся в privateProj!
+      const safeCopy = await createFromTemplate(
+        { templateId: Number(privTpl.id), title: `${MARK} CopyFromPrivDefault`, parentId: null },
+        grantedMember,
+      );
+      expect(Number(safeCopy.projectId)).toBe(privateProj);
+      const safeSub = (await listPages(grantedMember, 'wiki', { projectId: privateProj }))
+        .find((p) => Number(p.parentId) === Number(safeCopy.id));
+      expect(safeSub).toBeDefined();
+      expect(Number(safeSub?.projectId)).toBe(privateProj);
+
+      // Посторонний сотрудник B не видит копию, подстраницу, поиск, картинку и вложение.
+      expect(await getPage(Number(safeCopy.id), outsiderMember)).toBeNull();
+      expect(await getPage(Number(safeSub!.id), outsiderMember)).toBeNull();
+      expect((await listPages(outsiderMember)).map((p) => Number(p.id))).not.toContain(Number(safeCopy.id));
+      expect((await searchWikiPages(`${MARK}763`, outsiderMember)).map((h) => h.id)).not.toContain(Number(safeCopy.id));
+      expect(await resolveWikiImage(outsiderMember, img.key)).toBeNull();
+      expect(await resolveWikiAttachment(outsiderMember, att.key)).toBeNull();
+
+      // То же для шаблона с унаследованным от папки приватным проектом.
+      const inheritedCopy = await createFromTemplate(
+        { templateId: Number(inheritedTpl.id), title: `${MARK} CopyFromInheritedPriv`, parentId: null },
+        grantedMember,
+      );
+      expect(Number(inheritedCopy.projectId)).toBe(privateProj);
+      expect(await getPage(Number(inheritedCopy.id), outsiderMember)).toBeNull();
+
+      // Попытка участника А (не создателя проекта) принудительно создать копию в общей вики или публичном проекте — 403!
+      await expect(createFromTemplate(
+        { templateId: Number(privTpl.id), title: `${MARK} LeakNull`, parentId: null, projectId: null },
+        grantedMember,
+      )).rejects.toMatchObject({ status: 403 });
+      await expect(createFromTemplate(
+        { templateId: Number(privTpl.id), title: `${MARK} LeakNullConfirm`, parentId: null, projectId: null, confirmScopeExpansion: true },
+        grantedMember,
+      )).rejects.toMatchObject({ status: 403 });
+      await expect(createFromTemplate(
+        { templateId: Number(privTpl.id), title: `${MARK} LeakPublicProj`, parentId: null, projectId: publicProj },
+        grantedMember,
+      )).rejects.toMatchObject({ status: 403 });
+      await expect(createFromTemplate(
+        { templateId: Number(privTpl.id), title: `${MARK} LeakPublicFolder`, parentId: Number(publicFolder.id) },
+        grantedMember,
+      )).rejects.toMatchObject({ status: 403 });
+
+      // Попытка снять приватный проект через PATCH чужим участником — 403!
+      await expect(patchPage(Number(safeCopy.id), { projectId: null }, grantedMember))
+        .rejects.toMatchObject({ status: 403 });
+
+      // Создатель проекта без projectId тоже сохраняет приватный проект по умолчанию;
+      // вынос в общую вики без подтверждения запрещён, а с confirmScopeExpansion=true — разрешён.
+      const ownerDefaultCopy = await createFromTemplate(
+        { templateId: Number(privTpl.id), title: `${MARK} OwnerDefaultPriv`, parentId: null },
+        accountOwner,
+      );
+      expect(Number(ownerDefaultCopy.projectId)).toBe(privateProj);
+
+      await expect(createFromTemplate(
+        { templateId: Number(privTpl.id), title: `${MARK} OwnerUnconfirmed`, parentId: null, projectId: null },
+        accountOwner,
+      )).rejects.toMatchObject({ status: 403 });
+
+      const ownerConfirmedCopy = await createFromTemplate(
+        { templateId: Number(privTpl.id), title: `${MARK} OwnerConfirmedPublic`, parentId: null, projectId: null, confirmScopeExpansion: true },
+        accountOwner,
+      );
+      expect(ownerConfirmedCopy.projectId).toBeNull();
+      expect(await getPage(Number(ownerConfirmedCopy.id), outsiderMember)).not.toBeNull();
+    });
+  });
+
+  it('#763: отдельная привязка подстраницы шаблона к приватному проекту сохраняется при копировании в общую вики', SLOW, async () => {
+    await runWithAccount(acc, async () => {
+      const privateProj = await createProject('PrivSub763', accountOwner, {
+        mode: 'selected',
+        userIds: [grantedMember.userId],
+      });
+      const sharedTpl = await createPage(
+        { title: `${MARK} SharedTplWithPrivSub`, isTemplate: true, blocks: [{ type: 'text', html: '<p>Общая обложка</p>' }] },
+        accountOwner,
+      );
+      const privSub = await createPage(
+        {
+          title: `${MARK} PrivChildPage`,
+          parentId: Number(sharedTpl.id),
+          projectId: privateProj,
+          blocks: [{ type: 'text', html: `<p>Приватная подстраница ${MARK}SUB763</p>` }],
+        },
+        accountOwner,
+      );
+      const privGrandchild = await createPage(
+        {
+          title: `${MARK} PrivGrandchildPage`,
+          parentId: Number(privSub.id),
+          blocks: [{ type: 'text', html: `<p>Внук приватной подстраницы ${MARK}SUB763</p>` }],
+        },
+        accountOwner,
+      );
+      await pool.query('UPDATE dev_wiki_pages SET project_id = NULL WHERE id = $1', [privGrandchild.id]);
+      const att = await storeWikiAttachment(accountOwner, Number(privSub.id), Buffer.from(`SubSecret ${MARK}SUB763`), 'sub.txt');
+
+      const copy = await createFromTemplate(
+        { templateId: Number(sharedTpl.id), title: `${MARK} SharedCopyWithPrivSub`, parentId: null },
+        grantedMember,
+      );
+      expect(copy.projectId).toBeNull();
+
+      const memberTree = await listPages(grantedMember);
+      const copiedSub = memberTree.find((p) => Number(p.parentId) === Number(copy.id));
+      const copiedGrand = memberTree.find((p) => Number(p.parentId) === Number(copiedSub?.id));
+      expect(copiedSub).toBeDefined();
+      expect(Number(copiedSub?.projectId)).toBe(privateProj);
+      expect(copiedGrand).toBeDefined();
+      expect(Number(copiedGrand?.projectId)).toBe(privateProj);
+
+      // Посторонний сотрудник видит общую обложку, но НЕ видит приватную подстраницу, внука и вложение.
+      expect(await getPage(Number(copy.id), outsiderMember)).not.toBeNull();
+      expect(await getPage(Number(copiedSub!.id), outsiderMember)).toBeNull();
+      expect(await getPage(Number(copiedGrand!.id), outsiderMember)).toBeNull();
+      expect(await resolveWikiAttachment(outsiderMember, att.key)).toBeNull();
     });
   });
 });

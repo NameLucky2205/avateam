@@ -2,7 +2,7 @@ import { t } from './i18n/core.js';
 
 // Техническая диагностика багрепорта. Произвольные поля и тела запросов не пересылаются.
 const hiddenMarker = (): string => t('[скрыто]');
-const PRIVATE_TEXT = /(?:password|passwd|passphrase|парол|секрет|токен|authorization|set[-_ ]?cookie|cookie|secret|token|api[-_ ]?key|private[-_ ]?key|client[-_ ]?key|session|bearer\s|basic\s|\bpwd\b|(?:^|[\s?&"'.,;])(?:auth|key|code|pin|otp|signature|sid)\s*["']?\s*[:=]|(?:glpat-|gh[pousr]_|sk-|bugcap_)[a-z\d_-]{6,}|[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}|[A-Za-z\d_-]{36,})/i;
+const PRIVATE_TEXT = /(?:password|passwd|passphrase|парол|секрет|токен|authorization|set[-_ ]?cookie|cookie|secret|token|api[-_ ]?key|private[-_ ]?key|client[-_ ]?key|session|bearer\s|basic\s|\bpwd\b|(?:^|[\s?&"'.,;])(?:auth|key|code|pin|otp|signature|sid)\s*["']?\s*[:=]|(?:glpat-|gh[pousr]_|sk-|bugcap_|bugstand_)[a-z\d_-]{6,}|[\w-]{8,}\.[\w-]{8,}\.[\w-]{8,}|[A-Za-z\d_-]{36,})/i;
 const ALLOWED_METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
 const ALLOWED_CONSOLE_KINDS = new Set([
   'console.log',
@@ -91,6 +91,6 @@ export function sanitizeBugDiagnostics(raw: Record<string, unknown>): Record<str
 }
 
 export function diagnosticRequestArea(area: string): string {
-  return /^(records|projects|boards|dev|tasks|objects|mail|helpdesk|files|calendar|reports|wiki|auth|notifications|users|search|knowledge|bug-reports|bug-capture|labs|stands|courses)$/.test(area)
+  return /^(records|projects|boards|dev|tasks|objects|mail|helpdesk|files|calendar|reports|wiki|auth|notifications|users|search|knowledge|bug-reports|bug-capture|labs|stands|courses|health)$/.test(area)
     ? area : 'other';
 }

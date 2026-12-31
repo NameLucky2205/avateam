@@ -72,6 +72,15 @@ interface ParsedDate {
   iso: string;
   allDay: boolean;
   sourceTimeZone: string;
+  civil: { year: number; month: number; day: number; hour: number; minute: number; second: number };
+  ianaTimeZone: string | null;
+}
+
+interface ParsedDuration {
+  days: number;
+  hours: number;
+  minutes: number;
+  seconds: number;
 }
 
 type TimeZoneDefinition = { kind: 'fixed'; offsetSeconds: number } | { kind: 'varying' | 'invalid' };
@@ -209,13 +218,97 @@ function resolveTimeZone(name: string, definitions: Map<string, TimeZoneDefiniti
   return mapped && isValidTimezone(mapped) ? { kind: 'iana', name: mapped } : null;
 }
 
-/** Снимает экранирование текстовых значений iCal (\\n, \\,, \\; и т.п.). */
+/** Снимает экранирование текстовых значений iCal (RFC 5545 §3.3.11) за один проход. */
 function unescapeText(v: string): string {
-  return v
-    .replace(/\\n/gi, '\n')
-    .replace(/\\,/g, ',')
-    .replace(/\\;/g, ';')
-    .replace(/\\\\/g, '\\');
+  return v.replace(/\\([\\,;nN])/g, (_, ch: string) => (ch === 'n' || ch === 'N' ? '\n' : ch));
+}
+
+const MAX_DURATION_DAYS = 36_500;
+
+/** Разбирает положительный RFC 5545 DURATION (§3.3.6) для VEVENT; отрицательные/нулевые/битые → null. */
+function parseDuration(raw: string): ParsedDuration | null {
+  const v = raw.trim();
+  const weekMatch = /^\+?P(\d+)W$/i.exec(v);
+  if (weekMatch) {
+    const weeks = Number(weekMatch[1]);
+    if (!Number.isSafeInteger(weeks) || weeks <= 0) return null;
+    const days = weeks * 7;
+    return Number.isSafeInteger(days) && days <= MAX_DURATION_DAYS
+      ? { days, hours: 0, minutes: 0, seconds: 0 }
+      : null;
+  }
+  const match = /^\+?P(?:(\d+)D)?(T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?$/i.exec(v);
+  if (!match) return null;
+  const [, dRaw, tPart, hRaw, mRaw, sRaw] = match;
+  if (tPart && !hRaw && !mRaw && !sRaw) return null;
+  if (!dRaw && !hRaw && !mRaw && !sRaw) return null;
+  const days = dRaw ? Number(dRaw) : 0;
+  const hours = hRaw ? Number(hRaw) : 0;
+  const minutes = mRaw ? Number(mRaw) : 0;
+  const seconds = sRaw ? Number(sRaw) : 0;
+  if (![days, hours, minutes, seconds].every(Number.isSafeInteger)) return null;
+  if (days > MAX_DURATION_DAYS) return null;
+  if (days === 0 && hours === 0 && minutes === 0 && seconds === 0) return null;
+  return { days, hours, minutes, seconds };
+}
+
+/** Вычисляет окончание события из DTSTART + DURATION с учётом all-day и DST (RFC 5545 §3.3.6, §3.6.1). */
+function applyDuration(start: ParsedDate, duration: ParsedDuration): string | null {
+  const startMs = Date.parse(start.iso);
+  if (!Number.isFinite(startMs)) return null;
+  const timeMs = ((duration.hours * 3600) + (duration.minutes * 60) + duration.seconds) * 1000;
+  if (!Number.isFinite(timeMs)) return null;
+
+  if (start.allDay) {
+    if (timeMs !== 0 || duration.days <= 0) return null;
+    const shifted = new Date(0);
+    shifted.setUTCFullYear(start.civil.year, start.civil.month - 1, start.civil.day + duration.days);
+    if (!Number.isFinite(shifted.getTime())) return null;
+    try {
+      const end = zonedDateStart(
+        start.sourceTimeZone,
+        shifted.getUTCFullYear(),
+        shifted.getUTCMonth() + 1,
+        shifted.getUTCDate(),
+      );
+      return end.getTime() > startMs ? end.toISOString() : null;
+    } catch (error) {
+      if (error instanceof RangeError) return null;
+      throw error;
+    }
+  }
+
+  let baseMs = startMs;
+  if (duration.days > 0) {
+    if (start.ianaTimeZone) {
+      const shifted = new Date(0);
+      shifted.setUTCFullYear(start.civil.year, start.civil.month - 1, start.civil.day + duration.days);
+      if (!Number.isFinite(shifted.getTime())) return null;
+      try {
+        const nominal = zonedTimeToInstant(
+          start.ianaTimeZone,
+          shifted.getUTCFullYear(),
+          shifted.getUTCMonth() + 1,
+          shifted.getUTCDate(),
+          start.civil.hour,
+          start.civil.minute,
+          start.civil.second,
+        );
+        if (!Number.isFinite(nominal.getTime())) return null;
+        baseMs = nominal.getTime();
+      } catch (err) {
+        if (err instanceof RangeError) return null;
+        throw err;
+      }
+    } else {
+      baseMs = startMs + duration.days * 86_400_000;
+    }
+  }
+
+  const endMs = baseMs + timeMs;
+  if (!Number.isFinite(endMs) || endMs <= startMs) return null;
+  const end = new Date(endMs);
+  return Number.isNaN(end.getTime()) ? null : end.toISOString();
 }
 
 /**
@@ -236,14 +329,23 @@ function parseICalDate(
   if (dateOnly || params.VALUE === 'DATE') {
     const m = dateOnly;
     if (!m) return null;
+    const year = Number(m[1]);
+    const month = Number(m[2]);
+    const day = Number(m[3]);
     const iso = `${m[1]}-${m[2]}-${m[3]}T00:00:00.000Z`;
     const d = new Date(iso);
-    if (Number.isNaN(d.getTime()) || d.getUTCFullYear() !== Number(m[1]) ||
-      d.getUTCMonth() + 1 !== Number(m[2]) || d.getUTCDate() !== Number(m[3]) ||
+    if (Number.isNaN(d.getTime()) || d.getUTCFullYear() !== year ||
+      d.getUTCMonth() + 1 !== month || d.getUTCDate() !== day ||
       !isValidTimezone(floatingTimeZone)) return null;
     try {
-      const start = zonedDateStart(floatingTimeZone, Number(m[1]), Number(m[2]), Number(m[3]));
-      return { iso: start.toISOString(), allDay: true, sourceTimeZone: floatingTimeZone };
+      const start = zonedDateStart(floatingTimeZone, year, month, day);
+      return {
+        iso: start.toISOString(),
+        allDay: true,
+        sourceTimeZone: floatingTimeZone,
+        civil: { year, month, day, hour: 0, minute: 0, second: 0 },
+        ianaTimeZone: floatingTimeZone,
+      };
     } catch (error) {
       if (error instanceof RangeError) return null;
       throw error;
@@ -251,62 +353,108 @@ function parseICalDate(
   }
   const parsed = naiveDateTime(v);
   if (!parsed) return null;
-  if (parsed.utc) return { iso: parsed.date.toISOString(), allDay: false, sourceTimeZone: 'UTC' };
+  const numbers = parsed.numbers;
+  const civil = {
+    year: numbers[0]!, month: numbers[1]!, day: numbers[2]!,
+    hour: numbers[3]!, minute: numbers[4]!, second: numbers[5]!,
+  };
+  if (parsed.utc) {
+    return { iso: parsed.date.toISOString(), allDay: false, sourceTimeZone: 'UTC', civil, ianaTimeZone: null };
+  }
   const timeZone = resolveTimeZone(timezoneName(params.TZID ?? floatingTimeZone), definitions);
   if (!timeZone) return null;
   if (timeZone.kind === 'fixed') {
-    return { iso: new Date(parsed.date.getTime() - timeZone.offsetSeconds * 1000).toISOString(),
-      allDay: false, sourceTimeZone: timeZone.name };
+    return {
+      iso: new Date(parsed.date.getTime() - timeZone.offsetSeconds * 1000).toISOString(),
+      allDay: false,
+      sourceTimeZone: timeZone.name,
+      civil,
+      ianaTimeZone: null,
+    };
   }
-  const numbers = parsed.numbers;
-  const instant = zonedTimeToInstant(timeZone.name, numbers[0]!, numbers[1]!, numbers[2]!, numbers[3]!, numbers[4]!, numbers[5]!);
+  const instant = zonedTimeToInstant(timeZone.name, civil.year, civil.month, civil.day, civil.hour, civil.minute, civil.second);
   const actual = zonedParts(instant, timeZone.name);
   // Час в промежутке перехода DST не существует: не переносим его автоматически.
   if ([actual.year, actual.month, actual.day, actual.hour, actual.minute, actual.second]
     .some((part, index) => part !== numbers[index])) return null;
-  return { iso: instant.toISOString(), allDay: false, sourceTimeZone: timeZone.name };
+  return { iso: instant.toISOString(), allDay: false, sourceTimeZone: timeZone.name, civil, ianaTimeZone: timeZone.name };
 }
 
 /**
  * Извлекает все VEVENT из iCalendar-текста. Возвращает массив ParsedEvent.
- * События без валидного DTSTART пропускаются.
+ * События без валидного DTSTART пропускаются. Свойства вложенных подкомпонентов
+ * (например, BEGIN:VALARM … END:VALARM) игнорируются.
  */
 export function parseVEvents(icalText: string, floatingTimeZone = 'UTC'): ParsedEvent[] {
   const lines = unfold(icalText);
   const definitions = parseTimeZoneDefinitions(lines);
   const events: ParsedEvent[] = [];
 
-  let inEvent = false;
-  let cur: { summary: string; location: string | null; uid: string | null;
-    start: ParsedDate | null; end: ParsedDate | null } | null = null;
+  let cur: {
+    summary: string;
+    location: string | null;
+    uid: string | null;
+    start: ParsedDate | null;
+    end: ParsedDate | null;
+    duration: ParsedDuration | null;
+  } | null = null;
+  const nestedComponents: string[] = [];
+
+  const finalize = () => {
+    if (cur && cur.start) {
+      const endAt = cur.end
+        ? cur.end.iso
+        : (cur.duration ? applyDuration(cur.start, cur.duration) : null);
+      events.push({
+        title: cur.summary || '(без названия)',
+        startAt: cur.start.iso,
+        endAt,
+        allDay: cur.start.allDay,
+        location: cur.location,
+        externalId: cur.uid,
+        sourceTimeZone: cur.start.sourceTimeZone,
+      });
+    }
+    cur = null;
+    nestedComponents.length = 0;
+  };
 
   for (const line of lines) {
     const trimmed = line.trimEnd();
-    if (trimmed === 'BEGIN:VEVENT') {
-      inEvent = true;
-      cur = { summary: '', location: null, uid: null, start: null, end: null };
-      continue;
-    }
-    if (trimmed === 'END:VEVENT') {
-      if (cur && cur.start) {
-        events.push({
-          title: cur.summary || '(без названия)',
-          startAt: cur.start.iso,
-          endAt: cur.end ? cur.end.iso : null,
-          allDay: cur.start.allDay,
-          location: cur.location,
-          externalId: cur.uid,
-          sourceTimeZone: cur.start.sourceTimeZone,
-        });
-      }
-      inEvent = false;
-      cur = null;
-      continue;
-    }
-    if (!inEvent || !cur) continue;
-
     const prop = parseLine(trimmed);
     if (!prop) continue;
+
+    if (prop.name === 'BEGIN') {
+      const comp = prop.value.trim().toUpperCase();
+      if (!cur) {
+        if (comp === 'VEVENT') {
+          cur = { summary: '', location: null, uid: null, start: null, end: null, duration: null };
+          nestedComponents.length = 0;
+        }
+      } else {
+        nestedComponents.push(comp);
+      }
+      continue;
+    }
+
+    if (prop.name === 'END') {
+      if (!cur) continue;
+      const comp = prop.value.trim().toUpperCase();
+      if (nestedComponents.length === 0) {
+        if (comp === 'VEVENT') finalize();
+      } else if (nestedComponents[nestedComponents.length - 1] === comp) {
+        nestedComponents.pop();
+      } else if (comp === 'VEVENT' && !nestedComponents.includes('VEVENT')) {
+        finalize();
+      } else {
+        const idx = nestedComponents.lastIndexOf(comp);
+        if (idx >= 0) nestedComponents.length = idx;
+      }
+      continue;
+    }
+
+    if (!cur || nestedComponents.length > 0) continue;
+
     switch (prop.name) {
       case 'SUMMARY':
         cur.summary = unescapeText(prop.value);
@@ -322,6 +470,9 @@ export function parseVEvents(icalText: string, floatingTimeZone = 'UTC'): Parsed
         break;
       case 'DTEND':
         cur.end = parseICalDate(prop.value, prop.params, floatingTimeZone, definitions);
+        break;
+      case 'DURATION':
+        cur.duration = parseDuration(prop.value);
         break;
       default:
         break;

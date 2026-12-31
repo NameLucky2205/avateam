@@ -9,11 +9,12 @@ import {
   type UpdateDevIncidentInput,
   t as tr,
 } from '@avateam/shared';
-import { pool } from '../db.js';
+import { pool, type Db } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { assertCanEditFields, can } from '../permissions.js';
 import { saveRecordPage } from '../record-page/model.js';
 import { assertMayChangeTask, createRecord, recordReadScopeSql, type Viewer } from '../records.js';
+import { finishRecordCreation, type CreationRecord } from '../records/creation-hook.js';
 import { displayNameSql } from '../user-name.js';
 import { assertProjectAccess, readScopeForRecords, readScopeOf } from './project-access.js';
 import { projectKeysOfRecords, projectTaskKey } from './project-key.js';
@@ -639,6 +640,29 @@ export async function updateDevIncident(
   return (await enrichIncidents(acc, viewer, [updated], true))[0]!;
 }
 
+class IncidentNotFoundError extends Error {
+  constructor() {
+    super('INCIDENT_NOT_FOUND');
+  }
+}
+
+class IncidentTaskAlreadyLinkedError extends Error {
+  constructor() {
+    super('INCIDENT_TASK_ALREADY_LINKED');
+  }
+}
+
+async function isLiveTaskRecord(db: Db, acc: number, recordId: number): Promise<boolean> {
+  const { rows } = await db.query<{ id: number | string }>(
+    `SELECT id
+       FROM records
+      WHERE account_id = $1 AND id = $2 AND deleted_at IS NULL
+      LIMIT 1`,
+    [acc, recordId],
+  );
+  return rows.length > 0;
+}
+
 /** Создать связанную задачу исправления или разбора по сбою (#448) и атомарно привязать её. */
 export async function spawnDevIncidentTask(
   incidentId: number,
@@ -662,7 +686,7 @@ export async function spawnDevIncidentTask(
     ? 'Задача исправления уже привязана к этому сбою'
     : 'Задача разбора уже привязана к этому сбою';
   const alreadyLinked = kind === 'fix' ? existing.fixRecordId : existing.postmortemRecordId;
-  if (alreadyLinked != null) {
+  if (alreadyLinked != null && (await isLiveTaskRecord(pool, acc, Number(alreadyLinked)))) {
     throw Object.assign(new Error(duplicateMsg), { status: 409 });
   }
 
@@ -678,36 +702,54 @@ export async function spawnDevIncidentTask(
   ].filter(Boolean);
 
   const canSetSeverity = await assertCanEditFields('task', viewer.role, ['severity']).then(() => true, () => false);
-  const created = await createRecord(
-    {
-      objectTypeKey: 'task',
-      title,
-      projectId,
-      assigneeIds: [],
-      data: {
-        _dev: true,
-        ...(canSetSeverity ? { severity: existing.severity } : {}),
-      },
-    },
-    viewer.userId,
-  );
-  const taskId = Number(created.id);
-
-  // Атомарная привязка: если параллельный запрос уже привязал задачу, мягко удаляем дубль и отвечаем 409.
   const col = kind === 'fix' ? 'fix_record_id' : 'postmortem_record_id';
-  const linked = await pool.query<{ id: number | string }>(
-    `UPDATE dev_incidents
-        SET ${col} = $3, updated_at = now()
-      WHERE account_id = $1 AND id = $2 AND ${col} IS NULL
-      RETURNING id`,
-    [acc, incidentId, taskId],
-  );
-  if (!linked.rowCount) {
-    await pool.query(
-      'UPDATE records SET deleted_at = now(), updated_at = now() WHERE id = $1 AND account_id = $2',
-      [taskId, acc],
+  const recordInput: CreationRecord = {
+    objectTypeKey: 'task',
+    title,
+    projectId,
+    assigneeIds: [],
+    data: {
+      _dev: true,
+      ...(canSetSeverity ? { severity: existing.severity } : {}),
+    },
+  };
+  // Атомарная привязка внутри транзакции создания задачи: блокируем строку сбоя FOR UPDATE и
+  // проверяем в новом снимке, жива ли привязанная запись (deleted_at IS NULL). Если прежняя
+  // задача удалена мягко или отсутствует — слот свободен; при гонке транзакция откатывается.
+  recordInput[finishRecordCreation] = async (client, recId) => {
+    const locked = (await client.query<{ linkedId: number | string | null }>(
+      `SELECT ${col} AS "linkedId"
+         FROM dev_incidents
+        WHERE account_id = $1 AND id = $2
+        FOR UPDATE`,
+      [acc, incidentId],
+    )).rows[0];
+    if (!locked) {
+      throw new IncidentNotFoundError();
+    }
+    if (locked.linkedId != null && (await isLiveTaskRecord(client, acc, Number(locked.linkedId)))) {
+      throw new IncidentTaskAlreadyLinkedError();
+    }
+    await client.query(
+      `UPDATE dev_incidents
+          SET ${col} = $3, updated_at = now()
+        WHERE account_id = $1 AND id = $2`,
+      [acc, incidentId, recId],
     );
-    throw Object.assign(new Error(duplicateMsg), { status: 409 });
+  };
+
+  let taskId: number;
+  try {
+    const created = await createRecord(recordInput, viewer.userId);
+    taskId = Number(created.id);
+  } catch (err) {
+    if (err instanceof IncidentTaskAlreadyLinkedError) {
+      throw Object.assign(new Error(duplicateMsg), { status: 409 });
+    }
+    if (err instanceof IncidentNotFoundError) {
+      throw Object.assign(new Error('Сбой не найден'), { status: 404 });
+    }
+    throw err;
   }
 
   if (summaryLines.length) {

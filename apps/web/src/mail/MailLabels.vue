@@ -53,8 +53,7 @@ function cancelCreate(): void {
 async function submitCreate(): Promise<void> {
   const name = newName.value.trim();
   if (!name) return;
-  await mail.createLabel(name, newColor.value);
-  cancelCreate();
+  if (await mail.createLabel(name, newColor.value)) cancelCreate();
 }
 
 // ── inline-редактирование ──
@@ -81,8 +80,7 @@ async function submitEdit(): Promise<void> {
   if (id == null) return;
   const name = editName.value.trim();
   if (!name) return;
-  await mail.updateLabel(id, { name, color: editColor.value });
-  cancelEdit();
+  if (await mail.updateLabel(id, { name, color: editColor.value })) cancelEdit();
 }
 
 async function removeLabel(id: number): Promise<void> {
@@ -253,7 +251,7 @@ const hasLabels = computed<boolean>(() => labels.value.length > 0);
                 type="button"
                 variant="ghost"
                 size="icon-xs"
-                class="min-h-6 min-w-6 size-6 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus:opacity-100"
+                class="min-h-6 min-w-6 size-6 shrink-0 text-muted-foreground opacity-0 transition-opacity hover:text-foreground group-hover:opacity-100 focus:opacity-100 max-md:opacity-100"
                 :title="t('Действия')"
                 :aria-label="t('Действия с меткой {v0}', { v0: l.name })"
               >

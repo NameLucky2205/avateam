@@ -89,4 +89,17 @@ describe('аудит прослушивания записи разговора 
     expect(mocks.recordAuthEvent).not.toHaveBeenCalled();
     expect(mocks.sendStoredFile).not.toHaveBeenCalled();
   });
+
+  it('удалённая по сроку хранения запись отдаёт 409 со статусом expired и понятной причиной (#498)', async () => {
+    mocks.callRecordingFor.mockResolvedValueOnce({ kind: 'unavailable', status: 'expired' });
+    const res = await requestRecording('77');
+    expect(res.status).toBe(409);
+    expect(res.body).toEqual({
+      status: 'expired',
+      error: 'Запись разговора удалена по истечении срока хранения',
+    });
+    expect(mocks.auditInfo).not.toHaveBeenCalled();
+    expect(mocks.recordAuthEvent).not.toHaveBeenCalled();
+    expect(mocks.sendStoredFile).not.toHaveBeenCalled();
+  });
 });

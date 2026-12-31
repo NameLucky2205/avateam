@@ -10,6 +10,7 @@ import {
   normalizeTaskDiscipline,
   normalizeTaskEnvironment,
   normalizeTaskSeverity,
+  TASK_DISCIPLINES,
 } from '@avateam/shared';
 import { pool } from '../db.js';
 import { accountId } from '../metamodel.js';
@@ -178,7 +179,8 @@ export function normalizeDevSavedViewFilters(raw: unknown): DevSavedViewFilters 
   const environment = normalizeTaskEnvironment(obj.environment);
   if (environment) out.environment = environment;
 
-  const discipline = normalizeTaskDiscipline(obj.discipline);
+  const rawDiscipline = typeof obj.discipline === 'string' ? obj.discipline.trim().toLowerCase() : null;
+  const discipline = rawDiscipline === 'none' ? 'none' : normalizeTaskDiscipline(obj.discipline);
   if (discipline) out.discipline = discipline;
 
   const tag = cleanShortString(obj.tag, 100);
@@ -383,7 +385,11 @@ export async function listDevSavedViewTasks(
     if (f.environment) {
       clauses.push(`lower(COALESCE(r.data->>'environment', '')) = lower($${params.push(f.environment)})`);
     }
-    if (f.discipline) {
+    if (f.discipline === 'none') {
+      clauses.push(
+        `NOT (lower(btrim(COALESCE(r.data->>'discipline', ''))) = ANY($${params.push([...TASK_DISCIPLINES])}::text[]))`,
+      );
+    } else if (f.discipline) {
       clauses.push(`lower(COALESCE(r.data->>'discipline', '')) = lower($${params.push(f.discipline)})`);
     }
     if (f.overdue) {

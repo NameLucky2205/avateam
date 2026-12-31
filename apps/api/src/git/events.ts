@@ -61,7 +61,7 @@ async function claim(id: number): Promise<StoredEvent | null> {
     `UPDATE git_events
         SET attempts = attempts + 1, locked_until = now() + make_interval(secs => $3)
       WHERE id = $1 AND account_id = $2 AND applied_at IS NULL AND attempts < $4
-        AND (locked_until IS NULL OR locked_until < now())
+        AND (locked_until IS NULL OR locked_until <= now())
       RETURNING id, repo_id, event_kind, payload`,
     [id, acc, LOCK_SECONDS, MAX_ATTEMPTS]);
   const r = rows[0];
@@ -138,12 +138,13 @@ export async function listEvents(limit = 50, failed = false): Promise<EventRow[]
   return rows;
 }
 
-/** Повторить событие руками: снять ошибку и вернуть попытки. Уже применённое не трогаем. */
+/** Повторить событие руками: снять ошибку и вернуть попытки. Применённое и сейчас обрабатываемое не трогаем (#646). */
 export async function resetEvent(id: number): Promise<boolean> {
   const acc = await accountId();
   const r = await pool.query(
     `UPDATE git_events SET attempts = 0, error = NULL, locked_until = NULL
-      WHERE id = $1 AND account_id = $2 AND applied_at IS NULL`, [id, acc]);
+      WHERE id = $1 AND account_id = $2 AND applied_at IS NULL
+        AND (locked_until IS NULL OR locked_until <= now())`, [id, acc]);
   return (r.rowCount ?? 0) > 0;
 }
 
@@ -161,7 +162,7 @@ export async function retryFailedEvents(
   const { rows } = await pool.query<{ id: string }>(
     `SELECT id FROM git_events
       WHERE account_id = $1 AND applied_at IS NULL AND error IS NOT NULL
-        AND (locked_until IS NULL OR locked_until < now())
+        AND (locked_until IS NULL OR locked_until <= now())
       ORDER BY attempts DESC, id LIMIT $2`, [acc, limit]);
   let applied = 0;
   let failed = 0;

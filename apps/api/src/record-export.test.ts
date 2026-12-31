@@ -82,6 +82,45 @@ describe('экспорт карточки (#60231)', () => {
     expect(result!.attachments[0]).not.toHaveProperty('storageKey');
   });
 
+  it('комментарии из Planfix берут автора из payload.author, очищают заготовки и скрывают пустые (#541)', async () => {
+    mocks.query.mockImplementation(async (sql: string) => {
+      if (sql.includes('FROM records r')) return { rows: [] };
+      if (sql.includes('FROM record_actions')) {
+        return {
+          rows: [
+            { id: 101, author: 'Клиент из Planfix', text: 'Очищенный текст комментария', createdAt },
+          ],
+        };
+      }
+      if (sql.includes('FROM record_attachments')) return { rows: [] };
+      throw new Error(`Unexpected query: ${sql}`);
+    });
+
+    const jsonResult = await exportRecord(42, { ...external, isStaff: true });
+    const [commentsSql] = mocks.query.mock.calls[1]!;
+
+    // Тот же контракт, что у ленты карточки (records/feed.ts):
+    expect(commentsSql).toContain('LEFT JOIN users u ON u.id = a.author_id');
+    expect(commentsSql).toContain("CASE WHEN a.payload ? '_planfix' THEN NULLIF(btrim(a.payload->>'author'), '') END");
+    expect(commentsSql).toContain("WHEN a.payload ? '_planfix' THEN btrim(");
+    expect(commentsSql).toContain(String.raw`\{[a-z]+[0-9]*\}`);
+    expect(commentsSql).toContain(String.raw`\[[[:space:]]*\][[:space:]]*:?`);
+    expect(commentsSql).toContain("COALESCE(a.payload ? '_planfix', false)");
+    expect(jsonResult!.comments).toEqual([
+      { id: 101, author: 'Клиент из Planfix', text: 'Очищенный текст комментария', createdAt: createdAt.toISOString() },
+    ]);
+
+    const zipResult = await exportRecordZip(42, { ...external, isStaff: true });
+    const contents = JSON.parse(execFileSync('python3', ['-c', [
+      'import sys, io, zipfile, json',
+      'z = zipfile.ZipFile(io.BytesIO(sys.stdin.buffer.read()))',
+      'print(json.dumps({n: z.read(n).decode() for n in z.namelist()}))',
+    ].join('\n')], { input: zipResult!.data, encoding: 'utf8' })) as Record<string, string>;
+    expect(JSON.parse(contents['task.json']!).comments).toEqual([
+      { id: 101, author: 'Клиент из Planfix', text: 'Очищенный текст комментария', createdAt: createdAt.toISOString() },
+    ]);
+  });
+
   it.each([false, true])('ZIP читается сторонним распаковщиком; отсутствующий файл: %s', async (missing) => {
     if (missing) mocks.readStored.mockRejectedValue(new Error('ENOENT'));
     const result = await exportRecordZip(42, external);

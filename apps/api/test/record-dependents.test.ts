@@ -19,6 +19,7 @@ let owner: Viewer;
 let company = 0;
 let deal = 0;
 let contact = 0;
+let ticket = 0;
 let child = 0;
 let linked = 0;
 let trashed = 0;
@@ -31,11 +32,11 @@ async function makeType(suffix: string, name: string): Promise<number> {
   return id;
 }
 
-async function makeRecord(typeId: number, title: string, over: { counterpartyId?: number; parentId?: number } = {}): Promise<number> {
+async function makeRecord(typeId: number, title: string, over: { counterpartyId?: number; contactId?: number; parentId?: number } = {}): Promise<number> {
   const id = Number((await pool.query(
-    `INSERT INTO records (account_id, object_type_id, title, author_id, counterparty_id, parent_id)
-     VALUES ($1,$2,$3,$4,$5,$6) RETURNING id`,
-    [await accountId(), typeId, `${MARK} ${title}`, owner.userId, over.counterpartyId ?? null, over.parentId ?? null])).rows[0].id);
+    `INSERT INTO records (account_id, object_type_id, title, author_id, counterparty_id, contact_id, parent_id)
+     VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`,
+    [await accountId(), typeId, `${MARK} ${title}`, owner.userId, over.counterpartyId ?? null, over.contactId ?? null, over.parentId ?? null])).rows[0].id);
   recordIds.push(id);
   return id;
 }
@@ -45,9 +46,11 @@ beforeAll(async () => {
   const companyType = await makeType('co', `${MARK} Контрагент`);
   const dealType = await makeType('deal', `${MARK} Сделка`);
   const contactType = await makeType('contact', `${MARK} Контакт`);
+  const ticketType = await makeType('ticket', `${MARK} Обращение`);
   company = await makeRecord(companyType, 'ООО Ромашка');
   deal = await makeRecord(dealType, 'сделка', { counterpartyId: company });
   contact = await makeRecord(contactType, 'Иван', { counterpartyId: company });
+  ticket = await makeRecord(ticketType, 'обращение клиента', { contactId: contact });
   child = await makeRecord(dealType, 'дочерняя', { parentId: company });
   linked = await makeRecord(dealType, 'связанная');
   trashed = await makeRecord(dealType, 'в корзине', { counterpartyId: company });
@@ -58,7 +61,7 @@ beforeAll(async () => {
 afterAll(async () => {
   try {
     await pool.query('DELETE FROM record_links WHERE from_id = ANY($1::bigint[]) OR to_id = ANY($1::bigint[])', [recordIds]);
-    await pool.query('UPDATE records SET counterparty_id = NULL, parent_id = NULL WHERE id = ANY($1::bigint[])', [recordIds]);
+    await pool.query('UPDATE records SET counterparty_id = NULL, contact_id = NULL, parent_id = NULL WHERE id = ANY($1::bigint[])', [recordIds]);
     await pool.query('DELETE FROM records WHERE id = ANY($1::bigint[])', [recordIds]);
     await pool.query('DELETE FROM object_types WHERE id = ANY($1::bigint[])', [typeIds]);
   } catch { /* уборка не должна ронять прогон */ }
@@ -81,6 +84,14 @@ describe('что ссылается на запись (GitLab #103)', () => {
 
   it('у записи без связей — пусто', SLOW, async () => {
     await expect(recordDependents(deal, owner)).resolves.toEqual({ total: 0, groups: [] });
+  });
+
+  it('у контакта находит обращения, где он указан клиентом (records.contact_id, #605)', SLOW, async () => {
+    const deps = await recordDependents(contact, owner);
+    expect(deps.total).toBe(1);
+    expect(deps.groups).toMatchObject([
+      { relation: 'counterparty', typeName: `${MARK} Обращение`, count: 1, samples: [{ id: ticket, title: `${MARK} обращение клиента` }] },
+    ]);
   });
 
   it('невидимая или несуществующая запись — 404', SLOW, async () => {

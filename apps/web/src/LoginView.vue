@@ -227,7 +227,7 @@ async function submit(): Promise<void> {
               <p
                 v-if="error"
                 role="alert"
-                class="rounded-lg border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-[13px] leading-snug text-destructive"
+                class="rounded-lg border border-[var(--tone-danger-border)] bg-[var(--tone-danger-bg)] px-3.5 py-2.5 text-[13px] leading-snug text-[var(--tone-danger-fg)]"
               >
                 {{ error }}
               </p>
@@ -258,20 +258,9 @@ async function submit(): Promise<void> {
 </template>
 
 <style>
-.login-stage {
-  --login-g0: #5865f2;
-  --login-g1: #0095c7;
-  --login-g2: #0ea366;
-}
-html.dark .login-stage {
-  --login-g0: #8f98ff;
-  --login-g1: #6be4ff;
-  --login-g2: #6dffb0;
-}
-
-.login-grad-0 { stop-color: var(--login-g0); }
-.login-grad-1 { stop-color: var(--login-g1); }
-.login-grad-2 { stop-color: var(--login-g2); }
+.login-grad-0 { stop-color: var(--v5b-c0); }
+.login-grad-1 { stop-color: var(--v5b-c1); }
+.login-grad-2 { stop-color: var(--v5b-c2); }
 
 .login-display {
   font-size: clamp(1.75rem, 3.2vw, 2.35rem);
@@ -280,9 +269,9 @@ html.dark .login-stage {
 
 .login-atmosphere {
   background:
-    radial-gradient(620px 340px at 32% -4%, color-mix(in oklab, var(--login-g0) 11%, transparent), transparent 68%),
-    radial-gradient(760px 380px at 54% -6%, color-mix(in oklab, var(--login-g1) 10%, transparent), transparent 66%),
-    radial-gradient(520px 300px at 76% 4%, color-mix(in oklab, var(--login-g2) 8%, transparent), transparent 70%);
+    radial-gradient(620px 340px at 32% -4%, color-mix(in oklab, var(--v5b-c0) 11%, transparent), transparent 68%),
+    radial-gradient(760px 380px at 54% -6%, color-mix(in oklab, var(--v5b-c1) 10%, transparent), transparent 66%),
+    radial-gradient(520px 300px at 76% 4%, color-mix(in oklab, var(--v5b-c2) 8%, transparent), transparent 70%);
 }
 
 .login-panel {
@@ -292,8 +281,8 @@ html.dark .login-stage {
 }
 
 .login-panel-edge {
-  background: linear-gradient(90deg, var(--login-g0), var(--login-g1) 50%, var(--login-g2));
-  opacity: 0.72;
+  background: var(--v5b-gradient);
+  opacity: var(--v5b-edge-opacity);
 }
 
 /* В контрастной теме (.hc) убираем декоративную графику, оставляя чистую форму. */

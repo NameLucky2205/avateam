@@ -4,14 +4,14 @@ import { accountId, getObjectTypeByKey } from './metamodel.js';
 import { datesTimeZone } from './user-timezone.js';
 import { recordReadScopeSql, type Viewer } from './records.js';
 import { DEAL_OPEN_SQL, DEAL_OUTCOME_SQL, dealOpenSql } from './deal-stage.js';
-import { resolveTaskViewScope, taskViewScopeSql, type TaskViewOptions } from './task-view-scope.js';
+import { resolveTaskViewScope, taskViewScopeAtSql, taskViewScopeSql, type ResolvedTaskViewScope, type TaskViewOptions } from './task-view-scope.js';
 import { amountSql } from './amount-sql.js';
 import { hiddenFieldKeys } from './permissions.js';
 import { displayNameSql } from './user-name.js';
 import { overviewScopeSql } from './overview-deal-scope.js';
 import { overviewPage, conversionPercent, type OverviewRow, type OverviewPage, type OverviewList } from './overview-drilldown.js';
 import { NOT_DUPLICATE_SQL, RECORD_OPEN_SQL } from './record-open.js';
-import { amountAtLateralSql, amountAtSql, assigneeAtSql, dueAtLateralSql } from './overview-asof.js';
+import { amountAtLateralSql, amountAtSql, dueAtLateralSql } from './overview-asof.js';
 
 // Агрегатор аналитического раздела «Обзор» (дашборд). Считает KPI за период и
 // предыдущий период равной длины (для дельт), «мой день» текущего пользователя,
@@ -141,8 +141,8 @@ function periodWindow(period: OverviewPeriod, now: Date, tz: string): PeriodWind
  */
 async function buildTaskScope(viewer: Viewer, opts: OverviewOptions, params: unknown[], atParam?: string): Promise<string> {
   const taskScope = await resolveTaskViewScope(viewer, opts);
-  const executor = atParam && taskScope.mode !== 'all'
-    ? `AND ${assigneeAtSql(`$${params.push(taskScope.userId)}`, atParam, 'assignee')}`
+  const executor = atParam
+    ? taskViewScopeAtSql(taskScope, params, atParam, true)
     : taskViewScopeSql(taskScope, params, true);
   let scope = `${recordReadScopeSql(viewer, params)}
     ${executor}`;
@@ -333,6 +333,21 @@ function pipelineNote(cur: PipelineAt): string | undefined {
 
 const MY_DAY_LIMIT = 6;
 
+function taskKpiLabelsFor(mode: ResolvedTaskViewScope['mode']): { open: string; today: string; overdue: string } {
+  switch (mode) {
+    case 'mine':
+      return { open: t('Открытые задачи (мои)'), today: t('Срок сегодня (мои)'), overdue: t('Просрочено — всего (мои)') };
+    case 'created':
+      return { open: t('Открытые задачи (я постановщик)'), today: t('Срок сегодня (я постановщик)'), overdue: t('Просрочено — всего (я постановщик)') };
+    case 'watching':
+      return { open: t('Открытые задачи (наблюдаю)'), today: t('Срок сегодня (наблюдаю)'), overdue: t('Просрочено — всего (наблюдаю)') };
+    case 'user':
+      return { open: t('Открытые задачи (сотрудника)'), today: t('Срок сегодня (сотрудника)'), overdue: t('Просрочено — всего (сотрудника)') };
+    case 'all':
+      return { open: t('Открытые задачи (все)'), today: t('Срок сегодня (все)'), overdue: t('Просрочено — всего (все)') };
+  }
+}
+
 // ─── Главный агрегатор ────────────────────────────────────────────────────────
 
 /**
@@ -368,12 +383,8 @@ export async function getOverview(viewer: Viewer, opts: OverviewOptions): Promis
    * все: 11 против 4755. Числа верные, но выглядят как ошибка, потому что
    * нигде не сказано, что это разные множества. Пишем это прямо в подписи.
    */
-  const taskMode = opts.taskScope ?? 'mine';
-  const taskKpiLabels = taskMode === 'mine'
-    ? { open: t('Открытые задачи (мои)'), today: t('Срок сегодня (мои)'), overdue: t('Просрочено — всего (мои)') }
-    : taskMode === 'user'
-      ? { open: t('Открытые задачи (сотрудника)'), today: t('Срок сегодня (сотрудника)'), overdue: t('Просрочено — всего (сотрудника)') }
-      : { open: t('Открытые задачи (все)'), today: t('Срок сегодня (все)'), overdue: t('Просрочено — всего (все)') };
+  const taskMode: ResolvedTaskViewScope['mode'] = opts.taskScope ?? 'mine';
+  const taskKpiLabels = taskKpiLabelsFor(taskMode);
 
   /*
    * Точка сравнения «было» — конец дня сравнения (win.prevTo = prevDayStart + 1д):
@@ -630,7 +641,7 @@ async function wonSelection(
               ) r
               LEFT JOIN LATERAL (
                 SELECT ra.user_id AS owner_id FROM record_assignees ra
-                 WHERE ra.record_id = r.id AND ra.role = 'assignee' ORDER BY ra.user_id LIMIT 1) own_u ON true
+                 WHERE ra.record_id = r.id AND ra.role = 'assignee' ORDER BY ra.assigned_seq ASC, ra.user_id ASC LIMIT 1) own_u ON true
               LEFT JOIN users u ON u.id = own_u.owner_id
               WHERE TRUE`,
   };

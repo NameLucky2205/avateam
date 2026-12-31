@@ -62,10 +62,10 @@ function headingDomId(id: string): string {
         <GlassIcon :name="article.icon" :size="compact ? 26 : 32" class="mt-0.5 shrink-0" />
         <div class="min-w-0 flex-1 space-y-1">
           <div class="flex flex-wrap items-center gap-1.5">
-            <span class="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+            <span class="text-xs font-medium uppercase tracking-wide text-muted-foreground">
               {{ localizeHelpCategory(article.category) }}
             </span>
-            <Badge v-if="isCurrentContext" variant="soft-info" class="text-[11px]">
+            <Badge v-if="isCurrentContext" variant="soft-info" class="text-xs">
               {{ ht('Текущий раздел') }}
             </Badge>
           </div>
@@ -102,7 +102,7 @@ function headingDomId(id: string): string {
             <strong v-if="tok.type === 'strong'" class="font-semibold text-foreground">{{ tok.value }}</strong>
             <kbd
               v-else-if="tok.type === 'code'"
-              class="mx-0.5 inline-flex items-center rounded border border-border bg-muted px-1.5 py-px font-mono text-[11px] font-medium text-foreground"
+              class="mx-0.5 inline-flex items-center rounded border border-border bg-muted px-1.5 py-px font-mono text-xs font-medium text-foreground"
             >{{ tok.value }}</kbd>
             <template v-else>{{ tok.value }}</template>
           </template>
@@ -118,7 +118,7 @@ function headingDomId(id: string): string {
             class="flex items-start gap-2.5 text-sm leading-relaxed text-foreground/90"
           >
             <span
-              class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-[var(--v5b-selected-border)] bg-[var(--v5b-selected-bg)] text-[11px] font-semibold tabular-nums text-text-accent"
+              class="mt-0.5 flex size-5 shrink-0 items-center justify-center rounded-full border border-[var(--v5b-selected-border)] bg-[var(--v5b-selected-bg)] text-xs font-semibold tabular-nums text-text-accent"
               aria-hidden="true"
             >{{ li + 1 }}</span>
             <span class="min-w-0 flex-1">
@@ -126,7 +126,7 @@ function headingDomId(id: string): string {
                 <strong v-if="tok.type === 'strong'" class="font-semibold text-foreground">{{ tok.value }}</strong>
                 <kbd
                   v-else-if="tok.type === 'code'"
-                  class="mx-0.5 inline-flex items-center rounded border border-border bg-muted px-1.5 py-px font-mono text-[11px] font-medium text-foreground"
+                  class="mx-0.5 inline-flex items-center rounded border border-border bg-muted px-1.5 py-px font-mono text-xs font-medium text-foreground"
                 >{{ tok.value }}</kbd>
                 <template v-else>{{ tok.value }}</template>
               </template>
@@ -143,7 +143,7 @@ function headingDomId(id: string): string {
               <strong v-if="tok.type === 'strong'" class="font-semibold text-foreground">{{ tok.value }}</strong>
               <kbd
                 v-else-if="tok.type === 'code'"
-                class="mx-0.5 inline-flex items-center rounded border border-border bg-muted px-1.5 py-px font-mono text-[11px] font-medium text-foreground"
+                class="mx-0.5 inline-flex items-center rounded border border-border bg-muted px-1.5 py-px font-mono text-xs font-medium text-foreground"
               >{{ tok.value }}</kbd>
               <template v-else>{{ tok.value }}</template>
             </template>
@@ -159,7 +159,7 @@ function headingDomId(id: string): string {
             <strong v-if="tok.type === 'strong'" class="font-semibold">{{ tok.value }}</strong>
             <kbd
               v-else-if="tok.type === 'code'"
-              class="mx-0.5 inline-flex items-center rounded border border-current/25 bg-background/70 px-1.5 py-px font-mono text-[11px] font-medium"
+              class="mx-0.5 inline-flex items-center rounded border border-current/25 bg-background/70 px-1.5 py-px font-mono text-xs font-medium"
             >{{ tok.value }}</kbd>
             <template v-else>{{ tok.value }}</template>
           </template>
@@ -186,7 +186,7 @@ function headingDomId(id: string): string {
                     <strong v-if="tok.type === 'strong'">{{ tok.value }}</strong>
                     <kbd
                       v-else-if="tok.type === 'code'"
-                      class="rounded border border-border bg-muted px-1.5 py-px font-mono text-[11px]"
+                      class="rounded border border-border bg-muted px-1.5 py-px font-mono text-xs"
                     >{{ tok.value }}</kbd>
                     <template v-else>{{ tok.value }}</template>
                   </template>
@@ -205,7 +205,7 @@ function headingDomId(id: string): string {
                     <strong v-if="tok.type === 'strong'" class="font-semibold text-foreground">{{ tok.value }}</strong>
                     <kbd
                       v-else-if="tok.type === 'code'"
-                      class="mx-0.5 inline-flex items-center rounded border border-border bg-muted px-1.5 py-px font-mono text-[11px] font-medium text-foreground"
+                      class="mx-0.5 inline-flex items-center rounded border border-border bg-muted px-1.5 py-px font-mono text-xs font-medium text-foreground"
                     >{{ tok.value }}</kbd>
                     <template v-else>{{ tok.value }}</template>
                   </template>
@@ -228,7 +228,8 @@ function headingDomId(id: string): string {
           type="button"
           variant="link"
           size="xs"
-          class="h-auto p-0 text-xs"
+          class="min-h-6 shrink-0 px-1.5 text-xs"
+          data-test="help-all-versions"
           @click="emit('open-about')"
         >
           {{ ht('Все версии') }}
@@ -242,12 +243,12 @@ function headingDomId(id: string): string {
         >
           <Badge
             :variant="item.entry.kind === 'new' ? 'soft-info' : 'outline'"
-            class="mt-0.5 shrink-0 text-[10px]"
+            class="mt-0.5 shrink-0 text-xs"
           >
             {{ item.entry.kind === 'new' ? ht('Новое') : ht('Исправлено') }}
           </Badge>
           <span class="min-w-0 flex-1">{{ item.entry.text }}</span>
-          <span class="shrink-0 text-[11px] tabular-nums text-muted-foreground">
+          <span class="shrink-0 text-xs tabular-nums text-muted-foreground">
             {{ item.versionLabel }}
           </span>
         </div>

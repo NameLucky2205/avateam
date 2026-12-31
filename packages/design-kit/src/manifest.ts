@@ -300,7 +300,7 @@ export const UI_KIT_MANIFEST: UiKitManifest = {
       importPath: '@/components/ui/sheet',
       exports: ['Sheet', 'SheetContent', 'SheetHeader', 'SheetTitle', 'SheetClose'],
       summary: 'Side or bottom slide-over drawer on the --z-drawer layer.',
-      a11y: 'Focus trap, Escape key dismissal, SheetTitle + SheetDescription.',
+      a11y: 'Focus trap, Escape key dismissal, SheetTitle + hidden DialogDescription via the description prop.',
       since: '2.0.0',
     },
     {

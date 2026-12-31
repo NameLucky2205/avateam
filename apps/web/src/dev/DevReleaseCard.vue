@@ -529,6 +529,7 @@ async function start(): Promise<void> {
       <DevReleaseProgress :release="release" :data="data" />
       <DevReleasePublicationBox
         v-if="release.state === 'active' || release.state === 'released'"
+        :key="`${board.id}:${release.state}`"
         :board-id="board.id"
         :can-edit="release.canRun === true"
         @open-record="emit('open-record', $event)"
@@ -542,7 +543,7 @@ async function start(): Promise<void> {
           <Bot class="size-3.5 shrink-0 text-primary" aria-hidden="true" />
           <span class="font-medium text-foreground">{{ t('Вклад агентов:') }}</span>
           <span class="tabular-nums">
-            {{ agentContribution.agentDoneTasks }} {{ t('из') }} {{ agentContribution.doneTasks || agentContribution.totalTasks }} {{ t('задач (') }}{{ agentContribution.agentSharePct }}%)
+            {{ agentContribution.doneTasks > 0 ? agentContribution.agentDoneTasks : agentContribution.agentTaskCount }} {{ t('из') }} {{ agentContribution.doneTasks > 0 ? agentContribution.doneTasks : agentContribution.totalTasks }} {{ t('задач (') }}{{ agentContribution.agentSharePct }}%)
           </span>
           <template v-if="agentContribution.totalTokens > 0">
             <span aria-hidden="true">·</span>

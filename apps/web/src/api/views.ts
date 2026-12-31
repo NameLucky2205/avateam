@@ -8,8 +8,11 @@ import {
 } from '@avateam/shared';
 import { req } from '../http';
 import { GIT_FILTERS, type GitFilter } from '../dev/board-git';
-import type { BlockerFilter } from '../dev/board-cards';
+import { NO_DISCIPLINE, type BlockerFilter } from '../dev/board-cards';
 import { SPRINT_PICKS, type SprintPick } from '../dev/sprint-view';
+
+/** Значение фильтра направления в сохранённом виде доски, включая «Без направления» (#599). */
+export type BoardDisciplineFilter = TaskDiscipline | typeof NO_DISCIPLINE;
 
 /** Фильтры и группировка доски, сохраняемые в виде (GitLab #154, #338). */
 export interface BoardViewFilters {
@@ -23,7 +26,7 @@ export interface BoardViewFilters {
   severity?: TaskSeverity | null;
   component?: string | null;
   environment?: string | null;
-  discipline?: TaskDiscipline | null;
+  discipline?: BoardDisciplineFilter | null;
   /** Тег и быстрый отбор экрана «Спринт» (GitLab #391). */
   tag?: string;
   pick?: SprintPick;
@@ -55,7 +58,9 @@ export function normalizeBoardViewFilters(
   const severity = normalizeTaskSeverity(raw?.severity);
   const component = normalizeTaskComponent(raw?.component);
   const environment = normalizeTaskEnvironment(raw?.environment);
-  const discipline = normalizeTaskDiscipline(raw?.discipline);
+  const rawDiscipline = typeof raw?.discipline === 'string' ? raw.discipline.trim().toLowerCase() : null;
+  const discipline: BoardDisciplineFilter | null =
+    rawDiscipline === NO_DISCIPLINE ? NO_DISCIPLINE : normalizeTaskDiscipline(raw?.discipline);
   const tag = typeof raw?.tag === 'string' ? raw.tag.trim() : '';
   const pick = SPRINT_PICKS.find((p) => p.key === raw?.pick)?.key;
   return {

@@ -6,6 +6,7 @@
 import { isLegacyOnecInvoice, type WorkflowHome, type WorkflowHomeCase, type WorkflowHomeInvoice, type WorkflowHomeParty } from './document-workflows.js';
 import { getLocale, t, tp } from './i18n/core.js';
 import { formatMoney, formatNumber } from './i18n/format.js';
+import { isValidTimezone, zonedParts } from './timezone.js';
 
 /** Вкладки как в макете: сделки и договоры — одна вкладка «Сделки», вид записи — фильтр. */
 export type WorkflowHomeData = Pick<WorkflowHome, 'cases' | 'invoices' | 'parties' | 'stages'>
@@ -174,8 +175,20 @@ export function daysBetween(from: string, to: string): number {
 export function addDays(date: string, days: number): string {
   return new Date(Date.parse(`${date}T00:00:00Z`) + days * 86_400_000).toISOString().slice(0, 10);
 }
-export function localToday(now = new Date()): string {
+export function localToday(now = new Date(), timeZone?: string): string {
+  if (timeZone && isValidTimezone(timeZone)) {
+    const p = zonedParts(now, timeZone);
+    return `${p.year}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+  }
   return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}-${String(now.getDate()).padStart(2, '0')}`;
+}
+/** Календарная дата YYYY-MM-DD: дата без времени остаётся как есть, момент времени переводится в пояс пользователя. */
+export function localDate(value: string | null | undefined, timeZone?: string): string | null {
+  if (!value) return null;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
+  const parsed = new Date(value);
+  if (Number.isNaN(parsed.getTime())) return value.slice(0, 10);
+  return localToday(parsed, timeZone);
 }
 
 function invoiceRest(inv: WorkflowHomeInvoice): number | null {
@@ -518,8 +531,9 @@ export function dueBucketMatch(value: string, date: string | null, today: string
   if (value.startsWith('m:')) return date.slice(0, 7) === value.slice(2);
   return true;
 }
-function createdMatch(value: string, created: string, today: string): boolean {
-  const date = created.slice(0, 10);
+function createdMatch(value: string, created: string, today: string, timeZone?: string): boolean {
+  const date = localDate(created, timeZone);
+  if (!date) return false;
   if (value === '30') return date >= addDays(today, -30);
   if (value === 'month') return date.slice(0, 7) === today.slice(0, 7);
   if (value === 'prev') {
@@ -582,7 +596,7 @@ export const TAB_FILTERS: Record<HomeTab, FilterKey[]> = {
   today: ['region', 'city', 'mgr', 'inn', 'text'],
 };
 
-export function matches(row: HomeRow | TodayItem, filters: Filters, tab: HomeTab, today: string, me: number | null, skip?: FilterKey): boolean {
+export function matches(row: HomeRow | TodayItem, filters: Filters, tab: HomeTab, today: string, me: number | null, skip?: FilterKey, timeZone?: string): boolean {
   const a = access(row);
   for (const key of TAB_FILTERS[tab]) {
     const value = filters[key];
@@ -594,7 +608,7 @@ export function matches(row: HomeRow | TodayItem, filters: Filters, tab: HomeTab
       case 'type': if ((a.c?.contractKind ?? '') !== value) return false; break;
       case 'pay': if (value === LEGACY_PAY ? !a.legacyPart : value === 'closed' ? !a.closedPart : value === 'wait' ? !['wait', 'partial'].includes(a.pay) : a.pay !== value) return false; break;
       case 'due': if (!dueBucketMatch(value, a.due, today)) return false; break;
-      case 'created': if (!a.created || !createdMatch(value, a.created, today)) return false; break;
+      case 'created': if (!a.created || !createdMatch(value, a.created, today, timeZone)) return false; break;
       case 'region': if ((a.party?.region ?? '') !== value) return false; break;
       case 'city': if ((a.party?.city ?? '') !== value) return false; break;
       case 'mgr': if (value === 'me' ? me == null || !a.managerIds.includes(me) : !a.managers.includes(value)) return false; break;

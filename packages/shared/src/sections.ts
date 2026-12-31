@@ -90,10 +90,11 @@ export function getLocalizedSections(locale: Locale = getLocale()): SectionDef[]
 }
 
 export function sectionOfApiPath(path: string): string | null {
-  const clean = path.split('?')[0] ?? '';
+  const clean = (path.split('?')[0] ?? '').toLowerCase();
   for (const section of SECTIONS) {
     for (const prefix of section.prefixes) {
-      if (clean === prefix || clean.startsWith(`${prefix}/`)) return section.key;
+      const lowerPrefix = prefix.toLowerCase();
+      if (clean === lowerPrefix || clean.startsWith(`${lowerPrefix}/`)) return section.key;
     }
   }
   return null;

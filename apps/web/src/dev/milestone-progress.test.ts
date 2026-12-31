@@ -63,4 +63,29 @@ describe('вехи доски', () => {
   it('пустая доска — ноль без деления на ноль', () => {
     expect(boardMilestoneProgress([])).toEqual({ milestones: 0, milestonesDone: 0, tasks: 0, tasksDone: 0, percent: 0 });
   });
+
+  it('#757: фильтр или поиск, скрывший родительскую веху, не превращает её подзадачи на той же доске в отдельные вехи', () => {
+    const alpha = card(1, { title: 'Альфа', subtasks: 1, subtasksDone: 0 });
+    const beta = card(2, { title: 'Бета', parentId: 1 });
+    const nested = card(3, { title: 'Подзадача Беты', parentId: 2 });
+    const gamma = card(4, { title: 'Гамма', subtasks: 2, subtasksDone: 1 });
+    const externalParent = card(5, { title: 'Внешняя веха', parentId: 999, subtasks: 1, subtasksDone: 1 });
+    const allBoard = [alpha, beta, nested, gamma, externalParent];
+
+    // Поиск «Бета»: родитель «Альфа» отфильтрован, но остаётся на доске → «Бета» не становится вехой.
+    expect(milestonesOf([beta, nested], NOW, allBoard)).toEqual([]);
+
+    // Закрыли «Альфа» и скрыли выполненные, «Бета» осталась в visibleCards рядом с «Гамма» и «Внешней вехой».
+    const closedAlpha = card(1, { title: 'Альфа', statusActive: false, subtasks: 1, subtasksDone: 0 });
+    const ms = milestonesOf([beta, gamma, externalParent], NOW, [closedAlpha, beta, nested, gamma, externalParent]);
+    expect(ms.map((m) => m.card.id)).toEqual([5, 4]);
+    expect(boardMilestoneProgress(ms)).toEqual({
+      milestones: 2, milestonesDone: 0, tasks: 3, tasksDone: 2, percent: 66,
+    });
+
+    // Поиск «Альфа»: сама веха видна, её boardChildIds сохраняются по полной доске.
+    const onlyAlpha = milestonesOf([alpha], NOW, allBoard);
+    expect(onlyAlpha.map((m) => m.card.id)).toEqual([1]);
+    expect(onlyAlpha[0]?.boardChildIds).toEqual([2]);
+  });
 });

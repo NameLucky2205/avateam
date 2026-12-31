@@ -2,8 +2,9 @@ import type { Request } from 'express';
 import { z } from 'zod';
 import {
   recordCreateSchema, recordUpdateSchema, statusChangeSchema,
-  recordSearchSchema, recordCountsSchema, recordBatchSchema, recordMoveSchema,
-  recordLinkSchema, recordImportSchema, RETURN_REASON_REQUIRED_CODE, type TaskReturnReason,
+  recordSearchSchema, recordCountsSchema, recordMoveSchema,
+  recordLinkSchema, recordImportSchema, RETURN_REASON_REQUIRED_CODE,
+  taskReturnReasonSchema, MAX_RETURN_NOTE_LEN, type TaskReturnReason,
   t,
 } from '@avateam/shared';
 import { pool } from '../db.js';
@@ -13,13 +14,14 @@ import {
   assertMayChangeTask, cloneRecord, countRecordsByBuckets, createRecord, deleteRecord,
   getFunnel, getRecord, listRecordActionsBefore, listRecords, listTrash, moveRecord,
   recordHistory, recordReadScopeSql, recordVisibleTo, restoreRecord, searchRecordsByFilter,
-  setStatus, updateRecordWithoutResult,
+  updateRecordWithoutResult,
 } from '../records.js';
 import { listTrashTypes } from '../records/trash.js';
 import { mergeRecords } from '../records-merge.js';
 import { cancelRecordDeletionRequest, requestRecordDeletion } from '../records-delete-request.js';
 import { recordDependents } from '../record-dependents.js';
-import { recordExportIdsSchema } from '../security/bounded-array.js';
+import { boundedArray, recordExportIdsSchema } from '../security/bounded-array.js';
+import { makeLimiter } from '../security/rate-limit.js';
 import { listLinks, addLink, deleteLink, ganttLinks } from '../links.js';
 import { exportRecordsCsv, importRecordsCsv } from '../import-export.js';
 import { can } from '../permissions.js';
@@ -27,9 +29,9 @@ import { listTags, createTag, updateTag, deleteTag } from '../tags.js';
 import type { FilterGroup } from '../filter.js';
 import { IDEMPOTENCY_HEADER, parseIdempotencyKey, runOnce } from '../idempotency.js';
 import { assertMayHandleTicket } from '../helpdesk/rights.js';
-import { OPEN_CHILDREN_CODE, setStatusClosingChildren, settleOpenChildren } from '../records-open-children.js';
+import { OPEN_CHILDREN_CODE, setStatusClosingChildren } from '../records-open-children.js';
 import { getRecordPage, saveRecordPage } from '../record-page/model.js';
-import { createApiRouter, recordObjectTypeKey, taskViewQuerySchema, wrap } from './shared.js';
+import { createApiRouter, recordIdSchema, recordObjectTypeKey, taskViewQuerySchema, wrap } from './shared.js';
 
 export const recordsRouter = createApiRouter();
 
@@ -158,16 +160,54 @@ recordsRouter.post('/records/counts', wrap(async (req, res) => {
   res.json(await countRecordsByBuckets(viewer, input));
 }));
 
+const batchStatusItemSchema = z.object({
+  id: z.number().int().positive(),
+  statusKey: z.string().min(1),
+  comment: z.string().max(2000).optional(),
+  closeChildren: z.boolean().optional(),
+  cascadeFrom: z.number().int().positive().optional(),
+  returnReason: taskReturnReasonSchema.optional(),
+  returnNote: z.string().max(MAX_RETURN_NOTE_LEN).optional(),
+});
+
+const recordBatchRouteSchema = z.object({
+  silent: z.boolean().optional(),
+  create: boundedArray(recordCreateSchema, 100).optional(),
+  update: boundedArray(z.object({ id: z.number().int().positive(), patch: recordUpdateSchema }), 100).optional(),
+  status: boundedArray(batchStatusItemSchema, 100).optional(),
+  delete: boundedArray(z.number().int().positive(), 100).optional(),
+  requestDelete: boundedArray(z.number().int().positive(), 100).optional(),
+}).strict().refine(
+  (b) => !!(b.create?.length || b.update?.length || b.status?.length || b.delete?.length || b.requestDelete?.length),
+  { message: 'Пустой пакет: укажите create, update, status, delete или requestDelete' },
+);
+
 // Пакетные операции (create/update/status). Частичный успех: по каждому элементу
 // возвращаем {ok, id?} либо {ok:false, error}. RBAC проверяется на КАЖДЫЙ элемент.
 // silent — подавляет уведомления (импорт/массовые правки без спама в ленте).
 recordsRouter.post('/records/batch', wrap(async (req, res) => {
-  const input = recordBatchSchema.parse(req.body ?? {});
   const role = req.auth!.role;
   const userId = req.auth!.userId;
+  const parsedBatch = recordBatchRouteSchema.safeParse(req.body ?? {});
+  if (!parsedBatch.success) {
+    // Как в POST /api/records (#129, #183, #774): до раскрытия ошибок схемы проверяем права на parentId.
+    const rawCreate = (req.body as { create?: unknown } | null)?.create;
+    if (Array.isArray(rawCreate)) {
+      for (const item of rawCreate.slice(0, 100)) {
+        const rawParentId = (item as { parentId?: unknown } | null)?.parentId;
+        if (rawParentId == null) continue;
+        const parentParsed = z.number().int().positive().safe().safeParse(rawParentId);
+        if (!parentParsed.success) continue;
+        await assertMayChangeTask(parentParsed.data, userId, { requireExisting: true });
+        await assertMayHandleTicket(parentParsed.data, { userId, role });
+      }
+    }
+    throw parsedBatch.error;
+  }
+  const input = parsedBatch.data;
   const viewer = viewerOf(req);
   const silent = input.silent === true;
-  const results: { op: string; ok: boolean; id?: number; error?: string }[] = [];
+  const results: { op: string; ok: boolean; id?: number; error?: string; code?: string }[] = [];
   // Наружу отдаём только клиентские ошибки (status<500); pg-детали схемы (500) — обобщаем.
   const errMsg = (e: unknown): string => {
     const st = (e as { status?: number })?.status;
@@ -176,6 +216,11 @@ recordsRouter.post('/records/batch', wrap(async (req, res) => {
 
   for (const create of input.create ?? []) {
     try {
+      // Пакет — не обход прав родителя (#129, #774), как в POST /api/records и batch update.
+      if (create.parentId != null) {
+        await assertMayChangeTask(create.parentId, userId, { requireExisting: true });
+        await assertMayHandleTicket(create.parentId, { userId, role });
+      }
       if (!(await can(create.objectTypeKey, role, 'create'))) {
         results.push({ op: 'create', ok: false, error: t('Нет прав на создание этого типа') });
         continue;
@@ -212,7 +257,7 @@ recordsRouter.post('/records/batch', wrap(async (req, res) => {
    * строками пакета они закрываются. Такие повторяем один раз в конце.
    */
   type StatusRow = {
-    id: number; statusKey: string; closeChildren?: boolean; cascadeFrom?: number;
+    id: number; statusKey: string; comment?: string; closeChildren?: boolean; cascadeFrom?: number;
     returnReason?: TaskReturnReason; returnNote?: string;
   };
   const statusOne = async (st: StatusRow): Promise<void> => {
@@ -228,16 +273,17 @@ recordsRouter.post('/records/batch', wrap(async (req, res) => {
     // подзадачи вопрос «завершить вместе», close-children.ts в браузере).
     // cascadeFrom — строку закрывают вместе с её родителем: след в ленте
     // подзадачи «закрыта вместе с #…» (GitLab #116, record-cascade.ts).
-    if (st.closeChildren) {
-      await setStatusClosingChildren(st.id, st.statusKey, viewer, {
-        closeChildren: true, silent, cascadeFrom: st.cascadeFrom, returnReason: st.returnReason, returnNote: st.returnNote,
-      });
-    } else {
-      await settleOpenChildren(st.id, st.statusKey, viewer, { silent });
-      await setStatus(st.id, st.statusKey, userId, {
-        role, silent, cascadeFrom: st.cascadeFrom, returnReason: st.returnReason, returnNote: st.returnNote,
-      });
-    }
+    // Обе ветки (и с closeChildren, и с автозакрытием доски auto_close_children)
+    // обязаны выполняться одной транзакцией (#604): при отказе перехода родителя
+    // подзадачи откатываются вместе с ним.
+    await setStatusClosingChildren(st.id, st.statusKey, viewer, {
+      closeChildren: st.closeChildren === true,
+      silent,
+      comment: st.comment,
+      cascadeFrom: st.cascadeFrom,
+      returnReason: st.returnReason,
+      returnNote: st.returnNote,
+    });
   };
   const deferred: StatusRow[] = [];
   for (const st of input.status ?? []) {
@@ -256,9 +302,14 @@ recordsRouter.post('/records/batch', wrap(async (req, res) => {
       await statusOne(st);
       results.push({ op: 'status', ok: true, id: st.id });
     } catch (e) {
-      // Код отказа — чтобы список спросил «закрыть вместе с подзадачами» и
-      // повторил строку с согласием, а не показывал «не удалось: 1» (GitLab #87).
-      const code = (e as { code?: string }).code === OPEN_CHILDREN_CODE ? { code: OPEN_CHILDREN_CODE } : {};
+      // Код отказа — чтобы список спросил «закрыть вместе с подзадачами» (GitLab #87)
+      // или причину возврата (GitLab #404) и повторил строку, а не показывал «не удалось: 1».
+      const errCode = (e as { code?: string }).code;
+      const code = errCode === OPEN_CHILDREN_CODE
+        ? { code: OPEN_CHILDREN_CODE }
+        : errCode === RETURN_REASON_REQUIRED_CODE
+          ? { code: RETURN_REASON_REQUIRED_CODE }
+          : {};
       results.push({ op: 'status', ok: false, id: st.id, error: errMsg(e), ...code });
     }
   }
@@ -319,13 +370,17 @@ recordsRouter.post('/records/export', wrap(async (req, res) => {
   res.send('﻿' + out.csv); // BOM — корректная кириллица в Excel
 }));
 
+// Ограничение частоты CSV-импорта (защита от DoS на массовых вставках).
+const importLimiter = makeLimiter(60_000, 10);
+
 // Импорт записей из CSV (dryRun — предпросмотр без создания). RBAC: can(create).
-recordsRouter.post('/records/import', wrap(async (req, res) => {
+recordsRouter.post('/records/import', importLimiter, wrap(async (req, res) => {
   const { objectTypeKey, csv, dryRun } = recordImportSchema.parse(req.body);
-  if (!(await can(objectTypeKey, req.auth!.role, 'create'))) {
+  const viewer = viewerOf(req);
+  if (!(await can(objectTypeKey, viewer.role, 'create'))) {
     return res.status(403).json({ error: t('Недостаточно прав: создание записей этого типа запрещено') });
   }
-  res.json(await importRecordsCsv(objectTypeKey, csv, req.auth!.userId, dryRun === true));
+  res.json(await importRecordsCsv(objectTypeKey, csv, viewer.userId, dryRun === true, viewer));
 }));
 
 // Корзина: мягко удалённые записи, видимые viewer'у (та же RBAC-видимость, что
@@ -405,6 +460,7 @@ recordsRouter.post('/records', wrap(async (req, res) => {
   if (!parsed) {
     const parentId = z.number().int().positive().safe().parse(req.body.parentId);
     await assertMayChangeTask(parentId, req.auth!.userId, { requireExisting: true });
+    await assertMayHandleTicket(parentId, { userId: req.auth!.userId, role: req.auth!.role });
   }
   const typeKey = parsed?.objectTypeKey ?? recordCreateSchema.shape.objectTypeKey.parse(req.body.objectTypeKey);
   if (!(await can(typeKey, req.auth!.role, 'create'))) {
@@ -478,7 +534,7 @@ recordsRouter.post('/records/:id/move', wrap(async (req, res) => {
   // Смена типа меняет запись: правило задачи и наблюдатель — как у статуса.
   await assertMayChangeTask(id, req.auth!.userId);
   await assertMayHandleTicket(id, { userId: req.auth!.userId, role: req.auth!.role });
-  await moveRecord(id, targetTypeKey, req.auth!.userId, statusKey ? { statusKey } : {});
+  await moveRecord(id, targetTypeKey, req.auth!.userId, statusKey !== undefined ? { statusKey } : {});
   res.json(await getRecord(id, viewer));
 }));
 
@@ -589,7 +645,11 @@ recordsRouter.post('/records/:id/links', wrap(async (req, res) => {
 }));
 recordsRouter.delete('/links/:id', wrap(async (req, res) => {
   const viewer = viewerOf(req);
-  res.json(await deleteLink(Number(req.params.id), viewer));
+  const rawRecordId = req.query.recordId;
+  const recordId = rawRecordId === undefined || rawRecordId === ''
+    ? undefined
+    : recordIdSchema.parse(rawRecordId);
+  res.json(await deleteLink(Number(req.params.id), viewer, recordId));
 }));
 
 // История изменений записи (audit-таймлайн: поля было→стало, смены статуса, перемещения).

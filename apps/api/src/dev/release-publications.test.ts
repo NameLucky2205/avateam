@@ -300,5 +300,43 @@ describe('dev/release-publications (#419)', () => {
     const view = await generateReleasePublication(30, staffViewer);
     expect(view.status).toBe('draft');
     expect(view.publication?.draftTitle).toBe('Team ERP: Весенний релиз (3.0)');
+    // Явная пересборка передаёт overwriteDraft: true (DO UPDATE ... WHERE published_at IS NULL).
+    const upsertCall = mocks.query.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO dev_release_publications'));
+    expect(String(upsertCall?.[0])).toContain('ON CONFLICT (account_id, release_id) DO UPDATE');
+    expect(String(upsertCall?.[0])).toContain('WHERE dev_release_publications.published_at IS NULL');
+  });
+
+  it('#751: при автоматическом закрытии релиза не перезаписывает сохранённый вручную черновик (ON CONFLICT DO NOTHING), но создаёт задачи БЗ', async () => {
+    mocks.compositionOf.mockResolvedValueOnce([{ releaseId: 300, recordId: 501 }]);
+    mocks.createRecord.mockResolvedValueOnce({ id: 902 });
+    mocks.query
+      .mockResolvedValueOnce({ rows: [{ id: '501', title: 'Новая кнопка', resolution: null }] }) // loadClosedTasksForDraft
+      .mockResolvedValueOnce({ rows: [] }) // INSERT dev_release_publications ON CONFLICT DO NOTHING
+      .mockResolvedValueOnce({
+        rows: [
+          { recordId: '501', wikiPageId: '88', title: 'Справка', ownerId: '7', ownerActive: true, liveUpdateTaskId: null },
+        ],
+      }) // ensureKbUpdateTasksForRelease
+      .mockResolvedValueOnce({ rows: [] }) // dupCheck
+      .mockResolvedValueOnce({ rows: [] }); // UPDATE dev_task_kb_impacts
+
+    await onReleaseClosedGeneratePublication(sampleHead, 5, staffViewer, { overwriteDraft: false });
+
+    const insertCall = mocks.query.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO dev_release_publications'));
+    expect(insertCall).toBeDefined();
+    expect(String(insertCall?.[0])).toContain('ON CONFLICT (account_id, release_id) DO NOTHING');
+    expect(String(insertCall?.[0])).not.toContain('DO UPDATE');
+    expect(mocks.createRecord).toHaveBeenCalledTimes(1);
+  });
+
+  it('#751: onReleaseClosedGeneratePublication по умолчанию сохраняет существующий черновик без перезаписи', async () => {
+    mocks.compositionOf.mockResolvedValueOnce([]);
+    mocks.query.mockResolvedValueOnce({ rows: [] });
+
+    await onReleaseClosedGeneratePublication(sampleHead, 5, staffViewer);
+
+    const insertCall = mocks.query.mock.calls.find(([sql]) => String(sql).includes('INSERT INTO dev_release_publications'));
+    expect(String(insertCall?.[0])).toContain('ON CONFLICT (account_id, release_id) DO NOTHING');
+    expect(String(insertCall?.[0])).not.toContain('DO UPDATE');
   });
 });

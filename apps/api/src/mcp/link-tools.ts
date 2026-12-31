@@ -7,7 +7,8 @@
 import { pool } from '../db.js';
 import { addLink, deleteLink, listLinks, type LinkKind } from '../links.js';
 import { can } from '../permissions.js';
-import { getRecord, isRecordAuditor, updateRecordWithoutResult, type Viewer } from '../records.js';
+import { assertMayHandleTicket } from '../helpdesk/rights.js';
+import { assertMayChangeTask, getRecord, isRecordAuditor, updateRecordWithoutResult, type Viewer } from '../records.js';
 import { normalizeTaskResultUrl, normalizeTaskResults, recordUpdateSchema, TASK_RESULTS_MAX, t } from '@avateam/shared';
 import {
   asObject,
@@ -26,20 +27,44 @@ import {
 export const MCP_LINK_KINDS = ['rel', 'depends', 'blocks', 'duplicate'] as const;
 export type McpLinkKind = (typeof MCP_LINK_KINDS)[number];
 
-/** Проверить, что viewer видит запись и имеет право её редактировать (не наблюдатель). */
+/**
+ * Проверить видимость ВСЕХ указанных концов связи (до любых 403, чтобы не создавать
+ * оракул существования) и право редактировать каждую запись (staff, не наблюдатель,
+ * can('edit'), права на задачу/обращение).
+ */
+async function assertLinkEndpointsEditable(
+  entries: ReadonlyArray<{ id: number; label: string }>,
+  viewer: Viewer,
+  uniformNotFoundLabel?: string,
+): Promise<void> {
+  if (viewer.isStaff === false) {
+    throw FORBIDDEN(t('Доступно сотрудникам'));
+  }
+  const loaded: Array<{ id: number; objectTypeKey: string }> = [];
+  for (const entry of entries) {
+    const record = await getRecord(entry.id, viewer);
+    if (!record) throw NOT_FOUND(uniformNotFoundLabel ?? entry.label);
+    loaded.push({ id: entry.id, objectTypeKey: record.objectTypeKey });
+  }
+  for (const rec of loaded) {
+    if (!(await can(rec.objectTypeKey, viewer.role, 'edit'))) {
+      throw FORBIDDEN(t('Недостаточно прав: редактирование записей типа «{v0}» запрещено', { v0: rec.objectTypeKey }));
+    }
+    if (await isRecordAuditor(rec.id, viewer.userId)) {
+      throw FORBIDDEN('Роль «наблюдатель» на этой записи — доступно только чтение');
+    }
+    await assertMayChangeTask(rec.id, viewer.userId);
+    await assertMayHandleTicket(rec.id, { userId: viewer.userId, role: viewer.role });
+  }
+}
+
+/** Проверить, что viewer видит запись и имеет право её редактировать (не наблюдатель, с правами на задачу/обращение). */
 export async function assertLinkEndpointEditable(
   recordId: number,
   label: string,
   viewer: Viewer,
 ): Promise<void> {
-  const record = await getRecord(recordId, viewer);
-  if (!record) throw NOT_FOUND(label);
-  if (!(await can(record.objectTypeKey, viewer.role, 'edit'))) {
-    throw FORBIDDEN(t('Недостаточно прав: редактирование записей типа «{v0}» запрещено', { v0: record.objectTypeKey }));
-  }
-  if (await isRecordAuditor(recordId, viewer.userId)) {
-    throw FORBIDDEN('Роль «наблюдатель» на этой записи — доступно только чтение');
-  }
+  await assertLinkEndpointsEditable([{ id: recordId, label }], viewer);
 }
 
 export const linkTools: McpTool[] = [
@@ -70,8 +95,10 @@ export const linkTools: McpTool[] = [
         throw new InvalidToolArgs('Нельзя связать запись саму с собой');
       }
 
-      await assertLinkEndpointEditable(sourceId, 'Исходная запись', viewer);
-      await assertLinkEndpointEditable(targetId, 'Целевая запись', viewer);
+      await assertLinkEndpointsEditable([
+        { id: sourceId, label: 'Исходная запись' },
+        { id: targetId, label: 'Целевая запись' },
+      ], viewer);
 
       const links = await addLink(sourceId, targetId, kind as LinkKind, viewer);
       return { ok: true, sourceId, targetId, kind, links };
@@ -108,8 +135,10 @@ export const linkTools: McpTool[] = [
           [linkId]
         )).rows[0];
         if (!row) throw NOT_FOUND('Связь');
-        await assertLinkEndpointEditable(Number(row.fromId), 'Исходная запись', viewer);
-        await assertLinkEndpointEditable(Number(row.toId), 'Целевая запись', viewer);
+        await assertLinkEndpointsEditable([
+          { id: Number(row.fromId), label: 'Исходная запись' },
+          { id: Number(row.toId), label: 'Целевая запись' },
+        ], viewer, 'Связь');
         const links = await deleteLink(linkId, viewer);
         return { ok: true, removedLinkIds: [linkId], links };
       }
@@ -121,8 +150,10 @@ export const linkTools: McpTool[] = [
         throw new InvalidToolArgs('Поля "sourceId" и "targetId" не могут совпадать');
       }
 
-      await assertLinkEndpointEditable(sourceId, 'Исходная запись', viewer);
-      await assertLinkEndpointEditable(targetId, 'Целевая запись', viewer);
+      await assertLinkEndpointsEditable([
+        { id: sourceId, label: 'Исходная запись' },
+        { id: targetId, label: 'Целевая запись' },
+      ], viewer);
 
       const existing = await listLinks(sourceId, viewer);
       const matches = existing.filter(

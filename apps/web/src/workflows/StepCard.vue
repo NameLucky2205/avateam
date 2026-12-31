@@ -14,7 +14,15 @@ import {
   IF_OPERATORS,
   IF_VALUELESS_OPERATORS,
   HTTP_METHODS,
+  SET_FIELD_REF_TYPES,
   defaultConfigFor,
+  defaultValueForFieldType,
+  fieldListOptions,
+  isSettableField,
+  parseNumberFieldInput,
+  parseReferenceFieldInput,
+  readCheckboxValue,
+  readMultilistValue,
   configStr,
   configBool,
   readIfConditions,
@@ -25,6 +33,7 @@ import {
   type IfConditionItem,
   type IfConditions,
   type KeyName,
+  type FieldMeta,
 } from './workflow-types';
 import { t } from '@/i18n';
 
@@ -35,7 +44,7 @@ const props = defineProps<{
   depth: number;
   statuses: KeyName[];
   objectTypes: KeyName[];
-  fields: KeyName[];
+  fields: FieldMeta[];
   errorsByStep?: Record<string, string[]>;
 }>();
 
@@ -71,7 +80,66 @@ function fromInput(event: unknown): string {
   return typeof event === 'string' ? event : String(event ?? '');
 }
 
+const CLEAR_LIST_VALUE = '__empty__';
+
 const fieldKeyValue = computed(() => configStr(props.step.config, 'fieldKey') || configStr(props.step.config, 'field'));
+const settableFields = computed<FieldMeta[]>(() =>
+  props.fields.filter((f) => isSettableField(f) || f.key === fieldKeyValue.value),
+);
+const selectedSetField = computed<FieldMeta | undefined>(() =>
+  props.fields.find((f) => f.key === fieldKeyValue.value),
+);
+const selectedSetFieldType = computed(() => selectedSetField.value?.type);
+const selectedSetFieldOptions = computed<string[]>(() => fieldListOptions(selectedSetField.value));
+const isRefSetField = computed(() => !!selectedSetFieldType.value && SET_FIELD_REF_TYPES.has(selectedSetFieldType.value));
+const isNumericSetField = computed(() => selectedSetFieldType.value === 'number' || selectedSetFieldType.value === 'money');
+const checkboxSelectValue = computed(() => readCheckboxValue(props.step.config.value));
+const multilistSelectedValues = computed(() => readMultilistValue(props.step.config.value));
+
+function onSetFieldKeyChange(nextKey: string): void {
+  const nextField = props.fields.find((f) => f.key === nextKey);
+  const nextConfig: Record<string, unknown> = { ...props.step.config, fieldKey: nextKey };
+  delete nextConfig.field;
+  nextConfig.value = defaultValueForFieldType(nextField?.type);
+  emit('update', { ...props.step, config: nextConfig });
+}
+
+function onSetCheckboxValue(v: unknown): void {
+  if (v === 'true') patchConfig('value', true);
+  else if (v === 'false') patchConfig('value', false);
+  else patchConfig('value', null);
+}
+
+function toggleMultilistOption(option: string, checked: boolean): void {
+  const cur = multilistSelectedValues.value;
+  const next = checked
+    ? (cur.includes(option) ? cur : [...cur, option])
+    : cur.filter((item) => item !== option);
+  patchConfig('value', next);
+}
+
+function onSetListValue(v: unknown): void {
+  patchConfig('value', v === CLEAR_LIST_VALUE || v == null ? '' : String(v));
+}
+
+function onSetReferenceValue(event: unknown): void {
+  patchConfig('value', parseReferenceFieldInput(fromInput(event)));
+}
+
+function onSetNumberValue(event: unknown): void {
+  patchConfig('value', parseNumberFieldInput(fromInput(event)));
+}
+
+function conditionFieldMeta(fieldRef: string): FieldMeta | undefined {
+  if (!fieldRef.startsWith('data.')) return undefined;
+  const key = fieldRef.slice('data.'.length);
+  return props.fields.find((f) => f.key === key);
+}
+
+function isCheckboxEqualityCondition(cond: IfConditionItem): boolean {
+  return conditionFieldMeta(cond.field)?.type === 'checkbox' && (cond.op === 'eq' || cond.op === 'neq');
+}
+
 const httpMethodValue = computed(() => (configStr(props.step.config, 'method') || 'POST').toUpperCase());
 const useLastAiDraftValue = computed(() => configBool(props.step.config, 'useLastAiDraft'));
 
@@ -212,9 +280,9 @@ function moveThenStep(childIndex: number, direction: -1 | 1): void {
       <div class="flex flex-col gap-1.5">
         <Label>{{ t('Поле') }}</Label>
         <Select
-          v-if="fields.length"
+          v-if="settableFields.length"
           :model-value="fieldKeyValue || undefined"
-          @update:model-value="(v) => patchConfig('fieldKey', String(v))"
+          @update:model-value="(v) => onSetFieldKeyChange(String(v))"
         >
           <SelectTrigger
             :aria-label="t('Поле')"
@@ -226,7 +294,7 @@ function moveThenStep(childIndex: number, direction: -1 | 1): void {
             <SelectValue :placeholder="t('— поле —')" />
           </SelectTrigger>
           <SelectContent>
-            <SelectItem v-for="f in fields" :key="f.key" :value="f.key">{{ f.name }}</SelectItem>
+            <SelectItem v-for="f in settableFields" :key="f.key" :value="f.key">{{ f.name }}</SelectItem>
           </SelectContent>
         </Select>
         <Input
@@ -240,15 +308,107 @@ function moveThenStep(childIndex: number, direction: -1 | 1): void {
       </div>
       <div class="flex flex-col gap-1.5">
         <Label>{{ t('Значение') }}</Label>
+
+        <!-- checkbox (#560) -->
+        <Select
+          v-if="selectedSetFieldType === 'checkbox'"
+          :model-value="checkboxSelectValue || undefined"
+          @update:model-value="onSetCheckboxValue"
+        >
+          <SelectTrigger :aria-label="t('Значение')" class="w-full">
+            <SelectValue :placeholder="t('— значение —')" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="true">{{ t('Да') }}</SelectItem>
+            <SelectItem value="false">{{ t('Нет') }}</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <!-- list с вариантами (#560) -->
+        <Select
+          v-else-if="selectedSetFieldType === 'list' && selectedSetFieldOptions.length"
+          :model-value="configStr(step.config, 'value') || CLEAR_LIST_VALUE"
+          @update:model-value="onSetListValue"
+        >
+          <SelectTrigger :aria-label="t('Значение')" class="w-full">
+            <SelectValue :placeholder="t('— значение —')" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem :value="CLEAR_LIST_VALUE">{{ t('— очистить —') }}</SelectItem>
+            <SelectItem v-for="opt in selectedSetFieldOptions" :key="opt" :value="opt">{{ opt }}</SelectItem>
+          </SelectContent>
+        </Select>
+
+        <!-- multilist с вариантами (#560) -->
+        <div
+          v-else-if="selectedSetFieldType === 'multilist' && selectedSetFieldOptions.length"
+          class="flex flex-col gap-2 rounded-md border border-border bg-muted/20 p-2.5"
+        >
+          <label
+            v-for="opt in selectedSetFieldOptions"
+            :key="opt"
+            class="inline-flex min-h-6 cursor-pointer items-center gap-2 text-sm text-foreground"
+          >
+            <Checkbox
+              :model-value="multilistSelectedValues.includes(opt)"
+              @update:model-value="(v) => toggleMultilistOption(opt, v === true)"
+            />
+            <span>{{ opt }}</span>
+          </label>
+        </div>
+
+        <!-- multilist без предзаданных вариантов (#560) -->
+        <template v-else-if="selectedSetFieldType === 'multilist'">
+          <Input
+            :model-value="configStr(step.config, 'value')"
+            :placeholder="t('Значения через запятую')"
+            @update:model-value="patchConfig('value', fromInput($event))"
+          />
+          <p class="text-xs text-muted-foreground">{{ t('Укажите значения через запятую — они сохранятся списком.') }}</p>
+        </template>
+
+        <!-- ссылочные поля: directory/contact/employee/task/project (#560) -->
+        <template v-else-if="isRefSetField">
+          <Input
+            inputmode="numeric"
+            :model-value="configStr(step.config, 'value')"
+            :placeholder="t('ID записи, напр. 42')"
+            @update:model-value="onSetReferenceValue($event)"
+          />
+          <p class="text-xs text-muted-foreground">
+            {{ t('Укажите числовой ID записи или подстановку') }} <code class="rounded bg-muted px-1" v-pre>{{id}}</code>.
+          </p>
+        </template>
+
+        <!-- число / деньги (#560) -->
         <Input
+          v-else-if="isNumericSetField"
+          inputmode="decimal"
           :model-value="configStr(step.config, 'value')"
-          :placeholder="t('Новое значение поля')"
+          :placeholder="t('Число, напр. 100')"
+          @update:model-value="onSetNumberValue($event)"
+        />
+
+        <!-- дата -->
+        <Input
+          v-else-if="selectedSetFieldType === 'date'"
+          type="date"
+          :model-value="configStr(step.config, 'value')"
           @update:model-value="patchConfig('value', fromInput($event))"
         />
-        <p class="text-xs text-muted-foreground"> {{ t('Доступны подстановки:') }} <code class="rounded bg-muted px-1" v-pre>{{title}}</code> ·
-          <code class="rounded bg-muted px-1" v-pre>{{id}}</code> ·
-          <code class="rounded bg-muted px-1" v-pre>{{status}}</code>
-        </p>
+
+        <!-- строковые и прочие поля -->
+        <template v-else>
+          <Input
+            :model-value="configStr(step.config, 'value')"
+            :placeholder="t('Новое значение поля')"
+            @update:model-value="patchConfig('value', fromInput($event))"
+          />
+          <p class="text-xs text-muted-foreground"> {{ t('Доступны подстановки:') }} <code class="rounded bg-muted px-1" v-pre>{{title}}</code> ·
+            <code class="rounded bg-muted px-1" v-pre>{{id}}</code> ·
+            <code class="rounded bg-muted px-1" v-pre>{{status}}</code>
+          </p>
+        </template>
       </div>
     </div>
 
@@ -375,6 +535,12 @@ function moveThenStep(childIndex: number, direction: -1 | 1): void {
           placeholder='{"id": "{{id}}", "title": "{{title}}"}'
           @update:model-value="patchConfig('bodyTemplate', fromInput($event))"
         />
+        <p class="text-xs text-muted-foreground">
+          {{ t('Доступны подстановки:') }} <code class="rounded bg-muted px-1" v-pre>{{title}}</code> ·
+          <code class="rounded bg-muted px-1" v-pre>{{id}}</code> ·
+          <code class="rounded bg-muted px-1" v-pre>{{status}}</code>.
+          {{ t('В JSON-теле спецсимволы экранируются автоматически.') }}
+        </p>
       </div>
     </div>
 
@@ -511,8 +677,21 @@ function moveThenStep(childIndex: number, direction: -1 | 1): void {
               <SelectItem v-for="o in IF_OPERATORS" :key="o.value" :value="o.value">{{ t(o.label) }}</SelectItem>
             </SelectContent>
           </Select>
+          <Select
+            v-if="needsValueForOp(cond.op) && isCheckboxEqualityCondition(cond)"
+            :model-value="readCheckboxValue(cond.value) || undefined"
+            @update:model-value="(v) => patchConditionItem(ci, { value: String(v) })"
+          >
+            <SelectTrigger :aria-label="t('Значение')" class="flex-1">
+              <SelectValue :placeholder="t('— значение —')" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="true">{{ t('Да') }}</SelectItem>
+              <SelectItem value="false">{{ t('Нет') }}</SelectItem>
+            </SelectContent>
+          </Select>
           <Input
-            v-if="needsValueForOp(cond.op)"
+            v-else-if="needsValueForOp(cond.op)"
             class="flex-1"
             :model-value="cond.value"
             :placeholder="t('значение')"

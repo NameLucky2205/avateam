@@ -354,3 +354,62 @@ describe('CRM-02 · суммы документов по валютам', () => 
     }
   });
 });
+
+describe('#730 · дата создания и KPI «Новые за 30 дней» в часовом поясе пользователя', () => {
+  const yakutskToday = '2027-01-01';
+  const contracts = [
+    // A — 01.01.2027 01:00 UTC+9 (= 2026-12-31T16:00:00Z)
+    caseOf(1, { title: 'A', amount: 1000, createdAt: '2026-12-31T16:00:00Z' }),
+    // B — 01.01.2027 10:00 UTC+9 (= 2027-01-01T01:00:00Z)
+    caseOf(2, { title: 'B', amount: 1000, createdAt: '2027-01-01T01:00:00Z' }),
+    // C — 02.12.2026 01:00 UTC+9 (= 2026-12-01T16:00:00Z)
+    caseOf(3, { title: 'C', amount: 1000, createdAt: '2026-12-01T16:00:00Z' }),
+    // D — 01.12.2026 23:00 UTC+9 (= 2026-12-01T14:00:00Z)
+    caseOf(4, { title: 'D', amount: 1000, createdAt: '2026-12-01T14:00:00Z' }),
+  ];
+  const data = snapshot(contracts);
+  const q = (patch: Record<string, unknown> = {}) =>
+    workflowHomeQuerySchema.parse({ today: yakutskToday, timeZone: 'Asia/Yakutsk', ...patch });
+  const ids = (page: ReturnType<typeof buildWorkflowHomePage>) => page.rows.map(row => row.id);
+  const sp = (value: string | undefined) => value?.replace(/\u00A0/g, ' ');
+
+  it('в Asia/Yakutsk (UTC+9) фильтры «Создана», плитка «Новые за 30 дней», фасеты и CSV берут локальную дату', () => {
+    const all = buildWorkflowHomePage(data, q(), 7);
+    const freshKpi = all.kpis.find(kpi => kpi.label === 'Новые за 30 дней')!;
+    expect(freshKpi.value).toBe('3 договора');
+    expect(sp(freshKpi.sub)).toBe('на 3 000 ₽');
+
+    expect(ids(buildWorkflowHomePage(data, q({ filters: { created: '30' } }), 7))).toEqual([1, 2, 3]);
+    expect(ids(buildWorkflowHomePage(data, q({ filters: { created: 'month' } }), 7))).toEqual([1, 2]);
+    expect(ids(buildWorkflowHomePage(data, q({ filters: { created: 'year' } }), 7))).toEqual([1, 2]);
+    expect(ids(buildWorkflowHomePage(data, q({ filters: { created: 'm:2027-01' } }), 7))).toEqual([1, 2]);
+    expect(ids(buildWorkflowHomePage(data, q({ filters: { created: 'prev' } }), 7))).toEqual([3, 4]);
+
+    const createdFacet = all.facets.find(group => group.id === 'created')!;
+    expect(createdFacet.options.find(opt => opt.value === '30')?.count).toBe(3);
+    expect(createdFacet.options.find(opt => opt.value === 'm:2027-01')?.count).toBe(2);
+    expect(createdFacet.options.find(opt => opt.value === 'm:2026-12')?.count).toBe(2);
+
+    const csv = buildWorkflowHomeCsv(data, q({ filters: { created: 'm:2027-01' } }), ['cl', 'created'], 7);
+    expect(csv.count).toBe(2);
+    expect(csv.csv).toContain(';1;01.01.2027');
+    expect(csv.csv).not.toContain('31.12.2026');
+  });
+
+  it('в западном часовом поясе (America/New_York, UTC-5) вечерняя карточка не уезжает на следующий день', () => {
+    const nyData = snapshot([
+      // 31.12.2026 21:00 EST (= 2027-01-01T02:00:00Z)
+      caseOf(10, { title: 'NY', amount: 1000, createdAt: '2027-01-01T02:00:00Z' }),
+    ]);
+    const nyQ = (patch: Record<string, unknown> = {}) =>
+      workflowHomeQuerySchema.parse({ today: '2027-01-01', timeZone: 'America/New_York', ...patch });
+    expect(ids(buildWorkflowHomePage(nyData, nyQ({ filters: { created: 'month' } }), 7))).toEqual([]);
+    expect(ids(buildWorkflowHomePage(nyData, nyQ({ filters: { created: 'prev' } }), 7))).toEqual([10]);
+    const csv = buildWorkflowHomeCsv(nyData, nyQ(), ['cl', 'created'], 7);
+    expect(csv.csv).toContain(';10;31.12.2026');
+  });
+
+  it('отклоняет некорректный часовой пояс в схеме запроса', () => {
+    expect(() => workflowHomeQuerySchema.parse({ today: yakutskToday, timeZone: 'Invalid/Zone' })).toThrow();
+  });
+});

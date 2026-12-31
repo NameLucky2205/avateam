@@ -1,6 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
+import { setLocale } from '@/i18n';
 import { coerceFieldValue, numberBoundsError, numberInputAttrs, numberInputValue } from './record-detail';
 import type { FieldRow } from '../api';
+
+afterEach(async () => {
+  await setLocale('ru', { persistRemote: false });
+});
 
 /**
  * Жучок №205: отрицательная «Сумма сделки» молча не сохранялась — в поле
@@ -70,5 +75,24 @@ describe('ввод числа в форме', () => {
     expect(numberInputValue(1234.5)).toBe('1\u00a0234,5');
     expect(numberInputValue(null)).toBe('');
     expect(numberInputValue('abc')).toBe('abc');
+  });
+
+  it('в английской локали правка «1,234» → «5,234» даёт 5234 (не 5.234) и поддерживает «1,234,567.89» (#755)', async () => {
+    await setLocale('en', { persistRemote: false });
+    expect(numberInputAttrs(field({}))).toEqual({ placeholder: '1,234.50', inputmode: 'decimal' });
+    expect(numberInputValue(1234)).toBe('1,234');
+    expect(coerceFieldValue(field({}, 'number'), '5,234')).toBe(5234);
+    expect(numberBoundsError(field({}, 'number'), '5,234')).toBeNull();
+    expect(coerceFieldValue(field({}), '1,234,567.89')).toBe(1234567.89);
+    expect(numberBoundsError(field({}), '1,234,567.89')).toBeNull();
+    // Оборванная группировка в EN отклоняется, а не сохраняется как 5.25
+    expect(coerceFieldValue(field({}, 'number'), '5,25')).toBe('5,25');
+    expect(numberBoundsError(field({}, 'number'), '5,25')).not.toBeNull();
+  });
+
+  it('в русской локали «1 234,56» и «5,25» по-прежнему разбираются как 1234.56 и 5.25 (#755)', () => {
+    expect(coerceFieldValue(field({}), '1 234,56')).toBe(1234.56);
+    expect(coerceFieldValue(field({}), '5,25')).toBe(5.25);
+    expect(numberBoundsError(field({}), '5,25')).toBeNull();
   });
 });

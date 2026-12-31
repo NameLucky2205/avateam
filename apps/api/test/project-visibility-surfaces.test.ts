@@ -96,15 +96,34 @@ describe('private project information in secondary views', () => {
   });
 
   it('filters the other record of explicit and derived links, and both ends of Gantt links', async () => {
+    mocks.query.mockImplementation(async (sql: string) => {
+      if (sql.includes('u.permission_role_id')) return row([{ roleId: null, active: null, status: 'active' }]);
+      if (sql.startsWith('SELECT role,is_staff')) return row([{ role: 'admin', isStaff: true }]);
+      if (sql.trimStart().startsWith('SELECT project_acl.project_id FROM project_access')) return row([{ project_id: 999 }]);
+      if (sql.includes('denied_project_context') && sql.includes('unnest($1::bigint[])')) return row([{ id: 999 }, { id: 1001 }]);
+      return row([]);
+    });
     await listLinks(12, viewer);
     await ganttLinks('task', viewer);
     expect(mocks.query.mock.calls[0]![0]).toContain('WHERE (l.from_id=$1 OR l.to_id=$1)');
     expect(mocks.query.mock.calls[0]![0]).toContain('project_acl.owner_id IS DISTINCT FROM $2');
     expect(mocks.query.mock.calls[0]![1]).toEqual([12, 81]);
     expect(mocks.query.mock.calls[1]![1]).toEqual([12, 50, 81]);
-    const sql = mocks.query.mock.calls[2]![0] as string;
-    expect(sql).toContain('(rf.id) NOT IN');
-    expect(sql).toContain('(rt.id) NOT IN');
+    const aclCall = mocks.query.mock.calls.find(
+      ([q]) => typeof q === 'string' && q.trimStart().startsWith('SELECT project_acl.project_id FROM project_access'),
+    );
+    expect(aclCall).toBeDefined();
+    expect(aclCall![1]).toEqual([81]);
+    const ganttCall = mocks.query.mock.calls.find(
+      ([q]) => typeof q === 'string' && q.includes('FROM record_links l') && q.includes('JOIN records rf'),
+    );
+    expect(ganttCall).toBeDefined();
+    const sql = ganttCall![0] as string;
+    const params = ganttCall![1] as unknown[];
+    expect(sql).toContain('WHERE r.id = rf.id');
+    expect(sql).toContain('WHERE r.id = rt.id');
+    expect(sql).toContain('NOT (r.id = ANY(');
+    expect(params).toContainEqual([999, 1001]);
   });
 
   it('filters activity events before totals and pagination using the reader, not the target user', async () => {

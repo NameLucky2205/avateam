@@ -22,13 +22,33 @@ const lg = log('git');
 
 const FINAL = new Set(['success', 'failed', 'canceled']);
 
+const PROD_TIERS = ['production'] as const;
+const PROD_ENVS = ['production', 'prod'] as const;
+const TEST_TIERS = ['staging', 'testing'] as const;
+const TEST_ENVS = ['test', 'testing', 'staging', 'stage'] as const;
+
 /** Окружение → короткая стадия для бейджа: prod, test или само имя. */
 export function stageOf(environment: string, tier: string): string {
   const t = tier.toLowerCase();
   const e = environment.toLowerCase();
-  if (t === 'production' || e === 'production' || e === 'prod') return 'prod';
-  if (['staging', 'testing'].includes(t) || ['test', 'testing', 'staging', 'stage'].includes(e)) return 'test';
+  if ((PROD_TIERS as readonly string[]).includes(t) || (PROD_ENVS as readonly string[]).includes(e)) return 'prod';
+  if ((TEST_TIERS as readonly string[]).includes(t) || (TEST_ENVS as readonly string[]).includes(e)) return 'test';
   return environment.slice(0, 40);
+}
+
+/**
+ * SQL-условие, равносильное `stageOf(environment, tier) === 'test'` (#529).
+ * Держим рядом с `stageOf`, чтобы фильтрация тестовых выкладок в SQL и JS не расходилась.
+ */
+export function isTestDeploySql(alias: 'd' | 'git_deployments' = 'd'): string {
+  if (alias !== 'd' && alias !== 'git_deployments') {
+    throw new Error(`Unsupported git_deployments SQL alias: ${String(alias)}`);
+  }
+  const tier = `lower(COALESCE(${alias}.tier, ''))`;
+  const env = `lower(COALESCE(${alias}.environment, ''))`;
+  const list = (items: readonly string[]) => items.map((s) => `'${s}'`).join(', ');
+  return `(NOT (${tier} IN (${list(PROD_TIERS)}) OR ${env} IN (${list(PROD_ENVS)}))`
+    + ` AND (${tier} IN (${list(TEST_TIERS)}) OR ${env} IN (${list(TEST_ENVS)})))`;
 }
 
 export interface DeploymentAttrs {

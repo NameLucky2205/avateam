@@ -55,6 +55,7 @@ const autoArchiveDays = ref<number>(DEFAULT_ARCHIVE_DAYS);
 const autoCancelEnabled = ref(false);
 const autoCancelDays = ref<number>(DEFAULT_CANCEL_DAYS);
 const loadingRules = ref(false);
+const staleRulesLoaded = ref(false);
 const rulesError = ref('');
 const saving = ref(false);
 const reconciling = ref(false);
@@ -70,6 +71,7 @@ function validDays(n: number): boolean {
 async function loadStaleRules(boardId: number): Promise<void> {
   const seq = ++rulesLoadSeq;
   loadingRules.value = true;
+  staleRulesLoaded.value = false;
   rulesError.value = '';
   try {
     const rules = await taskSettingsRequest<BoardStaleRules | undefined>(`boards/${boardId}/stale-automation`);
@@ -78,8 +80,10 @@ async function loadStaleRules(boardId: number): Promise<void> {
     autoArchiveDays.value = rules.autoArchiveDays ?? DEFAULT_ARCHIVE_DAYS;
     autoCancelEnabled.value = rules.autoCancelDays != null;
     autoCancelDays.value = rules.autoCancelDays ?? DEFAULT_CANCEL_DAYS;
+    staleRulesLoaded.value = true;
   } catch (e) {
     if (seq !== rulesLoadSeq) return;
+    staleRulesLoaded.value = false;
     rulesError.value = e instanceof Error ? e.message : t('Не удалось загрузить правила архива и отмены');
   } finally {
     if (seq === rulesLoadSeq) loadingRules.value = false;
@@ -90,6 +94,7 @@ function reset(): void {
   showProject.value = false;
   if (!props.open || !props.board) return;
   moveOnStatus.value = props.board.moveOnStatus === true;
+  staleRulesLoaded.value = false;
   autoArchiveEnabled.value = false;
   autoArchiveDays.value = DEFAULT_ARCHIVE_DAYS;
   autoCancelEnabled.value = false;
@@ -100,6 +105,7 @@ function reset(): void {
 watch([() => props.open, () => props.board?.id], reset, { immediate: true });
 
 function toggleAutoArchive(): void {
+  if (loadingRules.value || !staleRulesLoaded.value) return;
   autoArchiveEnabled.value = !autoArchiveEnabled.value;
   if (autoArchiveEnabled.value && !validDays(autoArchiveDays.value)) {
     autoArchiveDays.value = DEFAULT_ARCHIVE_DAYS;
@@ -107,6 +113,7 @@ function toggleAutoArchive(): void {
 }
 
 function toggleAutoCancel(): void {
+  if (loadingRules.value || !staleRulesLoaded.value) return;
   autoCancelEnabled.value = !autoCancelEnabled.value;
   if (autoCancelEnabled.value && !validDays(autoCancelDays.value)) {
     autoCancelDays.value = DEFAULT_CANCEL_DAYS;
@@ -115,25 +122,30 @@ function toggleAutoCancel(): void {
 
 async function save(): Promise<void> {
   if (!props.board) return;
+  const saveStale = staleRulesLoaded.value;
   const archiveDays = autoArchiveEnabled.value ? Number(autoArchiveDays.value) : null;
   const cancelDays = autoCancelEnabled.value ? Number(autoCancelDays.value) : null;
-  if (archiveDays != null && !validDays(archiveDays)) {
-    rulesError.value = t('Срок авто-архива должен быть от {v0} до {v1} дней', { v0: MIN_DAYS, v1: MAX_DAYS });
-    return;
-  }
-  if (cancelDays != null && !validDays(cancelDays)) {
-    rulesError.value = t('Срок авто-отмены должен быть от {v0} до {v1} дней', { v0: MIN_DAYS, v1: MAX_DAYS });
-    return;
+  if (saveStale) {
+    if (archiveDays != null && !validDays(archiveDays)) {
+      rulesError.value = t('Срок авто-архива должен быть от {v0} до {v1} дней', { v0: MIN_DAYS, v1: MAX_DAYS });
+      return;
+    }
+    if (cancelDays != null && !validDays(cancelDays)) {
+      rulesError.value = t('Срок авто-отмены должен быть от {v0} до {v1} дней', { v0: MIN_DAYS, v1: MAX_DAYS });
+      return;
+    }
   }
   saving.value = true;
-  rulesError.value = '';
+  if (saveStale) rulesError.value = '';
   try {
     const [updated] = await Promise.all([
       api.boards.update(props.board.id, { moveOnStatus: moveOnStatus.value }),
-      taskSettingsRequest<BoardStaleRules>(`boards/${props.board.id}/stale-automation`, 'PUT', {
-        autoArchiveDays: archiveDays,
-        autoCancelDays: cancelDays,
-      }),
+      ...(saveStale
+        ? [taskSettingsRequest<BoardStaleRules>(`boards/${props.board.id}/stale-automation`, 'PUT', {
+            autoArchiveDays: archiveDays,
+            autoCancelDays: cancelDays,
+          })]
+        : []),
     ]);
     toast.success(t('Настройки автоматизации сохранены'));
     emit('updated', updated);
@@ -224,7 +236,7 @@ async function rollback(): Promise<void> {
             size="default"
             role="switch"
             :aria-checked="autoArchiveEnabled"
-            :disabled="loadingRules"
+            :disabled="loadingRules || !staleRulesLoaded"
             class="flex h-auto w-full items-start justify-start gap-3 whitespace-normal border-0 p-0 text-left font-normal hover:bg-transparent active:bg-transparent motion-safe:active:translate-y-0"
             data-test="ba-auto-archive-toggle"
             @click="toggleAutoArchive"
@@ -268,7 +280,7 @@ async function rollback(): Promise<void> {
             size="default"
             role="switch"
             :aria-checked="autoCancelEnabled"
-            :disabled="loadingRules"
+            :disabled="loadingRules || !staleRulesLoaded"
             class="flex h-auto w-full items-start justify-start gap-3 whitespace-normal border-0 p-0 text-left font-normal hover:bg-transparent active:bg-transparent motion-safe:active:translate-y-0"
             data-test="ba-auto-cancel-toggle"
             @click="toggleAutoCancel"
@@ -303,9 +315,18 @@ async function rollback(): Promise<void> {
           </div>
         </div>
 
-        <p v-if="rulesError" role="alert" class="text-xs text-destructive" data-test="ba-rules-error">
-          {{ rulesError }}
-        </p>
+        <div v-if="rulesError" role="alert" class="flex flex-wrap items-center gap-2 text-xs text-destructive" data-test="ba-rules-error">
+          <span class="min-w-0 flex-1">{{ rulesError }}</span>
+          <Button
+            v-if="!staleRulesLoaded && board"
+            type="button"
+            size="xs"
+            variant="outline"
+            :disabled="loadingRules"
+            data-test="ba-rules-retry"
+            @click="loadStaleRules(board.id)"
+          >{{ t('Повторить') }}</Button>
+        </div>
 
         <div class="space-y-2 rounded-md border p-3">
           <h3 class="text-sm font-medium">{{ t('Разово привести колонки к статусам') }}</h3>

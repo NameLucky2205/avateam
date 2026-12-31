@@ -1,8 +1,8 @@
 import { pool, bypassQuery, runWithAccount } from '../db.js';
-import { accountId } from '../metamodel.js';
+import { accountId, accountTimezone } from '../metamodel.js';
 import { createRecord } from '../records.js';
 import { finishRecordCreation, type CreationRecord } from '../records/creation-hook.js';
-import { shiftDate, type RecordCreate } from '@avateam/shared';
+import { advanceSchedule, localDayOfMonth, shiftDate, t, type RecordCreate } from '@avateam/shared';
 import { log } from '../logger.js';
 
 /** Дочерний логгер модуля планировщиков. */
@@ -11,8 +11,9 @@ const lg = log('planners');
 // «Планировщики» (Planners): сохранённые правила автосоздания записей по расписанию.
 // Всё скоупится текущим аккаунтом (accountId()). Свип исполняет worker (tickPlanners).
 //
-// Идея сдвига даты по freq/interval переиспользована из records.ts (spawnRecurringCopy):
-// daily=+N дн, weekly=+7N дн, monthly=+N мес — через UTC-арифметику Date.
+// Сдвиг расписания идёт в часовом поясе аккаунта (accountTimezone()) с сохранением
+// исходного числа месяца (monthDay) для monthly и догоняющим шагом past-now при
+// простое воркера или снятии с паузы (GitLab #654, #653, #505).
 
 // ─────────────────────────────────────────────────────────────────────────
 // Типы
@@ -24,6 +25,8 @@ export type PlannerFreq = 'daily' | 'weekly' | 'monthly';
 export interface PlannerSchedule {
   freq: PlannerFreq;
   interval: number;
+  /** Исходное число месяца (1–31) для monthly: февраль не сбивает серию на 28-е. */
+  monthDay?: number;
 }
 
 /** Шаблон будущей записи. objectTypeKey не хранится здесь — берётся из object_type_id. */
@@ -103,7 +106,31 @@ function normalizeSchedule(raw: unknown): PlannerSchedule {
   if (!Number.isFinite(interval) || interval < 1) {
     bad('Интервал должен быть целым числом не меньше 1');
   }
-  return { freq: freq as PlannerFreq, interval };
+  const schedule: PlannerSchedule = { freq: freq as PlannerFreq, interval };
+  if (freq === 'monthly' && r.monthDay != null) {
+    const day = typeof r.monthDay === 'number' ? Math.trunc(r.monthDay) : NaN;
+    if (!Number.isInteger(day) || day < 1 || day > 31) {
+      bad(t('День месяца должен быть целым числом от 1 до 31'));
+    }
+    schedule.monthDay = day;
+  }
+  return schedule;
+}
+
+/**
+ * Зафиксировать исходное число месяца для monthly, если оно ещё не задано.
+ * Для daily/weekly поле monthDay не добавляем — расписание остаётся чистым.
+ */
+export function withPlannerMonthlyAnchor(
+  schedule: PlannerSchedule,
+  reference: Date,
+  timeZone: string,
+): PlannerSchedule {
+  if (schedule.freq !== 'monthly') {
+    return { freq: schedule.freq, interval: schedule.interval };
+  }
+  const monthDay = schedule.monthDay ?? localDayOfMonth(reference, timeZone);
+  return { freq: 'monthly', interval: schedule.interval, monthDay };
 }
 
 /** Валидирует и нормализует шаблон будущей записи (без objectTypeKey). */
@@ -215,10 +242,13 @@ export async function createPlanner(input: PlannerCreate): Promise<Planner> {
   if (!name) bad('Нужно название планировщика');
 
   const objectTypeId = await objectTypeIdByKey(acc, input.objectTypeKey);
-  const schedule = normalizeSchedule(input.schedule);
+  const tz = await accountTimezone();
+  const nextRunDate = input.nextRunAt ? new Date(input.nextRunAt) : new Date();
+  if (!Number.isFinite(nextRunDate.getTime())) bad(t('Некорректная дата следующего запуска'));
+  const schedule = withPlannerMonthlyAnchor(normalizeSchedule(input.schedule), nextRunDate, tz);
   const template = normalizeTemplate(input.template);
   await validateTemplateRefs(acc, template);
-  const nextRunAt = input.nextRunAt ?? new Date().toISOString();
+  const nextRunAt = nextRunDate.toISOString();
 
   const row = (await pool.query(
     `INSERT INTO planners
@@ -259,12 +289,74 @@ export async function updatePlanner(id: number, patch: PlannerPatch): Promise<Pl
     vals.push(JSON.stringify(tpl));
     sets.push(`template=$${vals.length}`);
   }
+
+  const needsTimezone = patch.schedule !== undefined
+    || patch.nextRunAt !== undefined
+    || (patch.isActive === true && !current.isActive);
+  const tz = needsTimezone ? await accountTimezone() : 'UTC';
+  const now = new Date();
+
+  let effectiveNextRun = new Date(current.nextRunAt);
+  let nextRunChanged = false;
+  if (patch.nextRunAt !== undefined) {
+    const parsed = new Date(patch.nextRunAt);
+    if (!Number.isFinite(parsed.getTime())) bad(t('Некорректная дата следующего запуска'));
+    effectiveNextRun = parsed;
+    nextRunChanged = true;
+  }
+
+  let effectiveSchedule = current.schedule;
+  let scheduleChanged = false;
   if (patch.schedule !== undefined) {
-    vals.push(JSON.stringify(normalizeSchedule(patch.schedule)));
+    const normalized = normalizeSchedule(patch.schedule);
+    // При смене интервала ежемесячного расписания без новой даты сохраняем исходный
+    // anchor-день, даже если nextRunAt временно зажат на 28/29 февраля.
+    const keepAnchor = normalized.freq === 'monthly'
+      && normalized.monthDay == null
+      && !nextRunChanged
+      && current.schedule.freq === 'monthly'
+      && current.schedule.monthDay != null;
+    effectiveSchedule = withPlannerMonthlyAnchor(
+      keepAnchor ? { ...normalized, monthDay: current.schedule.monthDay } : normalized,
+      effectiveNextRun,
+      tz,
+    );
+    scheduleChanged = true;
+  } else if (nextRunChanged && current.schedule.freq === 'monthly') {
+    effectiveSchedule = {
+      freq: 'monthly',
+      interval: current.schedule.interval,
+      monthDay: localDayOfMonth(effectiveNextRun, tz),
+    };
+    scheduleChanged = true;
+  }
+
+  // При повторном включении приостановленного планировщика без явной новой даты
+  // переносим устаревший next_run_at в ближайший будущий слот, чтобы воркер не
+  // создавал лавину дублирующихся записей за пропущенные периоды (GitLab #505).
+  if (patch.isActive === true && !current.isActive && !nextRunChanged) {
+    const anchored = withPlannerMonthlyAnchor(effectiveSchedule, effectiveNextRun, tz);
+    if (effectiveNextRun.getTime() <= now.getTime()) {
+      effectiveNextRun = advanceSchedule(effectiveNextRun, anchored.freq, anchored.interval, {
+        now,
+        timeZone: tz,
+        anchorDay: anchored.monthDay,
+        minSteps: 0,
+      });
+      nextRunChanged = true;
+    }
+    if (anchored.freq === 'monthly' && anchored.monthDay !== effectiveSchedule.monthDay) {
+      effectiveSchedule = anchored;
+      scheduleChanged = true;
+    }
+  }
+
+  if (scheduleChanged) {
+    vals.push(JSON.stringify(effectiveSchedule));
     sets.push(`schedule=$${vals.length}`);
   }
-  if (patch.nextRunAt !== undefined) {
-    vals.push(patch.nextRunAt);
+  if (nextRunChanged) {
+    vals.push(effectiveNextRun.toISOString());
     sets.push(`next_run_at=$${vals.length}`);
   }
   if (patch.isActive !== undefined) {
@@ -298,13 +390,34 @@ export async function deletePlanner(id: number): Promise<void> {
 // Создание записи из шаблона + сдвиг расписания
 // ─────────────────────────────────────────────────────────────────────────
 
-/** Сдвинуть дату по расписанию. Тонкая обёртка над общим shiftDate (@avateam/shared). */
-function shiftBySchedule(base: Date, s: PlannerSchedule): Date {
-  return shiftDate(base, s.freq, s.interval);
+/**
+ * Вычислить следующий будущий запуск планировщика и обновлённое расписание с
+ * сохранённым anchor-днём в часовом поясе аккаунта. Всегда шагает строго за `now`,
+ * чтобы простой воркера создал не более одной записи (GitLab #505, #653, #654).
+ */
+export function computeNextPlannerRun(
+  currentNextRunAt: Date,
+  schedule: PlannerSchedule,
+  timeZone: string,
+  now: Date = new Date(),
+): { nextRunAt: Date; schedule: PlannerSchedule } {
+  const anchored = withPlannerMonthlyAnchor(schedule, currentNextRunAt, timeZone);
+  const nextRunAt = advanceSchedule(currentNextRunAt, anchored.freq, anchored.interval, {
+    now,
+    timeZone,
+    anchorDay: anchored.monthDay,
+    minSteps: 1,
+  });
+  return { nextRunAt, schedule: anchored };
 }
 
 /** Построить RecordCreate из шаблона планировщика (dueAt = now + dueOffsetDays). */
-function buildRecordCreate(objectTypeKey: string, template: PlannerTemplate): RecordCreate {
+function buildRecordCreate(
+  objectTypeKey: string,
+  template: PlannerTemplate,
+  timeZone: string,
+  now: Date = new Date(),
+): RecordCreate {
   const input: RecordCreate = {
     objectTypeKey,
     title: template.title ?? '',
@@ -313,8 +426,9 @@ function buildRecordCreate(objectTypeKey: string, template: PlannerTemplate): Re
   };
   if (template.teamId !== undefined) input.teamId = template.teamId;
   if (template.dueOffsetDays != null) {
-    const due = new Date();
-    due.setUTCDate(due.getUTCDate() + template.dueOffsetDays);
+    const due = template.dueOffsetDays === 0
+      ? new Date(now.getTime())
+      : shiftDate(now, 'daily', template.dueOffsetDays, { timeZone });
     input.dueAt = due.toISOString();
   }
   return input;
@@ -329,7 +443,8 @@ export async function runPlannerNow(id: number): Promise<{ recordId: number }> {
   const planner = await getPlanner(acc, id);
   if (!planner) throw Object.assign(new Error('Планировщик не найден'), { status: 404 });
 
-  const input = buildRecordCreate(planner.objectTypeKey, planner.template);
+  const tz = await accountTimezone();
+  const input = buildRecordCreate(planner.objectTypeKey, planner.template, tz);
   const record = await createRecord(input, planner.createdBy ?? null);
   return { recordId: record.id as number };
 }
@@ -362,14 +477,21 @@ export async function runDuePlanner(row: PlannerDueRow): Promise<boolean> {
   const version = [row.id, row.account_id, row.expected_at, row.revision];
   const stale = new Error('Планировщик изменён или срок уже обработан');
   try {
-    const next = shiftBySchedule(new Date(row.next_run_at), row.schedule);
-    const input: CreationRecord = buildRecordCreate(row.object_type_key, row.template ?? {});
+    const tz = await accountTimezone();
+    const now = new Date();
+    const { nextRunAt: next, schedule: nextSchedule } = computeNextPlannerRun(
+      new Date(row.next_run_at),
+      row.schedule,
+      tz,
+      now,
+    );
+    const input: CreationRecord = buildRecordCreate(row.object_type_key, row.template ?? {}, tz, now);
     input[finishRecordCreation] = async (client) => {
       // Тот же COMMIT, что у записи и события. При проигрыше гонки откатятся все три изменения.
       const result = await client.query(
-        `UPDATE planners SET next_run_at=$5, last_run_at=now(), updated_at=now(),
+        `UPDATE planners SET next_run_at=$5, schedule=$6, last_run_at=now(), updated_at=now(),
                 retry_at=NULL, last_failed_at=NULL, failed_attempts=0
-          WHERE ${dueVersion}`, [...version, next.toISOString()],
+          WHERE ${dueVersion}`, [...version, next.toISOString(), JSON.stringify(nextSchedule)],
       );
       if (!result.rowCount) throw stale;
     };

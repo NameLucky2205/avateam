@@ -122,7 +122,7 @@ async function loadRepositories(event: Event): Promise<void> {
   }
 }
 
-const sideTitle = 'text-[11px] font-semibold uppercase tracking-wide text-muted-foreground';
+const sideTitle = 'text-xs font-semibold uppercase tracking-wide text-muted-foreground';
 </script>
 
 <template>
@@ -201,7 +201,7 @@ const sideTitle = 'text-[11px] font-semibold uppercase tracking-wide text-muted-
                   type="button"
                   variant="link"
                   size="xs"
-                  class="h-auto rounded p-0 text-[11px] font-medium"
+                  class="h-auto rounded p-0 text-xs font-medium"
                   @click="emit('open-settings', 'deploy')"
                 >{{ path.schemeProduct ? tr('Настройки') : tr('Изменить') }}</Button>
               </div>

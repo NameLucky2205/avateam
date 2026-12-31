@@ -44,9 +44,13 @@ describe('validateFieldData', () => {
     expect(() => validateFieldData(deal, { amount: 0, probability: 100 })).not.toThrow();
   });
 
-  test('текст в поле даты отклоняется', () => {
+  test('текст и несуществующие календарные даты в поле даты отклоняются (#544)', () => {
     expect(() => validateFieldData([f('d', 'date')], { d: 'вчера вечером' })).toThrow(/датой/);
     expect(() => validateFieldData([f('dt', 'datetime')], { dt: 'not a date' })).toThrow(/датой/);
+    expect(() => validateFieldData([f('d', 'date')], { d: '2026-02-31' })).toThrow(/датой/);
+    expect(() => validateFieldData([f('d', 'date')], { d: '2026-02-29' })).toThrow(/датой/);
+    expect(() => validateFieldData([f('dt', 'datetime')], { dt: '2026-02-31T10:00:00Z' })).toThrow(/датой/);
+    expect(() => validateFieldData([f('d', 'date')], { d: '2024-02-29' })).not.toThrow();
   });
 
   test('текст в числовом поле отклоняется, числовая строка — допустима', () => {
@@ -94,8 +98,42 @@ describe('validateFieldData', () => {
     const ml = f('ml', 'multilist', { values: ['x'] });
     expect(() => validateFieldData([ml], { ml: ['x', 'zzz'] })).toThrow(/Недопустимое/);
     expect(() => validateFieldData([ml], { ml: 'x' })).toThrow(/набором/);
-    // Без заданных values членство не проверяем, но тип — да.
+    // Без заданных values и без привязки к справочнику — свободный список.
     expect(() => validateFieldData([f('l', 'list')], { l: 'что угодно' })).not.toThrow();
+    expect(() => validateFieldData([f('l', 'list', { values: [] })], { l: 'что угодно' })).not.toThrow();
+  });
+
+  test('#610: list/multilist, привязанный к пустому справочнику, отклоняет произвольные строки и допускает очистку', () => {
+    const emptyDirList = f('kind', 'list', { directoryId: 10, values: [], directoryValues: [] });
+    const emptyDirMulti = f('tags', 'multilist', { directoryId: 10, values: [], directoryValues: [] });
+    const unresolvedDirList = f('raw_dir', 'list', { directoryId: '10' });
+
+    for (const [field, payload] of [
+      [emptyDirList, { kind: 'произвольная строка' }],
+      [emptyDirList, { kind: '   ' }],
+      [emptyDirMulti, { tags: ['произвольная строка'] }],
+      [unresolvedDirList, { raw_dir: 'что угодно' }],
+    ] as const) {
+      let caught: unknown;
+      try {
+        validateFieldData([field], payload);
+      } catch (e) {
+        caught = e;
+      }
+      expect(caught).toBeInstanceOf(Error);
+      expect((caught as { status?: number }).status).toBe(400);
+      expect((caught as Error).message).toMatch(/Недопустимое.*справочнике нет значений/);
+    }
+
+    // Очистка и частичный патч без затрагивания поля остаются допустимыми.
+    expect(() => validateFieldData([emptyDirList, emptyDirMulti], { kind: null, tags: [] })).not.toThrow();
+    expect(() => validateFieldData([emptyDirList, emptyDirMulti], { kind: '', tags: null })).not.toThrow();
+    expect(() => validateFieldData([emptyDirList, f('note', 'string')], { note: 'обновляем другое поле' })).not.toThrow();
+
+    // Непустой справочник по-прежнему принимает только свои значения.
+    const filledDirList = f('kind', 'list', { directoryId: 10, values: ['Опция 1'] });
+    expect(() => validateFieldData([filledDirList], { kind: 'Опция 1' })).not.toThrow();
+    expect(() => validateFieldData([filledDirList], { kind: 'Левая' })).toThrow(/Недопустимое/);
   });
 
   test('ссылочные типы принимают только положительный целый id', () => {
@@ -115,6 +153,23 @@ describe('validateFieldData', () => {
   test('телефон «abc» отклоняется, номер с добавочным — нет (жучок №118)', () => {
     expect(() => validateFieldData([f('ph', 'phone')], { ph: 'abc' })).toThrow(/только цифры/);
     expect(() => validateFieldData([f('ph', 'phone')], { ph: '8 (4112) 42-11-11 доб. 5' })).not.toThrow();
+  });
+
+  test('телефон длиннее 500 символов отклоняется до разбора (#731)', () => {
+    const over = `${'#'.repeat(501)}`;
+    let caught: unknown;
+    try {
+      validateFieldData([f('ph', 'phone')], { ph: over });
+    } catch (e) {
+      caught = e;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as { status?: number }).status).toBe(400);
+    expect((caught as Error).message).toMatch(/500/);
+
+    const atLimit = `+7 900 000-00-00${' '.repeat(500 - 16)}`;
+    expect(atLimit.length).toBe(500);
+    expect(() => validateFieldData([f('ph', 'phone')], { ph: atLimit })).not.toThrow();
   });
 
   test('строковые типы отклоняют не-строки', () => {
@@ -163,9 +218,11 @@ describe('validateRequiredFields', () => {
     expect(status(() => validateRequiredFields(fields, { inn: '7701234567' }, 'create'))).toBeUndefined();
   });
 
-  test('пустая строка и пустой список считаются незаполненными', () => {
+  test('пустая строка, пустой список и пустой объект считаются незаполненными', () => {
     expect(status(() => validateRequiredFields(fields, { inn: '   ' }, 'create'))).toBe(400);
     expect(status(() => validateRequiredFields(fields, { inn: [] }, 'create'))).toBe(400);
+    expect(status(() => validateRequiredFields(fields, { inn: {} }, 'create'))).toBe(400);
+    expect(status(() => validateRequiredFields(fields, { inn: { city: '   ' } }, 'create'))).toBe(400);
   });
 
   test('правка чужого поля у старой неполной записи проходит', () => {

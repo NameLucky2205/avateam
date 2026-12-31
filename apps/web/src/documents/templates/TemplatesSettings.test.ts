@@ -1,13 +1,17 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, type App } from 'vue';
-const { create, list, defaults, saveDefaults } = vi.hoisted(() => ({
-  create: vi.fn(), list: vi.fn(), defaults: vi.fn(), saveDefaults: vi.fn(),
+const { create, list, fields, defaults, saveDefaults } = vi.hoisted(() => ({
+  create: vi.fn(), list: vi.fn(), fields: vi.fn(), defaults: vi.fn(), saveDefaults: vi.fn(),
 }));
 vi.mock('./templates-api', () => ({ TEMPLATE_MAX_BYTES: 10 * 1024 * 1024, templatesApi: {
-  create, list, defaults, saveDefaults, fields: async () => ({ groups: {}, fields: [] }),
+  create, list, defaults, saveDefaults, fields,
 } }));
-vi.mock('./OwnPartyPicker.vue', () => ({ default: { render: () => null } }));
+vi.mock('./OwnPartyPicker.vue', async () => {
+  const { h } = await import('vue');
+  return { default: { props: ['modelValue', 'disabled'], setup: (props: { modelValue: number | null; disabled?: boolean }) =>
+    () => h('input', { 'data-test': 'own-party', disabled: props.disabled, value: props.modelValue ?? '' }) } };
+});
 vi.mock('./TemplateSettingsForm.vue', () => ({ default: { render: () => null } }));
 vi.mock('../../auth', () => ({ authHeader: () => ({}) }));
 vi.mock('../../api', () => ({ api: { record: vi.fn() } }));
@@ -17,7 +21,10 @@ const flush = async () => { await Promise.resolve(); await Promise.resolve(); aw
 beforeEach(() => {
   create.mockReset().mockImplementation(async (_file, meta) => ({ id: 3, name: meta.name, isActive: meta.isActive,
     objectTypeKey: 'contract', contractKind: null, settings: { numberRule: '{seq:3}/{yy}', series: '' }, current: null }));
-  list.mockReset().mockResolvedValue([]); defaults.mockReset().mockResolvedValue({ ownPartyId: null, city: '' }); saveDefaults.mockReset();
+  list.mockReset().mockResolvedValue([]);
+  fields.mockReset().mockResolvedValue({ groups: {}, fields: [] });
+  defaults.mockReset().mockResolvedValue({ ownPartyId: null, city: '' });
+  saveDefaults.mockReset();
 });
 afterEach(() => { app?.unmount(); host?.remove(); });
 async function mount(canManage = true) {
@@ -68,4 +75,53 @@ describe('черновик Word в форме загрузки', () => {
     expect(host.querySelector('[data-test="zero-tags-warning"]')?.textContent).toContain('двойных фигурных скобках');
     expect(host.textContent).toContain('полей: 0');
   });
+});
+
+describe('#754 · блокировка формы «Наша сторона» при ошибке загрузки настроек (HTTP 500)', () => {
+  const findButton = (label: string) =>
+    [...host.querySelectorAll('button')].find((btn) => btn.textContent?.trim() === label);
+
+  it.each(['list', 'fields', 'defaults'] as const)(
+    'при 500 на GET %s форма «Наша сторона» и кнопка «Сохранить» заблокированы и не затирают настройки; после «Повторить» загружаются сохранённые значения',
+    async (failing) => {
+      const err = new Error('HTTP 500');
+      if (failing === 'list') list.mockRejectedValueOnce(err);
+      else if (failing === 'fields') fields.mockRejectedValueOnce(err);
+      else defaults.mockRejectedValueOnce(err);
+
+      await mount();
+      const saveBtn = findButton('Сохранить')!;
+      const retryBtn = findButton('Повторить')!;
+      const cityInput = [...host.querySelectorAll<HTMLInputElement>('input')].find((el) => el.closest('label')?.textContent?.includes('Город заключения'))!;
+      const ownPartyInput = host.querySelector<HTMLInputElement>('[data-test="own-party"]')!;
+      const vatTrigger = host.querySelector<HTMLButtonElement>('[aria-label="НДС"]')!;
+
+      expect(saveBtn.disabled).toBe(true);
+      expect(cityInput.disabled).toBe(true);
+      expect(ownPartyInput.disabled).toBe(true);
+      expect(vatTrigger.disabled).toBe(true);
+      expect(host.querySelector('[role="alert"]')?.textContent).toContain('HTTP 500');
+
+      saveBtn.click();
+      await flush();
+      expect(saveDefaults).not.toHaveBeenCalled();
+
+      // Сбой устранён: нажимаем «Повторить» — загружаются реальные сохранённые настройки и форма разблокируется.
+      const saved = { ownPartyId: 42, vatRate: 20, city: 'Якутск' };
+      defaults.mockResolvedValueOnce(saved);
+      saveDefaults.mockResolvedValueOnce(saved);
+      retryBtn.click();
+      await flush();
+
+      expect(saveBtn.disabled).toBe(false);
+      expect(cityInput.disabled).toBe(false);
+      expect(ownPartyInput.disabled).toBe(false);
+      expect(cityInput.value).toBe('Якутск');
+      expect(ownPartyInput.value).toBe('42');
+
+      saveBtn.click();
+      await flush();
+      expect(saveDefaults).toHaveBeenCalledWith(saved);
+    },
+  );
 });

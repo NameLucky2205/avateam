@@ -27,6 +27,7 @@ type PlannerFreq = 'daily' | 'weekly' | 'monthly';
 interface PlannerSchedule {
   freq: PlannerFreq;
   interval: number;
+  monthDay?: number;
 }
 interface PlannerTemplate {
   title?: string;
@@ -53,6 +54,7 @@ const planners = ref<Planner[]>([]);
 const objectTypes = ref<ObjectTypeLite[]>([]);
 const loading = ref(false);
 const error = ref('');
+const busyId = ref<number | null>(null);
 
 function message(e: unknown): string {
   return e instanceof Error ? e.message : t('Непредвиденная ошибка');
@@ -159,15 +161,24 @@ async function submitCreate(): Promise<void> {
 
 // --- действия над строкой ---
 async function toggleActive(p: Planner): Promise<void> {
+  if (busyId.value === p.id) return;
+  const wasActive = p.isActive;
+  const previousNextRunAt = p.nextRunAt;
+  busyId.value = p.id;
   try {
     const updated = await req<Planner>(`/api/planners/${p.id}`, {
       method: 'PATCH',
-      body: JSON.stringify({ isActive: !p.isActive }),
+      body: JSON.stringify({ isActive: !wasActive }),
     });
     replacePlanner(updated);
+    if (!wasActive && updated.isActive && updated.nextRunAt !== previousNextRunAt) {
+      toast.success(t('Планировщик включён. Следующий запуск: {v0}', { v0: fmtDate(updated.nextRunAt) }));
+    }
   } catch (e) {
     toast.error(message(e));
     await load();
+  } finally {
+    busyId.value = null;
   }
 }
 
@@ -237,6 +248,7 @@ watch(objectTypes, (types) => {
               variant="ghost"
               size="xs"
               class="-ml-2 h-7 gap-1.5 px-2 text-sm font-normal"
+              :disabled="busyId === p.id"
               @click="toggleActive(p)"
             >
               <span

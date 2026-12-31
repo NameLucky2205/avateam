@@ -12,7 +12,7 @@ import OnecContractsPanel from './OnecContractsPanel.vue';
 import { t } from '@/i18n';
 
 const props = defineProps<{ detail: WorkflowCaseDetail; today: string; timeZone: string }>();
-const emit = defineEmits<{ edit: []; changed: [message: string] }>();
+const emit = defineEmits<{ edit: []; changed: [message: string]; 'open-record': [id: number] }>();
 
 const lines = computed(() => invoiceLines(props.detail, props.today));
 const sum = computed(() => moneySummary(props.detail, lines.value));
@@ -113,7 +113,15 @@ const via = (line: InvoiceLine) => line.inv.caseId != null && line.inv.caseId !=
     <section v-if="client.length">
       <h4 class="cm-h">{{ t('Клиент должен по другим договорам ·') }} {{ clientTotal('debt') || t('сумма не указана') }}</h4>
       <div v-for="line in client.slice(0, 8)" :key="line.inv.id" class="cm-mini">
-        <span>{{ t('Счёт №') }} {{ line.inv.number || '—' }} <span class="muted">{{ t('от') }} {{ dm(line.inv.issuedAt) }}</span></span>
+        <Button
+          v-if="line.inv.caseId != null"
+          type="button"
+          variant="link"
+          size="xs"
+          class="h-auto min-h-6 justify-start p-0 text-left text-xs font-normal"
+          @click="emit('open-record', line.inv.caseId)"
+        >{{ t('Счёт №') }} {{ line.inv.number || '—' }} <span class="muted">{{ t('от') }} {{ dm(line.inv.issuedAt) }}</span></Button>
+        <span v-else>{{ t('Счёт №') }} {{ line.inv.number || '—' }} <span class="muted">{{ t('от') }} {{ dm(line.inv.issuedAt) }}</span></span>
         <b :class="{ bad: line.state === 'overdue' }">{{ moneyText(line.rest, line.inv.currency) }}</b>
       </div>
       <p v-if="client.length > 8" class="muted">{{ t('и ещё') }} {{ client.length - 8 }}</p>

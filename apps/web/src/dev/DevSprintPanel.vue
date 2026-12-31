@@ -118,7 +118,7 @@ const edges = computed(() => {
           class="text-primary"
         />
       </svg>
-      <div v-if="edges" class="flex justify-between text-[11px] text-muted-foreground">
+      <div v-if="edges" class="flex justify-between text-xs text-muted-foreground">
         <span>{{ edges.from }}</span>
         <span>{{ edges.to }}</span>
       </div>

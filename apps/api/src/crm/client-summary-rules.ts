@@ -10,6 +10,8 @@
  * фактов, без выводов.
  */
 
+import { DEFAULT_TIMEZONE, isValidTimezone, zonedParts } from '@avateam/shared';
+
 export type FactKind = 'mail' | 'message' | 'call' | 'comment' | 'ticket' | 'invoice' | 'record';
 
 export interface SummaryFact {
@@ -58,12 +60,48 @@ export interface FactSource {
 }
 
 /**
+ * Отдельная поддельная метка факта («Ф1», «Ф 12») на границах слова:
+ * не затрагивает обычные слова, оканчивающиеся на «Ф» («РФ 2026», «ТАРИФ 500»),
+ * и буквенно-цифровые коды («Ф12А», «Ф100мм») (#556).
+ */
+const FAKE_FACT_REF_RE = /(?<![\p{L}\p{N}_])Ф\s*\d+(?![\p{L}\p{N}_])/gu;
+const DATE_ONLY_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+
+function isRealCalendarDay(year: number, month: number, day: number): boolean {
+  const check = new Date(Date.UTC(year, month - 1, day));
+  return check.getUTCFullYear() === year && check.getUTCMonth() === month - 1 && check.getUTCDate() === day;
+}
+
+/**
+ * Форматировать дату факта или срока для модели (YYYY-MM-DD) в часовом поясе
+ * пользователя. Календарные даты (YYYY-MM-DD) сохраняются без сдвига пояса (#555).
+ */
+export function formatSummaryDate(value: string | Date | null | undefined, timeZone?: string): string | null {
+  if (value == null) return null;
+  if (typeof value === 'string') {
+    const trimmed = value.trim();
+    if (!trimmed) return null;
+    const dateOnly = DATE_ONLY_RE.exec(trimmed);
+    if (dateOnly) {
+      const [y, m, d] = [Number(dateOnly[1]), Number(dateOnly[2]), Number(dateOnly[3])];
+      return isRealCalendarDay(y, m, d) ? trimmed : null;
+    }
+  }
+  const parsed = value instanceof Date ? value : new Date(value);
+  if (Number.isNaN(parsed.getTime())) return null;
+  const rawTz = timeZone?.trim();
+  const tz = rawTz && isValidTimezone(rawTz) ? rawTz : DEFAULT_TIMEZONE;
+  const p = zonedParts(parsed, tz);
+  return `${String(p.year).padStart(4, '0')}-${String(p.month).padStart(2, '0')}-${String(p.day).padStart(2, '0')}`;
+}
+
+/**
  * Текст факта — чужой ввод (тема и тело письма клиента). В одну строку, без
  * поддельных меток «Ф12» и без угловых скобок: письмо не может дописать в запрос
  * свой «факт» или свою «инструкцию».
  */
 function clean(value: string | null | undefined, max: number): string {
-  return (value ?? '').replace(/Ф\s*\d+/g, '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
+  return (value ?? '').replace(FAKE_FACT_REF_RE, '').replace(/[<>]/g, '').replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
 /** Пронумеровать факты: новые первыми, не больше предела, текст очищен и обрезан. */
@@ -99,10 +137,9 @@ export const SUMMARY_SYSTEM = [
 
 const SPEAKER: Record<'in' | 'out', string> = { in: 'клиент', out: 'мы' };
 
-export function summaryPrompt(clientTitle: string, facts: readonly SummaryFact[]): string {
+export function summaryPrompt(clientTitle: string, facts: readonly SummaryFact[], timeZone?: string): string {
   const lines = facts.map((f) => {
-    const parsed = f.date ? new Date(f.date) : null;
-    const date = parsed && !Number.isNaN(parsed.getTime()) ? parsed.toISOString().slice(0, 10) : 'без даты';
+    const date = formatSummaryDate(f.date, timeZone) ?? 'без даты';
     const who = f.direction ? ` · говорит: ${SPEAKER[f.direction]}` : '';
     return `${f.ref} · ${KIND_LABEL[f.kind]}${who} · ${date} · ${f.title}${f.text ? ` — ${f.text}` : ''}`;
   });

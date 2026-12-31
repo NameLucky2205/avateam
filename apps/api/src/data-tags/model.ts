@@ -10,7 +10,11 @@
 import type pg from 'pg';
 import { pool, tx, type Db } from '../db.js';
 import { emit } from '../events.js';
+import { assertMayHandleTicket } from '../helpdesk/rights.js';
 import { accountId } from '../metamodel.js';
+import { isValidRecordDateString } from '../record-dates.js';
+import { isRecordAuditor } from '../records/assignees.js';
+import { assertMayChangeTask, viewerOfActor } from '../records/rights.js';
 import { t } from '@avateam/shared';
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -331,8 +335,9 @@ function validateValues(fields: DataTagField[], values: Record<string, unknown>)
     if (NUMERIC_TYPES.has(field.type)) {
       if (numericPart(value) === null) fail(`Поле «${field.label ?? field.key}» должно быть числом`);
     } else if (field.type === 'date' || field.type === 'datetime') {
-      const parsed = Date.parse(String(value));
-      if (Number.isNaN(parsed)) fail(`Поле «${field.label ?? field.key}» должно быть датой`);
+      if (typeof value !== 'string' || value.trim() === '' || !isValidRecordDateString(value)) {
+        fail(`Поле «${field.label ?? field.key}» должно быть датой`);
+      }
     } else if (field.type === 'list' || field.type === 'select') {
       const allowed = allowedValues(field);
       if (allowed && !allowed.includes(String(value))) {
@@ -433,10 +438,11 @@ export async function recomputeSummary(
  * (не id), чтобы это понадобилось calc-движку/фронту. Только текущий аккаунт.
  */
 export async function getSummariesForRecord(
-  recordId: number
+  recordId: number,
+  db: Db = pool,
 ): Promise<Record<string, Record<string, number>>> {
   const acc = await accountId();
-  const rows = (await pool.query(
+  const rows = (await db.query(
     `SELECT t.key AS tag_key, s.summary
        FROM data_tag_summaries s
        JOIN data_tags t ON t.id = s.data_tag_id
@@ -499,6 +505,25 @@ async function loadTagForWrite(
 }
 
 /**
+ * Проверка прав на изменение строк меток данных у записи (defense-in-depth в модели, #504).
+ * Системные вызовы (actorId === null) не ограничиваются; пользовательский актор
+ * обязан быть сотрудником, не наблюдателем и иметь право правки записи/задачи/обращения.
+ */
+async function assertCanEditRecordDataTags(recordId: number, actorId: number | null, acc: number): Promise<void> {
+  if (actorId == null) return;
+  const viewer = await viewerOfActor(actorId, acc);
+  if (!viewer) return;
+  if (viewer.isStaff === false) {
+    throw Object.assign(new Error(t('Доступно сотрудникам')), { status: 403 });
+  }
+  await assertMayChangeTask(recordId, viewer.userId, { requireExisting: true });
+  if (await isRecordAuditor(recordId, viewer.userId)) {
+    throw Object.assign(new Error(t('Роль «наблюдатель» на этой записи — доступно только чтение')), { status: 403 });
+  }
+  await assertMayHandleTicket(recordId, { userId: viewer.userId, role: viewer.role });
+}
+
+/**
  * Добавить строку данных метки к записи. В транзакции: валидация → действие ленты
  * (record_actions type='data_tag') → строка data_tag_entries → пересчёт сводки →
  * доменное событие data_tag.entry.created.
@@ -507,6 +532,7 @@ export async function addEntry(
   recordId: number, dataTagId: number, values: Record<string, unknown>, actorId: number | null
 ): Promise<DataTagEntry> {
   const acc = await accountId();
+  await assertCanEditRecordDataTags(recordId, actorId, acc);
   return tx(async (c) => {
     // запись должна существовать и принадлежать аккаунту
     const rec = (await c.query(
@@ -562,6 +588,7 @@ export async function updateEntry(
   recordId: number, entryId: number, values: Record<string, unknown>, actorId: number | null
 ): Promise<DataTagEntry> {
   const acc = await accountId();
+  await assertCanEditRecordDataTags(recordId, actorId, acc);
   return tx(async (c) => {
     const prev = await loadEntryForWrite(c, acc, entryId);
     // Строка метки должна принадлежать записи из URL (иначе — обращение к чужой записи).
@@ -592,6 +619,7 @@ export async function updateEntry(
  */
 export async function deleteEntry(recordId: number, entryId: number, actorId: number | null): Promise<void> {
   const acc = await accountId();
+  await assertCanEditRecordDataTags(recordId, actorId, acc);
   await tx(async (c) => {
     const prev = await loadEntryForWrite(c, acc, entryId);
     if (prev.recordId !== recordId) throw Object.assign(new Error('Запись метки не найдена'), { status: 404 });

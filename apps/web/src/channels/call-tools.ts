@@ -1,12 +1,13 @@
 import { t } from '@/i18n';
 // Запись разговора и звонок из карточки: подписи без сети (GitLab #289, #290).
-export type CallRecordingState = 'none' | 'pending' | 'stored' | 'failed';
+export type CallRecordingState = 'none' | 'pending' | 'stored' | 'failed' | 'expired';
 
-/** Три разных «нет записи» — человеку важно, ждать её или нет. */
+/** Четыре разных «нет записи» — человеку важно, ждать её, повторять или срок хранения истёк. */
 export function recordingLabel(state: CallRecordingState | null | undefined): string {
   if (state === 'stored') return t('Запись разговора');
   if (state === 'pending') return t('Запись ещё не получена из АТС');
   if (state === 'failed') return t('Запись не удалось получить из АТС');
+  if (state === 'expired') return t('Запись удалена по истечении срока хранения');
   return t('Запись не велась');
 }
 
@@ -60,7 +61,7 @@ export function callFactsOf(payload: unknown): CallFacts | null {
   const extension = asText(person.extension);
   const who = asText(starter.name) || asText(person.employeeName) || asText(person.displayName) || (extension ? t('доб. {v0}', { v0: extension }) : '');
   const stored = asObject(call.recording).status;
-  const recording: CallRecordingState = stored === 'stored' || stored === 'pending' || stored === 'failed' ? stored
+  const recording: CallRecordingState = stored === 'stored' || stored === 'pending' || stored === 'failed' || stored === 'expired' ? stored
     : call.recordingAvailable === true ? 'pending' : 'none';
   const duration = durationText(call.durationSeconds);
   const base = { duration, who, recording };

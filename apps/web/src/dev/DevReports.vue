@@ -24,6 +24,7 @@ import ReportTaskList from './ReportTaskList.vue';
 import { useReportLoad } from './report-load';
 import { deliveryBars, periodWord, spanText, type ReportPick } from './report-main-view';
 import { t as tr } from '@/i18n';
+import type { ProductScope } from './product-scope';
 
 const DevReportsBoard = defineAsyncComponent(() => import('./DevReportsBoard.vue'));
 const DevReportsMine = defineAsyncComponent(() => import('./DevReportsMine.vue'));
@@ -39,11 +40,18 @@ const props = defineProps<{
   results: BoardResult[];
   /** Отчёты одного проекта; null или нет — по всем. «На мне» и «Идёт сейчас» собраны по всем проектам и живут только там. */
   projectId?: number | null;
+  /** Проекты выбранного продукта; null или нет — все проекты. */
+  projectIds?: ReadonlySet<number> | null;
+  /** Активный отбор продукта из верхней полосы. */
+  productScope?: ProductScope;
+  /** Читаемое название выбранного продукта/отбора для подзаголовка. */
+  scopeLabel?: string | null;
   projectName?: string;
 }>();
 const emit = defineEmits<{ 'open-record': [id: number]; 'open-board': [boardId: number] }>();
 
-const TABS = [
+type ReportTab = 'main' | 'speed' | 'path' | 'quality' | 'deploys' | 'people' | 'agents';
+const TABS = computed<ReadonlyArray<{ key: ReportTab; label: string }>>(() => [
   { key: 'main', label: tr('Главное') },
   { key: 'speed', label: tr('Скорость') },
   { key: 'path', label: tr('Путь задачи') },
@@ -51,10 +59,15 @@ const TABS = [
   { key: 'deploys', label: tr('Выкладки') },
   { key: 'people', label: tr('По людям') },
   { key: 'agents', label: tr('Агенты') },
-] as const;
-type ReportTab = (typeof TABS)[number]['key'];
+]);
 const tab = ref<ReportTab>('main');
 const overall = computed(() => props.projectId == null);
+const hasProductScope = computed(() => overall.value && props.productScope != null && props.productScope !== 'all');
+const effectiveProjectId = computed<number | null>(() => {
+  if (props.projectId != null) return props.projectId;
+  if (hasProductScope.value && props.projectIds && props.projectIds.size === 1) return [...props.projectIds][0]!;
+  return null;
+});
 
 /** Срез по коду и направлению — один на все вкладки, чтобы числа на соседних сходились (GitLab #361). */
 const slice = ref<ReportSlice>('all');
@@ -64,16 +77,28 @@ const periods = ref(6);
 const releaseId = ref<number | null>(null);
 
 const { data: main, loading, error, load } = useReportLoad(() => api.devReports.main({
-  projectId: props.projectId ?? null, periods: periods.value, releaseId: releaseId.value, slice: slice.value, discipline: discipline.value || null,
+  projectId: effectiveProjectId.value, periods: periods.value, releaseId: releaseId.value, slice: slice.value, discipline: discipline.value || null,
 }));
 watch([slice, discipline, periods, releaseId], load);
+watch(effectiveProjectId, () => {
+  if (releaseId.value !== null) releaseId.value = null;
+  else void load();
+});
 onMounted(load);
 
-const mode = computed(() => main.value?.mode ?? (overall.value ? 'weeks' : 'sprints'));
+const mode = computed(() => main.value?.mode ?? (effectiveProjectId.value == null ? 'weeks' : 'sprints'));
+const scopeHeading = computed(() => {
+  if (!overall.value) return props.projectName;
+  if (!hasProductScope.value) return tr('Все проекты');
+  if (effectiveProjectId.value != null) return props.scopeLabel || tr('Выбранный продукт');
+  return props.scopeLabel
+    ? tr('Все проекты (доски, спринты и загрузка — «{v0}»)', { v0: props.scopeLabel })
+    : tr('Все проекты (доски, спринты и загрузка — по выбранному продукту)');
+});
 const subtitle = computed(() => [
-  overall.value ? tr('Все проекты') : props.projectName,
+  scopeHeading.value,
   main.value ? spanText(mode.value, main.value.periods.length) : '',
-  !overall.value && main.value?.mode === 'weeks' ? tr('спринтов в проекте нет, поэтому по неделям') : '',
+  effectiveProjectId.value != null && main.value?.mode === 'weeks' ? tr('спринтов в проекте нет, поэтому по неделям') : '',
   tr('считается от выкладок и статусов, руками не заполняют'),
 ].filter(Boolean).join(' · '));
 
@@ -150,32 +175,32 @@ const pill = 'h-7 rounded-full border border-border bg-muted/60 px-3 py-0 text-[
 
         <TabsContent value="quality" class="grid gap-4">
           <ReportReturnsBlock v-if="main && !error" :main="main" @pick="pick" />
-          <DevReleaseReport :slice="slice" :discipline="discipline || null" :project-id="projectId ?? null" @open-record="emit('open-record', $event)" />
+          <DevReleaseReport :slice="slice" :discipline="discipline || null" :project-id="effectiveProjectId" @open-record="emit('open-record', $event)" />
         </TabsContent>
 
         <TabsContent value="deploys" class="grid gap-4">
           <ReportBlock v-if="main && !error" :title="tr('Что доехало до прода')" :hint="mode === 'sprints' ? tr('задач за спринт') : tr('задач за неделю')" data-test="report-deploys">
             <ReportBars
-              :bars="deliveryBars(main)" what="выложено задач"
+              :bars="deliveryBars(main)" :what="tr('выложено задач')"
               :empty="main.deliveries.tracked ? tr('За {v0} на прод ничего не доехало.', { v0: spanText(main.mode, main.periods.length) }) : tr('Выкладок на прод ERP пока не видит. Они появятся, когда у проекта настроят схему выкладки.')"
               @pick="(b) => pick({ title: tr('{v0}: доехало до прода', { v0: b.title }), ids: b.ids })"
             />
             <p class="px-4 pb-4 pt-3 text-[13px] text-muted-foreground">{{ tr('Задача считается один раз — по последней выкладке её кода на прод.') }}</p>
           </ReportBlock>
-          <DevIncidentsSection v-if="main && !error && main.speed !== null" :project-id="projectId ?? null" @open-record="(id) => emit('open-record', id)" />
+          <DevIncidentsSection v-if="main && !error && main.speed !== null" :project-id="effectiveProjectId" @open-record="(id) => emit('open-record', id)" />
         </TabsContent>
 
         <TabsContent value="people" class="grid gap-4">
           <DevReportsMine v-if="overall" @open-record="(id) => emit('open-record', id)" />
           <DevWorkloadView
-            :boards="boards" :slice="slice" :discipline="discipline || null" :project-id="projectId ?? null"
+            :boards="boards" :slice="slice" :discipline="discipline || null" :project-id="effectiveProjectId" :project-ids="projectIds ?? null"
             @open-record="emit('open-record', $event)"
           />
         </TabsContent>
 
         <TabsContent value="agents" class="grid gap-4">
           <DevAgentAnalyticsPanel
-            :project-id="projectId ?? null"
+            :project-id="effectiveProjectId"
             :release-id="releaseId"
             @open-record="(id) => emit('open-record', id)"
           />

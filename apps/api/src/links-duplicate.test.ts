@@ -8,7 +8,10 @@ const mocks = vi.hoisted(() => {
   const tx = vi.fn(async <T>(fn: (c: { query: typeof clientQuery }) => Promise<T>) => fn({ query: clientQuery }));
   const recordVisibleTo = vi.fn(async () => true);
   const isRecordAuditor = vi.fn(async () => false);
-  return { clientQuery, poolQuery, tx, recordVisibleTo, isRecordAuditor };
+  const assertMayChangeTask = vi.fn(async () => undefined);
+  const can = vi.fn(async () => true);
+  const assertMayHandleTicket = vi.fn(async () => undefined);
+  return { clientQuery, poolQuery, tx, recordVisibleTo, isRecordAuditor, assertMayChangeTask, can, assertMayHandleTicket };
 });
 
 vi.mock('./db.js', () => ({
@@ -18,6 +21,14 @@ vi.mock('./db.js', () => ({
 vi.mock('./records.js', () => ({
   recordVisibleTo: mocks.recordVisibleTo,
   isRecordAuditor: mocks.isRecordAuditor,
+  assertMayChangeTask: mocks.assertMayChangeTask,
+}));
+vi.mock('./permissions.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./permissions.js')>();
+  return { ...actual, can: mocks.can };
+});
+vi.mock('./helpdesk/rights.js', () => ({
+  assertMayHandleTicket: mocks.assertMayHandleTicket,
 }));
 
 const {
@@ -39,6 +50,9 @@ describe('record_links kind="duplicate" (#316)', () => {
     mocks.tx.mockClear();
     mocks.recordVisibleTo.mockResolvedValue(true);
     mocks.isRecordAuditor.mockResolvedValue(false);
+    mocks.assertMayChangeTask.mockReset().mockResolvedValue(undefined);
+    mocks.can.mockReset().mockResolvedValue(true);
+    mocks.assertMayHandleTicket.mockReset().mockResolvedValue(undefined);
   });
 
   it('возвращает признак открытой связи только с учётом видимости записи и дублей', async () => {
@@ -155,6 +169,7 @@ describe('record_links kind="duplicate" (#316)', () => {
       .mockResolvedValueOnce({ rows: [] }) // existing duplicate links
       .mockResolvedValueOnce({ rowCount: 1, rows: [] }); // INSERT
     mocks.poolQuery
+      .mockResolvedValueOnce({ rows: [{ id: 20, key: 'task' }, { id: 10, key: 'task' }] }) // endpoint types
       .mockResolvedValueOnce({ rows: [{ id: 1, fromId: 20, toId: 10, kind: 'duplicate', otherId: 10, dir: 'out' }] })
       .mockResolvedValueOnce({ rows: [] });
 

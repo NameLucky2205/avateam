@@ -27,6 +27,8 @@ const templates = ref<DocxTemplate[]>([]);
 const fields = ref<TemplateFieldDef[]>([]);
 const groups = ref<Partial<Record<TemplateFieldGroup, TemplateFieldGroupDef>>>({});
 const defaults = ref<DocumentDefaults>({ ownPartyId: null, vatRate: undefined, city: '' });
+const defaultsLoaded = ref(false);
+const loadFailed = ref(false);
 const versions = ref<Record<number, TemplateVersion[]>>({});
 const name = ref('');
 const type = ref('contract');
@@ -57,18 +59,31 @@ const vatChoice = computed<string>({
   set: (v: string) => { defaults.value = { ...defaults.value, vatRate: v === UNSET_VAT ? undefined : v === 'none' ? null : Number(v) }; },
 });
 const byGroup = computed(() => Object.entries(groups.value).map(([key, def]) => ({
-  key, label: def?.label ?? key, items: fields.value.filter((f) => f.group === key),
+  key, label: def?.label ? tr(def.label) : key, items: fields.value.filter((f) => f.group === key),
 })));
+
+const defaultsDisabled = computed(() => !props.canManage || !defaultsLoaded.value || busy.value);
 
 async function run(action: () => Promise<void>, done = ''): Promise<void> {
   busy.value = true; error.value = ''; notice.value = ''; warning.value = '';
   try { await action(); notice.value = done; } catch (e) { error.value = errorText(e); } finally { busy.value = false; }
 }
 
-onMounted(() => run(async () => {
-  const [list, catalog, saved] = await Promise.all([templatesApi.list(), templatesApi.fields(), templatesApi.defaults()]);
-  templates.value = list; fields.value = catalog.fields; groups.value = catalog.groups; defaults.value = saved;
-}));
+async function loadInitial(): Promise<void> {
+  loadFailed.value = false;
+  await run(async () => {
+    try {
+      const [list, catalog, saved] = await Promise.all([templatesApi.list(), templatesApi.fields(), templatesApi.defaults()]);
+      templates.value = list; fields.value = catalog.fields; groups.value = catalog.groups; defaults.value = saved;
+      defaultsLoaded.value = true;
+    } catch (e) {
+      loadFailed.value = true;
+      throw e;
+    }
+  });
+}
+
+onMounted(() => { void loadInitial(); });
 
 function picked(input: HTMLInputElement | null): File | null {
   const file = input?.files?.[0] ?? null;
@@ -117,7 +132,7 @@ function settingsSaved(updated: DocxTemplate): void {
  * (жучок №202), и это должно быть видно здесь, а не угадываться.
  */
 function summary(t: DocxTemplate): string {
-  const parts = [appliesLabel(t.objectTypeKey, props.objectTypes), t.contractKind, tr('номер по правилу {v0}', { v0: t.settings.numberRule }),
+  const parts = [appliesLabel(t.objectTypeKey, props.objectTypes), t.contractKind ? tr(t.contractKind) : '', tr('номер по правилу {v0}', { v0: t.settings.numberRule }),
     t.settings.series ? tr('серия {v0}', { v0: t.settings.series }) : ''];
   return parts.filter(Boolean).join(' · ');
 }
@@ -141,7 +156,10 @@ const download = (templateId: number, v: TemplateVersion): Promise<void> => save
 /** Образец договора с готовыми полями: поправить в Word и загрузить как шаблон. */
 const downloadSample = (): Promise<void> => saveFile('/api/document-templates/sample', tr('Образец шаблона договора.docx'));
 
-const saveDefaults = () => run(async () => { defaults.value = await templatesApi.saveDefaults(defaults.value); }, tr('Сохранено.'));
+const saveDefaults = () => {
+  if (!defaultsLoaded.value || busy.value) return Promise.resolve();
+  return run(async () => { defaults.value = await templatesApi.saveDefaults(defaults.value); }, tr('Сохранено.'));
+};
 
 /*
  * Реквизиты выбранной карточки нашей организации — прямо здесь (GitLab #122).
@@ -162,12 +180,15 @@ watch(() => defaults.value.ownPartyId, async (id) => {
     if (mine === ownCardNo) ownCardError.value = tr('Карточку #{v0} открыть не удалось: {v1}', { v0: id, v1: errorText(e) });
   }
 });
-const ownMissing = computed(() => (ownRequisites.value ?? []).filter((r) => !r.filled).map((r) => r.label));
+const ownMissing = computed(() => (ownRequisites.value ?? []).filter((r) => !r.filled).map((r) => tr(r.label)));
 </script>
 
 <template>
   <section class="space-y-4">
-    <p v-if="error" class="text-sm text-destructive" role="alert">{{ error }}</p>
+    <div v-if="error" class="flex flex-wrap items-center gap-2 text-sm text-destructive" role="alert">
+      <span>{{ error }}</span>
+      <Button v-if="loadFailed" type="button" variant="outline" size="xs" :disabled="busy" @click="loadInitial">{{ tr('Повторить') }}</Button>
+    </div>
     <p v-if="notice" class="text-sm" role="status">{{ notice }}</p>
     <p v-if="warning" class="rounded-md border border-[var(--tone-warning-border)] bg-[var(--tone-warning-bg)] px-3 py-2 text-sm text-[var(--tone-warning-fg)]" role="status" data-test="zero-tags-warning">{{ warning }}</p>
     <div v-if="props.canManage" class="flex flex-wrap items-end gap-2 rounded-md border p-3">
@@ -242,8 +263,8 @@ const ownMissing = computed(() => (ownRequisites.value ?? []).filter((r) => !r.f
         <table class="w-full">
           <tbody>
             <tr v-for="f in g.items" :key="f.key">
-              <td class="py-0.5 pr-2 font-mono text-xs" v-text="tag(f.key)" /><td class="pr-2">{{ f.short }}</td>
-              <td class="text-muted-foreground">{{ f.example }}</td>
+              <td class="py-0.5 pr-2 font-mono text-xs" v-text="tag(f.key)" /><td class="pr-2">{{ tr(f.short) }}</td>
+              <td class="text-muted-foreground">{{ tr(f.example) }}</td>
             </tr>
           </tbody>
         </table>
@@ -251,7 +272,8 @@ const ownMissing = computed(() => (ownRequisites.value ?? []).filter((r) => !r.f
     </details>
     <div class="grid items-start gap-3 rounded-md border p-3 text-sm sm:grid-cols-3">
       <h3 class="font-medium sm:col-span-3">{{ tr('Наша сторона') }}</h3>
-      <div class="grid min-w-0 gap-1">{{ tr('Наша организация (реквизиты в договоре)') }} <OwnPartyPicker v-model="defaults.ownPartyId" :disabled="!props.canManage" />
+      <p v-if="loadFailed && !defaultsLoaded" class="text-xs text-muted-foreground sm:col-span-3">{{ tr('Настройки не загружены. Повторите загрузку, чтобы изменить их.') }}</p>
+      <div class="grid min-w-0 gap-1">{{ tr('Наша организация (реквизиты в договоре)') }} <OwnPartyPicker v-model="defaults.ownPartyId" :disabled="defaultsDisabled" />
         <p v-if="ownCardError" class="text-xs text-destructive" role="alert">{{ ownCardError }}</p>
         <p v-else-if="ownRequisites && ownMissing.length" class="text-xs text-destructive"> {{ tr('В карточке не заполнено:') }} {{ ownMissing.join(', ') }}{{ tr('. Реквизиты берутся из карточки, а не из этих настроек.') }} </p>
         <p v-else-if="ownRequisites" class="text-xs text-[var(--tone-success-fg)]">{{ tr('Реквизиты в карточке заполнены.') }}</p>
@@ -260,7 +282,7 @@ const ownMissing = computed(() => (ownRequisites.value ?? []).filter((r) => !r.f
       </div>
       <div class="grid min-w-0 gap-1">
         <span>{{ tr('НДС') }}</span>
-        <Select v-model="vatChoice" :disabled="!props.canManage">
+        <Select v-model="vatChoice" :disabled="defaultsDisabled">
           <SelectTrigger class="w-full min-w-0" :aria-label="tr('НДС')">
             <SelectValue class="truncate" />
           </SelectTrigger>
@@ -276,8 +298,8 @@ const ownMissing = computed(() => (ownRequisites.value ?? []).filter((r) => !r.f
           </SelectContent>
         </Select>
       </div>
-      <label class="grid min-w-0 gap-1">{{ tr('Город заключения') }}<input v-model="defaults.city" class="h-9 rounded-lg border border-control bg-surface-card px-2.5" :disabled="!props.canManage"></label>
-      <div v-if="props.canManage" class="sm:col-span-3"><Button size="sm" :disabled="busy" @click="saveDefaults">{{ tr('Сохранить') }}</Button></div>
+      <label class="grid min-w-0 gap-1">{{ tr('Город заключения') }}<input v-model="defaults.city" class="h-9 rounded-lg border border-control bg-surface-card px-2.5" :disabled="defaultsDisabled"></label>
+      <div v-if="props.canManage" class="sm:col-span-3"><Button size="sm" :disabled="busy || !defaultsLoaded" @click="saveDefaults">{{ tr('Сохранить') }}</Button></div>
     </div>
   </section>
 </template>

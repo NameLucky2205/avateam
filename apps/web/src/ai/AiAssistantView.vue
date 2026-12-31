@@ -104,10 +104,10 @@ onMounted(loadChats);
             @click="activeId = c.id"
           >
             <span class="block truncate">{{ c.title }}</span>
-            <span class="mt-0.5 block text-[11px] text-muted-foreground">{{ chatUpdatedAt(c.updatedAt) }}</span>
-            <span v-if="c.hasReply === false" class="mt-0.5 block text-[11px] text-status-warning-fg">{{ t('Ответ не получен') }}</span>
+            <span class="mt-0.5 block text-xs text-muted-foreground">{{ chatUpdatedAt(c.updatedAt) }}</span>
+            <span v-if="c.hasReply === false" class="mt-0.5 block text-xs text-status-warning-fg">{{ t('Ответ не получен') }}</span>
           </Button>
-          <div class="absolute right-1 top-1/2 flex -translate-y-1/2 gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/chat:opacity-100">
+          <div class="absolute right-1 top-1/2 flex -translate-y-1/2 gap-0.5 opacity-0 transition-opacity focus-within:opacity-100 group-hover/chat:opacity-100 max-md:opacity-100">
             <Button
               type="button"
               variant="ghost"

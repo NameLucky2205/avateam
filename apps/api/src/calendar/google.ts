@@ -76,7 +76,7 @@ interface TokenResponse {
 export async function exchangeGoogleCode(
   app: GoogleOAuthAppConfig,
   code: string
-): Promise<{ accessToken: string; refreshToken: string; expiry: string; email: string }> {
+): Promise<{ accessToken: string; refreshToken: string; expiry: string; email: string | null }> {
   const tok = await postToken(app, {
     code,
     grant_type: 'authorization_code',
@@ -116,17 +116,19 @@ async function postToken(app: GoogleOAuthAppConfig, extra: Record<string, string
   return json;
 }
 
-/** Email подключаемого аккаунта (для имени календаря). */
-async function fetchGoogleEmail(accessToken: string): Promise<string> {
+/** Email подключаемого аккаунта (или null, если userinfo недоступен/пуст). */
+async function fetchGoogleEmail(accessToken: string): Promise<string | null> {
   try {
     const res = await withTimeout((signal) =>
       fetch(USERINFO_ENDPOINT, { headers: { Authorization: `Bearer ${accessToken}` }, signal })
     );
-    if (!res.ok) return 'Google Calendar';
-    const j = (await res.json()) as { email?: string };
-    return j.email || 'Google Calendar';
+    if (!res.ok) return null;
+    const j = (await res.json()) as { email?: string; verified_email?: boolean };
+    if (j.verified_email === false) return null;
+    const email = typeof j.email === 'string' ? j.email.trim() : '';
+    return email || null;
   } catch {
-    return 'Google Calendar';
+    return null;
   }
 }
 

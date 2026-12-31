@@ -34,6 +34,8 @@ describe('быстрый ответ в переписке', () => {
     expect(quickReplyBase([message({ id: 1 }), message({ id: 2, direction: 'out' })])?.id).toBe(1);
     const mine = message({ direction: 'out', from: { name: 'Я', email: 'sales@example.com' }, to: [{ name: 'Иван', email: 'ivan@client.ru' }, { name: null, email: 'ME@example.com' }] });
     expect(quickReplyRecipients(mine, ctx.own).map((a) => a.email)).toEqual(['ivan@client.ru']);
+    const ownMarkedIn = message({ direction: 'in', from: { name: 'Я', email: 'sales@example.com' }, to: [{ name: 'Иван', email: 'ivan@client.ru' }, { name: null, email: 'ivan@client.ru' }] });
+    expect(quickReplyRecipients(ownMarkedIn, ctx.own).map((a) => a.email)).toEqual(['ivan@client.ru']);
   });
 
   it('пустой ответ и переписка без внешнего адресата не отправляются', () => {

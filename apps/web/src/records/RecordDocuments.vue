@@ -48,7 +48,14 @@ function message(e: unknown): string {
   return e instanceof Error ? e.message : tr('Непредвиденная ошибка');
 }
 
+function canPreview(doc: GeneratedDocument): boolean {
+  return doc.format !== 'docx' && (doc.attachmentId == null || Boolean(doc.content));
+}
+
+let loadSeq = 0;
+
 async function load(recordId: number, typeKey: string): Promise<void> {
+  const seq = ++loadSeq;
   loading.value = true;
   error.value = '';
   selectedTemplateId.value = '';
@@ -57,21 +64,39 @@ async function load(recordId: number, typeKey: string): Promise<void> {
       api.recordDocuments(recordId),
       api.documentTemplates(typeKey),
     ]);
+    if (seq !== loadSeq || recordId !== props.recordId || typeKey !== props.objectTypeKey) return;
     documents.value = docs;
     templates.value = tpls;
   } catch (e) {
+    if (seq !== loadSeq || recordId !== props.recordId || typeKey !== props.objectTypeKey) return;
     error.value = message(e);
     documents.value = [];
     templates.value = [];
   } finally {
-    loading.value = false;
-    emit('availability', available.value);
+    if (seq === loadSeq && recordId === props.recordId && typeKey === props.objectTypeKey) {
+      loading.value = false;
+      emit('availability', available.value);
+    }
   }
+}
+
+// --- просмотр документа в модалке ---
+const viewing = ref<GeneratedDocument | null>(null);
+const showView = computed({
+  get: () => viewing.value != null,
+  set: (open: boolean) => { if (!open) viewing.value = null; },
+});
+
+function openView(doc: GeneratedDocument): void {
+  viewing.value = doc;
 }
 
 watch(
   () => [props.recordId, props.objectTypeKey] as const,
-  ([id, key]) => { void load(id, key); },
+  ([id, key]) => {
+    viewing.value = null;
+    void load(id, key);
+  },
   { immediate: true },
 );
 
@@ -81,27 +106,57 @@ async function generate(): Promise<void> {
     toast.error(tr('Выберите шаблон'));
     return;
   }
+  if (!activeTemplates.value.some((tpl) => tpl.id === templateId)) {
+    selectedTemplateId.value = '';
+    toast.error(tr('Шаблон недоступен для генерации'));
+    return;
+  }
+  const targetId = props.recordId;
+  const targetTypeKey = props.objectTypeKey;
   generating.value = true;
   try {
-    const doc = await api.generateDocument(props.recordId, templateId);
+    const doc = await api.generateDocument(targetId, templateId);
+    if (targetId !== props.recordId) return;
     documents.value = [doc, ...documents.value];
     selectedTemplateId.value = '';
     toast.success(tr('Документ сгенерирован'));
   } catch (e) {
-    toast.error(message(e));
+    if (targetId === props.recordId) {
+      toast.error(message(e));
+      const status = typeof e === 'object' && e !== null && 'status' in e ? (e as { status?: unknown }).status : undefined;
+      if (status === 400 || status === 404 || status === 409) {
+        selectedTemplateId.value = '';
+        void api.documentTemplates(targetTypeKey).then((tpls) => {
+          if (targetId === props.recordId && targetTypeKey === props.objectTypeKey) {
+            templates.value = tpls;
+            emit('availability', available.value);
+          }
+        }).catch(() => { /* ignore refresh failure */ });
+      }
+    }
   } finally {
-    generating.value = false;
+    if (targetId === props.recordId) generating.value = false;
   }
 }
 
 async function remove(doc: GeneratedDocument): Promise<void> {
-  if (!(await confirmAction(tr('Удалить документ «{v0}»?', { v0: doc.name }), {'effect': tr('Документ будет удалён из карточки.'), 'scope': tr('Выбранный документ; запись останется.'), 'undo': tr('Восстановления нет. Сохраните нужную копию перед удалением.')}))) return;
+  const targetId = props.recordId;
+  if (!(await confirmAction(
+    tr('Удалить документ «{v0}»?', { v0: doc.name }),
+    {
+      effect: tr('Документ будет удалён из карточки.'),
+      scope: tr('Выбранный документ; запись останется.'),
+      undo: tr('Восстановления нет. Сохраните нужную копию перед удалением.'),
+    },
+    { destructive: true, confirmLabel: tr('Удалить') },
+  )) || targetId !== props.recordId) return;
   try {
     await api.deleteDocument(doc.id);
+    if (targetId !== props.recordId) return;
     documents.value = documents.value.filter((d) => d.id !== doc.id);
     toast.success(tr('Документ удалён'));
   } catch (e) {
-    toast.error(message(e));
+    if (targetId === props.recordId) toast.error(message(e));
   }
 }
 
@@ -116,17 +171,6 @@ async function download(doc: GeneratedDocument): Promise<void> {
     return;
   }
   downloadDocument(doc.name, doc.content, doc.format);
-}
-
-// --- просмотр документа в модалке ---
-const viewing = ref<GeneratedDocument | null>(null);
-const showView = computed({
-  get: () => viewing.value != null,
-  set: (open: boolean) => { if (!open) viewing.value = null; },
-});
-
-function openView(doc: GeneratedDocument): void {
-  viewing.value = doc;
 }
 </script>
 
@@ -211,6 +255,7 @@ function openView(doc: GeneratedDocument): void {
         </div>
         <ButtonGroup :attached="false" :aria-label="tr('Действия с документом')" class="shrink-0 gap-1">
           <Button
+            v-if="canPreview(doc)"
             type="button"
             variant="ghost"
             size="icon-sm"

@@ -2,6 +2,7 @@
 // Диалог создания статьи из шаблона вики (GitLab #309).
 import { computed, ref, watch } from 'vue';
 import { api, type WikiPageMeta, type WikiSpace, type WikiTemplateItem } from '../api';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -19,6 +20,7 @@ import {
   Folder,
   FolderOpen,
   Loader2,
+  Lock,
   Search,
   Sparkles,
 } from '@/components/icons';
@@ -26,15 +28,24 @@ import DevSelect from './DevSelect.vue';
 import WikiIconView from './WikiIconView.vue';
 import { t as tr } from '@/i18n';
 
+type WikiTemplateItemView = WikiTemplateItem & {
+  restricted?: boolean;
+  listed?: boolean;
+  projectRestricted?: boolean;
+  projectTitle?: string | null;
+};
+
 const props = withDefaults(defineProps<{
   open: boolean;
   space?: WikiSpace;
   parentOptions: ReadonlyArray<{ value: number | null; label: string }>;
   defaultParentId: number | null;
   projectId?: number | null;
+  pages?: ReadonlyArray<WikiPageMeta>;
 }>(), {
   space: 'wiki',
   projectId: null,
+  pages: () => [],
 });
 
 const emit = defineEmits<{
@@ -42,7 +53,7 @@ const emit = defineEmits<{
   (e: 'created', page: WikiPageMeta): void;
 }>();
 
-const templates = ref<WikiTemplateItem[]>([]);
+const templates = ref<WikiTemplateItemView[]>([]);
 const loading = ref(false);
 const error = ref('');
 const search = ref('');
@@ -58,6 +69,37 @@ const dialogOpen = computed({
   },
 });
 
+const pageById = computed(() => {
+  const map = new Map<number, WikiPageMeta>();
+  for (const p of props.pages) map.set(p.id, p);
+  return map;
+});
+
+function effectivePageProjectId(pageId: number | null): number | null {
+  let cur = pageId;
+  const seen = new Set<number>();
+  while (cur != null && !seen.has(cur)) {
+    seen.add(cur);
+    const node = pageById.value.get(cur);
+    if (!node) return null;
+    if (node.projectId != null) return node.projectId;
+    cur = node.parentId ?? null;
+  }
+  return null;
+}
+
+function isTemplateRestricted(tpl: WikiTemplateItemView): boolean {
+  return tpl.restricted === true || pageById.value.get(tpl.id)?.restricted === true;
+}
+
+function isTemplateListed(tpl: WikiTemplateItemView): boolean {
+  return tpl.listed === true || pageById.value.get(tpl.id)?.accessMode === 'restricted';
+}
+
+function templateProjectId(tpl: WikiTemplateItemView): number | null {
+  return tpl.projectId ?? effectivePageProjectId(tpl.id);
+}
+
 const filteredTemplates = computed(() => {
   const q = search.value.trim().toLowerCase();
   if (!q) return templates.value;
@@ -70,7 +112,46 @@ const selectedTemplate = computed(() =>
   templates.value.find((t) => t.id === selectedId.value) ?? null,
 );
 
-function selectTemplate(tpl: WikiTemplateItem): void {
+const selectedTemplateRestricted = computed(() =>
+  selectedTemplate.value != null && isTemplateRestricted(selectedTemplate.value),
+);
+
+const selectedTemplateProjectRestricted = computed(() =>
+  selectedTemplate.value?.projectRestricted === true,
+);
+
+/**
+ * #763: если шаблон принадлежит закрытому проекту, а диалог открыт в общей вики
+ * без выбранного проекта — по умолчанию создаём статью в этом закрытом проекте.
+ */
+const resolvedTargetProjectId = computed<number | null>(() => {
+  if (props.projectId != null) return props.projectId;
+  const tpl = selectedTemplate.value;
+  if (tpl?.projectRestricted === true) {
+    return templateProjectId(tpl);
+  }
+  return null;
+});
+
+const availableParentOptions = computed(() => {
+  const tpl = selectedTemplate.value;
+  if (!tpl?.projectRestricted || props.projectId != null) return props.parentOptions;
+  const privProjectId = templateProjectId(tpl);
+  if (privProjectId == null) return props.parentOptions;
+  return props.parentOptions.filter((opt) => {
+    if (opt.value == null) return true;
+    const folderProjectId = effectivePageProjectId(opt.value);
+    return folderProjectId == null || folderProjectId === privProjectId;
+  });
+});
+
+watch(availableParentOptions, (opts) => {
+  if (parentId.value != null && !opts.some((opt) => opt.value === parentId.value)) {
+    parentId.value = null;
+  }
+});
+
+function selectTemplate(tpl: WikiTemplateItemView): void {
   selectedId.value = tpl.id;
   if (!titleDraft.value.trim() || templates.value.some((t) => t.title === titleDraft.value.trim())) {
     titleDraft.value = tpl.title;
@@ -85,7 +166,7 @@ async function loadTemplates(): Promise<void> {
   loading.value = true;
   error.value = '';
   try {
-    const list = await api.boards.wikiTemplates(props.space);
+    const list = (await api.boards.wikiTemplates(props.space)) as WikiTemplateItemView[];
     templates.value = list;
     if (list.length > 0 && !list.some((t) => t.id === selectedId.value)) {
       selectTemplate(list[0]!);
@@ -117,11 +198,12 @@ async function submit(): Promise<void> {
   if (!title) return;
   submitting.value = true;
   try {
+    const targetProjectId = resolvedTargetProjectId.value;
     const created = await api.boards.createWikiFromTemplate({
       templateId: selectedId.value,
       title,
       parentId: parentId.value,
-      ...(props.projectId != null ? { projectId: props.projectId } : {}),
+      ...(targetProjectId != null ? { projectId: targetProjectId } : {}),
     });
     toast.success(tr('Создано из шаблона: «{v0}»', { v0: created.title }));
     emit('created', created);
@@ -165,13 +247,7 @@ async function submit(): Promise<void> {
         >
           <Loader2 class="size-4 animate-spin" aria-hidden="true" /> {{ tr('Загружаем шаблоны…') }} </div>
 
-        <div
-          v-else-if="error"
-          role="alert"
-          class="rounded-md border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-        >
-          {{ error }}
-        </div>
+        <Banner v-else-if="error" tone="danger">{{ error }}</Banner>
 
         <div
           v-else-if="!filteredTemplates.length"
@@ -218,13 +294,37 @@ async function submit(): Promise<void> {
                 aria-hidden="true"
               />
               <span class="min-w-0 flex-1">
-                <span class="flex items-center gap-1.5 font-medium">
+                <span class="flex flex-wrap items-center gap-1.5 font-medium">
                   <span class="truncate">{{ tpl.title }}</span>
                   <span
                     v-if="tpl.childCount > 0"
                     class="shrink-0 rounded-full border border-border bg-muted px-1.5 py-0.5 text-xs font-normal text-muted-foreground"
                   >
                     +{{ tpl.childCount }} {{ tr('подстр.') }} </span>
+                  <span
+                    v-if="isTemplateRestricted(tpl)"
+                    class="inline-flex shrink-0 items-center gap-1 rounded-full border border-status-warning-border bg-status-warning-bg px-1.5 py-0.5 text-xs font-normal text-status-warning-fg"
+                    data-test="wiki-template-admin-badge"
+                  >
+                    <Lock class="size-3" aria-hidden="true" />
+                    {{ tr('Только администраторам') }}
+                  </span>
+                  <span
+                    v-if="tpl.projectRestricted"
+                    class="inline-flex shrink-0 items-center gap-1 rounded-full border border-status-warning-border bg-status-warning-bg px-1.5 py-0.5 text-xs font-normal text-status-warning-fg"
+                    data-test="wiki-template-private-project-badge"
+                  >
+                    <Lock class="size-3" aria-hidden="true" />
+                    {{ tpl.projectTitle ? tr('Скрытый проект ({v0})', { v0: tpl.projectTitle }) : tr('Скрытый проект') }}
+                  </span>
+                  <span
+                    v-if="isTemplateListed(tpl)"
+                    class="inline-flex shrink-0 items-center gap-1 rounded-full border border-border bg-muted px-1.5 py-0.5 text-xs font-normal text-muted-foreground"
+                    data-test="wiki-template-listed-badge"
+                  >
+                    <Lock class="size-3" aria-hidden="true" />
+                    {{ tr('Доступ: выбранные') }}
+                  </span>
                 </span>
                 <span v-if="tpl.excerpt" class="mt-0.5 block truncate text-xs text-muted-foreground">
                   {{ tpl.excerpt }}
@@ -235,6 +335,28 @@ async function submit(): Promise<void> {
         </ul>
 
         <div v-if="selectedTemplate" class="space-y-2.5 border-t border-border pt-2.5">
+          <Banner
+            v-if="selectedTemplateRestricted"
+            tone="warning"
+            data-test="wiki-template-admin-warning"
+          >
+            {{ tr('Только администраторам — сотрудники её не видят') }}
+          </Banner>
+          <Banner
+            v-if="selectedTemplateProjectRestricted"
+            tone="warning"
+            data-test="wiki-template-project-warning"
+          >
+            {{ selectedTemplate.projectTitle
+              ? tr('Скрытый проект ({v0})', { v0: selectedTemplate.projectTitle })
+              : tr('Скрытый проект') }}
+            <template v-if="resolvedTargetProjectId != null">
+              · {{ selectedTemplate.projectTitle
+                ? tr('Проект: {v0}', { v0: selectedTemplate.projectTitle })
+                : tr('Вики проекта') }}
+            </template>
+          </Banner>
+
           <div class="flex flex-col gap-1 text-xs text-muted-foreground">
             <label for="wiki-template-title-input">{{ tr('Название новой страницы') }}</label>
             <Input
@@ -256,7 +378,7 @@ async function submit(): Promise<void> {
             <DevSelect
               id="wiki-template-parent-select"
               v-model="parentId"
-              :options="parentOptions"
+              :options="availableParentOptions"
               :disabled="submitting"
               :aria-label="tr('Раздел или папка для новой статьи')"
               data-test="wiki-template-parent"

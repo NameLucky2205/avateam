@@ -14,7 +14,7 @@ import {
   requestLocale,
 } from '../client-locale.js';
 import { bypassQuery, runWithAccount } from '../db.js';
-import { DUMMY_PASSWORD_HASH, verifyPassword, hashPassword, needsRehash } from './password.js';
+import { DUMMY_PASSWORD_HASH, MAX_PASSWORD_LENGTH, verifyPassword, hashPassword, needsRehash } from './password.js';
 import { deleteSession } from './sessions.js';
 import { avatarMetadata } from '../user-avatar-meta.js';
 import { getOwnProfile, ownProfilePatchSchema, patchOwnProfile } from '../user-profile.js';
@@ -89,7 +89,7 @@ authRouter.post('/auth/login', wrap(async (req, res) => {
          LEFT JOIN permission_roles pr ON pr.id = u.permission_role_id AND pr.account_id = u.account_id
         WHERE (lower(u.login) = lower($1) OR (u.email IS NOT NULL AND lower(u.email) = lower($1)))
           AND u.type = 'user'
-        ORDER BY u.id LIMIT 1`,
+        ORDER BY (lower(u.login) = lower($1)) DESC, (u.status = 'active') DESC, u.id LIMIT 1`,
       [login]
     )
   ).rows[0] as {
@@ -175,7 +175,7 @@ authRouter.post('/auth/login', wrap(async (req, res) => {
     defaultLocale: serverDefaultLocale,
     defaultCurrency: defaultServerCurrency(serverDefaultLocale),
     user: {
-      id: user.id, login: user.login, name: user.name.trim(), role: user.role,
+      id: user.id, accountId: user.account_id, login: user.login, name: user.name.trim(), role: user.role,
       isStaff: user.is_staff !== false,
       avatarUrl: avatarMetadata(user.id, user.avatar_hash, user.avatar_version).avatarUrl,
       avatarVersion: Number(user.avatar_version ?? 0),
@@ -223,15 +223,24 @@ authRouter.post('/auth/two-factor/disable', requireAuth, passwordLimiter, wrap(a
 /** POST /api/auth/signup-request — заявка на регистрацию (публичный роут).
  *  Открытый signup закрыт по решению владельца: доступ выдаёт администратор,
  *  одобряя заявку и назначая роль. Никакого авто-логина — только «заявка принята». */
+const signupRequestSchema = z.object({
+  login: z.string().trim().min(2).max(120),
+  password: z.string().min(PASSWORD_MIN_LEN).max(256),
+  name: z.string().trim().min(1).max(120),
+  surname: z.string().trim().max(120).nullish(),
+  email: z.string().trim().max(254).nullish(),
+  comment: z.string().trim().max(1000).nullish(),
+});
+
 authRouter.post('/auth/signup-request', signupLimiter, wrap(async (req, res) => {
-  const body = (req.body ?? {}) as Record<string, unknown>;
+  const input = signupRequestSchema.parse(req.body ?? {});
   await createSignupRequest({
-    login: String(body.login ?? ''),
-    password: String(body.password ?? ''),
-    name: String(body.name ?? ''),
-    surname: body.surname ? String(body.surname) : undefined,
-    email: body.email ? String(body.email) : undefined,
-    comment: body.comment ? String(body.comment) : undefined,
+    login: input.login,
+    password: input.password,
+    name: input.name,
+    surname: input.surname || undefined,
+    email: input.email || undefined,
+    comment: input.comment || undefined,
   });
   res.status(201).json({ ok: true });
 }));
@@ -264,7 +273,7 @@ authRouter.post('/auth/logout', wrap(async (req, res) => {
  * остаётся. Чтобы оставить остальные сессии, клиент передаёт revokeOthers: false.
  */
 const passwordChangeSchema = z.object({
-  current: z.string().min(1),
+  current: z.string().min(1).max(MAX_PASSWORD_LENGTH),
   next: z.string().min(PASSWORD_MIN_LEN).max(200),
   revokeOthers: z.boolean().optional(),
 });
@@ -356,6 +365,7 @@ authRouter.get('/auth/me', requireAuth, wrap(async (req, res) => {
   const locale = requestLocale();
   res.json({
     id: req.auth!.userId,
+    accountId: req.auth!.accountId,
     login: req.auth!.login,
     name: req.auth!.name,
     role: req.auth!.role,

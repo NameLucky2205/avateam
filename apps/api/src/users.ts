@@ -9,6 +9,7 @@
 //   - защита последнего owner: нельзя понизить/удалить единственного владельца.
 
 import { pool, tx, type Db } from './db.js';
+import { assertLoginIdentitiesFree } from './user-profile.js';
 import { avatarColumnsSql } from './user-avatar-meta.js';
 import { auditPermissionChange } from './permission-context.js';
 import { changedSettingKeys } from './account-settings-audit.js';
@@ -150,6 +151,7 @@ export interface AdminMailbox {
 
 const MAIL_DOMAIN = '@avateam.ru';
 export const PASSWORD_MIN_LEN = 10;
+export const PASSWORD_MAX_LEN = 256;
 const LOCAL_PART_RE = /^[a-zA-Z0-9._-]+$/;
 const VALID_ROLES: readonly UserRole[] = ['owner', 'admin', 'member'];
 
@@ -158,6 +160,28 @@ const VALID_ROLES: readonly UserRole[] = ['owner', 'admin', 'member'];
 /** Бросить HTTP-ошибку с кодом статуса (обрабатывается error middleware в server.ts). */
 function httpError(status: number, message: string): Error {
   return Object.assign(new Error(message), { status });
+}
+
+function normalizeEmail(raw: string | null | undefined): string | null {
+  const trimmed = (raw ?? '').trim().toLowerCase();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function maskEmail(email: string | null): string | null {
+  if (!email) return null;
+  const at = email.indexOf('@');
+  if (at <= 0) return '***';
+  const local = email.slice(0, at);
+  const domain = email.slice(at + 1);
+  const visible = local.length <= 2 ? local.slice(0, 1) : local.slice(0, 2);
+  return `${visible}***@${domain}`;
+}
+
+function uniqueViolationConstraint(err: unknown): string | null {
+  if (!err || typeof err !== 'object') return null;
+  const e = err as { code?: unknown; constraint?: unknown };
+  if (e.code !== '23505') return null;
+  return typeof e.constraint === 'string' ? e.constraint : '';
 }
 
 function profileText(value: string | undefined, maximum: number, label: string): string {
@@ -304,8 +328,8 @@ function toAdminUser(row: UserRow): AdminUser {
 }
 
 /** Прочитать одного пользователя аккаунта как AdminUser; null если нет. */
-async function fetchUser(acc: number, id: number): Promise<AdminUser | null> {
-  const row = (await pool.query(
+async function fetchUser(acc: number, id: number, db: Db = pool): Promise<AdminUser | null> {
+  const row = (await db.query(
     `${USER_SELECT} WHERE u.account_id = $1 AND u.id = $2`,
     [acc, id]
   )).rows[0] as UserRow | undefined;
@@ -313,8 +337,8 @@ async function fetchUser(acc: number, id: number): Promise<AdminUser | null> {
 }
 
 /** Сколько владельцев (owner, type='user') в аккаунте. */
-async function ownerCount(acc: number): Promise<number> {
-  const row = (await pool.query(
+async function ownerCount(acc: number, db: Db = pool): Promise<number> {
+  const row = (await db.query(
     `SELECT count(*)::int AS n FROM users
       WHERE account_id = $1 AND role = 'owner' AND type = 'user'`,
     [acc]
@@ -373,6 +397,9 @@ export async function createUser(input: CreateUserInput): Promise<AdminUser> {
   if (input.password.length < PASSWORD_MIN_LEN) {
     throw httpError(400, t('Пароль должен быть не короче {v0} символов', { v0: PASSWORD_MIN_LEN }));
   }
+  if (input.password.length > PASSWORD_MAX_LEN) {
+    throw httpError(400, t('{v0}: не длиннее {v1} символов', { v0: 'Пароль', v1: PASSWORD_MAX_LEN }));
+  }
   const { password: _password, ...rest } = input;
   return createUserWithHash({ ...rest, passwordHash: await hashPassword(input.password) });
 }
@@ -383,14 +410,25 @@ export interface CreateUserWithHashInput extends Omit<CreateUserInput, 'password
   passwordHash: string;
 }
 
-export async function createUserWithHash(input: CreateUserWithHashInput): Promise<AdminUser> {
+export interface CreateUserWithHashOptions {
+  /** Выполнить создание в существующей транзакции (например, при одобрении заявки #651). */
+  client?: Db;
+  /** Переопределение глобальной БД для проверки уникальности входа (в unit-тестах). */
+  identityDb?: Db;
+}
+
+export async function createUserWithHash(
+  input: CreateUserWithHashInput,
+  options?: CreateUserWithHashOptions,
+): Promise<AdminUser> {
   const acc = await accountId();
+  const preDb: Db = options?.client ?? pool;
 
   const login = input.login.trim();
   if (login.length === 0) throw httpError(400, 'Не указан логин');
   const name = input.name.trim();
   if (name.length === 0) throw httpError(400, 'Не указано имя');
-  const email = input.email && input.email.trim().length > 0 ? input.email.trim() : null;
+  const email = normalizeEmail(input.email);
   // Фамилия-повтор имени, логина или почты не сохраняется (жучок №234).
   const surname = distinctSurname(name, input.surname, login, email);
   const role = normalizeRole(input.role);
@@ -415,7 +453,7 @@ export async function createUserWithHash(input: CreateUserWithHashInput): Promis
 
   // Уникальность логина в аккаунте (UNIQUE(account_id, login) — но проверяем заранее
   // для понятной 400-ошибки вместо 500 на нарушении ограничения).
-  const dup = (await pool.query(
+  const dup = (await preDb.query(
     'SELECT 1 FROM users WHERE account_id = $1 AND lower(login) = lower($2) LIMIT 1',
     [acc, login]
   )).rows[0] as { '?column?': number } | undefined;
@@ -423,16 +461,35 @@ export async function createUserWithHash(input: CreateUserWithHashInput): Promis
 
   const passwordHash = input.passwordHash;
 
-  const userId = await tx(async (c) => {
+  const insertWork = async (c: Db): Promise<number> => {
+    const identityChecks: { value: string; message: string }[] = [
+      { value: login, message: t('Этот логин уже используется для входа. Укажите другой логин') },
+    ];
+    if (email != null) {
+      identityChecks.push({ value: email, message: t('Этот e-mail уже используется для входа. Укажите другой адрес') });
+    }
+    await assertLoginIdentitiesFree(c, identityChecks, null, options?.identityDb);
     await assertAgentOwner(c, acc, agent.ownerId);
-    const inserted = (await c.query(
-      `INSERT INTO users (account_id, login, email, name, surname, password_hash, type, status,
-                          role, kind, sections, description, agent_owner_id, agent_host, agent_model,phone,job_title,department)
-       VALUES ($1, $2, $3, $4, $5, $6, 'user', 'active', $7, $8, $9::jsonb, $10, $11, $12, $13,$14,$15,$16)
-       RETURNING id`,
-      [acc, login, email, name, surname, passwordHash, role, kind, sections,
-       description, agent.ownerId, agent.host, agent.model,phone,jobTitle,department]
-    )).rows[0] as { id: number } | undefined;
+    let inserted: { id: number } | undefined;
+    try {
+      inserted = (await c.query(
+        `INSERT INTO users (account_id, login, email, name, surname, password_hash, type, status,
+                            role, kind, sections, description, agent_owner_id, agent_host, agent_model,phone,job_title,department)
+         VALUES ($1, $2, $3, $4, $5, $6, 'user', 'active', $7, $8, $9::jsonb, $10, $11, $12, $13,$14,$15,$16)
+         RETURNING id`,
+        [acc, login, email, name, surname, passwordHash, role, kind, sections,
+         description, agent.ownerId, agent.host, agent.model,phone,jobTitle,department]
+      )).rows[0] as { id: number } | undefined;
+    } catch (err) {
+      const constraint = uniqueViolationConstraint(err);
+      if (constraint !== null) {
+        if (constraint.includes('email')) {
+          throw httpError(409, t('Этот e-mail уже используется для входа. Укажите другой адрес'));
+        }
+        throw httpError(409, t('Пользователь с таким логином уже существует'));
+      }
+      throw err;
+    }
     if (!inserted) throw httpError(500, 'Не удалось создать пользователя');
     const id = Number(inserted.id);
 
@@ -462,9 +519,11 @@ export async function createUserWithHash(input: CreateUserWithHashInput): Promis
 
     await auditPermissionChange('users.access.created', `user:${id}`, null, { role, kind, sections: sections ? JSON.parse(sections) : null }, c);
     return id;
-  });
+  };
 
-  const created = await fetchUser(acc, userId);
+  const userId = options?.client ? await insertWork(options.client) : await tx(insertWork);
+
+  const created = await fetchUser(acc, userId, options?.client ?? pool);
   if (!created) throw httpError(500, 'Пользователь не найден после создания');
   return created;
 }
@@ -488,14 +547,15 @@ export interface AuditActor {
 }
 
 export async function updateUser(
-  id: number, patch: UpdateUserPatch, actorRole: UserRole, actor?: AuditActor
+  id: number, patch: UpdateUserPatch, actorRole: UserRole, actor?: AuditActor,
+  identityDb?: Db,
 ): Promise<AdminUser> {
   const acc = await accountId();
 
   const current = (await pool.query(
-    'SELECT id, role, kind FROM users WHERE account_id = $1 AND id = $2',
+    'SELECT id, role, kind, email FROM users WHERE account_id = $1 AND id = $2',
     [acc, id]
-  )).rows[0] as { id: number; role: UserRole; kind: UserKind } | undefined;
+  )).rows[0] as { id: number; role: UserRole; kind: UserKind; email?: string | null } | undefined;
   if (!current) throw httpError(404, 'Пользователь не найден');
 
   if (patch.role !== undefined) assertMayChangeRole(actorRole, current.role, patch.role);
@@ -523,9 +583,9 @@ export async function updateUser(
   if (patch.surname !== undefined) {
     sets.push(`surname = $${vals.push(patch.surname.trim())}`);
   }
+  const nextEmail = patch.email !== undefined ? normalizeEmail(patch.email) : undefined;
   if (patch.email !== undefined) {
-    const email = (patch.email ?? '').trim();
-    sets.push(`email = $${vals.push(email.length > 0 ? email : null)}`);
+    sets.push(`email = $${vals.push(nextEmail)}`);
   }
   if (patch.role !== undefined) {
     if (!VALID_ROLES.includes(patch.role)) throw httpError(400, 'Недопустимая роль');
@@ -570,6 +630,9 @@ export async function updateUser(
     if (patch.password.length < PASSWORD_MIN_LEN) {
       throw httpError(400, t('Пароль должен быть не короче {v0} символов', { v0: PASSWORD_MIN_LEN }));
     }
+    if (patch.password.length > PASSWORD_MAX_LEN) {
+      throw httpError(400, t('{v0}: не длиннее {v1} символов', { v0: 'Пароль', v1: PASSWORD_MAX_LEN }));
+    }
     sets.push(`password_hash = $${vals.push(await hashPassword(patch.password))}`);
   }
   if (patch.description !== undefined) {
@@ -592,25 +655,123 @@ export async function updateUser(
     sets.push(`agent_model = $${vals.push(agent.model)}`);
   }
 
+  let txOutcome: {
+    login: string | null;
+    roleBefore: UserRole;
+    emailChanged: boolean;
+    previousEmail: string | null;
+    nextEmail: string | null;
+    revokedSessions: number;
+  } | null = null;
+
   if (sets.length > 0) {
     vals.push(acc);
     const accIdx = vals.length;
     vals.push(id);
     const idIdx = vals.length;
-    await tx(async (db) => {
-      const before = (await db.query('SELECT role,kind,status,sections FROM users WHERE account_id=$1 AND id=$2 FOR UPDATE', [acc, id])).rows[0];
+    txOutcome = await tx(async (db) => {
+      const before = (await db.query(
+        'SELECT role, kind, status, sections, email, login FROM users WHERE account_id=$1 AND id=$2 FOR UPDATE',
+        [acc, id],
+      )).rows[0] as {
+        role: UserRole;
+        kind: UserKind;
+        status: string;
+        sections: string[] | null;
+        email?: string | null;
+        login?: string | null;
+      } | undefined;
       if (!before) throw httpError(404, 'Пользователь не найден');
-      const after = (await db.query(
-        `UPDATE users SET ${sets.join(', ')} WHERE account_id = $${accIdx} AND id = $${idIdx} RETURNING role,kind,status,sections`, vals,
-      )).rows[0];
-      if (patch.password !== undefined || (patch.status !== undefined && patch.status !== 'active')) {
-        // При админской смене пароля или деактивации немедленно отзываем все активные сессии пользователя.
-        await db.query('DELETE FROM sessions WHERE account_id = $1 AND user_id = $2', [acc, id]);
+
+      // Повторно проверяем права, пару kind+role и защиту последнего владельца
+      // по актуальной строке под FOR UPDATE (защита от TOCTOU).
+      if (patch.role !== undefined) assertMayChangeRole(actorRole, before.role, patch.role);
+      if (actorRole !== 'owner' && before.role === 'owner') {
+        throw httpError(403, 'Учётную запись владельца может менять только владелец');
       }
-      if (changedSettingKeys(before, after).length) {
-        await auditPermissionChange('users.access.changed', `user:${id}`, before, after, db);
+      assertKindRole(patch.kind ?? before.kind, patch.role ?? before.role);
+      if (patch.role !== undefined && before.role === 'owner' && patch.role !== 'owner') {
+        if ((await ownerCount(acc, db)) <= 1) {
+          throw httpError(400, 'Нельзя снять роль с последнего владельца');
+        }
       }
+
+      // Сравниваем новый e-mail с актуальным before.email внутри транзакции,
+      // а не с устаревшим снимком current.email до FOR UPDATE.
+      const previousEmail = normalizeEmail(before.email);
+      const effectiveNextEmail = patch.email !== undefined ? (nextEmail ?? null) : previousEmail;
+      const emailChanged = patch.email !== undefined && effectiveNextEmail !== previousEmail;
+
+      if (emailChanged && effectiveNextEmail != null) {
+        await assertLoginIdentitiesFree(
+          db,
+          [{ value: effectiveNextEmail, message: t('Этот e-mail уже используется для входа. Укажите другой адрес') }],
+          { accountId: acc, userId: id },
+          identityDb,
+        );
+      }
+
+      let after;
+      try {
+        after = (await db.query(
+          `UPDATE users SET ${sets.join(', ')} WHERE account_id = $${accIdx} AND id = $${idIdx} RETURNING role,kind,status,sections`, vals,
+        )).rows[0];
+      } catch (err) {
+        if (uniqueViolationConstraint(err) !== null) {
+          throw httpError(409, t('Этот e-mail уже используется для входа. Укажите другой адрес'));
+        }
+        throw err;
+      }
+
+      let revokedSessions = 0;
+      const shouldRevokeSessions =
+        patch.password !== undefined
+        || (patch.status !== undefined && patch.status !== 'active')
+        || (emailChanged && effectiveNextEmail != null);
+      if (shouldRevokeSessions) {
+        // При админской смене пароля, деактивации или смене адреса входа
+        // немедленно отзываем все активные сессии пользователя.
+        const delRes = await db.query('DELETE FROM sessions WHERE account_id = $1 AND user_id = $2', [acc, id]);
+        revokedSessions = delRes?.rowCount ?? 0;
+      }
+
+      const beforeAccess = {
+        role: before.role,
+        kind: before.kind,
+        status: before.status,
+        sections: before.sections,
+      };
+      if (changedSettingKeys(beforeAccess, after).length) {
+        await auditPermissionChange('users.access.changed', `user:${id}`, beforeAccess, after, db);
+      }
+
+      return {
+        login: typeof before.login === 'string' && before.login ? before.login : null,
+        roleBefore: before.role,
+        emailChanged,
+        previousEmail,
+        nextEmail: effectiveNextEmail,
+        revokedSessions,
+      };
     });
+  }
+
+  if (txOutcome?.emailChanged && txOutcome.nextEmail != null) {
+    const authPayload = {
+      login: txOutcome.login ?? String(id),
+      ip: actor?.ip ?? '',
+      accountId: acc,
+      userAgent: actor?.userAgent ?? null,
+      details: {
+        userId: id,
+        from: maskEmail(txOutcome.previousEmail),
+        to: maskEmail(txOutcome.nextEmail),
+        revokedSessions: txOutcome.revokedSessions,
+        by: actor?.login ?? 'система',
+      },
+    };
+    if (identityDb) await recordAuthEvent('email_changed', authPayload, identityDb);
+    else await recordAuthEvent('email_changed', authPayload);
   }
 
   /*
@@ -620,16 +781,17 @@ export async function updateUser(
    * его не было, а в карточке пользователя видно только текущее состояние.
    * Через месяц на вопрос «кто дал ему права» ответить было нечем.
    */
-  if (patch.role !== undefined && patch.role !== current.role) {
-    const target = (await pool.query(
+  const roleBefore = txOutcome?.roleBefore ?? current.role;
+  if (patch.role !== undefined && patch.role !== roleBefore) {
+    const targetLogin = txOutcome?.login ?? (await pool.query(
       'SELECT login FROM users WHERE id = $1 AND account_id = $2', [id, acc]
-    )).rows[0] as { login: string } | undefined;
+    )).rows[0]?.login;
     await recordAuthEvent('role_changed', {
-      login: target?.login ?? String(id),
+      login: targetLogin ?? String(id),
       ip: actor?.ip ?? '',
       accountId: acc,
       userAgent: actor?.userAgent ?? null,
-      details: { userId: id, from: current.role, to: patch.role, by: actor?.login ?? 'система' },
+      details: { userId: id, from: roleBefore, to: patch.role, by: actor?.login ?? 'система' },
     });
   }
 
@@ -662,6 +824,9 @@ export async function updateUser(
 export async function resetPassword(id: number, password: string): Promise<AdminUser> {
   if (password.length < PASSWORD_MIN_LEN) {
     throw httpError(400, t('Пароль должен быть не короче {v0} символов', { v0: PASSWORD_MIN_LEN }));
+  }
+  if (password.length > PASSWORD_MAX_LEN) {
+    throw httpError(400, t('{v0}: не длиннее {v1} символов', { v0: 'Пароль', v1: PASSWORD_MAX_LEN }));
   }
   const acc = await accountId();
   const passwordHash = await hashPassword(password);

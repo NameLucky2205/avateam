@@ -182,7 +182,7 @@ async function add(c: BoardCandidate, columnId: number, reopen: boolean, trigger
       <!-- Закрытая задача: что будет и что выбрать (жучки №148, №158). -->
       <div v-if="pending" class="space-y-2 p-3" data-closed-choice>
         <p class="text-sm">
-          <span class="text-[11px] tabular-nums text-muted-foreground" :title="boardNumberTitle(pending.candidate.seq, pending.candidate.id)">
+          <span class="text-xs tabular-nums text-muted-foreground" :title="boardNumberTitle(pending.candidate.seq, pending.candidate.id)">
             {{ boardCardKey(pending.candidate.seq, pending.candidate.id) }}
           </span>
           {{ pending.candidate.title }}
@@ -220,12 +220,12 @@ async function add(c: BoardCandidate, columnId: number, reopen: boolean, trigger
           :disabled="adding != null"
           @click="pick(c, $event)"
         >
-          <span class="shrink-0 pt-0.5 text-[11px] tabular-nums text-muted-foreground" :title="boardNumberTitle(c.seq, c.id)">
+          <span class="shrink-0 pt-0.5 text-xs tabular-nums text-muted-foreground" :title="boardNumberTitle(c.seq, c.id)">
             {{ boardCardKey(c.seq, c.id) }}
           </span>
           <span class="min-w-0 flex-1">
             <span class="line-clamp-2">{{ c.title }}</span>
-            <span v-if="c.statusName" class="text-[11px] text-muted-foreground">{{ c.statusName }}</span>
+            <span v-if="c.statusName" class="text-xs text-muted-foreground">{{ c.statusName }}</span>
           </span>
           <Loader2 v-if="adding === c.id" class="mt-0.5 size-3.5 shrink-0 animate-spin" />
         </Button>

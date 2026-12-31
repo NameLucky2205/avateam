@@ -237,15 +237,17 @@ describe('Wave 1 QA security regressions (W7-BUG-04, W7-BUG-05, W6-02)', () => {
     expect(conf).toContain('server_tokens off;');
     if (hasProdNginx) {
       expect(conf).toContain('add_header Strict-Transport-Security "max-age=31536000; includeSubDomains" always;');
+      expect(conf).toContain('add_header X-Frame-Options "SAMEORIGIN" always;');
+    } else {
+      expect(conf).toContain('add_header X-Frame-Options "DENY" always;');
     }
     expect(conf).toContain('add_header X-Content-Type-Options "nosniff" always;');
-    expect(conf).toContain('add_header X-Frame-Options "DENY" always;');
     expect(conf).toContain('add_header Referrer-Policy "strict-origin-when-cross-origin" always;');
     expect(conf).toContain('Permissions-Policy "camera=(), microphone=(), geolocation=()');
     expect(conf).toContain('add_header Content-Security-Policy "');
 
     const hiddenHeaders = [
-      ...(hasProdNginx ? ['Strict-Transport-Security'] : []),
+      ...(hasProdNginx ? ['Strict-Transport-Security', 'Content-Security-Policy'] : []),
       'Referrer-Policy',
       'X-Content-Type-Options',
       'X-Frame-Options',

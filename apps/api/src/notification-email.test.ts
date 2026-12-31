@@ -142,4 +142,22 @@ describe('очередь почтовых уведомлений', () => {
     await notificationEmailTick(mock.recipients);
     expect(mock.query).toHaveBeenCalledTimes(2);
   });
+
+  it('подписывает уведомления базы знаний собственными названиями вместо «Другие уведомления» (#476)', async () => {
+    mock.query.mockResolvedValueOnce(rows(
+      { id: 21, email: ownEmail, type: 'kb_ack_requested' },
+      { id: 22, email: ownEmail, type: 'kb_review_due' },
+      { id: 23, email: ownEmail, type: 'kb_article_requested' },
+      { id: 24, email: ownEmail, type: 'kb_article_outdated' },
+    ));
+    await notificationEmailTick(mock.recipients);
+    expect(mock.send).toHaveBeenCalledOnce();
+    expect(mock.send.mock.calls[0]![0].text).toBe([
+      'Новые уведомления Team ERP',
+      'Ознакомление со статьёй БЗ: 1',
+      'Проверка статьи БЗ: 1',
+      'Запрос статьи в БЗ: 1',
+      'Статья БЗ устарела: 1',
+    ].join('\n'));
+  });
 });

@@ -4,6 +4,7 @@
 import { computed, ref, watch } from 'vue';
 import {
   api,
+  type MilestoneShiftDiff,
   type ProjectHistoryItem,
   type ProjectHistoryKind,
   type ProjectSnapshotDiffResult,
@@ -11,6 +12,7 @@ import {
 } from '../api';
 import { CalendarClock, Flag, History, Loader2, Save } from '@/components/icons';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import DevSelect from './DevSelect.vue';
 import { dayWithYear } from './dev-dates';
 import { PHONE_ROW } from './phone-row';
@@ -64,86 +66,105 @@ const toTargetOptions = computed<Array<{ value: string; label: string }>>(() => 
   ...snapshots.value.map((s) => ({ value: String(s.id), label: `${s.label} (${dayWithYear(s.createdAt)})` })),
 ]);
 
+let historyGen = 0;
+let snapshotsGen = 0;
+let diffGen = 0;
+
 async function loadHistory(): Promise<void> {
-  if (!props.projectId || !api.devProjectUpdates?.listHistory) return;
+  const pid = props.projectId;
+  if (!pid || !api.devProjectUpdates?.listHistory) return;
+  const gen = ++historyGen;
   historyLoading.value = true;
   historyError.value = '';
   try {
-    const res = await api.devProjectUpdates.listHistory(props.projectId, {
+    const res = await api.devProjectUpdates.listHistory(pid, {
       kinds: selectedFilterDef.value.kinds,
       limit: 100,
     });
-    historyItems.value = res.items;
+    if (gen === historyGen && pid === props.projectId) historyItems.value = res.items;
   } catch (e) {
-    historyError.value = e instanceof Error ? e.message : t('Не удалось загрузить историю проекта');
+    if (gen === historyGen && pid === props.projectId) {
+      historyError.value = e instanceof Error ? e.message : t('Не удалось загрузить историю проекта');
+    }
   } finally {
-    historyLoading.value = false;
+    if (gen === historyGen) historyLoading.value = false;
   }
 }
 
 async function loadDiff(): Promise<void> {
-  if (!props.projectId || fromSnapshotId.value == null || !api.devProjectUpdates?.diffSnapshots) {
+  const pid = props.projectId;
+  const fromId = fromSnapshotId.value;
+  if (!pid || fromId == null || !api.devProjectUpdates?.diffSnapshots) {
+    diffGen += 1;
     diffResult.value = null;
+    diffLoading.value = false;
     return;
   }
+  const gen = ++diffGen;
   diffLoading.value = true;
   diffError.value = '';
   try {
     const parsedTo: number | 'now' = toTarget.value === 'now' ? 'now' : Number(toTarget.value);
-    diffResult.value = await api.devProjectUpdates.diffSnapshots(
-      props.projectId,
-      fromSnapshotId.value,
-      parsedTo,
-    );
+    const res = await api.devProjectUpdates.diffSnapshots(pid, fromId, parsedTo);
+    if (gen === diffGen && pid === props.projectId) diffResult.value = res;
   } catch (e) {
-    diffError.value = e instanceof Error ? e.message : t('Не удалось сравнить снимки плана');
-    diffResult.value = null;
+    if (gen === diffGen && pid === props.projectId) {
+      diffError.value = e instanceof Error ? e.message : t('Не удалось сравнить снимки плана');
+      diffResult.value = null;
+    }
   } finally {
-    diffLoading.value = false;
+    if (gen === diffGen) diffLoading.value = false;
   }
 }
 
 async function loadSnapshots(): Promise<void> {
-  if (!props.projectId || !api.devProjectUpdates?.listSnapshots) return;
+  const pid = props.projectId;
+  if (!pid || !api.devProjectUpdates?.listSnapshots) return;
+  const gen = ++snapshotsGen;
   snapshotsLoading.value = true;
+  snapshotError.value = '';
   try {
-    const res = await api.devProjectUpdates.listSnapshots(props.projectId);
+    const res = await api.devProjectUpdates.listSnapshots(pid);
+    if (gen !== snapshotsGen || pid !== props.projectId) return;
     snapshots.value = res.items;
     if (res.items.length > 0) {
       const stillExists = res.items.some((s) => s.id === fromSnapshotId.value);
       if (!stillExists) {
-        // По умолчанию сравниваем самый ранний (базовый) снимок с текущим планом.
+        // По умолчанию сравниваем самый ранний (базовый) снимок с текущим планом;
+        // watcher по [fromSnapshotId, toTarget] сам вызовет loadDiff() один раз.
         fromSnapshotId.value = res.items[res.items.length - 1]!.id;
         toTarget.value = 'now';
+      } else {
+        await loadDiff();
       }
-      await loadDiff();
     } else {
       fromSnapshotId.value = null;
       diffResult.value = null;
     }
   } catch (e) {
-    snapshotError.value = e instanceof Error ? e.message : t('Не удалось загрузить снимки плана');
+    if (gen === snapshotsGen && pid === props.projectId) {
+      snapshotError.value = e instanceof Error ? e.message : t('Не удалось загрузить снимки плана');
+    }
   } finally {
-    snapshotsLoading.value = false;
+    if (gen === snapshotsGen) snapshotsLoading.value = false;
   }
 }
 
 async function saveSnapshot(): Promise<void> {
+  const pid = props.projectId;
   if (savingSnapshot.value || !api.devProjectUpdates?.createSnapshot) return;
   const label = newSnapshotLabel.value.trim() || t('Снимок {v0}', { v0: dayWithYear(new Date().toISOString()) });
   savingSnapshot.value = true;
   snapshotError.value = '';
   try {
-    const created = await api.devProjectUpdates.createSnapshot(props.projectId, label);
+    await api.devProjectUpdates.createSnapshot(pid, label);
+    if (pid !== props.projectId) return;
     newSnapshotLabel.value = '';
     await Promise.all([loadSnapshots(), loadHistory()]);
-    if (snapshots.value.length === 1) {
-      fromSnapshotId.value = created.id;
-      toTarget.value = 'now';
-      await loadDiff();
-    }
   } catch (e) {
-    snapshotError.value = e instanceof Error ? e.message : t('Не удалось сохранить снимок плана');
+    if (pid === props.projectId) {
+      snapshotError.value = e instanceof Error ? e.message : t('Не удалось сохранить снимок плана');
+    }
   } finally {
     savingSnapshot.value = false;
   }
@@ -153,10 +174,71 @@ function formatPlanDate(v: string | null | undefined): string {
   return v ? dayWithYear(v) : t('не задан');
 }
 
+function planDayKey(v: string | null | undefined): string | null {
+  if (!v) return null;
+  const trimmed = String(v).trim();
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  const ts = Date.parse(trimmed);
+  return Number.isFinite(ts) ? new Date(ts).toISOString().slice(0, 10) : null;
+}
+
+interface MilestoneDateShiftView {
+  key: 'start' | 'end';
+  label: string;
+  before: string | null;
+  after: string | null;
+  deltaDays: number | null;
+}
+
+/** Какие именно даты вехи/спринта сдвинулись — не подставляем старт вместо финиша (#663). */
+function milestoneDateShifts(m: MilestoneShiftDiff): MilestoneDateShiftView[] {
+  const startsChanged = planDayKey(m.startsOnBefore) !== planDayKey(m.startsOnAfter);
+  const endsChanged = planDayKey(m.endsOnBefore) !== planDayKey(m.endsOnAfter);
+  const shifts: MilestoneDateShiftView[] = [];
+  if (startsChanged) {
+    shifts.push({
+      key: 'start',
+      label: t('Начало'),
+      before: m.startsOnBefore,
+      after: m.startsOnAfter,
+      deltaDays: m.startsDeltaDays,
+    });
+  }
+  if (endsChanged) {
+    shifts.push({
+      key: 'end',
+      label: t('Окончание'),
+      before: m.endsOnBefore,
+      after: m.endsOnAfter,
+      deltaDays: m.endsDeltaDays,
+    });
+  }
+  if (!shifts.length) {
+    const useEnd = m.endsOnBefore != null || m.endsOnAfter != null;
+    shifts.push({
+      key: useEnd ? 'end' : 'start',
+      label: useEnd ? t('Окончание') : t('Начало'),
+      before: useEnd ? m.endsOnBefore : m.startsOnBefore,
+      after: useEnd ? m.endsOnAfter : m.startsOnAfter,
+      deltaDays: m.deltaDays,
+    });
+  }
+  return shifts;
+}
+
 watch(() => props.projectId, () => {
+  historyGen += 1;
+  snapshotsGen += 1;
+  diffGen += 1;
+  historyItems.value = [];
+  historyError.value = '';
+  snapshots.value = [];
+  newSnapshotLabel.value = '';
+  snapshotError.value = '';
   fromSnapshotId.value = null;
   toTarget.value = 'now';
   diffResult.value = null;
+  diffError.value = '';
   void loadSnapshots();
   void loadHistory();
 }, { immediate: true });
@@ -181,20 +263,21 @@ watch([fromSnapshotId, toTarget], () => { void loadDiff(); });
 
       <!-- Сохранение нового снимка -->
       <form class="flex items-center gap-1.5" @submit.prevent="saveSnapshot">
-        <input
+        <Input
           v-model="newSnapshotLabel"
           type="text"
           data-test="snapshot-label-input"
           :placeholder="t('Название снимка (напр. Старт Q1)')"
-          class="h-7 min-w-0 flex-1 rounded-md border border-border bg-background px-2 text-xs outline-none focus:border-primary"
+          :aria-label="t('Название снимка плана')"
+          class="h-8 min-w-0 flex-1 text-xs"
         />
         <Button
           type="submit"
           variant="outline"
-          size="xs"
+          size="sm"
           :disabled="savingSnapshot"
           data-test="save-snapshot-btn"
-          class="h-7 shrink-0 gap-1 rounded-md px-2.5 text-xs shadow-none [&_svg:not(.v5b-glass-icon)]:size-3"
+          class="shrink-0 gap-1 text-xs shadow-none [&_svg:not(.v5b-glass-icon)]:size-3"
         >
           <Loader2 v-if="savingSnapshot" class="size-3 animate-spin" />
           <Save v-else class="size-3" /> {{ t('Сохранить снимок плана') }} </Button>
@@ -321,16 +404,24 @@ watch([fromSnapshotId, toTarget], () => { void loadDiff(); });
                 class="flex flex-wrap items-center justify-between gap-1 rounded bg-muted/60 px-2 py-1 text-xs"
               >
                 <span class="font-medium">{{ m.name }}</span>
-                <span class="flex items-center gap-1 tabular-nums">
-                  <span>{{ formatPlanDate(m.endsOnBefore ?? m.startsOnBefore) }}</span>
-                  <span class="text-muted-foreground">→</span>
-                  <span>{{ formatPlanDate(m.endsOnAfter ?? m.startsOnAfter) }}</span>
+                <span class="flex flex-wrap items-center gap-x-2 gap-y-0.5 tabular-nums">
                   <span
-                    v-if="m.deltaDays != null"
-                    class="rounded-full px-1.5 py-0.5 text-xs"
-                    :class="deltaBadgeClass(m.deltaDays)"
+                    v-for="shift in milestoneDateShifts(m)"
+                    :key="shift.key"
+                    class="flex items-center gap-1"
+                    :data-test="`diff-milestone-shift-${shift.key}`"
                   >
-                    {{ formatDeltaDays(m.deltaDays) }}
+                    <span class="text-muted-foreground">{{ shift.label }}</span>
+                    <span>{{ formatPlanDate(shift.before) }}</span>
+                    <span class="text-muted-foreground">→</span>
+                    <span>{{ formatPlanDate(shift.after) }}</span>
+                    <span
+                      v-if="shift.deltaDays != null"
+                      class="rounded-full px-1.5 py-0.5 text-xs"
+                      :class="deltaBadgeClass(shift.deltaDays)"
+                    >
+                      {{ formatDeltaDays(shift.deltaDays) }}
+                    </span>
                   </span>
                 </span>
               </li>

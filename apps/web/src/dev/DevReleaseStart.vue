@@ -23,7 +23,7 @@ const blocked = computed(() => props.release.missing.length > 0);
 const fillable = computed(() => props.release.missing.some((m) => m.key !== 'product'));
 const TONE = {
   ok: 'bg-status-success-bg text-status-success-fg',
-  missing: 'bg-destructive/12 text-destructive',
+  missing: 'bg-[var(--v5b-destructive-soft-bg)] text-[var(--v5b-destructive-soft-fg)]',
   note: 'bg-status-warning-bg text-status-warning-fg',
 } as const;
 const WORD = { ok: t('да'), missing: t('заполните'), note: t('замечание') } as const;
@@ -41,7 +41,7 @@ const WORD = { ok: t('да'), missing: t('заполните'), note: t('зам�
           <p>{{ c.title }}</p>
           <p v-if="c.detail" class="text-xs text-muted-foreground">{{ c.detail }}</p>
         </div>
-        <span class="shrink-0 rounded-full px-2 py-0.5 text-[11px] font-medium" :class="TONE[c.state]">{{ WORD[c.state] }}</span>
+        <span class="shrink-0 rounded-full px-2 py-0.5 text-xs font-medium" :class="TONE[c.state]">{{ WORD[c.state] }}</span>
         <Button v-if="step && c.state !== 'ok' && c.key !== 'product' && c.key !== 'owner'" size="sm" variant="outline" :aria-label="t('Перейти: {v0}', { v0: c.title })" @click="emit('fix', c.key)">{{ t('Перейти') }}</Button>
       </li>
     </ul>

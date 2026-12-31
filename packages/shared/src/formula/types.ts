@@ -14,6 +14,14 @@ export type FormulaValue = number | string | boolean | null;
  */
 export type FormulaScope = Record<string, unknown>;
 
+/** Контекст вычисления формулы: часовой пояс и момент «сейчас» для TODAY/NOW. */
+export interface FormulaEvalOptions {
+  /** IANA-часовой пояс, в котором вычисляется TODAY() (по умолчанию UTC). */
+  readonly timeZone?: string;
+  /** Точка времени «сейчас» (по умолчанию new Date(); фиксируется в пакетном расчёте). */
+  readonly now?: Date;
+}
+
 /** Ошибка парсинга / превышения лимитов. На этапе ВЫЧИСЛЕНИЯ не бросается. */
 export class FormulaError extends Error {
   constructor(message: string) {
@@ -32,3 +40,6 @@ export const MAX_TOKENS = 500;
 
 /** Максимальная глубина рекурсии парсера (защита от глубоких скобок). */
 export const MAX_PARSE_DEPTH = 100;
+
+/** Максимальная длина строки, порождаемой строковыми операциями формул (защита от OOM). */
+export const MAX_FORMULA_STRING_LEN = 10_000;

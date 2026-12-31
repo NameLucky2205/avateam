@@ -2,6 +2,7 @@
 // Экран «Проекты» (GitLab #389): переходы из ячеек, «Указать продукт», чего не хватает продукту, вид «Аналитика».
 import { createApp, h, nextTick, type App } from 'vue';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { setLocale } from '@/i18n';
 
 const mocks = vi.hoisted(() => ({ overview: vi.fn(), projectCode: vi.fn(), saveProjectCode: vi.fn(), emits: vi.fn() }));
 vi.mock('../api', () => ({ api: { devProjects: { overview: mocks.overview }, boards: { projectCode: mocks.projectCode, saveProjectCode: mocks.saveProjectCode } } }));
@@ -109,4 +110,19 @@ it('карточка продукта показывает только этап
   const av = at('product-2')!;
   expect(at('stand-prod', av)).not.toBeNull();
   expect(at('stand-test', av)).not.toBeNull();
+});
+
+it('переводит заголовки таблицы проектов в EN реактивно и даёт колонке Backlog достаточную ширину', async () => {
+  try {
+    await mount();
+    await setLocale('en', { persistRemote: false });
+    await flush();
+    const table = at('projects-table')!;
+    const grid = table.firstElementChild as HTMLElement;
+    expect(grid.className).toContain('4.75rem');
+    const headers = [...grid.firstElementChild!.querySelectorAll('span')].map((el) => el.textContent?.trim());
+    expect(headers).toEqual(['Project', 'Team', 'Triage', 'Backlog', 'Current sprint', 'Share in release', 'State', '']);
+  } finally {
+    await setLocale('ru', { persistRemote: false });
+  }
 });

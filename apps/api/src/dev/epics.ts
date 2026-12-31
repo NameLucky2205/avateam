@@ -6,11 +6,11 @@ import { runWithActorPermissions } from '../permission-context.js';
 import { can } from '../permissions.js';
 import { TASK_PROJECT_SQL } from '../project-progress.js';
 import { NOT_DUPLICATE_SQL, RECORD_OPEN_SQL } from '../record-open.js';
-import { recordReadScopeSql, type Viewer } from '../records.js';
+import { assertMayChangeTask, recordReadScopeSql, type Viewer } from '../records.js';
 import { displayNameSql } from '../user-name.js';
 import { RELEASE_OPEN_SQL } from './backlog-sql.js';
 import { httpError } from './intake-common.js';
-import { markCarried } from './product-release-actions.js';
+import { applyTaskReleaseInTx, markCarried } from './product-release-actions.js';
 import { releaseHeads, type ReleaseHead } from './product-releases.js';
 import { productsOfProjects } from './products.js';
 import { assertProjectAccess, readScopeForRecords } from './project-access.js';
@@ -97,6 +97,7 @@ export interface CarryOverEpicResult {
 interface RawEpicRow {
   id: string;
   releaseId: string | null;
+  releaseProductId?: string | null;
   projectId: string | null;
   title: string;
   outcomeDescription: string;
@@ -151,6 +152,7 @@ async function requireVisibleRelease(viewer: Viewer, releaseId: number, opts: { 
 const SELECT_EPIC_SQL = `
   SELECT e.id,
          e.release_id AS "releaseId",
+         eb.project_id AS "releaseProductId",
          e.project_id AS "projectId",
          e.title,
          e.outcome_description AS "outcomeDescription",
@@ -162,6 +164,8 @@ const SELECT_EPIC_SQL = `
          e.created_at AS "createdAt",
          e.updated_at AS "updatedAt"
     FROM dev_epics e
+    LEFT JOIN dev_releases erel ON erel.id = e.release_id AND erel.account_id = e.account_id
+    LEFT JOIN boards eb ON eb.id = erel.board_id AND eb.account_id = erel.account_id
     LEFT JOIN users ou ON ou.id = e.owner_id AND ou.account_id = e.account_id
     LEFT JOIN users cu ON cu.id = e.created_by AND cu.account_id = e.account_id
 `;
@@ -174,19 +178,48 @@ async function readRawEpic(acc: number, epicId: number, db: Db = pool): Promise<
   return rows[0] ?? null;
 }
 
-async function assertEpicVisible(viewer: Viewer, row: RawEpicRow): Promise<void> {
+async function assertEpicVisible(viewer: Viewer, row: RawEpicRow): Promise<ReleaseHead | null> {
   if (row.releaseId != null) {
     const head = (await releaseHeads(viewer, { releaseIds: [Number(row.releaseId)] }))[0];
-    if (head) return;
+    if (head) return head;
   }
   if (row.projectId != null) {
     const titles = await visibleProjectTitles(viewer, [Number(row.projectId)]);
-    if (titles.has(Number(row.projectId))) return;
+    if (titles.has(Number(row.projectId))) return null;
   }
   if (row.releaseId == null && row.projectId == null) {
-    return;
+    return null;
   }
   throw httpError(404, 'Эпик не найден');
+}
+
+/**
+ * Проверить право записи на затронутые проекты/продукты: наблюдатель (auditor) и
+ * пользователь без прав редактирования проекта получают 403 (как в сбоях и поставках).
+ */
+async function assertProjectsWritable(
+  projectIds: ReadonlyArray<number | null | undefined>,
+  viewer: Viewer,
+): Promise<void> {
+  const unique = [...new Set(projectIds.filter((id): id is number => id != null))];
+  for (const projectId of unique) {
+    await assertProjectAccess(projectId, viewer);
+    await assertMayChangeTask(projectId, viewer.userId);
+  }
+}
+
+async function assertEpicWritable(
+  viewer: Viewer,
+  row: RawEpicRow,
+  extraProjectIds: ReadonlyArray<number | null | undefined> = [],
+): Promise<ReleaseHead | null> {
+  const existingReleaseHead = await assertEpicVisible(viewer, row);
+  const existingProjectId = row.projectId != null ? Number(row.projectId) : null;
+  const existingReleaseProductId = row.releaseProductId != null
+    ? Number(row.releaseProductId)
+    : (existingReleaseHead?.productId ?? null);
+  await assertProjectsWritable([existingProjectId, existingReleaseProductId, ...extraProjectIds], viewer);
+  return existingReleaseHead;
 }
 
 async function enrichEpics(acc: number, viewer: Viewer, rows: readonly RawEpicRow[]): Promise<DevEpicItem[]> {
@@ -375,19 +408,22 @@ export async function listDevEpics(
   assertStaff(viewer);
   return runWithActorPermissions(viewer.userId, async () => {
     const acc = await accountId();
-    const canManage = (await can('task', viewer.role, 'edit')) && (await can('task', viewer.role, 'create'));
+    let canManage = (await can('task', viewer.role, 'edit')) && (await can('task', viewer.role, 'create'));
+    const manageProjectIds: number[] = [];
 
     const where: string[] = ['e.account_id = $1'];
     const params: unknown[] = [acc];
 
     if (opts.releaseId != null) {
-      await requireVisibleRelease(viewer, opts.releaseId);
+      const relHead = await requireVisibleRelease(viewer, opts.releaseId);
+      manageProjectIds.push(relHead.productId);
       params.push(opts.releaseId);
       where.push(`e.release_id = $${params.length}`);
     }
 
     if (opts.projectId != null) {
       await assertProjectAccess(opts.projectId, viewer);
+      manageProjectIds.push(opts.projectId);
       const prodMap = await productsOfProjects([opts.projectId]);
       const productId = prodMap.get(opts.projectId) ?? opts.projectId;
       const visibleReleases = await releaseHeads(viewer, { productIds: [productId] });
@@ -442,6 +478,16 @@ export async function listDevEpics(
       r.releaseId != null || r.projectId == null || visibleProjects.has(Number(r.projectId)),
     );
 
+    if (canManage && manageProjectIds.length) {
+      for (const pid of new Set(manageProjectIds)) {
+        const ok = await assertMayChangeTask(pid, viewer.userId).then(() => true, () => false);
+        if (!ok) {
+          canManage = false;
+          break;
+        }
+      }
+    }
+
     const items = await enrichEpics(acc, viewer, visibleRows);
     return { items, canManage };
   });
@@ -474,13 +520,12 @@ export async function createDevEpic(input: CreateDevEpicInput, viewer: Viewer): 
 
     const releaseId = input.releaseId ?? null;
     let projectId = input.projectId ?? null;
+    let releaseHead: ReleaseHead | null = null;
     if (releaseId != null) {
-      const head = await requireVisibleRelease(viewer, releaseId, { mustBeOpen: true });
-      if (projectId == null) projectId = head.productId;
+      releaseHead = await requireVisibleRelease(viewer, releaseId, { mustBeOpen: true });
+      if (projectId == null) projectId = releaseHead.productId;
     }
-    if (projectId != null) {
-      await assertProjectAccess(projectId, viewer);
-    }
+    await assertProjectsWritable([projectId, releaseHead?.productId], viewer);
     if (input.ownerId != null) {
       await assertStaffUserExists(acc, input.ownerId);
     }
@@ -537,7 +582,7 @@ export async function updateDevEpic(epicId: number, input: UpdateDevEpicInput, v
     const acc = await accountId();
     const existing = await readRawEpic(acc, epicId);
     if (!existing) throw httpError(404, 'Эпик не найден');
-    await assertEpicVisible(viewer, existing);
+    await assertEpicWritable(viewer, existing);
 
     const nextTitle = input.title !== undefined ? input.title.trim() : existing.title;
     if (!nextTitle) throw httpError(400, 'Название эпика не может быть пустым');
@@ -556,12 +601,10 @@ export async function updateDevEpic(epicId: number, input: UpdateDevEpicInput, v
       : (existing.ownerId != null ? Number(existing.ownerId) : null);
     const nextStatus = input.status ?? existing.status;
 
-    if (input.releaseId != null) {
-      await requireVisibleRelease(viewer, input.releaseId, { mustBeOpen: true });
-    }
-    if (input.projectId != null) {
-      await assertProjectAccess(input.projectId, viewer);
-    }
+    const targetReleaseHead = input.releaseId != null
+      ? await requireVisibleRelease(viewer, input.releaseId, { mustBeOpen: true })
+      : null;
+    await assertProjectsWritable([input.projectId, targetReleaseHead?.productId], viewer);
     if (input.ownerId != null) {
       await assertStaffUserExists(acc, input.ownerId);
     }
@@ -591,6 +634,7 @@ export async function updateDevEpic(epicId: number, input: UpdateDevEpicInput, v
 /**
  * Запустить эпик (перевести в status='active').
  * Жёсткое правило: без привязанного релиза И непустого описания ожидаемого результата → HTTP 400.
+ * Открытые задачи эпика включаются в релиз по тем же правилам прав и конфликтов, что и setTaskRelease.
  */
 export async function launchDevEpic(epicId: number, viewer: Viewer): Promise<DevEpicItem> {
   assertStaff(viewer);
@@ -601,27 +645,42 @@ export async function launchDevEpic(epicId: number, viewer: Viewer): Promise<Dev
     const acc = await accountId();
     const existing = await readRawEpic(acc, epicId);
     if (!existing) throw httpError(404, 'Эпик не найден');
-    await assertEpicVisible(viewer, existing);
+    await assertEpicWritable(viewer, existing);
 
     const releaseId = existing.releaseId != null ? Number(existing.releaseId) : null;
     assertEpicLaunchable(releaseId, existing.outcomeDescription);
-    await requireVisibleRelease(viewer, releaseId!, { mustBeOpen: true });
+    const target = await requireVisibleRelease(viewer, releaseId!, { mustBeOpen: true });
 
     await tx(async (c) => {
-      await c.query(
-        `UPDATE dev_epics SET status = 'active', updated_at = now() WHERE account_id = $1 AND id = $2`,
-        [acc, epicId],
+      const openBoard = await c.query(
+        `SELECT 1 FROM boards b WHERE b.id = $1 AND b.account_id = $2 AND ${RELEASE_OPEN_SQL} FOR SHARE`,
+        [target.boardId, acc],
       );
-      // При запуске добавляем связанные открытые задачи в состав релиза (оставляя их в своих проектах и спринтах).
-      await c.query(
-        `INSERT INTO dev_release_tasks (account_id, release_id, record_id, added_by)
-         SELECT $1, $2, et.record_id, $3
+      if (!openBoard.rowCount) throw httpError(409, 'Релиз уже закрыт');
+
+      const locked = (await c.query<{ id: string }>(
+        `SELECT id FROM dev_epics WHERE account_id = $1 AND id = $2 FOR UPDATE`,
+        [acc, epicId],
+      )).rows[0];
+      if (!locked) throw httpError(404, 'Эпик не найден');
+
+      // При запуске добавляем связанные открытые задачи в состав релиза по правилам setTaskRelease.
+      const { rows: openTasks } = await c.query<{ recordId: string }>(
+        `SELECT et.record_id AS "recordId"
            FROM dev_epic_tasks et
            JOIN records r ON r.id = et.record_id AND r.account_id = et.account_id AND r.deleted_at IS NULL
            LEFT JOIN statuses s ON s.id = r.status_id
-          WHERE et.account_id = $1 AND et.epic_id = $4 AND ${RECORD_OPEN_SQL}
-         ON CONFLICT (release_id, record_id) WHERE removed_at IS NULL DO NOTHING`,
-        [acc, releaseId!, viewer.userId, epicId],
+          WHERE et.account_id = $1 AND et.epic_id = $2 AND ${RECORD_OPEN_SQL}
+          ORDER BY et.record_id`,
+        [acc, epicId],
+      );
+      const openIds = openTasks.map((t) => Number(t.recordId));
+      if (openIds.length) {
+        await applyTaskReleaseInTx(c, acc, openIds, target, viewer, { boardLocked: true });
+      }
+      await c.query(
+        `UPDATE dev_epics SET status = 'active', updated_at = now() WHERE account_id = $1 AND id = $2`,
+        [acc, epicId],
       );
     });
 
@@ -641,7 +700,7 @@ export async function linkEpicTasks(epicId: number, recordIds: readonly number[]
     const acc = await accountId();
     const existing = await readRawEpic(acc, epicId);
     if (!existing) throw httpError(404, 'Эпик не найден');
-    await assertEpicVisible(viewer, existing);
+    await assertEpicWritable(viewer, existing);
 
     const validIds = await assertTasksVisibleForLink(acc, viewer, recordIds);
     if (validIds.length) {
@@ -671,7 +730,7 @@ export async function unlinkEpicTask(epicId: number, recordId: number, viewer: V
     const acc = await accountId();
     const existing = await readRawEpic(acc, epicId);
     if (!existing) throw httpError(404, 'Эпик не найден');
-    await assertEpicVisible(viewer, existing);
+    await assertEpicWritable(viewer, existing);
 
     await pool.query(
       'DELETE FROM dev_epic_tasks WHERE account_id = $1 AND epic_id = $2 AND record_id = $3',
@@ -685,7 +744,7 @@ export async function unlinkEpicTask(epicId: number, recordId: number, viewer: V
   });
 }
 
-/** Добавить эпик целиком в релиз (привязывает сам эпик и его открытые задачи в dev_release_tasks). */
+/** Добавить эпик целиком в релиз (привязывает сам эпик и его открытые задачи по правилам setTaskRelease). */
 export async function addEpicToRelease(epicId: number, releaseId: number, viewer: Viewer): Promise<DevEpicItem> {
   assertStaff(viewer);
   return runWithActorPermissions(viewer.userId, async () => {
@@ -695,8 +754,9 @@ export async function addEpicToRelease(epicId: number, releaseId: number, viewer
     const acc = await accountId();
     const existing = await readRawEpic(acc, epicId);
     if (!existing) throw httpError(404, 'Эпик не найден');
-    await assertEpicVisible(viewer, existing);
+    await assertEpicWritable(viewer, existing);
     const target = await requireVisibleRelease(viewer, releaseId, { mustBeOpen: true });
+    await assertProjectsWritable([target.productId], viewer);
 
     await tx(async (c) => {
       const openBoard = await c.query(
@@ -705,18 +765,28 @@ export async function addEpicToRelease(epicId: number, releaseId: number, viewer
       );
       if (!openBoard.rowCount) throw httpError(409, 'Релиз уже закрыт');
 
+      const locked = (await c.query<{ id: string }>(
+        `SELECT id FROM dev_epics WHERE account_id = $1 AND id = $2 FOR UPDATE`,
+        [acc, epicId],
+      )).rows[0];
+      if (!locked) throw httpError(404, 'Эпик не найден');
+
+      const { rows: openTasks } = await c.query<{ recordId: string }>(
+        `SELECT et.record_id AS "recordId"
+           FROM dev_epic_tasks et
+           JOIN records r ON r.id = et.record_id AND r.account_id = et.account_id AND r.deleted_at IS NULL
+           LEFT JOIN statuses s ON s.id = r.status_id
+          WHERE et.account_id = $1 AND et.epic_id = $2 AND ${RECORD_OPEN_SQL}
+          ORDER BY et.record_id`,
+        [acc, epicId],
+      );
+      const openIds = openTasks.map((t) => Number(t.recordId));
+      if (openIds.length) {
+        await applyTaskReleaseInTx(c, acc, openIds, target, viewer, { boardLocked: true });
+      }
       await c.query(
         `UPDATE dev_epics SET release_id = $3, updated_at = now() WHERE account_id = $1 AND id = $2`,
         [acc, epicId, releaseId],
-      );
-      await c.query(
-        `INSERT INTO dev_release_tasks (account_id, release_id, record_id, added_by)
-         SELECT $1, $2, et.record_id, $3
-           FROM dev_epic_tasks et
-           JOIN records r ON r.id = et.record_id AND r.account_id = et.account_id AND r.deleted_at IS NULL
-          WHERE et.account_id = $1 AND et.epic_id = $4
-         ON CONFLICT (release_id, record_id) WHERE removed_at IS NULL DO NOTHING`,
-        [acc, releaseId, viewer.userId, epicId],
       );
     });
 
@@ -728,7 +798,7 @@ export async function addEpicToRelease(epicId: number, releaseId: number, viewer
 
 /**
  * Перенести незавершённый эпик в следующий релиз:
- * сам эпик и ТОЛЬКО открытые задачи переезжают в targetReleaseId,
+ * сам эпик и ТОЛЬКО открытые задачи переезжают в targetReleaseId по правилам setTaskRelease,
  * а закрытые задачи остаются в прежнем релизе!
  */
 export async function carryOverEpic(
@@ -744,13 +814,14 @@ export async function carryOverEpic(
     const acc = await accountId();
     const existing = await readRawEpic(acc, epicId);
     if (!existing) throw httpError(404, 'Эпик не найден');
-    await assertEpicVisible(viewer, existing);
+    await assertEpicWritable(viewer, existing);
 
     const fromReleaseId = existing.releaseId != null ? Number(existing.releaseId) : null;
     if (fromReleaseId === targetReleaseId) {
       throw httpError(400, 'Эпик уже находится в выбранном релизе');
     }
     const target = await requireVisibleRelease(viewer, targetReleaseId, { mustBeOpen: true });
+    await assertProjectsWritable([target.productId], viewer);
 
     const { movedTaskIds, keptClosedTaskIds } = await tx(async (c) => {
       const openBoard = await c.query(
@@ -779,32 +850,25 @@ export async function carryOverEpic(
       const openIds = taskStates.filter((t) => t.open).map((t) => Number(t.recordId));
       const closedIds = taskStates.filter((t) => !t.open).map((t) => Number(t.recordId));
 
+      let movedIds: number[] = [];
+      if (openIds.length) {
+        const applied = await applyTaskReleaseInTx(c, acc, openIds, target, viewer, {
+          boardLocked: true,
+          allowMoveFromReleaseId: fromReleaseId,
+          skipTransferCount: fromReleaseId != null,
+        });
+        movedIds = applied.changedIds;
+        if (fromReleaseId != null && movedIds.length) {
+          await markCarried(c, fromReleaseId, targetReleaseId, movedIds, viewer.userId);
+        }
+      }
+
       await c.query(
         `UPDATE dev_epics SET release_id = $3, updated_at = now() WHERE account_id = $1 AND id = $2`,
         [acc, epicId, targetReleaseId],
       );
 
-      if (openIds.length) {
-        if (fromReleaseId != null) {
-          await c.query(
-            `UPDATE dev_release_tasks
-                SET removed_at = now(), removed_by = $3
-              WHERE account_id = $1 AND release_id = $2 AND record_id = ANY($4::bigint[]) AND removed_at IS NULL`,
-            [acc, fromReleaseId, viewer.userId, openIds],
-          );
-        }
-        await c.query(
-          `INSERT INTO dev_release_tasks (account_id, release_id, record_id, added_by)
-           SELECT $1, $2, x, $3 FROM unnest($4::bigint[]) x
-           ON CONFLICT (release_id, record_id) WHERE removed_at IS NULL DO NOTHING`,
-          [acc, targetReleaseId, viewer.userId, openIds],
-        );
-        if (fromReleaseId != null) {
-          await markCarried(c, fromReleaseId, targetReleaseId, openIds, viewer.userId);
-        }
-      }
-
-      return { movedTaskIds: openIds, keptClosedTaskIds: closedIds };
+      return { movedTaskIds: movedIds, keptClosedTaskIds: closedIds };
     });
 
     const updated = await readRawEpic(acc, epicId);
@@ -824,7 +888,7 @@ export async function deleteDevEpic(epicId: number, viewer: Viewer): Promise<{ o
     const acc = await accountId();
     const existing = await readRawEpic(acc, epicId);
     if (!existing) throw httpError(404, 'Эпик не найден');
-    await assertEpicVisible(viewer, existing);
+    await assertEpicWritable(viewer, existing);
 
     const isPrivileged = viewer.role === 'owner' || viewer.role === 'admin'
       || Number(existing.createdBy) === viewer.userId

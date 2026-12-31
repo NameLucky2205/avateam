@@ -216,4 +216,14 @@ describe('workflow server pagination UI', () => {
     const amountCell = host.querySelector('tbody td.num')!;
     expect(amountCell.className).toContain('tabular-nums');
   });
+
+  it('#730: передаёт timeZone на сервер и показывает столбец «Создана в ERP» в локальном поясе', async () => {
+    const row = caseRow(1);
+    row.c.createdAt = '2026-12-31T16:00:00Z';
+    mocks.query.mockResolvedValue(page([], { rows: [row] }));
+    await mount();
+    expect(mocks.query.mock.calls[0]![0]).toMatchObject({ timeZone: 'Asia/Yakutsk' });
+    expect(host.querySelector('.wh-table tbody')?.textContent).toContain('01.01.2027');
+    expect(host.querySelector('.wh-table tbody')?.textContent).not.toContain('31.12.2026');
+  });
 });

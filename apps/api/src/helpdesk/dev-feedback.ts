@@ -44,11 +44,45 @@ export interface RecordDevStatusResult {
   waitingTicketCount: number;
 }
 
+const SQL_ALIAS_RE = /^[a-z_][a-z0-9_]*$/i;
+const SQL_PARAM_RE = /^\$\d+$/;
+
+function assertSqlAlias(alias: string, name: string): string {
+  if (!SQL_ALIAS_RE.test(alias)) {
+    throw new Error(`Invalid SQL alias for ${name}: ${alias}`);
+  }
+  return alias;
+}
+
+function assertSqlParam(param: string): string {
+  if (!SQL_PARAM_RE.test(param)) {
+    throw new Error(`Invalid SQL parameter placeholder: ${param}`);
+  }
+  return param;
+}
+
+/**
+ * Адаптирует единое определение RECORD_OPEN_SQL к произвольным алиасам таблиц
+ * records и statuses, когда алиасы `r`/`s` заняты внешним запросом (например,
+ * задачей разработки в «Разборе» или «Бэклоге»).
+ */
+export function recordOpenSqlFor(recordAlias: string, statusAlias: string): string {
+  assertSqlAlias(recordAlias, 'recordAlias');
+  assertSqlAlias(statusAlias, 'statusAlias');
+  return RECORD_OPEN_SQL.replace(/\b(r|s)\./g, (_match, alias: string) =>
+    `${alias === 'r' ? recordAlias : statusAlias}.`,
+  );
+}
+
 /**
  * SQL-предикат: у задачи разработки (алиас taskAlias) есть хотя бы одно открытое
  * не удалённое обращение клиента (через sourceTicketId или record_links).
+ * Использует единое определение RECORD_OPEN_SQL (исключает дубли и закрытые
+ * импортированные обращения Planfix, GitLab #570).
  */
 export function openWaitingTicketExistsSql(taskAlias = 'r', accParam = '$1'): string {
+  assertSqlAlias(taskAlias, 'taskAlias');
+  assertSqlParam(accParam);
   return `EXISTS (
     SELECT 1
       FROM records tk
@@ -57,7 +91,7 @@ export function openWaitingTicketExistsSql(taskAlias = 'r', accParam = '$1'): st
      WHERE tk.account_id = ${accParam}
        AND tk.deleted_at IS NULL
        AND tk.delete_requested_at IS NULL
-       AND (tk_s.active IS DISTINCT FROM false)
+       AND ${recordOpenSqlFor('tk', 'tk_s')}
        AND (
          ${taskAlias}.data->>'sourceTicketId' = tk.id::text
          OR EXISTS (
@@ -93,7 +127,7 @@ export async function waitingTicketCountsForTasks(
          JOIN object_types tk_ot ON tk_ot.id = tk.object_type_id AND tk_ot.key = 'ticket'
          LEFT JOIN statuses tk_s ON tk_s.id = tk.status_id
         WHERE r.account_id = $1 AND r.id = ANY($2::bigint[])
-          AND (tk_s.active IS DISTINCT FROM false)
+          AND ${recordOpenSqlFor('tk', 'tk_s')}
        UNION
        SELECT x.task_id, tk.id AS ticket_id
          FROM (
@@ -105,13 +139,14 @@ export async function waitingTicketCountsForTasks(
              FROM record_links rl
             WHERE rl.from_id = ANY($2::bigint[])
          ) x
+         JOIN records task ON task.id = x.task_id AND task.account_id = $1
          JOIN records tk ON tk.id = x.ticket_id
           AND tk.account_id = $1
           AND tk.deleted_at IS NULL
           AND tk.delete_requested_at IS NULL
          JOIN object_types tk_ot ON tk_ot.id = tk.object_type_id AND tk_ot.key = 'ticket'
          LEFT JOIN statuses tk_s ON tk_s.id = tk.status_id
-        WHERE (tk_s.active IS DISTINCT FROM false)
+        WHERE ${recordOpenSqlFor('tk', 'tk_s')}
      )
      SELECT task_id AS "taskId", count(DISTINCT ticket_id)::int AS cnt
        FROM pairs
@@ -489,7 +524,7 @@ export async function notifyTicketsOnDevFix(opts: NotifyTicketsOnDevFixOptions):
           AND tk.delete_requested_at IS NULL
          JOIN object_types ot ON ot.id = tk.object_type_id AND ot.key = 'ticket'
          LEFT JOIN statuses s ON s.id = tk.status_id
-        WHERE (s.active IS DISTINCT FROM false)
+        WHERE ${recordOpenSqlFor('tk', 's')}
         ORDER BY tk.id`,
       [opts.accountId, opts.taskId],
     );

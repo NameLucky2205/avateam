@@ -7,19 +7,15 @@ import { api, type KbFreshnessStatus, type KbHealthPageItem, type KbHealthReport
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
+import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
 import { Toolbar } from '@/components/ui/toolbar';
 import { toast } from '@/components/ui/sonner';
 import {
   Activity,
   CheckCircle2,
-  Clock,
-  EyeOff,
-  Flag,
-  Link2,
   Loader2,
   RefreshCw,
   UserCheck,
-  UserX,
   X,
 } from '@/components/icons';
 import DevSelect from '../dev/DevSelect.vue';
@@ -69,14 +65,14 @@ const ownerOptions = computed<Array<{ value: number | null; label: string }>>(()
   ...props.users.map((u) => ({ value: u.id, label: u.name })),
 ]);
 
-const TABS = computed(() => {
+const tabOptions = computed<ReadonlyArray<SegmentedOption<HealthTab>>>(() => {
   const t = report.value?.totals;
   return [
-    { key: 'overdue' as const, label: tr('Просрочено'), count: t?.overdueCount ?? 0, icon: Clock },
-    { key: 'ownerless' as const, label: tr('Без владельца'), count: t?.ownerlessCount ?? 0, icon: UserX },
-    { key: 'zeroViews' as const, label: tr('Без просмотров'), count: t?.zeroViewsCount ?? 0, icon: EyeOff },
-    { key: 'orphans' as const, label: tr('Сироты'), count: t?.orphansCount ?? 0, icon: Link2 },
-    { key: 'openOutdatedFeedback' as const, label: tr('Устарело (отзывы)'), count: t?.openOutdatedFeedbackCount ?? 0, icon: Flag },
+    { value: 'overdue', label: tr('Просрочено'), badge: t?.overdueCount ?? 0, testId: 'kb-health-tab-overdue' },
+    { value: 'ownerless', label: tr('Без владельца'), badge: t?.ownerlessCount ?? 0, testId: 'kb-health-tab-ownerless' },
+    { value: 'zeroViews', label: tr('Без просмотров'), badge: t?.zeroViewsCount ?? 0, testId: 'kb-health-tab-zeroViews' },
+    { value: 'orphans', label: tr('Сироты'), badge: t?.orphansCount ?? 0, testId: 'kb-health-tab-orphans' },
+    { value: 'openOutdatedFeedback', label: tr('Устарело (отзывы)'), badge: t?.openOutdatedFeedbackCount ?? 0, testId: 'kb-health-tab-openOutdatedFeedback' },
   ];
 });
 
@@ -217,7 +213,7 @@ function emptyTabMessage(tab: HealthTab): string {
 
 <template>
   <section
-    class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card"
+    class="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-lg border border-border bg-card"
     :aria-label="tr('Здоровье базы знаний')"
     data-test="kb-health-panel"
   >
@@ -267,38 +263,19 @@ function emptyTabMessage(tab: HealthTab): string {
     </Banner>
 
     <template v-else-if="report">
-      <!-- KPI-сводка по 5 категориям -->
+      <!-- Вкладки по 5 категориям здоровья базы знаний -->
       <div
-        class="grid grid-cols-2 gap-2 border-b border-border bg-muted/20 px-4 py-3 sm:grid-cols-5"
-        role="tablist"
-        :aria-label="tr('Категории здоровья базы знаний')"
+        class="border-b border-border bg-muted/20 px-4 py-2.5"
         data-test="kb-health-kpis"
       >
-        <Button
-          v-for="tab in TABS"
-          :key="tab.key"
-          type="button"
-          variant="outline"
-          size="default"
-          role="tab"
-          :selected="activeTab === tab.key"
-          :aria-selected="activeTab === tab.key"
-          :data-test="`kb-health-tab-${tab.key}`"
-          class="flex h-auto min-h-14 flex-col items-stretch justify-between gap-1 rounded-md px-3 py-2 text-left shadow-none motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3.5"
-          :class="activeTab === tab.key ? '' : 'text-muted-foreground hover:text-foreground'"
-          @click="activeTab = tab.key"
-        >
-          <span class="flex w-full items-center justify-between gap-1 text-xs">
-            <span class="truncate font-medium">{{ tab.label }}</span>
-            <component :is="tab.icon" class="size-3.5 shrink-0" aria-hidden="true" />
-          </span>
-          <span
-            class="mt-1 text-lg font-semibold tabular-nums"
-            :class="tab.count > 0 && (tab.key === 'overdue' || tab.key === 'openOutdatedFeedback') ? 'text-destructive' : 'text-foreground'"
-          >
-            {{ tab.count }}
-          </span>
-        </Button>
+        <SegmentedControl
+          v-model="activeTab"
+          :options="tabOptions"
+          mode="tab"
+          size="sm"
+          :aria-label="tr('Категории здоровья базы знаний')"
+          class="overflow-x-auto"
+        />
       </div>
 
       <!-- Панель массового назначения владельца (только на вкладке «Без владельца» и при правах администратора) -->

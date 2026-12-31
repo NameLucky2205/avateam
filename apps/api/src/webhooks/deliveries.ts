@@ -181,10 +181,17 @@ export async function listWebhookDeliveries(_viewer: Viewer, webhookId: number):
   }));
 }
 
-/** Сбросить счётчик неуспехов вебхука после успешной доставки. */
-export async function resetWebhookFailures(webhookId: number): Promise<void> {
+/** Сбросить счётчик неуспехов и авто-отключение вебхука после успешной доставки (#490). */
+export async function resetWebhookFailures(webhookId: number, acc?: number): Promise<void> {
+  if (acc != null) {
+    await pool.query(
+      `UPDATE webhooks SET failure_count = 0, disabled_at = NULL, last_error = NULL WHERE id = $1 AND account_id = $2`,
+      [webhookId, acc]
+    );
+    return;
+  }
   await pool.query(
-    `UPDATE webhooks SET failure_count=0, last_error=NULL WHERE id=$1`,
+    `UPDATE webhooks SET failure_count = 0, disabled_at = NULL, last_error = NULL WHERE id = $1`,
     [webhookId]
   );
 }

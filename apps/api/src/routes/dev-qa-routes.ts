@@ -2,16 +2,28 @@
 import { z } from 'zod';
 import { MAX_RETURN_NOTE_LEN, taskReturnReasonSchema } from '@avateam/shared';
 import { viewerOf } from '../auth/middleware.js';
-import { approveQaTask, readQaQueue, returnQaTask } from '../dev/qa-queue.js';
+import { approveQaTask, MAX_SCOPE_PROJECT_IDS, readQaQueue, returnQaTask } from '../dev/qa-queue.js';
 import { createApiRouter, wrap } from './shared.js';
 
 export const devQaRouter = createApiRouter();
 
 const positiveId = z.coerce.number().int().positive().safe();
+const PROJECT_ID_PART_RE = /^[1-9]\d{0,15}$/;
 
-const qaQueueQuerySchema = z.object({
+// Проекты выбранной группы полосы продуктов через запятую; «0» — пустая группа.
+const projectIdsQuerySchema = z.string().max(4000).regex(/^\d+(,\d+)*$/, 'Некорректный список проектов')
+  .refine((v) => {
+    if (v === '0') return true;
+    const parts = v.split(',');
+    if (parts.length > MAX_SCOPE_PROJECT_IDS) return false;
+    return parts.every((p) => PROJECT_ID_PART_RE.test(p) && Number.isSafeInteger(Number(p)));
+  }, { message: 'Некорректный список проектов' })
+  .transform((v) => (v === '0' ? [] : v.split(',').map(Number)));
+
+export const qaQueueQuerySchema = z.object({
   projectId: positiveId.optional(),
   productId: positiveId.optional(),
+  projectIds: projectIdsQuerySchema.optional(),
   releaseId: positiveId.optional(),
   assigneeId: positiveId.optional(),
 });

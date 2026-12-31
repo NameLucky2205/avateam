@@ -2,6 +2,7 @@ import { Router, type Request, type Response, type NextFunction } from 'express'
 import { z } from 'zod';
 import { requireRole, viewerOf } from '../auth/middleware.js';
 import { currentAccountId } from '../db.js';
+import { datesTimeZone } from '../user-timezone.js';
 import { getOnecConnectionStatus, importOnecDocuments } from '../integrations/onec-documents.js';
 import { ONEC_SYNC_INTERVAL_MINUTES, onecAttempts, onecSyncSummary, trackOnecAttempt } from './onec-status.js';
 import { workflowHome } from './home.js';
@@ -19,6 +20,7 @@ import {
   workflowHomeNeighborsSchema, workflowHomeLinkTargetsSchema,
 } from '@avateam/shared';
 import { innDuplicateGroupsSchema, onecPartyInnsSchema } from '../security/bounded-array.js';
+import { makeLimiter } from '../security/rate-limit.js';
 
 export const documentWorkflowsRouter: Router = Router();
 const wrap = (fn: (req: Request, res: Response) => Promise<unknown>) =>
@@ -39,19 +41,25 @@ export const workflowPatchSchema = z.object({
   notes:z.string().max(20_000).optional(),paymentTerms:z.string().max(20_000).optional(),
   plannedDueAt:dateSchema.nullable().optional(),actualCompletedAt:dateSchema.nullable().optional(),
 }).strict().refine(value=>Object.keys(value).some(key=>key!=='revision'),'Нет изменений для сохранения');
+export const generateDocumentSchema = z.object({
+  templateId: idSchema,
+  contactId: idSchema.nullable().optional(),
+}).strict();
+const withTimeZone = async <T extends { timeZone?: string }>(req: Request, query: T): Promise<T> =>
+  query.timeZone ? query : { ...query, timeZone: await datesTimeZone(viewerOf(req).userId) };
 // Входной экран: всё, что он фильтрует и сортирует у себя, одним ответом.
 documentWorkflowsRouter.get('/document-workflows/home',wrap(async(req,res)=>{
   const { scope }=z.object({ scope:z.enum(['mine','all']).default('mine') }).parse(req.query);
   res.json(await workflowHome(viewerOf(req),scope));
 }));
 documentWorkflowsRouter.post('/document-workflows/home/query',readWrap(async(req,res,signal)=>{
-  res.json(await queryWorkflowHome(viewerOf(req),workflowHomeQuerySchema.parse(req.body),signal));
+  res.json(await queryWorkflowHome(viewerOf(req),await withTimeZone(req,workflowHomeQuerySchema.parse(req.body)),signal));
 }));
 documentWorkflowsRouter.post('/document-workflows/home/export',readWrap(async(req,res,signal)=>{
-  res.json(await exportWorkflowHome(viewerOf(req),workflowHomeExportSchema.parse(req.body),signal));
+  res.json(await exportWorkflowHome(viewerOf(req),await withTimeZone(req,workflowHomeExportSchema.parse(req.body)),signal));
 }));
 documentWorkflowsRouter.post('/document-workflows/home/neighbors',readWrap(async(req,res,signal)=>{
-  res.json(await workflowHomeCaseNeighbors(viewerOf(req),workflowHomeNeighborsSchema.parse(req.body),signal));
+  res.json(await workflowHomeCaseNeighbors(viewerOf(req),await withTimeZone(req,workflowHomeNeighborsSchema.parse(req.body)),signal));
 }));
 documentWorkflowsRouter.post('/document-workflows/home/link-targets',readWrap(async(req,res,signal)=>{
   res.json(await workflowHomeLinkTargets(viewerOf(req),workflowHomeLinkTargetsSchema.parse(req.body),signal));
@@ -63,7 +71,7 @@ documentWorkflowsRouter.patch('/document-workflows/cases/:id',wrap(async(req,res
   res.json(await patchCase(idSchema.parse(req.params.id),viewerOf(req),workflowPatchSchema.parse(req.body)));
 }));
 documentWorkflowsRouter.post('/document-workflows/cases/:id/documents',wrap(async(req,res)=>{
-  const input=z.object({templateId:idSchema,contactId:idSchema.optional()}).strict().parse(req.body);
+  const input=generateDocumentSchema.parse(req.body);
   res.status(201).json(await generateWord(idSchema.parse(req.params.id),input.templateId,viewerOf(req),input.contactId));
 }));
 documentWorkflowsRouter.get('/document-workflows/onec',wrap(async(_req,res)=>{
@@ -115,14 +123,15 @@ documentWorkflowsRouter.post('/document-workflows/inn-duplicates/merge',requireR
 }));
 
 // Архив неоплаченных счетов до даты (invoice-archive.ts): apply=false — предпросмотр.
+const archiveLimiter=makeLimiter(60_000,10);
 const archiveSchema=z.object({
   before:z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine(v=>!Number.isNaN(Date.parse(v)),'Неверная дата'),
   apply:z.boolean().default(false),
   reason:z.string().trim().min(1).max(500).default('Не оплачен до даты отсечения'),
 }).strict();
-documentWorkflowsRouter.post('/document-workflows/invoices/archive',requireRole('owner','admin'),wrap(async(req,res)=>{
+documentWorkflowsRouter.post('/document-workflows/invoices/archive',requireRole('owner','admin'),archiveLimiter,readWrap(async(req,res,signal)=>{
   const input=archiveSchema.parse(req.body);
-  res.json(await archiveUnpaidInvoices(viewerOf(req),input.before,input.apply,input.reason));
+  res.json(await archiveUnpaidInvoices(viewerOf(req),input.before,input.apply,input.reason,signal));
 }));
 
 // Сверка долга с 1С (onec-balances.ts): только чтение, администратору.

@@ -170,6 +170,13 @@ export function computeEffectiveCapacity(
   };
 }
 
+/** Эффективная недельная ёмкость в единицах выбранного режима (часы или задачи). */
+export function effectiveCapacityUnits(
+  capacity: Pick<EffectiveCapacity, 'mode' | 'effectiveWeeklyHours' | 'effectiveWeeklyTasks'>,
+): number {
+  return capacity.mode === 'hours' ? capacity.effectiveWeeklyHours : capacity.effectiveWeeklyTasks;
+}
+
 /**
  * Процент текущей недельной загрузки относительно эффективной ёмкости.
  * При нулевой эффективной ёмкости (полный отпуск или 100% дежурство) и наличии
@@ -182,8 +189,7 @@ export function computeLoadPct(
   capacity: EffectiveCapacity,
 ): { loadPct: number; overloaded: boolean; workloadUnits: number; capacityUnits: number } {
   if (openCount <= 0) {
-    const capUnits = capacity.mode === 'hours' ? capacity.effectiveWeeklyHours : capacity.effectiveWeeklyTasks;
-    return { loadPct: 0, overloaded: false, workloadUnits: 0, capacityUnits: capUnits };
+    return { loadPct: 0, overloaded: false, workloadUnits: 0, capacityUnits: effectiveCapacityUnits(capacity) };
   }
 
   if (capacity.mode === 'hours') {

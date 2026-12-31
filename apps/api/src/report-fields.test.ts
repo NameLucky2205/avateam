@@ -185,4 +185,21 @@ describe('Доступ к сохранённым отчётам и метрик�
     hiddenFieldKeys.mockRejectedValueOnce(new Error('Ошибка проверки прав'));
     await expect(listReports('member')).rejects.toThrow('Ошибка проверки прав');
   });
+
+  it('#611: resolveReportConfig отклоняет сохранённую метрику другого типа объекта даже для owner/admin', async () => {
+    // metric 21 принадлежит 'deal', metric 24 — 'task', metric 22 — null (универсальная)
+    for (const role of ['owner', 'admin', 'member'] as const) {
+      await expect(resolveReportConfig({ ...base, objectTypeKey: 'task', metricId: 21 }, role))
+        .rejects.toMatchObject({ status: 400 });
+      await expect(resolveReportConfig({ ...base, objectTypeKey: null, metricId: 24 }, role))
+        .rejects.toMatchObject({ status: 400 });
+    }
+    // Универсальная метрика (objectTypeKey: null) применима к любому типу объекта.
+    const universal = await resolveReportConfig({ ...base, objectTypeKey: 'task', metricId: 22 }, 'admin');
+    expect(universal.metric).toEqual(base.metric);
+    expect(universal.filter).toEqual(filter);
+    // Совпадающий тип объекта проходит.
+    const matched = await resolveReportConfig({ ...base, objectTypeKey: 'deal', metricId: 23 }, 'admin');
+    expect(matched.metric).toEqual(base.metric);
+  });
 });

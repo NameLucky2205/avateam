@@ -29,6 +29,8 @@ const props = defineProps<{
   myUserId: number | null;
   /** Вложенный (ответ в треде) — рисуем с отступом и тоньше. */
   reply?: boolean;
+  /** Идёт сохранение правки этого комментария — блокируем повторную отправку. */
+  saving?: boolean;
   /** Логин → имя: упоминание показываем именем, а не логином. */
   people?: ReadonlyMap<string, string>;
   /** Люди для «@» в редакторе правки. */
@@ -136,15 +138,25 @@ function onEditInput(): void {
   hasEditText.value = Boolean(editorRef.value?.read().text);
 }
 function submitEdit(): void {
+  if (props.saving) return;
   const draft = editorRef.value?.read();
   if (!draft?.text) return;
   emit('edit', { actionId: props.action.id, text: draft.text, html: draft.html });
-  editing.value = false;
 }
 
-// При замене действия извне (reload) выходим из режима правки.
-watch(() => props.action.id, cancelEdit);
-watch(() => props.action.editedAt, cancelEdit);
+// Выходим из режима правки только когда действие реально обновилось (успешное
+// сохранение меняет editedAt/текст, смена записи — id, удаление — isDeleted).
+// При ошибке сохранения action не меняется, и редактор остаётся открытым с правкой (#748).
+watch(
+  [
+    () => props.action.id,
+    () => props.action.editedAt,
+    () => props.action.text,
+    () => (props.action.payload as { html?: unknown } | null)?.html,
+    () => props.action.isDeleted,
+  ],
+  cancelEdit,
+);
 </script>
 
 <template>
@@ -183,7 +195,7 @@ watch(() => props.action.editedAt, cancelEdit);
           @submit="submitEdit"
         />
         <div class="mt-1.5 flex items-center gap-1.5">
-          <Button type="button" variant="default" size="sm" :disabled="!hasEditText" @click="submitEdit">
+          <Button type="button" variant="default" size="sm" :disabled="!hasEditText || Boolean(saving)" @click="submitEdit">
             <Check class="size-4" /> {{ t('Сохранить') }} </Button>
           <Button type="button" variant="ghost" size="sm" @click="cancelEdit">
             <X class="size-4" /> {{ t('Отмена') }} </Button>

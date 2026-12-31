@@ -9,9 +9,11 @@ import {
   type QaEnvironment,
   type QaQueueItem,
   type QaQueueResult,
+  type QaQueueSummary,
 } from '../api';
 import { openConfirmDialog } from '@/lib/confirm-dialog';
 import { withOpenChildrenConsent } from '../records/open-children-consent';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/sonner';
 import {
@@ -27,7 +29,9 @@ import { t, intlLocale, tp } from '@/i18n';
 const props = defineProps<{
   /** Открытый проект; null — все проекты. */
   projectId: number | null;
-  /** Проекты выбранного продукта; null — все. */
+  /** Выбранный продукт в полосе продуктов; передаётся на сервер (#740). */
+  productId?: number | null;
+  /** Проекты выбранной группы полосы продуктов (внешние / без продукта); null — все. */
   projectIds?: ReadonlySet<number> | null;
   /** Фильтр по релизу (например, при переходе из карточки релиза). */
   initialReleaseId?: number | null;
@@ -44,7 +48,8 @@ const emit = defineEmits<{
 const ALL_PROJECTS = 'all';
 const ALL_RELEASES = 'all';
 
-const scopeProject = ref<'all' | number>(props.projectId ?? ALL_PROJECTS);
+const defaultProject = computed<'all' | number>(() => props.projectId ?? ALL_PROJECTS);
+const scopeProject = ref<'all' | number>(defaultProject.value);
 const selectedRelease = ref<'all' | number>(props.initialReleaseId ?? ALL_RELEASES);
 const envFilter = ref<'all' | QaEnvironment>('all');
 
@@ -56,6 +61,10 @@ const returnDialog = ref<InstanceType<typeof DevReturnReasonDialog> | null>(null
 
 let generation = 0;
 
+const projectIdsKey = computed<string | null>(() =>
+  props.projectIds == null ? null : [...props.projectIds].sort((a, b) => a - b).join(','),
+);
+
 watch(() => props.projectId, (next) => {
   scopeProject.value = next ?? ALL_PROJECTS;
 });
@@ -64,13 +73,26 @@ watch(() => props.initialReleaseId, (next) => {
   selectedRelease.value = next ?? ALL_RELEASES;
 });
 
+watch([() => props.productId, projectIdsKey], ([nextProduct, nextIds], [prevProduct, prevIds]) => {
+  if (nextProduct === prevProduct && nextIds === prevIds) return;
+  if (scopeProject.value !== defaultProject.value) scopeProject.value = defaultProject.value;
+  if (selectedRelease.value !== ALL_RELEASES) pickRelease(ALL_RELEASES);
+});
+
 async function load(): Promise<void> {
   const current = ++generation;
   loading.value = true;
   error.value = '';
   try {
+    const useProductScope = scopeProject.value === ALL_PROJECTS && selectedRelease.value === ALL_RELEASES;
+    const effectiveProductId = useProductScope && props.productId != null ? props.productId : null;
+    const effectiveProjectIds = useProductScope && effectiveProductId == null && props.projectId == null && props.projectIds != null
+      ? props.projectIds
+      : null;
     const data = await api.devQa.list({
       projectId: scopeProject.value === ALL_PROJECTS ? null : scopeProject.value,
+      ...(effectiveProductId != null ? { productId: effectiveProductId } : {}),
+      ...(effectiveProjectIds != null ? { projectIds: effectiveProjectIds } : {}),
       releaseId: selectedRelease.value === ALL_RELEASES ? null : selectedRelease.value,
     });
     if (current !== generation) return;
@@ -84,7 +106,7 @@ async function load(): Promise<void> {
 }
 
 watch(
-  [scopeProject, selectedRelease, () => props.changedAt],
+  [scopeProject, selectedRelease, () => props.productId, projectIdsKey, () => props.changedAt],
   () => { void load(); },
   { immediate: true },
 );
@@ -94,29 +116,18 @@ function pickRelease(val: 'all' | number): void {
   emit('release-change', val === ALL_RELEASES ? null : val);
 }
 
-/** Базовый список с учётом полосы продукта (когда не выбран конкретный проект/релиз). */
-const scopedItems = computed<QaQueueItem[]>(() => {
-  const list = result.value?.items ?? [];
-  if (scopeProject.value !== ALL_PROJECTS || selectedRelease.value !== ALL_RELEASES || !props.projectIds) {
-    return list;
-  }
-  return list.filter((item) => item.projectId === null || props.projectIds!.has(item.projectId));
-});
+const scopedItems = computed<QaQueueItem[]>(() => result.value?.items ?? []);
 
 const visibleItems = computed<QaQueueItem[]>(() => {
   if (envFilter.value === 'all') return scopedItems.value;
   return scopedItems.value.filter((item) => item.environment === envFilter.value);
 });
 
-const summary = computed(() => {
-  const byEnv: Record<QaEnvironment, number> = { prod: 0, staging: 0, test: 0, none: 0 };
-  let overdue = 0;
-  for (const item of scopedItems.value) {
-    byEnv[item.environment] += 1;
-    if (item.overdue) overdue += 1;
-  }
-  return { total: scopedItems.value.length, overdue, byEnv };
-});
+const EMPTY_SUMMARY: QaQueueSummary = { total: 0, overdue: 0, byEnv: { prod: 0, staging: 0, test: 0, none: 0 } };
+const summary = computed<QaQueueSummary>(() => result.value?.summary ?? EMPTY_SUMMARY);
+const loadedCount = computed(() => scopedItems.value.length);
+const totalCount = computed(() => result.value?.total ?? summary.value.total);
+const isTruncated = computed(() => result.value?.truncated === true || totalCount.value > loadedCount.value);
 
 const projectOptions = computed<Array<{ value: 'all' | number; label: string }>>(() => {
   const list = result.value?.projects ?? [];
@@ -192,13 +203,13 @@ function envBadge(item: QaQueueItem): { label: string; tone: DevTone; title: str
 }
 
 function resetFilters(): void {
-  scopeProject.value = ALL_PROJECTS;
+  scopeProject.value = defaultProject.value;
   pickRelease(ALL_RELEASES);
   envFilter.value = 'all';
 }
 
 const hasActiveFilter = computed(() =>
-  scopeProject.value !== ALL_PROJECTS || selectedRelease.value !== ALL_RELEASES || envFilter.value !== 'all',
+  scopeProject.value !== defaultProject.value || selectedRelease.value !== ALL_RELEASES || envFilter.value !== 'all',
 );
 
 async function approve(item: QaQueueItem): Promise<void> {
@@ -413,15 +424,16 @@ async function returnToWork(item: QaQueueItem): Promise<void> {
       > {{ t('Сбросить') }} </Button>
     </div>
 
-    <p
-      v-if="error"
-      role="alert"
-      class="flex items-center gap-3 rounded-lg border border-destructive/40 bg-destructive/10 px-3 py-2 text-xs text-destructive"
-      data-test="qa-error"
-    >
-      <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
-    </p>
+    <Banner v-if="error" tone="danger" data-test="qa-error">
+      {{ error }}
+      <template #actions>
+        <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
+      </template>
+    </Banner>
+
+    <Banner v-if="isTruncated" tone="warning" data-test="qa-truncated">
+      {{ t('Показаны первые {v0} из {v1} — уточните фильтр, чтобы увидеть остальные.', { v0: loadedCount, v1: totalCount }) }}
+    </Banner>
 
     <div
       v-if="loading && !result"

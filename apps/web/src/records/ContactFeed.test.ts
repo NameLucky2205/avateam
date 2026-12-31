@@ -133,6 +133,11 @@ describe('лента общения контрагента', () => {
     expect(q('[data-test="feed-empty"]')!.textContent!.trim()).toBe('По выбранным фильтрам ничего нет');
     await click('[data-test="feed-channel-all"]');
     expect(all('[data-test="feed-item"]')).toHaveLength(1);
+    const recItem = q('[data-test="feed-item"]')!;
+    expect(recItem.textContent).toContain('Сделка');
+    expect(recItem.textContent).not.toContain('deal');
+    recItem.querySelector<HTMLButtonElement>('button')!.click();
+    expect(openedRecords).toEqual([3]);
   });
 
   const unclear = { state: 'unclear' as const, rule: 'auto' as const, recordId: null, recordTitle: null, recordTypeKey: null, hidden: false, decidedById: null, decidedByName: null, decidedAt: '2026-11-20T10:00:00Z' };

@@ -51,8 +51,10 @@ interface ObjectTypeDetail {
 // --- состояние ---
 const meta = ref<ObjectTypeDetail | null>(null);
 const transitions = ref<ObjectTypeTransition[]>([]);
+const transitionsError = ref('');
 const loading = ref(false);
 const error = ref('');
+const busyStatusId = ref<number | null>(null);
 
 const OUTCOME_NONE = '__none__';
 const ANY_FROM_STATUS = '__any__';
@@ -66,19 +68,39 @@ function message(e: unknown): string {
   return e instanceof Error ? e.message : t('Непредвиденная ошибка');
 }
 
+async function loadTransitions(): Promise<void> {
+  transitionsError.value = '';
+  try {
+    const key = encodeURIComponent(props.objectTypeKey);
+    const nextTransitions = await req<ObjectTypeTransitionsResponse>(`/api/object-types/${key}/transitions`);
+    transitions.value = Array.isArray(nextTransitions?.transitions) ? nextTransitions.transitions : [];
+  } catch (e) {
+    transitions.value = [];
+    transitionsError.value = message(e);
+  }
+}
+
 async function load(): Promise<void> {
   loading.value = true;
   error.value = '';
+  transitionsError.value = '';
   try {
     const key = encodeURIComponent(props.objectTypeKey);
-    const [nextMeta, nextTransitions] = await Promise.all([
+    const [metaRes, transitionsRes] = await Promise.allSettled([
       req<ObjectTypeDetail>(`/api/object-types/${key}`),
-      req<ObjectTypeTransitionsResponse>(`/api/object-types/${key}/transitions`).catch(() => ({ hasGraph: false, transitions: [] })),
+      req<ObjectTypeTransitionsResponse>(`/api/object-types/${key}/transitions`),
     ]);
-    meta.value = nextMeta;
-    transitions.value = Array.isArray(nextTransitions?.transitions) ? nextTransitions.transitions : [];
-  } catch (e) {
-    error.value = message(e);
+    if (metaRes.status === 'rejected') {
+      error.value = message(metaRes.reason);
+      return;
+    }
+    meta.value = metaRes.value;
+    if (transitionsRes.status === 'rejected') {
+      transitions.value = [];
+      transitionsError.value = message(transitionsRes.reason);
+    } else {
+      transitions.value = Array.isArray(transitionsRes.value?.transitions) ? transitionsRes.value.transitions : [];
+    }
   } finally {
     loading.value = false;
   }
@@ -107,7 +129,7 @@ function slugify(input: string): string {
     .slice(0, 40);
 }
 
-const DEFAULT_COLOR = '#1f86c7';
+const DEFAULT_COLOR = '#005fa3';
 
 // --- модалка создания ---
 interface StatusForm {
@@ -166,16 +188,21 @@ async function submitCreate(): Promise<void> {
 // --- инлайн-правка (PATCH) ---
 async function patchStatus(
   s: StatusRow,
-  body: Partial<Pick<StatusRow, 'name' | 'color' | 'active' | 'time_limit_minutes' | 'wip_limit' | 'outcome' | 'archived'>>
+  body: Partial<Pick<StatusRow, 'name' | 'color' | 'active' | 'time_limit_minutes' | 'wip_limit' | 'outcome' | 'archived'>>,
+  successMessage?: string,
 ): Promise<void> {
+  busyStatusId.value = s.id;
   try {
     await req<StatusRow>(`/api/statuses/${s.id}`, {
       method: 'PATCH',
       body: JSON.stringify(body)
     });
     await load();
+    if (successMessage) toast.success(successMessage);
   } catch (e) {
     toast.error(message(e));
+  } finally {
+    busyStatusId.value = null;
   }
 }
 async function renameStatus(s: StatusRow): Promise<void> {
@@ -194,8 +221,26 @@ async function renameStatus(s: StatusRow): Promise<void> {
 function changeColor(s: StatusRow, color: string): void {
   if (color && color !== s.color) void patchStatus(s, { color });
 }
-function toggleActive(s: StatusRow): void {
-  void patchStatus(s, { active: !s.active });
+async function toggleActive(s: StatusRow): Promise<void> {
+  if (busyStatusId.value === s.id) return;
+  const nextActive = !s.active;
+  const ok = await confirmAction(
+    nextActive ? t('Сделать статус «{v0}» активным?', { v0: s.name }) : t('Сделать статус «{v0}» неактивным?', { v0: s.name }),
+    {
+      effect: nextActive
+        ? t('Статус снова станет рабочим (активным) в списках, фильтрах и отчётах.')
+        : t('Статус станет завершающим (неактивным) — записи в нём перестанут считаться открытыми.'),
+      scope: t('Все записи этого типа объекта в выбранном статусе.'),
+      undo: t('Повторно нажмите на состояние статуса, чтобы вернуть прежний режим.'),
+    },
+    { confirmLabel: nextActive ? t('Сделать активным') : t('Сделать неактивным') },
+  );
+  if (!ok) return;
+  await patchStatus(
+    s,
+    { active: nextActive },
+    nextActive ? t('Статус «{v0}» снова активен', { v0: s.name }) : t('Статус «{v0}» переведён в неактивные', { v0: s.name }),
+  );
 }
 /*
  * Архивный статус: у записей остаётся, а в карточке, быстрой карточке и
@@ -203,8 +248,26 @@ function toggleActive(s: StatusRow): void {
  * он есть у записей. Так убраны статусы-процессы Planfix («Устаревший процесс»,
  * «Актуальная статья») из выбора у задач (жучок №116, п. 4).
  */
-function toggleArchived(s: StatusRow): void {
-  void patchStatus(s, { archived: !s.archived });
+async function toggleArchived(s: StatusRow): Promise<void> {
+  if (busyStatusId.value === s.id) return;
+  const nextArchived = !s.archived;
+  const ok = await confirmAction(
+    nextArchived ? t('Перенести статус «{v0}» в архив?', { v0: s.name }) : t('Вернуть статус «{v0}» из архива?', { v0: s.name }),
+    {
+      effect: nextArchived
+        ? t('Статус перестанет предлагаться для выбора в карточках и массовых операциях.')
+        : t('Статус снова появится в списке выбора в карточках и массовых операциях.'),
+      scope: t('Существующие записи в этом статусе сохранят его без изменений.'),
+      undo: t('Нажмите на метку архива повторно, чтобы переключить обратно.'),
+    },
+    { confirmLabel: nextArchived ? t('В архив') : t('Вернуть в выбор') },
+  );
+  if (!ok) return;
+  await patchStatus(
+    s,
+    { archived: nextArchived },
+    nextArchived ? t('Статус «{v0}» перенесён в архив', { v0: s.name }) : t('Статус «{v0}» возвращён в выбор', { v0: s.name }),
+  );
 }
 // SLA-лимит пребывания в статусе (мин). Пусто/0 → снять контроль (null).
 function setLimit(s: StatusRow, raw: string): void {
@@ -392,6 +455,8 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
                 variant="ghost"
                 size="xs"
                 class="-ml-2 h-7 gap-1.5 px-2 text-sm font-normal"
+                :disabled="busyStatusId === s.id"
+                :aria-busy="busyStatusId === s.id || undefined"
                 @click="toggleActive(s)"
               >
                 <span
@@ -408,6 +473,8 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
                 size="xs"
                 class="-ml-2 h-6 px-2 text-xs font-normal"
                 :class="s.archived ? 'text-status-warning-fg hover:text-status-warning-fg' : 'text-muted-foreground hover:text-foreground'"
+                :disabled="busyStatusId === s.id"
+                :aria-busy="busyStatusId === s.id || undefined"
                 :title="s.archived
                   ? t('Архивный: у записей остаётся, но для выбора не предлагается. Нажмите, чтобы вернуть в выбор.')
                   : t('Нажмите, чтобы убрать статус из выбора: у записей он останется, фильтр покажет его, пока он у кого-то есть.')"
@@ -435,25 +502,27 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
             </Select>
           </TableCell>
           <TableCell>
-            <input
+            <Input
               type="number"
               min="1"
               step="1"
               placeholder="—"
-              class="h-8 w-20 rounded-md border border-border bg-background px-2 text-sm tabular-nums"
-              :value="s.time_limit_minutes ?? ''"
+              class="h-8 w-20 px-2 tabular-nums"
+              :model-value="s.time_limit_minutes ?? ''"
+              :aria-label="t('SLA-лимит (мин) для статуса {v0}', { v0: s.name })"
               :title="t('Лимит пребывания в статусе (мин). Пусто — без контроля.')"
               @change="setLimit(s, ($event.target as HTMLInputElement).value)"
             />
           </TableCell>
           <TableCell>
-            <input
+            <Input
               type="number"
               min="1"
               step="1"
               placeholder="—"
-              class="h-8 w-20 rounded-md border border-border bg-background px-2 text-sm tabular-nums"
-              :value="s.wip_limit ?? ''"
+              class="h-8 w-20 px-2 tabular-nums"
+              :model-value="s.wip_limit ?? ''"
+              :aria-label="t('WIP-лимит для статуса {v0}', { v0: s.name })"
               :title="t('WIP-лимит колонки Kanban (макс. записей в статусе). Пусто — без лимита.')"
               @change="setWip(s, ($event.target as HTMLInputElement).value)"
             />
@@ -489,14 +558,27 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
   >
     <div class="flex flex-wrap items-center gap-2">
       <h4 class="text-base font-semibold text-foreground">{{ t('Переходы статусов') }}</h4>
-      <Badge variant="secondary" data-test="transitions-count">{{ transitions.length }}</Badge>
-      <p class="w-full text-xs text-muted-foreground sm:w-auto sm:ml-2">
+      <Badge v-if="!transitionsError" variant="secondary" data-test="transitions-count">{{ transitions.length }}</Badge>
+      <p v-if="!transitionsError" class="w-full text-xs text-muted-foreground sm:w-auto sm:ml-2">
         {{ transitions.length
           ? t('Разрешены только указанные переходы; остальные блокируются сервером, карточкой и доской.')
           : t('Граф не задан — разрешены любые переходы между статусами.') }}
       </p>
     </div>
 
+    <Banner
+      v-if="transitionsError"
+      tone="danger"
+      :title="t('Не удалось загрузить переходы статусов')"
+      data-test="transitions-error"
+    >
+      {{ transitionsError }}
+      <template #actions>
+        <Button type="button" variant="outline" size="xs" @click="loadTransitions">{{ t('Повторить') }}</Button>
+      </template>
+    </Banner>
+
+    <template v-else>
     <div class="flex flex-wrap items-end gap-2.5 rounded-card border border-border bg-card p-3 shadow-card">
       <div class="flex min-w-[170px] flex-1 flex-col gap-1">
         <Label class="text-xs text-muted-foreground">{{ t('Из статуса') }}</Label>
@@ -614,6 +696,7 @@ async function removeTransition(tr: ObjectTypeTransition): Promise<void> {
         </TableBody>
       </Table>
     </div>
+    </template>
   </section>
 
   <!-- модалка создания статуса -->

@@ -232,6 +232,7 @@ export interface MailMessageDetail extends MailMessage {
   bodyText: string;
   bodyHtml: string | null;
   cc: MailAddress[];
+  bcc?: MailAddress[];
   attachments: MailAttachment[];
   threadId: string | null;
   brand: MailBrandKey | null; // фирменное оформление письма (шапка и подвал)

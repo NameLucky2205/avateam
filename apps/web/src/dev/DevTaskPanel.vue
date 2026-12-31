@@ -202,6 +202,9 @@ const taskKbCanManage = ref(false);
 const kbPickerOpen = ref(false);
 const kbCatalog = ref<Array<WikiPageMeta & { kbSpace: 'wiki' | 'helpdesk' }>>([]);
 const kbCatalogLoaded = ref(false);
+const kbCatalogLoading = ref(false);
+const kbCatalogError = ref('');
+const kbCatalogGuard = createLatestGuard();
 const kbPickId = ref<number | null>(null);
 const kbSaving = ref(false);
 
@@ -218,19 +221,68 @@ const kbPickerOptions = computed<Array<{ value: number | null; label: string }>>
   ];
 });
 
+function isForbiddenError(err: unknown): boolean {
+  return typeof err === 'object' && err !== null && 'status' in err && (err as { status?: unknown }).status === 403;
+}
+
+async function loadKbCatalog(): Promise<void> {
+  if (!api.boards?.wikiPages) return;
+  const ticket = kbCatalogGuard.begin();
+  kbCatalogLoading.value = true;
+  kbCatalogError.value = '';
+  try {
+    const [wikiRes, hdRes] = await Promise.allSettled([
+      api.boards.wikiPages('wiki'),
+      api.boards.wikiPages('helpdesk'),
+    ]);
+    if (!kbCatalogGuard.isCurrent(ticket)) return;
+
+    const wikiList = wikiRes.status === 'fulfilled' ? wikiRes.value : [];
+    const hdList = hdRes.status === 'fulfilled' ? hdRes.value : [];
+    const wikiForbidden = wikiRes.status === 'rejected' && isForbiddenError(wikiRes.reason);
+    const hdForbidden = hdRes.status === 'rejected' && isForbiddenError(hdRes.reason);
+    const hardErrors: unknown[] = [];
+    if (wikiRes.status === 'rejected' && !wikiForbidden) hardErrors.push(wikiRes.reason);
+    if (hdRes.status === 'rejected' && !hdForbidden) hardErrors.push(hdRes.reason);
+
+    if (wikiRes.status === 'fulfilled' || hdRes.status === 'fulfilled') {
+      kbCatalog.value = [
+        ...hdList.map((p) => ({ ...p, kbSpace: 'helpdesk' as const })),
+        ...wikiList.map((p) => ({ ...p, kbSpace: 'wiki' as const })),
+      ];
+    } else {
+      kbCatalog.value = [];
+    }
+
+    if (hardErrors.length > 0 || (wikiForbidden && hdForbidden)) {
+      const firstErr = hardErrors[0] ?? (wikiRes.status === 'rejected' ? wikiRes.reason : null);
+      const detail = firstErr instanceof Error ? firstErr.message.trim() : '';
+      const message = detail
+        ? tr('Не удалось загрузить статьи вики и БЗ: {v0}', { v0: detail })
+        : tr('Не удалось загрузить статьи вики и БЗ');
+      kbCatalogError.value = message;
+      kbCatalogLoaded.value = false;
+      toast.error(message);
+      return;
+    }
+
+    kbCatalogError.value = '';
+    kbCatalogLoaded.value = true;
+  } finally {
+    if (kbCatalogGuard.isCurrent(ticket)) kbCatalogLoading.value = false;
+  }
+}
+
 async function openKbPicker(): Promise<void> {
   kbPickerOpen.value = !kbPickerOpen.value;
   kbPickId.value = null;
-  if (!kbPickerOpen.value || kbCatalogLoaded.value || !api.boards?.wikiPages) return;
-  const [wikiList, hdList] = await Promise.all([
-    api.boards.wikiPages('wiki').catch(() => [] as WikiPageMeta[]),
-    api.boards.wikiPages('helpdesk').catch(() => [] as WikiPageMeta[]),
-  ]);
-  kbCatalog.value = [
-    ...hdList.map((p) => ({ ...p, kbSpace: 'helpdesk' as const })),
-    ...wikiList.map((p) => ({ ...p, kbSpace: 'wiki' as const })),
-  ];
-  kbCatalogLoaded.value = true;
+  if (!kbPickerOpen.value) {
+    kbCatalogGuard.invalidate();
+    kbCatalogLoading.value = false;
+    return;
+  }
+  if (kbCatalogLoaded.value || !api.boards?.wikiPages) return;
+  await loadKbCatalog();
 }
 
 async function addKbImpact(): Promise<void> {
@@ -349,26 +401,58 @@ function onLinksChanged(links: unknown[]): void {
 
 async function removeTaskLink(link: PanelLink): Promise<void> {
   if (!rec.value || !api.deleteLink) return;
+  const targetId = rec.value.id;
   try {
-    taskLinks.value = (await api.deleteLink(link.id)) as PanelLink[];
+    const returned = (await api.deleteLink(link.id)) as PanelLink[];
+    if (rec.value?.id !== targetId) return;
+    // При удалении входящей связи ответ DELETE /api/links/:id содержит связи источника (fromId);
+    // перечитываем связи текущей задачи, чтобы не подменить список чужими связями (#749).
+    let next: PanelLink[];
+    if (link.dir === 'in' || link.fromId !== targetId) {
+      try {
+        next = api.recordLinks
+          ? ((await api.recordLinks(targetId)) as PanelLink[])
+          : taskLinks.value.filter((l) => l.id !== link.id);
+      } catch {
+        next = taskLinks.value.filter((l) => l.id !== link.id);
+      }
+    } else {
+      next = returned;
+    }
+    if (rec.value?.id !== targetId) return;
+    taskLinks.value = next;
     linksRevision.value += 1;
-    emit('updated', rec.value.id);
+    emit('updated', targetId);
     toast.success(tr('Связь удалена'));
   } catch (e) {
     toast.error(e instanceof Error ? e.message : tr('Не удалось удалить связь'));
   }
 }
 
+const dupSearchGuard = createLatestGuard();
 let dupTimer: ReturnType<typeof setTimeout> | null = null;
+
+function resetDupSearch(): void {
+  if (dupTimer != null) { clearTimeout(dupTimer); dupTimer = null; }
+  dupSearchGuard.invalidate();
+  dupResults.value = [];
+}
+
 function onDupInput(): void {
-  if (dupTimer != null) clearTimeout(dupTimer);
+  if (dupTimer != null) { clearTimeout(dupTimer); dupTimer = null; }
+  const ticket = dupSearchGuard.begin();
+  const targetId = props.recordId;
   const q = dupQuery.value.trim();
   if (q.length < 2 || !api.search) { dupResults.value = []; return; }
   dupTimer = setTimeout(async () => {
+    dupTimer = null;
+    if (!dupSearchGuard.isCurrent(ticket) || targetId !== props.recordId) return;
     try {
       const hits = await api.search(q);
-      dupResults.value = hits.filter((h) => h.id !== props.recordId).slice(0, 6);
+      if (!dupSearchGuard.isCurrent(ticket) || targetId !== props.recordId) return;
+      dupResults.value = hits.filter((h) => h.id !== targetId).slice(0, 6);
     } catch {
+      if (!dupSearchGuard.isCurrent(ticket) || targetId !== props.recordId) return;
       dupResults.value = [];
     }
   }, 200);
@@ -376,13 +460,18 @@ function onDupInput(): void {
 
 async function addDuplicateLink(target: SearchHit): Promise<void> {
   if (!rec.value || dupSaving.value || !api.boards.addTaskLink) return;
+  const targetId = rec.value.id;
+  if (dupTimer != null) { clearTimeout(dupTimer); dupTimer = null; }
+  dupSearchGuard.invalidate();
   dupSaving.value = true;
   try {
-    taskLinks.value = (await api.boards.addTaskLink(rec.value.id, target.id, 'duplicate')) as PanelLink[];
+    const nextLinks = (await api.boards.addTaskLink(targetId, target.id, 'duplicate')) as PanelLink[];
+    if (rec.value?.id !== targetId) return;
+    taskLinks.value = nextLinks;
     dupQuery.value = '';
-    dupResults.value = [];
+    resetDupSearch();
     linksRevision.value += 1;
-    emit('updated', rec.value.id);
+    emit('updated', targetId);
     toast.success(tr('Связь «Дубль» добавлена'));
   } catch (e) {
     toast.error(e instanceof Error ? e.message : tr('Не удалось отметить дубль'));
@@ -392,6 +481,10 @@ async function addDuplicateLink(target: SearchHit): Promise<void> {
 }
 
 watch(linksOpen, (open, prev) => {
+  if (!open) {
+    dupQuery.value = '';
+    resetDupSearch();
+  }
   if (prev && !open && rec.value) {
     void reloadTaskLinks();
     emit('updated', rec.value.id);
@@ -412,6 +505,8 @@ const loadGuard = createLatestGuard();
 const newSubtask = ref('');
 const creatingSubtask = ref(false);
 const comment = ref('');
+/** Черновики комментариев изолированы по recordId, чтобы текст задачи A не переносился в B (#673). */
+const commentDrafts = new Map<number, string>();
 const sendingComment = ref(false);
 const commentInput = ref<HTMLTextAreaElement | null>(null);
 const mentionRange = ref<{ from: number; to: number; query: string } | null>(null);
@@ -614,9 +709,12 @@ const tokenRows = computed(() => [
  * Почему выбор человека главнее: свернул заполненную или раскрыл пустую —
  * карточка не должна переигрывать это при каждом тихом обновлении.
  */
+const totalUsageEntries = computed<number>(() =>
+  usage.value?.totalEntries ?? usage.value?.entries.length ?? 0);
+
 const agentHasData = computed(() =>
   agentsWorked.value.length > 0
-  || (usage.value?.entries.length ?? 0) > 0
+  || totalUsageEntries.value > 0
   || tokenRows.value.some((row) => row.value > 0));
 const agentOpenChoice = ref<boolean | null>(null);
 const agentOpen = computed(() => agentOpenChoice.value ?? agentHasData.value);
@@ -1442,7 +1540,16 @@ async function removeRecord(): Promise<void> {
   }
 }
 
+const parentSearchGuard = createLatestGuard();
+
+function resetParentSearch(): void {
+  parentSearchGuard.invalidate();
+  parentFound.value = [];
+}
+
 async function searchParent(): Promise<void> {
+  const ticket = parentSearchGuard.begin();
+  const targetId = props.recordId;
   const q = parentQuery.value.trim();
   if (q.length < 2) { parentFound.value = []; return; }
   try {
@@ -1450,10 +1557,12 @@ async function searchParent(): Promise<void> {
       objectTypeKey: 'task', limit: 8, page: 1,
       filter: { logic: 'OR', items: [{ field: 'title', op: 'contains', value: q }] },
     });
+    if (!parentSearchGuard.isCurrent(ticket) || targetId !== props.recordId) return;
     parentFound.value = res.data
-      .filter((r) => r.id !== props.recordId)
+      .filter((r) => r.id !== targetId)
       .map((r) => ({ id: r.id, title: r.title }));
   } catch {
+    if (!parentSearchGuard.isCurrent(ticket) || targetId !== props.recordId) return;
     parentFound.value = [];
   }
 }
@@ -1463,7 +1572,7 @@ async function setParent(parentId: number | null): Promise<void> {
     await api.updateRecord(props.recordId, { parentId });
     pickingParent.value = false;
     parentQuery.value = '';
-    parentFound.value = [];
+    resetParentSearch();
     await load();
     emit('updated', props.recordId);
     toast.success(parentId ? tr('Задача привязана') : tr('Задача отвязана'));
@@ -1689,31 +1798,38 @@ async function sendComment(): Promise<void> {
   if (!mayContribute.value) return;
   const text = comment.value.trim();
   if (uploadingImage.value || sendingComment.value || (!text && !pendingImages.value.length) || !rec.value) return;
+  const targetId = rec.value.id;
+  const sentImages = [...pendingImages.value];
   sendingComment.value = true;
   try {
     // Разметку шлём отдельным полем: очистку на сервере проходит именно она,
     // а текст остаётся простым — по нему ищут и его шлют в уведомления.
-    if (pendingImages.value.length) {
-      await api.addComment(rec.value.id, text || tr('Картинка'), {
-        html: buildCommentHtmlWithImages(text, pendingImages.value),
+    if (sentImages.length) {
+      await api.addComment(targetId, text || tr('Картинка'), {
+        html: buildCommentHtmlWithImages(text, sentImages),
       });
-      // Переносим уже созданные blob-превью в кэш ленты, чтобы картинка появилась сразу без лишнего запроса.
-      const nextBlobs = { ...commentImageBlobs.value };
-      for (const img of pendingImages.value) {
-        if (!nextBlobs[img.url] && img.previewUrl.startsWith('blob:')) {
-          nextBlobs[img.url] = img.previewUrl;
-        } else if (img.previewUrl.startsWith('blob:')) {
-          URL.revokeObjectURL(img.previewUrl);
+      if (targetId === props.recordId) {
+        // Переносим уже созданные blob-превью в кэш ленты, чтобы картинка появилась сразу без лишнего запроса.
+        const nextBlobs = { ...commentImageBlobs.value };
+        for (const img of sentImages) {
+          if (!nextBlobs[img.url] && img.previewUrl.startsWith('blob:')) {
+            nextBlobs[img.url] = img.previewUrl;
+          } else if (img.previewUrl.startsWith('blob:')) {
+            URL.revokeObjectURL(img.previewUrl);
+          }
         }
+        commentImageBlobs.value = nextBlobs;
+        pendingImages.value = [];
       }
-      commentImageBlobs.value = nextBlobs;
-      pendingImages.value = [];
     } else {
-      await api.addComment(rec.value.id, text);
+      await api.addComment(targetId, text);
     }
-    comment.value = '';
-    mentionRange.value = null;
-    await load();
+    commentDrafts.delete(targetId);
+    if (targetId === props.recordId) {
+      comment.value = '';
+      mentionRange.value = null;
+      await load();
+    }
   } catch (e) {
     toast.error(e instanceof Error ? e.message : tr('Не удалось отправить'));
   } finally {
@@ -1723,8 +1839,14 @@ async function sendComment(): Promise<void> {
 
 function copyLink(): void {
   if (!rec.value) return;
-  void navigator.clipboard.writeText(recordUrl(rec.value.id))
-    .then(() => toast.success(tr('Ссылка скопирована')));
+  const url = recordUrl(rec.value.id);
+  if (!navigator.clipboard?.writeText) {
+    toast.error(tr('Не удалось скопировать — ссылка: {v0}', { v0: url }));
+    return;
+  }
+  void navigator.clipboard.writeText(url)
+    .then(() => toast.success(tr('Ссылка скопирована')))
+    .catch(() => toast.error(tr('Не удалось скопировать — ссылка: {v0}', { v0: url })));
 }
 
 function fmtDate(iso: string | null): string {
@@ -1823,7 +1945,7 @@ async function downloadFile(f: RecordAttachment): Promise<void> {
     a.href = url;
     a.download = f.filename;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 30_000);
   } catch (err) {
     toast.error(err instanceof Error ? err.message : tr('Не удалось скачать файл'));
   }
@@ -1843,9 +1965,21 @@ watch(() => props.recordId, (id, prev) => {
   agentOpenChoice.value = null;
   pickedProject.value = null;
   mentionRange.value = null;
+  mentionIndex.value = 0;
+  dupQuery.value = '';
+  resetDupSearch();
+  parentQuery.value = '';
+  pickingParent.value = false;
+  resetParentSearch();
   // Прежняя задача не должна стоять на экране под видом новой, пока та едет:
-  // правки ушли бы в неё (H3).
+  // правки ушли бы в неё (H3). Черновик комментария храним отдельно для каждой задачи (#673).
   if (prev !== undefined && id !== prev) {
+    if (comment.value) commentDrafts.set(prev, comment.value);
+    else commentDrafts.delete(prev);
+    comment.value = commentDrafts.get(id) ?? '';
+    newSubtask.value = '';
+    newTag.value = '';
+    changingAuthor.value = false;
     rec.value = null;
     children.value = [];
     files.value = [];
@@ -1857,9 +1991,17 @@ watch(() => props.recordId, (id, prev) => {
     taskKbImpacts.value = [];
     taskKbCanManage.value = false;
     kbPickerOpen.value = false;
+    kbPickId.value = null;
+    kbCatalogError.value = '';
+    kbCatalogGuard.invalidate();
+    kbCatalogLoading.value = false;
+    taskDesign.value = null;
+    taskDocsReminder.value = null;
     openedDecision.value = null;
     waitingTicketCount.value = 0;
     regressionOpen.value = false;
+    expandedFeed.value = new Set();
+    collapsedFeed.value = new Set();
   }
   void load();
   if (id != null) startPolling();
@@ -1882,6 +2024,10 @@ watch(descBox, (el) => {
 onBeforeUnmount(() => {
   descResize?.disconnect();
   descResize = null;
+  resetDupSearch();
+  resetParentSearch();
+  kbCatalogGuard.invalidate();
+  commentDrafts.clear();
   revokePendingImages();
   revokeCommentImageBlobs();
 });
@@ -2454,9 +2600,9 @@ onBeforeUnmount(() => {
               v-if="placementHelpOpen"
               id="task-placement-help"
               data-test="placement-help"
-              effect="Выбор доски сразу переносит задачу в её первую колонку. Затем можно выбрать другую колонку."
-              scope="Размещение на открытой доске, а без неё — главное; статус изменится по правилам выбранной колонки, если размещение главное. Проект в списке помогает найти нужную доску."
-              undo="Выберите прежнюю доску и колонку. Переход должен быть разрешён правилами статусов."
+              :effect="tr('Выбор доски сразу переносит задачу в её первую колонку. Затем можно выбрать другую колонку.')"
+              :scope="tr('Размещение на открытой доске, а без неё — главное; статус изменится по правилам выбранной колонки, если размещение главное. Проект в списке помогает найти нужную доску.')"
+              :undo="tr('Выберите прежнюю доску и колонку. Переход должен быть разрешён правилами статусов.')"
             />
             <!-- Все размещения задачи: поля выше правят одно (открытую доску или
                  главное), а видеть нужно все — иначе «доска не та» читается как
@@ -2666,10 +2812,27 @@ onBeforeUnmount(() => {
                 type="button"
                 size="sm"
                 variant="outline"
-                :disabled="kbSaving || kbPickId == null"
+                :disabled="kbSaving || kbCatalogLoading || kbPickId == null"
                 data-test="task-kb-submit"
                 @click="addKbImpact"
               > {{ tr('Добавить') }} </Button>
+            </div>
+            <div
+              v-if="kbPickerOpen && kbCatalogError"
+              role="alert"
+              data-test="task-kb-error"
+              class="flex flex-wrap items-center gap-2 text-xs text-destructive"
+            >
+              <span>{{ kbCatalogError }}</span>
+              <Button
+                type="button"
+                variant="link"
+                size="xs"
+                class="h-auto p-0 text-xs"
+                :disabled="kbCatalogLoading"
+                data-test="task-kb-retry"
+                @click="loadKbCatalog"
+              >{{ tr('Повторить') }}</Button>
             </div>
           </div>
         </div>
@@ -2891,14 +3054,14 @@ onBeforeUnmount(() => {
               :title="FIELD_HINTS[row.key] ? tr(FIELD_HINTS[row.key]!) : undefined"
             >— <span class="text-xs">{{ tr('агент не отчитался') }}</span></span>
             <span
-              v-if="row.key === 'tokensOut' && (usage?.entries.length ?? 0) > 0"
+              v-if="row.key === 'tokensOut' && totalUsageEntries > 0"
               class="text-xs text-muted-foreground"
-            >{{ tr('заходов') }} {{ usage!.entries.length }}</span>
+            >{{ tr('заходов') }} {{ totalUsageEntries }}</span>
           </div>
           <!-- Заходы агентов: во что обошлась работа, если её было несколько. -->
           <div v-if="(usage?.entries.length ?? 0) > 1" class="pt-1" data-test="agent-usage">
             <div class="mb-1.5 flex items-center gap-1.5 text-sm font-medium">
-              <Coins class="size-4 text-muted-foreground" /> {{ tr('Расход агентов') }} <span class="text-xs font-normal text-muted-foreground">{{ usage!.entries.length }}</span>
+              <Coins class="size-4 text-muted-foreground" /> {{ tr('Расход агентов') }} <span class="text-xs font-normal text-muted-foreground">{{ totalUsageEntries > usage!.entries.length ? `${usage!.entries.length} / ${totalUsageEntries}` : totalUsageEntries }}</span>
             </div>
             <ul class="space-y-1">
               <li v-for="u in usage!.entries" :key="u.id" class="flex items-baseline gap-2 text-sm">

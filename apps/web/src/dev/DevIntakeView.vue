@@ -129,9 +129,11 @@ const bulkBusy = ref(false);
 
 const inScope = (i: IntakeItem): boolean => !props.projectIds
   || (i.projectId != null && props.projectIds.has(i.projectId));
+const matchesProjectFilter = (i: IntakeItem): boolean =>
+  projectFilter.value == null || i.projectId === projectFilter.value;
 /** В выбранном продукте — только его входящие; без проекта видны во «всех продуктах». */
 const scopedItems = computed(() => items.value.filter(inScope));
-const scopedOpen = computed(() => openItems.value.filter(inScope));
+const scopedOpen = computed(() => openItems.value.filter((i) => inScope(i) && matchesProjectFilter(i)));
 const waitingClientsCount = computed(() => scopedOpen.value.filter((i) => (i.waitingTicketCount ?? 0) > 0).length);
 const shownItems = computed(() => scopedItems.value.filter((i) => matchesFilter(i, filter.value)
   && (!onlyWaitingTickets.value || (i.waitingTicketCount ?? 0) > 0)
@@ -593,6 +595,7 @@ onBeforeUnmount(() => {
   <DevAgentRunView
     v-if="activeRunId !== null"
     :run-id="activeRunId"
+    :boards="boards"
     @back="closeAgentRun"
     @open-record="(id) => emit('open-record', id)"
     @open-run="openAgentRun"

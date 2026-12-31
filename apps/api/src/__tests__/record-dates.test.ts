@@ -1,5 +1,13 @@
 import { describe, it, expect } from 'vitest';
-import { hasDateOnly, isDateOnlyDue, normalizeRecordDate, withZonedDates } from '../record-dates.js';
+import {
+  assertValidRecordDate,
+  assertValidRecordDates,
+  hasDateOnly,
+  isDateOnlyDue,
+  isValidRecordDateString,
+  normalizeRecordDate,
+  withZonedDates,
+} from '../record-dates.js';
 
 /**
  * Дата без времени — день в поясе организации, а не полночь UTC.
@@ -61,5 +69,62 @@ describe('isDateOnlyDue — срок датой без времени (GitLab #1
     expect(isDateOnlyDue('2026-10-19T14:59:00.000Z', 'Europe/Moscow')).toBe(false); // 17:59 МСК
     expect(isDateOnlyDue('2026-10-19T20:59:00.000Z', 'Europe/Moscow')).toBe(true); // 23:59 МСК
     expect(isDateOnlyDue('не дата', 'Asia/Yakutsk')).toBe(false);
+  });
+});
+
+describe('#544 несуществующие календарные даты отклоняются с 400 вместо переноса на март', () => {
+  it.each([
+    '2026-02-31',
+    '2026-02-29',
+    '2026-04-31',
+    '2026-13-01',
+    '2026-00-10',
+    '2026-01-00',
+    '2026-02-31T12:00:00Z',
+    '2026-02-29T09:00:00+09:00',
+    '2026-02-28T24:00:00Z',
+    '2026-02-28T23:60:00Z',
+    '2026/02/31',
+    '02/31/2026',
+    'Feb 31 2026',
+    'February 31, 2026',
+    'Feb 29 2026',
+    '31 Feb 2026',
+    'Apr 31 2026',
+    'Sat, 31 Feb 2026 00:00:00 GMT',
+    'foo 1',
+    'not-a-date',
+  ])('отклоняет некорректную дату %s', (bad) => {
+    expect(isValidRecordDateString(bad)).toBe(false);
+    expect(() => assertValidRecordDate(bad)).toThrowError(/Некорректная дата/);
+    try {
+      normalizeRecordDate(bad, 'due', 'Asia/Yakutsk');
+      expect.unreachable('expected 400');
+    } catch (e) {
+      expect((e as { status?: number }).status).toBe(400);
+    }
+    try {
+      hasDateOnly({ dueAt: bad });
+      expect.unreachable('expected 400');
+    } catch (e) {
+      expect((e as { status?: number }).status).toBe(400);
+    }
+    try {
+      withZonedDates({ startAt: bad }, 'Asia/Yakutsk');
+      expect.unreachable('expected 400');
+    } catch (e) {
+      expect((e as { status?: number }).status).toBe(400);
+    }
+  });
+
+  it('принимает 29 февраля високосного года и валидные ISO/текстовые даты', () => {
+    expect(isValidRecordDateString('2024-02-29')).toBe(true);
+    expect(isValidRecordDateString('2024-02-29T10:00:00Z')).toBe(true);
+    expect(isValidRecordDateString('Feb 28 2026')).toBe(true);
+    expect(isValidRecordDateString('Feb 29 2024')).toBe(true);
+    expect(isValidRecordDateString('Wed, 18 Oct 2026 09:00:00 GMT')).toBe(true);
+    expect(normalizeRecordDate('2024-02-29', 'due', 'Asia/Yakutsk')).toBe('2024-02-29T14:59:00.000Z');
+    expect(() => assertValidRecordDates({ startAt: '2024-02-29', dueAt: '2026-02-28T23:59:59Z' })).not.toThrow();
+    expect(() => assertValidRecordDates({ startAt: null, dueAt: '' })).not.toThrow();
   });
 });

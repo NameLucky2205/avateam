@@ -123,8 +123,10 @@ async function restore(rev: WikiPageRevision): Promise<void> {
             <span class="text-xs text-muted-foreground">{{ rev.editedByName ?? t('Неизвестный автор') }}</span>
             <span
               v-if="idx === 0"
-              class="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary"
-            > {{ t('Текущая') }} </span>
+              class="rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary"
+            >
+              {{ t('Текущая') }}
+            </span>
             <Button
               v-if="canEdit && idx > 0"
               type="button"

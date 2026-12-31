@@ -1,4 +1,5 @@
-import { i18n, intlLocale, t } from '@/i18n';
+import { CURRENCY_SYMBOLS } from '@avateam/shared';
+import { defaultCurrency, formatMoney, i18n, intlLocale, t } from '@/i18n';
 // Фронтовые утилиты COMPOSITE-полей: типы значений, проверка типа, форматирование
 // и пустые значения. Чистые функции без any. Источник правды по схемам/ключам —
 // пакет @avateam/shared (./composite-fields там же), здесь — UI-ориентированные
@@ -115,21 +116,44 @@ function asObject(value: unknown): Record<string, unknown> {
     : {};
 }
 
+/** Код валюты из настроек поля (`options.currency`), нормализованный в верхний регистр. */
+export function fieldCurrencyCode(options: unknown): string | undefined {
+  if (!options || typeof options !== 'object') return undefined;
+  const raw = (options as { currency?: unknown }).currency;
+  if (typeof raw !== 'string') return undefined;
+  const cleaned = raw.trim().toUpperCase();
+  return cleaned || undefined;
+}
+
+/** Символ или код валюты для денежного поля (настройка поля или валюта организации по умолчанию). */
+export function moneyFieldCurrencySymbol(options?: unknown): string {
+  const code = fieldCurrencyCode(options) ?? defaultCurrency();
+  return CURRENCY_SYMBOLS[code] ?? code;
+}
+
+/** Форматирование простого денежного поля с учётом `options.currency` (или валюты организации). */
+export function formatMoneyFieldValue(amount: number, options?: unknown): string {
+  const rounded = Math.round(amount * 100) / 100;
+  const currency = fieldCurrencyCode(options);
+  return currency ? formatMoney(rounded, { currency }) : formatMoney(rounded);
+}
+
 /** Деньги по коду валюты: «1 234 ₽» / «1 234 USD» через Intl.NumberFormat. */
-function formatCurrency(value: CurrencyValue): string {
+function formatCurrency(value: CurrencyValue, options?: unknown): string {
   const amount = typeof value.amount === 'number' && Number.isFinite(value.amount) ? value.amount : null;
-  const code = s(value.code);
+  const code = s(value.code).toUpperCase() || fieldCurrencyCode(options) || '';
   if (amount == null) return code;
+  const effectiveCode = code || defaultCurrency();
   try {
     return new Intl.NumberFormat(intlLocale(), {
       style: 'currency',
-      currency: code || 'RUB',
+      currency: effectiveCode,
       maximumFractionDigits: 2
     }).format(amount);
   } catch {
     // Неизвестный код валюты — показываем число + код как есть.
     const num = new Intl.NumberFormat(intlLocale(), { maximumFractionDigits: 2 }).format(amount);
-    return code ? `${num} ${code}` : num;
+    return effectiveCode ? `${num} ${effectiveCode}` : num;
   }
 }
 
@@ -137,7 +161,7 @@ function formatCurrency(value: CurrencyValue): string {
  * Человекочитаемая строка значения составного поля. Пустые подполя пропускаются.
  * Возвращает '' для пустого значения (вызывающая сторона решает про «—»).
  */
-export function formatComposite(type: string, value: unknown): string {
+export function formatComposite(type: string, value: unknown, options?: unknown): string {
   const o = asObject(value);
   switch (type) {
     case 'address': {
@@ -145,7 +169,7 @@ export function formatComposite(type: string, value: unknown): string {
       return parts.join(', ');
     }
     case 'currency':
-      return formatCurrency(o as CurrencyValue);
+      return formatCurrency(o as CurrencyValue, options);
     case 'phone_field': {
       const number = s(o.number);
       const label = s(o.label);
@@ -213,12 +237,12 @@ export function formatCalc(value: unknown, output?: string): string {
 // ─── Пустые значения ─────────────────────────────────────────────────────────
 
 /** Пустое значение составного поля (объект с пустыми подполями). */
-export function emptyCompositeValue(type: string): CompositeValue {
+export function emptyCompositeValue(type: string, options?: unknown): CompositeValue {
   switch (type) {
     case 'address':
       return { street: '', city: '', region: '', postcode: '', country: '' };
     case 'currency':
-      return { amount: undefined, code: 'RUB' };
+      return { amount: undefined, code: fieldCurrencyCode(options) ?? defaultCurrency() };
     case 'phone_field':
       return { number: '', label: '' };
     case 'email_field':

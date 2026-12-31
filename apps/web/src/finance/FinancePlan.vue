@@ -10,18 +10,19 @@ import { useFinanceLoad } from './use-finance-load';
 //    факт — движение денег из 1С, статьи — статьи ДДС.
 // План вводится в ячейках и хранится в Team ERP; «Заполнить по прошлому году»
 // кладёт факт прошлого года в пустые ячейки.
-import { computed, onMounted, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { api, type BdrArticle, type BdrReport, type BdrRow, type BdrSection, type BdrTotals } from '../api';
 import { confirmAction } from '@/lib/action-help';
 import { toast } from '@/components/ui/sonner';
 import { Button } from '@/components/ui/button';
 import { AlertTriangle, ChevronLeft, ChevronRight, Copy, Loader2, Plus, RefreshCw, X } from '@/components/icons';
 import {
-  BDR_MONTH_NAMES, cellValue, emptyRow, parseAmountInput, varianceTone, withPlanCell, type BdrMode,
+  BDR_MONTH_NAMES, cellValue, emptyRow, formatAmountForEdit, parseAmountInput, varianceTone, withPlanCell, type BdrMode,
 } from './bdr-view';
 import { formatNumber, t as tr, intlLocale } from '@/i18n';
 
 const props = withDefaults(defineProps<{ kind?: 'bdr' | 'money' }>(), { kind: 'bdr' });
+const emit = defineEmits<{ editing: [value: boolean] }>();
 const KINDS = {
   bdr: {
     title: tr('БДР'), income: tr('Доходы'), expense: tr('Расходы'), total: tr('Прибыль'), addIncome: tr('Доход'), addExpense: tr('Расход'),
@@ -139,12 +140,15 @@ const asOfLabel = computed(() => {
 const saving = ref(new Set<string>());
 // Ответ по соседней ячейке перерисовывает всю таблицу, пока оператор ещё набирает сумму.
 const drafts = ref(new Map<string, string>());
+const focusedCell = ref<string | null>(null);
 const filling = ref(false);
 const controlled = computed(() => report.value?.planControl === true && mode.value === 'plan' && !loading.value && !refreshing.value && !error.value);
 const editing = computed(() => filling.value || saving.value.size > 0 || drafts.value.size > 0);
 const {
   months, pending, posting, error: controlError, allDraft, anyDraft, transition, reload: reloadControl,
 } = usePlanControl(controlled, () => props.kind, year, report, editing, rejectIfDenied);
+watch(() => editing.value || posting.value, (value) => emit('editing', value), { flush: 'sync' });
+onBeforeUnmount(() => emit('editing', false));
 const fillBlocked = computed(() => controlled.value && (!allDraft.value || pending.value));
 const addBlocked = computed(() => controlled.value && (!anyDraft.value || posting.value));
 const locked = (i: number) => controlled.value && (posting.value || months.value[i]?.state !== 'draft');
@@ -152,22 +156,52 @@ function monthStatus(i: number): string {
   const month = months.value[i];
   return month && month.state !== 'draft' ? tr(stateLabels[month.state]) : '';
 }
-watch([year, () => props.kind, mode, canEdit, loading, refreshing], () => drafts.value.clear(), { flush: 'sync' });
+watch([year, () => props.kind, mode, canEdit, loading, refreshing], () => {
+  drafts.value.clear();
+  focusedCell.value = null;
+}, { flush: 'sync' });
 const cellKey = (row: BdrRow, i: number) => `${props.kind}:${year.value}:${row.section}:${row.ref}:${i}`;
 // Пока сохраняется соседняя ячейка, другой пользователь может закрыть месяц.
 // Не выдаём незавершённый ввод в заблокированном поле за сохранённую сумму.
 watch(months, (next, previous) => {
-  if (!controlled.value || !drafts.value.size || !report.value) return;
+  if (!controlled.value || !report.value) return;
   for (const row of report.value.rows) {
     row.plan.forEach((_, i) => {
+      const key = cellKey(row, i);
       const changed = next[i]?.revision !== previous[i]?.revision;
-      if ((locked(i) || changed) && drafts.value.delete(cellKey(row, i))) {
+      if (locked(i) && focusedCell.value === key) focusedCell.value = null;
+      if (drafts.value.size && (locked(i) || changed) && drafts.value.delete(key)) {
         toast.error(tr('{v0}, {v1} — ввод не сохранён. Проверьте статус месяца.', { v0: row.title, v1: BDR_MONTH_NAMES[i] ? tr(BDR_MONTH_NAMES[i]!) : '' }));
       }
     });
   }
 });
 function planText(v: number | null): string { return v === null ? '' : nf.format(v); }
+function cellInputValue(row: BdrRow, i: number): string {
+  const key = cellKey(row, i);
+  const draft = drafts.value.get(key);
+  if (draft !== undefined) return draft;
+  const value = row.plan[i] ?? null;
+  return focusedCell.value === key ? formatAmountForEdit(value) : planText(value);
+}
+function startEditCell(row: BdrRow, i: number, ev: FocusEvent): void {
+  const key = cellKey(row, i);
+  focusedCell.value = key;
+  if (!drafts.value.has(key)) {
+    const input = ev.target as HTMLInputElement;
+    const raw = formatAmountForEdit(row.plan[i] ?? null);
+    if (input.value !== raw) input.value = raw;
+  }
+}
+function finishEditCell(row: BdrRow, i: number, ev: FocusEvent): void {
+  const key = cellKey(row, i);
+  drafts.value.delete(key);
+  if (focusedCell.value === key) focusedCell.value = null;
+  const liveRow = report.value?.rows.find((r) => r.section === row.section && r.ref === row.ref) ?? row;
+  const input = ev.target as HTMLInputElement;
+  const display = planText(liveRow.plan[i] ?? null);
+  if (input.value !== display) input.value = display;
+}
 
 async function commitPlanCell(row: BdrRow, i: number, amount: number | null, input?: HTMLInputElement): Promise<boolean> {
   const before = row.plan[i] ?? null;
@@ -251,7 +285,9 @@ async function savePlan(row: BdrRow, i: number, ev: Event): Promise<void> {
 }
 function resetInput(row: BdrRow, i: number, ev: Event): void {
   const input = ev.target as HTMLInputElement;
-  drafts.value.delete(cellKey(row, i));
+  const key = cellKey(row, i);
+  drafts.value.delete(key);
+  if (focusedCell.value === key) focusedCell.value = null;
   input.value = planText(row.plan[i] ?? null);
   input.blur();
 }
@@ -266,6 +302,11 @@ const articlesError = ref('');
 let articleRequest = 0;
 watch([loading, refreshing], ([busy, fresh]) => {
   if (busy || fresh) adding.value = false;
+  if (fresh) {
+    articles.value = null;
+    articlesError.value = '';
+    articleRequest++;
+  }
 }, { flush: 'sync' });
 async function openAdd(): Promise<void> {
   if (!canEdit.value || addBlocked.value || refreshing.value || loading.value || filling.value) return;
@@ -473,12 +514,13 @@ function addArticle(a: BdrArticle): void {
                   <input
                     v-if="mode === 'plan' && canEdit && row.ref"
                     :disabled="locked(i) || saving.has(cellKey(row, i)) || filling || refreshing"
-                    :value="drafts.get(cellKey(row, i)) ?? planText(row.plan[i] ?? null)" inputmode="decimal"
+                    :value="cellInputValue(row, i)" inputmode="decimal"
+                    @focus="startEditCell(row, i, $event)"
                     @input="drafts.set(cellKey(row, i), ($event.target as HTMLInputElement).value)"
-                    @blur="drafts.delete(cellKey(row, i))"
+                    @blur="finishEditCell(row, i, $event)"
                     class="w-full min-w-[72px] rounded border border-transparent bg-transparent px-1 py-0.5 text-right hover:border-border focus:border-primary focus:outline-none"
                     :class="saving.has(cellKey(row, i)) ? 'opacity-50' : locked(i) ? 'cursor-not-allowed bg-muted' : ''"
-                    :aria-label="tr('План: {v0}, {v1} {v2}', { v0: row.title, v1: m, v2: year })"
+                    :aria-label="tr('План: {v0}, {v1} {v2}', { v0: row.title, v1: tr(m), v2: year })"
                     @change="savePlan(row, i, $event)" @keydown.enter="($event.target as HTMLInputElement).blur()"
                     @keydown.esc="resetInput(row, i, $event)"
                   >

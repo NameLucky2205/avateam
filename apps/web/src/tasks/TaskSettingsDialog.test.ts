@@ -89,4 +89,40 @@ describe('редактирование сохранённого шаблона �
     expect(body.title).toBe('Проверка клиента');
     expect(host.textContent).toContain('Название подзадачи');
   });
+
+  it('сбрасывает правило завершения к наследуемому через DELETE без тела (#768)', async () => {
+    mocks.request.mockReset();
+    mocks.request.mockImplementation(async (path: string) => {
+      if (path === 'templates') return [];
+      return { types: { task: { children: 'block', checklist: 'block' } }, projects: {} };
+    });
+    host = document.createElement('div'); document.body.append(host);
+    app = createApp(TaskSettingsDialog, { open: true }); app.mount(host); await flush();
+
+    const button = (label: string) => [...host!.querySelectorAll('button')].find((item) => item.textContent?.trim() === label)!;
+    button('Завершение задач').click(); await flush();
+    button('Сбросить к наследуемому').click(); await flush();
+
+    expect(mocks.request).toHaveBeenCalledWith('completion-policies/types/task', 'DELETE', undefined);
+  });
+
+  it('переносит кнопки карточки шаблона на отдельную строку на мобильном экране 375 px без наложения (#511)', async () => {
+    const body = { title: 'Проблема', checklist: [], children: [], preset: 'bug' };
+    mocks.request.mockImplementation(async (path: string) => path === 'templates'
+      ? [{ id: 'bug', name: 'Баг', body, createdBy: null, projectId: null }]
+      : { types: {}, projects: {} });
+    host = document.createElement('div'); document.body.append(host);
+    app = createApp(TaskSettingsDialog, { open: true }); app.mount(host); await flush();
+
+    const card = host.querySelector<HTMLElement>('[data-test="template-card"]')!;
+    const meta = host.querySelector<HTMLElement>('[data-test="template-meta"]')!;
+    const actions = host.querySelector<HTMLElement>('[data-test="template-actions"]')!;
+
+    expect(card.className).toContain('flex-wrap');
+    expect(meta.className).toContain('basis-full');
+    expect(meta.className).toContain('sm:min-w-44');
+    expect(meta.className).not.toContain('flex-1');
+    expect(actions.className).toContain('flex-wrap');
+    expect(actions.querySelector('[data-test="use-template-bug"]')?.textContent?.trim()).toBe('Использовать');
+  });
 });

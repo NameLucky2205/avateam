@@ -504,13 +504,16 @@ async function loadClosedTasksForDraft(
 }
 
 /**
- * Автоматический хук при закрытии релиза (#419): формирует черновик «Что нового»
+ * Автоматический хук при закрытии релиза (#419, #751): формирует черновик «Что нового»
  * и создаёт дедуплицированные задачи на обновление затронутых статей БЗ.
+ * По умолчанию (`overwriteDraft: false`) существующий черновик не затирается, чтобы выпуск
+ * релиза не уничтожал сохранённые вручную правки; явная пересборка передаёт `overwriteDraft: true`.
  */
 export async function onReleaseClosedGeneratePublication(
   head: ReleaseHead,
   actorId: number,
   viewer?: Viewer,
+  opts: { overwriteDraft?: boolean } = {},
 ): Promise<void> {
   const acc = await accountId();
   const pairs = await compositionOf([{ id: head.id, closedAt: head.closedAt }], acc);
@@ -523,16 +526,25 @@ export async function onReleaseClosedGeneratePublication(
     { productName: head.productName, name: head.name, version: head.version, why: relRow?.why },
     closedTasks,
   );
-  await pool.query(
-    `INSERT INTO dev_release_publications (account_id, release_id, draft_title, draft_body)
-     VALUES ($1, $2, $3, $4)
-     ON CONFLICT (account_id, release_id) DO UPDATE
-       SET draft_title = EXCLUDED.draft_title,
-           draft_body = EXCLUDED.draft_body,
-           updated_at = now()
-      WHERE dev_release_publications.published_at IS NULL`,
-    [acc, head.id, draft.draftTitle, draft.draftBody],
-  );
+  if (opts.overwriteDraft === true) {
+    await pool.query(
+      `INSERT INTO dev_release_publications (account_id, release_id, draft_title, draft_body)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (account_id, release_id) DO UPDATE
+         SET draft_title = EXCLUDED.draft_title,
+             draft_body = EXCLUDED.draft_body,
+             updated_at = now()
+        WHERE dev_release_publications.published_at IS NULL`,
+      [acc, head.id, draft.draftTitle, draft.draftBody],
+    );
+  } else {
+    await pool.query(
+      `INSERT INTO dev_release_publications (account_id, release_id, draft_title, draft_body)
+       VALUES ($1, $2, $3, $4)
+       ON CONFLICT (account_id, release_id) DO NOTHING`,
+      [acc, head.id, draft.draftTitle, draft.draftBody],
+    );
+  }
   await ensureKbUpdateTasksForRelease(acc, head, recordIds, actorId);
 }
 
@@ -715,7 +727,7 @@ export async function generateReleasePublication(
   assertStaff(viewer);
   return runWithActorPermissions(viewer.userId, async () => {
     const head = await assertCanManageRelease(boardId, viewer);
-    await onReleaseClosedGeneratePublication(head, viewer.userId, viewer);
+    await onReleaseClosedGeneratePublication(head, viewer.userId, viewer, { overwriteDraft: true });
     return getReleasePublication(boardId, viewer);
   });
 }

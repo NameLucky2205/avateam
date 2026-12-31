@@ -2,6 +2,15 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const { chat, getRecord } = vi.hoisted(() => ({ chat: vi.fn(), getRecord: vi.fn() }));
 vi.mock('../src/ai/provider.js', async original => ({ ...await original<object>(), getAiProvider: () => ({ chat }) }));
 vi.mock('../src/records.js', async original => ({ ...await original<object>(), getRecord }));
+vi.mock('../src/ai/assistant-invoke.js', async original => ({
+  ...await original<object>(),
+  invokeAssistantTool: async (name: string, args: Record<string, unknown>, viewer: unknown) => {
+    if (name !== 'get_record') throw new Error('unexpected tool ' + name);
+    const rec = await getRecord(Number(args.id), viewer);
+    if (!rec) throw Object.assign(new Error('Запись не найдена'), { status: 404 });
+    return rec;
+  },
+}));
 import { runAiAgent } from '../src/ai/agents.js';
 const viewer = { userId:17, role:'member' as const, isStaff:true };
 const reference = { id:60225, title:'Проверка завершения', objectTypeKey:'task', statusName:'Выполнена' };

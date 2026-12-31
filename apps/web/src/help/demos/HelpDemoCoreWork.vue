@@ -218,7 +218,8 @@ onUnmounted(() => stopTaskTimer());
 
 const selectedTaskCount = computed(() => demoTasks.value.filter((t) => t.selected).length);
 const checklistDone = computed(() => checklist.value.filter((c) => c.done).length);
-const primaryTaskCode = computed(() => L('ЗАД-114', 'TSK-114'));
+const primaryTask = computed(() => demoTasks.value.find((t) => t.id === 't1'));
+const primaryTaskCode = computed(() => primaryTask.value?.code ?? L('ЗАД-114', 'TSK-114'));
 const formattedTimer = computed(() => {
   const m = String(Math.floor(timerSec.value / 60)).padStart(2, '0');
   const s = String(timerSec.value % 60).padStart(2, '0');
@@ -290,16 +291,52 @@ function bulkMarkStatus(status: TaskStatusKey): void {
   );
 }
 function tryCloseWithSubtasks(): void {
-  cascadeWarn.value = true;
-  const code = primaryTaskCode.value;
+  const task = primaryTask.value;
+  if (!task) return;
+  if (task.openSubtasks > 0) {
+    cascadeWarn.value = true;
+    pushEvent(
+      L('Защита подзадач', 'Subtask Guard'),
+      'warning',
+      L(`Найдено ${task.openSubtasks} незавершённые подзадачи у ${task.code}`, `Found ${task.openSubtasks} open subtasks under ${task.code}`),
+      L(
+        'Team ERP не даст потерять подзадачи — сначала предложит закрыть их каскадом или оставить открытыми.',
+        'AVATEAM prevents orphaned subtasks by asking whether to cascade-close them or keep them open.',
+      ),
+    );
+    return;
+  }
+  cascadeWarn.value = false;
+  if (task.status !== 'done') {
+    demoTasks.value = demoTasks.value.map((t) => (t.id === task.id ? { ...t, status: 'done', selected: false } : t));
+    pushEvent(
+      L('Каскад', 'Cascade Close'),
+      'success',
+      L(`${task.code} переведена в «Готово»`, `${task.code} moved to "Done"`),
+      L('Открытых подзадач больше нет — задача закрыта сразу.', 'No open subtasks remain — the task was closed directly.'),
+    );
+    return;
+  }
   pushEvent(
     L('Защита подзадач', 'Subtask Guard'),
-    'warning',
-    L(`Найдено 2 незавершённые подзадачи у ${code}`, `Found 2 open subtasks under ${code}`),
-    L(
-      'Team ERP не даст потерять подзадачи — сначала предложит закрыть их каскадом или оставить открытыми.',
-      'AVATEAM prevents orphaned subtasks by asking whether to cascade-close them or keep them open.',
-    ),
+    'info',
+    L(`${task.code} и подзадачи уже закрыты`, `${task.code} and subtasks are already closed`),
+    L('Нажмите «Сбросить», чтобы проиграть сценарий заново.', 'Click "Reset" to replay the scenario.'),
+  );
+}
+function confirmCascadeClose(): void {
+  const task = primaryTask.value;
+  cascadeWarn.value = false;
+  if (!task) return;
+  const closedSubtasks = task.openSubtasks;
+  demoTasks.value = demoTasks.value.map((t) =>
+    t.id === task.id ? { ...t, status: 'done', openSubtasks: 0, selected: false } : t,
+  );
+  pushEvent(
+    L('Каскад', 'Cascade Close'),
+    'success',
+    L(`${task.code} и ${closedSubtasks} подзадачи закрыты`, `${task.code} and ${closedSubtasks} subtasks closed`),
+    L('История закрытия записана в ленте всех трёх карточек.', 'Closure history was logged across all three task timelines.'),
   );
 }
 function toggleTimer(): void {
@@ -447,7 +484,7 @@ watch(locale, resetDemo);
 
     <div class="grid gap-2.5 sm:grid-cols-12">
       <div v-if="railOpen" class="rounded-lg border border-border bg-sidebar p-2.5 text-xs sm:col-span-3">
-        <p class="mb-1.5 text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{{ L('Фильтры', 'Filters') }}</p>
+        <p class="mb-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ L('Фильтры', 'Filters') }}</p>
         <div class="space-y-1 text-muted-foreground">
           <div class="rounded-md border border-[var(--v5b-selected-border)] bg-[var(--v5b-selected-bg)] px-2 py-1 font-medium text-text-accent">
             {{ L('Мои активные', 'My Active') }}
@@ -458,7 +495,7 @@ watch(locale, resetDemo);
       </div>
 
       <div :class="railOpen ? 'sm:col-span-5' : 'sm:col-span-7'" class="space-y-1.5 rounded-lg border border-border bg-surface-card p-2.5 text-xs">
-        <p class="text-[10px] font-semibold uppercase tracking-wide text-muted-foreground">{{ L('Список раздела', 'Section List') }}</p>
+        <p class="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{{ L('Список раздела', 'Section List') }}</p>
         <Banner v-if="deletedRow" tone="warning" :title="L(`${demoRecordCode} в Корзине (30 дней)`, `${demoRecordCode} in Trash (30 days)`)">
           {{ L('Запись сохранена с историей.', 'The record is retained with full history.') }}
           <template #actions>
@@ -475,16 +512,16 @@ watch(locale, resetDemo);
           @click="selectedRowId = demoRecordCode; pushEvent(L('Карточка', 'Detail Panel'), 'info', L(`Открыта карточка ${demoRecordCode} справа`, `Opened ${demoRecordCode} in the right panel`), L('Список и фильтры остались на месте — можно быстро листать записи.', 'The list and active filters stay intact so you can step through records quickly.'))"
         >
           <span class="font-medium text-foreground">{{ L('ДОГ-418 · ООО «СеверТех Сервис»', 'CON-418 · NorthTech Services LLC') }}</span>
-          <span class="text-[11px] text-muted-foreground">{{ L('Согласован · 4 850 000 ₽', 'Approved · $48,500') }}</span>
+          <span class="text-xs text-muted-foreground">{{ L('Согласован · 4 850 000 ₽', 'Approved · $48,500') }}</span>
         </Button>
       </div>
 
       <div :class="railOpen ? 'sm:col-span-4' : 'sm:col-span-5'" class="space-y-2 rounded-lg border border-border bg-surface-card p-2.5 text-xs">
         <div class="flex items-center justify-between gap-1">
           <span class="font-semibold text-foreground">{{ selectedRowId ?? L('Карточка закрыта', 'Panel closed') }}</span>
-          <Badge v-if="selectedRowId" variant="soft-success" class="text-[10px]">{{ L('Открыта справа', 'Open on right') }}</Badge>
+          <Badge v-if="selectedRowId" variant="soft-success" class="text-xs">{{ L('Открыта справа', 'Open on right') }}</Badge>
         </div>
-        <p class="text-[11px] text-muted-foreground">
+        <p class="text-xs text-muted-foreground">
           {{ selectedRowId
             ? L('Правая карточка показывает поля, файлы и ленту комментариев без перезагрузки списка.', 'The right panel displays fields, files, and comments without reloading the list.')
             : L('Кликните по строке в списке или восстановите запись из Корзины.', 'Click a row in the list or restore the record from Trash.') }}
@@ -537,7 +574,7 @@ watch(locale, resetDemo);
       >
         <GlassIcon :name="item.icon" :size="16" class="shrink-0" />
         <span class="min-w-0 flex-1 truncate font-medium text-foreground">{{ item.title }}</span>
-        <Badge variant="outline" class="shrink-0 text-[10px]">{{ item.kind }}</Badge>
+        <Badge variant="outline" class="shrink-0 text-xs">{{ item.kind }}</Badge>
       </Button>
       <p v-if="filteredPalette.length === 0" class="py-3 text-center text-xs text-muted-foreground">
         {{ L('Совпадений нет — очистите строку, чтобы увидеть все демо-результаты.', 'No matches — clear the input to view all demo results.') }}
@@ -606,7 +643,13 @@ watch(locale, resetDemo);
           <Clock class="size-3.5" />
           {{ timerRunning ? L(`Стоп ${formattedTimer}`, `Stop ${formattedTimer}`) : L(`Таймер ${formattedTimer}`, `Timer ${formattedTimer}`) }}
         </Button>
-        <Button type="button" variant="outline" size="xs" @click="tryCloseWithSubtasks">
+        <Button
+          type="button"
+          variant="outline"
+          size="xs"
+          data-test="help-demo-cascade-trigger"
+          @click="tryCloseWithSubtasks"
+        >
           {{ L('Закрыть с подзадачами', 'Close with subtasks') }}
         </Button>
       </ToolbarGroup>
@@ -627,9 +670,10 @@ watch(locale, resetDemo);
     </Toolbar>
 
     <Banner
-      v-if="cascadeWarn"
+      v-if="cascadeWarn && primaryTask && primaryTask.openSubtasks > 0"
       tone="warning"
-      :title="L(`У задачи ${primaryTaskCode} ещё 2 открытые подзадачи`, `${primaryTaskCode} still has 2 open subtasks`)"
+      data-test="help-demo-cascade-banner"
+      :title="L(`У задачи ${primaryTask.code} ещё ${primaryTask.openSubtasks} открытые подзадачи`, `${primaryTask.code} still has ${primaryTask.openSubtasks} open subtasks`)"
       dismissible
       @dismiss="cascadeWarn = false"
     >
@@ -639,9 +683,10 @@ watch(locale, resetDemo);
           type="button"
           variant="outline"
           size="xs"
-          @click="cascadeWarn = false; pushEvent(L('Каскад', 'Cascade Close'), 'success', L(`${primaryTaskCode} и 2 подзадачи закрыты`, `${primaryTaskCode} and 2 subtasks closed`), L('История закрытия записана в ленте всех трёх карточек.', 'Closure history was logged across all three task timelines.'))"
+          data-test="help-demo-cascade-confirm"
+          @click="confirmCascadeClose"
         >
-          {{ L('Закрыть все 3', 'Close all 3') }}
+          {{ L(`Закрыть все ${primaryTask.openSubtasks + 1}`, `Close all ${primaryTask.openSubtasks + 1}`) }}
         </Button>
       </template>
     </Banner>
@@ -650,11 +695,12 @@ watch(locale, resetDemo);
       <div
         v-for="col in TASK_STATUS_ORDER"
         :key="col"
+        :data-test="`help-demo-board-col-${col}`"
         class="space-y-1.5 rounded-lg border border-border bg-surface-subtle/50 p-2"
       >
         <div class="flex items-center justify-between px-0.5">
-          <span class="text-[11px] font-semibold text-foreground">{{ taskStatusLabel(col) }}</span>
-          <Badge variant="outline" class="text-[10px]">{{ demoTasks.filter((t) => t.status === col).length }}</Badge>
+          <span class="text-xs font-semibold text-foreground">{{ taskStatusLabel(col) }}</span>
+          <Badge variant="outline" class="text-xs">{{ demoTasks.filter((t) => t.status === col).length }}</Badge>
         </div>
         <Button
           v-for="t in demoTasks.filter((item) => item.status === col)"
@@ -662,11 +708,13 @@ watch(locale, resetDemo);
           type="button"
           variant="outline"
           size="xs"
+          :data-task-id="t.id"
+          :data-task-status="t.status"
           class="h-auto w-full flex-col items-start gap-0.5 whitespace-normal px-2 py-1.5 text-left font-normal motion-safe:active:translate-y-0"
           @click="advanceTaskStage(t.id)"
         >
           <span class="font-medium text-text-accent">{{ t.code }}</span>
-          <span class="text-[11px] text-foreground">{{ t.title }}</span>
+          <span class="text-xs text-foreground">{{ t.title }}</span>
         </Button>
       </div>
     </div>
@@ -676,13 +724,15 @@ watch(locale, resetDemo);
         <div
           v-for="t in demoTasks"
           :key="t.id"
+          :data-task-id="t.id"
+          :data-task-status="t.status"
           class="flex items-center gap-2 rounded-lg border border-border bg-surface-card px-2.5 py-2 text-xs"
           :class="t.selected ? 'border-[var(--v5b-selected-border)] bg-[var(--v5b-selected-bg)]/40' : ''"
         >
           <Checkbox :model-value="t.selected" :aria-label="L(`Выбрать ${t.code}`, `Select ${t.code}`)" @update:model-value="toggleTaskRow(t.id)" />
           <span class="font-medium text-text-accent">{{ t.code }}</span>
           <span class="min-w-0 flex-1 truncate text-foreground">{{ t.title }}</span>
-          <Badge :variant="t.status === 'done' ? 'soft-success' : t.status === 'review' ? 'soft-warning' : 'soft-info'" class="shrink-0 text-[10px]">
+          <Badge :variant="t.status === 'done' ? 'soft-success' : t.status === 'review' ? 'soft-warning' : 'soft-info'" class="shrink-0 text-xs">
             {{ taskStatusLabel(t.status) }}
           </Badge>
         </div>
@@ -691,7 +741,7 @@ watch(locale, resetDemo);
       <div class="space-y-1.5 rounded-lg border border-border bg-surface-card p-2.5 text-xs md:col-span-5">
         <div class="flex items-center justify-between">
           <span class="font-semibold text-foreground">{{ L(`Чек-лист ${primaryTaskCode}`, `${primaryTaskCode} Checklist`) }}</span>
-          <span class="tabular-nums text-[11px] text-muted-foreground">{{ checklistDone }} / {{ checklist.length }}</span>
+          <span class="tabular-nums text-xs text-muted-foreground">{{ checklistDone }} / {{ checklist.length }}</span>
         </div>
         <div v-for="c in checklist" :key="c.id" class="flex items-center gap-2">
           <Checkbox
@@ -737,9 +787,9 @@ watch(locale, resetDemo);
       <div class="space-y-2 rounded-lg border border-border bg-surface-card p-3 text-xs">
         <div class="flex items-center justify-between">
           <span class="font-semibold text-foreground">{{ L('11:00 · Согласование договора СеверТех', '11:00 · NorthTech Contract Review') }}</span>
-          <Badge variant="soft-info" class="text-[10px]">{{ L('Встреча', 'Meeting') }}</Badge>
+          <Badge variant="soft-info" class="text-xs">{{ L('Встреча', 'Meeting') }}</Badge>
         </div>
-        <p class="text-[11px] text-muted-foreground">{{ L('Участники: А. Смирнова, ООО «СеверТех Сервис»', 'Attendees: A. Carter, NorthTech Services LLC') }}</p>
+        <p class="text-xs text-muted-foreground">{{ L('Участники: А. Смирнова, ООО «СеверТех Сервис»', 'Attendees: A. Carter, NorthTech Services LLC') }}</p>
         <ButtonGroup :aria-label="L('RSVP-ответ', 'RSVP response')">
           <Button type="button" variant="outline" size="xs" :selected="rsvp === 'yes'" @click="setRsvp('yes')">{{ L('Принять', 'Accept') }}</Button>
           <Button type="button" variant="outline" size="xs" :selected="rsvp === 'maybe'" @click="setRsvp('maybe')">{{ L('Под вопросом', 'Tentative') }}</Button>
@@ -751,7 +801,7 @@ watch(locale, resetDemo);
         <template v-if="!slotBooked">
           <div>
             <p class="font-semibold text-foreground">{{ L('15:00 – 15:45 · Свободный слот', '15:00 – 15:45 · Open Slot') }}</p>
-            <p class="text-[11px] text-muted-foreground">{{ L('Клик по слоту создаёт встречу и связывает её с контактом CRM.', 'Clicking an open slot creates a meeting and links it to the CRM Contact.') }}</p>
+            <p class="text-xs text-muted-foreground">{{ L('Клик по слоту создаёт встречу и связывает её с контактом CRM.', 'Clicking an open slot creates a meeting and links it to the CRM Contact.') }}</p>
           </div>
           <Button type="button" variant="default" size="xs" class="self-start" @click="bookFreeSlot">
             <Plus class="size-3.5" /> {{ L('Забронировать слот', 'Book Slot') }}
@@ -760,9 +810,9 @@ watch(locale, resetDemo);
         <template v-else>
           <div class="flex items-center justify-between">
             <span class="font-semibold text-foreground">{{ L('15:00 · Демо UI-Kit с клиентом', '15:00 · Customer Product Demo') }}</span>
-            <Badge variant="soft-success" class="text-[10px]">{{ L('Создано', 'Booked') }}</Badge>
+            <Badge variant="soft-success" class="text-xs">{{ L('Создано', 'Booked') }}</Badge>
           </div>
-          <p class="text-[11px] text-muted-foreground">{{ L('Приглашение отправлено и добавлено в карточку клиента.', 'Invitation sent and logged on the customer timeline.') }}</p>
+          <p class="text-xs text-muted-foreground">{{ L('Приглашение отправлено и добавлено в карточку клиента.', 'Invitation sent and logged on the customer timeline.') }}</p>
         </template>
       </div>
     </div>

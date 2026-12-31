@@ -34,6 +34,36 @@ function emitChange(): void {
   emit('update:modelValue', isHtmlEmpty(html) ? '' : html);
 }
 
+function onPaste(e: ClipboardEvent): void {
+  const html = e.clipboardData?.getData('text/html');
+  if (!html) return;
+  e.preventDefault();
+  const clean = sanitizeHtml(html);
+  if (clean) {
+    if (!(typeof document.execCommand === 'function' && document.execCommand('insertHTML', false, clean))) {
+      const container = editorEl.value;
+      if (container) {
+        const doc = new DOMParser().parseFromString(`<div>${clean}</div>`, 'text/html');
+        const wrapper = doc.body.firstElementChild;
+        if (wrapper) {
+          const frag = document.createDocumentFragment();
+          while (wrapper.firstChild) frag.appendChild(wrapper.firstChild);
+          const sel = window.getSelection();
+          if (sel && sel.rangeCount > 0 && container.contains(sel.anchorNode)) {
+            const range = sel.getRangeAt(0);
+            range.deleteContents();
+            range.insertNode(frag);
+            range.collapse(false);
+          } else {
+            container.appendChild(frag);
+          }
+        }
+      }
+    }
+  }
+  emitChange();
+}
+
 // Внешнее значение → редактор (только если реально отличается, чтобы не сбивать курсор).
 watch(
   () => props.modelValue,
@@ -317,6 +347,7 @@ const FIELD_CLS = 'w-full rounded-md border border-input bg-background px-2 py-1
       class="sig-editor min-h-[130px] max-h-[300px] overflow-y-auto px-3 py-2 text-sm leading-relaxed outline-none"
       :data-placeholder="placeholder ?? t('С уважением, …')"
       @input="emitChange"
+      @paste="onPaste"
       @blur="emitChange"
     ></div>
   </div>

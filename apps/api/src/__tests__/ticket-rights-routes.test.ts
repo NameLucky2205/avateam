@@ -51,11 +51,11 @@ describe('обход правила обращений закрыт (GitLab #91)
   it('POST /api/records/batch — пакетная смена статуса проверяет каждую запись', () => {
     expect(SERVER).toContain("app.use('/api', recordsRouter)");
     // Строка пакета проходит через statusOne (c7-rights: повтор строк с
-    // открытыми подзадачами) — проверка обязана стоять в ней до обоих путей
-    // смены статуса: обычного и «вместе с подзадачами».
+    // открытыми подзадачами) — проверка обязана стоять в ней до единого
+    // транзакционного перехода setStatusClosingChildren (#604).
     const statusOne = between(RECORDS_ROUTES, 'const statusOne = async', '\n  };');
-    expect(guardedBefore(statusOne, 'setStatus(st.id')).toBe(true);
     expect(guardedBefore(statusOne, 'setStatusClosingChildren(st.id')).toBe(true);
+    expect(statusOne).not.toContain('setStatus(st.id');
     expect(statusOne).toContain('assertMayChangeTask(');
     const statusLoop = between(RECORDS_ROUTES, 'for (const st of input.status', "results.push({ op: 'status', ok: true");
     expect(statusLoop).toContain('statusOne(st)');
@@ -81,5 +81,7 @@ describe('обход правила обращений закрыт (GitLab #91)
     expect(guardedBefore(move, 'moveRecord(')).toBe(true);
     const del = between(TRASH, 'async function deleteRecordInPermissionContext', 'UPDATE records SET deleted_at = now()');
     expect(guardedBefore(del, 'await tx(')).toBe(true);
+    const restore = between(TRASH, 'async function restoreRecordInPermissionContext', 'UPDATE records SET deleted_at = NULL');
+    expect(guardedBefore(restore, 'await tx(')).toBe(true);
   });
 });

@@ -32,7 +32,7 @@ onMounted(load);
 <template>
   <ReportBlock :title="t('На мне')" data-test="report-mine">
     <template #actions>
-      <DevExportMenu endpoint="/api/dev/export/tasks" :params="{ scope: 'mine' }" :cards="cards" :disabled="loading || !!error" fallback-name="Мои задачи" compact />
+      <DevExportMenu endpoint="/api/dev/export/tasks" :params="{ scope: 'mine' }" :cards="cards" :disabled="loading || !!error" :fallback-name="t('Мои задачи')" compact />
     </template>
     <div class="space-y-3 p-4">
       <ReportLoadState :loading="loading" :error="error" @retry="load" />

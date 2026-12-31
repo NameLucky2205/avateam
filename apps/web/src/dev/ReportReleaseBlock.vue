@@ -42,7 +42,7 @@ const left = computed(() => {
         size="xs"
         :disabled="!release.remainingIds.length"
         data-test="report-release-left"
-        class="h-auto rounded border-0 p-0 text-[13px] font-normal disabled:text-muted-foreground"
+        class="h-auto min-h-6 rounded border-0 p-0 text-[13px] font-normal disabled:text-muted-foreground"
         @click="emit('pick', { title: t('{v0}: осталось сделать', { v0: releaseName(release) }), ids: release.remainingIds })"
       >{{ left }}</Button>
       <Button type="button" variant="ghost" size="sm" @click="emit('open-board', release.boardId)">{{ t('Открыть релиз') }}</Button>

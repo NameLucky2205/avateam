@@ -19,9 +19,13 @@ import { assertHelpdeskKnowledgeManager, canReadHelpdeskKnowledge, helpdeskTeamA
 import { placeAmongSiblings } from './wiki-order.js';
 import {
   assertNoFreshWikiSecret, assertWikiBranchEditable, assertWikiDeletable, assertWikiEditable, assertWikiParentVisible, assertWikiReadable,
-  assertWikiStaff, closedWikiIdsSql, deniedWikiIdsSql, editGrantWikiIdsSql, listedWikiIdsSql, wikiFactsForViewer, wikiPageFacts, wikiVisibleSql,
+  assertWikiStaff, closedWikiIdsSql, deniedWikiIdsSql, editGrantWikiIdsSql, listedWikiIdsSql, lostRestrictedProjects,
+  restrictedProjectsForIds, restrictedProjectSeedIds, wikiFactsForViewer, wikiPageFacts, wikiVisibleSql,
 } from './wiki-access.js';
-import { canEditWiki, canReadWiki, wikiAccessManageVerdict, wikiAdminOnlyVerdict, wikiDeleteVerdict, type WikiSpace } from './wiki-rights.js';
+import {
+  canEditWiki, canReadWiki, templateCopyAdminOnly, wikiAccessManageVerdict, wikiAdminOnlyVerdict, wikiDeleteVerdict,
+  wikiTemplateProjectScopeVerdict, WIKI_PRIVATE_PROJECT_MOVE_DENIED, type WikiSpace,
+} from './wiki-rights.js';
 import { isManagerRole } from '../record-rights.js';
 import { wikiBlockItemSchema, wikiBlocksSchema, wikiBoardsSchema } from '../security/bounded-array.js';
 import { assertProjectAccess } from './project-access.js';
@@ -107,6 +111,7 @@ export const createFromTemplateSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
   parentId: z.number().int().positive().nullable().optional(),
   projectId: z.number().int().positive().nullable().optional(),
+  confirmScopeExpansion: z.boolean().optional(),
 });
 
 export type CreateFromTemplateInput = z.infer<typeof createFromTemplateSchema>;
@@ -186,6 +191,10 @@ export interface WikiTemplateItem {
   space: WikiSpace;
   icon: WikiIcon | null;
   projectId: number | null;
+  projectTitle?: string | null;
+  projectRestricted?: boolean;
+  restricted?: boolean;
+  listed?: boolean;
   updatedAt: string;
   childCount: number;
   excerpt: string;
@@ -615,6 +624,8 @@ export async function updatePage(
     const params: unknown[] = [id, acc, input.title, blocksJson, actorId];
     if (input.parentId !== undefined) {
       await lockForMove(client, id, input.parentId, acc);
+      const lockedFacts = await assertWikiEditable(id, viewer, client);
+      await assertWikiParentVisible(input.parentId, viewer, client, lockedFacts);
       await assertParentFolder(client, input.parentId, acc, facts.space);
       await assertNoCycle(client, id, input.parentId, acc);
       params.push(input.parentId);
@@ -667,8 +678,20 @@ export async function patchPage(
     if (!verdict.ok) throw Object.assign(new Error(verdict.error), { status: verdict.status });
   }
   if (patch.parentId !== undefined) await assertWikiParentVisible(patch.parentId, viewer, pool, facts);
-  if (patch.projectId !== undefined && patch.projectId !== null) {
-    await assertProjectAccess(patch.projectId, viewer);
+  if (patch.projectId !== undefined) {
+    if (patch.projectId !== null) {
+      await assertProjectAccess(patch.projectId, viewer);
+    }
+    const nextParentId = patch.parentId !== undefined ? patch.parentId : (facts.parentId ?? null);
+    const nextParentFacts = nextParentId != null ? await wikiPageFacts(nextParentId, acc) : null;
+    const nextProjectIds = [
+      ...(patch.projectId != null ? [patch.projectId] : []),
+      ...(nextParentFacts?.ancestorProjectIds ?? []),
+    ];
+    const lost = await lostRestrictedProjects(pool, facts.ancestorProjectIds ?? [], nextProjectIds);
+    if (lost.some((s) => s.ownerId !== viewer.userId)) {
+      throw Object.assign(new Error(WIKI_PRIVATE_PROJECT_MOVE_DENIED), { status: 403 });
+    }
   }
 
   return tx(async (client) => {
@@ -680,6 +703,8 @@ export async function patchPage(
     }
     if (patch.parentId !== undefined) {
       await lockForMove(client, id, patch.parentId, acc);
+      const lockedFacts = await assertWikiEditable(id, viewer, client);
+      await assertWikiParentVisible(patch.parentId, viewer, client, lockedFacts);
       await assertParentFolder(client, patch.parentId, acc, facts.space);
       await assertNoCycle(client, id, patch.parentId, acc);
       params.push(patch.parentId);
@@ -694,6 +719,17 @@ export async function patchPage(
       sets.push(`admin_only = $${params.length}::boolean`);
     }
     if (patch.projectId !== undefined) {
+      const lockedFacts = await assertWikiEditable(id, viewer, client);
+      const nextParentId = patch.parentId !== undefined ? patch.parentId : (lockedFacts.parentId ?? null);
+      const nextParentFacts = nextParentId != null ? await wikiPageFacts(nextParentId, acc, client) : null;
+      const nextProjectIds = [
+        ...(patch.projectId != null ? [patch.projectId] : []),
+        ...(nextParentFacts?.ancestorProjectIds ?? []),
+      ];
+      const lost = await lostRestrictedProjects(client, lockedFacts.ancestorProjectIds ?? [], nextProjectIds);
+      if (lost.some((s) => s.ownerId !== viewer.userId)) {
+        throw Object.assign(new Error(WIKI_PRIVATE_PROJECT_MOVE_DENIED), { status: 403 });
+      }
       params.push(patch.projectId);
       sets.push(`project_id = $${params.length}::bigint`);
     }
@@ -779,6 +815,8 @@ export async function movePage(
       'SELECT 1 FROM dev_wiki_pages WHERE id = $1 AND account_id = $2', [id, acc]
     )).rowCount;
     if (!exists) return false;
+    const lockedFacts = await assertWikiEditable(id, viewer, client);
+    await assertWikiParentVisible(parentId, viewer, client, lockedFacts);
     await assertParentFolder(client, parentId, acc, facts.space);
     await assertNoCycle(client, id, parentId, acc);
 
@@ -966,7 +1004,7 @@ export async function duplicatePage(id: number, viewer: Viewer): Promise<WikiPag
           WHERE id = $1 AND account_id = $2
          UNION ALL
          SELECT p.id, p.parent_id, sub.path || p.id FROM dev_wiki_pages p JOIN sub ON p.parent_id = sub.id
-          WHERE p.account_id = $2 AND NOT p.id = ANY(sub.path)
+          WHERE p.account_id = $2 AND p.archived_at IS NULL AND NOT p.id = ANY(sub.path)
        )
        SELECT p.id, p.parent_id AS "parentId", p.title, p.blocks, p.kind, p.icon, p.admin_only AS "adminOnly",
               p.project_id AS "projectId",
@@ -993,13 +1031,16 @@ export async function duplicatePage(id: number, viewer: Viewer): Promise<WikiPag
     const idMap = new Map<number, number>();
     let head: WikiPageMeta | null = null;
     for (const src of branch) {
-      const parent = src.id === id ? src.parentId : idMap.get(src.parentId!) ?? null;
-      const title = src.id === id ? `${src.title} — копия`.slice(0, 200) : src.title;
+      const srcId = Number(src.id);
+      const srcParentId = src.parentId == null ? null : Number(src.parentId);
+      const parent = srcId === id ? srcParentId : (srcParentId == null ? null : idMap.get(srcParentId) ?? null);
+      const title = srcId === id ? `${src.title} — копия`.slice(0, 200) : src.title;
       // Пометка «только администраторам» переезжает в копию: копия секрета —
       // тот же секрет. То же со списком доступа (0277): голова копии закрытой
       // списком страницы закрыта — её видит копировавший (он автор копии), а
       // доступ другим он выдаёт заново. Иначе копия выносила бы закрытое всем.
-      const restricted = src.id === id ? src.listed === true : src.accessMode === 'restricted';
+      const restricted = srcId === id ? src.listed === true : src.accessMode === 'restricted';
+      const srcBlocks = Array.isArray(src.blocks) ? src.blocks : [];
       const row = (await client.query(
         `INSERT INTO dev_wiki_pages
            (account_id, title, blocks, position, updated_by, created_by, owner_id, parent_id, kind, icon, admin_only, space, access_mode, project_id, is_template)
@@ -1010,12 +1051,15 @@ export async function duplicatePage(id: number, viewer: Viewer): Promise<WikiPag
                    kind, space, icon, archived_at AS "archivedAt", false AS "isFavorite",
                    admin_only AS "adminOnly", true AS "canEdit",
                    project_id AS "projectId", is_template AS "isTemplate", owner_id AS "ownerId"`,
-        [acc, title, JSON.stringify(src.blocks), actorId, parent, src.kind,
+        [acc, title, JSON.stringify(srcBlocks), actorId, parent, src.kind,
          src.icon ? JSON.stringify(src.icon) : null, src.adminOnly === true, facts.space,
          restricted ? 'restricted' : 'all', src.projectId ?? null]
       )).rows[0] as Omit<WikiPageMeta, 'restricted'>;
-      idMap.set(src.id, row.id);
+      const newId = Number(row.id);
+      idMap.set(srcId, newId);
       head ??= { ...row, restricted: false };
+
+      await syncWikiLinks(client, acc, newId, srcBlocks, { isNew: true });
 
       await client.query(
         `INSERT INTO dev_wiki_images
@@ -1023,7 +1067,7 @@ export async function duplicatePage(id: number, viewer: Viewer): Promise<WikiPag
          SELECT account_id, $2, filename, mime_type, size_bytes, storage_key, sha256, $3
            FROM dev_wiki_images WHERE page_id = $1 AND account_id = $4
          ON CONFLICT (page_id, sha256) DO NOTHING`,
-        [src.id, row.id, actorId, acc]
+        [srcId, newId, actorId, acc]
       );
       await client.query(
         `INSERT INTO dev_wiki_attachments
@@ -1031,7 +1075,7 @@ export async function duplicatePage(id: number, viewer: Viewer): Promise<WikiPag
          SELECT account_id, $2, filename, mime_type, size_bytes, storage_key, sha256, $3
            FROM dev_wiki_attachments WHERE page_id = $1 AND account_id = $4
          ON CONFLICT (page_id, sha256) DO NOTHING`,
-        [src.id, row.id, actorId, acc]
+        [srcId, newId, actorId, acc]
       );
     }
     return head;
@@ -1181,12 +1225,20 @@ export async function listTemplates(viewer: Viewer, space: WikiSpace = 'wiki'): 
     space: WikiSpace;
     icon: WikiIcon | null;
     projectId: number | string | null;
+    ancestorProjectIds: Array<number | string> | null;
+    projectTitle: string | null;
+    restricted: boolean;
+    listed: boolean;
     updatedAt: string | Date;
     childCount: number | string;
     excerpt: string | null;
   }>(
     `SELECT p.id, p.title, p.kind, p.space, p.icon,
-            p.project_id AS "projectId",
+            COALESCE(p.project_id, anc.inherited_project_id) AS "projectId",
+            anc.ancestor_project_ids AS "ancestorProjectIds",
+            pr.title AS "projectTitle",
+            (p.id IN ${closedWikiIdsSql('$1')}) AS restricted,
+            (p.id IN ${listedWikiIdsSql('$1')}) AS listed,
             p.updated_at AS "updatedAt",
             (
               SELECT COUNT(*)::int FROM dev_wiki_pages c
@@ -1197,6 +1249,28 @@ export async function listTemplates(viewer: Viewer, space: WikiSpace = 'wiki'): 
             ) AS "childCount",
             left(btrim(public.dev_wiki_blocks_plain_text(p.blocks)), 180) AS excerpt
        FROM dev_wiki_pages p
+       LEFT JOIN LATERAL (
+         WITH RECURSIVE up AS (
+           SELECT a.id, a.parent_id, a.project_id, ARRAY[a.id] AS path
+             FROM dev_wiki_pages a
+            WHERE a.id = p.id AND a.account_id = p.account_id
+           UNION ALL
+           SELECT a.id, a.parent_id, a.project_id, up.path || a.id
+             FROM dev_wiki_pages a JOIN up ON a.id = up.parent_id
+            WHERE a.account_id = p.account_id AND NOT a.id = ANY(up.path)
+         )
+         SELECT (
+                  SELECT u.project_id FROM up u
+                   WHERE u.project_id IS NOT NULL
+                   ORDER BY array_length(u.path, 1)
+                   LIMIT 1
+                ) AS inherited_project_id,
+                ARRAY(SELECT DISTINCT u.project_id FROM up u WHERE u.project_id IS NOT NULL) AS ancestor_project_ids
+       ) anc ON TRUE
+       LEFT JOIN records pr
+         ON pr.id = COALESCE(p.project_id, anc.inherited_project_id)
+        AND pr.account_id = p.account_id
+        AND pr.deleted_at IS NULL
       WHERE p.account_id = $1
         AND p.space = $2
         AND p.is_template = true
@@ -1206,25 +1280,42 @@ export async function listTemplates(viewer: Viewer, space: WikiSpace = 'wiki'): 
       ORDER BY p.title, p.id`,
     space === 'helpdesk' && !manager ? [acc, space, viewer.userId] : [acc, space],
   );
-  return rows.map((r) => ({
-    id: Number(r.id),
-    title: r.title,
-    kind: r.kind === 'folder' ? 'folder' : 'page',
-    space: r.space === 'helpdesk' ? 'helpdesk' : 'wiki',
-    icon: r.icon ?? null,
-    projectId: r.projectId == null ? null : Number(r.projectId),
-    updatedAt: new Date(r.updatedAt).toISOString(),
-    childCount: Number(r.childCount ?? 0),
-    excerpt: (r.excerpt ?? '').replace(/\s+/g, ' ').trim(),
-  }));
+  const allProjectIds = rows.flatMap((r) =>
+    Array.isArray(r.ancestorProjectIds)
+      ? r.ancestorProjectIds.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0)
+      : [],
+  );
+  const restrictedProjects = await restrictedProjectSeedIds(pool, allProjectIds);
+  return rows.map((r) => {
+    const ancestorIds = Array.isArray(r.ancestorProjectIds)
+      ? r.ancestorProjectIds.map(Number).filter((n) => Number.isSafeInteger(n) && n > 0)
+      : [];
+    return {
+      id: Number(r.id),
+      title: r.title,
+      kind: r.kind === 'folder' ? 'folder' : 'page',
+      space: r.space === 'helpdesk' ? 'helpdesk' : 'wiki',
+      icon: r.icon ?? null,
+      projectId: r.projectId == null ? null : Number(r.projectId),
+      projectTitle: r.projectTitle ?? null,
+      projectRestricted: ancestorIds.some((pid) => restrictedProjects.has(pid)),
+      restricted: r.restricted === true,
+      listed: r.listed === true,
+      updatedAt: new Date(r.updatedAt).toISOString(),
+      childCount: Number(r.childCount ?? 0),
+      excerpt: (r.excerpt ?? '').replace(/\s+/g, ' ').trim(),
+    };
+  });
 }
 
 /**
- * Создать статью (или ветку) из шаблона (GitLab #309).
+ * Создать статью (или ветку) из шаблона (GitLab #309, #762, #763).
  *
  * Копирует сам шаблон и видимые подстраницы в выбранную папку/проект,
  * сбрасывает флаг `is_template = false`, назначает автора владельцем,
  * переносит ссылки на картинки/вложения и пересчитывает `dev_wiki_links`.
+ * Сохраняет унаследованные ограничения «только администраторам» (#762),
+ * доступ по списку и приватный проект шаблона и его подстраниц (#763).
  */
 export async function createFromTemplate(
   input: CreateFromTemplateInput,
@@ -1237,6 +1328,10 @@ export async function createFromTemplate(
   if (facts.space === 'helpdesk') assertHelpdeskKnowledgeManager(viewer);
 
   return tx(async (client) => {
+    const tplFacts = await wikiFactsForViewer(input.templateId, acc, viewer, client);
+    if (!tplFacts || !canReadWiki(viewer, tplFacts)) {
+      throw Object.assign(new Error('Шаблон не найден'), { status: 404 });
+    }
     const tplRow = (await client.query<{ isTemplate: boolean; space: WikiSpace }>(
       'SELECT is_template AS "isTemplate", space FROM dev_wiki_pages WHERE id = $1 AND account_id = $2',
       [input.templateId, acc],
@@ -1248,23 +1343,62 @@ export async function createFromTemplate(
       throw Object.assign(new Error('Выбранная страница не отмечена как шаблон'), { status: 400 });
     }
 
-    let parentProjectId: number | null = null;
+    let parentAncestorProjectIds: number[] = [];
+    let parentEffectiveProjectId: number | null = null;
     if (input.parentId != null) {
-      const parentRow = (await client.query<{ id: number; projectId: number | null }>(
-        'SELECT id, project_id AS "projectId" FROM dev_wiki_pages WHERE id = $1 AND account_id = $2 FOR KEY SHARE',
+      await client.query(
+        'SELECT id FROM dev_wiki_pages WHERE id = $1 AND account_id = $2 FOR KEY SHARE',
         [input.parentId, acc],
-      )).rows[0];
-      parentProjectId = parentRow?.projectId == null ? null : Number(parentRow.projectId);
+      );
     }
     const parentSpace = await assertWikiParentVisible(input.parentId ?? null, viewer, client);
     if (parentSpace != null) assertSameWikiSpace(tplRow.space, parentSpace);
+    if (input.parentId != null) {
+      const parentFacts = await wikiPageFacts(input.parentId, acc, client);
+      parentAncestorProjectIds = parentFacts?.ancestorProjectIds ?? [];
+      parentEffectiveProjectId = parentAncestorProjectIds[0] ?? null;
+    }
     if (input.projectId != null) {
       await assertProjectAccess(input.projectId, viewer, client);
     }
-    if (parentProjectId != null && input.projectId != null && parentProjectId !== input.projectId) {
+    if (parentEffectiveProjectId != null && input.projectId != null && parentEffectiveProjectId !== input.projectId) {
       throw Object.assign(new Error('Страница не может принадлежать другому проекту, чем её родительская папка'), { status: 400 });
     }
-    const targetProjectId = input.projectId !== undefined ? input.projectId : parentProjectId;
+
+    // #763: если шаблон принадлежит закрытому проекту (напрямую или через папку),
+    // по умолчанию сохраняем этот проект, а вынос в более открытое место
+    // разрешаем только создателю проекта с явным подтверждением.
+    const sourceProjectIds = tplFacts.ancestorProjectIds ?? [];
+    const sourceEffectiveProjectId = sourceProjectIds[0] ?? null;
+    const sourceRestrictedProjects = await restrictedProjectsForIds(client, sourceProjectIds);
+    const confirmScopeExpansion = input.confirmScopeExpansion === true;
+
+    let targetProjectId: number | null;
+    if (input.projectId !== undefined) {
+      targetProjectId = input.projectId;
+    } else if (parentEffectiveProjectId != null) {
+      targetProjectId = parentEffectiveProjectId;
+    } else if (sourceRestrictedProjects.length > 0 && sourceEffectiveProjectId != null) {
+      targetProjectId = sourceEffectiveProjectId;
+    } else {
+      targetProjectId = null;
+    }
+
+    const destinationProjectIds = [
+      ...(targetProjectId != null ? [targetProjectId] : []),
+      ...parentAncestorProjectIds,
+    ];
+    if (sourceRestrictedProjects.length > 0) {
+      const lost = await lostRestrictedProjects(client, sourceProjectIds, destinationProjectIds);
+      const scopeVerdict = wikiTemplateProjectScopeVerdict(
+        viewer,
+        lost.map((s) => s.ownerId),
+        confirmScopeExpansion,
+      );
+      if (!scopeVerdict.ok) {
+        throw Object.assign(new Error(scopeVerdict.error), { status: scopeVerdict.status });
+      }
+    }
 
     const branch = (await client.query(
       `WITH RECURSIVE sub AS (
@@ -1274,15 +1408,21 @@ export async function createFromTemplate(
          SELECT p.id, p.parent_id, sub.path || p.id FROM dev_wiki_pages p JOIN sub ON p.parent_id = sub.id
           WHERE p.account_id = $2 AND p.archived_at IS NULL AND NOT p.id = ANY(sub.path)
        )
-       SELECT p.id, p.parent_id AS "parentId", p.title, p.blocks, p.kind, p.icon, p.admin_only AS "adminOnly",
-              (p.id IN ${listedWikiIdsSql('$2')}) AS listed, p.access_mode AS "accessMode"
+       SELECT p.id, p.parent_id AS "parentId", p.title, p.blocks, p.kind, p.icon,
+              p.admin_only AS "adminOnly",
+              (p.id IN ${closedWikiIdsSql('$2')}) AS "closedRestricted",
+              p.project_id AS "projectId",
+              (p.id IN ${listedWikiIdsSql('$2')}) AS listed,
+              p.access_mode AS "accessMode"
          FROM dev_wiki_pages p JOIN sub ON sub.id = p.id
         WHERE ${wikiVisibleSql('p.id', '$2', viewer)}
         ORDER BY array_length(sub.path, 1), p.id`,
       [input.templateId, acc],
     )).rows as Array<{
       id: number; parentId: number | null; title: string;
-      blocks: WikiBlockInput[]; kind: WikiKind; icon: WikiIcon | null; adminOnly: boolean;
+      blocks: WikiBlockInput[]; kind: WikiKind; icon: WikiIcon | null;
+      adminOnly: boolean; closedRestricted: boolean;
+      projectId: number | null;
       listed: boolean; accessMode: 'all' | 'restricted';
     }>;
     if (branch.length === 0) {
@@ -1298,12 +1438,53 @@ export async function createFromTemplate(
     }
 
     const idMap = new Map<number, number>();
+    const inheritedPrivateProjectByNewId = new Map<number, number>();
     let head: WikiPageMeta | null = null;
     for (const src of branch) {
       const isRoot = Number(src.id) === input.templateId;
       const parent = isRoot ? (input.parentId ?? null) : (idMap.get(Number(src.parentId!)) ?? null);
       const title = isRoot ? (input.title?.trim() || src.title).slice(0, 200) : src.title;
       const restricted = isRoot ? src.listed === true : src.accessMode === 'restricted';
+      // #762: унаследованное «только администраторам» сохраняется на корне копии.
+      const adminOnly = templateCopyAdminOnly(
+        isRoot,
+        src.adminOnly === true,
+        src.closedRestricted === true || tplFacts.restricted === true,
+      );
+      // #763: отдельная привязка подстраницы к закрытому проекту тоже не теряется.
+      let nodeProjectId: number | null = targetProjectId ?? null;
+      let preserveForDescendants: number | null = null;
+      if (!isRoot) {
+        const parentPrivateProject = parent != null ? (inheritedPrivateProjectByNewId.get(parent) ?? null) : null;
+        const srcProjectId = src.projectId == null ? null : Number(src.projectId);
+        if (srcProjectId != null) {
+          const retainedForNode = [
+            ...destinationProjectIds,
+            ...(parentPrivateProject != null ? [parentPrivateProject] : []),
+          ];
+          const lostSub = await lostRestrictedProjects(client, [srcProjectId], retainedForNode);
+          if (lostSub.length > 0) {
+            const subRelease = wikiTemplateProjectScopeVerdict(
+              viewer,
+              lostSub.map((s) => s.ownerId),
+              confirmScopeExpansion,
+            );
+            if (subRelease.ok) {
+              nodeProjectId = parentPrivateProject ?? targetProjectId ?? null;
+              preserveForDescendants = parentPrivateProject;
+            } else {
+              nodeProjectId = srcProjectId;
+              preserveForDescendants = srcProjectId;
+            }
+          } else {
+            nodeProjectId = parentPrivateProject ?? targetProjectId ?? null;
+            preserveForDescendants = parentPrivateProject;
+          }
+        } else if (parentPrivateProject != null) {
+          nodeProjectId = parentPrivateProject;
+          preserveForDescendants = parentPrivateProject;
+        }
+      }
       const cleanedBlocks = cleanBlocks(Array.isArray(src.blocks) ? src.blocks : []);
       const row = (await client.query(
         `INSERT INTO dev_wiki_pages
@@ -1318,14 +1499,18 @@ export async function createFromTemplate(
                    project_id AS "projectId", is_template AS "isTemplate",
                    owner_id AS "ownerId", freshness_status AS "freshnessStatus", view_count AS "viewCount"`,
         [acc, title, JSON.stringify(cleanedBlocks), actorId, parent, src.kind,
-         src.icon ? JSON.stringify(src.icon) : null, src.adminOnly === true, tplRow.space,
-         restricted ? 'restricted' : 'all', targetProjectId ?? null],
+         src.icon ? JSON.stringify(src.icon) : null, adminOnly, tplRow.space,
+         restricted ? 'restricted' : 'all', nodeProjectId],
       )).rows[0] as Omit<WikiPageMeta, 'restricted'>;
 
-      idMap.set(Number(src.id), Number(row.id));
+      const newId = Number(row.id);
+      idMap.set(Number(src.id), newId);
+      if (preserveForDescendants != null) {
+        inheritedPrivateProjectByNewId.set(newId, preserveForDescendants);
+      }
       head ??= { ...row, restricted: false };
 
-      await syncWikiLinks(client, acc, Number(row.id), cleanedBlocks, { isNew: true });
+      await syncWikiLinks(client, acc, newId, cleanedBlocks, { isNew: true });
       await client.query(
         `INSERT INTO dev_wiki_images
            (account_id, page_id, filename, mime_type, size_bytes, storage_key, sha256, created_by)

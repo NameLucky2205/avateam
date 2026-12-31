@@ -8,6 +8,7 @@
  */
 import { computed, ref, watch } from 'vue';
 import type { InnDuplicateGroup } from '@avateam/shared';
+import { confirmAction } from '@/lib/action-help';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import ActionHelp from '@/components/ActionHelp.vue';
@@ -40,7 +41,7 @@ const help = computed(() => ({
 function reset(list: InnDuplicateGroup[]): void {
   groups.value = list;
   keep.value = Object.fromEntries(list.map(group => [group.inn, group.suggestedTargetId]));
-  chosen.value = new Set(list.filter(group => !group.kppConflict).map(group => group.inn));
+  chosen.value = new Set();
 }
 async function load(): Promise<void> {
   loading.value = true; error.value = ''; failures.value = [];
@@ -55,6 +56,18 @@ function toggle(inn: string): void {
 }
 async function merge(): Promise<void> {
   if (!selected.value.length || merging.value) return;
+  const groupsCount = selected.value.length;
+  const cardsCount = selected.value.reduce((sum, group) => sum + group.cards.length, 0);
+  const confirmed = await confirmAction(
+    t('Объединить {v0} ({v1}, в Корзину уйдёт {v2})?', {
+      v0: `${groupsCount} ${tp(groupsCount, ['группу', 'группы', 'групп'], ['group', 'groups'])}`,
+      v1: `${cardsCount} ${tp(cardsCount, ['карточку', 'карточки', 'карточек'], ['card', 'cards'])}`,
+      v2: removing.value,
+    }),
+    help.value,
+    { destructive: true, confirmLabel: t('Объединить') },
+  );
+  if (!confirmed || !selected.value.length || merging.value) return;
   merging.value = true; error.value = ''; failures.value = [];
   try {
     const result = await workflowApi.mergeInnDuplicates(selected.value.map(group => {
@@ -106,7 +119,7 @@ watch(() => props.open, open => { if (open) void load(); });
         <p v-if="error" class="dw-error" role="alert">{{ error }}</p>
         <div class="dw-dialog-footer">
           <Button type="button" variant="outline" :disabled="merging" @click="emit('update:open', false)">{{ t('Закрыть') }}</Button>
-          <Button type="button" :disabled="!selected.length || loading || merging" @click="merge">{{ merging ? t('Объединяем…') : t('Объединить {v0}', { v0: `${selected.length} ${tp(selected.length, ['группу', 'группы', 'групп'], ['group', 'groups'])}` }) }}</Button>
+          <Button type="button" variant="destructive" :disabled="!selected.length || loading || merging" @click="merge">{{ merging ? t('Объединяем…') : t('Объединить {v0}', { v0: `${selected.length} ${tp(selected.length, ['группу', 'группы', 'групп'], ['group', 'groups'])}` }) }}</Button>
         </div>
       </div>
     </DialogContent>

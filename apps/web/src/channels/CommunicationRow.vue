@@ -63,7 +63,7 @@ function openFromRow(): void {
         type="button"
         variant="link"
         size="xs"
-        class="block h-auto max-w-full truncate rounded-sm p-0 text-left text-sm font-medium text-foreground hover:text-primary"
+        class="inline-flex h-auto min-h-6 max-w-full justify-start truncate rounded-sm px-0 py-0.5 text-left text-sm font-medium text-foreground hover:text-primary"
         @click.stop="emit('details', entry)"
       >{{ client }}</Button>
       <p v-if="clientDetails" class="truncate text-xs text-muted-foreground">{{ clientDetails }}</p>
@@ -81,7 +81,7 @@ function openFromRow(): void {
           type="button"
           variant="link"
           size="xs"
-          class="h-auto shrink-0 rounded-sm p-0 text-xs font-medium"
+          class="h-auto min-h-6 shrink-0 rounded-sm px-0 py-0.5 text-xs font-medium"
           @click.stop="emit('open-record', entry.recordId)"
         >{{ recordLabel }}</Button>
         <span v-if="caption" class="min-w-0 shrink-[10] truncate" :title="caption">· {{ caption }}</span>

@@ -1,7 +1,11 @@
 import type pg from 'pg';
+import { t } from '@avateam/shared';
 import { transferBlockingLinksInTx } from './blocking-links.js';
+import { recomputeRecordCalc } from './calc.js';
+import { recomputeSummary } from './data-tags/model.js';
 import { moveGitLinks } from './git/links.js';
 import { tx } from './db.js';
+import { log } from './logger.js';
 import { can } from './permissions.js';
 import { assertMayHandleTicket } from './helpdesk/rights.js';
 import {
@@ -51,6 +55,8 @@ export interface MergeSide {
   counterpartyId: number | null;
   /** Человек обращения (0131). */
   contactId?: number | null;
+  /** Родительская запись (быстрая проверка запрета слияния с подзадачей, #468). */
+  parentId?: number | null;
 }
 
 /** Что стало с источником: в Корзине или помечен «На удаление» (нет права удаления). */
@@ -70,6 +76,9 @@ export function mergeRefusal(source: MergeSide, target: MergeSide): string | nul
   // Клиент обращения — человек (contact_id, 0131), а не его организация.
   if (source.objectTypeKey === 'ticket' && (source.contactId ?? null) !== (target.contactId ?? null)) {
     return 'Нельзя объединить обращения разных клиентов: ответ ушёл бы не тому клиенту. Сначала объедините карточки самих клиентов.';
+  }
+  if (target.parentId != null && Number(target.parentId) === Number(source.id)) {
+    return t('Нельзя объединить запись с её подзадачей: выберите другую целевую запись');
   }
   return null;
 }
@@ -271,10 +280,12 @@ async function closeMergedTicket(c: pg.PoolClient, source: MergeSide, actorId: n
     'UPDATE records SET sla_deadline_at = NULL, sla_escalate_at = NULL WHERE id = $1', [source.id]);
 }
 
-/** Перенос всего, что есть у источника, в цель и удаление (или пометка) источника. Возвращает число переехавших действий. */
+const lg = log('records-merge');
+
+/** Перенос всего, что есть у источника, в цель и удаление (или пометка) источника. */
 async function moveIntoTarget(
   c: pg.PoolClient, source: MergeSide, targetId: number, actorId: number, fate: MergeSourceFate,
-): Promise<number> {
+): Promise<{ movedActions: number; movedDataTags: boolean }> {
   const sourceId = source.id;
   if (source.objectTypeKey === 'contact') {
     // updateMeeting сначала блокирует встречу, затем контакты. Сохраняем тот же порядок
@@ -287,6 +298,25 @@ async function moveIntoTarget(
          AND deleted_at IS NULL AND delete_requested_at IS NULL
        ORDER BY id FOR NO KEY UPDATE`, [sourceId, targetId]);
     if (live.rowCount !== 2) throw fail(409, 'Один из контактов уже удалён или объединён. Обновите список дублей.');
+  }
+  // Запрет объединения записи с любым её потомком (GitLab #468): иначе перенос
+  // parent_id сделает цель родителем самой себя или создаст цикл в дереве.
+  const descendant = await c.query(
+    `WITH RECURSIVE ancestors(id, parent_id, path) AS (
+       SELECT id, parent_id, ARRAY[id]
+         FROM records
+        WHERE id = $2
+       UNION ALL
+       SELECT r.id, r.parent_id, a.path || r.id
+         FROM records r
+         JOIN ancestors a ON r.id = a.parent_id
+        WHERE NOT (r.id = ANY(a.path))
+     )
+     SELECT 1 FROM ancestors WHERE id = $1 LIMIT 1`,
+    [sourceId, targetId],
+  );
+  if ((descendant.rowCount ?? 0) > 0 || descendant.rows.length > 0) {
+    throw fail(400, t('Нельзя объединить запись с её подзадачей: выберите другую целевую запись'));
   }
   /*
    * Перенесённое действие помнит, откуда пришло (GitLab #99).
@@ -302,6 +332,20 @@ async function moveIntoTarget(
             payload = jsonb_build_object('mergedFrom', $1::bigint) || COALESCE(payload, '{}'::jsonb)
       WHERE record_id = $1`,
     [sourceId, targetId]);
+  // Строки меток данных переезжают на цель вместе с record_actions (GitLab #510),
+  // иначе action_id рассогласуется, а при очистке Корзины строки удаляются каскадом.
+  const movedTags = await c.query<{ dataTagId: number | string }>(
+    `UPDATE data_tag_entries
+        SET record_id = $2, updated_at = now()
+      WHERE record_id = $1
+      RETURNING data_tag_id AS "dataTagId"`,
+    [sourceId, targetId],
+  );
+  await c.query('DELETE FROM data_tag_summaries WHERE record_id = $1', [sourceId]);
+  const affectedTagIds = [...new Set(movedTags.rows.map((r) => Number(r.dataTagId)))].sort((a, b) => a - b);
+  for (const dataTagId of affectedTagIds) {
+    await recomputeSummary(c, dataTagId, targetId);
+  }
   // У вложений есть уникальность (запись, источник, внешний id): если один и тот
   // же файл висит на обеих записях, перенос упал бы и отменил всё объединение.
   // Поэтому сначала убираем из источника то, что в цели уже есть.
@@ -312,7 +356,7 @@ async function moveIntoTarget(
                      WHERE b.record_id = $2 AND b.source = a.source AND b.external_id = a.external_id)`,
     [sourceId, targetId]);
   await c.query('UPDATE record_attachments SET record_id=$2 WHERE record_id=$1', [sourceId, targetId]);
-  await c.query('UPDATE records SET parent_id=$2 WHERE parent_id=$1', [sourceId, targetId]);
+  await c.query('UPDATE records SET parent_id=$2 WHERE parent_id=$1 AND id<>$2', [sourceId, targetId]);
   // Исполнителей переносим без дублей: у целевой записи они могут уже быть.
   // В порядке назначения: перенесённые встают за исполнителями целевой записи
   // тем же строем, отвечающим остаётся первый у целевой (миграция 0303).
@@ -355,7 +399,7 @@ async function moveIntoTarget(
     `INSERT INTO record_actions (record_id, author_id, type, text, payload)
      VALUES ($1, $2, 'system', $3, $4::jsonb)`,
     [targetId, actorId, mergeText(source), JSON.stringify({ kind: 'merge', fromId: sourceId })]);
-  return actions.rowCount ?? 0;
+  return { movedActions: actions.rowCount ?? 0, movedDataTags: affectedTagIds.length > 0 };
 }
 
 /** Объединить запись sourceId с targetId от имени viewer. */
@@ -372,7 +416,14 @@ export async function mergeRecords(sourceId: number, targetId: number, viewer: V
   const refusal = mergeRefusal(source as MergeSide, target as MergeSide);
   if (refusal) throw fail(400, refusal);
   try {
-    const movedActions = await tx((c) => moveIntoTarget(c, source as MergeSide, targetId, viewer.userId, fate));
+    const { movedActions, movedDataTags } = await tx((c) =>
+      moveIntoTarget(c, source as MergeSide, targetId, viewer.userId, fate),
+    );
+    if (movedDataTags) {
+      await recomputeRecordCalc(targetId).catch((err) =>
+        lg.warn({ err, targetId }, 'records-merge: не удалось пересчитать вычисляемые поля цели после переноса меток данных'),
+      );
+    }
     return { ok: true, targetId, movedActions, source: fate };
   } catch (error) {
     throw mergeReferenceError(error) ?? error;

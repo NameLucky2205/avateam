@@ -450,4 +450,99 @@ describe('DevWorkloadView.vue (GitLab #343, #344)', () => {
       vacationTo: '2026-12-25',
     });
   });
+
+  it('при одном проекте в projectIds передаёт его projectId на сервер', async () => {
+    host = document.createElement('div');
+    document.body.append(host);
+    app = createApp({
+      render: () => h(DevWorkloadView, { projectIds: new Set([1]) }),
+    });
+    app.mount(host);
+    await flush();
+    expect(mocks.workload).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 1 }));
+    expect(mocks.releaseForecast).toHaveBeenLastCalledWith(expect.objectContaining({ projectId: 1 }));
+  });
+
+  it('при многопроектном product scope (projectIds) передаёт projectIds на сервер в workload, releaseForecast и DevWhatIf (#675-#678)', async () => {
+    const productIds = new Set([1, 2]);
+    const scopedWorkload = sampleWorkload();
+    // #675/#676: сервер вернул 51 задачу по продукту (50 в preview) и задачу, привязанную через доску
+    scopedWorkload.humans[0]!.openCount = 51;
+    scopedWorkload.humans[0]!.openTasks = Array.from({ length: 50 }, (_, i) => ({
+      ...scopedWorkload.humans[0]!.openTasks[0]!,
+      id: 600 + i,
+      projectId: i === 0 ? null : 1,
+    }));
+    // #678: скорость и прогноз рассчитаны сервером по продукту
+    scopedWorkload.humans[0]!.weeklyThroughput = 1.5;
+    scopedWorkload.humans[0]!.p50Date = '2027-02-01';
+    scopedWorkload.humans[0]!.p85Date = '2027-02-15';
+    scopedWorkload.summary.humanOpenTasks = 52;
+    scopedWorkload.summary.humanWeeklyThroughput = 2;
+    mocks.workload.mockResolvedValueOnce(scopedWorkload);
+
+    const forecast = sampleReleaseForecast();
+    forecast.boardId = null;
+    forecast.projectId = null;
+    mocks.releaseForecast.mockResolvedValueOnce(forecast);
+
+    host = document.createElement('div');
+    document.body.append(host);
+    app = createApp({
+      render: () => h(DevWorkloadView, { projectIds: productIds }),
+    });
+    app.mount(host);
+    await flush();
+
+    // Все три запроса получают набор проектов продукта, а не account-wide
+    expect(mocks.workload).toHaveBeenLastCalledWith(
+      expect.objectContaining({ projectId: undefined, projectIds: productIds }),
+    );
+    expect(mocks.releaseForecast).toHaveBeenLastCalledWith(
+      expect.objectContaining({ projectId: undefined, projectIds: productIds }),
+    );
+    // #677: DevWhatIf получает те же projectIds, что и таблица загрузки
+    expect(mocks.whatIf).toHaveBeenLastCalledWith(
+      expect.objectContaining({ projectId: undefined, projectIds: productIds }),
+    );
+
+    // #676: серверные openCount = 51 и предупреждение о неполной выгрузке не теряются
+    expect(host!.querySelector('[data-test="humans-summary"]')?.textContent).toContain('Открыто на людях: 52');
+    expect(host!.querySelector('[data-test="humans-summary"]')?.textContent).toContain('2 зад./нед.');
+    expect(host!.querySelector('[data-test="workload-export-warning"]')?.textContent).toContain('50 из 51');
+
+    // Выбор доски релиза в многопроектном продукте сохраняет projectIds в запросе
+    await chooseOption('release-forecast-select', 'AVATEAM · Релиз %29 (осталось: 11)');
+    await flush();
+    expect(mocks.releaseForecast).toHaveBeenLastCalledWith(
+      expect.objectContaining({ boardId: 77, projectId: undefined, projectIds: productIds }),
+    );
+  });
+
+  it('при переключении между «все проекты» и пустым продуктом (Set()) перечитывает загрузку и «Что если» с пустым projectIds', async () => {
+    const projectIds = ref<ReadonlySet<number> | null>(null);
+    host = document.createElement('div');
+    document.body.append(host);
+    app = createApp({
+      render: () => h(DevWorkloadView, { projectIds: projectIds.value }),
+    });
+    app.mount(host);
+    await flush();
+
+    expect(mocks.workload).toHaveBeenCalledTimes(1);
+    expect(mocks.whatIf).toHaveBeenCalledTimes(1);
+
+    const emptySet = new Set<number>();
+    projectIds.value = emptySet;
+    await flush();
+
+    expect(mocks.workload).toHaveBeenCalledTimes(2);
+    expect(mocks.workload).toHaveBeenLastCalledWith(
+      expect.objectContaining({ projectId: undefined, projectIds: emptySet }),
+    );
+    expect(mocks.whatIf).toHaveBeenCalledTimes(2);
+    expect(mocks.whatIf).toHaveBeenLastCalledWith(
+      expect.objectContaining({ projectId: undefined, projectIds: emptySet }),
+    );
+  });
 });

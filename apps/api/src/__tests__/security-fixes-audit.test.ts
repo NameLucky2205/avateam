@@ -520,11 +520,12 @@ describe('P0/P1 аудит безопасности — целевые регр�
     expect(pauseUpdate).toContain('sla_paused_at = COALESCE(sla_paused_at, now())');
     expect(pauseUpdate).not.toContain('sla_deadline_at =');
 
-    // 3. Выход из waiting в in_progress накапливает sla_paused_seconds, сдвигает sla_deadline_at и обнуляет sla_paused_at
-    const resumeSqls: string[] = [];
+    // 3. Выход из waiting в тот же статус in_progress накапливает sla_paused_seconds,
+    // обнуляет sla_paused_at и сдвигает sla_deadline_at по рабочему графику (#469)
+    const resumeSqls: Array<{ sql: string; params?: unknown[] }> = [];
     const resumeClient = {
-      query: vi.fn(async (sql: string) => {
-        resumeSqls.push(sql);
+      query: vi.fn(async (sql: string, params?: unknown[]) => {
+        resumeSqls.push({ sql, params });
         if (sql.includes('SELECT r.status_id')) {
           return {
             rows: [{
@@ -538,15 +539,23 @@ describe('P0/P1 аудит безопасности — целевые регр�
         if (sql.includes('SELECT id, key, name, active')) {
           return { rows: [{ id: 2, key: 'in_progress', name: 'В работе', active: true, outcome: null, timeLimit: 240 }] };
         }
+        if (sql.includes("payload->>'toKey' = 'waiting'")) {
+          return { rows: [{ fromKey: 'in_progress', fromId: 2 }] };
+        }
+        if (sql.includes('RETURNING updated_at AS "resumedAt"')) {
+          return { rows: [{ resumedAt: new Date('2026-10-14T14:00:00Z') }] };
+        }
         if (sql.includes('INSERT INTO domain_events')) return { rows: [{ id: 2 }], rowCount: 1 };
         return { rows: [], rowCount: 0 };
       }),
     };
     await setStatusInTransaction(resumeClient as never, 100, 'in_progress', null, { system: true, silent: true });
-    const resumeUpdate = resumeSqls.find((s) => s.includes('UPDATE records'))!;
+    const resumeUpdate = resumeSqls.find((q) => q.sql.includes('sla_paused_seconds ='))!.sql;
     expect(resumeUpdate).toContain('sla_paused_seconds = COALESCE(sla_paused_seconds, 0) +');
-    expect(resumeUpdate).toContain('sla_deadline_at = sla_deadline_at + make_interval(secs =>');
     expect(resumeUpdate).toContain('sla_paused_at = NULL');
+    const deadlineShift = resumeSqls.find((q) => q.sql.includes('SET sla_deadline_at = $2'));
+    expect(deadlineShift).toBeDefined();
+    expect(deadlineShift!.params?.[1]).toBe('2026-10-14T17:00:00.000Z');
   });
 
   it('isNdaContract исключает NDA из SLA, не задевая коммерческие договоры', () => {

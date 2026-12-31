@@ -13,7 +13,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Table, TableBody, TableCell, TableEmpty, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Plus, Pencil, Trash2, X, BarChart3, ChevronDown } from '@/components/icons';
-import { t as tr } from '@/i18n';
+import { defaultCurrency, t as tr } from '@/i18n';
 
 // --- props ---
 const props = defineProps<{ objectTypeKey: string }>();
@@ -111,6 +111,9 @@ function optionsSummary(f: FieldRow): string {
     const values = o['values'];
     if (Array.isArray(values) && values.length) parts.push(values.join(', '));
   }
+  if (f.type === 'calc' && typeof o['formula'] === 'string' && o['formula'].trim()) {
+    parts.push(tr('формула: {v0}', { v0: o['formula'].trim() }));
+  }
   if (typeof o['currency'] === 'string' && o['currency']) parts.push(tr('валюта: {v0}', { v0: o['currency'] }));
   if (o['required'] === true) parts.push(tr('обязательное'));
   if (o['noDup'] === true) parts.push(tr('запрет дублей'));
@@ -149,6 +152,8 @@ interface FieldForm {
   directoryId: number | null;
   values: string[];
   currency: string;
+  formula: string;
+  output: string;
   required: boolean;
   noDup: boolean;
   /** Скрыть пустое поле в карточке и форме создания (служебное, дубль — жучок №113). */
@@ -163,7 +168,9 @@ function emptyForm(): FieldForm {
     valueSource: 'manual',
     directoryId: null,
     values: [],
-    currency: 'RUB',
+    currency: defaultCurrency(),
+    formula: '',
+    output: 'number',
     required: false,
     noDup: false,
     hidden: false
@@ -181,7 +188,15 @@ const isEdit = computed(() => editingId.value != null);
  * (жучок №119). Форма правит только свои ключи, остальное возвращает как было.
  */
 const keptOptions = ref<Record<string, unknown>>({});
-const FORM_OPTION_KEYS = ['values', 'directoryId', 'currency', 'required', 'noDup', 'hidden'];
+const FORM_OPTION_KEYS = ['values', 'directoryId', 'currency', 'formula', 'output', 'required', 'noDup', 'hidden'];
+
+const CALC_OUTPUT_OPTIONS = computed(() => [
+  { value: 'number', label: tr('Число') },
+  { value: 'money', label: tr('Деньги') },
+  { value: 'percentage', label: tr('Процент') },
+  { value: 'text', label: tr('Текст') },
+  { value: 'date', label: tr('Дата') },
+]);
 
 function openCreate(): void {
   Object.assign(form, emptyForm());
@@ -204,7 +219,9 @@ function openEdit(f: FieldRow): void {
     valueSource: dirId != null ? 'directory' : 'manual',
     directoryId: dirId,
     values: dirId == null && Array.isArray(o['values']) ? (o['values'] as unknown[]).map(String) : [],
-    currency: typeof o['currency'] === 'string' ? o['currency'] : 'RUB',
+    currency: typeof o['currency'] === 'string' && o['currency'].trim() ? o['currency'].trim().toUpperCase() : defaultCurrency(),
+    formula: typeof o['formula'] === 'string' ? o['formula'] : '',
+    output: typeof o['output'] === 'string' && o['output'] ? o['output'] : 'number',
     required: o['required'] === true,
     noDup: o['noDup'] === true,
     hidden: o['hidden'] === true,
@@ -227,6 +244,7 @@ watch(
 const isListType = computed(() => form.type === 'list' || form.type === 'multilist');
 // Денежная валюта по умолчанию: простой 'money' и составной 'currency'.
 const isMoneyType = computed(() => form.type === 'money' || form.type === 'currency');
+const isCalcType = computed(() => form.type === 'calc');
 const supportsRequired = computed(() => typeSupports(form.type, 'required'));
 const supportsNoDup = computed(() => typeSupports(form.type, 'noDup'));
 const fromDirectory = computed(() => isListType.value && form.valueSource === 'directory');
@@ -261,7 +279,11 @@ function buildOptions(): Record<string, unknown> {
     }
   }
   if (isMoneyType.value && form.currency.trim()) {
-    opts['currency'] = form.currency.trim();
+    opts['currency'] = form.currency.trim().toUpperCase();
+  }
+  if (isCalcType.value) {
+    opts['formula'] = form.formula.trim();
+    if (form.output.trim()) opts['output'] = form.output.trim();
   }
   if (supportsRequired.value && form.required) opts['required'] = true;
   if (supportsNoDup.value && form.noDup) opts['noDup'] = true;
@@ -273,21 +295,27 @@ const canSave = computed(() => {
   if (form.name.trim().length === 0 || form.key.trim().length === 0) return false;
   // «Из справочника» требует выбранного справочника.
   if (fromDirectory.value && form.directoryId == null) return false;
+  if (isCalcType.value && form.formula.trim().length === 0) return false;
   return true;
 });
+
+interface FieldMutationResponse {
+  recalculation?: { processed: number; updated: number; pending: boolean };
+}
 
 async function submitCreate(): Promise<void> {
   if (!canSave.value || saving.value) return;
   saving.value = true;
   try {
+    let response: FieldMutationResponse | undefined;
     if (editingId.value != null) {
       // Правка: меняем только имя и опции (ключ/тип неизменны).
-      await req<FieldRow>(`/api/fields/${editingId.value}`, {
+      response = await req<FieldMutationResponse>(`/api/fields/${editingId.value}`, {
         method: 'PATCH',
         body: JSON.stringify({ name: form.name.trim(), options: buildOptions() })
       });
     } else {
-      await req<FieldRow>(`/api/object-types/${encodeURIComponent(props.objectTypeKey)}/fields`, {
+      response = await req<FieldMutationResponse>(`/api/object-types/${encodeURIComponent(props.objectTypeKey)}/fields`, {
         method: 'POST',
         body: JSON.stringify({
           key: form.key.trim(),
@@ -296,6 +324,15 @@ async function submitCreate(): Promise<void> {
           options: buildOptions()
         })
       });
+    }
+    if (response?.recalculation) {
+      if (response.recalculation.pending) {
+        toast.success(tr('Формула сохранена. Пересчитано записей: {v0}, остальные обновляются в фоне', { v0: response.recalculation.processed }));
+      } else if (response.recalculation.processed > 0) {
+        toast.success(tr('Формула сохранена. Пересчитано записей: {v0}', { v0: response.recalculation.processed }));
+      } else {
+        toast.success(tr('Вычисляемое поле сохранено'));
+      }
     }
     closeCreate();
     await load();
@@ -532,8 +569,30 @@ watch(() => props.objectTypeKey, () => {
         <!-- валюта для денег -->
         <div v-if="isMoneyType" class="flex flex-col gap-1.5">
           <Label>{{ tr('Валюта') }}</Label>
-          <Input v-model="form.currency" placeholder="RUB" />
+          <Input v-model="form.currency" :placeholder="defaultCurrency()" />
         </div>
+
+        <!-- формула и тип результата для вычисляемого поля (#575) -->
+        <template v-if="isCalcType">
+          <div class="flex flex-col gap-1.5">
+            <Label for="fc-formula">{{ tr('Формула') }}</Label>
+            <Input id="fc-formula" v-model="form.formula" placeholder="price * qty" />
+            <p class="text-xs text-muted-foreground">
+              {{ tr('После сохранения существующие записи этого типа будут автоматически пересчитаны.') }}
+            </p>
+          </div>
+          <div class="flex flex-col gap-1.5">
+            <Label>{{ tr('Тип результата') }}</Label>
+            <Select :model-value="form.output" @update:model-value="form.output = String($event)">
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="opt in CALC_OUTPUT_OPTIONS" :key="opt.value" :value="opt.value">
+                  {{ opt.label }}
+                </SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
+        </template>
 
         <!-- чекбоксы опций -->
         <label v-if="supportsRequired" class="flex items-center gap-2 text-sm">

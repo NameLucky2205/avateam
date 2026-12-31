@@ -7,6 +7,7 @@
  * автораспределение. Агенты ИИ и внешние учётки операторами не бывают.
  */
 import type { Db } from '../db.js';
+import { RECORD_OPEN_SQL } from '../record-open.js';
 import type { OperatorLoad } from './distribution.js';
 
 /**
@@ -48,32 +49,76 @@ export async function assigneeIdsOf(db: Db, recordId: number): Promise<number[]>
 }
 
 /**
- * Нагрузка операторов по обращениям: сколько получено сегодня (по поясу
- * организации), сколько открыто сейчас и когда досталось последнее.
- *
- * «Получено» — момент назначения: у взятого из очереди это taken_at, у
- * распределённого автоматически — создание обращения.
+ * Записи о назначении из бэкфиллов и импорта Planfix: их created_at — момент
+ * миграции, а не реального назначения оператору (как в overview-asof.ts).
  */
-export async function operatorLoads(
-  db: Db, acc: number, userIds: number[], ticketTypeId: number, timeZone: string
-): Promise<OperatorLoad[]> {
-  const rows = (await db.query(
-    `WITH day AS (SELECT (date_trunc('day', now() AT TIME ZONE $4) AT TIME ZONE $4) AS start),
+const RESTORED_ASSIGNMENT_SQL = `(a.payload ? 'backfill' OR a.payload ? 'migration' OR COALESCE(a.payload->>'source', '') = 'planfix')`;
+
+/**
+ * Запрос дневной и текущей нагрузки операторов по обращениям (GitLab #566):
+ *  - момент получения обращения оператором — время последнего реального
+ *    назначения этого оператора в record_actions (учитывает переназначения
+ *    сегодня и взятые сегодня импортированные обращения Planfix без taken_at),
+ *    а при отсутствии записи в ленте — откат к created_at / taken_at;
+ *  - признак «открыто» — единый RECORD_OPEN_SQL (исключает закрытые обращения
+ *    Planfix без системного статуса и дубли).
+ */
+export const OPERATOR_LOADS_SQL = `WITH day AS (SELECT (date_trunc('day', now() AT TIME ZONE $4) AT TIME ZONE $4) AS start),
           got AS (
-            SELECT x.user_id, GREATEST(r.created_at, COALESCE(r.taken_at, r.created_at)) AS at,
-                   (r.status_id IS NULL OR s.active) AS open
+            SELECT x.user_id,
+                   COALESCE(
+                     aa.assigned_at,
+                     GREATEST(
+                       r.created_at,
+                       CASE
+                         WHEN r.taken_by IS NULL OR r.taken_by = x.user_id
+                           THEN COALESCE(r.taken_at, r.created_at)
+                         ELSE r.created_at
+                       END
+                     )
+                   ) AS at,
+                   ${RECORD_OPEN_SQL} AS open
               FROM record_assignees x
               JOIN records r ON r.id = x.record_id
               LEFT JOIN statuses s ON s.id = r.status_id
+              LEFT JOIN LATERAL (
+                SELECT a.created_at AS assigned_at
+                  FROM record_actions a
+                 WHERE a.record_id = r.id
+                   AND a.type = 'system'
+                   AND a.payload->>'kind' = 'assignee'
+                   AND a.payload->>'action' = 'added'
+                   AND a.payload->>'role' = 'assignee'
+                   AND a.payload->>'userId' = x.user_id::text
+                   AND NOT ${RESTORED_ASSIGNMENT_SQL}
+                 ORDER BY a.created_at DESC, a.id DESC
+                 LIMIT 1
+              ) aa ON true
              WHERE x.role = 'assignee' AND x.user_id = ANY($2::bigint[])
-               AND r.account_id = $1 AND r.object_type_id = $3 AND r.deleted_at IS NULL)
+               AND r.account_id = $1 AND r.object_type_id = $3
+               AND r.deleted_at IS NULL AND r.delete_requested_at IS NULL)
      SELECT o.uid AS "userId",
             count(g.user_id) FILTER (WHERE g.at >= (SELECT start FROM day))::int AS today,
             count(g.user_id) FILTER (WHERE g.open)::int AS open,
             max(g.at) AS "lastAssignedAt"
        FROM unnest($2::bigint[]) AS o(uid)
        LEFT JOIN got g ON g.user_id = o.uid
-      GROUP BY o.uid`,
+      GROUP BY o.uid`;
+
+/**
+ * Нагрузка операторов по обращениям: сколько получено сегодня (по поясу
+ * организации), сколько открыто сейчас и когда досталось последнее.
+ *
+ * «Получено» — момент назначения оператору: последняя запись о назначении из
+ * ленты (включая сегодняшние переназначения и взятые обращения Planfix), а при
+ * её отсутствии — создание обращения или первое взятие этим оператором.
+ */
+export async function operatorLoads(
+  db: Db, acc: number, userIds: number[], ticketTypeId: number, timeZone: string
+): Promise<OperatorLoad[]> {
+  if (!userIds.length) return [];
+  const rows = (await db.query(
+    OPERATOR_LOADS_SQL,
     [acc, userIds, ticketTypeId, timeZone]
   )).rows as { userId: number | string; today: number; open: number; lastAssignedAt: Date | null }[];
   return rows.map((row) => ({

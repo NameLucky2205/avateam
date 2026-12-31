@@ -160,6 +160,7 @@ function scrollRowIntoView(threadId: string): void {
 }
 
 function onListKeydown(e: KeyboardEvent): void {
+  if (peopleMode.value || (mirrorAllowed.value && mirrorId.value !== null)) return;
   if (e.metaKey || e.ctrlKey || e.altKey) return;
   const isMove = e.key === 'ArrowDown' || e.key === 'ArrowUp';
   const isArchive = !e.shiftKey && (e.code === 'KeyE' || e.key === 'e' || e.key === 'E' || e.key === 'у' || e.key === 'У');
@@ -168,7 +169,7 @@ function onListKeydown(e: KeyboardEvent): void {
   // Не перехватываем, когда пользователь печатает или открыт композер/диалог/меню.
   const t = e.target as HTMLElement | null;
   if (t instanceof HTMLElement && (
-    t.closest('[role="dialog"], [role="menu"]') ||
+    t.closest('[role="dialog"], [role="alertdialog"], [role="menu"]') ||
     t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || t.isContentEditable
   )) return;
   if (composing.value || fullOpen.value || convertOpen.value) return;
@@ -242,6 +243,10 @@ function fullMoveThread(folder: MailFolderKey): void {
 function fullConvert(target: 'task' | 'lead' | 'deal' | 'contract' | 'ticket'): void {
   // Диалог конвертации появится поверх окна — окно оставляем открытым.
   mail.startConvert(target);
+}
+function fullOpenContact(id: number): void {
+  fullOpen.value = false;
+  mail.onOpenContact(id);
 }
 
 onMounted(() => {
@@ -493,19 +498,22 @@ onBeforeUnmount(() => {
       @delete-thread="fullDelete"
       @move-thread="fullMoveThread"
       @convert="fullConvert"
-      @open-contact="mail.onOpenContact"
-    />
-
-    <MailRuleApplyDialog />
-
-    <!-- Диалог: письмо → задача/сделка/договор -->
-    <ConvertMailDialog
-      v-model:open="convertOpen"
-      :target="convertTarget"
-      :message="actionMessage"
-      @created="mail.onConverted"
+      @open-contact="fullOpenContact"
+      @step-created="reloadNextSteps"
     />
   </div>
   </template>
   </div>
+
+  <!-- Всегда смонтированы: сохранение правила из настроек и конвертация работают
+       даже в режиме «Люди» или просмотра чужого ящика. -->
+  <MailRuleApplyDialog />
+
+  <!-- Диалог: письмо → задача/сделка/договор -->
+  <ConvertMailDialog
+    v-model:open="convertOpen"
+    :target="convertTarget"
+    :message="actionMessage"
+    @created="mail.onConverted"
+  />
 </template>

@@ -97,7 +97,7 @@ function onInputKeydown(e: KeyboardEvent): void {
           class="gap-1.5 px-2.5"
           @click="emit('estimate', p.points)"
         >
-          <kbd class="rounded border border-current/25 px-1 text-[10px] opacity-75">{{ p.key }}</kbd>
+          <kbd class="rounded border border-current/25 px-1 text-xs opacity-75">{{ p.key }}</kbd>
           <span>{{ p.label }}</span>
         </Button>
 

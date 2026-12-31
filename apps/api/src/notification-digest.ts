@@ -11,6 +11,10 @@ const logger = log('notification-digest');
 const LABELS: Readonly<Record<string, string>> = {
   comment: i18n('Комментарии'), status: i18n('Смена статуса'), assigned: i18n('Назначения'),
   mention: i18n('Упоминания'), sla: i18n('Просрочки SLA'), reminder: i18n('Напоминания'), email: i18n('Письма'),
+  kb_ack_requested: i18n('Ознакомление со статьёй БЗ'),
+  kb_review_due: i18n('Проверка статьи БЗ'),
+  kb_article_requested: i18n('Запрос статьи в БЗ'),
+  kb_article_outdated: i18n('Статья БЗ устарела'),
   ...Object.fromEntries(DEV_NOTIFICATION_TYPES.map((item) => [item.type, item.label])),
 };
 

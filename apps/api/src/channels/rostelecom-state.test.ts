@@ -170,4 +170,16 @@ describe('первый подтверждённый ответ сохраняе�
     const later = { ...first, outcome: 'unknown' as const, outcomeSource: 'unknown' as const, answerEvidence: 'unknown' as const, answeredBy: null };
     expect(mergeRostelecomCallMetadata(first, later)).toMatchObject({ outcome: 'answered', outcomeSource: 'events', answerEvidence: 'operator' });
   });
+  it('поздний вебхук с recordingAvailable=true не воскрешает удалённую по сроку запись (#718)', () => {
+    const raw = summarizeRostelecomSession([base, event('connected', 2), event('end', 16)], new Set(['101']))!.call;
+    const expiredPrevious = {
+      ...raw,
+      recordingAvailable: false,
+      recording: { status: 'expired' },
+    } as typeof raw & { recording: { status: string } };
+    const lateIncoming = { ...raw, recordingAvailable: true };
+    const merged = mergeRostelecomCallMetadata(expiredPrevious, lateIncoming) as typeof raw & { recording?: { status: string } };
+    expect(merged.recordingAvailable).toBe(false);
+    expect(merged.recording).toEqual({ status: 'expired' });
+  });
 });

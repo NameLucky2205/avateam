@@ -318,10 +318,9 @@ async function tickAccountSchedules(accId: number): Promise<void> {
 /**
  * Наступил ли срок очередного запуска.
  *
- * Точка отсчёта — последний запуск, а если запусков не было — создание
- * воркфлоу. Для интервала это привычное «прошло ли N». Для времени суток —
- * защита от запуска задним числом: «каждый день в 9:00», заведённый в 15:00,
- * ждёт завтрашних девяти, а не срабатывает тут же.
+ * Точка отсчёта — последний ПЛАНОВЫЙ запуск (source = 'schedule', #562: ручные
+ * и кнопочные запуски не отменяют и не сдвигают расписание), якорь последнего
+ * включения/изменения расписания (#561) и время создания воркфлоу.
  */
 async function reserveScheduleRun(wf: Workflow, spec: ScheduleSpec, accId: number): Promise<number | null> {
   const timezone = await accountTimezone();
@@ -329,21 +328,51 @@ async function reserveScheduleRun(wf: Workflow, spec: ScheduleSpec, accId: numbe
     // Один workflow — одна блокировка. Второй воркер дождётся коммита и увидит
     // уже созданный run до того, как сможет принять решение о сроке запуска.
     const active = await client.query(
-      `SELECT id FROM workflows
+      `SELECT id, trigger, created_at AS "createdAt" FROM workflows
         WHERE id=$1 AND account_id=$2 AND active AND trigger->>'type'='schedule'
         FOR UPDATE`,
       [wf.id, accId]
     );
     if (!active.rowCount) return null;
+    const freshRow = active.rows[0] as
+      | { id: number; trigger?: Record<string, unknown> | null; createdAt?: Date | string | null }
+      | undefined;
+    const freshTrigger = freshRow?.trigger && typeof freshRow.trigger === 'object'
+      ? freshRow.trigger
+      : undefined;
+    const freshCron = typeof freshTrigger?.cron === 'string' ? freshTrigger.cron : wf.trigger.cron;
+    const freshSpec = freshCron === wf.trigger.cron ? spec : parseSchedule(freshCron);
+    if (!freshSpec) return null;
+
+    const rawAnchor = typeof freshTrigger?.scheduleAnchoredAt === 'string'
+      ? freshTrigger.scheduleAnchoredAt
+      : wf.trigger.scheduleAnchoredAt;
+    const anchoredAt = rawAnchor && !Number.isNaN(Date.parse(rawAnchor))
+      ? new Date(rawAnchor)
+      : null;
+    const createdAt = freshRow?.createdAt ? new Date(freshRow.createdAt) : new Date(wf.createdAt);
+
+    // Учитываем только плановые запуски: кнопка (source='button') и ручной запуск
+    // (source='manual') не должны откладывать или отменять расписание (#562).
     const row = (await client.query(
-      'SELECT max(started_at) AS "lastAt" FROM workflow_runs WHERE workflow_id = $1 AND account_id=$2',
+      `SELECT max(started_at) AS "lastAt"
+         FROM workflow_runs
+        WHERE workflow_id = $1 AND account_id = $2
+          AND trigger_event->>'source' = 'schedule'`,
       [wf.id, accId]
     )).rows[0] as { lastAt: Date | null } | undefined;
-    const due = isDue(spec,
-      { lastRunAt: row?.lastAt ? new Date(row.lastAt) : null, createdAt: new Date(wf.createdAt) },
-      new Date(), timezone);
+    const due = isDue(
+      freshSpec,
+      {
+        lastRunAt: row?.lastAt ? new Date(row.lastAt) : null,
+        createdAt,
+        anchoredAt,
+      },
+      new Date(),
+      timezone
+    );
     if (!due) return null;
-    const event = { source: 'schedule', cron: wf.trigger.cron ?? null };
+    const event = { source: 'schedule', cron: freshCron ?? null };
     const inserted = (await client.query(
       `INSERT INTO workflow_runs (account_id, workflow_id, status, trigger_event)
        VALUES ($1, $2, 'running', $3::jsonb) RETURNING id`,

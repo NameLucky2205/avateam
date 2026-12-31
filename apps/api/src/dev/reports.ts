@@ -96,25 +96,41 @@ export async function developerReport(userId: number, viewer: Viewer): Promise<D
   const acc = await accountId();
   const params: unknown[] = [acc, userId];
   const scope = recordReadScopeSql(viewer, params, await reportScope(viewer));
+  // Задача может стоять одновременно на рабочей доске и на доске релиза/вех:
+  // выбираем одно главное размещение (рабочая доска приоритетнее вех, затем primary),
+  // чтобы очки, просрочка и «в работе» считались по уникальным задачам (#782).
   const { rows } = await reportQuery(
-    `SELECT r.id, r.seq, r.title,
-            b.id AS "boardId", b.name AS "boardName",
-            c.name AS "columnName", c.stage,
-            ${estimateSql(fieldOf(viewer, 'estimate'))} AS estimate,
-            NULLIF(${fieldOf(viewer, 'priority')},'')::int AS priority,
-            r.due_at AS "dueAt"
-       FROM record_locations l
-       JOIN records r ON r.id = l.record_id AND r.account_id = $1 AND r.deleted_at IS NULL
-       JOIN boards b ON b.id = l.board_id AND b.closed_at IS NULL
-       JOIN board_columns c ON c.id = l.column_id
-       -- Наблюдатель задачу не тянет: «что на мне» — без неё (жучок №113).
-       JOIN record_assignees ra ON ra.record_id = r.id AND ra.user_id = $2 AND ra.role <> 'auditor'
-       LEFT JOIN statuses st ON st.id = r.status_id
-      WHERE l.account_id = $1
-        AND c.stage NOT IN ('done', 'cancelled')
-        AND COALESCE(st.active, TRUE)
-        ${scope}
-      ORDER BY r.due_at NULLS LAST, r.id`,
+    `WITH picked AS (
+       SELECT DISTINCT ON (r.id)
+              r.id, r.seq, r.title,
+              b.id AS "boardId", b.name AS "boardName",
+              c.name AS "columnName", c.stage,
+              ${estimateSql(fieldOf(viewer, 'estimate'))} AS estimate,
+              NULLIF(${fieldOf(viewer, 'priority')},'')::int AS priority,
+              r.due_at AS "dueAt"
+         FROM record_locations l
+         JOIN records r ON r.id = l.record_id AND r.account_id = $1 AND r.deleted_at IS NULL
+         JOIN boards b ON b.id = l.board_id AND b.closed_at IS NULL AND b.archived_at IS NULL
+         JOIN board_columns c ON c.id = l.column_id
+         LEFT JOIN statuses st ON st.id = r.status_id
+        WHERE l.account_id = $1
+          AND COALESCE(st.active, TRUE)
+          -- Наблюдатель задачу не тянет: «что на мне» — без неё (жучок №113).
+          AND EXISTS (
+            SELECT 1 FROM record_assignees ra
+             WHERE ra.record_id = r.id AND ra.user_id = $2 AND ra.role <> 'auditor'
+          )
+          ${scope}
+        ORDER BY r.id,
+                 (b.kind <> 'milestones') DESC,
+                 l.is_primary DESC,
+                 (b.kind = 'sprint') DESC,
+                 l.board_id ASC
+     )
+     SELECT *
+       FROM picked
+      WHERE stage NOT IN ('done', 'cancelled')
+      ORDER BY "dueAt" NULLS LAST, id`,
     params
   );
   const cards = rows as DeveloperCard[];
@@ -228,7 +244,7 @@ export async function managerReport(
             COUNT(*)::int AS cards,
             COUNT(*) FILTER (WHERE c.stage = 'done' OR st.active = false)::int AS "doneCards",
             COALESCE(SUM(${estimateSql(fieldOf(viewer, 'estimate'))}), 0) AS points,
-            COALESCE(SUM(CASE WHEN c.stage = 'done'
+            COALESCE(SUM(CASE WHEN c.stage = 'done' OR st.active = false
                               THEN ${estimateSql(fieldOf(viewer, 'estimate'))} END), 0) AS "donePoints"
        FROM record_locations l
        JOIN records r ON r.id = l.record_id AND r.account_id = $1 AND r.deleted_at IS NULL

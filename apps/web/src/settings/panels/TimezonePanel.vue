@@ -6,14 +6,22 @@ import { setCalendarTimeZone } from '../../calendar/calendar-timezone';
 import { organizationZoneLabel, unsetPersonalZone } from '../../calendar/effective-timezone';
 import { browserTimeZone } from '../../browser-timezone';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { toast } from '@/components/ui/sonner';
 import { AlertCircle, Clock, Loader2 } from '@/components/icons';
 import { filterTimezones, timezoneLabel } from './timezone-options';
 import { t, intlLocale } from '@/i18n';
 
+const ORG_DEFAULT_ZONE = '__org__';
 const preferences = ref<CalendarTimePreferences | null>(null);
 const chosen = ref('');
+const selectZoneValue = computed(() => (chosen.value === '' ? ORG_DEFAULT_ZONE : chosen.value));
+function onSelectZone(value: unknown): void {
+  const next = String(value ?? ORG_DEFAULT_ZONE);
+  chosen.value = next === ORG_DEFAULT_ZONE ? '' : next;
+}
 const busy = ref(false);
 const error = ref('');
 const zoneQuery = ref('');
@@ -92,14 +100,23 @@ onMounted(load);
     <template v-else>
       <div class="space-y-2">
         <Label for="personal-timezone">{{ t('Основной часовой пояс') }}</Label>
-        <input v-model="zoneQuery" type="search" :disabled="busy" :aria-label="t('Найти часовой пояс по городу')"
+        <Input
+          v-model="zoneQuery"
+          type="search"
+          :disabled="busy"
+          :aria-label="t('Найти часовой пояс по городу')"
           :placeholder="t('Найти город или часовой пояс')"
-          class="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" />
-        <select id="personal-timezone" v-model="chosen" :disabled="busy"
-          class="h-10 w-full rounded-md border border-input bg-background px-3 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-          <option value="">{{ organizationOption }}</option>
-          <option v-for="zone in visibleZones" :key="zone" :value="zone">{{ timezoneLabel(zone) }}</option>
-        </select>
+          class="h-10 w-full"
+        />
+        <Select :model-value="selectZoneValue" :disabled="busy" @update:model-value="onSelectZone">
+          <SelectTrigger id="personal-timezone" class="h-10 w-full" :aria-label="t('Основной часовой пояс')">
+            <SelectValue :placeholder="organizationOption" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem :value="ORG_DEFAULT_ZONE">{{ organizationOption }}</SelectItem>
+            <SelectItem v-for="zone in visibleZones" :key="zone" :value="zone">{{ timezoneLabel(zone) }}</SelectItem>
+          </SelectContent>
+        </Select>
         <p v-if="zoneQuery && !matchedZones.length" role="status" class="text-sm text-muted-foreground">{{ t('Город не найден. Попробуйте английское название или код пояса.') }}</p>
         <p class="text-sm text-muted-foreground">{{ t('Встречи в календаре отображаются в этом поясе. Время в приглашении без указания пояса также считается местным.') }}</p>
       </div>

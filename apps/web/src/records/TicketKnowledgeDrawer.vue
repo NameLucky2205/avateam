@@ -82,20 +82,21 @@ function logEventSafe(pageId: number, action: KbTicketEventAction): void {
 
 async function loadSuggestions(): Promise<void> {
   const seq = ++suggestionsSeq;
-  if (props.ticketId == null || typeof kbApi?.ticketSuggestions !== 'function') {
+  const targetTicketId = props.ticketId;
+  if (targetTicketId == null || typeof kbApi?.ticketSuggestions !== 'function') {
     suggestions.value = [];
     suggestionsLoading.value = false;
     return;
   }
   suggestionsLoading.value = true;
   try {
-    const res = await kbApi.ticketSuggestions(props.ticketId, 5);
-    if (seq !== suggestionsSeq) return;
+    const res = await kbApi.ticketSuggestions(targetTicketId, 5);
+    if (seq !== suggestionsSeq || props.ticketId !== targetTicketId) return;
     suggestions.value = res?.items ?? [];
   } catch {
-    if (seq === suggestionsSeq) suggestions.value = [];
+    if (seq === suggestionsSeq && props.ticketId === targetTicketId) suggestions.value = [];
   } finally {
-    if (seq === suggestionsSeq) suggestionsLoading.value = false;
+    if (seq === suggestionsSeq && props.ticketId === targetTicketId) suggestionsLoading.value = false;
   }
 }
 
@@ -114,6 +115,7 @@ async function loadInitialPages(): Promise<void> {
 
 async function runSearch(term: string): Promise<void> {
   const seq = ++searchSeq;
+  const targetTicketId = props.ticketId;
   const trimmed = term.trim();
   if (trimmed.length < 2) {
     hits.value = [];
@@ -124,16 +126,16 @@ async function runSearch(term: string): Promise<void> {
   searchLoading.value = true;
   searchError.value = '';
   try {
-    const found = props.ticketId != null
-      ? await api.helpdeskKnowledge.search(trimmed, { source: 'ticket_drawer', ticketId: props.ticketId })
+    const found = targetTicketId != null
+      ? await api.helpdeskKnowledge.search(trimmed, { source: 'ticket_drawer', ticketId: targetTicketId })
       : await api.helpdeskKnowledge.search(trimmed);
-    if (seq !== searchSeq) return;
+    if (seq !== searchSeq || props.ticketId !== targetTicketId) return;
     hits.value = found.filter((item) => item.kind === 'page');
   } catch (e) {
-    if (seq !== searchSeq) return;
+    if (seq !== searchSeq || props.ticketId !== targetTicketId) return;
     searchError.value = e instanceof Error ? e.message : t('Не удалось выполнить поиск по базе знаний');
   } finally {
-    if (seq === searchSeq) searchLoading.value = false;
+    if (seq === searchSeq && props.ticketId === targetTicketId) searchLoading.value = false;
   }
 }
 
@@ -155,12 +157,31 @@ watch(query, (val) => {
 
 watch(
   () => [props.ticketId, props.ticketTitle, props.lastClientMessage] as const,
-  ([ticketId]) => {
+  ([ticketId], prev) => {
+    const switchedTicket = ticketId !== prev?.[0];
+    previewSeq++;
     preview.value = null;
+    previewLoading.value = false;
     previewError.value = '';
     requestOpen.value = false;
+    requestError.value = '';
+    if (switchedTicket) {
+      if (searchTimer) { clearTimeout(searchTimer); searchTimer = null; }
+      searchSeq++;
+      query.value = '';
+      hits.value = [];
+      searchLoading.value = false;
+      searchError.value = '';
+      requestTopic.value = '';
+      requestDetails.value = '';
+      insertingKey.value = null;
+    }
     if (ticketId != null) void loadSuggestions();
-    else suggestions.value = [];
+    else {
+      suggestionsSeq++;
+      suggestions.value = [];
+      suggestionsLoading.value = false;
+    }
   },
 );
 
@@ -215,19 +236,20 @@ const visibleItems = computed<DrawerArticleItem[]>(() => {
 
 async function openPreview(id: number, title: string): Promise<void> {
   const seq = ++previewSeq;
+  const targetTicketId = props.ticketId;
   previewLoading.value = true;
   previewError.value = '';
   preview.value = { id, title, text: '' };
   logEventSafe(id, 'open');
   try {
     const page = await api.boards.wikiPage(id, 'helpdesk');
-    if (seq !== previewSeq) return;
+    if (seq !== previewSeq || props.ticketId !== targetTicketId) return;
     preview.value = { id: page.id, title: page.title, text: extractPlainText(page) };
   } catch (e) {
-    if (seq !== previewSeq) return;
+    if (seq !== previewSeq || props.ticketId !== targetTicketId) return;
     previewError.value = e instanceof Error ? e.message : t('Не удалось открыть статью');
   } finally {
-    if (seq === previewSeq) previewLoading.value = false;
+    if (seq === previewSeq && props.ticketId === targetTicketId) previewLoading.value = false;
   }
 }
 
@@ -245,13 +267,17 @@ async function insertQuote(id: number, _title: string): Promise<void> {
   }
   const key = `quote:${id}`;
   if (insertingKey.value !== null) return;
+  const targetTicketId = props.ticketId;
   insertingKey.value = key;
   try {
     const page = await api.boards.wikiPage(id, 'helpdesk');
+    if (props.ticketId !== targetTicketId) return;
     logEventSafe(id, 'insert_quote');
     emit('insert', { id: page.id, title: page.title, text: extractPlainText(page), mode: 'quote' });
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : t('Не удалось загрузить текст статьи'));
+    if (props.ticketId === targetTicketId) {
+      toast.error(e instanceof Error ? e.message : t('Не удалось загрузить текст статьи'));
+    }
   } finally {
     if (insertingKey.value === key) insertingKey.value = null;
   }
@@ -275,21 +301,25 @@ async function submitArticleRequest(): Promise<void> {
     return;
   }
   if (requestBusy.value || typeof kbApi?.createArticleRequest !== 'function') return;
+  const targetTicketId = props.ticketId;
   requestBusy.value = true;
   requestError.value = '';
   try {
     await kbApi.createArticleRequest({
       topic,
       details: requestDetails.value.trim(),
-      ticketId: props.ticketId ?? null,
+      ticketId: targetTicketId ?? null,
       space: 'helpdesk',
     });
+    if (props.ticketId !== targetTicketId) return;
     toast.success(t('Запрос на статью отправлен редакторам базы знаний'));
     requestOpen.value = false;
     requestTopic.value = '';
     requestDetails.value = '';
   } catch (e) {
-    requestError.value = e instanceof Error ? e.message : t('Не удалось отправить запрос на статью');
+    if (props.ticketId === targetTicketId) {
+      requestError.value = e instanceof Error ? e.message : t('Не удалось отправить запрос на статью');
+    }
   } finally {
     requestBusy.value = false;
   }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { req } from '../http';
 import { api } from '../api';
 import { currentUser } from '../auth';
@@ -10,10 +10,11 @@ import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { t, intlLocale } from '@/i18n';
 interface Invoice { id: number; canCollect: boolean; number: string; remaining: number | null; currency: string | null; age: number | null; collection: { stage: string; revision: number; taskId: number | null; reason: string | null; writtenOffAmount: number }; }
-interface Collection { title: string; today: string; recipient: string; invoices: Invoice[]; mayWriteOff: boolean; }
+interface Collection { title: string; today: string; recipient: string; invoices: Invoice[]; canEdit?: boolean; mayWriteOff: boolean; }
 const props = defineProps<{ recordId: number; mayEdit: boolean; defaultOpen?: boolean }>();
 const emit = defineEmits<{ changed: []; 'open-record': [id: number] }>();
 const opened = ref(Boolean(props.defaultOpen)); const loading = ref(false); const busy = ref(false); const error = ref(''); const data = ref<Collection | null>(null);
+const canEdit = computed(() => data.value?.canEdit ?? props.mayEdit);
 const assigneeId = ref(currentUser.value?.id ?? 0); const dueAt = ref(''); const reason = ref('');
 const users = ref<Array<{ id: number; name: string }>>([]); const recipient = ref('');
 interface Letter { subject: string; text: string }
@@ -61,15 +62,15 @@ watch(() => props.recordId, () => {
   if (props.defaultOpen) void load();
 }, { immediate: true });
 async function advance(invoice: Invoice, action: string) {
-  if (busy.value || loading.value || !props.mayEdit) return;
+  if (busy.value || loading.value || !canEdit.value) return;
   const request = generation;
   const writeoff = action === 'writeoff' || action === 'restore';
   if (writeoff && !(await confirmAction(action === 'restore' ? t('Отменить списание?') : t('Списать остаток долга в ERP?'), {
     effect: action === 'restore' ? t('Остаток снова будет учитываться в задолженности ERP.') : t('Остаток {v0} исключится из задолженности ERP.', { v0: money(invoice.remaining, invoice.currency) }),
     scope: t('Только счёт № {v0}. Данные, оплаты и проводки 1С не изменятся. Основание сохранится в ленте.', { v0: invoice.number }),
     undo: action === 'restore' ? t('Повторно оформить списание с основанием.') : t('Администратор может нажать «Отменить списание» в этой панели.'),
-  }))) return;
-  if (request !== generation || busy.value || !props.mayEdit) return;
+  }, { destructive: action === 'writeoff', confirmLabel: action === 'restore' ? t('Отменить списание') : t('Списать') }))) return;
+  if (request !== generation || busy.value || !canEdit.value) return;
   busy.value = true; error.value = ''; draftMessage.value = '';
   try {
     const response = await req<Collection & { letter: Letter | null }>(`/api/crm/cases/${props.recordId}/collections/${invoice.id}`, {
@@ -86,14 +87,14 @@ async function advance(invoice: Invoice, action: string) {
   finally { if (request === generation) busy.value = false; }
 }
 async function saveDraft() {
-  if (!letter.value || busy.value || loading.value || !props.mayEdit) return;
+  if (!letter.value || busy.value || loading.value || !canEdit.value) return;
   const request = generation;
   busy.value = true; error.value = ''; draftMessage.value = '';
   try {
     const fresh = await readCollection();
-    if (request !== generation || !props.mayEdit) return;
+    if (request !== generation) return;
     updateCollection(fresh);
-    if (!letter.value) return;
+    if (!canEdit.value || !letter.value) return;
     await api.mail.saveDraft({ to: recipient.value.trim(), subject: letter.value.subject, text: letter.value.text, recordId: props.recordId });
     if (request !== generation) return;
     draftMessage.value = t('Письмо сохранено в разделе «Почта → Черновики». Проверьте реквизиты и условия перед отправкой.');
@@ -109,7 +110,7 @@ async function saveDraft() {
       <p v-if="loading" role="status" class="text-xs">{{ t('Загружаем счета и этапы…') }}</p>
       <p v-if="error" role="alert" class="text-xs text-destructive">{{ error }}</p>
       <p class="text-xs text-muted-foreground">{{ t('Напоминание → претензия → подготовка к суду. Каждый шаг создаёт задачу с исполнителем и сроком. Письмо сохраняется отдельным действием в черновики.') }}</p>
-      <div v-if="mayEdit" class="grid gap-2 sm:grid-cols-2">
+      <div v-if="canEdit" class="grid gap-2 sm:grid-cols-2">
         <div class="flex flex-col gap-1 text-xs">
           <span>{{ t('Исполнитель') }}</span>
           <Select
@@ -131,14 +132,14 @@ async function saveDraft() {
       <div v-for="invoice in data?.invoices ?? []" :key="invoice.id" class="space-y-2 border-t border-border pt-2 text-xs">
         <p class="font-medium">{{ t('Счёт №') }} {{ invoice.number }} {{ t('· остаток') }} {{ money(invoice.remaining, invoice.currency) }}<span v-if="invoice.age != null && invoice.age > 0"> {{ t('· просрочка') }} {{ invoice.age }} {{ t('дн.') }}</span></p>
         <p>{{ stages[invoice.collection.stage] }}<span v-if="invoice.collection.writtenOffAmount"> {{ t('· списано') }} {{ money(invoice.collection.writtenOffAmount, invoice.currency) }}</span></p>
-        <Button v-if="invoice.collection.taskId" type="button" variant="link" size="xs" class="h-auto justify-start border-0 p-0 text-xs font-normal underline" @click="emit('open-record', invoice.collection.taskId)">{{ t('Открыть задачу #') }}{{ invoice.collection.taskId }}</Button>
-        <div v-if="mayEdit" class="flex flex-wrap gap-2">
+        <Button v-if="invoice.collection.taskId" type="button" variant="link" size="xs" class="h-auto min-h-6 justify-start border-0 p-0 text-xs font-normal underline" @click="emit('open-record', invoice.collection.taskId)">{{ t('Открыть задачу #') }}{{ invoice.collection.taskId }}</Button>
+        <div v-if="canEdit" class="flex flex-wrap gap-2">
           <Button v-if="next[invoice.collection.stage] && invoice.canCollect" type="button" size="sm" variant="outline" :disabled="busy || loading" @click="advance(invoice, next[invoice.collection.stage]!)">{{ stages[next[invoice.collection.stage]!] }}</Button>
           <Button v-if="data?.mayWriteOff && invoice.collection.stage !== 'written_off' && invoice.canCollect" type="button" size="sm" variant="destructive-soft" :disabled="busy || loading" @click="advance(invoice, 'writeoff')">{{ t('Списать остаток в ERP') }}</Button>
           <Button v-if="data?.mayWriteOff && invoice.collection.stage === 'written_off'" type="button" size="sm" variant="outline" :disabled="busy || loading" @click="advance(invoice, 'restore')">{{ t('Отменить списание') }}</Button>
         </div>
       </div>
-      <div v-if="letter && mayEdit" class="space-y-2 rounded border border-border p-3">
+      <div v-if="letter && canEdit" class="space-y-2 rounded border border-border p-3">
         <label class="block text-xs">{{ t('Кому') }}<Input v-model="recipient" type="email" :placeholder="t('Email клиента')" /></label>
         <label class="block text-xs">{{ t('Тема') }}<Input v-model="letter.subject" /></label>
         <label class="block text-xs">{{ t('Текст') }}<textarea v-model="letter.text" class="mt-1 min-h-40 w-full rounded border border-input bg-background p-2 text-sm"></textarea></label>

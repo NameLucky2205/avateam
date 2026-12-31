@@ -6,7 +6,7 @@ import { initTheme } from './theme';
 import { initColorScheme } from './color-scheme';
 import { initDensity } from './settings/density';
 import { installConsoleBuffer } from './bugs/console-buffer';
-import { currentLocale, initLocale, t, tc, tp } from './i18n';
+import { currentLocale, initLocale, localeHeader, t, tc, tp } from './i18n';
 
 // Хвост ошибок консоли для багрепорта-жучка: ставим до всего остального,
 // чтобы застать и ошибки инициализации.
@@ -37,7 +37,7 @@ function reportError(message: string, stack?: string): void {
   if (!token) return;
   void fetch('/api/client-errors', {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+    headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}`, ...localeHeader() },
     body: JSON.stringify({ message: message.slice(0, 2000), stack: stack?.slice(0, 8000), url: location.href.slice(0, 500) }),
     // Гасим намеренно: это доклад об ошибке; его собственный сбой докладывать
     // некуда, а исходная ошибка уже в консоли (её подберёт жучок).

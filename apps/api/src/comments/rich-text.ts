@@ -174,12 +174,22 @@ export function extractMentions(html: string): Mention[] {
 
 /**
  * Простой текст из HTML — для колонки text, поиска и уведомлений.
- * Блочные границы превращаем в переводы строк, иначе абзацы слипаются в кашу.
+ * Блочные границы превращаем в переводы строк, а соседние ячейки таблиц —
+ * в пробел, иначе заголовки и ячейки слипаются в одно слово (#616).
  */
 export function htmlToPlainText(html: string): string {
   const withBreaks = html
-    .replace(/<\/(p|div|li|blockquote|pre)>/gi, '\n')
-    .replace(/<br\s*\/?>/gi, '\n');
+    // Служебные переносы и отступы между структурными тегами таблицы (pretty-printed HTML).
+    .replace(/(<\/?(?:table|thead|tbody|tfoot|tr)\b[^<>]*>)[ \t\r\n]+(?=<\/?(?:table|thead|tbody|tfoot|tr|t[dh])\b)/gi, '$1')
+    // Внутри ячейки таблицы редактор (TipTap) оборачивает текст в <p>/<div>:
+    // убираем закрывающий тег прямо перед </td>/</th>, чтобы ячейки одной строки
+    // шли через пробел, а не склеивались и не рвали строку на отдельные абзацы.
+    .replace(/<\/(?:p|div)\s*>\s*(?=<\/t[dh]\s*>)/gi, '')
+    .replace(/<\/t[dh]\s*>\s*(?=<\/tr\s*>)/gi, '')
+    .replace(/<\/t[dh]\s*>[ \t\r\n]*(?=<t[dh]\b)/gi, ' ')
+    .replace(/<\/t[dh]\s*>/gi, ' ')
+    .replace(/<\/(p|div|li|blockquote|pre|h[1-6]|tr|summary|details|aside|figcaption|caption|dt|dd)\s*>/gi, '\n')
+    .replace(/<(?:br|hr)\s*\/?>/gi, '\n');
 
   const text = sanitizeHtml(withBreaks, { allowedTags: [], allowedAttributes: {} });
 

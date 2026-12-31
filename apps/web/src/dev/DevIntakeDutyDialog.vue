@@ -117,8 +117,10 @@ async function save(): Promise<void> {
             </span>
             <span
               v-if="nextDutyId === u.id"
-              class="rounded bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
-            > {{ t('следующий') }} </span>
+              class="rounded bg-primary/10 px-1.5 py-0.5 text-xs font-medium text-primary"
+            >
+              {{ t('следующий') }}
+            </span>
           </label>
         </div>
       </div>

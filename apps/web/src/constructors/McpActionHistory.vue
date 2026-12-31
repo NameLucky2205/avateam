@@ -18,6 +18,12 @@ interface LogEntry {
   createdAt: string;
   status: keyof typeof statuses;
   recordId: number | null;
+  source?: string | null;
+  provider?: string | null;
+  model?: string | null;
+  proposalId?: number | null;
+  decision?: string | null;
+  aiAgentId?: number | null;
 }
 
 const pageSize = 20;
@@ -85,6 +91,9 @@ watch([() => props.admin, () => props.userId, () => props.apiKeyId, status], () 
           <div class="min-w-0 flex-1 basis-52">
             <code class="break-all text-xs">{{ toolLabel(entry.toolName) }}</code>
             <span v-if="entry.recordId" class="text-xs"> {{ t('· Запись №') }}{{ entry.recordId }}</span>
+            <p v-if="entry.source === 'assistant'" class="break-words text-xs text-muted-foreground" data-testid="assistant-log-meta">
+              {{ t('Ассистент') }}<template v-if="entry.aiAgentId"> · {{ t('агент №') }}{{ entry.aiAgentId }}</template><template v-if="entry.provider"> · {{ entry.provider }}</template><template v-if="entry.model"> · {{ entry.model }}</template><template v-if="entry.proposalId"> · {{ t('предложение №') }}{{ entry.proposalId }}</template><template v-if="entry.decision"> · {{ entry.decision }}</template>
+            </p>
             <p class="break-words text-xs text-muted-foreground">
               <template v-if="admin">{{ entry.userName || (entry.userId ? t('Пользователь №') + entry.userId : t('Агент')) }} · </template>
               <template v-if="entry.apiKeyId">{{ t('Ключ №') }}{{ entry.apiKeyId }} · </template>

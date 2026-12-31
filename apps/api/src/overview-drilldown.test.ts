@@ -199,7 +199,7 @@ describe('Переходы к записям «Обзора»', () => {
     await getOverviewRecords(viewer, { ...filter, kind: 'wonDeals', ownerId: 55 });
     const [sql, params] = lastQuery();
     for (const statement of [top[0], sql]) {
-      expect(statement).toContain("ra.role = 'assignee' ORDER BY ra.user_id LIMIT 1");
+      expect(statement).toContain("ra.role = 'assignee' ORDER BY ra.assigned_seq ASC, ra.user_id ASC LIMIT 1");
       expect(statement).toContain("s.key END) = 'won'");
       expect(statement).toContain("dl.kind = 'duplicate'");
       expect(statement).toContain('r.created_at >= $3 AND r.created_at < $4');

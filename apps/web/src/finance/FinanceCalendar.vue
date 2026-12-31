@@ -15,6 +15,7 @@ import { monthTitle } from './money-view';
 import { formatNumber, intlLocale, t } from '@/i18n';
 
 const CalendarItems = defineAsyncComponent(() => import('./CalendarItems.vue'));
+const emit = defineEmits<{ 'open-record': [id: number] }>();
 
 const HORIZONS = [8, 13, 26] as const;
 const USUAL_KEY = 'avateam.finance.calendar.usual';
@@ -36,6 +37,7 @@ onMounted(() => { void load(); });
 
 const exact = { format: (v: number) => formatNumber(v, { minimumFractionDigits: 2, maximumFractionDigits: 2 }) };
 const money = (v: number | null) => v === null ? '—' : formatNumber(v, Number.isInteger(v) ? { maximumFractionDigits: 0 } : { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const moneyRub = (v: number | null) => v === null ? '—' : `${money(v)} ₽`;
 const amount = (v: number | null) => v === null ? t('Нет данных') : exact.format(v);
 const sideTitle = (side: CalendarItem['kind']) => side === 'income' ? t('Поступления') : t('Выплаты');
 const total = (pick: (w: CalendarReport['weeks'][number]) => number) => (report.value?.weeks ?? []).reduce((s, w) => s + pick(w), 0);
@@ -151,11 +153,11 @@ const overdueSum = (values: readonly number[]) => values.reduce((s, v) => s + v,
       <div class="mb-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <div class="rounded-card border border-border bg-card p-4 shadow-card">
           <div class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ t('Остаток сейчас') }}</div>
-          <div class="whitespace-nowrap text-xl font-bold tabular-nums xl:text-2xl">{{ money(report.opening) }} ₽</div>
+          <div class="whitespace-nowrap text-xl font-bold tabular-nums xl:text-2xl">{{ moneyRub(report.opening) }}</div>
         </div>
         <div class="rounded-card border border-border bg-card p-4 shadow-card">
           <div class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ t('Поступления ·') }} {{ weeks }} {{ t('недель') }}</div>
-          <div class="whitespace-nowrap text-xl font-bold tabular-nums text-[var(--tone-success-fg)] xl:text-2xl">{{ money(total((w) => w.income + (withUsual ? w.usualIncome : 0))) }} ₽</div>
+          <div class="whitespace-nowrap text-xl font-bold tabular-nums text-[var(--tone-success-fg)] xl:text-2xl">{{ moneyRub(total((w) => w.income + (withUsual ? w.usualIncome : 0))) }}</div>
           <div class="text-xs text-muted-foreground">{{ t('по счетам') }} {{ money(total((w) => w.income)) }}<template v-if="withUsual && !report.invoicesIncomplete"> {{ t('· сверх счетов') }} {{ money(total((w) => w.usualIncome)) }}</template></div>
           <div
             v-if="report.prepaid && report.prepaid.income > 0" class="mt-1 text-xs text-[var(--tone-warning-fg)]"
@@ -164,7 +166,7 @@ const overdueSum = (values: readonly number[]) => values.reduce((s, v) => s + v,
         </div>
         <div class="rounded-card border border-border bg-card p-4 shadow-card">
           <div class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ t('Платим ·') }} {{ weeks }} {{ t('недель') }}</div>
-          <div class="whitespace-nowrap text-xl font-bold tabular-nums text-[var(--tone-danger-fg)] xl:text-2xl">{{ money(total((w) => w.outcome + (withUsual ? w.usualOutcome : 0))) }} ₽</div>
+          <div class="whitespace-nowrap text-xl font-bold tabular-nums text-[var(--tone-danger-fg)] xl:text-2xl">{{ moneyRub(total((w) => w.outcome + (withUsual ? w.usualOutcome : 0))) }}</div>
           <div class="text-xs text-muted-foreground">{{ t('по счетам') }} {{ money(total((w) => w.outcome)) }}<template v-if="withUsual && !report.invoicesIncomplete"> {{ t('· сверх счетов') }} {{ money(total((w) => w.usualOutcome)) }}</template></div>
           <div
             v-if="report.prepaid && report.prepaid.outcome > 0" class="mt-1 text-xs text-[var(--tone-warning-fg)]"
@@ -174,7 +176,7 @@ const overdueSum = (values: readonly number[]) => values.reduce((s, v) => s + v,
         <div class="rounded-card border border-border bg-card p-4 shadow-card">
           <div class="text-xs font-medium uppercase tracking-wide text-muted-foreground">{{ t('Минимум на конец недели') }}</div>
           <div class="whitespace-nowrap text-xl font-bold tabular-nums xl:text-2xl" :class="(lowest ? closingOf(lowest) ?? 0 : 0) < 0 ? 'text-[var(--tone-danger-fg)]' : ''">
-            {{ lowest ? money(closingOf(lowest)) : '—' }} ₽
+            {{ lowest ? moneyRub(closingOf(lowest)) : '—' }}
           </div>
           <div v-if="lowest" class="text-xs text-muted-foreground">{{ t('в конце недели') }} {{ weekLabel(lowest.from, lowest.to) }}</div>
         </div>
@@ -229,7 +231,7 @@ const overdueSum = (values: readonly number[]) => values.reduce((s, v) => s + v,
                 <Button type="button" variant="link" size="xs" class="h-auto min-h-6 min-w-6 px-0 py-0 text-sm font-normal text-foreground" :aria-label="t('Счета недели {v0}', { v0: weekLabel(w.from, w.to) })" @click.stop="openWeek(w)">{{ weekLabel(w.from, w.to) }}</Button>
                 <span
                   v-if="withUsual && (w.basis === 'plan' || w.basis === 'mixed')"
-                  class="ml-1.5 rounded bg-primary/10 px-1 text-[10px] text-primary"
+                  class="ml-1.5 rounded bg-primary/10 px-1 text-xs text-primary"
                   :title="w.basis === 'plan' ? t('Сверх счетов — по «Плану денег»') : t('Сверх счетов — частью по «Плану денег», частью по средним')"
                 >{{ t('план') }}</span>
               </td>
@@ -335,9 +337,16 @@ const overdueSum = (values: readonly number[]) => values.reduce((s, v) => s + v,
       </p>
       <p v-for="w in report.planWarnings" :key="`${w.month}:${w.side}`" class="mt-1 flex items-start gap-1.5 text-xs text-[var(--tone-warning-fg)]">
         <AlertTriangle class="mt-0.5 size-3.5 shrink-0" /> {{ t('В «Плане денег» на') }} {{ monthTitle(w.month) }} {{ w.side === 'income' ? t('поступлений') : t('выплат') }} {{ money(w.plan) }} {{ t('₽, а обычно за месяц') }} {{ money(w.usual) }} {{ t('₽ — возможно, спланированы не все статьи.') }} </p>
-      <p class="mt-2 text-[11px] text-muted-foreground"> {{ t('Поступления и платежи — неоплаченные счета покупателям и счета поставщиков из 1С:УНФ: остаток — по регистру «Оплата счетов и заказов», срок — по этапам оплаты счёта, без них — «Оплатить до» или дата счёта') }}<template v-if="report.undated">{{ t(': у') }} {{ report.undated }} {{ t('счетов срока нет вовсе, поэтому они числятся просроченными со дня выставления') }}</template>{{ t('. Заказы покупателей и поставщикам в календарь не входят. Зарплаты, налогов и аренды в 1С в плане нет, а счета покупателям выставляют по факту работ — это учитывает оценка обычных оборотов. Остаток сейчас — регистр «Денежные средства». Нажмите на неделю или сумму, чтобы увидеть счета.') }} </p>
+      <p class="mt-2 text-xs text-muted-foreground"> {{ t('Поступления и платежи — неоплаченные счета покупателям и счета поставщиков из 1С:УНФ: остаток — по регистру «Оплата счетов и заказов», срок — по этапам оплаты счёта, без них — «Оплатить до» или дата счёта') }}<template v-if="report.undated">{{ t(': у') }} {{ report.undated }} {{ t('счетов срока нет вовсе, поэтому они числятся просроченными со дня выставления') }}</template>{{ t('. Заказы покупателей и поставщикам в календарь не входят. Зарплаты, налогов и аренды в 1С в плане нет, а счета покупателям выставляют по факту работ — это учитывает оценка обычных оборотов. Остаток сейчас — регистр «Денежные средства». Нажмите на неделю или сумму, чтобы увидеть счета.') }} </p>
     </template>
 
-    <CalendarItems v-if="detail" :items="detail.items" :title="detail.title" :subtitle="detail.subtitle" @close="detail = null" />
+    <CalendarItems
+      v-if="detail"
+      :items="detail.items"
+      :title="detail.title"
+      :subtitle="detail.subtitle"
+      @close="detail = null"
+      @open-record="(id) => { detail = null; emit('open-record', id); }"
+    />
   </div>
 </template>

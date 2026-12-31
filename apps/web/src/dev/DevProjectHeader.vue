@@ -4,13 +4,14 @@
 // с названием; раньше про проект было видно только название и счётчики задач.
 import { computed, ref, watch } from 'vue';
 import { api } from '../api';
-import type { ProjectCode } from '../api/boards';
+import type { ProjectCode, ProjectCodeInput } from '../api/boards';
 import { Button } from '@/components/ui/button';
 import { toast } from '@/components/ui/sonner';
+import { confirmAction } from '@/lib/action-help';
 import CounterpartyPicker from '../records/CounterpartyPicker.vue';
 import { recordPath } from '../records/record-link';
 import { avatarColor, initials } from './board-avatars';
-import { projectKindLabel, toInput, type ProjectNode } from './project-code';
+import { projectKindLabel, type ProjectNode } from './project-code';
 import { t } from '@/i18n';
 
 const props = defineProps<{
@@ -73,7 +74,6 @@ async function startEdit(): Promise<void> {
     draftCustomerId.value = settings.customerRecord?.id ?? null;
     initialCustomerId.value = draftCustomerId.value;
     draftCustomerTitle.value = settings.customerRecord?.title ?? null;
-    base.value = settings;
     editing.value = true;
   } catch (e) {
     toast.error(e instanceof Error ? e.message : t('Не удалось открыть настройки проекта'));
@@ -81,7 +81,6 @@ async function startEdit(): Promise<void> {
     opening.value = false;
   }
 }
-const base = ref<ProjectCode | null>(null);
 
 // Логотип: сохраняется сразу при выборе файла, отдельно от описания.
 const logoBroken = ref(false);
@@ -115,6 +114,12 @@ async function onLogoPicked(event: Event): Promise<void> {
 }
 async function removeLogo(): Promise<void> {
   if (logoBusy.value) return;
+  const ok = await confirmAction(t('Убрать логотип проекта «{v0}»?', { v0: props.name }), {
+    effect: t('Логотип проекта будет удалён, вместо него появится цветной значок с инициалами.'),
+    scope: t('Только логотип этого проекта.'),
+    undo: t('Логотип можно загрузить заново из файла.'),
+  }, { confirmLabel: t('Убрать'), destructive: true });
+  if (!ok) return;
   logoBusy.value = true;
   try {
     await api.boards.removeProjectLogo(props.projectId);
@@ -129,16 +134,18 @@ async function removeLogo(): Promise<void> {
 }
 
 async function save(): Promise<void> {
-  if (saving.value || problem.value || !base.value) return;
+  if (saving.value || problem.value || !editing.value) return;
   saving.value = true;
   try {
     const customerChanged = draftCustomerId.value !== initialCustomerId.value;
-    await api.boards.saveProjectCode(props.projectId, {
-      ...toInput(base.value),
+    // Отправляем только поля шапки: соседние блоки и вкладки могут менять тип,
+    // ключ задач, родителя и репозитории независимо (GitLab #756).
+    const patch: Partial<ProjectCodeInput> = {
       summary: draftSummary.value.trim(),
       customer: draftCustomerId.value != null ? '' : draftCustomer.value.trim(),
       ...(customerChanged ? { customerId: draftCustomerId.value } : {}),
-    });
+    };
+    await api.boards.saveProjectCode(props.projectId, patch as ProjectCodeInput);
     editing.value = false;
     toast.success(t('Описание проекта сохранено'));
     emit('saved');

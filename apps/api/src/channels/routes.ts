@@ -17,6 +17,9 @@ import { callBackAvailability, startCallBack } from './call-back.js';
 import { makeLimiter } from '../security/rate-limit.js';
 import { clientIp, recordAuthEvent } from '../security/login-guard.js';
 import { sendStoredFile } from '../files/send-stored.js';
+import { pool } from '../db.js';
+import { accountId } from '../metamodel.js';
+import { isRecordAuditor } from '../records.js';
 import { log } from '../logger.js';
 import { t } from '@avateam/shared';
 
@@ -41,7 +44,7 @@ const wrap =
 const fromSchema = z.object({
   name: z.string().min(1).optional(),
   email: z.string().email().optional(),
-  phone: z.string().min(1).optional(),
+  phone: z.string().min(1).max(100).optional(),
   handle: z.string().min(1).optional(),
 });
 
@@ -132,7 +135,13 @@ channelsRouter.get('/inbound/calls/:actionId/recording', requireAuth, wrap(async
   const access = await callRecordingFor(viewerOf(req), actionId);
   if (access.kind === 'missing') { res.status(404).json({ error: t('Звонок не найден') }); return; }
   if (access.kind === 'forbidden') { res.status(403).json({ error: t('Нет доступа к записи разговора') }); return; }
-  if (access.kind === 'unavailable') { res.status(409).json({ error: RECORDING_REFUSAL[access.status], status: access.status }); return; }
+  if (access.kind === 'unavailable') {
+    const error = access.status === 'expired'
+      ? t('Запись разговора удалена по истечении срока хранения')
+      : RECORDING_REFUSAL[access.status];
+    res.status(409).json({ error, status: access.status });
+    return;
+  }
   const ip = clientIp(req);
   const userId = req.auth!.userId;
   const accountId = req.auth!.accountId;
@@ -157,7 +166,16 @@ channelsRouter.post('/inbound/calls/:actionId/recording/retry', requireAuth, mak
   const viewer = viewerOf(req); const actionId = queueActionId.parse(req.params.actionId);
   const access = await callRecordingFor(viewer, actionId);
   if (access.kind === 'missing') { res.status(404).json({ error: t('Звонок не найден') }); return; }
-  if (access.kind === 'forbidden' || String(viewer.role) === 'auditor') { res.status(403).json({ error: t('Нет доступа к записи разговора') }); return; }
+  if (access.kind === 'forbidden') { res.status(403).json({ error: t('Нет доступа к записи разговора') }); return; }
+  const actionRow = (await pool.query<{ recordId: number }>(
+    `SELECT a.record_id AS "recordId"
+       FROM record_actions a JOIN records r ON r.id = a.record_id
+      WHERE r.account_id = $1 AND a.id = $2`,
+    [await accountId(), actionId],
+  )).rows[0];
+  if (actionRow && (await isRecordAuditor(Number(actionRow.recordId), viewer.userId))) {
+    res.status(403).json({ error: t('Роль «наблюдатель» на этой записи — доступно только чтение') }); return;
+  }
   if (access.kind !== 'unavailable' || access.status !== 'failed' || !(await retryCallRecording(actionId))) {
     res.status(409).json({ error: t('Повтор не нужен: запись уже получена, ещё ожидается или не велась') }); return;
   }
@@ -171,11 +189,15 @@ channelsRouter.post('/inbound/calls/:actionId/recording/retry', requireAuth, mak
  * адресе: адреса попадают в журнал HTTP. Частота ограничена — каждый вызов
  * заставляет звонить настоящий телефон.
  */
+const callBackAvailabilityQuery = z.object({
+  recordId: queueActionId.optional(),
+});
 const callBackSchema = z.object({
-  recordId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), phone: z.string().trim().min(1).max(40),
+  recordId: z.number().int().positive().max(Number.MAX_SAFE_INTEGER), phone: z.string().trim().min(1).max(60),
 });
 channelsRouter.get('/inbound/calls/availability', requireAuth, wrap(async (req, res) => {
-  res.json(await callBackAvailability(viewerOf(req)));
+  const { recordId } = callBackAvailabilityQuery.parse(req.query);
+  res.json(await callBackAvailability(viewerOf(req), recordId));
 }));
 channelsRouter.post('/inbound/calls/callback', requireAuth, makeLimiter(60_000, 10), wrap(async (req, res) => {
   const input = callBackSchema.parse(req.body);

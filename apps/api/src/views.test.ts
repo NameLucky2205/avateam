@@ -171,11 +171,36 @@ describe('#154: сохранённые виды досок на базе saved_v
     await expect(createView(10, {
       name: 'Фокус', scope: 'board:7', conditions: { assigneeIds: [1, -3] },
     }, memberViewer)).rejects.toThrow();
-    for (const conditions of [{ blocker: 'other' }, { git: 'broken' }]) {
+    for (const conditions of [{ blocker: 'other' }, { git: 'broken' }, { discipline: 'invalid-disc' }]) {
       mocks.query.mockResolvedValueOnce({ rows: [{ id: 5, name: 'Фокус', scope: 'board:7', userId: 10 }] });
       await expect(updateView(10, 5, { conditions }, memberViewer)).rejects.toThrow();
     }
     expect(mocks.tx).not.toHaveBeenCalled();
+  });
+
+  it('#599: принимает и сохраняет условие discipline: none для фильтра «Без направления»', async () => {
+    mocks.query.mockResolvedValueOnce({ rows: [{ otId: 3 }] });
+    mocks.txQuery
+      .mockResolvedValueOnce({ rows: [] })
+      .mockResolvedValueOnce({ rowCount: 0, rows: [] })
+      .mockResolvedValueOnce({
+        rows: [{
+          id: 105, name: 'Без направления', view: 'board',
+          conditions: { assigneeId: null, priority: null, discipline: 'none', search: '', groupBy: null, hideEmpty: false },
+          scope: 'board:7', isShared: false, userId: 10,
+        }],
+      });
+
+    const created = await createView(10, {
+      name: 'Без направления',
+      scope: 'board:7',
+      conditions: { assigneeId: null, priority: null, discipline: 'none', search: '', groupBy: null, hideEmpty: false },
+    }, memberViewer);
+
+    expect(created.conditions).toMatchObject({ discipline: 'none' });
+    expect(mocks.txQuery.mock.calls[2]![1]).toContain(
+      JSON.stringify({ assigneeId: null, priority: null, discipline: 'none', search: '', groupBy: null, hideEmpty: false }),
+    );
   });
 
   it('при замене нельзя удалять фильтр другой доски', async () => {

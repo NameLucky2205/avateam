@@ -7,7 +7,8 @@ import { datesTimeZone } from '../user-timezone.js';
 import { listViews, createView, updateView, deleteView } from '../views.js';
 import {
   runReport, listReports, createReport, updateReport, renameReport, deleteReport, reportConfigSchema,
-  assertReportVisible, visibleReportDefinitions, canManageOwnedEntity,
+  assertReportVisible, canManageOwnedEntity,
+  EXPORT_MAX_FLAT_ROWS, EXPORT_MAX_PIVOT_ROWS, EXPORT_MAX_PIVOT_COLUMNS,
 } from '../reports.js';
 import { drillDownRecords } from '../reports-drill.js';
 import { resolveReportConfig } from '../reports-resolve.js';
@@ -15,7 +16,7 @@ import { reportToCsv } from '../reports-export.js';
 import {
   listDashboards, createDashboard, renameDashboard, deleteDashboard,
   addDashboardItem, removeDashboardItem, setDashboardItemWidth,
-  dashboardNameSchema, dashboardItemSchema,
+  dashboardNameSchema, dashboardItemSchema, type DashboardActor,
 } from '../dashboards.js';
 import {
   listSubscriptions, createSubscription, setSubscriptionActive, deleteSubscription,
@@ -25,9 +26,14 @@ import {
   listReportMetrics, createReportMetric, deleteReportMetric, reportMetricInputSchema,
 } from '../report-metrics.js';
 import { getOverview, getOverviewRecords, type OverviewPeriod, type OverviewScope } from '../overview.js';
+import { makeLimiter } from '../security/rate-limit.js';
 import { createApiRouter, wrap } from './shared.js';
 
 export const reportsRouter = createApiRouter();
+
+const reportRunLimiter = makeLimiter(60_000, 60);
+const reportDrillLimiter = makeLimiter(60_000, 60);
+const reportExportLimiter = makeLimiter(60_000, 15);
 
 // Сохранённые фильтры («планировщики» Planfix) и виды досок «Разработки» (#154).
 const viewCreateSchema = z.object({
@@ -114,7 +120,7 @@ reportsRouter.get('/reports/preferences', wrap(async (req, res) => {
   res.json({ organizationTimeZone, timeZone });
 }));
 
-reportsRouter.post('/reports/run', wrap(async (req, res) => {
+reportsRouter.post('/reports/run', reportRunLimiter, wrap(async (req, res) => {
   const { config, teamId, ...options } = reportRunSchema.parse(req.body);
   const viewer = viewerOf(req);
   // Ссылка на сохранённую метрику разрешается ЗДЕСЬ, до агрегации: модуль
@@ -122,7 +128,7 @@ reportsRouter.post('/reports/run', wrap(async (req, res) => {
   const effective = await resolveReportConfig(config, viewer.role);
   res.json(await runReport(effective, viewer, { ...options, teamId: teamId ?? undefined }));
 }));
-reportsRouter.post('/reports/drill', wrap(async (req, res) => {
+reportsRouter.post('/reports/drill', reportDrillLimiter, wrap(async (req, res) => {
   const { config, teamId, rowKey, colKey, ...options } = reportDrillSchema.parse(req.body);
   const viewer = viewerOf(req);
   // Тот же эффективный конфиг, что и у runReport: иначе провал в записи
@@ -133,18 +139,23 @@ reportsRouter.post('/reports/drill', wrap(async (req, res) => {
     rowKey ?? null, colKey ?? null,
   ));
 }));
-reportsRouter.post('/reports/export', wrap(async (req, res) => {
+reportsRouter.post('/reports/export', reportExportLimiter, wrap(async (req, res) => {
   const input = reportExportSchema.parse(req.body);
   const viewer = viewerOf(req);
   const effective = await resolveReportConfig(input.config, viewer.role);
+  const timeZone = await datesTimeZone(viewer.userId || null);
   const result = await runReport(effective, viewer, {
     dateFrom: input.dateFrom, dateTo: input.dateTo, teamId: input.teamId ?? undefined,
     taskScope: input.taskScope, taskUserId: input.taskUserId,
+    timeZone,
+    maxFlatRows: EXPORT_MAX_FLAT_ROWS,
+    maxPivotRows: EXPORT_MAX_PIVOT_ROWS,
+    maxPivotColumns: EXPORT_MAX_PIVOT_COLUMNS,
   });
   const csv = reportToCsv(result, {
     rowsTitle: input.rowsTitle ?? t('Значение'),
     ...(input.columnsTitle ? { columnsTitle: input.columnsTitle } : {}),
-  });
+  }, effective.formulas, timeZone);
   // Имя файла в заголовке — только ASCII: кириллица в Content-Disposition без
   // filename* ломает сохранение в части клиентов. Красивое имя ставит браузер
   // из атрибута download.
@@ -156,44 +167,47 @@ reportsRouter.post('/reports/export', wrap(async (req, res) => {
 // уходит наружу от имени аккаунта, это административное действие.
 // Дашборды: набор сохранённых отчётов на одном экране. Права как у отчётов —
 // это рабочий инструмент, а не настройка системы.
-async function dashboardsFor(role: Role, userId?: number) {
-  const boards = await listDashboards();
-  const configs = boards.flatMap((board) => board.items.map((item) => item.config));
-  const visible = await visibleReportDefinitions(configs, role);
-  return boards.map(board => {
-    const items = board.items.filter(item => visible.has(item.config));
-    const allVisible = items.length === board.items.length;
-    const owned = userId == null ? role !== 'member' : canManageOwnedEntity(board.createdBy, { userId, role });
-    return { ...board, items, canDelete: allVisible && owned };
-  }).filter(board => board.canDelete || board.items.length > 0);
+function dashboardActorOf(viewer: { userId?: number; role: Role }): DashboardActor {
+  return {
+    userId: typeof viewer.userId === 'number' && Number.isFinite(viewer.userId) ? viewer.userId : -1,
+    role: viewer.role,
+  };
 }
 
-async function visibleBoard(id: number, role: Role, requireAll = false, userId?: number) {
-  if (role !== 'member') return;
-  const boards = await listDashboards();
+async function dashboardsFor(actor: DashboardActor) {
+  const boards = await listDashboards(actor);
+  return boards.map(({ hasHiddenItems, ...board }) => {
+    const allVisible = !hasHiddenItems;
+    const owned = canManageOwnedEntity(board.createdBy, actor);
+    return { ...board, canDelete: allVisible && owned };
+  }).filter((board) => board.canDelete || board.items.length > 0);
+}
+
+async function visibleBoard(id: number, actor: DashboardActor, requireAll = false) {
+  if (actor.role !== 'member') return;
+  const boards = await listDashboards(actor);
   const raw = boards.find((d) => d.id === id);
   if (!raw) throw Object.assign(new Error('Дашборд не найден'), { status: 404 });
-  const visible = await visibleReportDefinitions(raw.items.map((i) => i.config), role);
-  const items = raw.items.filter((i) => visible.has(i.config));
-  const allVisible = items.length === raw.items.length;
-  if ((!allVisible && items.length === 0) || (requireAll && !allVisible)) {
+  const { hasHiddenItems, ...board } = raw;
+  const allVisible = !hasHiddenItems;
+  if ((!allVisible && board.items.length === 0) || (requireAll && !allVisible)) {
     throw Object.assign(new Error('Дашборд не найден'), { status: 404 });
   }
-  const owned = userId != null && canManageOwnedEntity(raw.createdBy, { userId, role });
-  return { ...raw, items, canDelete: allVisible && owned };
+  const owned = canManageOwnedEntity(board.createdBy, actor);
+  return { ...board, canDelete: allVisible && owned };
 }
 
-async function assertItemVisible(id: number, role: Role, userId?: number): Promise<void> {
-  if (role !== 'member') return;
-  const boards = await dashboardsFor(role, userId);
-  if (!boards.some(board => board.items.some(item => item.id === id))) {
+async function assertItemVisible(id: number, actor: DashboardActor): Promise<void> {
+  if (actor.role !== 'member') return;
+  const boards = await dashboardsFor(actor);
+  if (!boards.some((board) => board.items.some((item) => item.id === id))) {
     throw Object.assign(new Error('Карточка не найдена'), { status: 404 });
   }
 }
 
 reportsRouter.get('/dashboards', wrap(async (req, res) => {
-  const viewer = viewerOf(req);
-  res.json(await dashboardsFor(viewer.role, viewer.userId));
+  const actor = dashboardActorOf(viewerOf(req));
+  res.json(await dashboardsFor(actor));
 }));
 reportsRouter.post('/dashboards', wrap(async (req, res) => {
   const name = dashboardNameSchema.parse(req.body?.name);
@@ -201,38 +215,38 @@ reportsRouter.post('/dashboards', wrap(async (req, res) => {
 }));
 reportsRouter.patch('/dashboards/:id', wrap(async (req, res) => {
   const name = dashboardNameSchema.parse(req.body?.name);
-  const viewer = viewerOf(req);
-  await visibleBoard(Number(req.params.id), viewer.role, true, viewer.userId);
-  const ok = await renameDashboard(Number(req.params.id), name, viewer);
+  const actor = dashboardActorOf(viewerOf(req));
+  await visibleBoard(Number(req.params.id), actor, true);
+  const ok = await renameDashboard(Number(req.params.id), name, actor);
   if (!ok) { res.status(404).json({ error: t('Дашборд не найден') }); return; }
   res.json({ ok: true });
 }));
 reportsRouter.delete('/dashboards/:id', wrap(async (req, res) => {
   const id = Number(req.params.id);
-  const viewer = viewerOf(req);
-  const board = await visibleBoard(id, viewer.role, true, viewer.userId);
-  await deleteDashboard(id, board?.items.map(item => item.id), viewer);
+  const actor = dashboardActorOf(viewerOf(req));
+  const board = await visibleBoard(id, actor, true);
+  await deleteDashboard(id, board?.items.map((item) => item.id), actor);
   res.json({ ok: true });
 }));
 reportsRouter.post('/dashboards/:id/items', wrap(async (req, res) => {
   const { reportId, width } = dashboardItemSchema.parse(req.body);
-  const viewer = viewerOf(req);
-  await visibleBoard(Number(req.params.id), viewer.role, false, viewer.userId);
-  await assertReportVisible(reportId, viewer.role, viewer.userId);
-  await addDashboardItem(Number(req.params.id), reportId, width ?? 1, viewer);
+  const actor = dashboardActorOf(viewerOf(req));
+  await visibleBoard(Number(req.params.id), actor, false);
+  await assertReportVisible(reportId, actor.role, actor.userId > 0 ? actor.userId : undefined);
+  await addDashboardItem(Number(req.params.id), reportId, width ?? 1, actor);
   res.status(201).json({ ok: true });
 }));
 reportsRouter.patch('/dashboard-items/:id', wrap(async (req, res) => {
   const width = z.union([z.literal(1), z.literal(2)]).parse(req.body?.width);
-  const viewer = viewerOf(req);
-  await assertItemVisible(Number(req.params.id), viewer.role, viewer.userId);
-  await setDashboardItemWidth(Number(req.params.id), width, viewer);
+  const actor = dashboardActorOf(viewerOf(req));
+  await assertItemVisible(Number(req.params.id), actor);
+  await setDashboardItemWidth(Number(req.params.id), width, actor);
   res.json({ ok: true });
 }));
 reportsRouter.delete('/dashboard-items/:id', wrap(async (req, res) => {
-  const viewer = viewerOf(req);
-  await assertItemVisible(Number(req.params.id), viewer.role, viewer.userId);
-  await removeDashboardItem(Number(req.params.id), viewer);
+  const actor = dashboardActorOf(viewerOf(req));
+  await assertItemVisible(Number(req.params.id), actor);
+  await removeDashboardItem(Number(req.params.id), actor);
   res.json({ ok: true });
 }));
 reportsRouter.get('/report-subscriptions', wrap(async (req, res) => {
@@ -269,11 +283,15 @@ reportsRouter.get('/reports', wrap(async (req, res) => {
 }));
 reportsRouter.post('/reports', wrap(async (req, res) => {
   const { name, config, shared } = reportCreateSchema.parse(req.body);
-  res.status(201).json(await createReport(name, config, req.auth!.userId, viewerOf(req).role, shared ?? true));
+  const viewer = viewerOf(req);
+  if (config.metricId != null) await resolveReportConfig(config, viewer.role);
+  res.status(201).json(await createReport(name, config, req.auth!.userId, viewer.role, shared ?? true));
 }));
 reportsRouter.put('/reports/:id', wrap(async (req, res) => {
   const { name, config, shared } = reportUpdateSchema.parse(req.body);
-  res.json(await updateReport(Number(req.params.id), { name, config, shared }, viewerOf(req)));
+  const viewer = viewerOf(req);
+  if (config.metricId != null) await resolveReportConfig(config, viewer.role);
+  res.json(await updateReport(Number(req.params.id), { name, config, shared }, viewer));
 }));
 reportsRouter.patch('/reports/:id', wrap(async (req, res) => {
   const { name } = z.object({ name: z.string().trim().min(1).max(200) }).strict().parse(req.body);

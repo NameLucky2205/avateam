@@ -1,12 +1,23 @@
 // @vitest-environment happy-dom
 // Сводка по клиенту перед звонком (GitLab #294).
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, shallowRef, type App } from 'vue';
 import type { ClientSummary, SummaryFact } from '../api';
 import { factLabel, summarySections } from './client-summary';
 
-const mocks = vi.hoisted(() => ({ clientSummary: vi.fn() }));
+const mocks = vi.hoisted(() => ({
+  clientSummary: vi.fn(),
+  loadCalendarTimeZone: vi.fn(),
+}));
 vi.mock('../api', () => ({ api: mocks }));
+vi.mock('../calendar/calendar-timezone', async () => {
+  const { ref } = await import('vue');
+  return {
+    calendarTimeZone: ref('UTC'),
+    loadCalendarTimeZone: mocks.loadCalendarTimeZone,
+  };
+});
+import { calendarTimeZone } from '../calendar/calendar-timezone';
 import ClientSummaryPanel from './ClientSummaryPanel.vue';
 
 let app: App; let host: HTMLDivElement; const records: number[] = []; const mails: number[] = [];
@@ -29,6 +40,10 @@ async function mount(): Promise<void> {
   }) });
   app.mount(host); await flush();
 }
+beforeEach(() => {
+  calendarTimeZone.value = 'UTC';
+  mocks.loadCalendarTimeZone.mockResolvedValue('UTC');
+});
 afterEach(() => { app?.unmount(); host?.remove(); records.length = 0; mails.length = 0; vi.resetAllMocks(); });
 const q = <T extends Element>(sel: string): T | null => host.querySelector<T>(sel);
 const click = async (sel: string): Promise<void> => { q<HTMLButtonElement>(sel)!.click(); await flush(); };
@@ -39,6 +54,79 @@ describe('сводка по клиенту', () => {
     expect(factLabel(fact('Ф1', { kind: 'invoice', date: null, title: 'x'.repeat(60) }))).toBe(`счёт · ${'x'.repeat(39)}…`);
     expect(summarySections(summary()).map((s) => s.key)).toEqual(['next', 'promises', 'points']);
     expect(summarySections(summary({ nextStep: null, promises: [] })).map((s) => s.key)).toEqual(['points']);
+  });
+
+  it('factLabel сохраняет календарные даты YYYY-MM-DD без сдвига и учитывает часовой пояс для моментов (#555)', () => {
+    // 27.12.2026 08:00 Asia/Yakutsk = 26.12.2026 23:00 UTC.
+    expect(factLabel(fact('Ф1', { kind: 'call', date: '2026-12-26T23:00:00.000Z', title: 'Звонок' }), 'Asia/Yakutsk'))
+      .toBe('звонок от 27.12.2026 · Звонок');
+    expect(factLabel(fact('Ф1', { kind: 'call', date: '2026-12-26T23:00:00.000Z', title: 'Звонок' }), 'UTC'))
+      .toBe('звонок от 26.12.2026 · Звонок');
+    // Календарная дата счёта не сдвигается даже в отрицательном часовом поясе.
+    expect(factLabel(fact('Ф1', { kind: 'invoice', date: '2026-12-27', title: 'Счёт 1' }), 'America/New_York'))
+      .toBe('счёт от 27.12.2026 · Счёт 1');
+    expect(factLabel(fact('Ф1', { kind: 'invoice', date: '2026-02-30', title: 'Битая дата' }), 'Asia/Yakutsk'))
+      .toBe('счёт · Битая дата');
+  });
+
+  it('ClientSummaryPanel загружает часовой пояс ERP при монтировании и передаёт его в factLabel (#555)', async () => {
+    calendarTimeZone.value = 'Asia/Yakutsk';
+    mocks.loadCalendarTimeZone.mockResolvedValueOnce('Asia/Yakutsk');
+    const utcNightFact = fact('Ф1', { kind: 'call', messageId: null, date: '2026-12-26T23:00:00.000Z', title: 'Звонок' });
+    mocks.clientSummary.mockResolvedValueOnce(summary({
+      points: [{ text: 'Созвонились', sources: ['Ф1'] }],
+      promises: [],
+      nextStep: null,
+      facts: [utcNightFact],
+      ai: true,
+    }));
+
+    await mount();
+    expect(mocks.loadCalendarTimeZone).toHaveBeenCalledTimes(1);
+    await click('[data-test="client-summary-toggle"]');
+
+    const pill = q<HTMLButtonElement>('[data-test="client-summary-points"] [data-test="client-summary-source-Ф1"]')!;
+    expect(pill.textContent).toContain('звонок от 27.12.2026 · Звонок');
+    expect(pill.getAttribute('title')).toContain('звонок от 27.12.2026 · Звонок');
+    expect(pill.getAttribute('aria-label')).toContain('звонок от 27.12.2026 · Звонок');
+
+    // Реактивно перерисовывает дату при смене часового пояса ERP.
+    calendarTimeZone.value = 'UTC';
+    await flush();
+    expect(pill.textContent).toContain('звонок от 26.12.2026 · Звонок');
+  });
+
+  it('ClientSummaryPanel применяет часовой пояс ERP и в режиме без ИИ (список последних событий), и не падает при ошибке загрузки пояса (#555)', async () => {
+    calendarTimeZone.value = 'Asia/Yakutsk';
+    mocks.loadCalendarTimeZone.mockRejectedValueOnce(new Error('network error'));
+    const utcNightFact = fact('Ф1', { kind: 'call', messageId: null, date: '2026-12-26T23:00:00.000Z', title: 'Звонок' });
+    mocks.clientSummary.mockResolvedValueOnce(summary({
+      points: [],
+      promises: [],
+      nextStep: null,
+      facts: [utcNightFact],
+      ai: false,
+      note: 'ИИ недоступен',
+    }));
+
+    await mount();
+    await click('[data-test="client-summary-toggle"]');
+    expect(q('[data-test="client-summary-facts"]')!.textContent).toContain('звонок от 27.12.2026 · Звонок');
+  });
+
+  it('отображает тексты фактов с «РФ 2026» и «ТАРИФ 500» без искажений (#556)', async () => {
+    mocks.clientSummary.mockResolvedValue(summary({
+      points: [{ text: 'Обсудили тариф', sources: ['Ф1'] }],
+      promises: [],
+      nextStep: null,
+      facts: [fact('Ф1', { kind: 'comment', messageId: null, title: 'Для РФ 2026 год', text: 'ТАРИФ 500 рублей' })],
+      ai: false,
+      note: 'ИИ недоступен',
+    }));
+    await mount();
+    await click('[data-test="client-summary-toggle"]');
+    expect(q('[data-test="client-summary-facts"]')!.textContent).toContain('Для РФ 2026 год');
+    expect(q('[data-test="client-summary-facts"]')!.textContent).toContain('ТАРИФ 500 рублей');
   });
 
   it('по нажатию готовит сводку; каждое утверждение ведёт на источник', async () => {

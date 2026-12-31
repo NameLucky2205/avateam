@@ -346,6 +346,12 @@ function startBoardsResize(e: PointerEvent): void {
   window.addEventListener('pointermove', move);
   window.addEventListener('pointerup', up);
 }
+
+/** Клавиатурный шаг изменения ширины панели проектов и досок (←/→/Home/End). */
+function stepBoardsResize(delta: number): void {
+  boardsWidth.value = Math.min(BOARDS_WIDTH_MAX, Math.max(BOARDS_WIDTH_MIN, boardsWidth.value + delta));
+  localStorage.setItem(BOARDS_WIDTH_KEY, String(boardsWidth.value));
+}
 // Чьи доски показывает столбик: обычно проекта открытой доски, но «Архив» и
 // только что созданный проект выбирают явно.
 const pickedGroup = ref<string | null>(null);
@@ -515,6 +521,17 @@ const screenProjectIds = computed<Set<number> | null>(() =>
 const screenBoards = computed(() => (currentProjectId.value != null
   ? boards.value.filter((b) => b.projectId === currentProjectId.value)
   : scopedBoards.value));
+const scopedResults = computed(() => {
+  if (currentProjectId.value === null && !scopeIds.value) return results.value;
+  const boardIds = new Set(screenBoards.value.map((b) => b.id));
+  return results.value.filter((r) => boardIds.has(r.boardId));
+});
+const productScopeLabel = computed<string | null>(() => {
+  if (productScope.value === 'all') return null;
+  if (productScope.value === 'external') return t('Внешние проекты');
+  if (productScope.value === 'unsorted') return t('Без продукта');
+  return strip.value.products.find((p) => p.id === productScope.value)?.name ?? null;
+});
 
 /*
  * «Спринт» или «Поток». Доска-спринт видна по самой доске, а про спринты
@@ -881,10 +898,10 @@ function onBoardFiltersKeydown(e: KeyboardEvent): void {
 onMounted(() => window.addEventListener('keydown', onBoardFiltersKeydown));
 onBeforeUnmount(() => window.removeEventListener('keydown', onBoardFiltersKeydown));
 
-const severityFilterOptions = [
+const severityFilterOptions = computed(() => [
   { value: '' as TaskSeverity | '', label: t('Серьёзность: все') },
-  ...TASK_SEVERITY_OPTIONS.map((opt) => ({ value: opt.value as TaskSeverity | '', label: opt.label })),
-];
+  ...TASK_SEVERITY_OPTIONS.map((opt) => ({ value: opt.value as TaskSeverity | '', label: t(opt.label) })),
+]);
 const componentFilterOptions = computed(() => [
   { value: '', label: t('Компонент: все') },
   ...metaFilterOptions.value.components.map((comp) => ({ value: comp, label: comp })),
@@ -893,11 +910,11 @@ const environmentFilterOptions = computed(() => [
   { value: '', label: t('Окружение: все') },
   ...metaFilterOptions.value.environments.map((env) => ({ value: env, label: env })),
 ]);
-const disciplineFilterOptions = [
+const disciplineFilterOptions = computed(() => [
   { value: '' as TaskDiscipline | typeof NO_DISCIPLINE | '', label: t('Направление: все') },
-  ...TASK_DISCIPLINE_OPTIONS.map((opt) => ({ value: opt.value as TaskDiscipline | typeof NO_DISCIPLINE | '', label: opt.label })),
+  ...TASK_DISCIPLINE_OPTIONS.map((opt) => ({ value: opt.value as TaskDiscipline | typeof NO_DISCIPLINE | '', label: t(opt.label) })),
   { value: NO_DISCIPLINE as TaskDiscipline | typeof NO_DISCIPLINE | '', label: t('Без направления') },
-];
+]);
 const gitFilterOptions = computed(() => GIT_FILTERS.map((f) => ({ value: f.key, label: t(f.label) })));
 const filterText = ref('');
 /** Тег и быстрый отбор — только на экране «Спринт» (GitLab #391). */
@@ -916,7 +933,7 @@ const currentBoardViewFilters = computed<Partial<BoardViewFilters>>(() => ({
   ...(filterSeverity.value ? { severity: filterSeverity.value } : {}),
   ...(filterComponent.value ? { component: filterComponent.value } : {}),
   ...(filterEnvironment.value ? { environment: filterEnvironment.value } : {}),
-  ...(filterDiscipline.value && filterDiscipline.value !== NO_DISCIPLINE ? { discipline: filterDiscipline.value } : {}),
+  ...(filterDiscipline.value ? { discipline: filterDiscipline.value } : {}),
   ...(sprintMode.value && filterTag.value ? { tag: filterTag.value } : {}),
   ...(sprintMode.value && activePick.value !== 'all' ? { pick: activePick.value } : {}),
   search: filterText.value,
@@ -954,7 +971,7 @@ const currentDevSavedViewFilters = computed<DevSavedViewFilters>(() => ({
   ...(filterSeverity.value ? { severity: filterSeverity.value } : {}),
   ...(filterComponent.value ? { component: filterComponent.value } : {}),
   ...(filterEnvironment.value ? { environment: filterEnvironment.value } : {}),
-  ...(filterDiscipline.value && filterDiscipline.value !== NO_DISCIPLINE ? { discipline: filterDiscipline.value } : {}),
+  ...(filterDiscipline.value ? { discipline: filterDiscipline.value } : {}),
   ...(sprintMode.value && filterTag.value ? { tag: filterTag.value } : {}),
   ...(sprintMode.value && activePick.value !== 'all' ? { pick: activePick.value } : {}),
   ...(filterText.value.trim() ? { search: filterText.value.trim() } : {}),
@@ -1970,16 +1987,16 @@ async function setColumnColor(columnId: number, color: string | null): Promise<v
 async function removeColumn(col: { id: number; name: string }): Promise<void> {
   const board = activeBoard.value;
   if (!board) return;
-  const cards = cardsOf(col.id).length;
+  const columnCardCount = cards.value.filter((c) => c.columnId === col.id).length;
   const others = board.columns.filter((c) => c.id !== col.id);
   if (others.length === 0) { toast.error(t('Нельзя удалить единственную колонку')); return; }
 
   let moveTo: number | null = null;
-  if (cards > 0) {
+  if (columnCardCount > 0) {
     const names = others.map((c, i) => `${i + 1}. ${c.name}`).join('\n');
     const answer = await openPromptDialog({
       title: t('Удалить колонку «{v0}»?', { v0: col.name }),
-      message: t('В колонке {v0} задач. Куда их перенести?\n\n{v1}\n\nУкажите номер колонки:', { v0: cards, v1: names }),
+      message: t('В колонке {v0} задач. Куда их перенести?\n\n{v1}\n\nУкажите номер колонки:', { v0: columnCardCount, v1: names }),
       defaultValue: '1',
       required: true,
       confirmLabel: t('Перенести и удалить'),
@@ -2510,12 +2527,13 @@ onMounted(async () => {
         @drop-board="dropBoardOn"
         @archive-drop="onProjectDrop"
         @start-resize="startBoardsResize"
+        @resize-step="stepBoardsResize"
       />
 
       <div class="flex min-h-0 min-w-0 flex-1 flex-col gap-2 overflow-hidden">
-      <!-- Отбор по продукту — там, где показаны все проекты: внутри одного проекта сужать нечего. -->
+      <!-- Отбор по продукту — там, где показаны все проекты: внутри одного проекта сужать нечего; верхнее дерево вики глобальное. -->
       <DevProductStrip
-        v-if="showProductStrip && screen !== 'mine' && screen !== 'projects' && (level === 'top' || (currentProjectId === null && screen !== 'board'))"
+        v-if="showProductStrip && screen !== 'mine' && screen !== 'projects' && screen !== 'wiki' && (level === 'top' || (currentProjectId === null && screen !== 'board'))"
         :strip="strip" :scope="productScope" @pick="setProductScope"
       />
 
@@ -2541,6 +2559,7 @@ onMounted(async () => {
 
       <DevBacklogView
         v-if="screen === 'backlog' && currentProjectId !== null"
+        :key="`backlog-${currentProjectId}`"
         :project-id="currentProjectId" :project-name="projectTitle" :boards="screenBoards"
         @open-record="(id) => emit('open-record', id)"
         @open-board="(id) => currentProjectId !== null && openProjectBoard(id, currentProjectId)"
@@ -2573,6 +2592,8 @@ onMounted(async () => {
             :project-actions="projectActionsOf"
             @open-board="openProjectBoard"
             @open-project="openProjectCard"
+            @open-release="openReleaseById"
+            @open-version="(pid) => navigate('code', pid ?? currentProjectId)"
             @project-named="onProjectNamed"
             @manage="manageProject"
             @changed="loadBoards()"
@@ -2589,6 +2610,8 @@ onMounted(async () => {
         @open-board="openWorkBoard"
         @open-page="openWikiPage"
         @open-project="openProjectCard"
+        @open-release="openReleaseById"
+        @open-version="(pid) => navigate('code', pid ?? currentProjectId)"
         @project-named="onProjectNamed"
         @manage="manageProject"
         @created="loadBoards()"
@@ -2627,7 +2650,7 @@ onMounted(async () => {
       />
       <DevQaQueueView
         v-if="screen === 'qa'" :key="`qa-${currentProjectId}`"
-        :project-id="currentProjectId" :project-ids="screenProjectIds" :initial-release-id="qaReleaseId" :changed-at="changedAt"
+        :project-id="currentProjectId" :product-id="currentProjectId === null && typeof productScope === 'number' ? productScope : null" :project-ids="screenProjectIds" :initial-release-id="qaReleaseId" :changed-at="changedAt"
         @open-record="(id) => emit('open-record', id)" @changed="loadBoards()" @release-change="onQaReleaseChange"
       />
       <DevPeopleView v-if="screen === 'people'" :boards="scopedBoards" :project-ids="scopeIds" @open-record="(id) => emit('open-record', id)" @open-board="openWorkBoard" />
@@ -2636,8 +2659,11 @@ onMounted(async () => {
         v-if="screen === 'reports'"
         :key="`reports-${currentProjectId}`"
         :boards="screenBoards"
-        :results="results"
+        :results="scopedResults"
         :project-id="currentProjectId"
+        :project-ids="screenProjectIds"
+        :product-scope="productScope"
+        :scope-label="productScopeLabel"
         :project-name="projectTitle"
         @open-record="(id) => emit('open-record', id)"
         @open-board="openWorkBoard"
@@ -3223,6 +3249,7 @@ onMounted(async () => {
               class="max-md:flex-none max-md:overflow-visible"
               :board="activeBoard"
               :cards="visibleCards"
+              :all-cards="cards"
               :state="cardsState"
               :boards="boards"
               @open-record="(id) => emit('open-record', id)"
@@ -3364,6 +3391,7 @@ onMounted(async () => {
                         variant="ghost"
                         size="icon-xs"
                         class="size-6 shrink-0 rounded-md text-muted-foreground hover:bg-muted hover:text-foreground"
+                        :aria-label="t('Настроить колонку')"
                         :title="t('Настроить колонку')"
                       >
                         <MoreHorizontal class="size-4" />
@@ -3394,6 +3422,7 @@ onMounted(async () => {
                           class="size-6 rounded-full p-0 shadow-none transition-transform hover:scale-110 motion-safe:active:translate-y-0 [&_svg:not(.v5b-glass-icon)]:size-3"
                           :class="col.color === cc.value ? 'border-foreground hover:border-foreground' : 'border-border'"
                           :style="cc.value ? { backgroundColor: cc.value } : undefined"
+                          :aria-label="t('Цвет шапки: {v0}', { v0: t(cc.label) })"
                           :title="t(cc.label)"
                           @click="setColumnColor(col.id, cc.value)"
                         >
@@ -3486,6 +3515,7 @@ onMounted(async () => {
                       variant="ghost"
                       size="icon-xs"
                       class="size-6 shrink-0 rounded-md text-muted-foreground hover:bg-background hover:text-foreground [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                      :aria-label="t('Добавить существующую задачу')"
                       :title="t('Добавить существующую задачу')"
                     >
                       <Search class="size-3.5" />
@@ -3677,6 +3707,7 @@ onMounted(async () => {
                         variant="ghost"
                         size="icon-xs"
                         class="group size-6 shrink-0 rounded-full hover:bg-muted/60"
+                        :aria-label="isDoneCard(c) ? t('Вернуть задачу в работу') : t('Выполнить задачу')"
                         :title="activeBoard?.closedAt
                           ? t('Спринт закрыт — задачу выполняют в её карточке')
                           : c.canChange === false
@@ -3735,6 +3766,7 @@ onMounted(async () => {
                           variant="ghost"
                           size="icon-xs"
                           class="group -my-1 -ml-1 size-6 shrink-0 rounded-full hover:bg-muted/60 [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                          :aria-label="sub.done ? t('Подзадача выполнена') : t('Выполнить подзадачу')"
                           :title="sub.done ? t('Выполнена') : t('Выполнить подзадачу')"
                           @click.stop="completeSubtask(sub)"
                         >

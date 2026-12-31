@@ -10,22 +10,29 @@ import type {
   DeliveryChecklistItem,
   DeliveryChecklistPhase,
   DeliveryCompositionItem,
+  DeliveryReleaseRef,
   DeliveryStatus,
   PromisesCounts,
   PromiseStatus,
+  UpdateDeliveryPayload,
+  UpdatePromisePayload,
 } from '../api/dev-deliveries';
 import type { ReleaseListItem } from '../api/dev-product-releases';
 import {
   AlertTriangle, CalendarDays, CheckCircle2, ChevronDown, ChevronUp,
   ListChecks, Loader2, Package, Pencil, Plus, RefreshCw, RotateCcw, Trash2, X,
 } from '@/components/icons';
+import { Badge } from '@/components/ui/badge';
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/card';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
 import { Textarea } from '@/components/ui/textarea';
 import { toast } from '@/components/ui/sonner';
+import { confirmAction } from '@/lib/action-help';
 import DevSelect from './DevSelect.vue';
 import DevTag from './DevTag.vue';
 import type { DevTone } from './dev-tones';
@@ -99,7 +106,8 @@ const canManage = ref(false);
 const loading = ref(false);
 const error = ref('');
 const expandedDeliveryId = ref<number | null>(null);
-const togglingChecklistKey = ref<string | null>(null);
+const togglingChecklistKeys = ref<Set<string>>(new Set());
+const deliveryToggleQueues = new Map<number, Promise<void>>();
 const releases = ref<ReleaseListItem[]>([]);
 
 let loadGen = 0;
@@ -139,6 +147,7 @@ async function load(): Promise<void> {
 
 watch(() => props.projectId, () => {
   expandedDeliveryId.value = null;
+  releases.value = [];
   void load();
 }, { immediate: true });
 
@@ -152,13 +161,45 @@ async function loadReleases(): Promise<void> {
   }
 }
 
-const releaseOptions = computed<Array<{ value: number | null; label: string }>>(() => [
-  { value: null, label: t('Без привязки к релизу') },
-  ...releases.value.map((r) => ({
-    value: r.id,
-    label: [r.version || r.name, r.endsOn ? t('до {v0}', { v0: dayWithYear(r.endsOn) }) : null].filter(Boolean).join(' · '),
-  })),
-]);
+const KEEP_HIDDEN_RELEASE = '__hidden__' as const;
+type FormReleaseValue = number | null | typeof KEEP_HIDDEN_RELEASE;
+
+function buildReleaseOptions(
+  initial: FormReleaseValue,
+  currentRef: DeliveryReleaseRef | null,
+): Array<{ value: FormReleaseValue; label: string }> {
+  const opts: Array<{ value: FormReleaseValue; label: string }> = [];
+  if (initial === KEEP_HIDDEN_RELEASE) {
+    opts.push({ value: KEEP_HIDDEN_RELEASE, label: `${t('Релиз')} ${t('недоступен')} · ${t('Не менять')}` });
+  } else {
+    opts.push({ value: null, label: t('Без привязки к релизу') });
+  }
+  if (currentRef && !releases.value.some((r) => r.id === currentRef.id)) {
+    opts.push({
+      value: currentRef.id,
+      label: [currentRef.version || currentRef.name, currentRef.endsOn ? t('до {v0}', { v0: dayWithYear(currentRef.endsOn) }) : null].filter(Boolean).join(' · '),
+    });
+  }
+  for (const r of releases.value) {
+    opts.push({
+      value: r.id,
+      label: [r.version || r.name, r.endsOn ? t('до {v0}', { v0: dayWithYear(r.endsOn) }) : null].filter(Boolean).join(' · '),
+    });
+  }
+  return opts;
+}
+
+const deliveryInitialRelease = ref<FormReleaseValue>(null);
+const deliveryEditingRelease = ref<DeliveryReleaseRef | null>(null);
+const promiseInitialRelease = ref<FormReleaseValue>(null);
+const promiseEditingRelease = ref<DeliveryReleaseRef | null>(null);
+
+const deliveryReleaseOptions = computed(() =>
+  buildReleaseOptions(deliveryInitialRelease.value, deliveryEditingRelease.value),
+);
+const promiseReleaseOptions = computed(() =>
+  buildReleaseOptions(promiseInitialRelease.value, promiseEditingRelease.value),
+);
 
 function lagText(behind: number): string {
   if (behind <= 0) return t('Актуальная версия');
@@ -174,20 +215,49 @@ function toggleExpanded(id: number): void {
   expandedDeliveryId.value = expandedDeliveryId.value === id ? null : id;
 }
 
-async function onToggleChecklistItem(delivery: CustomerDeliveryItem, item: DeliveryChecklistItem): Promise<void> {
+function isTogglingChecklistItem(deliveryId: number, itemId: string): boolean {
+  return togglingChecklistKeys.value.has(`${deliveryId}:${itemId}`);
+}
+
+async function onToggleChecklistItem(
+  delivery: CustomerDeliveryItem,
+  item: DeliveryChecklistItem,
+  nextDone: boolean = !item.done,
+): Promise<void> {
   if (!canManage.value || !api.devDeliveries?.toggleChecklist) return;
-  const key = `${delivery.id}:${item.id}`;
-  if (togglingChecklistKey.value === key) return;
-  togglingChecklistKey.value = key;
-  try {
-    const updated = await api.devDeliveries.toggleChecklist(delivery.id, item.id, !item.done);
-    deliveries.value = deliveries.value.map((d) => (d.id === updated.id ? updated : d));
-    if (currentInstalled.value?.id === updated.id) currentInstalled.value = updated;
-  } catch (e) {
-    toast.error(e instanceof Error ? e.message : t('Не удалось обновить чек-лист'));
-  } finally {
-    togglingChecklistKey.value = null;
-  }
+  const deliveryId = delivery.id;
+  const itemId = item.id;
+  const key = `${deliveryId}:${itemId}`;
+  if (togglingChecklistKeys.value.has(key)) return;
+  const gen = loadGen;
+
+  const pending = new Set(togglingChecklistKeys.value);
+  pending.add(key);
+  togglingChecklistKeys.value = pending;
+
+  // Сериализуем переключения в рамках одной поставки, чтобы ответы не затирали друг друга (#700).
+  const prev = deliveryToggleQueues.get(deliveryId) ?? Promise.resolve();
+  const task = prev.catch(() => undefined).then(async () => {
+    try {
+      const updated = await api.devDeliveries.toggleChecklist(deliveryId, itemId, nextDone);
+      if (gen !== loadGen) return;
+      deliveries.value = deliveries.value.map((d) => (d.id === updated.id ? updated : d));
+      if (currentInstalled.value?.id === updated.id) currentInstalled.value = updated;
+    } catch (e) {
+      if (gen === loadGen) {
+        toast.error(e instanceof Error ? e.message : t('Не удалось обновить чек-лист'));
+      }
+    } finally {
+      const next = new Set(togglingChecklistKeys.value);
+      next.delete(key);
+      togglingChecklistKeys.value = next;
+    }
+  });
+  deliveryToggleQueues.set(deliveryId, task);
+  void task.finally(() => {
+    if (deliveryToggleQueues.get(deliveryId) === task) deliveryToggleQueues.delete(deliveryId);
+  });
+  return task;
 }
 
 async function markDeliveryStatus(delivery: CustomerDeliveryItem, status: DeliveryStatus): Promise<void> {
@@ -201,14 +271,26 @@ async function markDeliveryStatus(delivery: CustomerDeliveryItem, status: Delive
   }
 }
 
+const deletingDeliveryId = ref<number | null>(null);
+const deletingPromiseId = ref<number | null>(null);
+
 async function removeDelivery(delivery: CustomerDeliveryItem): Promise<void> {
-  if (!api.devDeliveries?.remove) return;
+  if (!api.devDeliveries?.remove || deletingDeliveryId.value != null) return;
+  const ok = await confirmAction(t('Удалить поставку «{v0}»?', { v0: delivery.versionLabel }), {
+    effect: t('Запись о поставке, её чек-лист и инструкция будут удалены.'),
+    scope: t('Только поставка «{v0}». Связанные задачи и релиз не изменяются.', { v0: delivery.versionLabel }),
+    undo: t('Восстановления нет — поставку придётся завести заново.'),
+  }, { confirmLabel: t('Удалить'), destructive: true });
+  if (!ok) return;
+  deletingDeliveryId.value = delivery.id;
   try {
     await api.devDeliveries.remove(delivery.id);
     toast.success(t('Поставка удалена'));
     await load();
   } catch (e) {
     toast.error(e instanceof Error ? e.message : t('Не удалось удалить поставку'));
+  } finally {
+    deletingDeliveryId.value = null;
   }
 }
 
@@ -223,7 +305,7 @@ const newChecklistPhase = ref<DeliveryChecklistPhase>('install');
 const newCompTitle = ref('');
 
 const deliveryForm = reactive<{
-  releaseId: number | null;
+  releaseId: FormReleaseValue;
   versionLabel: string;
   environment: string;
   status: DeliveryStatus;
@@ -244,6 +326,8 @@ const deliveryForm = reactive<{
 
 function openCreateDelivery(): void {
   editingDeliveryId.value = null;
+  deliveryInitialRelease.value = null;
+  deliveryEditingRelease.value = null;
   deliveryForm.releaseId = null;
   deliveryForm.versionLabel = '';
   deliveryForm.environment = 'prod';
@@ -266,7 +350,10 @@ function openCreateDelivery(): void {
 
 function openEditDelivery(d: CustomerDeliveryItem): void {
   editingDeliveryId.value = d.id;
-  deliveryForm.releaseId = d.releaseId;
+  const initial: FormReleaseValue = d.releaseId != null ? d.releaseId : (d.releaseHidden ? KEEP_HIDDEN_RELEASE : null);
+  deliveryInitialRelease.value = initial;
+  deliveryEditingRelease.value = d.release;
+  deliveryForm.releaseId = initial;
   deliveryForm.versionLabel = d.versionLabel;
   deliveryForm.environment = d.environment;
   deliveryForm.status = d.status;
@@ -341,7 +428,7 @@ async function submitDelivery(): Promise<void> {
       await api.devDeliveries.create({
         projectId: props.projectId,
         customerRecordId: props.customerId ?? undefined,
-        releaseId: deliveryForm.releaseId,
+        releaseId: typeof deliveryForm.releaseId === 'number' ? deliveryForm.releaseId : null,
         versionLabel,
         environment: deliveryForm.environment,
         status: deliveryForm.status,
@@ -353,8 +440,11 @@ async function submitDelivery(): Promise<void> {
       });
       toast.success(t('Поставка добавлена'));
     } else {
-      await api.devDeliveries.update(editingDeliveryId.value, {
-        releaseId: deliveryForm.releaseId,
+      const releaseChanged = deliveryForm.releaseId !== deliveryInitialRelease.value;
+      const patch: UpdateDeliveryPayload = {
+        ...(releaseChanged && deliveryForm.releaseId !== KEEP_HIDDEN_RELEASE
+          ? { releaseId: deliveryForm.releaseId }
+          : {}),
         versionLabel,
         environment: deliveryForm.environment,
         status: deliveryForm.status,
@@ -362,7 +452,8 @@ async function submitDelivery(): Promise<void> {
         checklist: deliveryForm.checklist,
         instructions: deliveryForm.instructions,
         knownIssues: deliveryForm.knownIssues,
-      });
+      };
+      await api.devDeliveries.update(editingDeliveryId.value, patch);
       toast.success(t('Поставка обновлена'));
     }
     deliveryDialogOpen.value = false;
@@ -383,7 +474,7 @@ const promiseFormError = ref('');
 const promiseForm = reactive<{
   title: string;
   promisedDate: string;
-  releaseId: number | null;
+  releaseId: FormReleaseValue;
   status: PromiseStatus;
   notes: string;
 }>({
@@ -396,6 +487,8 @@ const promiseForm = reactive<{
 
 function openCreatePromise(): void {
   editingPromiseId.value = null;
+  promiseInitialRelease.value = null;
+  promiseEditingRelease.value = null;
   promiseForm.title = '';
   promiseForm.promisedDate = '';
   promiseForm.releaseId = null;
@@ -408,9 +501,12 @@ function openCreatePromise(): void {
 
 function openEditPromise(p: CustomerPromiseItem): void {
   editingPromiseId.value = p.id;
+  const initial: FormReleaseValue = p.releaseId != null ? p.releaseId : (p.releaseHidden ? KEEP_HIDDEN_RELEASE : null);
+  promiseInitialRelease.value = initial;
+  promiseEditingRelease.value = p.release;
   promiseForm.title = p.title;
   promiseForm.promisedDate = p.promisedDate ?? '';
-  promiseForm.releaseId = p.releaseId;
+  promiseForm.releaseId = initial;
   promiseForm.status = p.status;
   promiseForm.notes = p.notes;
   promiseFormError.value = '';
@@ -432,7 +528,7 @@ async function submitPromise(): Promise<void> {
       await api.devDeliveries.createPromise({
         projectId: props.projectId,
         customerRecordId: props.customerId ?? undefined,
-        releaseId: promiseForm.releaseId,
+        releaseId: typeof promiseForm.releaseId === 'number' ? promiseForm.releaseId : null,
         title,
         promisedDate: promiseForm.promisedDate || null,
         status: promiseForm.status,
@@ -440,13 +536,17 @@ async function submitPromise(): Promise<void> {
       });
       toast.success(t('Обещание зафиксировано'));
     } else {
-      await api.devDeliveries.updatePromise(editingPromiseId.value, {
-        releaseId: promiseForm.releaseId,
+      const releaseChanged = promiseForm.releaseId !== promiseInitialRelease.value;
+      const patch: UpdatePromisePayload = {
+        ...(releaseChanged && promiseForm.releaseId !== KEEP_HIDDEN_RELEASE
+          ? { releaseId: promiseForm.releaseId }
+          : {}),
         title,
         promisedDate: promiseForm.promisedDate || null,
         status: promiseForm.status,
         notes: promiseForm.notes,
-      });
+      };
+      await api.devDeliveries.updatePromise(editingPromiseId.value, patch);
       toast.success(t('Обещание обновлено'));
     }
     promiseDialogOpen.value = false;
@@ -470,17 +570,30 @@ async function markPromiseDelivered(p: CustomerPromiseItem): Promise<void> {
 }
 
 async function removePromise(p: CustomerPromiseItem): Promise<void> {
-  if (!api.devDeliveries?.removePromise) return;
+  if (!api.devDeliveries?.removePromise || deletingPromiseId.value != null) return;
+  const ok = await confirmAction(t('Удалить обещание «{v0}»?', { v0: p.title }), {
+    effect: t('Обещание заказчику будет удалено из списка контроля сроков.'),
+    scope: t('Только обещание «{v0}». Связанная задача остаётся в работе.', { v0: p.title }),
+    undo: t('Восстановления нет — обещание придётся добавить заново.'),
+  }, { confirmLabel: t('Удалить'), destructive: true });
+  if (!ok) return;
+  deletingPromiseId.value = p.id;
   try {
     await api.devDeliveries.removePromise(p.id);
     toast.success(t('Обещание удалено'));
     await load();
   } catch (e) {
     toast.error(e instanceof Error ? e.message : t('Не удалось удалить обещание'));
+  } finally {
+    deletingPromiseId.value = null;
   }
 }
 
 const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promiseCounts.value.missed);
+const deliveryTabOptions = computed<ReadonlyArray<SegmentedOption<'deliveries' | 'promises'>>>(() => [
+  { value: 'deliveries', label: t('Поставки'), badge: deliveries.value.length, testId: 'deliveries-tab-btn' },
+  { value: 'promises', label: t('Обещания'), badge: promiseCounts.value.all, testId: 'promises-tab-btn' },
+]);
 </script>
 
 <template>
@@ -521,51 +634,32 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
         </span>
       </div>
 
-      <div class="flex flex-wrap items-center gap-1.5" role="tablist" :aria-label="t('Разделы поставок заказчику')">
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          role="tab"
-          :selected="activeTab === 'deliveries'"
-          :aria-selected="activeTab === 'deliveries'"
-          data-test="deliveries-tab-btn"
-          class="h-auto min-h-7 gap-1.5 rounded-full px-2.5 py-0.5 text-xs shadow-none motion-safe:active:translate-y-0"
-          :class="activeTab === 'deliveries' ? '' : 'text-muted-foreground hover:text-foreground'"
-          @click="activeTab = 'deliveries'"
+      <div class="flex flex-wrap items-center gap-1.5">
+        <SegmentedControl
+          v-model="activeTab"
+          :options="deliveryTabOptions"
+          mode="tab"
+          size="sm"
+          :aria-label="t('Разделы поставок заказчику')"
+        />
+        <Badge
+          v-if="slippingPromisesCount > 0"
+          variant="soft-danger"
+          class="tabular-nums"
+          :title="t('Обещаний под риском или просрочено')"
+          data-test="promises-slip-badge"
         >
-          <span>{{ t('Поставки') }}</span>
-          <span class="tabular-nums opacity-80">{{ deliveries.length }}</span>
-        </Button>
-        <Button
-          type="button"
-          variant="outline"
-          size="xs"
-          role="tab"
-          :selected="activeTab === 'promises'"
-          :aria-selected="activeTab === 'promises'"
-          data-test="promises-tab-btn"
-          class="h-auto min-h-7 gap-1.5 rounded-full px-2.5 py-0.5 text-xs shadow-none motion-safe:active:translate-y-0"
-          :class="activeTab === 'promises' ? '' : 'text-muted-foreground hover:text-foreground'"
-          @click="activeTab = 'promises'"
-        >
-          <span>{{ t('Обещания') }}</span>
-          <span class="tabular-nums opacity-80">{{ promiseCounts.all }}</span>
-          <span
-            v-if="slippingPromisesCount > 0"
-            class="rounded-full bg-status-danger-bg px-1.5 py-px text-xs font-semibold tabular-nums text-status-danger-fg"
-            data-test="promises-slip-badge"
-          >
-            {{ slippingPromisesCount }}
-          </span>
-        </Button>
+          {{ slippingPromisesCount }}
+        </Badge>
       </div>
     </div>
 
-    <p v-if="error" role="alert" class="flex items-center gap-3 px-4 py-3 text-sm text-destructive">
-      <span class="min-w-0 flex-1">{{ error }}</span>
-      <Button type="button" size="sm" variant="outline" @click="load">{{ t('Повторить') }}</Button>
-    </p>
+    <Banner v-if="error" tone="danger" class="m-4">
+      {{ error }}
+      <template #actions>
+        <Button type="button" size="sm" variant="destructive-soft" @click="load">{{ t('Повторить') }}</Button>
+      </template>
+    </Banner>
     <div v-else-if="loading && !deliveries.length && !promises.length" class="flex items-center gap-2 px-4 py-5 text-xs text-muted-foreground">
       <Loader2 class="size-3.5 animate-spin" aria-hidden="true" /> {{ t('Загружаем поставки и обещания…') }} </div>
 
@@ -610,10 +704,12 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
                 <ListChecks class="size-3.5" aria-hidden="true" />
                 {{ d.checklistDone }}/{{ d.checklistTotal }}
               </span>
-              <span v-if="d.deliveredAt" class="text-xs text-muted-foreground">
-                · {{ dayWithYear(d.deliveredAt.slice(0, 10)) }}
+              <span v-if="d.deliveredAt" class="text-xs text-muted-foreground" :data-test="`delivery-date-${d.id}`">
+                · {{ dayWithYear(d.deliveredAt) }}
               </span>
               <span v-if="d.release" class="text-xs text-muted-foreground"> {{ t('· Релиз:') }} {{ d.release.version || d.release.name }}
+              </span>
+              <span v-else-if="d.releaseHidden" class="text-xs text-muted-foreground" :data-test="`delivery-release-hidden-${d.id}`"> {{ t('· Релиз:') }} {{ t('недоступен') }}
               </span>
             </div>
 
@@ -654,9 +750,10 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
                 type="button"
                 size="icon-sm"
                 variant="ghost"
-                class="text-muted-foreground hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                class="text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] [&_svg:not(.v5b-glass-icon)]:size-3.5"
                 :aria-label="t('Удалить поставку')"
                 :title="t('Удалить поставку')"
+                :disabled="deletingDeliveryId === d.id"
                 :data-test="`delivery-delete-${d.id}`"
                 @click="removeDelivery(d)"
               >
@@ -668,7 +765,7 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
           <!-- Карточка подготовки поставки (#449): состав, чек-лист, инструкция, известные ограничения -->
           <div
             v-if="expandedDeliveryId === d.id"
-            class="mt-3 grid gap-3 rounded-lg border border-border bg-muted/20 p-3 text-xs lg:grid-cols-2"
+            class="mt-3 grid gap-3 rounded-md bg-muted/30 p-3 text-xs lg:grid-cols-2"
             :data-test="`delivery-prep-card-${d.id}`"
           >
             <div class="space-y-3">
@@ -698,14 +795,14 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
 
               <div v-if="d.instructions">
                 <h3 class="font-semibold uppercase tracking-wide text-muted-foreground">{{ t('Инструкция по установке / обновлению') }}</h3>
-                <p class="mt-1 whitespace-pre-line break-words rounded-md border border-border bg-card px-2.5 py-2 text-foreground">
+                <p class="mt-1 whitespace-pre-line break-words rounded-md bg-muted/50 px-2.5 py-2 text-foreground">
                   {{ d.instructions }}
                 </p>
               </div>
 
               <div v-if="d.knownIssues">
                 <h3 class="font-semibold uppercase tracking-wide text-status-warning-fg">{{ t('Известные ограничения') }}</h3>
-                <p class="mt-1 whitespace-pre-line break-words rounded-md border border-status-warning-border bg-status-warning-bg px-2.5 py-2 text-status-warning-fg">
+                <p class="mt-1 whitespace-pre-line break-words rounded-md bg-status-warning-bg px-2.5 py-2 text-status-warning-fg">
                   {{ d.knownIssues }}
                 </p>
               </div>
@@ -714,18 +811,18 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
             <div>
               <h3 class="font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Чек-лист поставки (') }}{{ d.checklistDone }}/{{ d.checklistTotal }})
               </h3>
-              <ul v-if="d.checklist.length" class="mt-1.5 space-y-1.5">
+              <ul v-if="d.checklist.length" class="mt-1.5 divide-y divide-border/50">
                 <li
                   v-for="chk in d.checklist"
                   :key="chk.id"
-                  class="flex items-start gap-2 rounded-md border border-border/70 bg-card px-2.5 py-1.5"
+                  class="flex items-start gap-2 py-1.5"
                 >
                   <Checkbox
                     :model-value="chk.done"
-                    :disabled="!canManage || togglingChecklistKey === `${d.id}:${chk.id}`"
+                    :disabled="!canManage || isTogglingChecklistItem(d.id, chk.id)"
                     :aria-label="chk.text"
                     :data-test="`delivery-chk-${d.id}-${chk.id}`"
-                    @update:model-value="() => onToggleChecklistItem(d, chk)"
+                    @update:model-value="(val) => onToggleChecklistItem(d, chk, val === true)"
                   />
                   <div class="min-w-0 flex-1 pt-0.5">
                     <span :class="chk.done ? 'line-through text-muted-foreground' : 'text-foreground'">{{ chk.text }}</span>
@@ -766,6 +863,8 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
                 </span>
                 <span v-if="p.release"> {{ t('· Релиз:') }} {{ p.release.version || p.release.name }}
                   <template v-if="p.release.endsOn"> {{ t('(срок') }} {{ dayWithYear(p.release.endsOn) }})</template>
+                </span>
+                <span v-else-if="p.releaseHidden" :data-test="`promise-release-hidden-${p.id}`"> {{ t('· Релиз:') }} {{ t('недоступен') }}
                 </span>
               </p>
               <p
@@ -809,9 +908,10 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
                 type="button"
                 size="icon-sm"
                 variant="ghost"
-                class="text-muted-foreground hover:text-destructive [&_svg:not(.v5b-glass-icon)]:size-3.5"
+                class="text-muted-foreground hover:bg-[var(--v5b-destructive-soft-bg)] hover:text-[var(--v5b-destructive-soft-fg)] [&_svg:not(.v5b-glass-icon)]:size-3.5"
                 :aria-label="t('Удалить обещание')"
                 :title="t('Удалить обещание')"
+                :disabled="deletingPromiseId === p.id"
                 :data-test="`promise-delete-${p.id}`"
                 @click="removePromise(p)"
               >
@@ -830,27 +930,25 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
           <DialogTitle>{{ editingDeliveryId == null ? t('Новая поставка заказчику') : t('Редактировать поставку') }}</DialogTitle>
         </DialogHeader>
         <form class="grid gap-3 text-sm" @submit.prevent="submitDelivery">
-          <p v-if="deliveryFormError" role="alert" class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger-fg">
-            {{ deliveryFormError }}
-          </p>
+          <Banner v-if="deliveryFormError" tone="danger">{{ deliveryFormError }}</Banner>
           <div class="grid gap-3 sm:grid-cols-2">
             <div class="grid gap-1 text-xs text-muted-foreground">
               <span>{{ t('Связанный релиз') }}</span>
               <div class="flex items-center gap-1.5">
                 <DevSelect
                   v-model="deliveryForm.releaseId"
-                  :options="releaseOptions"
+                  :options="deliveryReleaseOptions"
                   :aria-label="t('Связанный релиз')"
-                  class="min-w-0 flex-1"
+                  class="h-9 min-w-0 flex-1"
                   data-test="delivery-release-select"
-                  @change="(val) => { if (editingDeliveryId == null && val != null) void applyReleasePrefill(val); }"
+                  @change="(val) => { if (editingDeliveryId == null && typeof val === 'number') void applyReleasePrefill(val); }"
                 />
                 <Button
-                  v-if="deliveryForm.releaseId != null"
+                  v-if="typeof deliveryForm.releaseId === 'number'"
                   type="button"
-                  size="sm"
+                  size="default"
                   variant="outline"
-                  class="[&_svg:not(.v5b-glass-icon)]:size-3.5"
+                  class="px-3 text-xs [&_svg:not(.v5b-glass-icon)]:size-3.5"
                   :disabled="prefillingRelease"
                   data-test="delivery-prefill-btn"
                   @click="applyReleasePrefill(deliveryForm.releaseId)"
@@ -875,6 +973,7 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
                 v-model="deliveryForm.environment"
                 :options="ENV_OPTIONS"
                 :aria-label="t('Среда установки')"
+                class="h-9"
                 data-test="delivery-env-select"
               />
             </div>
@@ -884,6 +983,7 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
                 v-model="deliveryForm.status"
                 :options="DELIVERY_STATUS_OPTIONS"
                 :aria-label="t('Статус поставки')"
+                class="h-9"
                 data-test="delivery-status-select"
               />
             </div>
@@ -989,10 +1089,10 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
           <DialogTitle>{{ editingPromiseId == null ? t('Новое обещание заказчику') : t('Редактировать обещание') }}</DialogTitle>
         </DialogHeader>
         <form class="grid gap-3 text-sm" @submit.prevent="submitPromise">
-          <p v-if="promiseFormError" role="alert" class="rounded-md border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs text-status-danger-fg">
-            {{ promiseFormError }}
-          </p>
-          <label class="grid gap-1 text-xs text-muted-foreground"> {{ t('Что обещано заказчику') }} <Input
+          <Banner v-if="promiseFormError" tone="danger">{{ promiseFormError }}</Banner>
+          <label class="grid gap-1 text-xs text-muted-foreground">
+            {{ t('Что обещано заказчику') }}
+            <Input
               v-model="promiseForm.title"
               maxlength="300"
               :placeholder="t('Например: Выгрузка актов сверки в 1С')"
@@ -1014,6 +1114,7 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
                 v-model="promiseForm.status"
                 :options="PROMISE_STATUS_OPTIONS"
                 :aria-label="t('Статус обещания')"
+                class="h-9"
                 data-test="promise-status-select"
               />
             </div>
@@ -1022,8 +1123,9 @@ const slippingPromisesCount = computed(() => promiseCounts.value.atRisk + promis
             <span>{{ t('Связанный релиз (для контроля сдвига сроков)') }}</span>
             <DevSelect
               v-model="promiseForm.releaseId"
-              :options="releaseOptions"
+              :options="promiseReleaseOptions"
               :aria-label="t('Связанный релиз обещания')"
+              class="h-9"
               data-test="promise-release-select"
             />
           </div>

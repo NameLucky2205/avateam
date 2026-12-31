@@ -273,4 +273,36 @@ describe('DevAgentRunView (#382) smoke', () => {
     await settle();
     expect(acceptIntakeMock).toHaveBeenCalledWith(101, {});
   });
+
+  it('при приёме находки (поштучно и пачкой) передаёт доску проекта и колонку бэклога', async () => {
+    const boards = [
+      {
+        id: 50,
+        projectId: 10,
+        projectName: 'AvaTeam',
+        name: 'Основная доска',
+        kind: 'standard',
+        startsOn: null,
+        endsOn: null,
+        goal: null,
+        moveOnStatus: false,
+        position: 0,
+        closedAt: null,
+        cardCount: 0,
+        columns: [
+          { id: 500, name: 'В работе', color: null, position: 0, statusKey: 'in_progress', stage: 'active', wipLimit: null, wipMinutes: null },
+          { id: 501, name: 'Бэклог', color: null, position: 1, statusKey: 'backlog', stage: 'backlog', wipLimit: null, wipMinutes: null },
+        ],
+      },
+    ];
+    const el = await mountComp(DevAgentRunView, { runId: 42, boards });
+
+    el.querySelector<HTMLButtonElement>('[data-test="agent-run-accept-101"]')?.click();
+    await settle();
+    expect(acceptIntakeMock).toHaveBeenLastCalledWith(101, { boardId: 50, columnId: 501 });
+
+    el.querySelector<HTMLButtonElement>('[data-test="agent-run-accept-all"]')?.click();
+    await settle();
+    expect(acceptIntakeMock).toHaveBeenLastCalledWith(101, { boardId: 50, columnId: 501 });
+  });
 });

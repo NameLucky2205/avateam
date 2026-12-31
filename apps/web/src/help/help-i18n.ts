@@ -46,6 +46,7 @@ export const HELP_EN_STRINGS: Readonly<Record<string, string>> = {
     'Guides for every section, keyboard shortcuts, and recent updates',
   'Открыть раздел': 'Open section',
   'Что нового / Версии': "What's New / Releases",
+  'Навигация по справке': 'Help navigation',
   'Разделы справки': 'Help topics',
   'Поиск по справке…': 'Search help…',
   'Поиск по Справочному центру': 'Search Help Center',
@@ -53,6 +54,7 @@ export const HELP_EN_STRINGS: Readonly<Record<string, string>> = {
   'Ничего не найдено': 'No results found',
   'Быстрый вызов откуда угодно': 'Quick shortcut anywhere',
   'Статья справки': 'Help article',
+  'Оглавление статьи': 'Article table of contents',
   'На этой странице': 'On this page',
 
   // HelpDemoShell

@@ -4,7 +4,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { pool, runWithAccount } from '../db.js';
 import { createRecord, getRecord, setStatus, type Viewer } from '../records.js';
 import { BACKLOG_ARCHIVE_KIND } from './backlog.js';
-import { createBoard, moveRecord } from './boards.js';
+import { createBoard, deleteBoard, moveRecord } from './boards.js';
 import {
   normalizeCloseDecisionsSnapshot,
   saveRelease,
@@ -13,7 +13,12 @@ import {
 } from './product-release-actions.js';
 import { releasesOfTasks } from './product-releases.js';
 import { saveProjectCode } from './project-code.js';
-import { closeReleaseBoard, isReleaseCloseQuestion, previewReleaseClose } from './release-close.js';
+import {
+  closeReleaseBoard,
+  isReleaseCloseQuestion,
+  previewReleaseClose,
+  validateDefaultReleaseDecision,
+} from './release-close.js';
 import { readReleaseCard, startRelease } from './release-passport.js';
 
 const SLOW = { timeout: 60_000 };
@@ -41,6 +46,17 @@ describe('GitLab #427: чистые правила решений закрыти
     ]);
     expect(map.size).toBe(3);
     expect(map.get(3)).toMatchObject({ action: 'drop', dropReason: 'other', dropNote: 'перенесено в другой продукт' });
+  });
+
+  it('#660: validateDefaultReleaseDecision валидирует причину отмены и пропускает backlog/next_release', () => {
+    expect(validateDefaultReleaseDecision(null)).toBeNull();
+    expect(validateDefaultReleaseDecision(undefined)).toBeNull();
+    expect(validateDefaultReleaseDecision({ action: 'backlog' })).toEqual({ action: 'backlog' });
+    expect(validateDefaultReleaseDecision({ action: 'next_release', targetReleaseId: 9 }))
+      .toEqual({ action: 'next_release', targetReleaseId: 9 });
+    expect(() => validateDefaultReleaseDecision({ action: 'drop' })).toThrow('почему задачу не делаем');
+    expect(validateDefaultReleaseDecision({ action: 'drop', dropReason: 'outdated', dropNote: '  не нужно  ' }))
+      .toMatchObject({ action: 'drop', dropReason: 'outdated', dropNote: 'не нужно' });
   });
 
   it('нормализует снимок close_decisions и отбрасывает битые записи', () => {
@@ -315,5 +331,216 @@ describe('GitLab #427: интеграция закрытия релиза с р�
     )).rows.map((r) => Number(r.board_id));
     expect(locs).not.toContain(plainBoard.id);
     expect(locs).toContain(stdBoard.id);
+  }), SLOW.timeout);
+
+  it('#776: закрытие релиза и возврат задачи в бэклог успешно переносят is_primary, если прежняя главная доска в архиве', () => run(async () => {
+    const workBoard = await createBoard({ name: `Рабочая доска 776 ${tag}`, kind: 'standard', projectId: visiblePart }, owner.userId, owner);
+    const archivedBoard = await createBoard({ name: `Доска A 776 ${tag}`, kind: 'standard', projectId: visiblePart }, owner.userId, owner);
+    const releaseBoard = await createBoard({ name: `Релиз 776 ${tag}`, kind: 'milestones', projectId: visiblePart }, owner.userId, owner);
+
+    // 1. Задача: главная доска A, дополнительно на доске релиза; затем A архивируем.
+    const tOnlyArchived = await makeTask('Задача с архивной primary', visiblePart);
+    await moveRecord(tOnlyArchived, archivedBoard.columns[0]!.id, owner.userId, 1, undefined, owner);
+    await moveRecord(tOnlyArchived, releaseBoard.columns[0]!.id, owner.userId, 1, undefined, owner);
+
+    // 2. Задача: главная доска A, дополнительно на открытой workBoard (не главная) и на доске релиза.
+    const tWithOpenBoard = await makeTask('Задача с архивной primary и открытой доской', visiblePart);
+    await moveRecord(tWithOpenBoard, archivedBoard.columns[0]!.id, owner.userId, 2, undefined, owner);
+    await moveRecord(tWithOpenBoard, workBoard.columns[0]!.id, owner.userId, 2, undefined, owner);
+    await moveRecord(tWithOpenBoard, releaseBoard.columns[0]!.id, owner.userId, 2, undefined, owner);
+
+    await deleteBoard(archivedBoard.id, owner);
+
+    // Убеждаемся, что до закрытия релиза primary остался на архивной доске A.
+    const beforeLocs = (await pool.query<{ record_id: string; board_id: string; is_primary: boolean }>(
+      `SELECT record_id, board_id, is_primary FROM record_locations WHERE record_id = ANY($1::bigint[])`,
+      [[tOnlyArchived, tWithOpenBoard]],
+    )).rows;
+    expect(beforeLocs.find((l) => Number(l.record_id) === tOnlyArchived && Number(l.board_id) === archivedBoard.id)?.is_primary).toBe(true);
+    expect(beforeLocs.find((l) => Number(l.record_id) === tOnlyArchived && Number(l.board_id) === releaseBoard.id)?.is_primary).toBe(false);
+
+    // Закрываем релиз с возвратом обеих задач в бэклог — не должно падать с 23505!
+    const res = await closeReleaseBoard(releaseBoard.id, owner.userId, {
+      decisions: [
+        { recordId: tOnlyArchived, action: 'backlog' },
+        { recordId: tWithOpenBoard, action: 'backlog' },
+      ],
+    }, owner);
+    expect(res.closedAt).toBeTruthy();
+
+    const afterLocs = (await pool.query<{ record_id: string; board_id: string; is_primary: boolean }>(
+      `SELECT record_id, board_id, is_primary FROM record_locations WHERE record_id = ANY($1::bigint[])`,
+      [[tOnlyArchived, tWithOpenBoard]],
+    )).rows;
+
+    // tOnlyArchived: снята с релиза, primary снят с архивной A, новое primary на открытой рабочей доске.
+    const locs1 = afterLocs.filter((l) => Number(l.record_id) === tOnlyArchived);
+    expect(locs1.some((l) => Number(l.board_id) === releaseBoard.id)).toBe(false);
+    expect(locs1.find((l) => Number(l.board_id) === archivedBoard.id)?.is_primary).toBe(false);
+    const activePrimary1 = locs1.find((l) => l.is_primary);
+    expect(activePrimary1).toBeDefined();
+    expect(Number(activePrimary1!.board_id)).not.toBe(archivedBoard.id);
+
+    // tWithOpenBoard: снята с релиза, primary снят с архивной A и перенесён на открытую workBoard.
+    const locs2 = afterLocs.filter((l) => Number(l.record_id) === tWithOpenBoard);
+    expect(locs2.some((l) => Number(l.board_id) === releaseBoard.id)).toBe(false);
+    expect(locs2.find((l) => Number(l.board_id) === archivedBoard.id)?.is_primary).toBe(false);
+    expect(locs2.find((l) => Number(l.board_id) === workBoard.id)?.is_primary).toBe(true);
+  }), SLOW.timeout);
+
+  it('#491: forceLeaveOpen: true не пишет ложный возврат в бэклог и не привязывает оставленную карточку к следующему релизу', () => run(async () => {
+    const relA = await makeStartedRelease('Релиз 491-A', '4.1');
+    const relB = await makeStartedRelease('Релиз 491-B', '4.2');
+    const relNextBoard = await createBoard({ name: `Релиз 491-Next ${tag}`, kind: 'milestones', projectId: product }, owner.userId, owner);
+    const relNext = await saveRelease(relNextBoard.id, { version: '4.3', endsOn: due }, owner);
+
+    const cardLeftOnA = await makeTask('Карточка оставлена на A', product);
+    const linkedOnA = await makeTask('Связанная задача на A', visiblePart);
+    const relABoardCols = (await pool.query<{ id: string }>('SELECT id FROM board_columns WHERE board_id = $1 ORDER BY position LIMIT 1', [relA.boardId])).rows;
+    await moveRecord(cardLeftOnA, Number(relABoardCols[0]!.id), owner.userId, 1, undefined, owner);
+    await setTaskRelease([linkedOnA], relA.id, owner);
+
+    // 1. carryoverReleaseId: null + forceLeaveOpen: true
+    await closeReleaseBoard(relA.boardId, owner.userId, { carryoverReleaseId: null, forceLeaveOpen: true }, owner);
+
+    // Карточка осталась на доске, ложной записи release_close_backlog в ленте НЕТ, и в close_decisions она НЕ попала как backlog.
+    const cardActions = (await pool.query<{ payload: { kind?: string } }>(
+      `SELECT payload FROM record_actions WHERE record_id = $1 AND payload->>'kind' = 'release_close_backlog'`,
+      [cardLeftOnA],
+    )).rows;
+    expect(cardActions).toHaveLength(0);
+    const cardLocs = (await pool.query<{ board_id: string }>('SELECT board_id FROM record_locations WHERE record_id = $1', [cardLeftOnA])).rows;
+    expect(cardLocs.map((l) => Number(l.board_id))).toContain(relA.boardId);
+
+    const cardA = (await readReleaseCard(owner, relA.boardId))!;
+    expect(cardA.closeDecisions?.summary.returnedToBacklog).toBe(1);
+    expect(cardA.closeDecisions?.decisions.map((d) => d.recordId)).toEqual([linkedOnA]);
+
+    // 2. carryoverReleaseId: relNext.id + forceLeaveOpen: true — карточка остаётся на relB и НЕ привязывается к relNext.
+    const cardLeftOnB = await makeTask('Карточка оставлена на B', product);
+    const relBBoardCols = (await pool.query<{ id: string }>('SELECT id FROM board_columns WHERE board_id = $1 ORDER BY position LIMIT 1', [relB.boardId])).rows;
+    await moveRecord(cardLeftOnB, Number(relBBoardCols[0]!.id), owner.userId, 1, undefined, owner);
+
+    await closeReleaseBoard(relB.boardId, owner.userId, { carryoverReleaseId: relNext.id, forceLeaveOpen: true }, owner);
+    const nextLinks = (await pool.query<{ record_id: string }>(
+      'SELECT record_id FROM dev_release_tasks WHERE release_id = $1 AND record_id = $2 AND removed_at IS NULL',
+      [relNext.id, cardLeftOnB],
+    )).rows;
+    expect(nextLinks).toHaveLength(0);
+    const cardB = (await readReleaseCard(owner, relB.boardId))!;
+    expect(cardB.closeDecisions?.summary.movedToNext).toBe(0);
+  }), SLOW.timeout);
+
+  it('#491: targetBoardId в decisions шага 2 переносит связанную задачу в целевой релиз и валидирует доступ/продукт/тип доски', () => run(async () => {
+    const relSrc = await makeStartedRelease('Релиз 491-Src', '5.0');
+    const relDstBoard = await createBoard({ name: `Релиз 491-Dst ${tag}`, kind: 'milestones', projectId: product }, owner.userId, owner);
+    const relDst = await saveRelease(relDstBoard.id, { version: '5.1', endsOn: due }, owner);
+
+    // Чужой продукт и его релиз + обычная доска + скрытая доска для проверки безопасности targetBoardId.
+    const otherProduct = await makeProject(`Чужой продукт 491 ${tag}`, [productAdmin]);
+    await saveProjectCode(otherProduct, form({ isProductRoot: true }), owner);
+    const otherProdRelBoard = await createBoard({ name: `Чужой релиз 491 ${tag}`, kind: 'milestones', projectId: otherProduct }, owner.userId, owner);
+    await saveRelease(otherProdRelBoard.id, { version: '9.0', endsOn: due }, owner);
+    const hiddenBoard = await createBoard({ name: `Секретная доска 491 ${tag}`, kind: 'standard', projectId: hiddenPart }, owner.userId, owner);
+    const plainStdBoard = await createBoard({ name: `Обычная доска 491 ${tag}`, kind: 'standard', projectId: visiblePart }, owner.userId, owner);
+
+    const linkedTask = await makeTask('Связанная по targetBoardId', visiblePart);
+    await setTaskRelease([linkedTask], relSrc.id, owner);
+
+    // Чужой продукт → 400.
+    await expect(closeReleaseBoard(relSrc.boardId, owner.userId, {
+      decisions: [{ recordId: linkedTask, action: 'next_release', targetBoardId: otherProdRelBoard.id }],
+    }, owner)).rejects.toMatchObject({ status: 400 });
+
+    // Недоступная доска для productAdmin → 404.
+    await expect(closeReleaseBoard(relSrc.boardId, productAdmin.userId, {
+      decisions: [{ recordId: linkedTask, action: 'next_release', targetBoardId: hiddenBoard.id }],
+    }, productAdmin)).rejects.toMatchObject({ status: 404 });
+
+    // Не-релизная доска для связанной задачи шага 2 → 400 (не пишет ложный next_release).
+    await expect(closeReleaseBoard(relSrc.boardId, owner.userId, {
+      decisions: [{ recordId: linkedTask, action: 'next_release', targetBoardId: plainStdBoard.id }],
+    }, owner)).rejects.toMatchObject({ status: 400 });
+
+    // Валидный targetBoardId другого открытого релиза того же продукта (без carryoverReleaseId) → переносит!
+    await closeReleaseBoard(relSrc.boardId, owner.userId, {
+      decisions: [{ recordId: linkedTask, action: 'next_release', targetBoardId: relDst.boardId }],
+    }, owner);
+
+    const where = await releasesOfTasks(owner, [linkedTask]);
+    expect(where.get(linkedTask)?.id).toBe(relDst.id);
+    const closedCard = (await readReleaseCard(owner, relSrc.boardId))!;
+    expect(closedCard.closeDecisions?.decisions).toEqual([
+      expect.objectContaining({
+        recordId: linkedTask,
+        action: 'next_release',
+        targetReleaseId: relDst.id,
+        targetBoardId: relDst.boardId,
+      }),
+    ]);
+  }), SLOW.timeout);
+
+  it('#660: defaultDecision применяется ко всем открытым задачам сверх decisions, соблюдая RBAC (скрытые не отменяются, чужие возвращают 403)', () => run(async () => {
+    // 1. Релиз продукта: defaultDecision='backlog' возвращает в бэклог задачи, не перечисленные в decisions.
+    const rel1 = await makeStartedRelease('Релиз 660-Backlog', '6.0');
+    const rel2Board = await createBoard({ name: `Релиз 660-Next ${tag}`, kind: 'milestones', projectId: product }, owner.userId, owner);
+    const rel2 = await saveRelease(rel2Board.id, { version: '6.1', endsOn: due }, owner);
+    const tInDecisions = await makeTask('В decisions', visiblePart);
+    const tOverflow = await makeTask('За пределом 200', visiblePart);
+    await setTaskRelease([tInDecisions, tOverflow], rel1.id, owner);
+
+    await closeReleaseBoard(rel1.boardId, owner.userId, {
+      carryoverReleaseId: null,
+      decisions: [{ recordId: tInDecisions, action: 'next_release', targetReleaseId: rel2.id }],
+      defaultDecision: { action: 'backlog' },
+    }, owner);
+    const where1 = await releasesOfTasks(owner, [tInDecisions, tOverflow]);
+    expect(where1.get(tInDecisions)?.id).toBe(rel2.id);
+    expect(where1.get(tOverflow)).toBeUndefined();
+
+    // 2. Обычная доска вех: 2 карточки, в decisions передана только 1, defaultDecision='backlog' — закрывается без 409.
+    const plain = await createBoard({ name: `Вехи 660 ${tag}`, kind: 'milestones', projectId: visiblePart }, owner.userId, owner);
+    const c1 = await makeTask('Карточка 1 660', visiblePart);
+    const c2 = await makeTask('Карточка 2 660', visiblePart);
+    await moveRecord(c1, plain.columns[0]!.id, owner.userId, 1, undefined, owner);
+    await moveRecord(c2, plain.columns[0]!.id, owner.userId, 2, undefined, owner);
+
+    const plainRes = await closeReleaseBoard(plain.id, owner.userId, {
+      decisions: [{ recordId: c1, action: 'backlog' }],
+      defaultDecision: { action: 'backlog' },
+    }, owner);
+    expect(plainRes.closedAt).toBeTruthy();
+    const remainOnPlain = (await pool.query<{ record_id: string }>(
+      'SELECT record_id FROM record_locations WHERE board_id = $1',
+      [plain.id],
+    )).rows;
+    expect(remainOnPlain).toHaveLength(0);
+
+    // 3. Безопасность defaultDecision='drop':
+    //    - скрытая задача из hiddenPart НЕ отменяется при массовой отмене от productAdmin;
+    //    - member без права правки чужой видимой задачи получает 403.
+    const relSec = await makeStartedRelease('Релиз 660-RBAC', '6.2');
+    const visTask = await makeTask('Видимая 660', visiblePart, [owner.userId]);
+    const secretTask = await makeTask('Секретная 660', hiddenPart, [owner.userId]);
+    await setTaskRelease([visTask, secretTask], relSec.id, owner);
+
+    // member — ответственный за релиз, но без прав менять чужую visTask → 403!
+    await saveRelease(relSec.boardId, { ownerId: member.userId }, owner);
+    await expect(closeReleaseBoard(relSec.boardId, member.userId, {
+      carryoverReleaseId: rel2.id,
+      defaultDecision: { action: 'drop', dropReason: 'outdated' },
+    }, member)).rejects.toMatchObject({ status: 403 });
+
+    // productAdmin имеет право менять visTask, но НЕ видит secretTask:
+    // visTask отменяется, secretTask НЕ отменяется и тихо переносится в rel2 по carryoverReleaseId.
+    await closeReleaseBoard(relSec.boardId, productAdmin.userId, {
+      carryoverReleaseId: rel2.id,
+      defaultDecision: { action: 'drop', dropReason: 'outdated' },
+    }, productAdmin);
+
+    expect((await getRecord(visTask, owner))?.statusKey).toBe('cancelled');
+    const secretAfter = await getRecord(secretTask, owner);
+    expect(secretAfter?.statusKey).not.toBe('cancelled');
+    expect((await releasesOfTasks(owner, [secretTask])).get(secretTask)?.id).toBe(rel2.id);
   }), SLOW.timeout);
 });

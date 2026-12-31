@@ -4,11 +4,16 @@ import { closeDebtWarning, type WorkflowCaseDetail } from '@avateam/shared';
 import { CLOSE_WITH_DEBT_HELP, confirmAction } from '@/lib/action-help';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { api } from '../api';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
+import { api, type ObjectTypeTransition } from '../api';
+import { checkStatusTransition, forbiddenTransitionMessage } from '../records/status-transitions';
 import { workflowApi } from './api';
 import { errorText } from './format';
 import { initialAmount, normalizeAmount } from './editor-terms';
 import { t } from '@/i18n';
+
+const CURRENCIES = ['RUB', 'USD', 'EUR', 'CNY'] as const;
+const NONE_CONTACT = '__none__';
 
 const props = defineProps<{ open: boolean; detail: WorkflowCaseDetail }>();
 const emit = defineEmits<{ 'update:open': [value: boolean]; saved: [detail: WorkflowCaseDetail] }>();
@@ -27,10 +32,17 @@ const initialNextAction = ref('');
 const initialLossReason = ref('');
 const busy = ref(false);
 const error = ref('');
+const transitions = ref<ObjectTypeTransition[]>([]);
+let openSeq = 0;
 const isDeal = computed(() => props.detail.record.kind === 'deal');
 const selectedStageMeta = computed(() => props.detail.stages.find(item => item.key === stage.value) ?? null);
 const isLostStage = computed(() => isDeal.value && stage.value === 'lost');
 const isActiveDealStage = computed(() => isDeal.value && stage.value !== 'lost' && stage.value !== 'won' && selectedStageMeta.value?.active !== false);
+function stageCheck(targetKey: string) {
+  if (!targetKey || targetKey === props.detail.record.stage) return { allowed: true, requireComment: false } as const;
+  return checkStatusTransition(transitions.value, props.detail.record.stage ?? null, targetKey);
+}
+const currentStageCheck = computed(() => stageCheck(stage.value));
 /*
  * Сумма из карточки, если у дела своей нет (GitLab #123): «Стоимость» была
  * пустой при договоре на 12 000 ₽ — шапка дела и карточка показывали сумму,
@@ -42,6 +54,7 @@ const amountFromCard = ref(false);
 const normalizedAmount = computed(() => normalizeAmount(amount.value, amountFromCard.value ? Number(amountShown.value) : undefined));
 watch(() => props.open, open => {
   if (!open) return;
+  const seq = ++openSeq;
   const terms = props.detail.workflow;
   const shown = initialAmount(terms.amount, props.detail.record.amount);
   amount.value = terms.amount ?? props.detail.record.amount ?? '';
@@ -58,11 +71,22 @@ watch(() => props.open, open => {
   lossReason.value = '';
   initialNextAction.value = '';
   initialLossReason.value = '';
+  transitions.value = [];
   error.value = '';
-  if (props.detail.record.kind === 'deal') {
-    const id = props.detail.record.id;
+  const kind = props.detail.record.kind;
+  const id = props.detail.record.id;
+  if (typeof api.objectTypeTransitions === 'function') {
+    void api.objectTypeTransitions(kind).then(res => {
+      if (seq === openSeq && props.open && props.detail.record.id === id) {
+        transitions.value = Array.isArray(res?.transitions) ? res.transitions : [];
+      }
+    }).catch(() => {
+      if (seq === openSeq && props.open && props.detail.record.id === id) transitions.value = [];
+    });
+  }
+  if (kind === 'deal') {
     void api.record(id).then(rec => {
-      if (!props.open || props.detail.record.id !== id) return;
+      if (seq !== openSeq || !props.open || props.detail.record.id !== id) return;
       const data = (rec.data ?? {}) as Record<string, unknown>;
       const na = typeof data.next_action === 'string' ? data.next_action.trim() : '';
       const lr = typeof data.loss_reason === 'string' ? data.loss_reason.trim() : '';
@@ -77,6 +101,22 @@ async function save(): Promise<void> {
   if (busy.value) return;
   if (normalizedAmount.value.error) { error.value = normalizedAmount.value.error; return; }
   const stageChanging = Boolean(stage.value && stage.value !== props.detail.record.stage);
+  if (stageChanging) {
+    const trCheck = currentStageCheck.value;
+    if (!trCheck.allowed) {
+      const fromLabel = props.detail.record.stageName
+        ?? props.detail.stages.find(s => s.key === props.detail.record.stage)?.name
+        ?? props.detail.record.stage
+        ?? '—';
+      const toLabel = selectedStageMeta.value?.name ?? stage.value;
+      error.value = forbiddenTransitionMessage(fromLabel, toLabel, trCheck.reason);
+      return;
+    }
+    if (trCheck.requireComment && !stageComment.value.trim()) {
+      error.value = t('Для этого перехода требуется комментарий к смене этапа');
+      return;
+    }
+  }
   const trimmedNextAction = nextAction.value.trim();
   const trimmedLossReason = lossReason.value.trim();
   if (isDeal.value && stageChanging) {
@@ -133,17 +173,52 @@ async function save(): Promise<void> {
         <div class="dw-form-grid">
           <label>{{ t('Стоимость') }}<input v-model="amount" class="dw-input" type="text" inputmode="decimal" :placeholder="t('Не указана')">
             <span v-if="normalizedAmount.fromCard" class="dw-muted">{{ t('из карточки договора') }}</span></label>
-          <label>{{ t('Валюта') }}<select v-model="currency" class="dw-select"><option>RUB</option><option>USD</option><option>EUR</option><option>CNY</option></select></label>
+          <div class="flex flex-col gap-1">
+            <span class="text-xs font-medium text-muted-foreground">{{ t('Валюта') }}</span>
+            <Select :model-value="currency" @update:model-value="v => { if (typeof v === 'string') currency = v }">
+              <SelectTrigger class="h-9 w-full" :aria-label="t('Валюта')"><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem v-for="code in CURRENCIES" :key="code" :value="code">{{ code }}</SelectItem>
+              </SelectContent>
+            </Select>
+          </div>
           <label>{{ t('Плановый срок') }}<input v-model="plannedDueAt" type="date" class="dw-input"></label>
           <label>{{ t('Фактическое выполнение') }}<input v-model="actualCompletedAt" type="date" class="dw-input"></label>
         </div>
         <!-- «Без этапа» выбрать было можно, а сохранить нельзя: этап молча оставался
              прежним (GitLab #125). Снять этап нельзя — пункт есть, только пока этапа нет. -->
-        <label>{{ t('Этап') }}<select v-model="stage" class="dw-select"><option v-if="!detail.record.stage" value="" disabled>{{ t('Без этапа — выберите этап') }}</option><option v-for="item in detail.stages" :key="item.key" :value="item.key">{{ item.name }}</option></select></label>
+        <div class="flex flex-col gap-1">
+          <span class="text-xs font-medium text-muted-foreground">{{ t('Этап') }}</span>
+          <Select :model-value="stage || undefined" @update:model-value="v => { if (typeof v === 'string') stage = v }">
+            <SelectTrigger class="h-9 w-full" :aria-label="t('Этап')">
+              <SelectValue :placeholder="!detail.record.stage ? t('Без этапа — выберите этап') : t('Выберите этап')" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem
+                v-for="item in detail.stages"
+                :key="item.key"
+                :value="item.key"
+                :disabled="item.key !== detail.record.stage && !stageCheck(item.key).allowed"
+              >{{ item.name }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
         <label v-if="isDeal">{{ t('Следующее действие') }}<input v-model="nextAction" class="dw-input" :required="stage !== detail.record.stage && isActiveDealStage" maxlength="500" :placeholder="t('Например: позвонить клиенту, отправить КП')"></label>
         <label v-if="isLostStage">{{ t('Причина проигрыша') }}<input v-model="lossReason" class="dw-input" required maxlength="500" :placeholder="t('Почему сделка не состоялась')"></label>
-        <label v-if="stage && stage !== detail.record.stage">{{ t('Комментарий к переходу') }}<textarea v-model="stageComment" class="dw-input" :placeholder="t('Почему меняется этап')"></textarea></label>
-        <label>{{ t('Контактное лицо') }}<select v-model="contactId" class="dw-select"><option value="">{{ t('Не выбрано') }}</option><option v-for="person in detail.contacts" :key="person.id" :value="String(person.id)">{{ person.title }}</option></select></label>
+        <label v-if="stage && stage !== detail.record.stage">
+          {{ t('Комментарий к переходу') }}<span v-if="currentStageCheck.requireComment" class="text-destructive"> *</span>
+          <textarea v-model="stageComment" class="dw-input" :required="currentStageCheck.requireComment" :placeholder="t('Почему меняется этап')"></textarea>
+        </label>
+        <div class="flex flex-col gap-1">
+          <span class="text-xs font-medium text-muted-foreground">{{ t('Контактное лицо') }}</span>
+          <Select :model-value="contactId || NONE_CONTACT" @update:model-value="v => { contactId = v === NONE_CONTACT || v == null ? '' : String(v) }">
+            <SelectTrigger class="h-9 w-full" :aria-label="t('Контактное лицо')"><SelectValue :placeholder="t('Не выбрано')" /></SelectTrigger>
+            <SelectContent>
+              <SelectItem :value="NONE_CONTACT">{{ t('Не выбрано') }}</SelectItem>
+              <SelectItem v-for="person in detail.contacts" :key="person.id" :value="String(person.id)">{{ person.title }}</SelectItem>
+            </SelectContent>
+          </Select>
+        </div>
         <label>{{ t('Условия оплаты') }}<textarea v-model="paymentTerms" class="dw-input" :placeholder="t('Аванс, сроки оплаты, основания для выставления счетов')"></textarea></label>
         <label>{{ t('Заметки и аналитика') }}<textarea v-model="notes" class="dw-input" :placeholder="t('Договорённости, особенности клиента, следующие действия')"></textarea></label>
         <p class="dw-muted">{{ t('Оплаты и подписание подтверждаются источниками. Изменение этапа не подтверждает поступление денег или подпись клиента.') }}</p>

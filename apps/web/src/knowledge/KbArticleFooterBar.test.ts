@@ -11,6 +11,8 @@ const mocks = vi.hoisted(() => ({
   submitFeedback: vi.fn(),
   resolveFeedback: vi.fn(),
   listOnboardingPacks: vi.fn(),
+  updateOnboardingPack: vi.fn(),
+  createOnboardingPack: vi.fn(),
   feedbackStats: vi.fn(),
 }));
 
@@ -120,6 +122,21 @@ beforeEach(() => {
   });
   mocks.submitFeedback.mockResolvedValue({ id: 72, kind: 'helpful' });
   mocks.resolveFeedback.mockResolvedValue({ id: 71, status: 'resolved' });
+  mocks.requestAcknowledgements.mockResolvedValue({
+    id: 12,
+    pageId: 33,
+    revisionVersion: 2,
+    requestedBy: 1,
+    requestedByName: 'Админ',
+    requestedAt: '2026-12-15T10:00:00.000Z',
+    note: '',
+    totalCount: 3,
+    acknowledgedCount: 1,
+    pendingCount: 2,
+    receipts: [],
+  });
+  mocks.updateOnboardingPack.mockResolvedValue({ id: 4 });
+  mocks.createOnboardingPack.mockResolvedValue({ id: 5 });
   mocks.listOnboardingPacks.mockResolvedValue({
     canManage: true,
     items: [
@@ -215,6 +232,165 @@ describe('KbArticleFooterBar (#438 & #439)', () => {
     linkBtn!.click();
     await flush();
 
-    expect(openedPage).toHaveBeenCalledWith(34);
+    expect(openedPage).toHaveBeenCalledWith(34, 'wiki');
+  });
+
+  it('#590: показывает ожидание и всех получателей при наличии новой редакции другим сотрудникам, а новый запрос по умолчанию добавляет в текущую редакцию', async () => {
+    mocks.getPageEngagement.mockResolvedValueOnce(
+      baseEngagement({
+        acknowledgements: {
+          pageId: 33,
+          latestRequest: {
+            id: 12,
+            pageId: 33,
+            revisionVersion: 2,
+            requestedBy: 1,
+            requestedByName: 'Админ',
+            requestedAt: '2026-12-16T10:00:00.000Z',
+            note: 'Для новичка Веры',
+            totalCount: 1,
+            acknowledgedCount: 0,
+            pendingCount: 1,
+            receipts: [{ userId: 7, userName: 'Вера', acknowledgedAt: null }],
+          },
+          history: [
+            {
+              id: 10,
+              pageId: 33,
+              revisionVersion: 1,
+              requestedBy: 1,
+              requestedByName: 'Админ',
+              requestedAt: '2026-12-14T10:00:00.000Z',
+              note: 'Первая рассылка команде',
+              totalCount: 2,
+              acknowledgedCount: 1,
+              pendingCount: 1,
+              receipts: [
+                { userId: 5, userName: 'Анна', acknowledgedAt: null },
+                { userId: 6, userName: 'Борис', acknowledgedAt: '2026-12-14T11:00:00.000Z' },
+              ],
+            },
+          ],
+          myPending: true,
+          myAcknowledgedAt: null,
+          myPendingRequestId: 10,
+          myPendingRevision: 1,
+          myPendingNote: 'Первая рассылка команде',
+          activeReceipts: [
+            { userId: 5, userName: 'Анна', acknowledgedAt: null, revisionVersion: 1 },
+            { userId: 7, userName: 'Вера', acknowledgedAt: null, revisionVersion: 2 },
+            { userId: 6, userName: 'Борис', acknowledgedAt: '2026-12-14T11:00:00.000Z', revisionVersion: 1 },
+          ],
+          totalCount: 3,
+          acknowledgedCount: 1,
+          pendingCount: 2,
+          canRequest: true,
+        },
+      }),
+    );
+
+    await mount();
+
+    // Баннер показывает именно ред. 1 (ожидающую квитанцию Анны), и подтверждает requestId=10.
+    const banner = host.querySelector('[data-test="kb-ack-banner"]')!;
+    expect(banner.textContent).toContain('ред. 1');
+    expect(banner.textContent).toContain('Первая рассылка команде');
+    expect(host.querySelector('[data-test="kb-ack-manage-btn"]')?.textContent).toContain('1 из 3');
+
+    // Открываем диалог: видны все 3 получателя, история запросов и переключатель режима.
+    host.querySelector<HTMLButtonElement>('[data-test="kb-ack-manage-btn"]')!.click();
+    await flush();
+
+    const receiptsList = document.querySelector('[data-test="kb-ack-receipts-list"]')!;
+    expect(receiptsList.textContent).toContain('Анна');
+    expect(receiptsList.textContent).toContain('Борис');
+    expect(receiptsList.textContent).toContain('Вера');
+    expect(document.querySelector('[data-test="kb-ack-history"]')?.textContent).toContain('История запросов (1)');
+
+    // Подтверждение из баннера передаёт requestId=10.
+    host.querySelector<HTMLButtonElement>('[data-test="kb-ack-confirm-btn"]')!.click();
+    await flush();
+    expect(mocks.acknowledge).toHaveBeenCalledWith(33, 10);
+
+    // По умолчанию форма отправляет запрос с mode='add' (в текущую редакцию), а при переключении — 'new_revision'.
+    const form = document.querySelector<HTMLFormElement>('[data-test="kb-ack-request-form"]')!;
+    const checkboxes = [...form.querySelectorAll<HTMLButtonElement>('button[role="checkbox"]')];
+    checkboxes[0]!.click();
+    await nextTick();
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await flush();
+    expect(mocks.requestAcknowledgements).toHaveBeenLastCalledWith(33, {
+      userIds: [5],
+      note: '',
+      mode: 'add',
+    });
+
+    const newRevBtn = document.querySelector<HTMLButtonElement>('[data-test="kb-ack-mode-new-rev"]')!;
+    newRevBtn.click();
+    await nextTick();
+    checkboxes[1]!.click();
+    await nextTick();
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await flush();
+    expect(mocks.requestAcknowledgements).toHaveBeenLastCalledWith(33, {
+      userIds: [6],
+      note: '',
+      mode: 'new_revision',
+    });
+  });
+
+  it('#591: переименование набора новичка не отправляет pageIds в PATCH', async () => {
+    await mount();
+
+    host.querySelector<HTMLButtonElement>('[data-test="kb-packs-btn"]')!.click();
+    await flush();
+
+    const packEl = document.querySelector('[data-test="kb-pack-item-4"]')!;
+    const editBtn = [...packEl.querySelectorAll<HTMLButtonElement>('button')].find((b) =>
+      b.textContent?.trim() === 'Изменить',
+    )!;
+    editBtn.click();
+    await flush();
+
+    const form = document.querySelector<HTMLFormElement>('[data-test="kb-pack-form"]')!;
+    const titleInput = form.querySelector<HTMLInputElement>('input[placeholder="Название набора"]')!;
+    titleInput.value = 'Старт разработчика (обновлённый)';
+    titleInput.dispatchEvent(new Event('input', { bubbles: true }));
+    await nextTick();
+
+    form.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    await flush();
+
+    expect(mocks.updateOnboardingPack).toHaveBeenCalledWith(4, {
+      roleKey: 'dev',
+      title: 'Старт разработчика (обновлённый)',
+    });
+  });
+
+  it('#593: окно «Качество» показывает полные итоги и предупреждает о срезе списка при totalPages > items.length', async () => {
+    mocks.feedbackStats.mockResolvedValueOnce({
+      items: [
+        {
+          pageId: 33, title: 'Статья 1', space: 'wiki',
+          helpfulCount: 1, outdatedCount: 2, openOutdatedCount: 1,
+          totalVotes: 3, helpfulRatio: 33, lastOutdatedAt: null, lastOutdatedComment: 'Устарело',
+        },
+      ],
+      totalPages: 55,
+      totals: { helpful: 120, outdated: 30, openOutdated: 11, pagesWithOpenOutdated: 8 },
+    });
+
+    await mount();
+
+    host.querySelector<HTMLButtonElement>('[data-test="kb-stats-btn"]')!.click();
+    await flush();
+
+    const dialog = document.querySelector('[data-test="kb-stats-dialog"]')!;
+    expect(dialog.textContent).toContain('120');
+    expect(dialog.textContent).toContain('30');
+    expect(dialog.textContent).toContain('11');
+    const note = document.querySelector('[data-test="kb-stats-truncated-note"]');
+    expect(note).not.toBeNull();
+    expect(note!.textContent).toContain('1 из 55');
   });
 });

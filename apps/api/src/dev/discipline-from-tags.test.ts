@@ -1,9 +1,11 @@
-// Перенос направления из тегов (GitLab #359): расчёт без базы.
-import { describe, expect, it } from 'vitest';
+// Перенос направления из тегов (GitLab #359, #781): расчёт и интеграция с БД.
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import {
   disciplineFromTags, disciplineLabel, isCodeDiscipline, normalizeTaskDiscipline, TASK_DISCIPLINE_OPTIONS,
 } from '@avateam/shared';
-import { disciplinesInTags, planDisciplineTransfer, resolveAmbiguous } from './discipline-from-tags.js';
+import { bypassQuery, pool, runWithAccount } from '../db.js';
+import { updateRecord } from '../records.js';
+import { disciplinesInTags, planDisciplineTransfer, resolveAmbiguous, transferDisciplineFromTags } from './discipline-from-tags.js';
 
 describe('направление работы', () => {
   it('понимает написания из тегов боевых досок', () => {
@@ -107,4 +109,135 @@ describe('спорные задачи: теги называют несколь�
     expect(report.ambiguousCombos.map((c) => c.resolvesTo)).toEqual(['frontend', 'backend']);
   });
 });
+});
+
+describe('отмена переноса не стирает направление, выбранное вручную (#781)', () => {
+  const tag = `disc781-${Date.now()}`;
+  let accId = 0;
+  let ownerId = 0;
+  let taskOtId = 0;
+  let boardId = 0;
+  let colId = 0;
+
+  beforeAll(async () => {
+    accId = Number((await bypassQuery<{ id: string | number }>(
+      `INSERT INTO accounts (name) VALUES ($1) RETURNING id`, [tag],
+    )).rows[0]!.id);
+    ownerId = Number((await bypassQuery<{ id: string | number }>(
+      `INSERT INTO users (account_id, login, name, role, status) VALUES ($1, $2, 'Owner 781', 'owner', 'active') RETURNING id`,
+      [accId, `${tag}-owner`],
+    )).rows[0]!.id);
+    taskOtId = Number((await bypassQuery<{ id: string | number }>(
+      `INSERT INTO object_types (account_id, key, name, base) VALUES ($1, 'task', 'Задача', 'task') RETURNING id`,
+      [accId],
+    )).rows[0]!.id);
+    boardId = Number((await bypassQuery<{ id: string | number }>(
+      `INSERT INTO boards (account_id, name, created_by) VALUES ($1, $2, $3) RETURNING id`,
+      [accId, `Board ${tag}`, ownerId],
+    )).rows[0]!.id);
+    colId = Number((await bypassQuery<{ id: string | number }>(
+      `INSERT INTO board_columns (account_id, board_id, name, position) VALUES ($1, $2, 'Backlog', 0) RETURNING id`,
+      [accId, boardId],
+    )).rows[0]!.id);
+  }, 60_000);
+
+  afterAll(async () => {
+    if (!accId) return;
+    await bypassQuery('DELETE FROM outbox WHERE event_id IN (SELECT id FROM domain_events WHERE account_id = $1)', [accId]);
+    await bypassQuery('DELETE FROM domain_events WHERE account_id = $1', [accId]);
+    await bypassQuery('DELETE FROM record_actions WHERE record_id IN (SELECT id FROM records WHERE account_id = $1)', [accId]);
+    await bypassQuery('DELETE FROM record_locations WHERE account_id = $1', [accId]);
+    await bypassQuery('DELETE FROM records WHERE account_id = $1', [accId]);
+    await bypassQuery('DELETE FROM board_columns WHERE account_id = $1', [accId]);
+    await bypassQuery('DELETE FROM boards WHERE account_id = $1', [accId]);
+    await bypassQuery('DELETE FROM object_types WHERE account_id = $1', [accId]);
+    await bypassQuery('DELETE FROM users WHERE account_id = $1', [accId]);
+    await bypassQuery('DELETE FROM accounts WHERE id = $1', [accId]);
+  }, 60_000);
+
+  async function seedBoardTask(title: string, data: Record<string, unknown>): Promise<number> {
+    const id = Number((await pool.query<{ id: string | number }>(
+      `INSERT INTO records (account_id, object_type_id, title, author_id, data)
+       VALUES ($1, $2, $3, $4, $5::jsonb) RETURNING id`,
+      [accId, taskOtId, title, ownerId, JSON.stringify({ _dev: true, ...data })],
+    )).rows[0]!.id);
+    await pool.query(
+      `INSERT INTO record_locations (account_id, record_id, board_id, column_id, is_primary) VALUES ($1, $2, $3, $4, true)`,
+      [accId, id, boardId, colId],
+    );
+    return id;
+  }
+
+  async function readData(id: number): Promise<Record<string, unknown>> {
+    return (await pool.query<{ data: Record<string, unknown> }>(
+      'SELECT data FROM records WHERE id = $1', [id],
+    )).rows[0]!.data;
+  }
+
+  it('ручное изменение направления снимает _disciplineSource (даже при передаче полного data) и защищает задачу от отмены', async () => {
+    await runWithAccount(accId, async () => {
+      const untouchedId = await seedBoardTask('Не трогали', { tags: ['Frontend'] });
+      const editedId = await seedBoardTask('Поменяли вручную', { tags: ['Frontend'] });
+      const unrelatedEditId = await seedBoardTask('Меняли другое поле', { tags: ['QA'] });
+      // Имитация задачи с прода после переноса 12.12.2026: метка _disciplineSource осталась,
+      // но в истории уже есть ручной field_change по discipline.
+      const legacyEditedId = await seedBoardTask('Прод: уже меняли до фикса', {
+        tags: ['Frontend'],
+        discipline: 'backend',
+        _disciplineSource: 'tags',
+      });
+      await pool.query(
+        `INSERT INTO record_actions (record_id, author_id, type, payload)
+         VALUES ($1, $2, 'field_change', $3::jsonb)`,
+        [legacyEditedId, ownerId, JSON.stringify({ changes: [{ key: 'discipline', label: 'Направление', old: 'frontend', new: 'backend' }] })],
+      );
+      // Задача, которую раньше очищали (new: null), а потом заполнил перенос — её отмена снимать должна.
+      const clearedBeforeTransferId = await seedBoardTask('Очищали до переноса', { tags: ['DevOps'] });
+      await pool.query(
+        `INSERT INTO record_actions (record_id, author_id, type, payload)
+         VALUES ($1, $2, 'field_change', $3::jsonb)`,
+        [clearedBeforeTransferId, ownerId, JSON.stringify({ changes: [{ key: 'discipline', label: 'Направление', old: 'qa', new: null }] })],
+      );
+
+      // 1. Применяем перенос из тегов.
+      const applied = await transferDisciplineFromTags({ dryRun: false });
+      expect(applied.changed).toBe(4);
+      expect(await readData(editedId)).toMatchObject({
+        discipline: 'frontend',
+        _disciplineSource: 'tags',
+        _disciplineFromTags: 'frontend',
+      });
+
+      // 2. Вручную меняем направление на Backend, как делает DevTaskPanel.vue (с полным spread прежнего data, включая _disciplineSource!).
+      const editedBefore = await readData(editedId);
+      await updateRecord(editedId, { data: { ...editedBefore, discipline: 'backend' } }, ownerId);
+      const editedAfter = await readData(editedId);
+      expect(editedAfter.discipline).toBe('backend');
+      expect(editedAfter._disciplineSource).toBeUndefined();
+      expect(editedAfter._disciplineFromTags).toBeUndefined();
+
+      // 3. Редактируем несвязанное поле component с полным spread — _disciplineSource сохраняется.
+      const unrelatedBefore = await readData(unrelatedEditId);
+      await updateRecord(unrelatedEditId, { data: { ...unrelatedBefore, component: 'api' } }, ownerId);
+      expect((await readData(unrelatedEditId))._disciplineSource).toBe('tags');
+
+      // 4. Предпросмотр отмены считает только 3 нетронутых задачи (untouched, unrelatedEdit, clearedBeforeTransfer).
+      const undoPreview = await transferDisciplineFromTags({ dryRun: true, undo: true });
+      expect(undoPreview.candidates).toBe(3);
+
+      // 5. Выполняем отмену переноса.
+      const undone = await transferDisciplineFromTags({ dryRun: false, undo: true });
+      expect(undone.changed).toBe(3);
+
+      // У нетронутых направление снято, у обеих вручную изменённых — сохранено!
+      expect((await readData(untouchedId)).discipline).toBeUndefined();
+      expect((await readData(unrelatedEditId)).discipline).toBeUndefined();
+      expect((await readData(clearedBeforeTransferId)).discipline).toBeUndefined();
+      expect((await readData(editedId)).discipline).toBe('backend');
+      expect((await readData(legacyEditedId)).discipline).toBe('backend');
+
+      // Повторный предпросмотр отмены показывает 0 кандидатов.
+      expect((await transferDisciplineFromTags({ dryRun: true, undo: true })).candidates).toBe(0);
+    });
+  }, 60_000);
 });

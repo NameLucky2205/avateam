@@ -10,6 +10,7 @@
 // прошлых месяца. Оценка симметрична: одни обычные расходы без обычной
 // выручки уводили бы прогноз в минус там, где счета просто ещё не выставлены.
 
+import { t } from '@avateam/shared';
 import type { OnecCatalogItem, OnecInvoiceDocument } from '../integrations/onec.js';
 import { addAt, addDays, ageIndex, daysBetween, mondayOf, round2, zeroAges } from './age.js';
 import { factFilter, isTransferItem, type MoneyMonth } from './money-model.js';
@@ -32,6 +33,10 @@ export interface CalendarItem {
   undated: boolean;
   /** У контрагента аванс без зачёта: возможно, оплата уже пришла, но не привязана к счёту. */
   prepaid: boolean;
+  /** Карточка контрагента в ERP (если сопоставлена). */
+  counterpartyId?: number | null;
+  /** Сделка или договор в ERP, к которому привязан счёт (если сопоставлен). */
+  caseId?: number | null;
 }
 export interface CalendarWeek {
   from: string;
@@ -158,7 +163,7 @@ function sideOf(byTitle: ReadonlyMap<string, number>, weeks: number): UsualSide 
   const rest = list.slice(USUAL_ITEMS).reduce((s, x) => s + x.weekly, 0);
   return {
     weekly: round2(list.reduce((s, x) => s + x.weekly, 0)),
-    items: [...list.slice(0, USUAL_ITEMS), ...(rest > 0 ? [{ title: 'Прочее', weekly: rest }] : [])]
+    items: [...list.slice(0, USUAL_ITEMS), ...(rest > 0 ? [{ title: t('Прочее'), weekly: rest }] : [])]
       .map((x) => ({ title: x.title, weekly: round2(x.weekly) })),
   };
 }
@@ -173,7 +178,7 @@ export function usualFlows(
   for (const mv of months.flatMap((m) => m.movements)) {
     const item = mv.itemRef ? items.get(mv.itemRef) : undefined;
     if (!isFact(mv.scenarioRef) || isTransferItem(item)) continue;
-    const title = item?.title ?? 'Без статьи';
+    const title = item?.title ?? t('Без статьи');
     if (mv.income) income.set(title, (income.get(title) ?? 0) + mv.income);
     if (mv.outcome) outcome.set(title, (outcome.get(title) ?? 0) + mv.outcome);
   }
@@ -188,7 +193,7 @@ function itemsOf(input: CalendarInput): CalendarItem[] {
       const kind = doc.kind === 'customer' ? 'income' : 'outcome';
       return {
         ref: doc.ref, kind, number: doc.number, date: doc.date,
-        partyRef: doc.partyRef, party: (doc.partyRef && input.titles.get(doc.partyRef)) || 'Контрагент не указан',
+        partyRef: doc.partyRef, party: (doc.partyRef && input.titles.get(doc.partyRef)) || t('Контрагент не указан'),
         due: s.due, amount: s.amount, overdueDays: daysBetween(s.due, input.today), undated: isUndated(doc),
         prepaid: !!doc.partyRef && (input.advances?.[kind].get(doc.partyRef) ?? 0) >= MIN_REST,
       };

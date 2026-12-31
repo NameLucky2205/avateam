@@ -44,13 +44,30 @@ function stampDate(d: Date, timeZone = 'UTC'): string {
   return `${p.year}${String(p.month).padStart(2, '0')}${String(p.day).padStart(2, '0')}`;
 }
 
+const CONTROL_CHARS_RE = /[\x00-\x1F\x7F]/g;
+
 /** Экранирование по RFC 5545: обратный слэш, точка с запятой, запятая, перевод строки. */
 function esc(text: string): string {
   return text
     .replace(/\\/g, '\\\\')
     .replace(/;/g, '\\;')
     .replace(/,/g, '\\,')
-    .replace(/\r?\n/g, '\\n');
+    .replace(/\r\n|\r|\n/g, '\\n')
+    .replace(CONTROL_CHARS_RE, '');
+}
+
+/**
+ * Кодирование значения параметра iCalendar (RFC 5545 §3.2 + RFC 6868):
+ * ^ → ^^, переводы строк → ^n, двойная кавычка → ^', управляющие символы удаляются;
+ * значения с разделителями (запятая, точка с запятой, двоеточие) заключаются в кавычки.
+ */
+function escParam(value: string): string {
+  const encoded = value
+    .replace(/\^/g, '^^')
+    .replace(/\r\n|\r|\n/g, '^n')
+    .replace(/"/g, "^'")
+    .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '');
+  return /[,;:]/.test(encoded) ? `"${encoded}"` : encoded;
 }
 
 /** Складывание длинных строк: не длиннее 75 октетов, продолжение — с пробела. */
@@ -67,8 +84,9 @@ function fold(line: string): string {
 }
 
 function person(prefix: string, p: IcsAttendee, extra = ''): string {
-  const cn = p.name?.trim() ? `;CN=${esc(p.name.trim())}` : '';
-  return `${prefix}${cn}${extra}:mailto:${p.email}`;
+  const cn = p.name?.trim() ? `;CN=${escParam(p.name.trim())}` : '';
+  const email = p.email.trim().replace(CONTROL_CHARS_RE, '');
+  return `${prefix}${cn}${extra}:mailto:${email}`;
 }
 
 /** Собрать текст .ics для одной встречи. */
@@ -84,7 +102,7 @@ export function buildIcs(input: IcsEventInput): string {
     'CALSCALE:GREGORIAN',
     `METHOD:${method}`,
     'BEGIN:VEVENT',
-    `UID:${input.uid}`,
+    `UID:${input.uid.replace(CONTROL_CHARS_RE, '')}`,
     `DTSTAMP:${stampUtc(new Date())}`,
     `SEQUENCE:${input.sequence ?? 0}`,
   ];

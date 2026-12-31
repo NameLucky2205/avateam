@@ -8,13 +8,14 @@
 // нельзя, и это говорится прямо. Текст извлекает extract-text.ts (pdf.js).
 
 import { diffArrays } from 'diff';
+import { t } from '@avateam/shared';
 import { PDF_PAGE_LIMIT_ERROR, textFromPdf } from '../../../files/extract-text.js';
 import { MAX_WINDOW_TOKENS, referenceBlocks, shingles, type Block } from './blocks.js';
 import type { WordSegment } from './align.js';
 import { buildResult, chooseReference, impossibleResult, NO_FLAGS } from './result.js';
 import { stripNumbering, tokenize, tokensKey, type Token } from './tokens.js';
 import { valueMismatches } from './values.js';
-import { MAX_PDF_PAGES, type CompareFinding, type CompareResult, type ReferenceCandidate } from './types.js';
+import { MAX_PDF_PAGES, MIN_COVERAGE, type CompareFinding, type CompareResult, type ReferenceCandidate } from './types.js';
 
 /** Меньше стольких знаков текста — это скан, а не документ из Word. */
 export const MIN_PDF_TEXT = 200;
@@ -127,8 +128,17 @@ function walkStream(ref: readonly StreamToken[], doc: readonly Token[], changes:
   return { buckets, captured };
 }
 
-/** Сверить строки PDF с эталоном потоком слов. */
-export function comparePdfLines(text: PdfText, candidates: readonly ReferenceCandidate[]): CompareResult {
+export interface PdfDiffLimits {
+  readonly maxEditLength?: number;
+  readonly timeout?: number;
+}
+
+/** Сверить строки PDF с эталоном потоком слов. limits — для тестов. */
+export function comparePdfLines(
+  text: PdfText,
+  candidates: readonly ReferenceCandidate[],
+  limits: PdfDiffLimits = {},
+): CompareResult {
   const flags = { ...NO_FLAGS, pdf: true, ocr: text.ocr };
   const probe = referenceBlocks(candidates.flatMap((c) => c.blocks)).map((b) => b.key);
   const lines = cleanPdfLines(text.lines.join('\n'), (line) => probe.some((k) => k.includes(tokensKey(tokenize(line)))));
@@ -136,12 +146,25 @@ export function comparePdfLines(text: PdfText, candidates: readonly ReferenceCan
   const docShingles = shingles([{ part: 'body', kind: 'paragraph', text: '', tokens: docTokens, key: '', windows: 0 }]);
   const chosen = chooseReference(candidates, docShingles);
   if (!chosen) return buildResult({ findings: [], coverage: 0, referenceId: null, flags });
+  const base = { coverage: chosen.coverage, referenceId: chosen.candidate.id };
+  if (chosen.coverage < MIN_COVERAGE) return buildResult({ ...base, findings: [], flags });
   const body = chosen.blocks.filter((b) => b.part === 'body');
   const expected = chosen.candidate.expected ?? new Map<string, string | null>();
   const ref = referenceStream(body, expected);
-  const changes = diffArrays(ref, docTokens, { comparator: (a: Token, b: Token) => a.norm === b.norm, maxEditLength: 5000, timeout: 3000 });
-  const base = { coverage: chosen.coverage, referenceId: chosen.candidate.id };
-  if (!changes) return buildResult({ ...base, findings: [], flags: { ...flags, approximate: true } });
+  const changes = diffArrays(ref, docTokens, {
+    comparator: (a: Token, b: Token) => a.norm === b.norm,
+    maxEditLength: limits.maxEditLength ?? 5000,
+    timeout: limits.timeout ?? 3000,
+  });
+  if (!changes) {
+    // Fail-closed (#483): при таймауте или превышении лимита правок diffArrays
+    // возвращает undefined — нельзя выдавать «соответствует».
+    return impossibleResult(
+      t('слишком много отличий или превышено время сверки PDF — проверьте документ вручную или приложите .docx'),
+      { ...flags, approximate: true },
+      base,
+    );
+  }
   const { buckets, captured } = walkStream(ref, docTokens, changes);
   const findings: CompareFinding[] = [
     ...[...buckets].sort(([a], [b]) => a - b).map(([at, words]): CompareFinding =>

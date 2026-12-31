@@ -262,4 +262,50 @@ describe('#415: DevSavedViewsMenu', () => {
     expect(mocks.unarchive).toHaveBeenCalledWith(21);
     expect(q('[data-test="dev-view-row-21"]')).not.toBeNull();
   });
+
+  it('не показывает ложный toast при отсутствии navigator.clipboard (HTTP)', async () => {
+    const v1 = makeView({ id: 31, name: 'HTTP вид' });
+    mocks.list.mockResolvedValueOnce({ items: [v1] });
+    const origClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+    Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+    try {
+      await mountMenu();
+      q<HTMLButtonElement>('[data-test="dev-view-link-31"]')!.click();
+      await flush();
+      expect(mocks.toastSuccess).not.toHaveBeenCalled();
+      expect(mocks.toastInfo).toHaveBeenCalledWith(expect.stringContaining('devView=31'));
+    } finally {
+      if (origClipboard) Object.defineProperty(navigator, 'clipboard', origClipboard);
+    }
+  });
+
+  it('сбрасывает активный вид и #devView при переключении projectId', async () => {
+    const { ref } = await import('vue');
+    const v1 = makeView({ id: 41, projectId: 100, name: 'Вид проекта 100' });
+    const v2 = makeView({ id: 42, projectId: 200, name: 'Вид проекта 200' });
+    mocks.list.mockResolvedValueOnce({ items: [v1] }).mockResolvedValueOnce({ items: [v2] });
+
+    const projectId = ref<number | null>(100);
+    host = document.createElement('div');
+    document.body.append(host);
+    app = createApp({
+      render: () => h(DevSavedViewsMenu, {
+        projectId: projectId.value,
+        filters: {},
+        onApply: (v: DevSavedView) => applied.push(v),
+      }),
+    });
+    app.mount(host);
+    await flush();
+
+    q<HTMLButtonElement>('[data-test="dev-view-select-41"]')!.click();
+    await flush();
+    expect(window.location.hash).toContain('devView=41');
+    expect(q('[data-test="dev-views-trigger"]')?.textContent).toContain('Вид проекта 100');
+
+    projectId.value = 200;
+    await flush();
+    expect(window.location.hash).not.toContain('devView=');
+    expect(q('[data-test="dev-views-trigger"]')?.textContent).toContain('Свой вид');
+  });
 });

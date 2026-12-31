@@ -14,7 +14,7 @@
  */
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
-import { api, type TimeSummary } from '../api';
+import { api, type TimeEntry, type TimeSummary } from '../api';
 import { currentUser } from '../auth';
 import { confirmAction } from '@/lib/action-help';
 import {
@@ -68,6 +68,7 @@ const note = ref('');
 const spentOn = ref('');
 const userId = ref('');
 const saving = ref(false);
+const editSaving = ref(false);
 const showDetails = ref(false);
 const showLog = ref(false);
 
@@ -144,6 +145,8 @@ watch([() => props.recordId, () => currentUser.value?.id, () => props.canLog], (
   revision++;
   savedStart = null;
   checkingTimer.value = false;
+  saving.value = false;
+  editSaving.value = false;
   summary.value = null;
   userId.value = '';
   note.value = '';
@@ -154,19 +157,82 @@ watch([() => props.recordId, () => currentUser.value?.id, () => props.canLog], (
   void load();
 }, { flush: 'sync' });
 
-async function load(notify = false): Promise<void> {
+type LoadResult = 'ok' | 'stale' | 'error';
+
+async function load(notify = false): Promise<LoadResult> {
   const version = revision;
   const request = ++summaryRequest;
   try {
     const result = await api.recordTime(props.recordId);
-    if (version !== revision || request !== summaryRequest) return;
+    if (version !== revision || request !== summaryRequest) return 'stale';
     summary.value = result;
     if (notify) emit('changed', result.totalMinutes);
+    return 'ok';
   } catch {
-    // Молча: блок времени не главное в карточке, а ошибку человек уже увидит
-    // на записи целиком. Пустая сводка честнее пугающего тоста.
-    if (version === revision && request === summaryRequest) summary.value = null;
+    // Не сбрасываем уже загруженную сводку в null при сбое перечитывания (#704):
+    // иначе после успешной записи/правки/удаления итог обнулялся бы в родителе.
+    // При открытии новой карточки summary.value уже сброшен в null в watch выше.
+    if (version !== revision || request !== summaryRequest) return 'stale';
+    return 'error';
   }
+}
+
+function isTimeEntry(value: unknown): value is TimeEntry {
+  if (!value || typeof value !== 'object') return false;
+  const item = value as Partial<TimeEntry>;
+  return typeof item.id === 'number'
+    && typeof item.userId === 'number'
+    && typeof item.minutes === 'number'
+    && typeof item.userName === 'string';
+}
+
+function applyAddedFallback(minutes: number, created: unknown): void {
+  const current = summary.value;
+  if (!current) return;
+  if (isTimeEntry(created)) {
+    const entry: TimeEntry = { ...created, canEdit: created.canEdit ?? true };
+    const existingUser = current.byUser.find((u) => u.userId === entry.userId);
+    const byUser = existingUser
+      ? current.byUser.map((u) => (u.userId === entry.userId ? { ...u, minutes: u.minutes + entry.minutes } : u))
+      : [...current.byUser, { userId: entry.userId, name: entry.userName, kind: entry.userKind, minutes: entry.minutes }];
+    summary.value = {
+      ...current,
+      entries: [entry, ...current.entries],
+      byUser,
+      totalMinutes: current.totalMinutes + entry.minutes,
+    };
+    return;
+  }
+  summary.value = { ...current, totalMinutes: current.totalMinutes + minutes };
+}
+
+function applyEditedFallback(id: number, minutes: number, nextNote: string): void {
+  const current = summary.value;
+  if (!current) return;
+  const existing = current.entries.find((e) => e.id === id);
+  if (!existing) return;
+  const delta = minutes - existing.minutes;
+  summary.value = {
+    ...current,
+    entries: current.entries.map((e) => (e.id === id ? { ...e, minutes, note: nextNote } : e)),
+    byUser: current.byUser.map((u) => (u.userId === existing.userId ? { ...u, minutes: Math.max(0, u.minutes + delta) } : u)),
+    totalMinutes: Math.max(0, current.totalMinutes + delta),
+  };
+}
+
+function applyRemovedFallback(id: number): void {
+  const current = summary.value;
+  if (!current) return;
+  const existing = current.entries.find((e) => e.id === id);
+  if (!existing) return;
+  summary.value = {
+    ...current,
+    entries: current.entries.filter((e) => e.id !== id),
+    byUser: current.byUser
+      .map((u) => (u.userId === existing.userId ? { ...u, minutes: Math.max(0, u.minutes - existing.minutes) } : u))
+      .filter((u) => u.minutes > 0),
+    totalMinutes: Math.max(0, current.totalMinutes - existing.minutes),
+  };
 }
 
 // После записи в другой вкладке меняется и итог. Своя остановка уже
@@ -285,6 +351,8 @@ function addQuick(minutes: number): void {
 }
 
 async function save(): Promise<void> {
+  // Повторный Enter во время сохранения игнорируется (#703).
+  if (saving.value) return;
   const minutes = parsed.value;
   if (minutes == null) {
     toast.error(t('Не понял длительность. Например: 90, 1:30, 1ч 30м'));
@@ -294,10 +362,11 @@ async function save(): Promise<void> {
 }
 
 async function write(minutes: number): Promise<boolean> {
+  if (saving.value) return false;
   const version = revision;
   saving.value = true;
   try {
-    await api.addTimeFor(props.recordId, {
+    const created = await api.addTimeFor(props.recordId, {
       minutes,
       note: note.value.trim() || undefined,
       spentOn: spentOn.value || undefined,
@@ -306,9 +375,12 @@ async function write(minutes: number): Promise<boolean> {
     if (version !== revision) return true;
     input.value = '';
     note.value = '';
-    await load();
+    const status = await load();
     if (version === revision) {
-      emit('changed', summary.value?.totalMinutes ?? 0);
+      if (status === 'error') applyAddedFallback(minutes, created);
+      if (status !== 'stale' && summary.value != null) {
+        emit('changed', summary.value.totalMinutes);
+      }
       toast.success(t('Записано {v0}', { v0: formatMinutes(minutes) }));
     }
     return true;
@@ -316,7 +388,7 @@ async function write(minutes: number): Promise<boolean> {
     if (version === revision) toast.error((e as Error).message);
     return false;
   } finally {
-    saving.value = false;
+    if (version === revision) saving.value = false;
   }
 }
 
@@ -344,20 +416,33 @@ function cancelEdit(): void {
 }
 
 async function saveEdit(id: number): Promise<void> {
+  if (editSaving.value) return;
   const minutes = parseDuration(editInput.value);
   if (minutes == null) { toast.error(t('Не понял время — можно «90», «1:30», «1ч 30м»')); return; }
+  const nextNote = editNote.value.trim();
+  const version = revision;
+  editSaving.value = true;
   try {
-    await api.updateTime(id, { minutes, note: editNote.value.trim() });
+    await api.updateTime(id, { minutes, note: nextNote });
+    if (version !== revision) return;
     cancelEdit();
-    await load();
-    emit('changed', summary.value?.totalMinutes ?? 0);
-    toast.success(t('Запись исправлена'));
+    const status = await load();
+    if (version === revision) {
+      if (status === 'error') applyEditedFallback(id, minutes, nextNote);
+      if (status !== 'stale' && summary.value != null) {
+        emit('changed', summary.value.totalMinutes);
+      }
+      toast.success(t('Запись исправлена'));
+    }
   } catch (e) {
-    toast.error((e as Error).message);
+    if (version === revision) toast.error((e as Error).message);
+  } finally {
+    if (version === revision) editSaving.value = false;
   }
 }
 
 async function remove(id: number): Promise<void> {
+  const version = revision;
   const entry = entries.value.find((item) => item.id === id);
   const durationText = entry ? ` (${formatMinutes(entry.minutes)})` : '';
   const confirmed = await confirmAction(
@@ -369,14 +454,20 @@ async function remove(id: number): Promise<void> {
     },
     { confirmLabel: t('Удалить'), destructive: true },
   );
-  if (!confirmed) return;
+  if (!confirmed || version !== revision) return;
   try {
     await api.deleteTime(id);
-    await load();
-    emit('changed', summary.value?.totalMinutes ?? 0);
-    toast.success(t('Запись удалена'));
+    if (version !== revision) return;
+    const status = await load();
+    if (version === revision) {
+      if (status === 'error') applyRemovedFallback(id);
+      if (status !== 'stale' && summary.value != null) {
+        emit('changed', summary.value.totalMinutes);
+      }
+      toast.success(t('Запись удалена'));
+    }
   } catch (e) {
-    toast.error((e as Error).message);
+    if (version === revision) toast.error((e as Error).message);
   }
 }
 
@@ -426,7 +517,8 @@ defineExpose({ reload: () => load() });
         inputmode="text"
         :placeholder="t('1ч 30м')"
         :aria-label="t('Сколько времени записать')"
-        class="h-8 w-24 rounded-md border border-border bg-background px-2 text-sm outline-none focus:border-primary"
+        :disabled="saving"
+        class="h-8 w-24 rounded-md border border-border bg-background px-2 text-sm outline-none focus:border-primary disabled:opacity-50"
         @keydown.enter.prevent="save"
       />
 
@@ -525,7 +617,8 @@ defineExpose({ reload: () => load() });
         type="text"
         :maxlength="TIME_NOTE_MAX"
         :placeholder="t('За что (необязательно)')"
-        class="h-8 min-w-40 flex-1 rounded-md border border-border bg-background px-2 text-sm"
+        :disabled="saving"
+        class="h-8 min-w-40 flex-1 rounded-md border border-border bg-background px-2 text-sm disabled:opacity-50"
         @keydown.enter.prevent="save"
       />
     </div>
@@ -558,7 +651,8 @@ defineExpose({ reload: () => load() });
           <template v-if="editingId === e.id">
             <input
               v-model="editInput"
-              class="h-6 w-20 shrink-0 rounded border border-border bg-background px-1.5 text-xs"
+              :disabled="editSaving"
+              class="h-6 w-20 shrink-0 rounded border border-border bg-background px-1.5 text-xs disabled:opacity-50"
               :placeholder="t('1ч 30м')"
               @keydown.enter.prevent="saveEdit(e.id)"
               @keydown.esc.prevent="cancelEdit"
@@ -566,13 +660,14 @@ defineExpose({ reload: () => load() });
             <input
               v-model="editNote"
               :maxlength="TIME_NOTE_MAX"
-              class="h-6 min-w-0 flex-1 rounded border border-border bg-background px-1.5 text-xs"
+              :disabled="editSaving"
+              class="h-6 min-w-0 flex-1 rounded border border-border bg-background px-1.5 text-xs disabled:opacity-50"
               :placeholder="t('за что')"
               @keydown.enter.prevent="saveEdit(e.id)"
               @keydown.esc.prevent="cancelEdit"
             />
-            <Button type="button" variant="link" size="xs" class="h-auto shrink-0 px-0 py-0 text-xs font-normal" @click="saveEdit(e.id)">{{ t('сохранить') }}</Button>
-            <Button type="button" variant="ghost" size="xs" class="h-auto shrink-0 px-1 py-0 text-xs font-normal text-muted-foreground hover:text-foreground" @click="cancelEdit">{{ t('отмена') }}</Button>
+            <Button type="button" variant="link" size="xs" class="h-auto shrink-0 px-0 py-0 text-xs font-normal" :disabled="editSaving" @click="saveEdit(e.id)">{{ t('сохранить') }}</Button>
+            <Button type="button" variant="ghost" size="xs" class="h-auto shrink-0 px-1 py-0 text-xs font-normal text-muted-foreground hover:text-foreground" :disabled="editSaving" @click="cancelEdit">{{ t('отмена') }}</Button>
           </template>
           <template v-else>
             <span v-if="e.note" class="min-w-0 flex-1 truncate">{{ e.note }}</span>

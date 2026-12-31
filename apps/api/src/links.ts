@@ -14,11 +14,14 @@ import {
   transferBlockingLinksInTx,
   type BlockingLinkKind,
 } from './blocking-links.js';
-import { isRecordAuditor, recordVisibleTo, type Viewer } from './records.js';
+import { assertMayChangeTask, isRecordAuditor, recordVisibleTo, type Viewer } from './records.js';
 import { OBSERVER_READ_ONLY } from './record-rights.js';
-import { projectRecordScopeSql } from './dev/project-access.js';
+import { can } from './permissions.js';
+import { assertMayHandleTicket } from './helpdesk/rights.js';
+import { accountId } from './metamodel.js';
+import { readScopeOf } from './dev/project-access.js';
 import { RECORD_OPEN_SQL } from './record-open.js';
-import { recordReadScopeSql } from './records/scope.js';
+import { recordReadScopeSql, withRecordActor } from './records/scope.js';
 import { t } from '@avateam/shared';
 
 /** Допустимые виды связи: связана / зависит от / блокирует / дубль (from=дубль → to=оригинал). */
@@ -223,16 +226,50 @@ function assertVisible(ok: boolean): void {
 }
 
 /**
- * Связь меняет обе записи: она видна во вкладке «Связи» и источника, и цели.
- * Наблюдатель любой из двух (только чтение) её не добавляет и не снимает
- * (GitLab #129). Общий гейт /api/records/:id закрывал только источник, а
- * DELETE /api/links/:id под него не попадает вовсе.
+ * Связь меняет обе записи: она видна во вкладке «Связи» и источника, и цели,
+ * а также влияет на блокировку закрытия и учёт дублей в воронке (#129, #513).
+ * Проверяем видимость (сначала — чтобы не раскрывать 403 по скрытой записи),
+ * затем запрет наблюдателя, право редактирования типа (`can(..., 'edit')`,
+ * включая кастомные роли прав), право менять задачу и право вести обращение.
  */
-async function assertNotObserverOfEither(ids: readonly number[], viewer: Viewer): Promise<void> {
+async function assertCanEditLinkEndpoints(
+  ids: readonly number[],
+  viewer: Viewer,
+  opts?: { notFoundMessage?: string },
+): Promise<void> {
+  if (viewer.isStaff === false) {
+    throw Object.assign(new Error(t('Доступно сотрудникам')), { status: 403 });
+  }
+  const notFoundMsg = opts?.notFoundMessage ?? t('Запись не найдена');
+  for (const id of ids) {
+    if (!(await recordVisibleTo(id, viewer))) {
+      throw Object.assign(new Error(notFoundMsg), { status: 404 });
+    }
+  }
   for (const id of ids) {
     if (await isRecordAuditor(id, viewer.userId)) {
       throw Object.assign(new Error(OBSERVER_READ_ONLY), { status: 403 });
     }
+  }
+  const typeRows = (await pool.query<{ id: number; key: string }>(
+    `SELECT r.id, ot.key
+       FROM records r
+       JOIN object_types ot ON ot.id = r.object_type_id
+      WHERE r.id = ANY($1::bigint[]) AND r.deleted_at IS NULL`,
+    [ids],
+  )).rows;
+  const typeById = new Map(typeRows.map((row) => [Number(row.id), row.key]));
+  for (const id of ids) {
+    const typeKey = typeById.get(id);
+    if (!typeKey) throw Object.assign(new Error(notFoundMsg), { status: 404 });
+    if (!(await can(typeKey, viewer.role, 'edit'))) {
+      throw Object.assign(
+        new Error(t('Недостаточно прав: редактирование записей этого типа запрещено')),
+        { status: 403 },
+      );
+    }
+    await assertMayChangeTask(id, viewer.userId);
+    await assertMayHandleTicket(id, { userId: viewer.userId, role: viewer.role });
   }
 }
 
@@ -320,15 +357,13 @@ export async function linkCreatedContract(db: Db, dealId: number, contractId: nu
   await db.query("INSERT INTO record_links (from_id, to_id, kind) VALUES ($1,$2,'rel')", [dealId, contractId]);
 }
 
-/** Создать связь from→to. Обе записи должны быть видимы; запрет self-link и дублей. */
+/** Создать связь from→to. Обе записи должны быть видимы и доступны на правку; запрет self-link и дублей. */
 export async function addLink(
   fromId: number, toId: number, kind: LinkKind, viewer: Viewer
 ): Promise<RecordLink[]> {
   if (!LINK_KINDS.includes(kind)) throw Object.assign(new Error('Неизвестный вид связи'), { status: 400 });
   if (fromId === toId) throw Object.assign(new Error('Нельзя связать запись саму с собой'), { status: 400 });
-  assertVisible(await recordVisibleTo(fromId, viewer));
-  assertVisible(await recordVisibleTo(toId, viewer));
-  await assertNotObserverOfEither([fromId, toId], viewer);
+  await assertCanEditLinkEndpoints([fromId, toId], viewer);
   if (kind === 'duplicate') {
     await tx((c) => insertDuplicateLinkInTx(c, fromId, toId));
     return listLinks(fromId, viewer);
@@ -345,31 +380,48 @@ export async function addLink(
   return listLinks(fromId, viewer);
 }
 
-/** Удалить связь по id (видимость проверяем по записи-источнику). Возвращает связи источника. */
-export async function deleteLink(id: number, viewer: Viewer): Promise<RecordLink[]> {
+/**
+ * Удалить связь по id (видимость и права правки проверяем по обеим записям).
+ * Возвращает связи текущей открытой записи `forRecordId` (если передана и
+ * является одной из сторон связи), иначе — связи источника `fromId` (#749).
+ */
+export async function deleteLink(id: number, viewer: Viewer, forRecordId?: number): Promise<RecordLink[]> {
   const link = (await pool.query('SELECT from_id AS "fromId", to_id AS "toId" FROM record_links WHERE id=$1', [id]))
     .rows[0] as { fromId: number; toId: number } | undefined;
-  if (!link) throw Object.assign(new Error('Связь не найдена'), { status: 404 });
-  assertVisible(await recordVisibleTo(link.fromId, viewer));
-  // Связь касается обеих записей: снять её с невидимой записи нельзя.
-  assertVisible(await recordVisibleTo(link.toId, viewer));
-  await assertNotObserverOfEither([link.fromId, link.toId], viewer);
+  if (!link) throw Object.assign(new Error(t('Связь не найдена')), { status: 404 });
+  const fromId = Number(link.fromId);
+  const toId = Number(link.toId);
+  await assertCanEditLinkEndpoints([fromId, toId], viewer, { notFoundMessage: t('Связь не найдена') });
   await pool.query('DELETE FROM record_links WHERE id=$1', [id]);
-  return listLinks(link.fromId, viewer);
+  const viewRecordId = forRecordId != null && (forRecordId === fromId || forRecordId === toId)
+    ? forRecordId
+    : fromId;
+  return listLinks(viewRecordId, viewer);
 }
 
-/** Все связи между записями одного типа объекта — для отрисовки стрелок Gantt. */
+/** Все связи между живыми доступными записями одного типа объекта — для отрисовки стрелок Gantt (#514). */
 export async function ganttLinks(objectTypeKey: string, viewer: Viewer): Promise<{ id: number; fromId: number; toId: number; kind: LinkKind }[]> {
-  return (await pool.query(
-    `SELECT l.id, l.from_id AS "fromId", l.to_id AS "toId", l.kind
-       FROM record_links l
-       JOIN records rf ON rf.id = l.from_id
-       JOIN object_types otf ON otf.id = rf.object_type_id
-       JOIN records rt ON rt.id = l.to_id
-      WHERE otf.key = $1
-        AND l.kind IN ('rel', 'depends', 'blocks')
-        AND ${projectRecordScopeSql('$2', 'rf')}
-        AND ${projectRecordScopeSql('$2', 'rt')}`,
-    [objectTypeKey, viewer.userId]
-  )).rows as { id: number; fromId: number; toId: number; kind: LinkKind }[];
+  return withRecordActor(viewer.userId, async () => {
+    const acc = await accountId();
+    const readScope = await readScopeOf(viewer);
+    const params: unknown[] = [acc, objectTypeKey];
+    const scope = recordReadScopeSql(viewer, params, readScope);
+    return (await pool.query(
+      `SELECT l.id, l.from_id AS "fromId", l.to_id AS "toId", l.kind
+         FROM record_links l
+         JOIN records rf ON rf.id = l.from_id
+         JOIN object_types otf ON otf.id = rf.object_type_id AND otf.account_id = rf.account_id
+         JOIN records rt ON rt.id = l.to_id
+        WHERE rf.account_id = $1
+          AND rt.account_id = $1
+          AND otf.key = $2
+          AND rf.deleted_at IS NULL
+          AND rt.deleted_at IS NULL
+          AND l.kind IN ('rel', 'depends', 'blocks')
+          AND EXISTS (SELECT 1 FROM records r WHERE r.id = rf.id AND r.account_id = $1 AND r.deleted_at IS NULL ${scope})
+          AND EXISTS (SELECT 1 FROM records r WHERE r.id = rt.id AND r.account_id = $1 AND r.deleted_at IS NULL ${scope})
+        ORDER BY l.id`,
+      params,
+    )).rows as { id: number; fromId: number; toId: number; kind: LinkKind }[];
+  });
 }

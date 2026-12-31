@@ -3,6 +3,7 @@
 // (username/password из config). RRULE не разворачивается.
 
 import type { CalendarProvider, ProviderEvent } from './provider.js';
+import { overlapsWindow } from './external-projection.js';
 import { parseVEvents } from './ical.js';
 import { decryptSecret } from '../security/crypto.js';
 import { safeOutboundFetch } from '../security/outbound-http.js';
@@ -54,8 +55,7 @@ export class IcsCalendarProvider implements CalendarProvider {
     const events: ProviderEvent[] = [];
     let synthetic = 1;
     for (const ev of parseVEvents(text)) {
-      const t = new Date(ev.startAt).getTime();
-      if (t < from.getTime() || t >= to.getTime()) continue;
+      if (!overlapsWindow(ev, from, to)) continue;
       events.push({
         id: -synthetic++,
         title: ev.title,

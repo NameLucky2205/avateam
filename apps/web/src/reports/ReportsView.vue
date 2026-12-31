@@ -20,6 +20,7 @@ import { t as tr } from '@/i18n';
 
 // Провал в записи из сводной открывает карточку записи — панель живёт в App.
 const emit = defineEmits<{ (e: 'open-record', id: number): void }>();
+import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -27,7 +28,7 @@ import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription,
 } from '@/components/ui/dialog';
 import {
-  BarChart3, Plus, FolderOpen, Trash2, RefreshCw, FileBarChart, Loader2, AlertTriangle, Mail,
+  BarChart3, Plus, FolderOpen, Trash2, RefreshCw, FileBarChart, Loader2, Mail,
   LayoutDashboard, Pencil,
 } from '@/components/icons';
 import { toast } from '@/components/ui/sonner';
@@ -221,6 +222,7 @@ const dashboardsRef = ref<InstanceType<typeof DashboardsView> | null>(null);
 // ---- добавление отчёта на дашборд ----
 const addToBoardFor = ref<SavedReport | null>(null);
 const boards = ref<Dashboard[]>([]);
+const boardsLoading = ref(false);
 const boardsError = ref('');
 const addingBoard = ref(false);
 const newBoardName = ref('');
@@ -234,10 +236,14 @@ async function openAddToBoard(r: SavedReport): Promise<void> {
   addToBoardFor.value = r;
   boardsError.value = '';
   newBoardName.value = '';
+  boards.value = [];
+  boardsLoading.value = true;
   try {
     boards.value = await api.dashboards();
   } catch (e) {
-    boardsError.value = e instanceof Error ? e.message : tr('Не удалось загрузить дашборды');
+    boardsError.value = e instanceof Error && e.message ? e.message : tr('Не удалось загрузить дашборды');
+  } finally {
+    boardsLoading.value = false;
   }
 }
 
@@ -310,13 +316,15 @@ const subscriptionsOpen = computed<boolean>({
         <Button
           type="button"
           variant="outline"
-          size="sm"
+          size="default"
           :disabled="loading"
           @click="loadReports"
         >
-          <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" /> {{ tr('Обновить') }} </Button>
-        <Button @click="openNew">
-          <Plus class="size-4" /> {{ tr('Новый отчёт') }} </Button>
+          <RefreshCw class="size-4" :class="{ 'animate-spin': loading }" /> {{ tr('Обновить') }}
+        </Button>
+        <Button type="button" size="default" @click="openNew">
+          <Plus class="size-4" /> {{ tr('Новый отчёт') }}
+        </Button>
       </template>
     </header>
 
@@ -356,15 +364,12 @@ const subscriptionsOpen = computed<boolean>({
       </div>
     </section>
     <!-- ошибка -->
-    <div
-      v-if="error"
-      role="alert"
-      class="mb-4 flex items-start gap-2 rounded-lg border border-destructive/30 bg-destructive/10 px-3 py-2.5 text-sm text-destructive"
-    >
-      <AlertTriangle class="mt-0.5 size-4 shrink-0" />
-      <span class="min-w-0 flex-1 break-words">{{ error }}</span>
-      <Button variant="outline" size="sm" @click="loadReports">{{ tr('Повторить') }}</Button>
-    </div>
+    <Banner v-if="error" tone="danger" class="mb-4">
+      {{ error }}
+      <template #actions>
+        <Button type="button" variant="outline" size="sm" @click="loadReports">{{ tr('Повторить') }}</Button>
+      </template>
+    </Banner>
 
     <!-- скелет -->
     <div v-else-if="loading" class="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -412,6 +417,7 @@ const subscriptionsOpen = computed<boolean>({
             variant="ghost"
             size="sm"
             class="text-muted-foreground hover:text-foreground"
+            :aria-label="tr('Переименовать отчёт')"
             :title="tr('Переименовать')"
             @click="startRename(r)"
           >
@@ -421,6 +427,7 @@ const subscriptionsOpen = computed<boolean>({
             variant="ghost"
             size="sm"
             class="text-muted-foreground hover:text-foreground"
+            :aria-label="tr('Добавить на дашборд')"
             :title="tr('На дашборд')"
             @click="openAddToBoard(r)"
           >
@@ -431,6 +438,7 @@ const subscriptionsOpen = computed<boolean>({
             variant="ghost"
             size="sm"
             class="text-muted-foreground hover:text-foreground"
+            :aria-label="tr('Рассылка по расписанию')"
             :title="tr('Рассылка по расписанию')"
             @click="subscriptionsFor = r"
           >
@@ -476,11 +484,11 @@ const subscriptionsOpen = computed<boolean>({
             >
               <LayoutDashboard class="size-4 shrink-0 text-muted-foreground" />
               <span class="min-w-0 flex-1 truncate text-sm text-foreground">{{ b.name }}</span>
-              <span class="shrink-0 text-[11px] text-muted-foreground">{{ b.items.length }} {{ tr('карт.') }}</span>
+              <span class="shrink-0 text-xs text-muted-foreground">{{ b.items.length }} {{ tr('карт.') }}</span>
             </Button>
           </li>
         </ul>
-        <p v-else class="text-sm text-muted-foreground">{{ tr('Дашбордов пока нет — создайте первый.') }}</p>
+        <p v-else-if="!boardsError && !boardsLoading" class="text-sm text-muted-foreground">{{ tr('Дашбордов пока нет — создайте первый.') }}</p>
 
         <div class="space-y-2 border-t border-border pt-3">
           <Label for="new-board" class="text-xs font-medium text-muted-foreground">{{ tr('Или новый дашборд') }}</Label>

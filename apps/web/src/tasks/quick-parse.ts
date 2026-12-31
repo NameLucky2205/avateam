@@ -14,10 +14,11 @@
  * - Part-of-day words set the time but never the date on their own; if no date
  *   token is present they behave like time-only input (today, rolled forward
  *   if already passed).
- * - Parse priority when tokens overlap: full numeric date (DD.MM.YYYY) >
- *   relative days (сегодня/завтра/...) > short numeric date (DD.MM) > weekdays.
- *   Time is handled independently and combined with whatever date was found.
- *   Then priority, then tags.
+ * - Parse priority when tokens overlap: standalone `#tags` first (so `#завтра`
+ *   / `#вечером` are tags rather than dates/times), then full numeric date
+ *   (DD.MM.YYYY) > relative days (сегодня/завтра/...) > short numeric date
+ *   (DD.MM) > weekdays. Time is handled independently and combined with
+ *   whatever date was found. Then priority.
  * - Priority: `!срочно` / `!важно` / `!!!` => 1 (high). `!!` => 2 (medium).
  *   A lone `!` => 1 (high). Default => null.
  */
@@ -66,7 +67,9 @@ const DAYS_PER_WEEK = 7;
  * characters and assert a boundary against anything else (or string edges).
  */
 const WORD_CHAR = 'A-Za-z0-9_\\u0400-\\u04FF\\u0500-\\u052F';
-const WB_BEFORE = `(?<![${WORD_CHAR}])`;
+// Exclude `#` before date/time tokens so URL anchors like `#завтра` or `#вечером`
+// are never misparsed as deadlines or parts of day (#698).
+const WB_BEFORE = `(?<![${WORD_CHAR}#])`;
 const WB_AFTER = `(?![${WORD_CHAR}])`;
 
 const PART_OF_DAY_TIME: Readonly<Record<string, TimeResult>> = {
@@ -284,7 +287,7 @@ function matchNumericDatePattern(ctx: ParseContext, regex: RegExp): void {
 /** 1a. Full numeric date DD.MM.YYYY, optionally followed by HH:MM. */
 function parseFullNumericDate(ctx: ParseContext): void {
   const regex = new RegExp(
-    `(?<![${WORD_CHAR}.])(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})(?![${WORD_CHAR}.])(?:\\s+(\\d{1,2}):(\\d{2})(?![${WORD_CHAR}.:]))?`,
+    `(?<![${WORD_CHAR}.#])(\\d{1,2})\\.(\\d{1,2})\\.(\\d{4})(?![${WORD_CHAR}.])(?:\\s+(\\d{1,2}):(\\d{2})(?![${WORD_CHAR}.:]))?`,
     'g'
   );
   matchNumericDatePattern(ctx, regex);
@@ -298,7 +301,7 @@ function parseFullNumericDate(ctx: ParseContext): void {
  */
 function parseShortNumericDate(ctx: ParseContext): void {
   const regex = new RegExp(
-    `(?<![${WORD_CHAR}.])(\\d{1,2})\\.(\\d{1,2})()(?!\\.|[${WORD_CHAR}])(?:\\s+(\\d{1,2}):(\\d{2})(?![${WORD_CHAR}.:]))?`,
+    `(?<![${WORD_CHAR}.#])(\\d{1,2})\\.(\\d{1,2})()(?!\\.|[${WORD_CHAR}])(?:\\s+(\\d{1,2}):(\\d{2})(?![${WORD_CHAR}.:]))?`,
     'g'
   );
   matchNumericDatePattern(ctx, regex);
@@ -336,14 +339,14 @@ function parseRelativeDay(ctx: ParseContext): void {
   recordToken(ctx, match, 'date');
 }
 
-/** 3. Weekdays: "в понедельник", "следующий вторник", "след среду". */
+/** 3. Weekdays: "в понедельник", "во вторник", "в следующую пятницу", "след среду". */
 function parseWeekday(ctx: ParseContext): void {
   if (ctx.date !== null) {
     return;
   }
   const names = Object.keys(WEEKDAY_ACCUSATIVE).map(escapeRegExp).join('|');
   const regex = new RegExp(
-    `${WB_BEFORE}(?:(следующ(?:ий|ую|ее)|след)\\s+)?(?:в\\s+)?(${names})${WB_AFTER}`,
+    `${WB_BEFORE}(?:во?\\s+)?(?:(следующ(?:ий|ую|ее)|след)\\s+)?(?:во?\\s+)?(${names})${WB_AFTER}`,
     'gi'
   );
   const match = findFreeMatch(ctx.source, regex, ctx.consumed);
@@ -359,10 +362,9 @@ function parseWeekday(ctx: ParseContext): void {
   if (targetDow === undefined) {
     return;
   }
-  // Require a leading "в" or a "следующий"-style modifier so a bare noun in the
-  // title (e.g. "среда" as a name) is not over-eagerly consumed. The modifier
-  // is captured directly; a leading "в" makes the matched text start with "в ".
-  const hasLeadingV = /^в\s/i.test(match[0]);
+  // Require a leading "в"/"во" or a "следующий"-style modifier so a bare noun in the
+  // title (e.g. "среда" as a name) is not over-eagerly consumed.
+  const hasLeadingV = /^во?\s/i.test(match[0]);
   if (nextModifier === undefined && !hasLeadingV) {
     return;
   }
@@ -447,7 +449,7 @@ function parseExplicitTime(ctx: ParseContext): void {
   }
   // HH:MM with optional leading "в". Never match "." so DD.MM / DD.MM.YYYY dates cannot be misparsed as time.
   const regexHm = new RegExp(
-    `(?:${WB_BEFORE}в\\s+)?(?<![${WORD_CHAR}.:])(\\d{1,2}):(\\d{2})(?![${WORD_CHAR}.:])`,
+    `(?:${WB_BEFORE}в\\s+)?(?<![${WORD_CHAR}.:#])(\\d{1,2}):(\\d{2})(?![${WORD_CHAR}.:])`,
     'gi'
   );
   regexHm.lastIndex = 0;
@@ -508,10 +510,19 @@ function parsePriority(ctx: ParseContext): 1 | 2 | 3 | null {
   return null;
 }
 
-/** 8. Hashtags: #word (letters/digits/_/Cyrillic), multiple allowed. */
+/**
+ * 0. Standalone hashtags: #word (letters/digits/_/Cyrillic, internal hyphens allowed),
+ * preceded only by start-of-string or whitespace so URL fragments like
+ * `https://example.com/#docs` are preserved (#697), hyphenated tags like `#QA-TEST`
+ * stay intact (#615), and day/time tag names like `#завтра` / `#вечером` are claimed
+ * before date/time parsing (#698).
+ */
 function parseTags(ctx: ParseContext): string[] {
   const tags: string[] = [];
-  const regex = /#([A-Za-z0-9_Ѐ-ӿ]+)/g;
+  const regex = new RegExp(
+    `(?<=^|\\s)#([${WORD_CHAR}](?:[${WORD_CHAR}-]*[${WORD_CHAR}])?)(?![${WORD_CHAR}-])`,
+    'g'
+  );
   let match: RegExpExecArray | null = regex.exec(ctx.source);
   while (match !== null) {
     const start = match.index;
@@ -576,7 +587,9 @@ export function parseQuickAdd(input: string, now: Date = new Date()): ParsedQuic
     time: null
   };
 
-  // Order encodes the documented precedence.
+  // Order encodes the documented precedence: standalone #tags first so
+  // #завтра / #вечером are never split into dates/times (#698).
+  const tags = parseTags(ctx);
   parseFullNumericDate(ctx);
   parseRelativeDay(ctx);
   parseShortNumericDate(ctx);
@@ -585,7 +598,6 @@ export function parseQuickAdd(input: string, now: Date = new Date()): ParsedQuic
   parsePartOfDay(ctx);
   parseExplicitTime(ctx);
   const priority = parsePriority(ctx);
-  const tags = parseTags(ctx);
 
   const dueAt = resolveDueAt(ctx.date, ctx.time, now);
   const title = ctx.consumed.residual(source);

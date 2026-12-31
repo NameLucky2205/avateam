@@ -81,26 +81,94 @@ describe('поле «Кому» (жучок №114)', () => {
   });
 });
 
-describe('подсказка адресов (жучок №195)', () => {
-  it('после выбора адреса не открывается снова от запоздавшего ответа', async () => {
+describe('подсказка адресов (жучок №195, #765)', () => {
+  it('после подтверждения адреса не открывается снова от запоздавшего ответа', async () => {
     const late: { resolve: (v: MailContactSuggestion[]) => void } = { resolve: () => {} };
-    suggestContacts
-      .mockResolvedValueOnce([{ name: 'Иванов', email: 'ivanov@x.ru' }])
-      .mockReturnValueOnce(new Promise((resolve) => { late.resolve = resolve; }));
-    await type('iv');
-    await vi.advanceTimersByTimeAsync(200);
-    await flush();
-    expect(host.querySelector('[role="listbox"]')).not.toBeNull();
+    suggestContacts.mockReturnValueOnce(new Promise((resolve) => { late.resolve = resolve; }));
 
-    await type('iva');
+    await type('ivanov@x.ru');
     await vi.advanceTimersByTimeAsync(200);
-    host.querySelector<HTMLElement>('[role="option"]')!.dispatchEvent(new MouseEvent('mousedown', { cancelable: true }));
-    await flush();
+    await press('Enter');
     expect(chips()).toEqual(['ivanov@x.ru']);
 
     late.resolve([{ name: 'Иванова', email: 'ivanova@x.ru' }]);
     await flush();
     expect(host.querySelector('[role="listbox"]')).toBeNull();
+  });
+
+  it('Enter после замены текста коммитит введённый адрес, а не устаревшую подсказку (#765)', async () => {
+    suggestContacts.mockResolvedValueOnce([{ name: 'Анна', email: 'anna@example.com' }]);
+    await type('anna');
+    await vi.advanceTimersByTimeAsync(200);
+    await flush();
+    expect(host.querySelector('[role="listbox"]')).not.toBeNull();
+
+    // Заменили текст на другой адрес и сразу нажали Enter до ответа сервера.
+    await type('bob@example.com');
+    expect(host.querySelector('[role="listbox"]')).toBeNull();
+    await press('Enter');
+    expect(chips()).toEqual(['bob@example.com']);
+    expect(model.value).toBe('bob@example.com');
+  });
+
+  it('вставка «, bob@example.com» при открытой подсказке не подменяет второй адрес устаревшим (#765)', async () => {
+    suggestContacts.mockResolvedValueOnce([{ name: 'Анна', email: 'anna@example.com' }]);
+    await type('anna');
+    await vi.advanceTimersByTimeAsync(200);
+    await flush();
+    expect(host.querySelector('[role="listbox"]')).not.toBeNull();
+
+    await type('anna, bob@example.com');
+    expect(host.querySelector('[role="listbox"]')).toBeNull();
+    await press('Enter');
+    expect(chips()).toEqual(['anna', 'bob@example.com']);
+  });
+
+  it('запоздавший ответ прежнего запроса отбрасывается во время дебаунса нового ввода (#765)', async () => {
+    const stale: { resolve: (v: MailContactSuggestion[]) => void } = { resolve: () => {} };
+    suggestContacts
+      .mockReturnValueOnce(new Promise((resolve) => { stale.resolve = resolve; }))
+      .mockResolvedValueOnce([]);
+
+    await type('anna');
+    await vi.advanceTimersByTimeAsync(200);
+    await type('bob@example.com');
+
+    // Во время 200 мс дебаунса приходит ответ на старый запрос 'anna'.
+    stale.resolve([{ name: 'Анна', email: 'anna@example.com' }]);
+    await flush();
+    expect(host.querySelector('[role="listbox"]')).toBeNull();
+
+    await press('Enter');
+    expect(chips()).toEqual(['bob@example.com']);
+  });
+
+  it('актуальная подсказка для текущего ввода по-прежнему выбирается по Enter и клику', async () => {
+    suggestContacts.mockResolvedValueOnce([{ name: 'Анна', email: 'anna@example.com' }]);
+    await type('anna');
+    await vi.advanceTimersByTimeAsync(200);
+    await flush();
+    await press('Enter');
+    expect(chips()).toEqual(['anna@example.com']);
+
+    suggestContacts.mockResolvedValueOnce([{ name: 'Иванов', email: 'ivanov@x.ru' }]);
+    await type('iv');
+    await vi.advanceTimersByTimeAsync(200);
+    await flush();
+    host.querySelector<HTMLElement>('[role="option"]')!.dispatchEvent(new MouseEvent('mousedown', { cancelable: true }));
+    await flush();
+    expect(chips()).toEqual(['anna@example.com', 'ivanov@x.ru']);
+  });
+});
+
+describe('мобильная вёрстка поля адресов (#517)', () => {
+  it('ограничивает ширину обёртки и поля ввода, чтобы не перекрывать соседние кнопки на 320 px', () => {
+    const wrapper = input().parentElement!;
+    expect(wrapper.className).toContain('min-w-0');
+    expect(wrapper.className).toContain('overflow-hidden');
+    expect(input().className).toContain('min-w-0');
+    expect(input().className).toContain('max-w-full');
+    expect(input().className).not.toContain('min-w-[8rem]');
   });
 });
 

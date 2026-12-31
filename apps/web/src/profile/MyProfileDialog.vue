@@ -214,7 +214,7 @@ onBeforeUnmount(() => { generation++; loadController?.abort(); saveController?.a
           <h3 class="text-sm font-semibold">{{ t('Фотография') }}</h3>
           <AvatarEditor :key="profile.id" :user-id="profile.id" :name="displayName" :avatar-url="profile.avatarUrl" :avatar-version="profile.avatarVersion" :disabled="saving" @busy="avatarBusy = $event" @pending="avatarPending = $event" @changed="avatarChanged" />
         </section>
-        <form class="space-y-4 rounded-lg border p-4" @submit.prevent="save">
+        <form id="my-profile-form" class="space-y-4 rounded-lg border p-4" @submit.prevent="save">
           <h3 class="text-sm font-semibold">{{ t('Личные данные') }}</h3>
           <fieldset class="min-w-0 space-y-4 border-0 p-0" :disabled="busy">
             <div class="grid gap-3 sm:grid-cols-2">
@@ -261,7 +261,7 @@ onBeforeUnmount(() => { generation++; loadController?.abort(); saveController?.a
       <DialogFooter class="static mx-0 shrink-0 px-6 py-4">
         <p v-if="avatarPending" class="mr-auto self-center text-xs text-muted-foreground">{{ t('Сначала сохраните фото или отмените его выбор.') }}</p>
         <Button type="button" variant="outline" size="default" :disabled="busy" @click="close">{{ dirty || avatarPending ? t('Отмена') : t('Закрыть') }}</Button>
-        <Button type="button" variant="default" size="default" :disabled="!canSave" @click="save"><Loader2 v-if="saving" class="size-4 animate-spin" /> {{ t('Сохранить данные') }}</Button>
+        <Button type="submit" form="my-profile-form" variant="default" size="default" :disabled="!canSave"><Loader2 v-if="saving" class="size-4 animate-spin" /> {{ t('Сохранить данные') }}</Button>
       </DialogFooter>
     </DialogContent>
   </Dialog>

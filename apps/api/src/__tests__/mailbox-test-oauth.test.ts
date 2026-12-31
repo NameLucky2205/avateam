@@ -128,4 +128,47 @@ describe('сохранённый пароль не уходит на чужой 
     await testMailbox(viewer, { ...passwordInput, smtpUseIncoming: false }, 7);
     expect(m.verifySmtp).toHaveBeenCalledWith(expect.objectContaining({ user: 'robot@example.com', pass: 's' }));
   });
+
+  it('legacy-ящик с smtp_use_incoming=true подставляет saved.imapPass и saved.imapUser при совпадении smtpHost/Port и TLS (#687)', async () => {
+    m.query.mockResolvedValue({
+      rows: [{
+        ...passwordBox,
+        smtpUseIncoming: true,
+        imapPass: 'incoming-secret',
+        smtpPass: 'stale-separate-pass',
+        smtpUser: 'old-relay@example.com',
+        smtpUseSsl: true,
+        smtpUseTls: false,
+      }],
+    });
+    await testMailbox(viewer, { ...passwordInput, outgoingSsl: true, smtpUseIncoming: true }, 7);
+    expect(m.verifySmtp).toHaveBeenCalledWith(expect.objectContaining({
+      host: 'smtp.beget.com',
+      port: 465,
+      user: 'a@example.com',
+      pass: 'incoming-secret',
+    }));
+  });
+
+  it('отклоняет понижение TLS (incomingSsl/outgoingSsl) без повторного ввода пароля (#285)', async () => {
+    m.query.mockResolvedValue({
+      rows: [{ ...passwordBox, smtpUseIncoming: true, smtpUseSsl: true, smtpUseTls: false }],
+    });
+    await expect(
+      testMailbox(viewer, { ...passwordInput, incomingSsl: false, outgoingSsl: true }, 7),
+    ).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/введите пароль/i) });
+    await expect(
+      testMailbox(viewer, { ...passwordInput, incomingSsl: true, outgoingSsl: false }, 7),
+    ).rejects.toMatchObject({ status: 400, message: expect.stringMatching(/введите пароль/i) });
+    expect(m.verifyImap).not.toHaveBeenCalled();
+    expect(m.verifySmtp).not.toHaveBeenCalled();
+  });
+
+  it('не подставляет saved.imapPass при smtp_use_incoming=false и пустом smtp_pass (#285)', async () => {
+    m.query.mockResolvedValue({
+      rows: [{ ...passwordBox, smtpUseIncoming: false, smtpPass: '', smtpUseSsl: true, smtpUseTls: false }],
+    });
+    await testMailbox(viewer, { ...passwordInput, outgoingSsl: true, smtpUseIncoming: true }, 7);
+    expect(m.verifySmtp).toHaveBeenCalledWith(expect.objectContaining({ pass: '' }));
+  });
 });

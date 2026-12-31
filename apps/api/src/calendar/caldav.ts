@@ -9,6 +9,7 @@
 // HTTP Basic. RRULE-разворачивание не поддержано (вернётся мастер-экземпляр).
 
 import type { CalendarProvider, ProviderEvent } from './provider.js';
+import { overlapsWindow } from './external-projection.js';
 import { parseVEvents } from './ical.js';
 import { decryptSecret } from '../security/crypto.js';
 import { safeOutboundFetch } from '../security/outbound-http.js';
@@ -107,9 +108,8 @@ export class CalDavCalendarProvider implements CalendarProvider {
     let synthetic = 1;
     for (const ical of extractCalendarData(xml)) {
       for (const ev of parseVEvents(ical)) {
-        const t = new Date(ev.startAt).getTime();
-        // Доп. фильтр окна на клиенте (сервер мог вернуть шире).
-        if (t < from.getTime() || t >= to.getTime()) continue;
+        // Доп. фильтр окна на клиенте (сервер мог вернуть шире), включая пересекающие окно события.
+        if (!overlapsWindow(ev, from, to)) continue;
         events.push({
           id: -synthetic++, // CalDAV-события не кэшируются: синтетический отрицательный id
           title: ev.title,

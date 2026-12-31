@@ -150,29 +150,47 @@ function parseHuman(text: string): ScheduleSpec | null {
 
 /** Что планировщик знает о воркфлоу к моменту проверки. */
 export interface ScheduleState {
-  /** Время последнего запуска; null — не запускался ни разу. */
+  /** Время последнего планового запуска; null — не запускался ни разу. */
   lastRunAt: Date | null;
-  /** Когда воркфлоу создан — точка отсчёта для расписания по времени суток. */
+  /** Когда воркфлоу создан — точка отсчёта по умолчанию. */
   createdAt: Date;
+  /**
+   * Момент последнего включения автоматизации или изменения расписания (#561).
+   * Служит нижней границей расчёта, чтобы включение или перенос cron никогда
+   * не запускали автоматизацию задним числом по прошедшим слотам.
+   */
+  anchoredAt?: Date | null;
+}
+
+/** Наиболее поздняя валидная дата из переданных; null если валидных нет. */
+function maxDate(...dates: Array<Date | null | undefined>): Date | null {
+  let best: Date | null = null;
+  for (const d of dates) {
+    if (!d || Number.isNaN(d.getTime())) continue;
+    if (!best || d.getTime() > best.getTime()) best = d;
+  }
+  return best;
 }
 
 /**
  * Наступил ли срок запуска.
  *
- * Интервал ведёт себя как раньше: ни разу не запускался — запускаем сейчас,
- * дальше «прошло ли N с прошлого раза». Пояс ему не нужен: интервал одинаков
- * в любой точке земли.
+ * Интервал: отсчитывается от последнего планового запуска или якоря включения/
+ * смены расписания (что позже). Если ни того, ни другого нет (легаси-запись без
+ * якоря) — срабатывает на первом тике, дальше «прошло ли N с прошлого раза».
  *
- * У времени суток точка отсчёта иная — прошлый запуск, а если его не было, то
- * создание воркфлоу. Иначе «каждый день в 9:00», заведённый в 15:00, сработал
- * бы тут же: девять утра сегодня уже прошло.
+ * Время суток: точка отсчёта — максимум из последнего планового запуска, якоря
+ * включения/изменения расписания и времени создания воркфлоу. Включение в 15:00
+ * правила «каждый день в 9:00» или перенос расписания с 9:00 на 14:00 в 15:00
+ * ждёт следующей точки после сохранения, а не срабатывает задним числом.
  */
 export function isDue(spec: ScheduleSpec, state: ScheduleState, now: Date, tz: string): boolean {
   if (spec.kind === 'interval') {
-    if (!state.lastRunAt) return true;
-    return now.getTime() - state.lastRunAt.getTime() >= spec.intervalMs;
+    const baseline = maxDate(state.lastRunAt, state.anchoredAt);
+    if (!baseline) return true;
+    return now.getTime() - baseline.getTime() >= spec.intervalMs;
   }
-  const since = state.lastRunAt ?? state.createdAt;
+  const since = maxDate(state.lastRunAt, state.anchoredAt, state.createdAt) ?? state.createdAt;
   const last = lastOccurrence(spec, now, tz);
   return last !== null && last.getTime() > since.getTime();
 }

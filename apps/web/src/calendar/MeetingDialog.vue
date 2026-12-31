@@ -205,6 +205,8 @@ async function respond(response: 'accepted' | 'declined' | 'tentative') {
 const downloading = ref(false);
 const inviteOpen = ref(false);
 const candidates = ref<CalendarInviteCandidate[]>([]);
+const candidatesLoading = ref(false);
+const candidatesError = ref('');
 const selectedIds = ref<number[]>([]);
 const inviteNote = ref('');
 const inviting = ref(false);
@@ -231,10 +233,16 @@ async function downloadIcs(): Promise<void> {
 }
 
 async function loadCandidates(): Promise<void> {
+  if (candidatesLoading.value) return;
+  candidatesLoading.value = true;
+  candidatesError.value = '';
   try {
     candidates.value = await api.calendar.inviteCandidates();
-  } catch {
+  } catch (e) {
     candidates.value = [];
+    candidatesError.value = e instanceof Error ? e.message : t('Не удалось загрузить список сотрудников');
+  } finally {
+    candidatesLoading.value = false;
   }
 }
 
@@ -265,7 +273,7 @@ async function sendInvites(): Promise<void> {
 }
 
 // Список сотрудников подтягиваем при первом раскрытии панели приглашений.
-watch(inviteOpen, (open) => { if (open && !candidates.value.length) void loadCandidates(); });
+watch(inviteOpen, (open) => { if (open && !candidates.value.length && !candidatesLoading.value) void loadCandidates(); });
 const dialogTitle = computed<string>(() => (isEdit.value ? t('Редактировать встречу') : t('Новая встреча')));
 const submitLabel = computed(() => isEdit.value ? t('Сохранить') : repeat.value ? t('Создать серию') : t('Создать встречу'));
 
@@ -361,7 +369,7 @@ async function initializeForm(open: boolean): Promise<void> {
     linkedId.value = props.meeting?.recordId ?? props.suggestion?.recordId ?? null;
     contacts.value = []; contactsDirty.value = false; crmLoaded.value = false; participantsLoading.value = false;
     originalAgenda.value = agenda.value = ''; originalReminder.value = reminder.value = '';
-    outcome.value = ''; nextContact.value = ''; candidates.value = [];
+    outcome.value = ''; nextContact.value = ''; candidates.value = []; candidatesError.value = ''; candidatesLoading.value = false;
     outcomeVersion.value = null; outcomeOperation = undefined;
     linkedDirty.value = false; participantsDirty.value = false; participantIds.value = []; participants.value = [];
     participantsError.value = ''; serverCanEdit.value = props.meeting?.canEdit !== false;
@@ -531,7 +539,7 @@ async function remove(): Promise<void> {
           >{{ t('Повторить') }}</Button>
         </template>
       </Banner>
-      <p v-else class="text-[11px] text-muted-foreground" data-meeting-timezone>{{ t('Часовой пояс:') }} {{ calendarTimeZone }}</p>
+      <p v-else class="text-xs text-muted-foreground" data-meeting-timezone>{{ t('Часовой пояс:') }} {{ calendarTimeZone }}</p>
       <p v-if="timezoneReady && invitationSource?.fromIcs" class="text-xs leading-relaxed text-muted-foreground" data-invitation-time-source> {{ t('Дата и время взяты из приглашения') }}<span v-if="invitationSource.sourceTimeZone"> ({{ invitationSource.sourceTimeZone }})</span>{{ t('. Показаны в вашем часовом поясе (') }}{{ calendarTimeZone }}).
       </p>
 
@@ -548,16 +556,16 @@ async function remove(): Promise<void> {
           >
             <ClipboardPaste class="size-3.5 text-muted-foreground" /> {{ pasteOpen ? t('Ссылка или текст приглашения') : t('Добавить из ссылки или приглашения') }}
           </Button>
-          <p v-if="invitationText.trim() && !parsed && !parsing" class="text-[11px] text-muted-foreground">{{ t('Нажмите «Заполнить поля» или очистите текст приглашения.') }}</p>
+          <p v-if="invitationText.trim() && !parsed && !parsing" class="text-xs text-muted-foreground">{{ t('Нажмите «Заполнить поля» или очистите текст приглашения.') }}</p>
           <div v-if="pasteOpen" id="meeting-invitation-import" class="space-y-2">
             <Label for="md-invitation" class="sr-only">{{ t('Ссылка или текст приглашения') }}</Label>
-            <textarea id="md-invitation" v-model="invitationText" class="min-h-24 w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-xs shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50" :placeholder="t('Вставьте ссылку Телемоста, Zoom или текст приглашения с датой и временем')" :disabled="parsing || busy" maxlength="200000"></textarea>
+            <textarea id="md-invitation" v-model="invitationText" class="min-h-24 w-full resize-y rounded-md border border-input bg-background px-3 py-2 text-xs shadow-sm placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50" :placeholder="t('Вставьте ссылку Телемоста, Zoom или текст приглашения с датой и временем')" :disabled="parsing || busy" maxlength="32000"></textarea>
             <div class="flex flex-wrap items-center gap-2">
               <Button type="button" variant="outline" size="xs" class="[&_svg:not(.v5b-glass-icon)]:size-3.5" :disabled="!invitationText.trim() || parsing || busy" @click="parseInvitation"><Loader2 v-if="parsing" class="size-3.5 animate-spin" /><ClipboardPaste v-else class="size-3.5" /> {{ t('Заполнить поля') }}</Button>
-              <span v-if="parsed" class="flex items-center gap-1 text-[11px] text-muted-foreground"><Check class="size-3 text-primary" /> {{ parsedPlatform || t('Данные заполнены') }}</span>
+              <span v-if="parsed" class="flex items-center gap-1 text-xs text-muted-foreground"><Check class="size-3 text-primary" /> {{ parsedPlatform || t('Данные заполнены') }}</span>
             </div>
             <p v-if="parseError" class="text-xs text-destructive" role="alert">{{ parseError }}</p>
-            <p v-else-if="parsed && !form.allDay && !form.startTime" class="text-[11px] text-status-warning-fg" role="status">{{ t('В приглашении нет времени. Укажите дату и время встречи ниже.') }}</p>
+            <p v-else-if="parsed && !form.allDay && !form.startTime" class="text-xs text-status-warning-fg" role="status">{{ t('В приглашении нет времени. Укажите дату и время встречи ниже.') }}</p>
           </div>
         </div>
         <div v-if="suggestion" class="rounded-md bg-muted/40 px-3 py-2 text-xs text-muted-foreground">
@@ -568,7 +576,7 @@ async function remove(): Promise<void> {
         <div class="space-y-1.5">
           <Label for="md-title" class="text-xs font-semibold uppercase tracking-wide text-muted-foreground"> {{ t('Название') }} </Label>
           <Input id="md-title" v-model="form.title" :placeholder="t('Например: Созвон с клиентом')" />
-          <p v-if="form.title.length > 0 && !titleValid" class="text-[11px] text-destructive"> {{ t('Название обязательно.') }} </p>
+          <p v-if="form.title.length > 0 && !titleValid" class="text-xs text-destructive"> {{ t('Название обязательно.') }} </p>
         </div>
 
         <!-- Весь день -->
@@ -588,7 +596,7 @@ async function remove(): Promise<void> {
             <Input v-model="form.startDate" type="date" :aria-label="t('Дата начала')" />
             <Input v-if="!form.allDay" v-model="form.startTime" type="time" :aria-label="t('Время начала')" />
           </div>
-          <p v-if="!startValid && form.startDate.length > 0" class="text-[11px] text-destructive">
+          <p v-if="!startValid && form.startDate.length > 0" class="text-xs text-destructive">
             {{ !form.allDay && !form.startTime ? t('Укажите время начала встречи.') : t('Укажите корректную дату и время начала.') }}
           </p>
         </div>
@@ -601,10 +609,10 @@ async function remove(): Promise<void> {
             <Input v-model="form.endDate" type="date" :aria-label="t('Дата окончания')" />
             <Input v-if="!form.allDay" v-model="form.endTime" type="time" :aria-label="t('Время окончания')" />
           </div>
-          <p v-if="!rangeValid" class="text-[11px] text-destructive">
+          <p v-if="!rangeValid" class="text-xs text-destructive">
             {{ form.allDay ? t('Дата окончания не может быть раньше начала.') : t('Окончание должно быть позже начала.') }}
           </p>
-          <p v-else-if="!endValid" class="text-[11px] text-destructive">
+          <p v-else-if="!endValid" class="text-xs text-destructive">
             {{ form.allDay ? t('Проверьте дату окончания.') : t('Укажите дату и время окончания или очистите оба поля.') }}
           </p>
           <p v-else-if="form.allDay" class="text-xs text-muted-foreground">{{ t('Для одного дня укажите дату начала или оставьте конец пустым.') }}</p>
@@ -692,7 +700,7 @@ async function remove(): Promise<void> {
             <label v-for="candidate in candidates.filter(person => person.id !== currentUser?.id)" :key="candidate.id" class="flex items-center gap-2 text-xs">
               <input type="checkbox" :checked="participantIds.includes(candidate.id)" @change="selectParticipant(candidate.id, ($event.target as HTMLInputElement).checked)" /> {{ candidate.name }}
             </label>
-            <p class="text-[11px] text-muted-foreground">{{ t('При сохранении участники получат внутреннее приглашение. Письма отправляются отдельной кнопкой.') }}</p>
+            <p class="text-xs text-muted-foreground">{{ t('При сохранении участники получат внутреннее приглашение. Письма отправляются отдельной кнопкой.') }}</p>
           </fieldset>
           <div v-for="participant in participants" :key="participant.id" class="flex flex-wrap items-center justify-between gap-2 text-xs">
             <span>{{ participant.name }} · {{ responseLabels[participant.response] || participant.response }}</span>
@@ -716,20 +724,34 @@ async function remove(): Promise<void> {
         </div>
 
         <div v-if="staffMeeting && inviteOpen" class="space-y-2 border-t pt-2">
-          <div v-if="candidates.length" class="max-h-40 space-y-1 overflow-y-auto pr-1">
+          <p v-if="candidatesLoading" class="flex items-center gap-1.5 text-xs text-muted-foreground" role="status">
+            <Loader2 class="size-3.5 animate-spin" /> {{ t('Загружаем сотрудников…') }} </p>
+          <Banner v-else-if="candidatesError" tone="danger" class="px-2.5 py-2 text-xs">
+            {{ candidatesError }}
+            <template #actions>
+              <Button
+                type="button"
+                variant="outline"
+                size="xs"
+                class="h-6 border-current/30 bg-transparent px-2 text-current hover:border-current/50 hover:bg-current/10"
+                @click="loadCandidates"
+              >{{ t('Повторить') }}</Button>
+            </template>
+          </Banner>
+          <div v-else-if="candidates.length" class="max-h-40 space-y-1 overflow-y-auto pr-1">
             <label
               v-for="c in candidates" :key="c.id"
               class="flex cursor-pointer items-center gap-2 rounded-md px-1.5 py-1 text-sm hover:bg-muted"
             >
               <input type="checkbox" :value="c.id" v-model="selectedIds" class="size-3.5" />
               <span class="min-w-0 flex-1 truncate">{{ c.name }}</span>
-              <span class="shrink-0 text-[11px] text-muted-foreground">{{ c.email }}</span>
+              <span class="shrink-0 text-xs text-muted-foreground">{{ c.email }}</span>
             </label>
           </div>
-          <p v-else class="text-[11px] text-muted-foreground"> {{ t('Нет сотрудников с адресами почты. Заполните e-mail в Админ → Пользователи.') }} </p>
+          <p v-else class="text-xs text-muted-foreground"> {{ t('Нет сотрудников с адресами почты. Заполните e-mail в Админ → Пользователи.') }} </p>
           <Input v-model="inviteNote" :placeholder="t('Комментарий к приглашению (необязательно)')" class="h-8 text-sm" />
           <div class="flex items-center justify-end gap-2">
-            <span v-if="inviteInfo" class="mr-auto text-[11px] text-muted-foreground">{{ inviteInfo }}</span>
+            <span v-if="inviteInfo" class="mr-auto text-xs text-muted-foreground">{{ inviteInfo }}</span>
             <Button type="button" variant="default" size="sm" :disabled="!selectedIds.length || inviting" @click="sendInvites">
               <Loader2 v-if="inviting" class="size-4 animate-spin" />
               <Send v-else class="size-4" /> {{ t('Отправить приглашение') }} </Button>

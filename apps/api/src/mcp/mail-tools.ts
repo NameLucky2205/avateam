@@ -6,7 +6,7 @@
 // Правила сортировки — в ./mail-rule-tools.ts.
 
 import {
-  accountStats, getMessage, listFolders, resolveScope, type MailViewer,
+  accountStats, getMessage, listFolders, parseSearchWords, resolveScope, type MailViewer,
 } from '../email/model.js';
 import {
   listMailboxMirrors, mirrorFolderCounts, mirrorMessage, mirrorMessages, MIRROR_FOLDERS, type MirrorFolder,
@@ -50,6 +50,15 @@ export const CRITERIA_PROPERTIES: Record<string, unknown> = {
 export function parseCriteria(obj: Record<string, unknown>): MessageCriteria {
   const ids = optionalIdList(obj, 'ids');
   if (ids && ids.length > MAX_IDS) throw new InvalidToolArgs(t('Не больше {v0} id за вызов', { v0: MAX_IDS }));
+  const q = optionalString(obj, 'q');
+  if (q !== undefined) {
+    try {
+      parseSearchWords(q);
+    } catch (e) {
+      if (e instanceof Error) throw new InvalidToolArgs(e.message);
+      throw e;
+    }
+  }
   const c: MessageCriteria = {
     mailboxId: optionalId(obj, 'mailboxId'),
     folder: optionalEnum(obj, 'folder', AGENT_FOLDERS),
@@ -58,7 +67,7 @@ export function parseCriteria(obj: Record<string, unknown>): MessageCriteria {
     from: optionalString(obj, 'from'),
     fromDomain: optionalString(obj, 'fromDomain'),
     subject: optionalString(obj, 'subject'),
-    q: optionalString(obj, 'q'),
+    q,
     since: optionalIsoDate(obj, 'since'),
     until: optionalIsoDate(obj, 'until'),
     unread: optionalBoolean(obj, 'unread'),

@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { createApp, h, nextTick, type App, type Slots } from 'vue';
+import { createApp, defineComponent, h, nextTick, type App, type Slots } from 'vue';
 import { agingSummary, type ReceivableInvoice } from '@avateam/shared';
 
 const req = vi.hoisted(() => vi.fn());
@@ -10,6 +10,27 @@ vi.mock('@/components/ui/dialog', async () => {
   const pass = { setup: (_: unknown, { slots }: { slots: Slots }) => () => h('div', slots.default?.()) };
   return { Dialog: { props: ['open'], setup: (p: { open: boolean }, { slots }: { slots: Slots }) => () => p.open ? slots.default?.() : null },
     DialogContent: pass, DialogHeader: pass, DialogTitle: pass, DialogDescription: pass };
+});
+vi.mock('@/components/ui/select', () => {
+  const Select = defineComponent({
+    props: { modelValue: String },
+    emits: ['update:modelValue'],
+    setup(props, { emit, slots }) {
+      return () => h('select', {
+        id: 'aging-manager',
+        value: props.modelValue,
+        onChange: (e: Event) => emit('update:modelValue', (e.target as HTMLSelectElement).value),
+      }, slots.default?.());
+    },
+  });
+  const SelectTrigger = defineComponent({ render: () => null });
+  const SelectValue = defineComponent({ render: () => null });
+  const SelectContent = defineComponent({ setup: (_p, { slots }) => () => slots.default?.() });
+  const SelectItem = defineComponent({
+    props: { value: String },
+    setup(props, { slots }) { return () => h('option', { value: props.value }, slots.default?.()); },
+  });
+  return { Select, SelectTrigger, SelectValue, SelectContent, SelectItem };
 });
 import ReceivablesReport from './ReceivablesReport.vue';
 
@@ -107,5 +128,13 @@ describe('Дебиторская задолженность', () => {
     await click('Без суммы или срока');
     expect(host.textContent).toContain('QA-5');
     expect([...host.querySelectorAll('button')].some(b => b.textContent?.includes('QA-5'))).toBe(false);
+  });
+  it('открывает карточку контрагента, когда openCaseId отсутствует, но partyId указан', async () => {
+    start();
+    req.mockResolvedValueOnce(report([invoice(6, { openCaseId: null, partyId: 88 })]));
+    await click('Старение дебиторки');
+    await click('31–90 дней');
+    await click('QA-6');
+    expect(openCase).toHaveBeenCalledWith(88);
   });
 });

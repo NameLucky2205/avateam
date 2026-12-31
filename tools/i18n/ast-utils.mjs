@@ -65,6 +65,13 @@ export const TRANSLATABLE_ATTRS = new Set([
   'help',
   'helper',
   'header',
+  'effect',
+  'scope',
+  'undo',
+  'what',
+  'action',
+  'back-label',
+  'fallback-name',
 ]);
 
 /** Extract sorted unique `{placeholder}` names from a translation string. */

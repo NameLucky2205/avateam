@@ -125,3 +125,37 @@ describe('CommandPalette.vue — группы базы знаний (GitLab #307
     expect(host.querySelector('[data-test="palette-kb-helpdesk-heading"]')).toBeNull();
   });
 });
+
+describe('CommandPalette.vue — адаптивная нижняя панель на узких экранах (#522)', () => {
+  it('переносит нижнюю панель, скрывает клавиатурные подсказки на мобильных (hidden sm:flex) и сохраняет кнопку «Сообщить о проблеме»', async () => {
+    const onReportBug = vi.fn();
+    host = document.createElement('div');
+    document.body.append(host);
+    app = createApp({
+      render: () => h(CommandPalette, {
+        open: true,
+        types: [],
+        'onReport-bug': onReportBug,
+      }),
+    });
+    app.mount(host);
+    await nextTick();
+
+    const footer = host.querySelector<HTMLElement>('[data-test="palette-footer"]');
+    expect(footer).not.toBeNull();
+    expect(footer?.className).toContain('flex-wrap');
+
+    const hints = host.querySelector<HTMLElement>('[data-test="palette-keyboard-hints"]');
+    expect(hints).not.toBeNull();
+    expect(hints?.className).toContain('hidden');
+    expect(hints?.className).toContain('sm:flex');
+
+    const bugBtn = host.querySelector<HTMLButtonElement>('[data-test="palette-report-bug"]');
+    expect(bugBtn).not.toBeNull();
+    expect(bugBtn?.textContent).toContain('Сообщить о проблеме');
+    expect(bugBtn?.className).toContain('max-w-full');
+
+    bugBtn!.click();
+    expect(onReportBug).toHaveBeenCalledWith('');
+  });
+});

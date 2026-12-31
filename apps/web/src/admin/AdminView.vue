@@ -16,6 +16,7 @@ import { Badge, type BadgeVariants } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Card, CardContent } from '@/components/ui/card';
 import { SegmentedControl, type SegmentedOption } from '@/components/ui/segmented-control';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Toolbar } from '@/components/ui/toolbar';
 import {
   Table, TableHeader, TableBody, TableRow, TableHead, TableCell, TableEmpty,
@@ -144,15 +145,17 @@ function fullName(u: AdminUser): string {
   return [u.name, u.surname].map((s) => s.trim()).filter(Boolean).join(' ') || '—';
 }
 
-async function loadUsers(): Promise<void> {
-  loading.value = true;
-  error.value = '';
+async function loadUsers(silent = false): Promise<void> {
+  if (!silent) {
+    loading.value = true;
+    error.value = '';
+  }
   try {
     users.value = await req<AdminUser[]>('/api/admin/users');
   } catch (e) {
-    error.value = message(e);
+    if (!silent) error.value = message(e);
   } finally {
-    loading.value = false;
+    if (!silent) loading.value = false;
   }
 }
 
@@ -268,6 +271,10 @@ function closeForm(): void {
 async function onFormSaved(): Promise<void> {
   closeForm();
   await Promise.all([loadUsers(), loadMailboxes()]);
+}
+
+async function onFormChanged(): Promise<void> {
+  await Promise.all([loadUsers(true), loadMailboxes()]);
 }
 
 function isSelf(id: number): boolean {
@@ -448,7 +455,7 @@ onUnmounted(() => { clearInterval(presenceTimer); document.removeEventListener('
         {{ t.label }}
         <span
           v-if="t.key === 'requests' && pendingRequests.length > 0"
-          class="grid h-5 min-w-5 place-items-center rounded-full bg-primary/15 px-1.5 text-[11px] font-semibold tabular-nums text-primary"
+          class="grid h-5 min-w-5 place-items-center rounded-full bg-primary/15 px-1.5 text-xs font-semibold tabular-nums text-primary"
         >{{ pendingRequests.length }}</span>
       </Button>
     </nav>
@@ -645,26 +652,32 @@ onUnmounted(() => { clearInterval(presenceTimer); document.removeEventListener('
                   <span class="block truncate text-muted-foreground" :title="r.comment ?? ''">{{ r.comment || '—' }}</span>
                 </TableCell>
                 <TableCell>
-                  <select
-                    v-model="requestRole[r.id]"
-                    class="h-8 rounded-md border border-input bg-background px-2 text-sm"
-                    :aria-label="tr('Роль при одобрении')"
+                  <Select
+                    :model-value="requestRole[r.id] ?? 'member'"
+                    @update:model-value="requestRole[r.id] = $event === 'admin' ? 'admin' : 'member'"
                   >
-                    <option :value="undefined" disabled hidden>{{ tr('Участник') }}</option>
-                    <option value="member">{{ tr('Участник') }}</option>
-                    <option value="admin" :disabled="(requestKind[r.id] ?? 'client') === 'client'">{{ tr('Администратор') }}</option>
-                  </select>
+                    <SelectTrigger class="h-8 w-36 text-sm" :aria-label="tr('Роль при одобрении')">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="member">{{ tr('Участник') }}</SelectItem>
+                      <SelectItem value="admin" :disabled="(requestKind[r.id] ?? 'client') === 'client'">{{ tr('Администратор') }}</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </TableCell>
                 <TableCell>
-                  <select
-                    :value="requestKind[r.id] ?? 'client'"
-                    class="h-8 rounded-md border border-input bg-background px-2 text-sm"
-                    :aria-label="tr('Тип учётной записи')"
-                    @change="onRequestKindChange(r.id, ($event.target as HTMLSelectElement).value as UserKind)"
+                  <Select
+                    :model-value="requestKind[r.id] ?? 'client'"
+                    @update:model-value="onRequestKindChange(r.id, $event === 'staff' ? 'staff' : 'client')"
                   >
-                    <option value="client">{{ tr('Клиент') }}</option>
-                    <option value="staff">{{ tr('Сотрудник') }}</option>
-                  </select>
+                    <SelectTrigger class="h-8 w-32 text-sm" :aria-label="tr('Тип учётной записи')">
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="client">{{ tr('Клиент') }}</SelectItem>
+                      <SelectItem value="staff">{{ tr('Сотрудник') }}</SelectItem>
+                    </SelectContent>
+                  </Select>
                 </TableCell>
                 <TableCell>
                   <div class="flex items-center justify-end gap-1.5">
@@ -733,6 +746,7 @@ onUnmounted(() => { clearInterval(presenceTimer); document.removeEventListener('
       v-if="formUserId !== undefined"
       :user-id="formUserId"
       @saved="onFormSaved"
+      @changed="onFormChanged"
       @close="closeForm"
     />
 

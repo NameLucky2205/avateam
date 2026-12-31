@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createApp, nextTick, type App } from 'vue';
-import type { TicketSlaStatus } from '@avateam/shared';
+import type { SlaSettings, TicketSlaStatus } from '@avateam/shared';
+import { setLocale } from '@/i18n';
 import HelpdeskPanel from './HelpdeskPanel.vue';
 
 const req = vi.hoisted(() => vi.fn());
@@ -10,6 +11,52 @@ vi.mock('../../api', () => ({ api: { teams: async () => [] } }));
 vi.mock('@/components/ui/sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 vi.mock('@/lib/action-help', () => ({ confirmAction: vi.fn(), TEAM_FEED_HELP: '' }));
 vi.mock('./HelpdeskRoutingPanel.vue', () => ({ default: { render: () => null } }));
+vi.mock('@/components/ui/select', async () => {
+  const { defineComponent, h: render, inject, provide, computed } = await import('vue');
+  const KEY = Symbol('select');
+  return {
+    Select: defineComponent({
+      props: { modelValue: String, disabled: Boolean },
+      emits: ['update:modelValue'],
+      setup(props, { emit, slots }) {
+        provide(KEY, {
+          value: computed(() => props.modelValue ?? ''),
+          select: (v: string) => emit('update:modelValue', v),
+        });
+        return () => render('div', { 'data-ui-select': '' }, slots.default?.());
+      },
+    }),
+    SelectTrigger: defineComponent({
+      setup(_props, { attrs, slots }) {
+        return () => render('button', { type: 'button', ...attrs }, slots.default?.());
+      },
+    }),
+    SelectValue: defineComponent({
+      props: { placeholder: String },
+      setup(props) {
+        const ctx = inject<{ value: { value: string } }>(KEY);
+        return () => render('span', ctx?.value.value || props.placeholder || '');
+      },
+    }),
+    SelectContent: defineComponent({
+      setup(_props, { slots }) {
+        return () => render('div', { 'data-ui-select-content': '' }, slots.default?.());
+      },
+    }),
+    SelectItem: defineComponent({
+      props: { value: { type: String, required: true }, disabled: Boolean },
+      setup(props, { slots }) {
+        const ctx = inject<{ select: (v: string) => void }>(KEY);
+        return () => render('button', {
+          type: 'button',
+          'data-select-option': props.value,
+          disabled: props.disabled,
+          onClick: () => ctx?.select(props.value),
+        }, slots.default?.());
+      },
+    }),
+  };
+});
 
 const statuses = [
   { key: 'new', name: 'Новое', minutes: 45 },
@@ -19,13 +66,16 @@ const schedule = { timeZone: 'Asia/Yakutsk', days: [1, 2, 3, 4, 5], from: '09:00
 
 let app: App;
 let host: HTMLDivElement;
-async function mount(slaStatuses: TicketSlaStatus[] = statuses) {
+async function mount(
+  slaStatuses: TicketSlaStatus[] = statuses,
+  initialSla: SlaSettings = { schedule, levels: { Приоритетный: { new: 1 } } },
+) {
   req.mockImplementation(async (url: string, init?: RequestInit) => {
     if (url.includes('/stats')) return { operators: [], queue: { waiting: 0 } };
     if (url.includes('/reply-templates')) return [];
     return {
       distribution: { mode: 'queue' }, lines: [], mailboxes: [], slaStatuses,
-      sla: init ? JSON.parse(String(init.body)) : { schedule, levels: { Приоритетный: { new: 1 } } },
+      sla: init ? JSON.parse(String(init.body)) : initialSla,
     };
   });
   host = document.createElement('div');
@@ -37,18 +87,28 @@ async function mount(slaStatuses: TicketSlaStatus[] = statuses) {
   req.mockClear();
 }
 
-afterEach(() => { app.unmount(); host.remove(); vi.clearAllMocks(); });
+afterEach(async () => {
+  app.unmount();
+  host.remove();
+  vi.clearAllMocks();
+  await setLocale('ru', { persistRemote: false });
+});
 
 const output = () => host.querySelector('[role="status"]')?.textContent;
 const save = () => [...host.querySelectorAll('button')].find(button => button.textContent?.includes('Сохранить SLA'))!;
-const input = (label: string) => host.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+const input = (label: string) => [...host.querySelectorAll<HTMLInputElement>('input')].find(el => el.getAttribute('aria-label') === label)!;
 const start = () => host.querySelector<HTMLInputElement>('input[type="datetime-local"]')!;
 function select(label: string) {
-  return [...host.querySelectorAll('label')].find(l => l.textContent?.trim().startsWith(label))!.querySelector('select')!;
+  expect(host.querySelectorAll('select')).toHaveLength(0);
+  return [...host.querySelectorAll('label')].find(l => l.textContent?.trim().startsWith(label))!.querySelector<HTMLElement>('[data-ui-select]')!;
 }
-async function set(field: HTMLInputElement | HTMLSelectElement, value: string) {
-  field.value = value;
-  field.dispatchEvent(new Event(field.tagName === 'SELECT' ? 'change' : 'input', { bubbles: true }));
+async function set(field: HTMLInputElement | HTMLElement, value: string) {
+  if (field instanceof HTMLInputElement) {
+    field.value = value;
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  } else {
+    field.querySelector<HTMLButtonElement>(`[data-select-option="${value}"]`)!.click();
+  }
   await nextTick();
 }
 
@@ -153,4 +213,86 @@ describe('проверка SLA в настройках без изменения
     expect(output()).toBeFalsy();
     expect(req).not.toHaveBeenCalled();
   });
+
+  it('в EN-локали показывает сохранённые русские лимиты, переводит подписи и сохраняет канонические ключи (#770)', async () => {
+    await setLocale('en', { persistRemote: false });
+    await mount(statuses, {
+      schedule,
+      levels: {
+        Приоритетный: { new: 15, in_progress: 120 },
+        Стандартный: { new: 30 },
+        Базовый: { new: 45 },
+      },
+    });
+
+    const priorityNew = input('Priority: "New" limit, min');
+    const priorityInProgress = input('Priority: "In Progress" limit, min');
+    const standardNew = input('Standard: "New" limit, min');
+    const basicNew = input('Basic: "New" limit, min');
+
+    expect(priorityNew.value).toBe('15');
+    expect(priorityInProgress.value).toBe('120');
+    expect(standardNew.value).toBe('30');
+    expect(basicNew.value).toBe('45');
+
+    // В таблице и списке предпросмотра отображаются переведённые подписи, но опции хранят канонические ключи
+    const tierSelect = select('Client tier');
+    expect(tierSelect.querySelector('[data-select-option="Приоритетный"]')?.textContent).toBe('Priority');
+    expect(tierSelect.querySelector('[data-select-option="Стандартный"]')?.textContent).toBe('Standard');
+    expect(tierSelect.querySelector('[data-select-option="Базовый"]')?.textContent).toBe('Basic');
+
+    // Предпросмотр по умолчанию берёт Базовый (45 мин), при выборе Приоритетный — 15 мин
+    await set(start(), '2026-12-11T17:59:30');
+    expect(output()).toContain('09:44:30');
+    await set(tierSelect, 'Приоритетный');
+    expect(output()).toContain('09:14:30');
+
+    // Изменение лимита и сохранение в EN-локали сохраняет канонические русские ключи, не затирая их английскими
+    await set(basicNew, '50');
+    const saveEn = [...host.querySelectorAll('button')].find(b => b.textContent?.includes('Save SLA'))!;
+    saveEn.click();
+    await nextTick();
+
+    expect(req).toHaveBeenCalledTimes(1);
+    const [url, init] = req.mock.calls[0]!;
+    expect([url, init.method]).toEqual(['/api/helpdesk/sla', 'PUT']);
+    const saved = JSON.parse(init.body) as SlaSettings;
+    expect(saved.levels).toEqual({
+      Приоритетный: { new: 15, in_progress: 120 },
+      Стандартный: { new: 30 },
+      Базовый: { new: 50 },
+    });
+    expect(Object.keys(saved.levels)).not.toContain('Priority');
+    expect(Object.keys(saved.levels)).not.toContain('Standard');
+    expect(Object.keys(saved.levels)).not.toContain('Basic');
+
+    // Ошибка валидации в EN-локали переводит название уровня
+    await set(priorityNew, '-5');
+    expect(host.querySelector('[role="alert"]')?.textContent).toContain('Priority');
+    expect(host.querySelector('[role="alert"]')?.textContent).not.toContain('Приоритетный');
+  }, 20_000);
+
+  it('в EN-локали подхватывает унаследованные EN-ключи и перезаписывает их каноническими при сохранении (#770)', async () => {
+    await setLocale('en', { persistRemote: false });
+    await mount(statuses, {
+      schedule,
+      levels: { Priority: { new: 12 }, Standard: { new: 24 }, Basic: { new: 48 } },
+    });
+
+    expect(input('Priority: "New" limit, min').value).toBe('12');
+    expect(input('Standard: "New" limit, min').value).toBe('24');
+    expect(input('Basic: "New" limit, min').value).toBe('48');
+
+    const saveEn = [...host.querySelectorAll('button')].find(b => b.textContent?.includes('Save SLA'))!;
+    saveEn.click();
+    await nextTick();
+
+    expect(req).toHaveBeenCalledTimes(1);
+    const saved = JSON.parse(req.mock.calls[0]![1].body) as SlaSettings;
+    expect(saved.levels).toEqual({
+      Приоритетный: { new: 12 },
+      Стандартный: { new: 24 },
+      Базовый: { new: 48 },
+    });
+  }, 20_000);
 });

@@ -15,11 +15,11 @@ import { t } from '@/i18n';
 
 const { data, loading, error, load } = useReportLoad(() => api.boards.executiveReport());
 const executive = computed(() => data.value ?? []);
-const KIND_OPTIONS: ReadonlyArray<{ value: ProjectKind | ''; label: string }> = [
+const KIND_OPTIONS = computed<ReadonlyArray<{ value: ProjectKind | ''; label: string }>>(() => [
   { value: '', label: t('Проекты: все') },
   { value: 'internal', label: t('Внутренние') },
   { value: 'external', label: t('Внешние') },
-];
+]);
 /** Тип проекта в сводке руководства: '' — все. */
 const executiveKind = ref<'' | ProjectKind>('');
 /** «Идёт сейчас» — без досок, где нет ни одной карточки. */
@@ -44,7 +44,7 @@ onMounted(load);
     <template #actions>
       <DevExportMenu
         endpoint="/api/dev/export/executive" :params="executiveKind ? { kind: executiveKind } : undefined"
-        :disabled="loading || !!error || !executiveShown.shown.length" fallback-name="Идёт сейчас" compact
+        :disabled="loading || !!error || !executiveShown.shown.length" :fallback-name="t('Идёт сейчас')" compact
       />
     </template>
     <div class="p-4">

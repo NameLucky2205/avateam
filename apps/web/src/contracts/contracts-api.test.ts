@@ -13,14 +13,16 @@ describe('запросы типовых договоров', () => {
     expect(Object.fromEntries(url.searchParams)).toEqual({ kind: 'nda', status: 'historical', q: 'Ромашка', limit: '50', offset: '100' });
   });
 
-  it('проверка по ИНН шлёт КПП, только когда он выбран; создание — POST с телом', async () => {
+  it('проверка по ИНН шлёт КПП, только когда он выбран, и counterpartyId из карточки (#551); создание — POST с телом', async () => {
     await contractsApi.party('7707083893');
     expect(req.mock.calls[0]![0]).toBe('/api/contracts/party?inn=7707083893');
     await contractsApi.party('7707083893', '770701001');
     expect(req.mock.calls[1]![0]).toBe('/api/contracts/party?inn=7707083893&kpp=770701001');
+    await contractsApi.party('7707083893', null, undefined, 50);
+    expect(req.mock.calls[2]![0]).toBe('/api/contracts/party?inn=7707083893&counterpartyId=50');
     await contractsApi.create({ kind: 'partner', inn: '7707083893' });
-    expect(req.mock.calls[2]![0]).toBe('/api/contracts');
-    expect(req.mock.calls[2]![1]).toMatchObject({ method: 'POST', body: JSON.stringify({ kind: 'partner', inn: '7707083893' }) });
+    expect(req.mock.calls[3]![0]).toBe('/api/contracts');
+    expect(req.mock.calls[3]![1]).toMatchObject({ method: 'POST', body: JSON.stringify({ kind: 'partner', inn: '7707083893' }) });
   });
 
   it('отказ сервера отдаёт код ответа и словесный код, а имя файла — без косой черты из номера', () => {

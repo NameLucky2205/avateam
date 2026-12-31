@@ -46,4 +46,28 @@ describe('Ширина диалога', () => {
     expect(dialog.classList.contains('grid-cols-[minmax(0,1fr)]')).toBe(true);
     expect(dialog.classList.contains('sm:max-w-md')).toBe(true);
   });
+
+  it('диалог по умолчанию без class ограничивается min(32rem, calc(100vw-2rem)), не растягиваясь на весь экран', async () => {
+    app = createApp({
+      render: () => h(DialogRoot, { open: true }, () =>
+        h(DialogContent, {}, () => h(DialogTitle, {}, () => 'Окно по умолчанию'))),
+    });
+    app.mount(document.createElement('div'));
+    await nextTick();
+    const dialog = document.querySelector<HTMLElement>('[role="dialog"]')!;
+    expect(dialog.classList.contains('max-w-[min(32rem,calc(100vw-2rem))]')).toBe(true);
+    expect(dialog.classList.contains('max-w-[calc(100vw-2rem)]')).toBe(false);
+  });
+
+  it('пробрасывает role="alertdialog" и data-атрибуты на элемент диалога', async () => {
+    app = createApp({
+      render: () => h(DialogRoot, { open: true }, () =>
+        h(DialogContent, { role: 'alertdialog', 'data-bug-ignore': '' }, () => h(DialogTitle, {}, () => 'Подтверждение'))),
+    });
+    app.mount(document.createElement('div'));
+    await nextTick();
+    const dialog = document.querySelector<HTMLElement>('[role="alertdialog"]');
+    expect(dialog).not.toBeNull();
+    expect(dialog?.hasAttribute('data-bug-ignore')).toBe(true);
+  });
 });

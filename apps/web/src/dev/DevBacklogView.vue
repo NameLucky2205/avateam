@@ -38,7 +38,7 @@ const emit = defineEmits<{
 }>();
 
 const b = useBacklog({ projectId: toRef(props, 'projectId'), boards: toRef(props, 'boards'), onChanged: () => emit('changed') });
-const { data, loading, error, busy, archived, workBoards, quickInFlight, keyOf, startForm } = b;
+const { data, loading, error, busy, archived, archivedLoading, archivedError, workBoards, quickInFlight, keyOf, startForm } = b;
 
 const items = computed(() => data.value?.items ?? []);
 const queue = computed(() => items.value.filter((i) => i.sprintId == null));
@@ -60,7 +60,7 @@ const CHIPS: ReadonlyArray<{ key: BacklogFilter; label: string }> = [
 ];
 const waitingClientsCount = computed(() => queue.value.filter((i) => (i.waitingTicketCount ?? 0) > 0).length);
 const chips = computed(() => CHIPS.map((c) => ({ ...c, count: queue.value.filter((i) => matchesBacklogFilter(i, c.key)).length })));
-watch(filter, (f) => { if (f === 'archive') void b.loadArchived(); });
+watch([filter, () => props.projectId], ([f]) => { if (f === 'archive') void b.loadArchived(); });
 
 const currentBacklogViewFilters = computed<DevSavedViewFilters>(() => ({
   ...(filter.value !== 'all' && filter.value !== 'archive' ? { backlogFilter: filter.value } : {}),
@@ -91,7 +91,7 @@ const PAGE = 50;
 const opened = ref<Record<string, number>>({});
 const limitOf = (key: string): number => opened.value[key] ?? PAGE;
 const showMore = (key: string): void => { opened.value = { ...opened.value, [key]: limitOf(key) + PAGE }; };
-watch([filter, () => props.projectId], () => { opened.value = {}; });
+watch([filter, onlyWaitingTickets, () => props.projectId], () => { opened.value = {}; });
 
 const plannedRows = (s: BacklogSprint): BacklogItem[] => (s.source === 'sprint' ? items.value.filter((i) => i.sprintId === s.id) : []);
 const sprintOf = (item: BacklogItem): BacklogSprint | null =>
@@ -133,7 +133,12 @@ function backToList(): void {
 }
 
 const checked = ref<ReadonlySet<number>>(new Set());
-const checkedItems = computed(() => queue.value.filter((i) => checked.value.has(i.id)));
+const visibleIds = computed<ReadonlySet<number>>(
+  () => new Set(groups.value.flatMap((g) => g.items.map((i) => i.id))),
+);
+const checkedItems = computed(() =>
+  queue.value.filter((i) => checked.value.has(i.id) && visibleIds.value.has(i.id)),
+);
 function toggle(ids: readonly number[], on: boolean): void {
   const next = new Set(checked.value);
   for (const id of ids) { if (on) next.add(id); else next.delete(id); }
@@ -141,7 +146,7 @@ function toggle(ids: readonly number[], on: boolean): void {
 }
 const selectable = (g: BacklogGroup): number[] => g.items.filter((i) => i.canChange).map((i) => i.id);
 const allChecked = (g: BacklogGroup): boolean => selectable(g).length > 0 && selectable(g).every((id) => checked.value.has(id));
-watch([filter, () => props.projectId], () => { checked.value = new Set(); });
+watch([filter, onlyWaitingTickets, () => props.projectId], () => { checked.value = new Set(); });
 
 // --- Подписи строки ---
 const scaleOf = (item: BacklogItem) => estimateScaleOf(b.boardOf(item.boardId)?.estimateScale);
@@ -267,7 +272,7 @@ function onQuickKeydown(e: KeyboardEvent): void {
   if (e.defaultPrevented || !quickEstimate.value || filter.value === 'archive' || hasOpenOverlay()) return;
   if (e.ctrlKey || e.metaKey || e.altKey || isTypingTarget(e.target)) return;
   const scale = quickSelected.value ? scaleOf(quickSelected.value) : 'number';
-  const action = parseQuickKey(e.key, scale);
+  const action = parseQuickKey(e.key, scale, e.code);
   if (!action) return;
   if (e.repeat && action.kind === 'estimate') return;
   e.preventDefault();
@@ -482,8 +487,14 @@ const groupTitle = 'min-w-0 text-xs font-semibold uppercase tracking-wide text-m
 
       <!-- Архив бэклога -->
       <div v-else-if="filter === 'archive'" class="rounded-lg border border-border bg-card lg:min-h-0 lg:overflow-y-auto" data-test="backlog-archived">
-        <p v-if="!archived" class="p-6 text-center text-sm text-muted-foreground">{{ t('Загружаем архив…') }}</p>
-        <p v-else-if="archived.length === 0" class="p-6 text-center text-sm text-muted-foreground">{{ t('В архиве пусто. Сюда попадают задачи, которые убрали кнопкой «В архив».') }}</p>
+        <div v-if="archivedLoading && !archived" class="flex items-center justify-center gap-2 p-6 text-sm text-muted-foreground" role="status">
+          <Loader2 class="size-4 animate-spin" aria-hidden="true" /> {{ t('Загружаем архив…') }}
+        </div>
+        <div v-else-if="archivedError && !archived" class="flex flex-col items-center gap-2 p-6 text-center text-sm" role="alert" data-test="backlog-archived-error">
+          <p class="text-destructive">{{ archivedError }}</p>
+          <Button type="button" size="sm" variant="outline" data-test="backlog-archived-retry" @click="b.loadArchived()">{{ t('Повторить') }}</Button>
+        </div>
+        <p v-else-if="!archived || archived.length === 0" class="p-6 text-center text-sm text-muted-foreground">{{ t('В архиве пусто. Сюда попадают задачи, которые убрали кнопкой «В архив».') }}</p>
         <div v-for="a in archived ?? []" :key="a.id" class="flex items-center gap-3 border-b border-border px-4 py-3 last:border-b-0">
           <div class="min-w-0 flex-1">
             <p class="truncate text-xs text-muted-foreground">{{ keyOf(a.id) }} {{ t('· в архиве с') }} {{ shortDate(a.archivedAt) }}<template v-if="a.archivedByName"> · {{ a.archivedByName }}</template></p>
@@ -523,7 +534,7 @@ const groupTitle = 'min-w-0 text-xs font-semibold uppercase tracking-wide text-m
               </div>
               <DevBacklogRow
                 v-for="item in plannedRows(s)" :key="item.id" :item="item" :task-key="keyOf(item.id)" :selected="activeSelected?.id === item.id" :checked="false"
-                :busy="busy" :estimate="estimateLabel(item)" :sprint-name="s.name" action="В бэклог" :drop="null"
+                :busy="busy" :estimate="estimateLabel(item)" :sprint-name="s.name" :action="t('В бэклог')" :drop="null"
                 @select="select(item)" @open-record="emit('open-record', item.id)" @act="backToQueue(item)" @drag-start="dragStart(item, $event)" @drag-end="dragEnd"
               />
               <p class="border-b border-border bg-muted/40 px-4 py-2 text-center text-xs text-muted-foreground last:border-b-0">
@@ -537,7 +548,7 @@ const groupTitle = 'min-w-0 text-xs font-semibold uppercase tracking-wide text-m
 
         <div v-if="groups.length === 0" class="flex flex-1 flex-col items-center justify-center gap-2 rounded-lg border border-dashed border-border p-8 text-center text-sm text-muted-foreground" data-test="backlog-empty">
           <Inbox class="size-8 opacity-40" />
-          <p v-if="filter === 'all'">{{ t('Очередь пуста. Сюда попадают задачи, принятые в «Разборе», и новые задачи проекта.') }}</p>
+          <p v-if="filter === 'all' && !onlyWaitingTickets">{{ t('Очередь пуста. Сюда попадают задачи, принятые в «Разборе», и новые задачи проекта.') }}</p>
           <p v-else>{{ t('Под этот отбор ничего не подходит.') }}</p>
         </div>
         <div v-else class="shrink-0 overflow-hidden rounded-lg border border-border bg-card">

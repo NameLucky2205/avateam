@@ -8,7 +8,7 @@
 
 import { pool, tx } from '../db.js';
 import { accountId } from '../metamodel.js';
-import { ownMailboxId, resolveScope, type MailScope, type MailViewer } from './model.js';
+import { ownMailboxId, parseSearchWords, resolveScope, type MailScope, type MailViewer } from './model.js';
 import { scopeCond } from './mail-scope-sql.js';
 import { CATEGORY_LABELS, type MailCategory } from './classify.js';
 import { auditMailboxAccess } from './mailbox-audit.js';
@@ -101,7 +101,7 @@ async function criteriaWhere(viewer: MailViewer, c: MessageCriteria, params: unk
       OR right(lower(split_part(btrim(m.from_email), '@', 2)), length(${p}) + 1) = '.' || ${p})`);
   }
   if (c.subject?.trim()) conds.push(`m.subject ILIKE ${like(c.subject)}`);
-  for (const word of (c.q ?? '').trim().split(/\s+/).filter(Boolean).slice(0, 8)) {
+  for (const word of parseSearchWords(c.q)) {
     const p = like(word);
     conds.push(`(m.subject ILIKE ${p} OR m.body_text ILIKE ${p} OR m.from_email ILIKE ${p} OR m.from_name ILIKE ${p})`);
   }

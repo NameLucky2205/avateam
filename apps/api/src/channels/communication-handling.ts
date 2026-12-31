@@ -2,10 +2,10 @@
  * Ручная обработка — аудируемое действие существующего обращения. Оно не
  * закрывает обращение и не объявляет ещё неотправленное сообщение ответом.
  */
-import type { CommunicationProcessingState, CommunicationQueueDetail } from '@avateam/shared';
+import { t, type CommunicationProcessingState, type CommunicationQueueDetail } from '@avateam/shared';
 import { tx } from '../db.js';
 import { accountId } from '../metamodel.js';
-import { recordVisibleTo, type Viewer } from '../records.js';
+import { isRecordAuditor, recordVisibleTo, type Viewer } from '../records.js';
 import { can } from '../permissions.js';
 import { assertMayHandleTicket } from '../helpdesk/rights.js';
 import { takeTicket } from '../helpdesk/queue.js';
@@ -16,12 +16,15 @@ const fail = (status: number, message: string): Error => Object.assign(new Error
 export async function handleCommunication(
   viewer: Viewer, actionId: number, state: CommunicationProcessingState, rawNote?: string,
 ): Promise<CommunicationQueueDetail> {
-  if (!viewer.isStaff || String(viewer.role) === 'auditor') throw fail(403, 'Обрабатывать коммуникации могут только сотрудники');
+  if (!viewer.isStaff) throw fail(403, 'Обрабатывать коммуникации могут только сотрудники');
   const note = rawNote?.trim() ?? '';
   if (note.length > 2000) throw fail(400, 'Результат обработки должен быть не длиннее 2000 символов');
   if (state === 'handled' && !note) throw fail(400, 'Укажите результат обработки: как связались с клиентом или почему ответ не требуется');
   const entry = await communicationQueueEntry(viewer, actionId);
   if (!(await recordVisibleTo(entry.recordId, viewer))) throw fail(404, 'Обращение не найдено или недоступно');
+  if (await isRecordAuditor(entry.recordId, viewer.userId)) {
+    throw fail(403, t('Роль «наблюдатель» на этой записи — доступно только чтение'));
+  }
   if (!(await can(entry.recordTypeKey, viewer.role, 'edit'))) throw fail(403, 'Нет права обрабатывать эту запись');
   if (!entry.permissions.canHandle) throw fail(403, 'Обращение уже ведёт другой сотрудник');
   // takeTicket owns its transaction and serializes simultaneous claims. Do not
@@ -34,6 +37,13 @@ export async function handleCommunication(
     const record = (await db.query('SELECT id FROM records WHERE account_id=$1 AND id=$2 AND deleted_at IS NULL FOR UPDATE',
       [acc, entry.recordId])).rows[0];
     if (!record) throw fail(404, 'Обращение не найдено');
+    const auditor = await db.query(
+      `SELECT 1 FROM record_assignees WHERE record_id=$1 AND user_id=$2 AND role='auditor'`,
+      [entry.recordId, viewer.userId],
+    );
+    if (auditor.rows.length > 0) {
+      throw fail(403, t('Роль «наблюдатель» на этой записи — доступно только чтение'));
+    }
     await assertMayHandleTicket(entry.recordId, viewer, db);
     const source = (await db.query(
       `SELECT a.id AS "actionId",a.record_id AS "recordId",a.channel,a.direction,a.external_id AS "externalId",a.payload,

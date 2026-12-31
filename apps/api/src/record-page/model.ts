@@ -9,7 +9,7 @@
 
 import sanitizeHtml from 'sanitize-html';
 import type pg from 'pg';
-import { pool, tx } from '../db.js';
+import { pool, tx, type Db } from '../db.js';
 import { accountId } from '../metamodel.js';
 import { htmlToPlainText, commentSanitizeOptions } from '../comments/rich-text.js';
 
@@ -153,6 +153,43 @@ export async function getRecordPage(recordId: number): Promise<RecordPage> {
   };
 }
 
+/** Проверить, есть ли у записи сохранённая страница в record_pages (#542). */
+export async function hasRecordPage(recordId: number, db: Db = pool): Promise<boolean> {
+  const acc = await accountId();
+  const res = await db.query(
+    'SELECT 1 FROM record_pages WHERE account_id=$1 AND record_id=$2 LIMIT 1',
+    [acc, recordId],
+  );
+  return (res.rowCount ?? 0) > 0;
+}
+
+/**
+ * Скопировать актуальную страницу записи (record_pages) в транзакцию создания
+ * копии (cloneRecord / spawnRecurringCopy, #542). Переносит даже пустую строку,
+ * если исходное описание очистили, чтобы копия не откатывалась к _weeekDescription.
+ */
+export async function copyRecordPageInTx(
+  c: Db,
+  acc: number,
+  sourceRecordId: number,
+  targetRecordId: number,
+  actorId: number | null,
+): Promise<boolean> {
+  const res = await c.query(
+    `INSERT INTO record_pages (account_id, record_id, content, plain, updated_by, updated_at)
+     SELECT $1, $3, content, plain, $4, now()
+       FROM record_pages
+      WHERE account_id = $1 AND record_id = $2
+     ON CONFLICT (record_id) DO UPDATE
+       SET content = EXCLUDED.content,
+           plain = EXCLUDED.plain,
+           updated_by = EXCLUDED.updated_by,
+           updated_at = now()`,
+    [acc, sourceRecordId, targetRecordId, actorId],
+  );
+  return (res.rowCount ?? 0) > 0;
+}
+
 /**
  * Правки описания одного человека подряд — одна строка истории.
  *
@@ -161,26 +198,41 @@ export async function getRecordPage(recordId: number): Promise<RecordPage> {
  */
 const PAGE_EDIT_SESSION_MINUTES = 30;
 
+export type RecordPageEditSource = 'erp' | 'gitlab';
+
+export interface SaveRecordPageOptions {
+  /** Источник правки страницы: по умолчанию 'erp' (пользователь/MCP), для синхронизации GitLab — 'gitlab' (#583). */
+  source?: RecordPageEditSource;
+  /** SHA-256 синхронизированного из GitLab HTML — сохраняется в той же транзакции, что и страница. */
+  gitlabSyncedHash?: string;
+}
+
 /**
  * Записать правку описания в ленту и «Историю» (жучок №180): прежде правка
  * страницы следа не оставляла вовсе. Сеанс правки — одна строка; в ней
  * помним, сколько было и стало текста, и когда правили последний раз.
  */
 async function logPageEdit(
-  c: pg.PoolClient, recordId: number, userId: number, beforePlain: string, afterPlain: string,
+  c: pg.PoolClient,
+  recordId: number,
+  userId: number,
+  beforePlain: string,
+  afterPlain: string,
+  source: RecordPageEditSource = 'erp',
 ): Promise<void> {
   const recent = (await c.query(
     `SELECT id, payload FROM record_actions
       WHERE record_id=$1 AND author_id=$2 AND type='system' AND payload->>'kind'='page'
+        AND COALESCE(payload->>'source', 'erp') = $4
         AND created_at > now() - make_interval(mins => $3)
         AND id = (SELECT max(id) FROM record_actions WHERE record_id=$1)
       LIMIT 1`,
-    [recordId, userId, PAGE_EDIT_SESSION_MINUTES]
+    [recordId, userId, PAGE_EDIT_SESSION_MINUTES, source]
   )).rows[0] as { id: number; payload: Record<string, unknown> | null } | undefined;
   if (recent) {
     await c.query(
       `UPDATE record_actions SET payload = payload || $2::jsonb WHERE id=$1`,
-      [recent.id, JSON.stringify({ afterChars: afterPlain.length, lastEditAt: new Date().toISOString() })]
+      [recent.id, JSON.stringify({ source, afterChars: afterPlain.length, lastEditAt: new Date().toISOString() })]
     );
     return;
   }
@@ -188,14 +240,15 @@ async function logPageEdit(
   await c.query(
     `INSERT INTO record_actions (record_id, author_id, type, text, payload)
      VALUES ($1,$2,'system',$3,$4::jsonb)`,
-    [recordId, userId, text, JSON.stringify({ kind: 'page', beforeChars: beforePlain.length, afterChars: afterPlain.length })]
+    [recordId, userId, text, JSON.stringify({ kind: 'page', source, beforeChars: beforePlain.length, afterChars: afterPlain.length })]
   );
 }
 
 /** Сохранить страницу. Простой текст держим рядом — по нему работает поиск. */
 export async function saveRecordPage(
-  recordId: number, rawHtml: string, userId: number
+  recordId: number, rawHtml: string, userId: number, opts: SaveRecordPageOptions = {}
 ): Promise<RecordPage> {
+  const source: RecordPageEditSource = opts.source === 'gitlab' ? 'gitlab' : 'erp';
   const acc = await accountId();
 
   const exists = (await pool.query(
@@ -208,8 +261,28 @@ export async function saveRecordPage(
 
   const row = await tx(async (c) => {
     const before = (await c.query(
-      'SELECT content, plain FROM record_pages WHERE account_id=$1 AND record_id=$2 FOR UPDATE', [acc, recordId]
-    )).rows[0] as { content: string; plain: string | null } | undefined;
+      'SELECT record_id AS "recordId", content, plain, updated_at AS "updatedAt", updated_by AS "updatedBy" FROM record_pages WHERE account_id=$1 AND record_id=$2 FOR UPDATE',
+      [acc, recordId]
+    )).rows[0] as (PageRow & { plain: string | null }) | undefined;
+    const persistGitLabHash = async (): Promise<void> => {
+      if (source !== 'gitlab' || !opts.gitlabSyncedHash) return;
+      await c.query(
+        `UPDATE records
+            SET data = jsonb_set(
+                  jsonb_set(COALESCE(data, '{}'::jsonb), '{_gitlabIssue}', COALESCE(data->'_gitlabIssue', '{}'::jsonb), true),
+                  '{_gitlabIssue,pageSyncedHash}',
+                  to_jsonb($3::text),
+                  true
+                )
+          WHERE id = $1 AND account_id = $2`,
+        [recordId, acc, opts.gitlabSyncedHash],
+      );
+    };
+    // Повторное сохранение без изменений не двигает updated_at и не пишет в историю (#583).
+    if (before && (before.content ?? '') === content) {
+      await persistGitLabHash();
+      return before;
+    }
     const saved = (await c.query(
       `INSERT INTO record_pages (account_id, record_id, content, plain, updated_by, updated_at)
        VALUES ($1,$2,$3,$4,$5, now())
@@ -219,8 +292,16 @@ export async function saveRecordPage(
        RETURNING record_id AS "recordId", content, updated_at AS "updatedAt", updated_by AS "updatedBy"`,
       [acc, recordId, content, plain, userId]
     )).rows[0] as PageRow;
-    // Ничего не поменялось (повторное автосохранение) — в историю не пишем.
-    if ((before?.content ?? '') !== content) await logPageEdit(c, recordId, userId, before?.plain ?? '', plain);
+    if ((before?.content ?? '') !== content) await logPageEdit(c, recordId, userId, before?.plain ?? '', plain, source);
+    // После сохранения страницы устаревшее импортированное описание Weeek больше
+    // не показывается (getRecordPage читает record_pages), но оставалось в
+    // records.data и попадало в records.search_vector (#588).
+    await c.query(
+      `UPDATE records SET data = data - '_weeekDescription'
+        WHERE id = $1 AND account_id = $2 AND data ? '_weeekDescription'`,
+      [recordId, acc],
+    );
+    await persistGitLabHash();
     return saved;
   });
 

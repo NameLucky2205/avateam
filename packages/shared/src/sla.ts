@@ -10,9 +10,36 @@
  * helpdesk.sla): рабочие дни и часы и лимиты по уровню. Пока не настроено —
  * всё как раньше.
  */
-import { t } from './i18n/core.js';
+import { i18n, t } from './i18n/core.js';
 import { isValidTimezone, zonedParts, zonedTimeToInstant } from './timezone.js';
 import { isHoliday, isTransferredWorkingDay } from './work-calendar.js';
+
+/** Канонические независимые от локали ключи уровней SLA клиента. В UI переводится только подпись через `t(key)`. */
+export const SLA_LEVEL_KEYS = [
+  i18n('Приоритетный'),
+  i18n('Стандартный'),
+  i18n('Базовый'),
+] as const;
+
+export type SlaLevelKey = (typeof SLA_LEVEL_KEYS)[number];
+
+const SLA_LEVEL_ALIASES = new Map<string, SlaLevelKey>([
+  ['приоритетный', 'Приоритетный'],
+  ['priority', 'Приоритетный'],
+  ['стандартный', 'Стандартный'],
+  ['standard', 'Стандартный'],
+  ['базовый', 'Базовый'],
+  ['basic', 'Базовый'],
+]);
+
+/**
+ * Приводит известные локализованные или устаревшие ключи уровней SLA
+ * (например, `Priority` / `Standard` / `Basic`) к каноническому ключу.
+ * Пользовательские названия возвращаются без изменений.
+ */
+export function canonicalSlaLevel(level: string): string {
+  return SLA_LEVEL_ALIASES.get(level.trim().toLowerCase()) ?? level;
+}
 
 /** days — дни начала смены. Перенос окончания на завтра включается только явно. */
 export interface SlaSchedule {
@@ -76,7 +103,7 @@ export function slaSettingsError(raw: unknown): string | null {
         const status = key === 'new' ? t('Новое') : t('В работе');
         return t(
           'Для уровня «{level}» и статуса «{status}» укажите от 1 до {max} целых минут или оставьте поле пустым',
-          { level, status, max: MAX_LIMIT },
+          { level: t(canonicalSlaLevel(level)), status, max: MAX_LIMIT },
         );
       }
     }
@@ -117,9 +144,22 @@ export function parseSlaSettings(raw: unknown): SlaSettings {
   const r = raw && typeof raw === 'object' ? raw as Record<string, unknown> : {};
   const levels: Record<string, SlaLevelLimits> = {};
   if (r.levels && typeof r.levels === 'object' && !Array.isArray(r.levels)) {
+    const canonicalEntries: Array<[string, SlaLevelLimits]> = [];
+    const aliasEntries: Array<[string, SlaLevelLimits]> = [];
     for (const [level, limits] of Object.entries(r.levels as Record<string, unknown>).slice(0, 10)) {
+      if (!level.trim() || Object.hasOwn(Object.prototype, level)) continue;
       const parsed = parseLimits(limits);
-      if (Object.keys(parsed).length) levels[level.slice(0, 40)] = parsed;
+      if (!Object.keys(parsed).length) continue;
+      const trimmed = level.slice(0, 40);
+      const canonical = canonicalSlaLevel(trimmed);
+      if (canonical === trimmed) canonicalEntries.push([canonical, parsed]);
+      else aliasEntries.push([canonical, parsed]);
+    }
+    for (const [key, parsed] of aliasEntries) {
+      levels[key] = { ...levels[key], ...parsed };
+    }
+    for (const [key, parsed] of canonicalEntries) {
+      levels[key] = { ...levels[key], ...parsed };
     }
   }
   return { schedule: parseSchedule(r.schedule), levels };
@@ -128,8 +168,22 @@ export function parseSlaSettings(raw: unknown): SlaSettings {
 /** Лимит в минутах: уровня клиента, иначе статуса; null — у статуса срока нет. */
 export function slaMinutes(settings: SlaSettings, level: string | null | undefined, statusKey: string, statusLimit: number | null): number | null {
   if (statusLimit == null) return null;
-  const own = level ? settings.levels[level]?.[statusKey as 'new' | 'in_progress'] : undefined;
-  return own ?? statusLimit;
+  if (!level) return statusLimit;
+  const status = statusKey as 'new' | 'in_progress';
+  const direct = Object.hasOwn(settings.levels, level) ? settings.levels[level]?.[status] : undefined;
+  if (direct !== undefined) return direct;
+  const canonical = canonicalSlaLevel(level);
+  if (canonical !== level && Object.hasOwn(settings.levels, canonical)) {
+    const fromCanonical = settings.levels[canonical]?.[status];
+    if (fromCanonical !== undefined) return fromCanonical;
+  }
+  for (const [key, limits] of Object.entries(settings.levels)) {
+    if (canonicalSlaLevel(key) === canonical) {
+      const fromAlias = limits?.[status];
+      if (fromAlias !== undefined) return fromAlias;
+    }
+  }
+  return statusLimit;
 }
 
 /** Если часы перескочили границу ночной смены, берём первый момент после скачка. */
@@ -155,6 +209,15 @@ function shiftBoundary(day: Date, minute: number, schedule: SlaSchedule): number
   return after;
 }
 
+function isWorkingShiftDay(day: Date, schedule: SlaSchedule, useRfCalendar: boolean): boolean {
+  const dow = day.getUTCDay() || 7;
+  if (useRfCalendar) {
+    const isoDay = `${day.getUTCFullYear()}-${String(day.getUTCMonth() + 1).padStart(2, '0')}-${String(day.getUTCDate()).padStart(2, '0')}`;
+    return isTransferredWorkingDay(isoDay) || (!isHoliday(isoDay) && schedule.days.includes(dow));
+  }
+  return schedule.days.includes(dow);
+}
+
 /** Прибавляет фактически доступное рабочее время, включая секунды и миллисекунды. */
 export function addWorkingMinutes(startIso: string, minutes: number, schedule: SlaSchedule | null): string {
   const start = new Date(startIso);
@@ -178,13 +241,7 @@ export function addWorkingMinutes(startIso: string, minutes: number, schedule: S
   // Даже при графике «одна минута в неделю» даём полный лимит. При сбое
   // расчёта не возвращаем случайный нерабочий день как успешный результат.
   for (let step = 0; step < (MAX_LIMIT + 366) * 7; step++, day.setUTCDate(day.getUTCDate() + 1)) {
-    const dow = day.getUTCDay() || 7;
-    if (useRfCalendar) {
-      const isoDay = `${day.getUTCFullYear()}-${String(day.getUTCMonth() + 1).padStart(2, '0')}-${String(day.getUTCDate()).padStart(2, '0')}`;
-      if (!isTransferredWorkingDay(isoDay) && (isHoliday(isoDay) || !days.includes(dow))) continue;
-    } else if (!days.includes(dow)) {
-      continue;
-    }
+    if (!isWorkingShiftDay(day, schedule, useRfCalendar)) continue;
     const begin = Math.max(start.getTime(), shiftBoundary(day, from, schedule));
     const available = shiftBoundary(day, end, schedule) - begin;
     if (available <= 0) continue;
@@ -192,4 +249,47 @@ export function addWorkingMinutes(startIso: string, minutes: number, schedule: S
     remaining -= available;
   }
   throw new RangeError(t('Не удалось рассчитать срок в рабочем графике SLA'));
+}
+
+/**
+ * Количество рабочих минут (с дробной частью до миллисекунд) в интервале [startIso, endIso].
+ * Используется для сохранения остатка SLA при паузе «Ждёт клиента» (#469).
+ */
+export function workingMinutesBetween(startIso: string, endIso: string, schedule: SlaSchedule | null): number {
+  const start = new Date(startIso);
+  const end = new Date(endIso);
+  const startMs = start.getTime();
+  const endMs = end.getTime();
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs)) throw new RangeError(t('Недопустимая дата для расчёта SLA'));
+  if (!schedule) return endMs <= startMs ? 0 : (endMs - startMs) / 60_000;
+
+  const from = minutesOf(schedule.from);
+  const to = minutesOf(schedule.to);
+  if (shiftError(from, to, schedule.overnight) || !schedule.days.length) throw new RangeError(t('Недопустимый график SLA'));
+  if (endMs <= startMs) return 0;
+
+  const { timeZone, days, overnight } = schedule;
+  const isFiveDayWeek = !overnight && days.length === 5 && [1, 2, 3, 4, 5].every((d) => days.includes(d));
+  const useRfCalendar = schedule.holidays ?? isFiveDayWeek;
+  const localStart = zonedParts(start, timeZone);
+  const localEnd = zonedParts(end, timeZone);
+  const day = new Date(Date.UTC(localStart.year, localStart.month - 1, localStart.day - (overnight ? 1 : 0)));
+  const lastDayMs = Date.UTC(localEnd.year, localEnd.month - 1, localEnd.day + 1);
+  const shiftEndMin = overnight ? to + 24 * 60 : to;
+
+  const MAX_WORKING_DAYS = 10_000;
+  let totalMs = 0;
+  let scannedDays = 0;
+  for (; day.getTime() <= lastDayMs; day.setUTCDate(day.getUTCDate() + 1)) {
+    if (++scannedDays > MAX_WORKING_DAYS) throw new RangeError(t('Недопустимая дата для расчёта SLA'));
+    if (!isWorkingShiftDay(day, schedule, useRfCalendar)) continue;
+    const shiftStart = shiftBoundary(day, from, schedule);
+    const shiftStop = shiftBoundary(day, shiftEndMin, schedule);
+    if (shiftStart >= endMs) break;
+    if (shiftStop <= startMs) continue;
+    const overlapStart = Math.max(startMs, shiftStart);
+    const overlapEnd = Math.min(endMs, shiftStop);
+    if (overlapEnd > overlapStart) totalMs += overlapEnd - overlapStart;
+  }
+  return totalMs / 60_000;
 }

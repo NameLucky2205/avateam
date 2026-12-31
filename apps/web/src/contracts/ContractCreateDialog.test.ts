@@ -264,4 +264,91 @@ describe('создание типового договора по ИНН', () =>
     await check('confirmInactive'); await submit();
     expect(mocks.create.mock.calls[1]![0]).toMatchObject({ confirmInactive: true });
   });
+
+  it('из карточки филиала передаёт counterpartyId, показывает данные филиала и сохранённого подписанта, не перезаписывая его без ручной правки (#551)', async () => {
+    const savedSigner = 'Директора филиала Сидорова Петра Ивановича, действующего на основании доверенности № 5';
+    mocks.party.mockResolvedValue([
+      {
+        ...party('ACTIVE', {
+          kpp: '540602001',
+          branch: 'branch',
+          address: 'г. Новосибирск, ул. Ленина, 1',
+          ceoName: 'Сидоров Пётр Иванович',
+          ceoPost: 'Директор филиала',
+          signerSuggestion: 'Директора филиала Сидорова Петра Ивановича, действующего на основании Устава',
+        }),
+        savedSigner,
+      },
+    ]);
+    await mount({ counterpartyId: 50, counterpartyTitle: 'ООО «Ромашка» (филиал)', counterpartyInn: INN });
+
+    expect(mocks.party).toHaveBeenCalledTimes(1);
+    expect(mocks.party.mock.calls[0]![0]).toBe(INN);
+    expect(mocks.party.mock.calls[0]![3]).toBe(50);
+    const card = host.querySelector('[data-test="party-card"]')!.textContent!;
+    expect(card).toContain('540602001');
+    expect(card).toContain('Новосибирск');
+    expect(card).toContain('Сидоров Пётр Иванович');
+    expect(field('signer').value).toBe(savedSigner);
+
+    // Без ручного редактирования поля signer он не отправляется на сервер как перезапись.
+    await submit();
+    expect(mocks.create.mock.calls[0]![0]).toMatchObject({ kind: 'partner', inn: INN, counterpartyId: 50 });
+    expect(mocks.create.mock.calls[0]![0]).not.toHaveProperty('signer');
+
+    // Если пользователь изменил подписанта вручную — новое значение отправляется.
+    app!.unmount(); host.remove();
+    await mount({ counterpartyId: 50, counterpartyTitle: 'ООО «Ромашка» (филиал)', counterpartyInn: INN });
+    await type('signer', 'Исполнительного директора Петрова Петра Петровича, действующего на основании доверенности');
+    await submit();
+    expect(mocks.create.mock.calls[1]![0]).toMatchObject({
+      counterpartyId: 50,
+      signer: 'Исполнительного директора Петрова Петра Петровича, действующего на основании доверенности',
+    });
+  });
+
+  it('предупреждает об очистке прежнего корр. счёта, если у нового банка его нет в справочнике (#552)', async () => {
+    mocks.party.mockResolvedValue([party('ACTIVE')]);
+    mocks.bank.mockResolvedValue({ name: 'АО «НОВЫЙ БАНК»', bic: '044525999', correspondentAccount: null, city: 'Москва', address: null, active: true });
+    await mount({ counterpartyId: 50, counterpartyInn: INN });
+    await type('bankBik', '044525999', 300);
+    expect(host.querySelector('[data-test="bank-card"]')!.textContent).toContain('прежний корр. счёт карточки будет очищен');
+  });
+
+  it('выключенный шаблон: показывает ошибку сервера 409 и остаётся в форме (#553)', async () => {
+    mocks.party.mockResolvedValue([party('ACTIVE')]);
+    mocks.create.mockRejectedValueOnce(Object.assign(
+      new Error('Шаблон «Партнёрский договор» выключен в настройках шаблонов документов'),
+      { status: 409, code: 'template_disabled' },
+    ));
+    await mount();
+    await type('inn', INN, 400);
+    await submit();
+    expect(host.querySelector('[data-test="create-error"]')!.textContent).toContain('выключен в настройках шаблонов документов');
+    expect(host.querySelector('[data-test="contract-result"]')).toBeNull();
+  });
+
+  it('некорректный counterpartyKpp (77360100) не пробрасывается в party и create, а корректный 9-значный передаётся', async () => {
+    mocks.party.mockResolvedValue([party('ACTIVE')]);
+    await mount({ counterpartyId: 50, counterpartyInn: INN, counterpartyKpp: '77360100' });
+
+    expect(mocks.party).toHaveBeenCalledTimes(1);
+    expect(mocks.party.mock.calls[0]!.slice(0, 2)).toEqual([INN, null]);
+    await submit();
+    expect(mocks.create).toHaveBeenCalledTimes(1);
+    expect(mocks.create.mock.calls[0]![0]).not.toHaveProperty('kpp');
+
+    app!.unmount(); host.remove();
+    vi.clearAllMocks();
+    mocks.form.mockResolvedValue({ dadata: true, canCreate: true, kinds: [
+      { key: 'partner', label: 'Партнёрский договор', nextNumber: '03/01-30/РФ', stub: false },
+    ] });
+    mocks.party.mockResolvedValue([party('ACTIVE', { kpp: '540602001', branch: 'branch' })]);
+    mocks.create.mockResolvedValue(result());
+
+    await mount({ counterpartyId: 50, counterpartyInn: INN, counterpartyKpp: ' 540602001 ' });
+    expect(mocks.party.mock.calls[0]!.slice(0, 2)).toEqual([INN, '540602001']);
+    await submit();
+    expect(mocks.create.mock.calls[0]![0]).toMatchObject({ counterpartyId: 50, kpp: '540602001' });
+  });
 });

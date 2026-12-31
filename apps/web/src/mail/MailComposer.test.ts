@@ -75,14 +75,17 @@ function typeInto(placeholder: string, value: string): void {
 }
 
 async function mount(
-  undoSendSeconds: number, base: MailMessageDetail | null = null, extra: Partial<MailSettings> = {},
+  undoSendSeconds: number,
+  base: MailMessageDetail | null = null,
+  extra: Partial<MailSettings> = {},
+  mode: 'new' | 'reply' | 'replyAll' | 'forward' = 'new',
 ): Promise<void> {
   const { DEFAULT_MAIL_SETTINGS } = await import('./use-mail-settings');
   mail.settings.mockResolvedValue({ ...DEFAULT_MAIL_SETTINGS, undoSendSeconds, ...extra });
   const { default: MailComposer } = await import('./MailComposer.vue');
   host = document.createElement('div');
   document.body.append(host);
-  app = createApp(MailComposer, { mode: 'new', base });
+  app = createApp(MailComposer, { mode, base });
   app.mount(host);
   await flush();
 }
@@ -324,5 +327,94 @@ describe('вложения в окне письма', () => {
     expect(subject.compareDocumentPosition(list!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(list!.compareDocumentPosition(editor) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(host.querySelector('[aria-label="Убрать вложение Проект договора.docx"]')).not.toBeNull();
+  });
+});
+
+describe('черновик и безопасность вставки', () => {
+  it('восстанавливает скрытую копию (BCC) при открытии черновика и передаёт её при отправке', async () => {
+    const draft = {
+      id: 88, folder: 'drafts', direction: 'out', threadId: null, brand: null,
+      from: { name: null, email: 'me@example.test' },
+      to: [{ name: null, email: 'client@example.test' }],
+      cc: [],
+      bcc: [{ name: 'Скрытый', email: 'secret@example.test' }],
+      subject: 'Скрытая копия', preview: '', date: '', unread: false, starred: false,
+      hasAttachments: false, isClient: false, contactId: null, contactName: null,
+      labelIds: [], mailboxEmail: null, sendError: null,
+      bodyText: 'Текст', bodyHtml: '<p>Текст</p>', attachments: [],
+    } as MailMessageDetail;
+    await mount(0, draft);
+    expect(host.textContent).toContain('secret@example.test');
+    button('Отправить').click();
+    await flush();
+    expect(mail.send).toHaveBeenCalledTimes(1);
+    expect(mail.send.mock.calls[0]![0]).toMatchObject({ bcc: 'secret@example.test' });
+  });
+
+  it('санитизирует HTML при вставке в contenteditable и не допускает XSS-обработчики', async () => {
+    await mount(0);
+    const editor = host.querySelector<HTMLElement>('[contenteditable="true"]')!;
+    const pasteEvent = new Event('paste', { bubbles: true, cancelable: true }) as ClipboardEvent;
+    Object.defineProperty(pasteEvent, 'clipboardData', {
+      value: {
+        getData: (type: string) =>
+          type === 'text/html'
+            ? '<div><p>Безопасный</p><a href="javascript:alert(1)">ссылка</a><img src=x onerror="alert(1)"></div>'
+            : '',
+      },
+    });
+    editor.dispatchEvent(pasteEvent);
+    await flush();
+    expect(pasteEvent.defaultPrevented).toBe(true);
+    expect(editor.querySelector('img')).toBeNull();
+    expect(editor.innerHTML).not.toContain('onerror');
+    expect(editor.innerHTML).not.toContain('javascript:');
+    expect(editor.textContent).toContain('Безопасный');
+  });
+});
+
+describe('ответ на своё отправленное письмо (#753) и мобильная вёрстка (#517)', () => {
+  const sentMessage: MailMessageDetail = {
+    id: 91, folder: 'sent', direction: 'out', threadId: 't-91', brand: null,
+    from: { name: 'Я', email: 'me@example.com' },
+    to: [{ name: 'Клиент', email: 'client@partner.ru' }],
+    cc: [],
+    subject: 'QA-TEST', preview: '', date: '2026-12-30T10:00:00Z',
+    unread: false, starred: false, hasAttachments: false, isClient: true,
+    contactId: null, contactName: null, labelIds: [], mailboxEmail: 'me@example.com',
+    sendError: null, bodyText: 'Отправленный текст', bodyHtml: null, attachments: [],
+  };
+
+  it('кнопка «Ответить» на собственное отправленное письмо подставляет адресата в «Кому», а не свой from (#753)', async () => {
+    boxes.accounts.value = [{ id: 1, email: 'me@example.com', outgoingHost: 'smtp.example.com', isDefault: true }];
+    await mount(0, sentMessage, { email: 'internal@example.com' }, 'reply');
+
+    const chips = [...host.querySelectorAll('[data-address-chip]')].map((c) => c.textContent?.trim());
+    expect(chips).toEqual(['client@partner.ru']);
+    expect(chips).not.toContain('me@example.com');
+  });
+
+  it('кнопка «Ответить» на входящее письмо подставляет отправителя (#753)', async () => {
+    const incoming: MailMessageDetail = {
+      ...sentMessage,
+      id: 92, folder: 'inbox', direction: 'in',
+      from: { name: 'Клиент', email: 'client@partner.ru' },
+      to: [{ name: 'Я', email: 'me@example.com' }],
+    };
+    await mount(0, incoming, { email: 'me@example.com' }, 'reply');
+
+    const chips = [...host.querySelectorAll('[data-address-chip]')].map((c) => c.textContent?.trim());
+    expect(chips).toEqual(['client@partner.ru']);
+  });
+
+  it('нижняя панель кнопок и строка «Кому» поддерживают перенос на узком экране 320–375 px (#517)', async () => {
+    await mount(0);
+    const footer = host.querySelector('footer')!;
+    expect(footer.className).toContain('flex-wrap');
+    expect(button('Отмена').className).toContain('ml-auto');
+
+    const toRow = [...host.querySelectorAll('label')].find((l) => l.textContent?.includes('Кому'))!;
+    expect(toRow.className).toContain('min-w-0');
+    expect(toRow.className).toContain('flex-wrap');
   });
 });

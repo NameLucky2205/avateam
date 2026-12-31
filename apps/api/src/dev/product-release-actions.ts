@@ -18,7 +18,7 @@ import {
   compositionOf, membershipsOf, openMembershipOf, releaseHeads, type ReleaseHead,
 } from './product-releases.js';
 import { holdProductsOfBoards, productGaps, productsOfProjects } from './products.js';
-import { readScopeForRecords } from './project-access.js';
+import { readScopeForRecords, type ReadScope } from './project-access.js';
 import { RELEASE_FEED_KIND, RELEASE_FEED_TEXT } from './release-feed-kind.js';
 import {
   assertMayRunRelease, assertReleaseNotEmptied, assertReleaseOwner, boardManageRefusal, releaseRowOf, type ReleaseFacts,
@@ -162,6 +162,143 @@ async function logReleaseChange(db: Db, changes: ReadonlyArray<{ recordId: numbe
 
 interface TaskRow { id: string; title: string; projectId: string | null; canChange: boolean }
 
+export interface ApplyTaskReleaseOptions {
+  /** Разрешить перенос из любого другого видимого открытого релиза. */
+  move?: boolean;
+  /** Разрешить перенос только из указанного видимого открытого релиза (для переноса эпика). */
+  allowMoveFromReleaseId?: number | null;
+  /** Добавление из карточки релиза: у запущенного обязательна причина. */
+  fromCard?: boolean;
+  reason?: string | null;
+  /** Пропустить инкремент releaseTransferCount (когда его делает markCarried). */
+  skipTransferCount?: boolean;
+  /** Целевая доска уже заблокирована (FOR SHARE) и проверена как открытая в этой транзакции. */
+  boardLocked?: boolean;
+  /** Предвычисленные область видимости и видимые релизы (если рассчитаны до транзакции). */
+  readScope?: ReadScope;
+  knownReleases?: ReadonlyMap<number, ReleaseHead>;
+}
+
+/**
+ * Применить смену релиза к списку задач внутри уже открытой транзакции по всем правилам
+ * setTaskRelease: видимость, право менять каждую задачу, принадлежность продукту релиза,
+ * запрет на конфликт с другим открытым релизом или доской релиза, закрытие прежней связи,
+ * обновление dev_release_scope, счётчик переносов и запись в ленту.
+ */
+export async function applyTaskReleaseInTx(
+  c: pg.PoolClient,
+  acc: number,
+  recordIds: readonly number[],
+  target: ReleaseHead | null,
+  viewer: Viewer,
+  opts: ApplyTaskReleaseOptions = {},
+): Promise<{ changed: number; changedIds: number[] }> {
+  const ids = [...new Set(recordIds)].sort((a, b) => a - b);
+  if (!ids.length) return { changed: 0, changedIds: [] };
+  const reason = opts.reason?.trim() || null;
+
+  // Порядок блокировок: доска, затем задачи. Закрытие релиза держит доску и нас дождётся.
+  let running = false;
+  if (target) {
+    if (!opts.boardLocked) {
+      const open = await c.query(
+        `SELECT 1 FROM boards b WHERE b.id = $1 AND b.account_id = $2 AND ${RELEASE_OPEN_SQL} FOR SHARE`,
+        [target.boardId, acc],
+      );
+      if (!open.rowCount) throw httpError(409, 'Релиз уже закрыт');
+    }
+    // Запуск держит ту же доску: он либо уже виден, либо дождётся нас и возьмёт задачи в план.
+    running = (await releaseRowOf(c, target.boardId))?.startedAt != null;
+    if (running && opts.fromCard && !reason) {
+      throw Object.assign(httpError(400, 'Релиз уже идёт: укажите, почему добавляете задачу'), { code: 'release_reason_required' });
+    }
+  }
+
+  const readScope = opts.readScope ?? await readScopeForRecords(viewer, ids);
+  const params: unknown[] = [acc, ids];
+  const scope = recordReadScopeSql(viewer, params, readScope);
+  const canChange = canChangeCardSql(viewer, params);
+  const { rows: tasks } = await c.query<TaskRow>(
+    `SELECT r.id, r.title, ${TASK_PROJECT_SQL} AS "projectId", ${canChange} AS "canChange"
+       FROM records r JOIN object_types t ON t.id = r.object_type_id AND t.key = 'task'
+      WHERE r.account_id = $1 AND r.id = ANY($2::bigint[]) AND r.deleted_at IS NULL ${scope}
+      ORDER BY r.id FOR UPDATE OF r`, params);
+  if (tasks.length !== ids.length) throw httpError(404, 'Задача не найдена');
+  const locked = tasks.find((t) => t.canChange !== true);
+  if (locked) throw httpError(403, tr('Нет права менять задачу «{v0}»', { v0: locked.title }));
+
+  // Читаем после блокировки: пока мы ждали, релиз могли закрыть и перенести его задачи.
+  const current = openMembershipOf(await membershipsOf(ids, c));
+  let known = opts.knownReleases;
+  if (!known) {
+    const currentReleaseIds = [...new Set([...current.values()].map((m) => m.releaseId))];
+    known = currentReleaseIds.length
+      ? new Map((await releaseHeads(viewer, { releaseIds: currentReleaseIds })).map((h) => [h.id, h]))
+      : new Map<number, ReleaseHead>();
+  }
+  const products = target ? await productsOfProjects(tasks.map((t) => (t.projectId == null ? null : Number(t.projectId))), c) : new Map<number, number>();
+
+  const changes: Array<{ recordId: number; from: number | null; to: number | null }> = [];
+  for (const task of tasks) {
+    const recordId = Number(task.id);
+    const now = current.get(recordId);
+    if (now?.releaseId === (target?.id ?? null)) continue;
+    const seen = now ? known.get(now.releaseId) : undefined;
+    if (target) {
+      if (task.projectId == null || products.get(Number(task.projectId)) !== target.productId) {
+        throw httpError(400, tr('Задача «{v0}» не относится к проектам этого продукта', { v0: task.title }));
+      }
+      // Невидимый релиз не называем ни именем, ни номером, ни продуктом.
+      if (now && !seen) throw httpError(409, tr('Задача «{v0}» уже в другом релизе', { v0: task.title }));
+      const mayMove = opts.move === true
+        || (opts.allowMoveFromReleaseId != null && now?.releaseId === opts.allowMoveFromReleaseId);
+      if (now && seen && !now.viaBoard && !mayMove) {
+        throw httpError(409, tr('Задача «{v0}» уже в релизе «{v1}»', { v0: task.title, v1: seen.name }));
+      }
+    } else if (!now || !seen) {
+      // Отвечаем так же, как для задачи без релиза: отказ выдал бы закрытый релиз.
+      continue;
+    }
+    if (now?.viaBoard) throw httpError(409, tr('Задача «{v0}» стоит на доске релиза «{v1}» — уберите её с доски или из вехи', { v0: task.title, v1: seen!.name }));
+    changes.push({ recordId, from: now?.releaseId ?? null, to: target?.id ?? null });
+  }
+  if (!changes.length) return { changed: 0, changedIds: [] };
+
+  const toClose = changes.filter((x) => x.from !== null);
+  if (toClose.length) {
+    await c.query(
+      `UPDATE dev_release_tasks t SET removed_at = now(), removed_by = $2
+         FROM unnest($3::bigint[], $4::bigint[]) AS x(record_id, release_id)
+        WHERE t.account_id = $1 AND t.record_id = x.record_id AND t.release_id = x.release_id AND t.removed_at IS NULL`,
+      [acc, viewer.userId, toClose.map((x) => x.recordId), toClose.map((x) => x.from)]);
+  }
+  if (target) {
+    await c.query(
+      `INSERT INTO dev_release_tasks (account_id, release_id, record_id, added_by)
+       SELECT $1, $2, x, $3 FROM unnest($4::bigint[]) x
+       ON CONFLICT (release_id, record_id) WHERE removed_at IS NULL DO NOTHING`,
+      [acc, target.id, viewer.userId, changes.map((x) => x.recordId)]);
+    // Причина — от последнего добавления: прежняя относилась к прошлому разу.
+    if (running) {
+      await c.query(
+        `INSERT INTO dev_release_scope (account_id, release_id, record_id, reason, created_by)
+         SELECT $1, $2, x, $3, $4 FROM unnest($5::bigint[]) x
+         ON CONFLICT (release_id, record_id) DO UPDATE SET reason = EXCLUDED.reason, created_by = EXCLUDED.created_by, created_at = now()`,
+        [acc, target.id, reason, viewer.userId, changes.map((x) => x.recordId)]);
+    }
+  }
+  if (!opts.skipTransferCount) {
+    const transferred = changes
+      .filter((x) => x.from !== null && x.to !== null && x.from !== x.to)
+      .map((x) => x.recordId);
+    if (transferred.length) {
+      await incrementReleaseTransferCount(c, acc, transferred);
+    }
+  }
+  await logReleaseChange(c, changes, viewer.userId);
+  return { changed: changes.length, changedIds: changes.map((x) => x.recordId) };
+}
+
 /**
  * Поставить задачи в релиз (releaseId) или вынуть из него (null) — все или ни одной.
  * Нужно право менять каждую задачу, а релиз должен быть виден и не закрыт.
@@ -174,7 +311,6 @@ export async function setTaskRelease(
   opts: { move?: boolean; fromCard?: boolean; reason?: string | null } = {},
 ): Promise<{ changed: number }> {
   assertStaff(viewer);
-  const reason = opts.reason?.trim() || null;
   const ids = [...new Set(recordIds)].sort((a, b) => a - b);
   if (!ids.length || ids.length > MAX_RELEASE_TASKS) throw httpError(400, tr('За раз — от 1 до {v0} задач', { v0: MAX_RELEASE_TASKS }));
   return runWithActorPermissions(viewer.userId, async () => {
@@ -188,83 +324,14 @@ export async function setTaskRelease(
     const before = await membershipsOf(ids);
     const known = new Map((await releaseHeads(viewer, { releaseIds: [...new Set(before.map((m) => m.releaseId))] })).map((h) => [h.id, h]));
 
-    return tx(async (c) => {
-      // Порядок блокировок: доска, затем задачи. Закрытие релиза держит доску и нас дождётся.
-      let running = false;
-      if (target) {
-        const open = await c.query(`SELECT 1 FROM boards b WHERE b.id = $1 AND b.account_id = $2 AND ${RELEASE_OPEN_SQL} FOR SHARE`, [target.boardId, acc]);
-        if (!open.rowCount) throw httpError(409, 'Релиз уже закрыт');
-        // Запуск держит ту же доску: он либо уже виден, либо дождётся нас и возьмёт задачи в план.
-        running = (await releaseRowOf(c, target.boardId))?.startedAt != null;
-        if (running && opts.fromCard && !reason) {
-          throw Object.assign(httpError(400, 'Релиз уже идёт: укажите, почему добавляете задачу'), { code: 'release_reason_required' });
-        }
-      }
-      const params: unknown[] = [acc, ids];
-      const scope = recordReadScopeSql(viewer, params, readScope);
-      const canChange = canChangeCardSql(viewer, params);
-      const { rows: tasks } = await c.query<TaskRow>(
-        `SELECT r.id, r.title, ${TASK_PROJECT_SQL} AS "projectId", ${canChange} AS "canChange"
-           FROM records r JOIN object_types t ON t.id = r.object_type_id AND t.key = 'task'
-          WHERE r.account_id = $1 AND r.id = ANY($2::bigint[]) AND r.deleted_at IS NULL ${scope}
-          ORDER BY r.id FOR UPDATE OF r`, params);
-      if (tasks.length !== ids.length) throw httpError(404, 'Задача не найдена');
-      const locked = tasks.find((t) => t.canChange !== true);
-      if (locked) throw httpError(403, tr('Нет права менять задачу «{v0}»', { v0: locked.title }));
-
-      // Читаем после блокировки: пока мы ждали, релиз могли закрыть и перенести его задачи.
-      const current = openMembershipOf(await membershipsOf(ids, c));
-      const products = target ? await productsOfProjects(tasks.map((t) => (t.projectId == null ? null : Number(t.projectId))), c) : new Map<number, number>();
-
-      const changes: Array<{ recordId: number; from: number | null; to: number | null }> = [];
-      for (const task of tasks) {
-        const recordId = Number(task.id);
-        const now = current.get(recordId);
-        if (now?.releaseId === (target?.id ?? null)) continue;
-        const seen = now ? known.get(now.releaseId) : undefined;
-        if (target) {
-          if (task.projectId == null || products.get(Number(task.projectId)) !== target.productId) {
-            throw httpError(400, tr('Задача «{v0}» не относится к проектам этого продукта', { v0: task.title }));
-          }
-          // Невидимый релиз не называем ни именем, ни номером, ни продуктом.
-          if (now && !seen) throw httpError(409, tr('Задача «{v0}» уже в другом релизе', { v0: task.title }));
-          if (now && seen && !now.viaBoard && !opts.move) throw httpError(409, tr('Задача «{v0}» уже в релизе «{v1}»', { v0: task.title, v1: seen.name }));
-        } else if (!now || !seen) {
-          // Отвечаем так же, как для задачи без релиза: отказ выдал бы закрытый релиз.
-          continue;
-        }
-        if (now?.viaBoard) throw httpError(409, tr('Задача «{v0}» стоит на доске релиза «{v1}» — уберите её с доски или из вехи', { v0: task.title, v1: seen!.name }));
-        changes.push({ recordId, from: now?.releaseId ?? null, to: target?.id ?? null });
-      }
-      if (!changes.length) return { changed: 0 };
-      await c.query(
-        `UPDATE dev_release_tasks t SET removed_at = now(), removed_by = $2
-           FROM unnest($3::bigint[], $4::bigint[]) AS x(record_id, release_id)
-          WHERE t.account_id = $1 AND t.record_id = x.record_id AND t.release_id = x.release_id AND t.removed_at IS NULL`,
-        [acc, viewer.userId, changes.map((x) => x.recordId), changes.map((x) => x.from)]);
-      if (target) {
-        await c.query(
-          `INSERT INTO dev_release_tasks (account_id, release_id, record_id, added_by)
-           SELECT $1, $2, x, $3 FROM unnest($4::bigint[]) x`,
-          [acc, target.id, viewer.userId, changes.map((x) => x.recordId)]);
-        // Причина — от последнего добавления: прежняя относилась к прошлому разу.
-        if (running) {
-          await c.query(
-            `INSERT INTO dev_release_scope (account_id, release_id, record_id, reason, created_by)
-             SELECT $1, $2, x, $3, $4 FROM unnest($5::bigint[]) x
-             ON CONFLICT (release_id, record_id) DO UPDATE SET reason = EXCLUDED.reason, created_by = EXCLUDED.created_by, created_at = now()`,
-            [acc, target.id, reason, viewer.userId, changes.map((x) => x.recordId)]);
-        }
-      }
-      const transferred = changes
-        .filter((x) => x.from !== null && x.to !== null && x.from !== x.to)
-        .map((x) => x.recordId);
-      if (transferred.length) {
-        await incrementReleaseTransferCount(c, acc, transferred);
-      }
-      await logReleaseChange(c, changes, viewer.userId);
-      return { changed: changes.length };
-    });
+    const { changed } = await tx((c) => applyTaskReleaseInTx(c, acc, ids, target, viewer, {
+      move: opts.move,
+      fromCard: opts.fromCard,
+      reason: opts.reason,
+      readScope,
+      knownReleases: known,
+    }));
+    return { changed };
   });
 }
 
@@ -598,13 +665,11 @@ export async function detachBoardCardToBacklog(
   taskId: number,
   actorId: number,
 ): Promise<void> {
-  const deleted = (await c.query<{ isPrimary: boolean }>(
+  await c.query(
     `DELETE FROM record_locations
-      WHERE record_id = $1 AND board_id = $2 AND account_id = $3
-      RETURNING is_primary AS "isPrimary"`,
+      WHERE record_id = $1 AND board_id = $2 AND account_id = $3`,
     [taskId, boardId, acc],
-  )).rows[0];
-  const wasPrimary = deleted?.isPrimary === true;
+  );
 
   const remaining = (await c.query<{ id: string; isPrimary: boolean }>(
     `SELECT l.id, l.is_primary AS "isPrimary"
@@ -616,7 +681,13 @@ export async function detachBoardCardToBacklog(
   )).rows;
 
   if (remaining.length > 0) {
-    if (wasPrimary && !remaining.some((r) => r.isPrimary)) {
+    if (!remaining.some((r) => r.isPrimary)) {
+      // Снять признак главного с архивных/закрытых досок до назначения нового главного места.
+      await c.query(
+        `UPDATE record_locations SET is_primary = false
+          WHERE account_id = $1 AND record_id = $2 AND is_primary`,
+        [acc, taskId],
+      );
       await c.query(`UPDATE record_locations SET is_primary = true WHERE id = $1`, [Number(remaining[0]!.id)]);
     }
   } else {
@@ -629,24 +700,31 @@ export async function detachBoardCardToBacklog(
     if (projId !== null) {
       const backlogBoard = (await c.query<{ boardId: string; columnId: string }>(
         `WITH wb AS (
-           SELECT b.id FROM boards b
+           SELECT b.id, b.kind, b.position FROM boards b
             WHERE b.account_id = $1 AND b.project_id = $2 AND b.id <> $3
               AND b.archived_at IS NULL AND b.closed_at IS NULL AND b.kind IN ('standard', 'backlog')
-            ORDER BY (b.kind = 'backlog') DESC, b.position, b.id
-            LIMIT 1
          ), col AS (${boardColumnsCte('SELECT id FROM wb')})
          SELECT bc.board_id AS "boardId", bc.id AS "columnId"
-           FROM col JOIN board_columns bc ON bc.id = col.id
+           FROM col
+           JOIN board_columns bc ON bc.id = col.id
+           JOIN wb ON wb.id = bc.board_id
           WHERE col.is_backlog
-          ORDER BY bc.position, bc.id
+          ORDER BY (wb.kind = 'backlog') DESC, wb.position, wb.id, bc.position, bc.id
           LIMIT 1`,
         [acc, projId, boardId],
       )).rows[0];
       if (backlogBoard) {
+        // Снять признак главного места с закрытых/архивных досок (уникальный индекс record_locations_primary_idx).
+        await c.query(
+          `UPDATE record_locations SET is_primary = false
+            WHERE account_id = $1 AND record_id = $2 AND is_primary`,
+          [acc, taskId],
+        );
         await c.query(
           `INSERT INTO record_locations (account_id, record_id, board_id, column_id, sort_rank, is_primary)
            VALUES ($1, $2, $3, $4, 0, true)
-           ON CONFLICT (record_id, board_id) DO NOTHING`,
+           ON CONFLICT (record_id, board_id)
+           DO UPDATE SET column_id = EXCLUDED.column_id, is_primary = true`,
           [acc, taskId, Number(backlogBoard.boardId), Number(backlogBoard.columnId)],
         );
       }

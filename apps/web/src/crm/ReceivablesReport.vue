@@ -5,7 +5,10 @@ import { req } from '../http';
 import { Banner } from '@/components/ui/banner';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { t, intlLocale } from '@/i18n';
+
+const ALL_MANAGERS = '__all__';
 
 interface Report { today: string; invoices: ReceivableInvoice[]; truncated: boolean }
 const emit = defineEmits<{ 'open-case': [id: number] }>();
@@ -70,6 +73,11 @@ function toggle(currency: string, key: string) {
   limit.value = 20;
 }
 
+function onSelectManager(value: unknown) {
+  selected.value = value === ALL_MANAGERS || value == null ? '' : String(value);
+  expanded.value = null;
+}
+
 let request: AbortController | undefined;
 function cancel() {
   request?.abort();
@@ -127,10 +135,15 @@ async function load() {
         <p v-if="!groups.length" class="text-sm text-muted-foreground">{{ t('Нет доступных счетов') }}</p>
         <div v-else class="grid min-w-0 gap-1">
           <label for="aging-manager" class="text-sm font-medium">{{ t('Ответственный') }}</label>
-          <select id="aging-manager" v-model="selected" class="w-full min-w-0 rounded-md border border-border bg-background px-2 py-2 text-sm" @change="expanded = null">
-            <option value="">{{ t('Все ответственные') }}</option>
-            <option v-for="person in managers" :key="person.key" :value="person.key">{{ person.label }}</option>
-          </select>
+          <Select :model-value="selected || ALL_MANAGERS" @update:model-value="onSelectManager">
+            <SelectTrigger id="aging-manager" class="h-9 w-full min-w-0 text-sm" :aria-label="t('Ответственный')" data-test="aging-manager">
+              <SelectValue :placeholder="t('Все ответственные')" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem :value="ALL_MANAGERS">{{ t('Все ответственные') }}</SelectItem>
+              <SelectItem v-for="person in managers" :key="person.key" :value="person.key">{{ person.label }}</SelectItem>
+            </SelectContent>
+          </Select>
           <p class="text-xs text-muted-foreground">{{ t('Берём исполнителя карточки счёта. Если его нет, учитываем связанные сделки. Счёт нескольких исполнителей входит в отдельную группу один раз.') }}</p>
         </div>
         <section v-for="group in groups" :key="group.currency" class="min-w-0 rounded-lg border border-border p-3">
@@ -142,12 +155,12 @@ async function load() {
               size="sm"
               :selected="active(group.currency, band.key)"
               class="flex h-auto min-h-9 w-full justify-between gap-2 whitespace-normal rounded-md px-2 py-1.5 text-left text-sm font-normal enabled:text-primary motion-safe:active:translate-y-0"
-              :disabled="!band.value"
+              :disabled="!band.lines.length"
               :aria-expanded="active(group.currency, band.key)"
               @click="toggle(group.currency, band.key)"
             >
               <span>{{ band.label }}</span>
-              <span class="shrink-0 tabular-nums" :class="{ 'underline underline-offset-4': band.value }">{{ band.key === 'unknown' ? band.value : money(band.value) }}</span>
+              <span class="shrink-0 tabular-nums" :class="{ 'underline underline-offset-4': band.lines.length }">{{ band.key === 'unknown' ? band.value : money(band.value) }}</span>
             </Button>
             <div v-if="active(group.currency, band.key)" class="rounded-md bg-muted/50 p-2">
               <p v-if="band.key === 'unknown'" class="text-xs">{{ t('Остатки этих счетов в итог по срокам не входят.') }}</p>
@@ -162,6 +175,14 @@ async function load() {
                       class="h-auto justify-start whitespace-normal break-all border-0 p-0 text-left text-sm font-normal underline"
                       @click="openCase(invoice.openCaseId)"
                     >{{ t('Счёт №') }} {{ invoice.number }}</Button>
+                    <Button
+                      v-else-if="invoice.partyId"
+                      type="button"
+                      variant="link"
+                      size="xs"
+                      class="h-auto justify-start whitespace-normal break-all border-0 p-0 text-left text-sm font-normal underline"
+                      @click="openCase(invoice.partyId)"
+                    >{{ t('Счёт №') }} {{ invoice.number }} <span class="text-xs text-muted-foreground">({{ t('контрагент') }})</span></Button>
                     <span v-else class="break-all">{{ t('Счёт №') }} {{ invoice.number }}</span>
                     <span class="tabular-nums">{{ money(amount) }} {{ group.currency }}</span>
                   </div>

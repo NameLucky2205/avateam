@@ -254,18 +254,61 @@ export function addrListEmails(list: readonly MailAddress[] | null | undefined):
 }
 
 /**
+ * Адресаты обычного «Ответить»: отправителю входящего письма; при ответе на
+ * собственное отправленное письмо — исходным адресатам из «Кому» (без своих
+ * адресов и повторов), чтобы письмо не уходило самому себе (#753).
+ */
+export function replyRecipients(
+  base: {
+    direction?: 'in' | 'out';
+    from: MailAddress;
+    to: readonly MailAddress[];
+    mailboxEmail?: string | null;
+  },
+  ownEmails: readonly string[],
+): string {
+  const own = new Set(
+    [...ownEmails, base.mailboxEmail ?? ''].map((e) => e.trim().toLowerCase()).filter(Boolean),
+  );
+  const fromEmail = base.from.email.trim();
+  const fromKey = fromEmail.toLowerCase();
+  const fromIsMe = base.direction === 'out' || own.has(fromKey);
+  if (!fromIsMe) return fromEmail;
+
+  const seen = new Set<string>(own);
+  if (fromKey) seen.add(fromKey);
+  const take = (a: MailAddress): boolean => {
+    const key = a.email.trim().toLowerCase();
+    if (!key || seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  };
+  return addrListEmails(base.to.filter(take));
+}
+
+/**
  * Адресаты «Ответить всем»: отправителю — в «Кому», остальным — в копию; свои
  * адреса и повторы выбрасываем. Было: в копию ставился и собственный адрес,
  * и ответ приходил самому себе во «Входящие» (аудит почты 16.10.2026).
  */
 export function replyAllRecipients(
-  base: { from: MailAddress; to: readonly MailAddress[]; cc: readonly MailAddress[] },
+  base: {
+    direction?: 'in' | 'out';
+    from: MailAddress;
+    to: readonly MailAddress[];
+    cc: readonly MailAddress[];
+    mailboxEmail?: string | null;
+  },
   ownEmails: readonly string[],
 ): { to: string; cc: string } {
-  const own = new Set(ownEmails.map((e) => e.trim().toLowerCase()).filter(Boolean));
+  const own = new Set(
+    [...ownEmails, base.mailboxEmail ?? ''].map((e) => e.trim().toLowerCase()).filter(Boolean),
+  );
   const fromEmail = base.from.email.trim();
-  const fromIsMe = own.has(fromEmail.toLowerCase());
+  const fromKey = fromEmail.toLowerCase();
+  const fromIsMe = base.direction === 'out' || own.has(fromKey);
   const seen = new Set<string>(own);
+  if (fromIsMe && fromKey) seen.add(fromKey);
   const take = (a: MailAddress): boolean => {
     const key = a.email.trim().toLowerCase();
     if (!key || seen.has(key)) return false;

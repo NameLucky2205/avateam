@@ -116,8 +116,9 @@ function previewFields(template: DocxTemplate & { current: NonNullable<DocxTempl
   return template.current.fields.map((tag) => {
     const def = templateFieldByKey(tag.key);
     const group = def?.group ?? 'doc';
-    const value = loaded.values.get(tag.key) ?? null;
-    const state: FieldState = value ? 'filled' : loaded.hidden.has(tag.key) ? 'hidden' : 'empty';
+    const isHidden = loaded.hidden.has(tag.key);
+    const value = isHidden ? null : (loaded.values.get(tag.key) ?? null);
+    const state: FieldState = isHidden ? 'hidden' : value ? 'filled' : 'empty';
     const { source, link } = fieldSourceOf(tag.key, ctx);
     return { key: tag.key, label: def?.label ?? tag.key, group, source, sourceLink: link, value, state, optional: tag.optional };
   });

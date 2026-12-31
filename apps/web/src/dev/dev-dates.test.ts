@@ -33,4 +33,9 @@ describe('поле срока — по местному календарю', () 
   it('календарный день проходит как есть', () => {
     expect(localDateInput('2026-10-17')).toBe('2026-10-17');
   });
+
+  it('#699: полный UTC ISO-момент раннего местного утра форматируется по местному дню, а не по UTC-дате', () => {
+    const localEarlyMorning = new Date(2026, 11, 27, 0, 30);
+    expect(dayWithYear(localEarlyMorning.toISOString())).toMatch(/^27 дек\.? 2026/);
+  });
 });

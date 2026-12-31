@@ -1,14 +1,16 @@
 <script setup lang="ts">
 // Блок «Дизайн и макет Figma» внутри карточки задачи (GitLab #430):
 // связь «ждёт макет», ссылка Figma, отметка согласования и мягкое предупреждение.
-import { computed, ref, watch } from 'vue';
-import { api, type SearchHit, type TaskDesignSpec } from '../api';
+import { computed, onBeforeUnmount, ref, watch } from 'vue';
+import { api, type SearchHit, type TaskDesignSpec, type UpdateTaskDesignPayload } from '../api';
+import { createLatestGuard } from '../lib/latest';
 import {
   AlertTriangle, Check, ExternalLink, Link2, Lock, Palette, Pencil, Trash2, X,
 } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { toast } from '@/components/ui/sonner';
+import { confirmAction } from '@/lib/action-help';
 import DevTag from './DevTag.vue';
 import { t, intlLocale } from '@/i18n';
 
@@ -33,6 +35,7 @@ const designTaskDraftId = ref<number | null>(null);
 const designTaskDraftLabel = ref('');
 const taskQuery = ref('');
 const taskResults = ref<SearchHit[]>([]);
+const taskSearchGuard = createLatestGuard();
 let searchTimer: ReturnType<typeof setTimeout> | null = null;
 let loadSeq = 0;
 
@@ -41,6 +44,13 @@ const FIGMA_RE = /^https:\/\/(www\.)?figma\.com\/.+/i;
 const canEditDesign = computed(() => props.mayEdit !== false && spec.value?.canEdit !== false);
 const canApproveDesign = computed(() => props.mayEdit !== false && spec.value?.canApprove !== false);
 const hasDesignData = computed(() => Boolean(spec.value?.figmaUrl || spec.value?.designTask));
+const hasHiddenDesignTask = computed(() => Boolean(spec.value?.designTask?.hidden));
+
+function resetTaskSearch(): void {
+  if (searchTimer != null) { clearTimeout(searchTimer); searchTimer = null; }
+  taskSearchGuard.invalidate();
+  taskResults.value = [];
+}
 
 function formatApprovedDate(iso: string | null): string {
   if (!iso) return '';
@@ -91,9 +101,14 @@ watch(() => props.recordId, () => {
   editing.value = false;
   figmaError.value = '';
   taskQuery.value = '';
-  taskResults.value = [];
+  resetTaskSearch();
   void load();
 }, { immediate: true });
+
+onBeforeUnmount(() => {
+  resetTaskSearch();
+  loadSeq += 1;
+});
 
 function startEdit(): void {
   figmaDraft.value = spec.value?.figmaUrl ?? '';
@@ -103,7 +118,7 @@ function startEdit(): void {
     ? `${spec.value.designTask.key} ${spec.value.designTask.title}`
     : '';
   taskQuery.value = '';
-  taskResults.value = [];
+  resetTaskSearch();
   editing.value = true;
 }
 
@@ -111,21 +126,27 @@ function cancelEdit(): void {
   editing.value = false;
   figmaError.value = '';
   taskQuery.value = '';
-  taskResults.value = [];
+  resetTaskSearch();
 }
 
 function onTaskSearchInput(): void {
-  if (searchTimer != null) clearTimeout(searchTimer);
+  if (searchTimer != null) { clearTimeout(searchTimer); searchTimer = null; }
+  const ticket = taskSearchGuard.begin();
+  const targetId = props.recordId;
   const q = taskQuery.value.trim();
   if (q.length < 2 || !api.search) {
     taskResults.value = [];
     return;
   }
   searchTimer = setTimeout(async () => {
+    searchTimer = null;
+    if (!taskSearchGuard.isCurrent(ticket) || targetId !== props.recordId) return;
     try {
       const hits = await api.search(q);
-      taskResults.value = hits.filter((h) => h.id !== props.recordId).slice(0, 6);
+      if (!taskSearchGuard.isCurrent(ticket) || targetId !== props.recordId) return;
+      taskResults.value = hits.filter((h) => h.id !== targetId).slice(0, 6);
     } catch {
+      if (!taskSearchGuard.isCurrent(ticket) || targetId !== props.recordId) return;
       taskResults.value = [];
     }
   }, 200);
@@ -135,12 +156,13 @@ function pickDesignTask(hit: SearchHit): void {
   designTaskDraftId.value = hit.id;
   designTaskDraftLabel.value = `#${hit.id} ${hit.title}`;
   taskQuery.value = '';
-  taskResults.value = [];
+  resetTaskSearch();
 }
 
 function clearDesignTaskDraft(): void {
   designTaskDraftId.value = null;
   designTaskDraftLabel.value = '';
+  resetTaskSearch();
 }
 
 async function saveDesign(): Promise<void> {
@@ -149,18 +171,29 @@ async function saveDesign(): Promise<void> {
   figmaError.value = err;
   if (err) return;
 
+  resetTaskSearch();
+  const targetId = props.recordId;
+  const payload: UpdateTaskDesignPayload = {
+    figmaUrl: figmaDraft.value.trim() || null,
+  };
+  // Скрытую задачу дизайна клиент не видит (designTaskId замаскирован null):
+  // не отправляем designTaskId в PATCH, чтобы сохранение Figma не стирало связь (#746).
+  if (!hasHiddenDesignTask.value) {
+    payload.designTaskId = designTaskDraftId.value;
+  }
+
   saving.value = true;
   try {
-    const res = await api.devDesign.update(props.recordId, {
-      figmaUrl: figmaDraft.value.trim() || null,
-      designTaskId: designTaskDraftId.value,
-    });
+    const res = await api.devDesign.update(targetId, payload);
+    if (targetId !== props.recordId) return;
     spec.value = res;
     emit('loaded', res);
     editing.value = false;
     toast.success(t('Данные о макете сохранены'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : t('Не удалось сохранить данные о макете'));
+    if (targetId === props.recordId) {
+      toast.error(e instanceof Error ? e.message : t('Не удалось сохранить данные о макете'));
+    }
   } finally {
     saving.value = false;
   }
@@ -168,14 +201,18 @@ async function saveDesign(): Promise<void> {
 
 async function approve(): Promise<void> {
   if (!api.devDesign?.approve || saving.value) return;
+  const targetId = props.recordId;
   saving.value = true;
   try {
-    const res = await api.devDesign.approve(props.recordId);
+    const res = await api.devDesign.approve(targetId);
+    if (targetId !== props.recordId) return;
     spec.value = res;
     emit('loaded', res);
     toast.success(t('Макет согласован'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : t('Не удалось согласовать макет'));
+    if (targetId === props.recordId) {
+      toast.error(e instanceof Error ? e.message : t('Не удалось согласовать макет'));
+    }
   } finally {
     saving.value = false;
   }
@@ -183,14 +220,24 @@ async function approve(): Promise<void> {
 
 async function clearApproval(): Promise<void> {
   if (!api.devDesign?.clearApproval || saving.value) return;
+  const targetId = props.recordId;
+  const ok = await confirmAction(t('Снять согласование макета?'), {
+    effect: t('Отметка о согласовании дизайна будет снята, статус вернётся к «Макет не согласован».'),
+    scope: t('Только эта задача. Ссылка на Figma и привязанная задача дизайна сохранятся.'),
+    undo: t('Макет можно согласовать повторно в любой момент.'),
+  }, { confirmLabel: t('Снять согласование'), destructive: true });
+  if (!ok || targetId !== props.recordId) return;
   saving.value = true;
   try {
-    const res = await api.devDesign.clearApproval(props.recordId);
+    const res = await api.devDesign.clearApproval(targetId);
+    if (targetId !== props.recordId) return;
     spec.value = res;
     emit('loaded', res);
     toast.success(t('Согласование снято'));
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : t('Не удалось снять согласование'));
+    if (targetId === props.recordId) {
+      toast.error(e instanceof Error ? e.message : t('Не удалось снять согласование'));
+    }
   } finally {
     saving.value = false;
   }
@@ -330,7 +377,15 @@ async function clearApproval(): Promise<void> {
 
       <div class="space-y-1">
         <label class="block font-medium text-foreground" :for="`design-task-${recordId}`"> {{ t('Задача дизайна («ждёт макет»)') }} </label>
-        <div v-if="designTaskDraftId" class="flex items-center gap-2 rounded-md border border-control bg-background px-2 py-1">
+        <div
+          v-if="hasHiddenDesignTask && spec?.designTask"
+          class="flex items-center gap-2 rounded-md border border-border bg-muted/50 px-2 py-1 text-muted-foreground"
+          data-test="design-task-hidden-edit"
+        >
+          <Lock class="size-3.5 shrink-0" aria-hidden="true" />
+          <span class="min-w-0 flex-1 truncate">{{ spec.designTask.title }}</span>
+        </div>
+        <div v-else-if="designTaskDraftId" class="flex items-center gap-2 rounded-md border border-control bg-background px-2 py-1">
           <span class="min-w-0 flex-1 truncate font-medium">{{ designTaskDraftLabel || `#${designTaskDraftId}` }}</span>
           <Button
             type="button"

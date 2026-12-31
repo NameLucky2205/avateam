@@ -75,4 +75,41 @@ describe('условия распределения', () => {
     await nextTick();
     expect((await save()).operatorSkills).toEqual([]);
   });
+
+  it('показывает деактивированного оператора и ответственного с пометкой и позволяет убрать их (#567)', async () => {
+    req.mockImplementation(async (_url: string, init?: RequestInit) => init
+      ? JSON.parse(String(init.body))
+      : {
+          rules: [{ ...baseRule, operatorIds: [5, 9], responsibleId: 9 }],
+          operatorSkills: [],
+          warningMinutes: 15,
+        });
+    people.mockResolvedValue([
+      { id: 5, login: 'alex', name: 'Алексей', kind: 'staff', status: 'active', type: 'user' },
+      { id: 9, login: 'old', name: 'Сергей Уволенный', kind: 'staff', status: 'blocked', type: 'user' },
+    ]);
+    host = document.createElement('div');
+    document.body.append(host);
+    app = createApp({ setup: () => () => h(HelpdeskRoutingPanel, {
+      lines: [],
+      mailboxes: [],
+    }) });
+    app.mount(host);
+    await flush();
+
+    expect(host.textContent).toContain('Сергей Уволенный (неактивен)');
+    const removeBtn = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Убрать');
+    expect(removeBtn).toBeDefined();
+    removeBtn!.click();
+    await nextTick();
+
+    const resetBtn = [...host.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Сбросить');
+    expect(resetBtn).toBeDefined();
+    resetBtn!.click();
+    await nextTick();
+
+    const saved = await save();
+    expect(saved.rules[0].operatorIds).toEqual([5]);
+    expect(saved.rules[0].responsibleId).toBeNull();
+  });
 });

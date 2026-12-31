@@ -20,11 +20,12 @@ contractsRouter.get('/contracts/form', wrap(async (req, res) => {
 }));
 
 contractsRouter.get('/contracts/party', wrap(async (req, res) => {
-  const { inn, kpp } = z.object({
+  const { inn, kpp, counterpartyId } = z.object({
     inn: z.string().trim().refine(isValidInn, 'ИНН — 10 цифр у организации или 12 у ИП, с верной контрольной суммой'),
     kpp: z.string().trim().regex(/^\d{4}[\dA-Z]{2}\d{3}$/, 'КПП — 9 знаков').optional(),
+    counterpartyId: z.coerce.number().int().positive().safe().optional(),
   }).parse(req.query);
-  res.json(await partyLookup(inn, kpp, viewerOf(req)));
+  res.json(await partyLookup(inn, kpp, viewerOf(req), counterpartyId));
 }));
 
 contractsRouter.get('/contracts/bank', wrap(async (req, res) => {

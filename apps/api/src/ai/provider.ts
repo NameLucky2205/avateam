@@ -1,6 +1,13 @@
 import { requestLocale } from '../client-locale.js';
 import { log } from '../logger.js';
 import { parseTextToolCalls } from './tool-calls.js';
+import { providerHttp } from './provider-http.js';
+import { MockAiProvider } from './provider-mock.js';
+import { assertProviderUrlAllowed } from './provider-outbound.js';
+import {
+  completeOverrides, fitYarContext, isYarConnection, yarContextTokens, misconfiguredProvider,
+  parseTextCallsAllowed, withProviderStats, yarMaxTokens,
+} from './yar-adapter.js';
 
 // Подключаемый ИИ-провайдер для операций платформы (черновики, чат, агенты с инструментами).
 // Боевые провайдеры: OpenAI/совместимый (Chat Completions) и Anthropic (Messages).
@@ -35,9 +42,13 @@ export interface ToolCall {
 }
 
 /** Нормализованный ответ модели: текст и/или вызовы инструментов. */
+export interface ChatUsage { promptTokens?: number; completionTokens?: number; totalTokens?: number }
+
 export interface ChatResult {
   text?: string;
   toolCalls?: ToolCall[];
+  usage?: ChatUsage;
+  latencyMs?: number;
 }
 
 /** Параметры одного шага чата. */
@@ -46,6 +57,22 @@ export interface ChatOptions {
   tools?: ToolDef[];
   maxTokens?: number;
   temperature?: number;
+  /** Модель агента (#624). Пусто — модель провайдера. */
+  model?: string;
+}
+
+/** Параметры простой генерации текста complete(). */
+export interface CompleteOptions {
+  system?: string;
+  prompt: string;
+  maxTokens?: number;
+  temperature?: number;
+  model?: string;
+  /**
+   * Когда true — сбой шлюза или пустой ответ пробрасываются как AiUnavailableError
+   * вместо подмены на заглушку «(ИИ недоступен)».
+   */
+  throwOnError?: boolean;
 }
 
 /**
@@ -54,7 +81,7 @@ export interface ChatOptions {
  *  - chat() — диалог с поддержкой инструментов (function-calling) для боевых агентов.
  */
 export interface AiProvider {
-  complete(opts: { system?: string; prompt: string; maxTokens?: number }): Promise<string>;
+  complete(opts: CompleteOptions): Promise<string>;
   chat(opts: ChatOptions): Promise<ChatResult>;
 }
 
@@ -73,6 +100,13 @@ function defaultSystemPrompt(): string {
 
 function fallbackText(): string {
   return requestLocale() === 'en' ? FALLBACK_TEXT_EN : FALLBACK_TEXT_RU;
+}
+
+/** Распознать служебную строку-заглушку недоступности ИИ. */
+export function isAiUnavailableText(text: string | null | undefined): boolean {
+  if (typeof text !== 'string') return false;
+  const trimmed = text.trim();
+  return trimmed === FALLBACK_TEXT_RU || trimmed === FALLBACK_TEXT_EN;
 }
 /**
  * Сколько ждать шлюз. Прежние 20 секунд выбраны под обычную генерацию, а
@@ -121,6 +155,8 @@ const TIMEOUT_MESSAGE_RU = 'ИИ не ответил вовремя. Попро�
 const TIMEOUT_MESSAGE_EN = 'AI did not respond in time. Please try asking again.';
 const UNAVAILABLE_MESSAGE_RU = 'ИИ сейчас недоступен. Попробуйте повторить вопрос через минуту.';
 const UNAVAILABLE_MESSAGE_EN = 'AI is currently unavailable. Please try again in a minute.';
+const EMPTY_REPLY_MESSAGE_RU = 'ИИ вернул пустой ответ. Попробуйте повторить запрос.';
+const EMPTY_REPLY_MESSAGE_EN = 'AI returned an empty reply. Please try again.';
 
 function timeoutMessage(): string {
   return requestLocale() === 'en' ? TIMEOUT_MESSAGE_EN : TIMEOUT_MESSAGE_RU;
@@ -128,6 +164,10 @@ function timeoutMessage(): string {
 
 function unavailableMessage(): string {
   return requestLocale() === 'en' ? UNAVAILABLE_MESSAGE_EN : UNAVAILABLE_MESSAGE_RU;
+}
+
+export function emptyReplyMessage(): string {
+  return requestLocale() === 'en' ? EMPTY_REPLY_MESSAGE_EN : EMPTY_REPLY_MESSAGE_RU;
 }
 
 /** Время ожидания шлюза: AI_TIMEOUT_MS, иначе DEFAULT_TIMEOUT_MS. */
@@ -180,8 +220,14 @@ export function getAiProvider(override?: { provider?: string | null }): AiProvid
 
   if (kind === 'mock') return new MockAiProvider();
 
-  // Боевые провайдеры требуют ключ. Без ключа всегда мок (офлайн-безопасно).
-  if (apiKey.length === 0) return new MockAiProvider();
+  // Явно выбранный боевой провайдер без ключа — ошибка настройки, а не тихий мок.
+  // Мок без ключа остаётся только когда провайдер не задан вовсе (офлайн-режим).
+  if (apiKey.length === 0) {
+    if (kind === 'openai' || kind === 'anthropic' || kind === 'openai-compatible') {
+      return misconfiguredProvider('Провайдер ИИ задан без ключа. Укажите AI_API_KEY или ключ в реестре.', configError);
+    }
+    return new MockAiProvider();
+  }
 
   if (kind === 'anthropic') return new AnthropicProvider(apiKey);
   if (kind === 'openai' || kind === 'openai-compatible') return new OpenAiCompatibleProvider(apiKey, kind);
@@ -217,19 +263,50 @@ function parseKind(value: string | null | undefined): ProviderKind | null {
  * ровно один и только для сетевого сбоя: не-2xx повторять бессмысленно (шлюз
  * ответил и ответит так же), а таймаут — вредно (ожидание удвоится).
  */
+/**
+ * Подключение из реестра провайдеров (#784). Если задано, адрес, модель, ключ и
+ * параметры берутся отсюда, а не из AI_* окружения, и запрос идёт через
+ * safeOutboundFetch с проверкой адреса.
+ */
+export interface ProviderConnection {
+  kind: 'openai' | 'anthropic' | 'openai-compatible';
+  apiKey: string;
+  baseUrl: string;
+  model: string;
+  timeoutMs?: number;
+  /** true — разрешить модели рассуждать; false — выключить; undefined — как в окружении. */
+  enableThinking?: boolean;
+  temperature?: number;
+  maxTokens?: number;
+  toolMode?: 'native' | 'text';
+  /** Разрешить частный адрес: стартовая запись из окружения сервера. */
+  trustedPrivate?: boolean;
+  /** Вид записи реестра. yar включает профиль YAR_ERP. */
+  registryKind?: 'yar' | 'pantheon' | 'openai-compatible' | 'openai' | 'anthropic';
+  /** Окно контекста модели, токенов (params.context_tokens реестра). */
+  contextTokens?: number;
+}
+
+interface Transport {
+  timeoutMs?: number;
+  safe?: boolean;
+  trustedPrivate?: boolean;
+}
+
 async function postJson(
   url: string,
   headers: Record<string, string>,
   body: unknown,
   label: string,
+  transport: Transport = {},
 ): Promise<unknown> {
   try {
-    return await postJsonOnce(url, headers, body, label);
+    return await postJsonOnce(url, headers, body, label, transport);
   } catch (err) {
     if (!(err instanceof AiUnavailableError) || err.kind !== 'network') throw err;
     lg.warn({ detail: err.detail }, 'связь со шлюзом оборвалась, повторяем запрос');
     await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
-    return postJsonOnce(url, headers, body, label);
+    return postJsonOnce(url, headers, body, label, transport);
   }
 }
 
@@ -239,17 +316,42 @@ async function postJsonOnce(
   headers: Record<string, string>,
   body: unknown,
   label: string,
+  transport: Transport = {},
 ): Promise<unknown> {
-  const timeoutMs = requestTimeoutMs();
+  const timeoutMs = transport.timeoutMs ?? requestTimeoutMs();
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', ...headers },
-      body: JSON.stringify(body),
-      signal: controller.signal,
-    });
+    let res: { ok: boolean; status: number; text(): Promise<string>; json(): Promise<unknown> };
+    if (transport.safe) {
+      // Адрес из реестра вводит администратор: частные адреса запрещены, кроме
+      // allowlist и стартовой записи из окружения. Проверка — до соединения,
+      // а для публичных хостов safeOutboundFetch дополнительно проверяет закреплённый IP.
+      let allowPrivate = false;
+      try {
+        ({ allowPrivate } = await assertProviderUrlAllowed(url, { trustedPrivate: transport.trustedPrivate === true }));
+      } catch (err) {
+        throw new AiUnavailableError(
+          unavailableMessage(),
+          label + ': ' + (err instanceof Error ? err.message : 'адрес провайдера запрещён'),
+          'http',
+        );
+      }
+      res = await providerHttp(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...headers },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+        allowPrivate,
+      });
+    } else {
+      res = await fetch(url, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', ...headers },
+        body: JSON.stringify(body),
+        signal: controller.signal,
+      });
+    }
     if (!res.ok) {
       const detail = await res.text().catch(() => '');
       throw new AiUnavailableError(
@@ -341,6 +443,7 @@ interface OpenAiChoice {
 }
 interface OpenAiResponse {
   choices?: OpenAiChoice[];
+  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
 }
 
 /**
@@ -351,45 +454,81 @@ class OpenAiCompatibleProvider implements AiProvider {
   constructor(
     private readonly apiKey: string,
     private readonly kind: 'openai' | 'openai-compatible' = 'openai-compatible',
+    private readonly conn?: ProviderConnection,
   ) {}
 
   private baseUrl(): string {
+    if (this.conn) return this.conn.baseUrl.replace(/\/+$/, '') || OPENAI_DEFAULT_BASE_URL;
     return (process.env.AI_BASE_URL ?? '').trim() || OPENAI_DEFAULT_BASE_URL;
   }
-  private model(): string {
+  private model(override?: string | null): string {
+    const explicit = (override ?? '').trim();
+    if (explicit.length > 0) return explicit;
+    if (this.conn) return this.conn.model || OPENAI_DEFAULT_MODEL;
     return (process.env.AI_MODEL ?? '').trim() || OPENAI_DEFAULT_MODEL;
   }
+  private transport(): Transport {
+    if (!this.conn) return {};
+    return { safe: true, trustedPrivate: this.conn.trustedPrivate === true, ...(this.conn.timeoutMs ? { timeoutMs: this.conn.timeoutMs } : {}) };
+  }
+  private thinkingOff(): boolean {
+    if (isYarConnection(this.conn)) return true;
+    if (this.conn?.enableThinking !== undefined) return !this.conn.enableThinking;
+    return thinkingDisabled(this.kind);
+  }
 
-  async complete(opts: { system?: string; prompt?: string; maxTokens?: number }): Promise<string> {
+  async complete(opts: CompleteOptions): Promise<string> {
     try {
       const result = await this.chat({
         messages: [
           { role: 'system', content: opts.system || defaultSystemPrompt() },
           { role: 'user', content: opts.prompt ?? '' },
         ],
-        maxTokens: opts.maxTokens ?? DEFAULT_MAX_TOKENS,
+        maxTokens: this.conn?.maxTokens ?? opts.maxTokens ?? DEFAULT_MAX_TOKENS,
+        ...completeOverrides(opts, this.conn),
       });
       const text = result.text?.trim();
-      return text && text.length > 0 ? text : fallbackText();
+      if (text && text.length > 0) return text;
+      if (opts.throwOnError) {
+        throw new AiUnavailableError(emptyReplyMessage(), 'OpenAI complete: empty response', 'http');
+      }
+      return fallbackText();
     } catch (err) {
       lg.error({ err }, 'complete failed');
+      if (opts.throwOnError) {
+        if (err instanceof AiUnavailableError) throw err;
+        throw new AiUnavailableError(
+          unavailableMessage(),
+          err instanceof Error ? err.message : 'OpenAI complete failed',
+          'http',
+        );
+      }
       return fallbackText();
     }
   }
 
   async chat(opts: ChatOptions): Promise<ChatResult> {
+    const started = Date.now();
+    const toolsAllowed = Boolean(opts.tools && opts.tools.length > 0);
     const body: Record<string, unknown> = {
-      model: this.model(),
+      model: this.model(opts.model),
       messages: opts.messages.map((m) => this.toApiMessage(m)),
-      max_tokens: opts.maxTokens ?? DEFAULT_MAX_TOKENS,
+      max_tokens: this.conn?.maxTokens ?? opts.maxTokens ?? DEFAULT_MAX_TOKENS,
     };
-    if (opts.temperature !== undefined) body.temperature = opts.temperature;
-    if (thinkingDisabled(this.kind)) body.chat_template_kwargs = { enable_thinking: false };
-    if (opts.tools && opts.tools.length > 0) {
-      body.tools = opts.tools.map((t) => ({
+    const temperature = opts.temperature ?? this.conn?.temperature;
+    if (temperature !== undefined) body.temperature = temperature;
+    if (this.thinkingOff()) body.chat_template_kwargs = { enable_thinking: false };
+    if (toolsAllowed) {
+      body.tools = opts.tools!.map((t) => ({
         type: 'function',
         function: { name: t.name, description: t.description, parameters: t.parameters },
       }));
+    }
+    if (isYarConnection(this.conn)) {
+      body.max_tokens = yarMaxTokens(body.max_tokens as number);
+      body.messages = fitYarContext(opts.messages, body.tools, body.max_tokens as number, {
+        contextTokens: yarContextTokens(this.conn),
+      }).map((m) => this.toApiMessage(m));
     }
 
     const data = (await postJson(
@@ -397,10 +536,16 @@ class OpenAiCompatibleProvider implements AiProvider {
       { authorization: `Bearer ${this.apiKey}` },
       body,
       'OpenAI chat/completions',
+      this.transport(),
     )) as OpenAiResponse;
 
     const msg = data.choices?.[0]?.message;
     const raw = typeof msg?.content === 'string' ? stripReasoning(msg.content) : '';
+    if (!toolsAllowed) {
+      // Без переданных инструментов не разбираем ни структурные tool_calls, ни текстовые <tool_call>.
+      return withProviderStats(buildResult(raw || undefined, []), data.usage, started, this.conn);
+    }
+
     const toolCalls = (msg?.tool_calls ?? [])
       .map((tc, i): ToolCall => ({
         id: tc.id && tc.id.length > 0 ? tc.id : `call_${i}`,
@@ -409,7 +554,11 @@ class OpenAiCompatibleProvider implements AiProvider {
       }))
       .filter((tc) => tc.name.length > 0);
 
-    if (toolCalls.length > 0) return buildResult(raw || undefined, toolCalls);
+    if (toolCalls.length > 0) return withProviderStats(buildResult(raw || undefined, toolCalls), data.usage, started, this.conn);
+    // tool_mode=native: модель отдаёт структурные tool_calls, текстовый разбор не нужен.
+    if (!parseTextCallsAllowed(this.conn)) {
+      return withProviderStats(buildResult(raw || undefined, []), data.usage, started, this.conn);
+    }
 
     /*
      * Структурных вызовов нет — возможно, шлюз их просто не умеет.
@@ -419,13 +568,13 @@ class OpenAiCompatibleProvider implements AiProvider {
      * иначе ассистент пересказывает человеку своё намерение вместо того, чтобы
      * найти задачу. Обычный ответ разбор не трогает — в нём вызовов нет.
      */
-    const parsed = parseTextToolCalls(raw);
+    const parsed = parseTextToolCalls(raw, opts.tools);
     const fromText = parsed.calls.map((c, i): ToolCall => ({
       id: `call_${i}`,
       name: c.name,
       arguments: c.arguments,
     }));
-    return buildResult(parsed.text || undefined, fromText);
+    return withProviderStats(buildResult(parsed.text || undefined, fromText), data.usage, started, this.conn);
   }
 
   /** Преобразовать единое сообщение в формат Chat Completions. */
@@ -462,30 +611,58 @@ interface AnthropicResponse { content?: AnthropicContentBlock[] }
  * результаты инструментов кодируются блоками tool_result. chat() бросает Error на сбой.
  */
 class AnthropicProvider implements AiProvider {
-  constructor(private readonly apiKey: string) {}
+  constructor(
+    private readonly apiKey: string,
+    private readonly conn?: ProviderConnection,
+  ) {}
 
-  private model(): string {
+  private model(override?: string | null): string {
+    const explicit = (override ?? '').trim();
+    if (explicit.length > 0) return explicit;
+    if (this.conn) return this.conn.model || ANTHROPIC_DEFAULT_MODEL;
     return (process.env.AI_MODEL ?? '').trim() || ANTHROPIC_DEFAULT_MODEL;
   }
+  private baseUrl(): string {
+    if (this.conn?.baseUrl) return this.conn.baseUrl.replace(/\/+$/, '');
+    return ANTHROPIC_BASE_URL;
+  }
+  private transport(): Transport {
+    if (!this.conn) return {};
+    return { safe: true, trustedPrivate: this.conn.trustedPrivate === true, ...(this.conn.timeoutMs ? { timeoutMs: this.conn.timeoutMs } : {}) };
+  }
 
-  async complete(opts: { system?: string; prompt?: string; maxTokens?: number }): Promise<string> {
+  async complete(opts: CompleteOptions): Promise<string> {
     try {
       const result = await this.chat({
         messages: [
           { role: 'system', content: opts.system || defaultSystemPrompt() },
           { role: 'user', content: opts.prompt ?? '' },
         ],
-        maxTokens: opts.maxTokens ?? DEFAULT_MAX_TOKENS,
+        maxTokens: this.conn?.maxTokens ?? opts.maxTokens ?? DEFAULT_MAX_TOKENS,
+        ...completeOverrides(opts, this.conn),
       });
       const text = result.text?.trim();
-      return text && text.length > 0 ? text : fallbackText();
+      if (text && text.length > 0) return text;
+      if (opts.throwOnError) {
+        throw new AiUnavailableError(emptyReplyMessage(), 'Anthropic complete: empty response', 'http');
+      }
+      return fallbackText();
     } catch (err) {
       lg.error({ err }, 'complete failed');
+      if (opts.throwOnError) {
+        if (err instanceof AiUnavailableError) throw err;
+        throw new AiUnavailableError(
+          unavailableMessage(),
+          err instanceof Error ? err.message : 'Anthropic complete failed',
+          'http',
+        );
+      }
       return fallbackText();
     }
   }
 
   async chat(opts: ChatOptions): Promise<ChatResult> {
+    const toolsAllowed = Boolean(opts.tools && opts.tools.length > 0);
     const system = opts.messages
       .filter((m) => m.role === 'system')
       .map((m) => m.content)
@@ -495,14 +672,15 @@ class AnthropicProvider implements AiProvider {
       .map((m) => this.toApiMessage(m));
 
     const body: Record<string, unknown> = {
-      model: this.model(),
-      max_tokens: opts.maxTokens ?? DEFAULT_MAX_TOKENS,
+      model: this.model(opts.model),
+      max_tokens: this.conn?.maxTokens ?? opts.maxTokens ?? DEFAULT_MAX_TOKENS,
       messages,
     };
     if (system.length > 0) body.system = system;
-    if (opts.temperature !== undefined) body.temperature = opts.temperature;
-    if (opts.tools && opts.tools.length > 0) {
-      body.tools = opts.tools.map((t) => ({
+    const temperature = opts.temperature ?? this.conn?.temperature;
+    if (temperature !== undefined) body.temperature = temperature;
+    if (toolsAllowed) {
+      body.tools = opts.tools!.map((t) => ({
         name: t.name,
         description: t.description,
         input_schema: t.parameters,
@@ -510,10 +688,11 @@ class AnthropicProvider implements AiProvider {
     }
 
     const data = (await postJson(
-      `${ANTHROPIC_BASE_URL}/messages`,
+      `${this.baseUrl()}/messages`,
       { 'x-api-key': this.apiKey, 'anthropic-version': ANTHROPIC_VERSION },
       body,
       'Anthropic messages',
+      this.transport(),
     )) as AnthropicResponse;
 
     const blocks = data.content ?? [];
@@ -525,7 +704,7 @@ class AnthropicProvider implements AiProvider {
       if (block.type === 'text') {
         const t = (block as AnthropicTextBlock).text;
         if (typeof t === 'string') textParts.push(t);
-      } else if (block.type === 'tool_use') {
+      } else if (toolsAllowed && block.type === 'tool_use') {
         const tu = block as AnthropicToolUseBlock;
         toolCalls.push({
           id: tu.id && tu.id.length > 0 ? tu.id : `call_${i}`,
@@ -566,70 +745,15 @@ function buildResult(text: string | undefined, toolCalls: ToolCall[]): ChatResul
   return result;
 }
 
-// ─────────────────────────────────────────────────────────────────────────
-// Мок-провайдер (офлайн, детерминированный — поведение сохранено)
-// ─────────────────────────────────────────────────────────────────────────
+export { providerHttp };
 
-/**
- * Мок-провайдер: работает офлайн и детерминированно, без сетевых вызовов.
- * Формирует осмысленный русский черновик из промпта — полезно для демо и тестов.
- */
-class MockAiProvider implements AiProvider {
-  async complete(opts: { system?: string; prompt?: string; maxTokens?: number }): Promise<string> {
-    const raw = (opts.prompt ?? '').trim();
-    /*
-     * Системный промпт мок обязан показать, а не проглотить.
-     *
-     * Тест-площадка нужна, чтобы проверить настройку до того, как за ответы
-     * начнут платить. Мок отвечал одинаково при любом системном промпте — и
-     * проверить, доехал ли он до провайдера, было нечем: человек правил
-     * инструкцию, видел тот же ответ и решал, что промпт не применяется.
-     */
-    const system = (opts.system ?? '').trim();
-    const clippedSystem = system.length > 120 ? `${system.slice(0, 120).trimEnd()}…` : system;
+const configError = (detail: string): Error => new AiUnavailableError(detail, detail, 'http');
 
-    if (requestLocale() === 'en') {
-      const systemLine = system ? `System prompt received: "${clippedSystem}"\n\n` : '';
-      if (raw.length === 0) {
-        return `${systemLine}Hello! Please share more details about your request and I will prepare a reply.`;
-      }
-      const excerpt = raw.length > 160 ? `${raw.slice(0, 160).trimEnd()}…` : raw;
-      const isQuestion = /[?？]\s*$/.test(raw) || /\b(how|why|when|where|what|who|which|can|could|should|is|are|do|does)\b/i.test(raw);
-      const body = isQuestion
-        ? `Regarding your question "${excerpt}": I suggest clarifying the details and preparing a thorough answer. (mock draft)`
-        : `Received: "${excerpt}". I have noted the core request and suggest proceeding with the next steps. (mock draft)`;
-      return `${systemLine}${body}\n\nBest regards, Support Team.`;
-    }
-
-    const systemLine = system ? `Системная инструкция принята: «${clippedSystem}»\n\n` : '';
-
-    if (raw.length === 0) {
-      return `${systemLine}Здравствуйте! Уточните, пожалуйста, детали запроса — и я подготовлю ответ.`;
-    }
-
-    // Берём короткую выдержку из промпта, чтобы черновик «цитировал» исходный текст.
-    const excerpt = raw.length > 160 ? `${raw.slice(0, 160).trimEnd()}…` : raw;
-    const isQuestion = /[?？]\s*$/.test(raw) || /\b(как|почему|когда|где|что|кто|сколько)\b/i.test(raw);
-
-    const body = isQuestion
-      ? `По вашему вопросу «${excerpt}»: предварительно предлагаю уточнить детали и подготовить развёрнутый ответ. (черновик-заглушка)`
-      : `Принято в работу: «${excerpt}». Зафиксировал суть обращения и предлагаю двигаться дальше. (черновик-заглушка)`;
-
-    return `${systemLine}${body}\n\nС уважением, команда поддержки.`;
+/** Провайдер из записи реестра. Ключ сюда приходит уже расшифрованным и в журнал не пишется. */
+export function createProviderFromConnection(conn: ProviderConnection): AiProvider {
+  if (!conn.apiKey.trim()) {
+    return misconfiguredProvider('Провайдер ИИ настроен без ключа. Укажите ключ в «Настройки → ИИ».', configError);
   }
-
-  /**
-   * Мок не вызывает реальные инструменты: берёт последний пользовательский запрос
-   * и формирует текстовый черновик через complete(). Совместимо с циклом агента.
-   */
-  async chat(opts: ChatOptions): Promise<ChatResult> {
-    const lastUser = [...opts.messages].reverse().find((m) => m.role === 'user');
-    const system = opts.messages.find((m) => m.role === 'system')?.content;
-    const text = await this.complete({
-      ...(system ? { system } : {}),
-      prompt: lastUser?.content ?? '',
-      ...(opts.maxTokens !== undefined ? { maxTokens: opts.maxTokens } : {}),
-    });
-    return { text };
-  }
+  if (conn.kind === 'anthropic') return new AnthropicProvider(conn.apiKey, conn);
+  return new OpenAiCompatibleProvider(conn.apiKey, conn.kind, conn);
 }

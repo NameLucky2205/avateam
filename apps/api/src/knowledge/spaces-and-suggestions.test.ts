@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   accountId: vi.fn(),
   canReadHelpdeskKnowledge: vi.fn(),
   recordVisibleTo: vi.fn(),
+  readScopeOf: vi.fn(),
   assertWikiReadable: vi.fn(),
   notifyMany: vi.fn(),
 }));
@@ -35,6 +36,11 @@ vi.mock('../records.js', async (importOriginal) => ({
   recordVisibleTo: mocks.recordVisibleTo,
 }));
 
+vi.mock('../dev/project-access.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../dev/project-access.js')>()),
+  readScopeOf: mocks.readScopeOf,
+}));
+
 vi.mock('../dev/wiki-access.js', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../dev/wiki-access.js')>();
   return {
@@ -58,6 +64,7 @@ import {
   listKbArticleRequests,
   recordKbSearchMiss,
   recordTicketArticleEvent,
+  requestTicketAccessSql,
 } from './ticket-suggestions.js';
 
 const ADMIN: Viewer = { userId: 1, role: 'admin', isStaff: true };
@@ -69,6 +76,7 @@ beforeEach(() => {
   mocks.accountId.mockResolvedValue(7);
   mocks.canReadHelpdeskKnowledge.mockResolvedValue(false);
   mocks.recordVisibleTo.mockResolvedValue(true);
+  mocks.readScopeOf.mockResolvedValue({ hiddenIds: [] });
   mocks.assertWikiReadable.mockResolvedValue({ createdBy: 1, restricted: false, space: 'helpdesk' });
   mocks.notifyMany.mockResolvedValue(undefined);
 });
@@ -271,5 +279,53 @@ describe('getTicketKbSuggestions & аналитика (#308)', () => {
     const stats = await getKbUsageStats(MEMBER, { space: 'all', days: 14 });
     expect(stats.days).toBe(14);
     expect(mocks.query.mock.calls[0]?.[1]).toContain('wiki');
+  });
+
+  it('фильтрует listKbArticleRequests и getKbUsageStats через recordReadScopeSql, когда ticket_id IS NOT NULL (#598)', async () => {
+    mocks.canReadHelpdeskKnowledge.mockResolvedValue(true);
+    mocks.readScopeOf.mockResolvedValue({ hiddenIds: [501, 502] });
+    mocks.query.mockResolvedValueOnce({ rows: [] });
+
+    await listKbArticleRequests(ADMIN, { space: 'helpdesk' });
+    const [reqSql, reqParams] = mocks.query.mock.calls[0] as [string, unknown[]];
+    expect(reqSql).toContain('req.ticket_id IS NULL OR EXISTS');
+    expect(reqSql).toContain('FROM records r');
+    expect(reqSql).toContain('r.deleted_at IS NULL');
+    expect(reqSql).toContain('NOT (r.id = ANY(');
+    expect(reqSql).toContain("read_perm.role='admin' AND NOT read_perm.can_view");
+    expect(reqParams).toContainEqual([501, 502]);
+
+    mocks.query.mockClear();
+    mocks.readScopeOf.mockResolvedValue({ hiddenIds: [777], memberProjectIds: [12] });
+    mocks.query
+      .mockResolvedValueOnce({ rows: [] }) // topArticles
+      .mockResolvedValueOnce({ rows: [] }) // topMisses
+      .mockResolvedValueOnce({ rows: [{ count: '2' }] }) // openRequestsCount
+      .mockResolvedValueOnce({ rows: [] }); // recentRequests
+
+    const stats = await getKbUsageStats(MEMBER, { space: 'helpdesk', days: 30 });
+    expect(stats.openRequestsCount).toBe(2);
+
+    const [missSql, missParams] = mocks.query.mock.calls[1] as [string, unknown[]];
+    expect(missSql).toContain('m.ticket_id IS NULL OR EXISTS');
+    expect(missSql).toContain('COALESCE(read_perm.can_view, true)');
+    expect(missParams).toContainEqual([777]);
+
+    const [countSql, countParams] = mocks.query.mock.calls[2] as [string, unknown[]];
+    expect(countSql).toContain('req.ticket_id IS NULL OR EXISTS');
+    expect(countSql).toContain('COALESCE(read_perm.can_view, true)');
+    expect(countParams).toContainEqual([777]);
+
+    const [recentSql, recentParams] = mocks.query.mock.calls[3] as [string, unknown[]];
+    expect(recentSql).toContain('req.ticket_id IS NULL OR EXISTS');
+    expect(recentSql).toContain('COALESCE(read_perm.can_view, true)');
+    expect(recentParams).toContainEqual([777]);
+
+    // Прямая проверка хелпера requestTicketAccessSql для самостоятельных запросов (ticket_id IS NULL) и привязанных к обращению.
+    const helperParams: unknown[] = [];
+    const clause = requestTicketAccessSql(ADMIN, helperParams, { hiddenIds: [888] });
+    expect(clause).toContain('req.ticket_id IS NULL OR EXISTS');
+    expect(clause).toContain('r.deleted_at IS NULL');
+    expect(helperParams).toContainEqual([888]);
   });
 });

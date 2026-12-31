@@ -1,7 +1,8 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createApp, nextTick, type App } from 'vue';
+import { createApp, h, nextTick, ref, type App } from 'vue';
 import type { Board, ProjectAnalyticsDetail, ProjectAnalyticsRow } from '../api';
+import { chooseOption, optionLabels } from './dev-select.test-helper';
 import DevProjects from './DevProjects.vue';
 import { projectFamily } from './project-code';
 
@@ -338,5 +339,53 @@ describe('экран одного проекта (GitLab #387)', () => {
     expect(opened).not.toHaveBeenCalled();
     row.querySelector<HTMLButtonElement>('[data-test="project-row-open"]')!.click();
     expect(opened).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('фильтр продукта (GitLab #665)', () => {
+  it('счётчик «с завершёнными», пустое состояние и фильтр статусов учитывают только проекты выбранного продукта', async () => {
+    const openTasks = { total: 3, open: 2, closed: 1, overdue: 0, unsorted: 0 };
+    const closedTasks = { total: 2, open: 0, closed: 2, overdue: 0, unsorted: 0 };
+    mocks.rows.mockResolvedValue([
+      { ...row(7), name: 'Проект А1', status: 'Активен', statusKey: 'active', tasks: openTasks },
+      { ...row(8), name: 'Проект Б1', status: 'Заморожен', statusKey: 'frozen', tasks: closedTasks },
+      { ...row(9), name: 'Проект Б2', status: 'Архив', statusKey: 'archived', tasks: closedTasks },
+    ]);
+    const scope = ref<ReadonlySet<number> | null>(new Set([7]));
+    host = document.createElement('div');
+    document.body.appendChild(host);
+    app = createApp({
+      render: () => h(DevProjects, { boards: [], projectIds: scope.value }),
+    });
+    app.mount(host);
+    await flush();
+
+    // У продукта А нет завершённых проектов: счётчик 0, а не 2.
+    expect(host.textContent).toContain('с завершёнными (0)');
+    // В фильтре статусов нет статусов продукта Б («Заморожен», «Архив»).
+    expect(await optionLabels('projects-status-filter')).toEqual(['Все статусы', 'Активен']);
+
+    // Переключаемся на продукт Б (2 завершённых, 0 открытых): пустое состояние считает только продукт Б.
+    scope.value = new Set([8, 9]);
+    await flush();
+    expect(host.textContent).toContain('с завершёнными (2)');
+    expect(host.textContent).toContain('Завершённых — 2');
+    expect(await optionLabels('projects-status-filter')).toEqual(['Все статусы', 'Заморожен', 'Архив']);
+
+    // Выбираем статус продукта Б, затем возвращаемся к продукту А: фильтр статусов сбрасывается.
+    await chooseOption('projects-status-filter', 'Заморожен');
+    await flush();
+    expect(host.querySelectorAll('tbody tr')).toHaveLength(1);
+    scope.value = new Set([7]);
+    await flush();
+    expect(host.querySelectorAll('tbody tr')).toHaveLength(1);
+    expect(host.textContent).toContain('Проект А1');
+
+    // У продукта без проектов в аналитике пустое состояние не обещает завершённые из других продуктов.
+    scope.value = new Set([999]);
+    await flush();
+    expect(host.textContent).toContain('с завершёнными (0)');
+    expect(host.textContent).not.toContain('Завершённых — 2');
+    expect(await optionLabels('projects-status-filter')).toEqual(['Все статусы']);
   });
 });

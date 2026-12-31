@@ -14,7 +14,7 @@ import { accountTimezone } from '../../metamodel.js';
 import { getRecord, type Viewer } from '../../records.js';
 import { getTerms } from '../model.js';
 import { planAmount } from '../home-calc.js';
-import { templateFieldValues, type FieldValues, type PartySource, type TemplateSource } from './field-values.js';
+import { detectHiddenFields, redactHiddenValues, templateFieldValues, type FieldValues, type PartySource, type TemplateSource } from './field-values.js';
 import { dateInZone } from './ru-format.js';
 import { getDocumentDefaults } from './settings.js';
 import { templatesError } from './store.js';
@@ -117,7 +117,7 @@ async function resolveContact(options: SourceOptions, fromTerms: number | null, 
     + 'выберите другое контактное лицо или «Без контакта»');
 }
 
-interface Built { source: TemplateSource; full: TemplateSource; ourParty: LoadedSource['ourParty'] }
+interface Built { source: TemplateSource; full: TemplateSource; ourParty: LoadedSource['ourParty']; tz: string }
 
 interface Context {
   readonly tz: string;
@@ -169,6 +169,7 @@ async function build(record: Rec, fullRecord: Rec, viewer: Viewer, options: Sour
     contactId: contact.id,
     // Название — глазами формирующего: чужую карточку по имени не раскрываем.
     ourParty: ctx.defaults.ownPartyId ? { id: ctx.defaults.ownPartyId, title: ourRec?.title ?? null } : null,
+    tz: ctx.tz,
   };
 }
 
@@ -177,10 +178,21 @@ export async function loadSource(recordId: number, viewer: Viewer, options: Sour
   const record = await getRecord(recordId, viewer) as Rec | null;
   if (!record) templatesError('Запись не найдена', 404);
   const fullRecord = (await getRecord(recordId) as Rec | null) ?? record;
-  const { source, full, contactId, ourParty } = await build(record, fullRecord, viewer, options);
-  const values = templateFieldValues(source);
+  const { source, full, contactId, ourParty, tz } = await build(record, fullRecord, viewer, options);
+  const rawValues = templateFieldValues(source);
   const everything = templateFieldValues(full);
-  const hidden = new Set([...everything].filter(([key, value]) => value && !values.get(key)).map(([key]) => key));
+  const hidden = detectHiddenFields(source, full, rawValues, everything);
+  if (text(fullRecord.data?.number) != null && text(record.data?.number) == null) hidden.add('doc.number');
+  if (text(fullRecord.data?.kind) != null && text(record.data?.kind) == null) hidden.add('contract.kind');
+  if (localDate(fullRecord.data?.start, tz) != null && localDate(record.data?.start, tz) == null) {
+    hidden.add('contract.start_date');
+    hidden.add('contract.start_date_text');
+  }
+  if (localDate(fullRecord.data?.end, tz) != null && localDate(record.data?.end, tz) == null) {
+    hidden.add('contract.end_date');
+    hidden.add('contract.end_date_text');
+  }
+  const values = redactHiddenValues(rawValues, hidden);
   return {
     record: { id: record.id, title: record.title, objectTypeKey: record.objectTypeKey ?? '', data: record.data ?? {},
       counterpartyId: record.counterpartyId ?? null },

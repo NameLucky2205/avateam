@@ -4,11 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createApp, h, nextTick, type App } from 'vue';
 import DevProjectHeader from './DevProjectHeader.vue';
 
-const mocks = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn(), ok: vi.fn(), fail: vi.fn(), upload: vi.fn(), unlogo: vi.fn(), search: vi.fn() }));
+const mocks = vi.hoisted(() => ({ get: vi.fn(), save: vi.fn(), ok: vi.fn(), fail: vi.fn(), upload: vi.fn(), unlogo: vi.fn(), search: vi.fn(), confirmAction: vi.fn() }));
 vi.mock('../api', () => ({ api: { searchRecords: mocks.search, boards: {
   projectCode: mocks.get, saveProjectCode: mocks.save, uploadProjectLogo: mocks.upload, removeProjectLogo: mocks.unlogo,
 } } }));
 vi.mock('@/components/ui/sonner', () => ({ toast: { success: mocks.ok, error: mocks.fail } }));
+vi.mock('@/lib/action-help', () => ({ confirmAction: mocks.confirmAction }));
 
 let app: App | null = null;
 let host: HTMLElement;
@@ -29,6 +30,7 @@ beforeEach(() => {
   document.body.appendChild(host);
   onSaved = vi.fn<() => void>();
   Object.values(mocks).forEach((m) => m.mockReset());
+  mocks.confirmAction.mockResolvedValue(true);
 });
 afterEach(() => { app?.unmount(); app = null; host.remove(); });
 
@@ -70,11 +72,38 @@ describe('шапка карточки проекта', () => {
     q<HTMLFormElement>('project-header-form')!.dispatchEvent(new Event('submit'));
     await flush();
     expect(mocks.save).toHaveBeenCalledWith(7, {
-      kind: 'external', isProduct: false, taskKey: 'PP', parentId: 5, codeMode: 'none', externalUrl: '', repoIds: [],
       summary: 'Пилот у заказчика', customer: 'ООО Ромашка',
     });
     expect(onSaved).toHaveBeenCalledTimes(1);
     expect(q('project-header-form')).toBeNull();
+  });
+
+  it('сохранение описания не отправляет тип, ключ задач, родителя, режим кода и репозитории (#756)', async () => {
+    mocks.get.mockResolvedValue({
+      ...code({
+        kind: 'internal', isProduct: true, taskKey: 'QTA', parentId: null, isProductRoot: true,
+        codeMode: 'gitlab', repos: [{ id: 3, name: 'Repo', url: 'https://git.test/r' }],
+      }),
+      repoOptions: [], canManage: true,
+    });
+    mocks.save.mockResolvedValue({});
+    mount({ code: code({ kind: 'internal', taskKey: 'QTA' }) });
+    q<HTMLButtonElement>('project-header-edit')!.click();
+    await flush();
+
+    const text = q<HTMLTextAreaElement>('project-header-summary-input')!;
+    text.value = 'Обновлённое описание';
+    text.dispatchEvent(new Event('input'));
+    await nextTick();
+    q<HTMLFormElement>('project-header-form')!.dispatchEvent(new Event('submit'));
+    await flush();
+
+    expect(mocks.save).toHaveBeenCalledTimes(1);
+    const payload = mocks.save.mock.calls[0]![1] as Record<string, unknown>;
+    expect(payload).toEqual({ summary: 'Обновлённое описание', customer: '' });
+    for (const forbidden of ['kind', 'isProduct', 'taskKey', 'parentId', 'isProductRoot', 'codeMode', 'externalUrl', 'repoIds']) {
+      expect(forbidden in payload).toBe(false);
+    }
   });
 
   it('без права менять проект форма не открывается; ошибка сохранения видна, форма остаётся', async () => {

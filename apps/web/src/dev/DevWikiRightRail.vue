@@ -58,7 +58,9 @@ function onRelatedClick(item: WikiReleaseRelatedLink): void {
       class="overflow-hidden rounded-xl border border-border bg-card"
       data-test="wiki-toc"
     >
-      <div class="bg-muted/50 px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('На странице') }} </div>
+      <div class="bg-muted/50 px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        {{ t('На странице') }}
+      </div>
       <nav class="flex flex-col gap-1 px-3 py-2.5 text-sm" :aria-label="t('Оглавление статьи')">
         <Button
           v-for="h in props.headings"
@@ -83,7 +85,9 @@ function onRelatedClick(item: WikiReleaseRelatedLink): void {
       class="overflow-hidden rounded-xl border border-border bg-card"
       data-test="wiki-related"
     >
-      <div class="bg-muted/50 px-3.5 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground"> {{ t('Связано') }} </div>
+      <div class="bg-muted/50 px-3.5 py-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+        {{ t('Связано') }}
+      </div>
       <div>
         <template v-for="(item, idx) in props.related" :key="`${item.kind}-${idx}`">
           <Button

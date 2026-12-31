@@ -5,7 +5,7 @@ import {
   listWebhooks, createWebhook, updateWebhook, deleteWebhook, getWebhookSecret,
 } from './model.js';
 import { deliverWebhook } from './delivery.js';
-import { listWebhookDeliveries } from './deliveries.js';
+import { listWebhookDeliveries, resetWebhookFailures } from './deliveries.js';
 import { webhookEventsSchema } from '../security/bounded-array.js';
 import { t } from '@avateam/shared';
 
@@ -82,7 +82,8 @@ webhooksRouter.delete('/webhooks/:id', wrap(async (req, res) => {
 }));
 
 // POST /webhooks/:id/test — отправить тестовое событие 'ping' на этот вебхук
-// (синхронно, чтобы вернуть результат доставки в UI). Доставка best-effort.
+// (синхронно, чтобы вернуть результат доставки в UI). При успешной доставке
+// снимает авто-отключение и обнуляет счётчик сбоев (#490).
 webhooksRouter.post('/webhooks/:id/test', wrap(async (req, res) => {
   const id = parseId(req.params.id);
   const webhook = await getWebhookSecret(viewerOf(req), id);
@@ -91,5 +92,8 @@ webhooksRouter.post('/webhooks/:id/test', wrap(async (req, res) => {
     message: 'Team ERP webhook test',
     sentAt: new Date().toISOString(),
   });
+  if (delivered) {
+    await resetWebhookFailures(id, req.auth?.accountId);
+  }
   res.json({ delivered });
 }));

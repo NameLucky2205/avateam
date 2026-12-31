@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
 import {
-  addWorkingMinutes, slaMinutes, zonedParts, zonedTimeToInstant,
+  SLA_LEVEL_KEYS, addWorkingMinutes, slaMinutes, zonedParts, zonedTimeToInstant,
   type SlaSettings, type TicketSlaStatus,
 } from '@avateam/shared';
 import { intlLocale, t } from '@/i18n';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 
 const props = defineProps<{
   settings: SlaSettings | null;
@@ -12,7 +13,15 @@ const props = defineProps<{
   levels: readonly string[];
 }>();
 
-const level = ref(t('Базовый'));
+const DEFAULT_LEVEL = SLA_LEVEL_KEYS[2];
+const selectedLevel = ref<string | null>(null);
+const defaultLevel = computed(() =>
+  props.levels.includes(DEFAULT_LEVEL) ? DEFAULT_LEVEL : (props.levels[0] ?? DEFAULT_LEVEL),
+);
+const level = computed({
+  get: () => selectedLevel.value ?? defaultLevel.value,
+  set: (value: string) => { selectedLevel.value = value; },
+});
 const selectedKey = ref('');
 const selectedTime = ref<string | null>(null);
 const clientZone = new Intl.DateTimeFormat().resolvedOptions().timeZone;
@@ -80,14 +89,25 @@ const result = computed(() => {
           <input v-model="start" type="datetime-local" step="1"
             :aria-invalid="!!result?.error" class="h-8 min-w-0 rounded-md border border-input bg-background px-2" />
         </label>
-        <label class="grid min-w-0 gap-1">{{ t('Уровень клиента') }} <select v-model="level" class="h-8 min-w-0 rounded-md border border-input bg-background px-2">
-            <option v-for="name in levels" :key="name" :value="name">{{ name }}</option>
-          </select>
+        <label class="grid min-w-0 gap-1">{{ t('Уровень клиента') }}
+          <Select :model-value="level" @update:model-value="level = String($event ?? defaultLevel)">
+            <SelectTrigger class="h-8 min-w-[9rem] text-xs" :aria-label="t('Уровень клиента')">
+              <SelectValue>{{ t(level) }}</SelectValue>
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="name in levels" :key="name" :value="name">{{ t(name) }}</SelectItem>
+            </SelectContent>
+          </Select>
         </label>
-        <label class="grid min-w-0 gap-1">{{ t('Статус обращения') }} <select :value="status.key" class="h-8 min-w-0 rounded-md border border-input bg-background px-2"
-            @change="selectedKey = ($event.target as HTMLSelectElement).value">
-            <option v-for="(s, i) in statuses" :key="s.key" :value="s.key">{{ s.name }}{{ i === 0 ? t(' (входящее)') : '' }}</option>
-          </select>
+        <label class="grid min-w-0 gap-1">{{ t('Статус обращения') }}
+          <Select :model-value="status.key" @update:model-value="selectedKey = String($event ?? '')">
+            <SelectTrigger class="h-8 min-w-[10rem] text-xs" :aria-label="t('Статус обращения')">
+              <SelectValue />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem v-for="(s, i) in statuses" :key="s.key" :value="s.key">{{ s.name }}{{ i === 0 ? t(' (входящее)') : '' }}</SelectItem>
+            </SelectContent>
+          </Select>
         </label>
       </div>
       <p role="status" :class="result?.error ? 'text-destructive' : 'font-medium tabular-nums'">{{ result?.error ?? result?.text }}</p>
