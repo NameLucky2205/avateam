@@ -9,6 +9,15 @@ Total tools on server: **85**. Reference is generated directly from code (`pnpm 
 - **Idempotency protection (`idempotencyKey`):** any mutating call accepts an `idempotencyKey` argument (or `Idempotency-Key` / `X-Idempotency-Key` HTTP header). Retrying with the same key and identical arguments within 24 hours returns the previous response without creating a duplicate; reusing the same key with different arguments returns an `idempotency_conflict` error.
 - **Structured errors:** on a JSON-RPC error, `error.data` includes machine-readable fields: `code`, `missing` (what is missing), `allowed` (valid values), and `hint` (next step).
 
+## MCP Code Mode (`POST /api/mcp?mode=code`)
+
+- **Enabling:** pass query parameter `?mode=code` or HTTP header `X-MCP-Mode: code` (standard `POST /api/mcp` remains fully backward-compatible).
+- **Context savings (>95% tokens):** `tools/list` in Code Mode returns exactly **2 tools** (`search_tools` and `execute`, ~2 KB JSON) instead of the full catalog of 85 tools.
+- **`search_tools`:** search tools (and connected skills) by query, group, or `readOnlyOnly` flag. Filtering by `allowedTools`, `mcp_access_policy`, and edition runs before search and counting — hidden tools are never disclosed.
+- **`execute`:** runs an async JS function body in a single-use isolated QuickJS WebAssembly sandbox (no network, filesystem, `process.env`, or Node API access). Exposes `await erp.call(tool, args)`, `erp.tools`, `console.log`, and `erp.listSkills()` / `erp.runSkill()` skills. With `dryRun: true`, reads run normally, write tools supporting `dry_run` receive `dry_run: true` automatically, and other write calls are rejected (403).
+- **QuickJS-WASM limits:** memory 32 MB (max 64 MB), stack 128 KB, timeout 10s (max 30s), up to 25 `erp.call` invocations (max 50), code and result size up to 32 KB, logs up to 8 KB.
+- **Unified security and audit:** every `erp.call(...)` passes through the same `invokeMcpTool` pipeline (edition, API key permissions, RBAC, PostgreSQL RLS, `idempotencyKey`, and `mcp_action_log` auditing) as a direct MCP call; the execution itself is logged as `code_execute` / `code_search_tools`.
+
 ## Short scenarios for agents
 
 ### Triage inbox
