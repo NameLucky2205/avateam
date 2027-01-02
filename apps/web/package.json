@@ -15,7 +15,7 @@
     "@avateam/design-kit": "workspace:*",
     "@avateam/shared": "workspace:*",
     "@fontsource-variable/inter": "5.2.8",
-    "@tiptap/core": "3.30.6",
+    "@tiptap/core": "3.35.3",
     "@tiptap/extension-character-count": "3.30.6",
     "@tiptap/extension-details": "3.30.6",
     "@tiptap/extension-drag-handle-vue-3": "3.30.6",
